@@ -47,7 +47,7 @@ export async function combine(runs, run) {
   const { chat: id, provider, who, turn } = run;
   const { projects, store } = runs;
   const chat = store.get(id);
-  if (!brings(chat) || chat.archived_at ||
+  if (!projects.brings(chat) || projects.planted(chat.twin.id) || chat.archived_at ||
       chat.twin.folder !== run.folder || !runs.after) return;
   const still = () => {
     const current = store.get(id);

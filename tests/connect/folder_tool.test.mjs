@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
@@ -98,6 +99,27 @@ for (const count of [0, MOST_TWINS]) test(`a concurrent writer triggers an autom
     assert.notEqual(picked.twin.folder, project);
     assert.equal(app.runs.placeOf(chat), picked.twin.folder);
     assert.match(app.store.turn(chat, 1).assistant_response, /isolated copy/);
+  } finally {
+    app.runs.stop(other, writer.request);
+    await working;
+  }
+});
+
+test("a setup command the AI waits for and that fails ends the answer there as well", { skip: process.platform === "win32" }, async (t) => {
+  const { chat, app, project, original, ask, server } = await start(t);
+  const git = (...args) => execFileSync("git", ["-c", "user.name=T", "-c", "user.email=t@example.org", ...args], { cwd: project, stdio: "pipe" });
+  fs.writeFileSync(path.join(project, "t3.json"), JSON.stringify({ scripts: [{ command: "exit 3", runOnWorktreeCreate: true, async: false }] }));
+  git("init", "-q", "-b", "main");
+  git("add", ".");
+  git("commit", "-qm", "start");
+  app.runs.setups.remember(project, "exit 3");
+  const other = await newChat(server), working = ask("hush", { ...ALL, id: original }, other);
+  const writer = await until(() => { const r = app.runs.running.get(other); return r?.begun && r; });
+  try {
+    await ask(select(project));
+    const turn = app.store.turn(chat, 1);
+    assert.equal(turn.agent_failure?.code, "setup_failed");
+    assert.doesNotMatch(JSON.stringify(turn), /undefined|has not said yes/);
   } finally {
     app.runs.stop(other, writer.request);
     await working;

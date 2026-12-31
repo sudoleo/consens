@@ -141,7 +141,7 @@ def test_a_change_is_checked_refined_committed_and_taken_back(browser, world, sh
         page.locator("#connectPanelButton").click()
     page.locator("button.connect-panel-row", has_text="feat/mehrwertsteuer").click()
     level = page.locator('.connect-panel-scroll[data-kind="git"]')
-    level.get_by_role("button", name="Committen und Pull Request öffnen").wait_for()
+    level.get_by_role("button", name="Committen, pushen und Pull Request öffnen").wait_for()
     picture(page, computer, "4-git")
     level.get_by_role("button", name="Committen", exact=True).click()
     page.wait_for_timeout(1000)

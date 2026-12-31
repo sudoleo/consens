@@ -106,7 +106,7 @@ export class ProjectTools {
     const { place, device, at, lies } = run;
     const apart = Boolean(place.path) && run.folder !== place.path;
     try {
-      const { id } = this.running.start({ chat: run.chat, command, folder: run.folder, title, port, locked: !free, access: place.access, place, device, at, lies, apart });
+      const { id } = this.running.start({ chat: run.chat, command, folder: run.folder, title, port, locked: !free, access: place.access, place, device, at, lies, apart, beside: apart ? this.runs.projects.gitBeside(run.chat) : null });
       return await this.told(run, id, command, gone);
     } catch (error) {
       if (!LOCK[error.code]) throw error;

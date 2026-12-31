@@ -220,8 +220,9 @@
     asking.delete(view.chat);
     // A program from before this route: neither the branch nor a way to open the folder.
     places.set(view.chat, { of, here: found?.here === true, missing: found?.missing === true, clears: found?.clears === true, tree: found?.tree === true, resumes: found?.resumes === true,
-      stands: typeof found?.stands === "string" ? found.stands.slice(0, 200) : "",
-      kept: typeof found?.kept === "string" ? found.kept.slice(0, 200) : "", branch: typeof found?.branch === "string" ? found.branch.slice(0, 200) : "" });
+      stands: typeof found?.stands === "string" ? found.stands.slice(0, 200) : "", goes: typeof found?.goes === "string" ? found.goes.slice(0, 200) : "",
+      // One from before the list names only the last.
+      rests: (Array.isArray(found?.rests) ? found.rests : [found?.kept]).filter(name => typeof name === "string" && name).map(name => name.slice(0, 200)).slice(-5), branch: typeof found?.branch === "string" ? found.branch.slice(0, 200) : "" });
     if (now?.chat === view.chat) draw();
   }
   // Only a project of the person's stands anywhere in Git; its rows are connect-git.js. The files an answer names (named-files.js) come with it.
@@ -606,7 +607,7 @@
 
   // The files of the answer they took that are not in their project yet.
   function showMissing(entry, from) {
-    const body = enter(from, { chat: entry.list.chat, kind: "missing", title: entry.own ? App.t("Working copy") : App.t("Not in your project yet") });
+    const body = enter(from, { chat: entry.list.chat, kind: "missing", title: entry.own ? App.t(entry.branch !== undefined ? "Worktree" : "Working copy") : App.t("Not in your project yet") });
     if (!body) return;
     const host = element("div", "");
     body.append(host);
@@ -663,7 +664,7 @@
   function lacking(view, own) {
     return view.running ? [] : (App.connectSeveral?.waiting?.(view.chat) || []).filter(entry => entry.own === own).map(entry => ({
       key: `missing:${entry.answer}`, glyph: "changes", arrow: true, run: node => showMissing(entry, node),
-      words: !entry.files ? App.t("Working copy") : entry.files === 1 ? App.t("1 file not in your project yet") : App.t("{count} files not in your project yet", { count: entry.files }) }));
+      words: entry.branch ? App.t("{branch} is not merged yet", { branch: entry.branch }) : !entry.files ? App.t("Working copy") : entry.files === 1 ? App.t("1 file not in your project yet") : App.t("{count} files not in your project yet", { count: entry.files }) }));
   }
 
   function projectsOf(view) {
@@ -693,20 +694,19 @@
     else list.push({ key: "folder", glyph: "folder", words: App.t(project.access === "all" ? "Whole computer" : "A folder of its own for this chat") });
     const missing = project.copy && placeOf(view.chat)?.missing;
     if (missing) list.push({ key: "copy", glyph: "copy", words: App.t("The working copy is missing") });
-    else if (placeOf(view.chat)?.resumes) list.push({ key: "copy", glyph: "copy", words: App.t("The worktree was cleared away. Your next message goes on with the branch {branch}.", { branch: placeOf(view.chat).stands }) });
+    else if (placeOf(view.chat)?.resumes) list.push({ key: "copy", glyph: "copy", words: placeOf(view.chat).goes ? App.t("The worktree was cleared away. Your next message goes on with the branch {branch}.", { branch: placeOf(view.chat).goes }) : App.t("The worktree was cleared away. Your next message gets a new one.") });
     else if (App.connectAccess?.apart(view.device, view.chat)) list.push({ key: "copy", glyph: "copy", words: App.t(placeOf(view.chat)?.tree
-      ? placeOf(view.chat).clears ? "Works in a Git worktree that goes by itself. Commits stay in your project." : "Works in a Git worktree of its own"
+      ? placeOf(view.chat).clears ? "Works in a Git worktree. After some days without a message its folder is cleared away, its commits stay." : "Works in a Git worktree of its own"
       : placeOf(view.chat)?.clears ? "Works in a copy that goes by itself once your project has everything" : "Works in a copy of its own") });
-    if (!project.copy && placeOf(view.chat)?.stands) list.push({ key: "stands", glyph: "copy", words: App.t("Commits of the worktree are on the branch {branch}.", { branch: placeOf(view.chat).stands }) });
-    const kept = placeOf(view.chat)?.kept;
-    if (kept) list.push({ key: "kept", glyph: "folder", words: App.t("The copy was cleared away. What only it had is in {folder}.", { folder: `consens/${kept}` }) });
+    if (!project.copy && placeOf(view.chat)?.stands && placeOf(view.chat).stands !== placeOf(view.chat).goes) list.push({ key: "stands", glyph: "copy", words: App.t("Commits of the worktree are on the branch {branch}.", { branch: placeOf(view.chat).stands }) });
+    for (const kept of placeOf(view.chat)?.rests || []) list.push({ key: `kept:${kept}`, glyph: "folder", words: App.t("The copy was cleared away. What only it had is in {folder}.", { folder: `consens/${kept}` }) });
     const here = App.connect.systemOf(navigator.userAgentData?.platform || navigator.platform || "");
     // The window opens on that computer: of use only to whoever sits at it.
     const sits = device?.online && !App.connect.handheld() && App.connect.systemOf(device.platform) === here && lane?.key.state === "allowed";
     if (sits && placeOf(view.chat)?.here) list.push({ key: "open", glyph: "out", words: App.t(OPEN[here]), run: () => openFolder(view) });
     if (project.copy && device?.online && !view.running) list.push(missing
       ? { key: "replace", glyph: "copy", words: App.t("Create a new copy"), run: () => App.connectCopy.replace(view.chat) }
-      : { key: "drop", glyph: "bin", words: App.t("Discard the copy"), run: () => App.connectCopy.drop(view.chat) });
+      : { key: "drop", glyph: "bin", words: App.t(placeOf(view.chat)?.tree ? "Discard the worktree" : "Discard the copy"), run: () => App.connectCopy.drop(view.chat) });
     return list;
   }
 

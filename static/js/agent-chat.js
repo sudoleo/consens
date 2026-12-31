@@ -2085,8 +2085,13 @@
   // (docs/connect.md, "Kopien eines Projekts"). It goes to one model, however
   // many are chosen beside the field: several would only make copies again.
   const bringing = new Set();
-  async function bringOver(question, turnId) {
+  async function bringOver(question, turnId, forChat = "") {
     const chatId = selectedIdentity()?.chatId;
+    // Asked for in a chat that is no longer the open one.
+    if (forChat && forChat !== chatId) {
+      App.showPopup?.("Another chat is open now. Go back to the one you meant and try again.");
+      return;
+    }
     const busy = () => {
       const context = registry.visible();
       return context && registry.isExecuting(context.runId);
@@ -3689,7 +3694,7 @@
     if (device) {
       if (App.connectSeveral?.on?.()) return;
       destinations.set(item, { ...settings, timezone, files, device, project: config.planProject,
-        ...(config.ownCopy ? { own_copy: true } : {}), check: metadata.check });
+        ...App.connectAccess?.asCopy(config.ownCopy), check: metadata.check });
     } else {
       if (isPlanId(pick.model_id) || App.agentGoogle?.selection?.() || App.agentGoogle?.consent?.()) return;
       const comparisonModels = comparisonSelection();
@@ -5915,7 +5920,7 @@
     const first = basis?.bookmarkId ? {} : { ...(metadata.chatId ? { chat: metadata.chatId } : {}), ...(projectId ? { project_id: projectId } : {}), ...(mcpServers ? { servers: mcpServers } : {}) };
     if (!(await App.connectOutbox.put(chat, { id: context.requestIdentity, chatReviewers: metadata.chatReviewers, text: context.question, files, model_id, reasoning_effort: reasoning_effort || "default",
       timezone: deviceTimezone(), tried: metadata.requestSent === true && !after, ...(after ? { after, busy: true } : {}), ...first, ...heard(metadata),
-      ...(own ? { check: metadata.check, device: own, project: context.config.planProject, ...(context.config.ownCopy ? { own_copy: true } : {}) } : { body: metadata.asks }),
+      ...(own ? { check: metadata.check, device: own, project: context.config.planProject, ...App.connectAccess?.asCopy(context.config.ownCopy), ...(context.config.autoWorkspace ? { auto_workspace: true } : {}) } : { body: metadata.asks }),
       ...(fileIds.length ? { fileIds, meta: metadata.uploadedFiles || context.attachmentMeta } : {}) }))) return false;
     if (!registry.isAuthCurrent(context)) return true;
     // The row over the field has the message now, so the thread is the saved one.
@@ -6107,7 +6112,8 @@
       let refusal = "";
       const stored = await App.connectOutbox.put(home || "", { chatReviewers, text: question, ...heard({ spoken }), files: selected?.payload ?? window.getAttachmentsPayload?.() ?? [], model_id: settings.model_id,
         reasoning_effort: settings.reasoning_effort || "default", timezone: deviceTimezone(), ...(projectId ? { project_id: projectId } : {}),
-        ...(own ? { check, device: own.device_id, project, ...(App.connectAccess?.ownCopy(own.device_id, home || "", project) ? { own_copy: true } : {}) }
+        ...(own ? { check, device: own.device_id, project, ...App.connectAccess?.asCopy(App.connectAccess.ownCopy(own.device_id, home || "", project)),
+          ...(project && App.connectAccess?.autoWorkspace?.(own.device_id, home || "", project) ? { auto_workspace: true } : {}) }
           : { body: askBody({ bookmarkId: basis?.bookmarkId || newBookmark(), settings, reviewerMode, comparisonModels, projectId }), ...(servers ? { servers } : {}) }) },
         { refused: message => { refusal = message; } })
         .finally(() => { putAside = false; });
@@ -6412,7 +6418,7 @@
         ...(retry?.resume ? planRun(context) ? { resume: true, turn: retry.basis?.turnId } : { resume_turn_id: retry.basis?.turnId } : {}),
         ...(context.config.planProject ? { project: context.config.planProject } : {}),
         ...(context.config.projectPage ? { project_page: context.config.projectPage } : {}),
-        ...(context.config.ownCopy ? { own_copy: true } : {}),
+        ...App.connectAccess?.asCopy?.(context.config.ownCopy),
         ...(context.config.autoWorkspace ? { auto_workspace: true } : {}),
         ...(context.config.coordinates && !context.config.temporary ? { coordinates: true } : {}),
       };

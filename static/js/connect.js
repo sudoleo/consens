@@ -141,6 +141,8 @@
       access: Number.isInteger(raw.access) ? raw.access : 0,
       // Whether a chat can work in a copy of its own of a project (connect-copy.js).
       copies: raw.copies >= 1, autoWorkspace: raw.copies >= 2,
+      // Whether that copy is a worktree in a project with Git: with a branch to begin with, and merged by a click.
+      worktrees: raw.copies >= 3,
       // Whether it can read what Claude and ChatGPT do there on a schedule (plan-schedules.js).
       schedules: raw.schedules >= 1,
       // Whether a chat that stopped at a limit goes on there once the plan is free again (plan-later.js).
@@ -916,6 +918,9 @@
       program_error: ["The consens app on your computer couldn’t do that", again],
       chat_damaged: ["A file of this chat is damaged", []],
       copy_incomplete: ["The project copy wasn’t finished", [["own-copy", "Create a copy and send"]], t("Nothing was sent. You can discard the copy in the project panel.")],
+      base_gone: ["The branch you chose is no longer there", [["own-copy", "Begin with the main branch"]], t("Nothing was sent.")],
+      base_unfit: ["No worktree can begin with this branch", [["own-copy", "Begin with the main branch"]], t("Nothing was sent.")],
+      setup_failed: ["The setup command of this project failed", again, t("The AI has not begun its work. The output is above. Send your message again to begin all the same.")],
       copies_full: ["There are too many project copies", [direct, ...again], t("Discard one that a chat no longer needs.")],
       copy_large: ["This project is too large for a copy of its own", [direct]],
       too_large: provider && [t("This message is too large for {provider}", vars), [other]],
@@ -1061,7 +1066,7 @@
 
   // What goes to the computer: named fields alone, so nothing of the consens
   // account (a token in a body, another chat's settings) travels along.
-  const ASK = ["question", "client_request_id", "model_id", "reasoning_effort", "file_ids", "recover_only", "stream", "timezone", "resume", "turn", "models", "consens_models", "consens_images", "consens_cloud", "project", "own_copy", "auto_workspace", "coordinates", "check", "schedules", "raises", "suggest_next", "dictated", "project_page"];
+  const ASK = ["question", "client_request_id", "model_id", "reasoning_effort", "file_ids", "recover_only", "stream", "timezone", "resume", "turn", "models", "consens_models", "consens_images", "consens_cloud", "project", "own_copy", "base", "auto_workspace", "coordinates", "check", "schedules", "raises", "suggest_next", "dictated", "project_page"];
   // What this browser attached itself: file id -> {name, sum}, the sum still being worked out.
   const attachments = new Map();
   // Carried ids are reused on other computers and in other chats.
@@ -1124,7 +1129,7 @@
       if (parse(body.model_id)) authors.set(body.chat_id, parse(body.model_id).plan);
       const sent = { ...only(body, ASK), chat_id: own.chat, bookmark_id: own.chat };
       // Looking for an answer begins nothing: it carries no level.
-      if (sent.recover_only) { delete sent.project; delete sent.own_copy; delete sent.auto_workspace; delete sent.consens_cloud; }
+      if (sent.recover_only) { delete sent.project; delete sent.own_copy; delete sent.base; delete sent.auto_workspace; delete sent.consens_cloud; }
       // Only this page knows a temporary chat and one on the side; the server decides about the rest.
       else if (!temporaryChats.has(body.chat_id)) {
         const device = state.devices.find(item => item.id === own.device);
@@ -1237,7 +1242,7 @@
   function readProject(raw) {
     if (!record(raw) || !LEVELS.includes(raw.access)) return null;
     return { id: /^[0-9a-f]{12}$/.test(raw.id) ? raw.id : "", name: text(raw.name), access: raw.access,
-      ...(raw.keyed === true ? { keyed: true } : {}), ...(raw.auto === true ? { auto: true } : {}), ...(raw.cloud === true ? { cloud: true } : {}), ...(raw.copy === true ? { copy: true } : {}) };
+      ...(raw.keyed === true ? { keyed: true } : {}), ...(raw.auto === true ? { auto: true } : {}), ...(raw.cloud === true ? { cloud: true } : {}), ...(raw.copy === true ? { copy: true, ...(raw.tree === true ? { tree: true } : {}) } : {}) };
   }
 
   const amount = value => (Number.isSafeInteger(value) && value > 0 ? value : 0);
@@ -1286,7 +1291,7 @@
     const access = record(raw.access) ? raw.access : {};
     if (access.kind === "network" && text(access.host)) return { ...hold, access: { kind: "network", host: text(access.host, 300), page: access.page === true, loads: access.loads === true, ...(access.whole === true ? { whole: true } : {}) } };
     if (access.kind === "command" && typeof access.command === "string") {
-      return { ...hold, access: { kind: "command", command: access.command, why: text(access.why, 600), folder: text(access.folder, 500), outside: access.outside === true, ...(access.stays === true ? { stays: true } : {}) } };
+      return { ...hold, access: { kind: "command", command: access.command, why: text(access.why, 600), folder: text(access.folder, 500), outside: access.outside === true, ...(access.stays === true ? { stays: true } : {}), ...(access.once === true ? { once: true } : {}), ...(access.setup === true ? { setup: true } : {}) } };
     }
     if (access.kind === "computer") return { ...hold, access: { kind: "computer" } };
     if (access.kind === "cloud" && text(access.title)) return { ...hold, access: { kind: "cloud", title: text(access.title, 300), task: typeof access.task === "string" ? access.task : "" } };
@@ -1580,7 +1585,7 @@
     const { uid } = state;
     // It is one account's: neither its words nor what comes back outlive it on this page.
     const still = value => { if (state.uid !== uid) throw new DOMException("Another account", "AbortError"); return value; };
-    if (own.body.project) App.connectAccess?.going(own.device, own.chat, own.body.project, own.body.own_copy);
+    if (own.body.project) App.connectAccess?.going(own.device, own.chat, own.body.project, own.body.own_copy, own.body.base);
     const body = still(await vouched(await guided(own), own.chat));
     const response = still(await App.connectKey.sent({ uid, device: own.device, line: own.line, body, sign: own.sign },
       signed => fetch(own.url, { ...init, body: signed })));

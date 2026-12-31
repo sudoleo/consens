@@ -80,8 +80,8 @@ export function runtimes(search, home = os.homedir()) {
   return { folders: [...folders], files: [...files] };
 }
 
-/** The profile. `folder` and `tmp` with every link in them resolved. */
-export function lockFor({ folder, tmp, access, search = "", home = os.homedir() }) {
+/** The profile. `folder` and `tmp` with every link in them resolved. `beside`: where a worktree has its repository, to read what is its own there. */
+export function lockFor({ folder, tmp, access, search = "", home = os.homedir(), beside = null }) {
   const own = runtimes(search, home);
   const locked = access === "folder" ? [...STEERING_FILES, ...GIT_FILES, "HEAD"] : STEERING_FILES;
   const list = (kind, places) => places.map((place) => `(${kind} ${text(place)})`).join(" ");
@@ -94,7 +94,7 @@ export function lockFor({ folder, tmp, access, search = "", home = os.homedir() 
 (allow sysctl-read ${FACTS.map((name) => (name.endsWith("*") ? `(sysctl-name-prefix ${text(name.slice(0, -1))})` : `(sysctl-name ${text(name)})`)).join(" ")})
 (allow file-read-metadata)
 (allow file-read* ${list("subpath", [...SYSTEM, ...own.folders])} ${list("literal", [...SYSTEM_FILES, ...own.files, ...DEVICES])})
-(allow file-read* file-write* (subpath ${text(folder)}) (subpath ${text(tmp)}))
+${beside ? `(allow file-read* (subpath ${text(beside.common)}))\n(deny file-read* (subpath ${text(`${beside.common}/worktrees`)}))\n(allow file-read* (subpath ${text(beside.git)}))\n` : ""}(allow file-read* file-write* (subpath ${text(folder)}) (subpath ${text(tmp)}))
 (allow file-write-data file-ioctl ${list("literal", DEVICES)})
 (allow file-read* file-write* file-ioctl (regex #"^/dev/ttys[0-9]+$"))
 (allow pseudo-tty)

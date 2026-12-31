@@ -36,10 +36,12 @@ export class Holds {
    * chat was allowed for good and `remember` writes that down. `signed`: an
    * answer to the AI's own question needs a signature as well. `free` says
    * whether the person switched on Full auto for this chat, `offers` whether
-   * they could do so from here.
+   * they could do so from here. `where`: "copy" for a chat in its own copy of a
+   * project, "back" for one that had one and "project" otherwise. What was allowed for good in one of them
+   * does not hold in the other, although the folder is called the same.
    */
-  constructor({ show, remembered = () => ({}), remember = () => {}, free = () => false, offers = () => false, signed = false, readOnly = false, seconds = HOLD_SECONDS, onChange = () => {} }) {
-    Object.assign(this, { show, remembered, remember, free, offers, signed, readOnly, seconds, onChange });
+  constructor({ show, remembered = () => ({}), remember = () => {}, free = () => false, offers = () => false, signed = false, readOnly = false, seconds = HOLD_SECONDS, where = () => "project", onChange = () => {} }) {
+    Object.assign(this, { show, remembered, remember, free, offers, signed, readOnly, seconds, where, onChange });
     this.queue = [];
     this.open = null;
     this.refused = new Set();
@@ -76,15 +78,15 @@ export class Holds {
    * switch on the message brought it along (cloud.mjs). Whether the AI may use the
    * computer itself is a choice for all chats, so no switch of one of them makes it.
    */
-  known({ command, folder = "", host, page, loads, stays, cloud, computer }) {
+  known({ command, folder = "", host, page, loads, stays, once, cloud, computer }) {
     // A provider cannot turn the parent’s Full auto or a saved grant into extra rights for a reader.
     if (this.readOnly && (command !== undefined || host !== undefined || cloud || computer)) return "deny";
     if (computer) return "";
     if (cloud) return this.clouded ? "continue" : this.refused.has(CLOUD) ? "deny" : "";
     if ((command !== undefined || host !== undefined) && this.free()) return "continue";
-    if (stays) return "";
+    if (stays || once) return "";
     const { commands = [], hosts = [], pages = [], loads: all = false } = this.remembered();
-    if (command !== undefined) return commands.some((entry) => entry.command === command && entry.folder === folder) ? "continue" : "";
+    if (command !== undefined) return commands.some((entry) => entry.command === command && entry.folder === folder && (entry.where || "project") === this.where()) ? "continue" : "";
     if (host === undefined) return "";
     if (loads && all) return "continue";
     if (page ? pages.some((other) => sameSite(other, host)) : hosts.includes(host)) return "continue";
@@ -104,7 +106,7 @@ export class Holds {
         entry.resolve({ action: known });
         continue;
       }
-      const { command, why, folder, outside, stays, host, page, loads, question, options = [], multiple, halt, cloud, computer, seconds = this.seconds } = entry.request;
+      const { command, why, folder, outside, stays, once, setup, host, page, loads, question, options = [], multiple, halt, cloud, computer, seconds = this.seconds } = entry.request;
       const asks = question !== undefined;
       // Cut, it would no longer be what runs, and nobody can judge what they do not see.
       if (command !== undefined && command.length > COMMAND) {
@@ -116,7 +118,7 @@ export class Holds {
         ...(halt || (asks ? { ask: "choice", request: cut(question, TEXT), choices: options.map(({ label }) => cut(label, 200)), options: options.map(({ label, description }) => ({ label: cut(label, 200), description: cut(description, 1000) })), multiple: multiple === true }
           : cloud ? { access: { kind: "cloud", title: cut(cloud.title, 200), task: cut(cloud.task, TEXT) } }
           : computer ? { access: { kind: "computer" } }
-          : { ...(this.offers() ? { auto: true } : {}), access: host === undefined ? { kind: "command", command, why: cut(why, 500), folder: outside ? "" : cut(folder, 500), ...(outside ? { outside } : {}), ...(stays ? { stays } : {}) } : { kind: "network", host: cut(host, 300), ...(page ? { page } : {}), ...(loads ? { loads, whole: true } : {}) } })),
+          : { ...(this.offers() ? { auto: true } : {}), access: host === undefined ? { kind: "command", command, why: cut(why, 500), folder: outside ? "" : cut(folder, 500), ...(outside ? { outside } : {}), ...(stays ? { stays } : {}), ...(once ? { once } : {}), ...(setup ? { setup: true } : {}) } : { kind: "network", host: cut(host, 300), ...(page ? { page } : {}), ...(loads ? { loads, whole: true } : {}) } })),
       };
       entry.timer = setTimeout(() => this.drop(entry, "timeout"), seconds * 1000);
       entry.timer.unref();
@@ -149,10 +151,11 @@ export class Holds {
     } else if (action === "steer") {
       if (!words) return "invalid";
     } else if (action !== "deny" && !(entry.request.halt && action === "continue") && !(kind === "access" && (action === "continue" || (action === "always" && (access.kind === "command" || access.page))))) return "invalid";
-    const { command, folder = "", host, page, loads, stays, cloud } = entry.request;
+    const { command, folder = "", host, page, loads, stays, once, setup, cloud } = entry.request;
     // A window from before still offers it. This one time is what it can mean here.
-    if (action === "always" && stays) action = "continue";
-    if (action === "always" && command !== undefined) this.remember({ commands: [...this.remembered().commands || [], { command, folder }].slice(-REMEMBERED) });
+    if (action === "always" && (stays || once)) action = "continue";
+    if (action === "always" && setup) setup.always();
+    else if (action === "always" && command !== undefined) this.remember({ commands: [...this.remembered().commands || [], { command, folder, where: this.where() }].slice(-REMEMBERED) });
     // "always" is for whatever the project loads (`whole`); a page that does not know that yet sends "continue" and means this address.
     if (loads && action === "always") this.remember({ loads: true });
     else if (["continue", "always"].includes(action) && host !== undefined) {

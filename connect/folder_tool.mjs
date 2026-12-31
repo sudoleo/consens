@@ -2,6 +2,7 @@
 import { publicProject } from "./access.mjs";
 import { identityOf, sameFolder } from "./identity.mjs";
 import { projectRules } from "./instructions.mjs";
+import { setupNote } from "./setup.mjs";
 import { realFolder, remote, within } from "./places.mjs";
 import { changedFiles } from "./workspace.mjs";
 
@@ -80,9 +81,21 @@ export class FolderTool {
       run.changing = runs.changes?.begin({ chat: run.chat, turn: run.turn.id, folder });
       await Promise.race([run.changing?.ready, run.halted]);
       if (!current()) return refused("Permission or the directory changed. Stop work.");
+      const setup = busy ? await runs.setUp(run, folder) : null;
+      if (!current() || run.stopping) return refused("The answer is being stopped.");
+      // The project says that nothing works there without it, so no answer goes on there either.
+      if (setup?.stops) {
+        runs.stop(run.chat, run.request, "setup_failed");
+        return refused("The setup command of the project failed, so this answer ends here.");
+      }
+      const note = setupNote(setup).trim();
       return { parts: [
         "Working folder: " + JSON.stringify(folder) + ". Use absolute paths and explicitly set this directory for every command in this answer. The current program still starts commands in the original chat folder. Existing attachments remain there. Files created there are no longer attached automatically. Future answers start in the working folder.",
-        ...(busy ? ["This is an isolated copy. Work only here. The app applies non-conflicting edits to the project automatically."] : []),
+        ...(!busy ? [] : [runs.projects.planted(runs.store.get(run.chat).twin?.id)
+          ? "This is a Git worktree of the project on a branch of its own. Work only here. The project gets its work through Git alone: the person merges the branch below your answer or through a pull request."
+          : runs.projects.brings(runs.store.get(run.chat)) ? "This is an isolated copy. Work only here. The app applies non-conflicting edits to the project automatically."
+            : "This is an isolated copy. Work only here. The person takes the changes into the project below your answer."]),
+        ...(note ? [note] : []),
         ...rulesOf(folder),
       ] };
     } catch (error) {
@@ -104,7 +117,7 @@ export class FolderTool {
     run.turn.agent_settings.project = publicProject(next);
     runs.tasks.listed(run.chat);
     return { parts: [
-      `The project folder is ${JSON.stringify(real)}. Chats you start from now on work in this project, each in its own copy. Read there what you need, and change nothing in it yourself: your own working folder stays the one you have.`,
+      `The project folder is ${JSON.stringify(real)}. Chats you start from now on work in this project, each in a worktree or copy of its own. Read there what you need, and change nothing in it yourself: your own working folder stays the one you have. \`start_chat\` works at once, \`list_chats\` and \`merge_chat\` come with your next answer.`,
       ...rulesOf(real),
     ] };
   }

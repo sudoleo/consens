@@ -286,6 +286,8 @@ export class Coordination {
     if (chosen.who && agreed.who[chosen.provider] !== chosen.who) return refuse("Somebody else may be signed in with that plan now.");
     const apart = Boolean(place.path) && read.apart && (this.runs.atWork(place.path) && this.runs.projects.copies.roomy() || await this.room());
     if (halted()) return refuse(halted());
+    // Waiting for the project's own folder would let the task write into it, and nobody asked for that.
+    if (place.path && read.apart && !apart && this.runs.projects.gitted(place.path)) return refuse(this.runs.projects.full === "disk_full" ? "this computer has too little free space for one more worktree" : "this computer keeps as many worktrees as it can, and none of them is ready to go: each has work that is in no project yet. The person can merge or discard some, or a task that has to run in the project folder itself begins with `own_copy: false`");
     const main = this.store.get(from);
     const auto = this.runs.freeIn(run);
     const right = { access: place.access, device, auto, connection: this.access.device };
@@ -394,7 +396,9 @@ export class Coordination {
   /** The last answer in an automatic copy whose changes have to be brought over, or null. A stopped or broken one goes nowhere by itself: half of the work is not what anybody asked for. */
   fresh(id) {
     const chat = this.store.known(id);
-    if (!brings(chat) || chat.archived_at || !chat.turn_count) return null;
+    // Of a worktree it is only looked at how it stands.
+    const { projects } = this.runs;
+    if (!brings(chat) || !(projects.planted(chat.twin.id) || projects.brings(chat)) || chat.archived_at || !chat.turn_count) return null;
     const turn = this.store.shown(() => this.store.turn(id, chat.turn_count));
     return turn?.status === "completed" && (chat.brought?.turn !== turn.id || chat.brought.state === "waits") ? turn : null;
   }
@@ -435,12 +439,20 @@ export class Coordination {
   }
 
   /** Where the changes of a task are, for the AI that gave it. */
-  static placeTold({ twin, by_hand: byHand, brought }) {
+  static placeTold({ twin, by_hand: byHand, brought: known, turns = [] }) {
     if (!twin) return "";
+    // What was said of an earlier answer does not hold for one that broke off since.
+    const brought = known && turns.length && known.turn !== turns.at(-1) ? null : known;
     const names = (all) => `${all.slice(0, NAMED).map(nameOf).join(", ")}${all.length > NAMED ? ` and ${all.length - NAMED} more` : ""}`;
-    const { state, files = 0, clash, asks, pushed, branch } = byHand ? {} : brought || {};
+    const { state, files = 0, clash, asks, pushed, branch, commits = 0, open = 0, into } = byHand ? {} : brought || {};
+    if (state === "merged") return `Its work is merged into ${nameOf(into)} in the project.`;
+    if (state === "branch") {
+      const made = [commits && `${commits} ${commits === 1 ? "commit" : "commits"}`, open && `${open} ${open === 1 ? "file" : "files"} not committed yet`].filter(Boolean).join(" and ");
+      return `It worked in a Git worktree of its own. Its work is on the branch ${branch ? nameOf(branch) : "of that worktree"} (${made}) and not in the project folder: it comes there with a merge, by the person's click in that chat or with \`merge_chat\` when they want it, or through a pull request.`;
+    }
     if (state === "none") return "It worked in its own copy of the project and changed nothing there that the project lacks.";
     if (state === "waits") return "It worked in its own copy of the project. Somebody is at work in the project folder itself, so the app brings its changes over by itself once that is over.";
+    if (state !== "done" && twin.tree) return "It works in a Git worktree of its own. What it has made there since its last merge is not in the project: it comes there with a merge or through a pull request.";
     if (state !== "done") return "It works in a copy of the project of its own: what it changed there is not in the project until the person takes it over in that chat.";
     return [
       files ? `It worked in its own copy of the project, and the app has brought its changes into the project folder (${files} ${files === 1 ? "file" : "files"}).` : "It worked in its own copy of the project.",

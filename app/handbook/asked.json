@@ -2768,17 +2768,32 @@
   "Zwei Chats am selben Repo, kommen die sich in die Quere?",
   "Parallel an einem Projekt arbeiten lassen",
   "Zweiter Chat wartet, weil der erste im Ordner schreibt",
-  "Ergebnis aus der Kopie ins Original holen",
   "Gibt es Worktrees?",
-  "Kopie verwerfen, was geht dabei verloren?",
-  "Konflikt beim Übernehmen, beide haben dieselbe Stelle geändert",
-  "In eigener Kopie oder Direkt im Projekt",
   "work on two features at the same time in one repo",
   "isolated worktree per chat",
   "merge the changes back into my project",
   "my edits don't show up in the original folder",
   "get the latest project state into the copy",
-  "undo bringing the copy in"
+  "undo bringing the copy in",
+  "Von welchem Branch startet ein neuer Chat?",
+  "Wie kommt die Arbeit aus dem Worktree in main?",
+  "Worktree verwerfen, sind meine Commits dann weg?"
+ ],
+ "plan-copies-plain": [
+  "Mein Projekt hat kein Git, wie arbeiten zwei Chats darin?",
+  "Ergebnis aus der Kopie ins Original holen",
+  "Kopie verwerfen, was geht dabei verloren?",
+  "Konflikt beim Übernehmen, beide haben dieselbe Stelle geändert",
+  "why does my chat use a copy and not a worktree",
+  "Projekt mit Submodulen oder nur ein Unterordner vom Repo"
+ ],
+ "plan-setup-command": [
+  "Im neuen Worktree fehlen node_modules",
+  "Wie kann ich im Worktree automatisch npm install ausführen?",
+  "setup script for new worktrees",
+  "Kommt meine .env mit in den Worktree?",
+  "consens.json Beispiel",
+  "does it read my t3.json"
  ],
  "plan-copies-end": [
   "consens hat meinen Rechner vollgemüllt",
@@ -2788,7 +2803,8 @@
   "Die Kopien brauchen so viel Speicherplatz",
   "old copies take up disk space",
   "when is a project copy deleted",
-  "clean up leftover working folders"
+  "clean up leftover working folders",
+  "Kann ich das Aufräumen der Worktrees abschalten?"
  ],
  "plan-git": [
   "Er soll einen Commit machen und hochladen",

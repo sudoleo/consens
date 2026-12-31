@@ -498,13 +498,13 @@
       const commit = { label: t("Commit"), say: say("Commit what you changed in this chat and leave the other open files as they are.", "Commit the open changes.") };
       if (undecided) return [commit];
       if (pull) found.push({ label: t("Commit and push"), say: say("Commit what you changed in this chat, leave the other open files as they are, and push the branch.", "Commit the open changes and push the branch.") }, commit);
-      else if (one.asks && one.main) found.push(commit, { label: t("Commit and open a pull request"), say: say("Commit what you changed in this chat to a new branch, leave the other open files as they are, push it and open a pull request into {branch}.", "Commit the open changes to a new branch, push it and open a pull request into {branch}.", { branch: named(into) }) });
-      else if (one.asks && into) found.push({ label: t("Commit and open a pull request"), say: say("Commit what you changed in this chat, leave the other open files as they are, push the branch and open a pull request into {branch}.", "Commit the open changes, push the branch and open a pull request into {branch}.", { branch: named(into) }) }, commit);
+      else if (one.asks && one.main) found.push(commit, { label: t("Commit, push and open a pull request"), say: say("Commit what you changed in this chat to a new branch, leave the other open files as they are, push it and open a pull request into {branch}.", "Commit the open changes to a new branch, push it and open a pull request into {branch}.", { branch: named(into) }) });
+      else if (one.asks && into) found.push({ label: t("Commit, push and open a pull request"), say: say("Commit what you changed in this chat, leave the other open files as they are, push the branch and open a pull request into {branch}.", "Commit the open changes, push the branch and open a pull request into {branch}.", { branch: named(into) }) }, commit);
       else found.push(commit, ...(one.remote ? [{ label: t("Commit and push"), say: say("Commit what you changed in this chat, leave the other open files as they are, and push the branch.", "Commit the open changes and push the branch.") }] : []));
     } else {
       if (undecided) return [];
       const push = one.remote && (one.pushed ? one.unpushed : one.ahead);
-      if (!pull && one.asks && into && !one.main && one.ahead && one.pull?.state !== "merged") found.push({ label: t("Open a pull request"), say: at + t("Push the branch and open a pull request into {branch}.", { branch: named(into) }) });
+      if (!pull && one.asks && into && !one.main && one.ahead && one.pull?.state !== "merged") found.push({ label: t("Push and open a pull request"), say: at + t("Push the branch and open a pull request into {branch}.", { branch: named(into) }) });
       else if (push) found.push({ label: t("Push"), say: at + t("Push the branch.") });
     }
     if (one.behind && !one.open && !one.main && found.length < 2) found.push({ label: t("Bring in {branch}", { branch: into }), say: at + t("Bring the newest {branch} into this branch and solve conflicts so that both changes stay.", { branch: named(into) }) });

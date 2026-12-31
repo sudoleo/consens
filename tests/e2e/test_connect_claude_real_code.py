@@ -201,7 +201,7 @@ def test_from_the_change_to_a_pull_request_with_green_checks(browser, world, sho
     page = begin(browser, base, plan_checker="off")
     ask(page, "price(net, country) in src/price.js soll für 'de' 19 % Mehrwertsteuer aufschlagen. Nur diese Datei ändern, keine Tests laufen lassen. Kurz antworten.")
     ended(page, computer, "1-geaendert")
-    git_level(page).get_by_role("button", name="Committen und Pull Request öffnen").click()
+    git_level(page).get_by_role("button", name="Committen, pushen und Pull Request öffnen").click()
     page.wait_for_timeout(1000)
     ended(page, computer, "2-pull-request")
     level = looks_again(page)

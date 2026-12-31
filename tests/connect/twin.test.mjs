@@ -67,7 +67,7 @@ async function discard(post) {
 test("a chat works in its copy, says so, and one click brings everything over and another takes it back", async (t) => {
   const { app, server, chat, turn, project, read, copy, changes, take, back, all, last, plain, folder } = await twin(t, { "old/x.txt": "x\n", "run.sh": "x\n", "same.txt": "same" },
     save({ "a.txt": lines({ 2: "two" }), "new/deep/n.txt": "n\n", "old/x.txt": null, "run.sh": "y\n" }), { prepare: (at) => fs.chmodSync(at("run.sh"), 0o755) });
-  assert.equal(server.hellos.at(-1).copies, 2);
+  assert.equal(server.hellos.at(-1).copies, 3);
   assert.deepEqual([last().workspace, last().reads], [copy(), []]);
   assert.match(last().instructions, /a copy of the person's project that belongs to this chat/);
   assert.notEqual(copy(), project);
@@ -1030,7 +1030,7 @@ test("a chat that branches off gets a copy of its own", async (t) => {
   const { twin: made } = app.store.get(other);
   assert.ok(made && made.folder !== copy());
   assert.equal(read("b.txt", made.folder), null);
-  assert.match(last().text, /It has a new copy/);
+  assert.match(last().text, /You work in a new copy of the project now\. It need not have/);
 });
 
 test("a chat without a project has no copy, and one that has asked keeps it without asking again", async (t) => {

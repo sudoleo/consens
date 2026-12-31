@@ -67,6 +67,11 @@ body.is-watch-view :is(.app-top-actions, .app-mobile-header) > .composer-access 
 }
 .place-row[aria-checked="true"] > .place-switch { background: var(--switch-on); }
 .place-row[aria-checked="true"] > .place-switch::after { background: var(--switch-on-knob); transform: translateX(12px); }
+.place-base { display: flex; align-items: center; gap: 10px; padding: 2px 10px 8px 36px; color: var(--ink-3); font-size: var(--font-size-xs); }
+.place-branch { flex: 1; min-width: 0; min-height: 30px; padding: 4px 8px; border: 1px solid var(--line-soft); border-radius: 10px; background: var(--ground); color: var(--ink); font: inherit; text-overflow: ellipsis; }
+.place-branch:focus-visible { outline: var(--focus-ring); outline-offset: 1px; }
+[data-sheet] > .place-base { padding-left: 62px; font-size: 1rem; }
+[data-sheet] .place-branch { min-height: 44px; font-size: 1rem; }
 .place-todo { margin: 0; padding: 2px 10px 10px 38px; color: var(--ink-2); font-size: var(--font-size-xs); line-height: 1.45; }
 .place-todo > p { margin: 0 0 6px; }
 .place-todo > code { display: block; padding: 8px 10px; border-radius: 10px; background: var(--hover); font-family: var(--font-mono); font-size: 12px; overflow-wrap: anywhere; user-select: all; }

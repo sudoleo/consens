@@ -117,7 +117,7 @@ test("a helper that asks says so where the person looks, takes no place meanwhil
   const { turn, response } = last(await answer.finish());
   assert.match(response, /allow=\{"action":"continue"\}/);
   assert.equal(helpersOf(turn)[0].waiting, undefined);
-  assert.deepEqual(app.store.get(asking.id).allowed.commands, [{ command: "git push", folder: "" }]);
+  assert.deepEqual(app.store.get(asking.id).allowed.commands, [{ command: "git push", folder: "", where: "project" }]);
   assert.equal(app.store.get(chat).allowed, undefined);
   const next = page.request("POST", "/agent", question(chat, hand("allow")));
   const [second] = await until(() => live(next)[0]?.waiting && live(next));

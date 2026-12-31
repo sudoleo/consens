@@ -616,6 +616,16 @@ describe("App.connectOutbox", () => {
     expect(mac.asked).toEqual([]);
   });
 
+  it("still leaves it to the computer where the chat works, once the message goes out", async () => {
+    const mac = computer(), page = boot(database(), mac), folder = { id: "a1b2c3d4e5f6", access: "folder", auto: false };
+    mac.project = folder;
+    await page.outbox.put(CHAT, message("Go", { project: folder, auto_workspace: true }));
+    mac.online = true;
+    page.tell();
+    await vi.waitFor(() => expect(mac.begun.length).toBe(1), 3000);
+    expect(mac.begun[0].auto_workspace).toBe(true);
+  });
+
   it("keeps the wish for a copy of its own, and never moves into the project instead", async () => {
     const folder = { id: "a00000000001", access: "folder" };
     const mac = computer(), page = boot(database(), mac);

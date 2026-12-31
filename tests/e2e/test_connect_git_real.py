@@ -288,7 +288,7 @@ def test_from_the_change_to_the_merged_pull_request(browser, served, shop, view)
     git_level = level(page)
     expect(git_level.locator(".git-review")).to_contain_text("Keine offenen Anmerkungen", timeout=10_000)
 
-    git_level.get_by_role("button", name="Committen und Pull Request öffnen").click()
+    git_level.get_by_role("button", name="Committen, pushen und Pull Request öffnen").click()
     github.say(check("test"), check("lint"))
     ended(page, "als Pull Request #12 geöffnet")
     assert git(shop, "log", "-1", "--format=%s", "origin/feat/mehrwertsteuer") == "Mehrwertsteuer im Preis"
@@ -493,7 +493,7 @@ def test_git_actions_remain_available_without_a_github_login(browser, served, sh
     ask(page, VAT)
     ended(page, "enthält jetzt die Mehrwertsteuer")
     panel = level(page)
-    expect(panel.get_by_role("button", name="Committen und Pull Request öffnen")).to_be_visible()
+    expect(panel.get_by_role("button", name="Committen, pushen und Pull Request öffnen")).to_be_visible()
     expect(panel.locator(".git-pull")).to_be_empty()
     assert page.failures == []
     page.context.close()
@@ -510,7 +510,7 @@ def test_unreachable_repository_keeps_actions_and_refresh_observes_a_branch_swit
         panel = level(page)
     pull = panel.locator(".git-pull")
     expect(pull).to_contain_text("Der Pull Request konnte nicht aktualisiert werden.")
-    expect(panel.get_by_role("button", name="Committen und Pull Request öffnen")).to_be_visible()
+    expect(panel.get_by_role("button", name="Committen, pushen und Pull Request öffnen")).to_be_visible()
     git(shop, "switch", "-qc", "feat/zweiter")
     git(shop, "add", ".")
     git(shop, "commit", "-qm", "Im zweiten Branch")

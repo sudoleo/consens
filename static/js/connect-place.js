@@ -13,6 +13,8 @@
   const FOLDER = "M3.5 7.4a2 2 0 0 1 2-2h3.6a2 2 0 0 1 1.5.7l1 1.2h6.9a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z";
   const NONE = "M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0zM6.4 17.6 17.6 6.4";
   const COMPUTER = "M5.5 5.5h13a1 1 0 0 1 1 1v9h-15v-9a1 1 0 0 1 1-1zM2.5 18.5h19";
+  const BRANCH = "M7 8v8M9 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM9 18a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM19 8a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM17 10c0 4-8 2-8 6";
+  const FORK = "M4 12h5M9 12l5.5-5H20M9 12l5.5 5H20";
   const AUTO = "M5.5 6.5 11 12l-5.5 5.5M12.5 6.5 18 12l-5.5 5.5";
   let menu = null, button = null, drawn = "";
 
@@ -68,6 +70,17 @@
     return [box];
   }
 
+  // The branch a new worktree begins with, as the server has it by then.
+  function begins(work) {
+    const box = el("label", "place-base", "Begins with"), select = el("select", "place-branch");
+    select.dataset.key = "base";
+    for (const name of access.starts(work)) select.append(given(Object.assign(el("option", "", name), { value: name })));
+    select.value = work.base || work.branches.first;
+    select.addEventListener("change", () => access.setBase(select.value));
+    box.append(select);
+    return box;
+  }
+
   function parts(at) {
     const { device, chat, own, now, has, granted, copy, auto } = at;
     const pick = (level, folder) => { close({ focus: true }); access.choose(level, folder); };
@@ -92,7 +105,13 @@
       line.append(el("span", "place-switch"));
       return line;
     };
-    const switches = [];
+    const { work } = at, switches = [];
+    if (work) {
+      list.push(divider(), el("p", "place-title", "How this chat works"));
+      for (const { mode, name, note } of access.ways(work)) list.push(row(`work:${mode}`, name, { path: { auto: FORK, project: FOLDER, apart: BRANCH }[mode], note, chosen: work.mode === mode, run: () => access.setWork(mode) }).node);
+      if (work.mode === "apart" && work.branches && access.starts(work).length > 1) list.push(begins(work));
+      else if (work.mode === "apart" && work.failed) list.push(el("p", "place-hint", work.wish ? t("The branches could not be loaded. It begins with {branch}.", { branch: work.wish }) : "The branches could not be loaded. It begins with the main one."));
+    }
     if (copy !== null) {
       switches.push(toggle("copy", "In a copy of its own", copy, { path: "M9.5 8.5h9A1.5 1.5 0 0 1 20 10v9a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 8 19v-9a1.5 1.5 0 0 1 1.5-1.5zM16 5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16",
         note: "The folder stays as it is until you take the changes over.", run: () => access.setCopy(!copy) }));
@@ -112,7 +131,7 @@
     return list;
   }
 
-  const rows = () => [...menu.querySelectorAll(".place-row:not(:disabled), .place-copy")];
+  const rows = () => [...menu.querySelectorAll(".place-row:not(:disabled), .place-copy, .place-branch")];
 
   function place() {
     if (menu.hasAttribute("data-sheet")) { menu.style.removeProperty("left"); menu.style.removeProperty("top"); return; }
@@ -128,12 +147,13 @@
   function draw() {
     const at = access.here();
     if (!at || !button.isConnected) { close(); return; }
+    if (at.work) void access.askBranches(at.device, at.now.id);
     // Drawn anew only when something in it is new: under a finger nothing may be exchanged for the same.
     const { folders, asking, command, trouble, wanted, status, most, icons } = at.own;
-    const state = JSON.stringify([at.device, at.chat, at.now, at.copy, at.auto, at.autoNote, at.has, folders, asking, command, trouble, wanted, status, most, icons]);
+    const state = JSON.stringify([at.device, at.chat, at.now, at.copy, at.work, at.auto, at.autoNote, at.has, folders, asking, command, trouble, wanted, status, most, icons]);
     if (state === drawn) return;
     drawn = state;
-    const focused = document.activeElement?.closest?.(".place-row")?.dataset.key, top = menu.scrollTop;
+    const focused = document.activeElement?.closest?.("[data-key]")?.dataset.key, top = menu.scrollTop;
     for (const node of [...menu.children]) if (!node.matches(".sheet-grip, .sheet-end")) node.remove();
     const end = menu.querySelector(":scope > .sheet-end");
     for (const node of parts(at)) if (end) end.before(node); else menu.append(node);

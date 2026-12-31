@@ -16479,7 +16479,7 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `kept.mjs` (`Kept.before`/`after`, gerufen aus `Runs.drive`, `conclude` und `recover`) legt vorher
   ab, was der Nutzer selbst an diesen Dateien geändert hatte, und trägt danach in `turn.changes`
   ein, wovon etwas weg ist. Helfer arbeiten direkt im Projekt. **Von selbst schreibt dieses Programm nur eines ins
-  Projekt: was eine Aufgabe eines Projektchats in ihrer Kopie fertig gemacht hat** (`deliver`, gerufen von `coordinate.mjs bring`, [Vertrag](connect.md#koordinierender-chat)). `spare` räumt die älteste Kopie weg, die niemand mehr braucht. Auf Wunsch hat ein Chat eine eigene Kopie (`twin`, angelegt von `Runs.parted` vor der Antwort;
+  Projekt: was eine Aufgabe eines Projektchats oder eine automatische Kopie ohne Git fertig gemacht hat** (`deliver`, gerufen von `coordinate.mjs bring`, [Vertrag](connect.md#koordinierender-chat)). `spare` räumt die älteste Kopie weg, die niemand mehr braucht. Auf Wunsch hat ein Chat eine eigene Kopie (`twin`, angelegt von `Runs.parted` vor der Antwort;
   [Vertrag](connect.md#ein-chat-in-eigener-kopie)). Solange nur der Wunsch `apart` gespeichert ist, geben
   `Projects.where` und `Runs.placeOf` das Original nicht frei. Nach Abbruch verlangt `Api.ask` für das Projekt
   erneut `own_copy` (409 `copy_incomplete`, Fehlerkarte in `connect.js`) oder ein ausdrückliches Verwerfen.
@@ -16557,7 +16557,11 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Projekts. `Copies.unsaved` nennt als `grown`, was nur dort committet ist: Nach dem Aufräumen steht es als `resume` am
   Chat, und `Projects.part` legt den Worktree mit der nächsten Nachricht wieder an. `Projects.besides` gibt einem Chat ohne
   Zugriff auf den ganzen Rechner das `.git` und den Ordner des Projekts zu lesen. Antworten mehrerer Modelle beginnen auch
-  mit nicht Committetem (`carry`).
+  mit nicht Committetem (`carry`). **Aus einem Worktree kommt nichts von selbst ins Projekt:** `deliver` meldet nur
+  `state: "branch"`, und `Projects.merge` (`POST …/copy/merge`, Werkzeug `merge_chat`) mergt nach einer Rückfrage
+  ([Vertrag](connect.md#mergen)). `Trees.from` holt vor dem Anlegen den Stand des Servers, `Trees.branches` nennt die Auswahl
+  für „Beginnt mit“. `setup.mjs` (`Setups`, gerufen von `Runs.setUp`) führt den Setup-Befehl des Projekts in der Shell des Nutzers aus, einmal je Worktree (`Copies.fresh`)
+  ([Vertrag](connect.md#setup-befehl)). `parting`/`abandoned` räumen Worktrees gelöschter Chats.
   `Copies.leftOut` lässt in allen anderen Kopien große ignorierte Ordner weg (`copy.left`).
   `clone.mjs` ruft auf dem Mac `clonefile` auf. Die Arbeitskopie übernimmt ganze Einträge und
   steigt nur dort ab, wo darin etwas draußen bleibt,
@@ -17401,6 +17405,7 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `GET …/changes` nur den Status `delivery` und eine leere Liste. `connect-copy.js` fragt mit wachsendem Abstand nach.
   Nur ältere Programme mit `copies: 1` zeigen die manuelle Wahl im Menü. Eine ausdrückliche
   Wahl bei einer fehlgeschlagenen Kopie hat Vorrang. `own_copy` bleibt eine manuelle Kopie, auch beim erneuten Senden aus dem Postfach.
+  Ab `copies: 3` wählt das Menü mit `App.connectAccess.setWork`/`setBase` zwischen Projektordner und Worktree; `asCopy` macht daraus `own_copy` und `base`.
 - `connect-warm.js` (`App.connectWarm.take`): sagt dem Rechner beim ersten Zeichen, wohin die
   Nachricht geht (`POST /chats/warm`), damit das Programm des Abos beim Senden schon offen ist.
   `connect.js` `startChat` nimmt mit `take(device)` die Kennung des dabei angelegten Chats.

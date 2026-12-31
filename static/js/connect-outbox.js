@@ -168,11 +168,11 @@
       && (one.reasoning_effort || "default") === (two.reasoning_effort || "default")
       && level(one) === level(two)
       // A chat that is to work in a copy does so with every message.
-      && (one.own_copy === true || two.own_copy !== true);
+      && (one.own_copy === true || two.own_copy !== true) && (!two.base || one.base === two.base);
   }
 
   // `message`: {id?, text, files, model_id, reasoning_effort, timezone, tried?} and
-  //   on a plan   project, own_copy, for a new chat `device`
+  //   on a plan   project, own_copy, base, auto_workspace, for a new chat `device`
   //   at consens  body: the rest of what POST /agent gets
   //   a new chat  title, project_id, servers (its own tools), chat (made already)
   async function put(chatId, message, { separate = false, refused } = {}) {
@@ -209,6 +209,8 @@
         delete rest.meta;
         delete rest.sums;
       }
+      // Where a chat works was chosen with its first message.
+      if (isNew(chatId) && !old.auto_workspace) delete fresh.auto_workspace;
       return { ...rest, ...fresh, text: App.quote?.join?.([old.text, fresh.text], [old.files, fresh.files]) ?? [old.text, fresh.text].join("\n\n"), files,
         spoken: [...(old.spoken || []), ...(fresh.spoken || [])] };
     });
@@ -254,7 +256,7 @@
     const item = await change(id, old => (old.id !== key || old.tried || leased(old) ? undefined : null));
     if (!item) { load(); return; }
     giveBack(id, item, { here: true });
-    if (isNew(id) && item.own_copy) App.connectAccess?.setCopy(true, { device: item.device, chat: "" });
+    if (isNew(id) && item.device) App.connectAccess?.again(item.device, item);
     if (!App.nativeChat?.focus()) document.getElementById("questionInput")?.focus({ preventScroll: true });
   }
 
@@ -443,7 +445,7 @@
         const check = item.check;
         body = project => {
           return { ...message, model_id: item.model_id, reasoning_effort: item.reasoning_effort || "default", file_ids: fileIds, timezone: item.timezone || "", ...App.nextMessage?.asked(),
-            ...(project ? { project, ...(item.own_copy ? { own_copy: true } : {}) } : {}), ...(named.length ? { consens_models: named } : {}), ...(images ? { consens_images: true } : {}), ...(cloud ? { consens_cloud: "named" } : {}), ...(check ? { check } : {}) };
+            ...(project ? { project, ...(item.own_copy ? { own_copy: true, ...(item.base ? { base: item.base } : {}) } : item.auto_workspace ? { auto_workspace: true } : {}) } : {}), ...(named.length ? { consens_models: named } : {}), ...(images ? { consens_images: true } : {}), ...(cloud ? { consens_cloud: "named" } : {}), ...(check ? { check } : {}) };
         };
       }
       // From here on it may have arrived, whatever comes back.

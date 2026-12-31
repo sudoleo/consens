@@ -72,7 +72,7 @@ export function installed(name, env = process.env) {
 export function output(program, args, { cwd, env, patience = PATIENCE, begun = () => {} } = {}) {
   return new Promise((resolve, reject) => {
     const child = execFile(program, args, { cwd, env, encoding: "buffer", timeout: patience, killSignal: "SIGKILL", maxBuffer: MOST_BYTES, windowsHide: true }, (error, stdout, stderr) => {
-      if (error) reject(Object.assign(new Error("git"), { code: "git", exit: error.code, said: String(stderr || "").slice(0, 400) }));
+      if (error) reject(Object.assign(new Error("git"), { code: "git", exit: error.code, said: String(stderr || "").slice(0, 400), out: stdout?.toString("utf8") || "" }));
       else resolve(stdout.toString("utf8"));
     });
     child.stdin?.end();
@@ -132,8 +132,9 @@ export function selfContained(common) {
 
 // The private Git directory used by inside() deliberately has none of the
 // person's operation state. A clean status there cannot rule out a conflict
-// they have resolved but have yet to continue or abort.
-const PENDING = /^(?:CHERRY_PICK_HEAD|REVERT_HEAD|MERGE_HEAD|REBASE_HEAD|AUTO_MERGE|BISECT_LOG|BISECT_START|rebase-apply|rebase-merge|sequencer|.*\.lock)$/i;
+// they have resolved but have yet to continue or abort. REBASE_HEAD and
+// AUTO_MERGE are no sign of one: Git leaves both behind when it is over.
+const PENDING = /^(?:CHERRY_PICK_HEAD|REVERT_HEAD|MERGE_HEAD|BISECT_LOG|BISECT_START|rebase-apply|rebase-merge|sequencer|.*\.lock)$/i;
 export const pending = (git) => fs.readdirSync(git).some(name => PENDING.test(name));
 const indexOf = (git) => {
   const stat = fs.lstatSync(path.join(git, "index"), { throwIfNoEntry: false });
@@ -199,13 +200,16 @@ export class Names {
     return COMMIT.test(packed) ? packed : "";
   }
 
-  /** Every commit a name under `refs/<kind>/` stands for. */
-  tips(kind) {
+  /** Every name under `refs/<kind>/`, in full. */
+  refs(kind) {
     const found = new Set([...this.packed.keys()].filter((ref) => ref.startsWith(`refs/${kind}/`)));
     const dir = path.join(this.common, "refs", kind);
     if (fs.existsSync(dir)) for (const entry of fs.readdirSync(dir, { recursive: true, withFileTypes: true })) if (entry.isFile()) found.add(["refs", kind, ...path.relative(dir, path.join(entry.parentPath ?? entry.path, entry.name)).split(path.sep)].join("/"));
-    return new Set([...found].map((ref) => this.commit(ref)).filter(Boolean));
+    return found;
   }
+
+  /** Every commit such a name stands for. */
+  tips(kind) { return new Set([...this.refs(kind)].map((ref) => this.commit(ref)).filter(Boolean)); }
 
   /** What every name stands for but those of other repositories: branches, tags, notes and whatever else a program put there. */
   own() {

@@ -44,13 +44,13 @@ After each message it can start up to {{ project_chat_starts }} chats and go on 
 ## How the tasks of a project work together {#project-tasks}
 words: Kopie, own copy, working copy, merge, zusammenführen, übernehmen, taken over, Konflikt, conflict, wait for the folder, wartet auf den Ordner, parallel tasks, Prüfer im Projektchat, reviewer, one voice, report, Prüfbericht, Nachrichten zwischen Chats, Zustellung, vorgemerkt, Wartezeit, Statusantwort, Auskunft, message delivery, full report
 needs: own_plans
-Tasks usually use separate copies. Those that need the project folder take turns. Ask the project chat why a task is waiting. It knows when the folder is busy, memory is low, [[Go easy on this computer]] limits parallel work or the provider is busy. Automatic reports from tasks leave Claude’s current commands running.
+Each task usually has its own worktree, without Git or with submodules a copy. Those that need the project folder take turns. Ask the project chat why a task waits. It knows if the folder is busy, memory is low, [[Go easy on this computer]] limits parallel work or the provider is busy. Automatic reports from tasks leave Claude’s current commands running.
 
-Once a task finishes in its copy, consens brings its changes into the project folder when the folder is free. You can undo that in the task’s chat. If two tasks changed the same place, the task is asked to put both together. The person is asked only where something the project has would be lost, or for a protected file.
+With Git the work of a task stays on its branch until you merge it: tell the project chat, or click below the task’s answer. A copy waits for your click there too. Without Git consens brings changes into the project folder by itself; you can undo that in the task’s chat. If two tasks changed the same place, the task is asked to put both together.
 
-Chats on the same computer can send each other messages. Open the sending step to see the text and times. [[Queued for delivery]] means the message is saved. [[Answer started]] means the receiving chat has left the queue. [[Delivered]] means its model received the message. Time waiting for a slot or the folder is separate from work.
+Chats on the same computer can send each other messages. Open the step to see text and times. [[Queued for delivery]] means the message is saved. [[Answer started]] means the receiving chat has left the queue. [[Delivered]] means its model received the message. Waiting time is separate from work.
 
-A task can start an answer. An information-only update goes to the running answer or waits for the next one without starting it. Tasks still send their results to the project chat automatically. Expand a report and choose [[Open the original answer]] for its full text and context.
+A task can start an answer. An information-only update goes to the running answer or waits for the next one without starting it. Tasks still send their results to the project chat automatically. In a report, [[Open the original answer]] shows the full text.
 
 In the project chat only one voice speaks: what it says while its tasks still work is not reviewed, and of the review of the result only the line above the answer says how it ended. Open that line to read the report.
 
