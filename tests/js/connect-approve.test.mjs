@@ -31,17 +31,16 @@ it("keeps a second computer's approval separate from a late refresh of the first
 });
 
 it("has the switch for fast answers only where the program knows it and ChatGPT is signed in there", async () => {
-  const own = { status: "ready", fast: false, key: { state: "allowed" } }, ask = vi.fn(async () => ({})), refresh = vi.fn(async () => {});
+  const own = { status: "ready", fast: false, key: { state: "allowed" } }, hurry = vi.fn(async () => {});
   const { window: { App } } = loadScripts(["static/js/app-core.js", "static/js/connect-approve.js"], { before(win) {
-    win.App = { connect: { user: () => "owner", subscribe() {}, deviceName: id => id, devices: () => [], ask }, connectAccess: { of: () => own, refresh, unproven: () => "" } };
+    win.App = { connect: { user: () => "owner", subscribe() {}, deviceName: id => id, devices: () => [] }, connectAccess: { of: () => own, hurry } };
   } });
   const device = { id: "mac", online: true, providers: { chatgpt: { state: "ready" } } };
   const row = () => App.connectApprove.habits(device, { switchRow: (_, name, label, note, on, run) => ({ name, on, run }) })[0];
   expect(row()).toMatchObject({ name: "fast", on: false });
   await row().run(true);
   await row().run(false);
-  expect(ask.mock.calls).toEqual([["mac", "POST", "/fast", { on: true }, { sign: true }], ["mac", "POST", "/fast", { on: false }, { sign: false }]]);
-  expect(refresh).toHaveBeenCalledTimes(2);
+  expect(hurry.mock.calls).toEqual([["mac", true], ["mac", false]]);
   device.providers.chatgpt.state = "signed_out";
   expect(row()).toBeUndefined();
   // On, it can always be turned off.

@@ -1779,8 +1779,9 @@ keiner belastet den Rechner. Einen Testrechner, der kämpft, startet `CONSENS_TE
 ## Schnelle Antworten von ChatGPT
 
 OpenAI bietet für ein Modell eine schnelle Bedienung an („Fast“, 1,5- bis 2-mal so schnell), die bei den meisten Modellen den Plan
-schneller aufbraucht. Der Schalter gilt für den Rechner (`fast.mjs`, `fast.json` je Verbindung), ist aus, bis ihn jemand einschaltet, und
-steht in den Einstellungen unter „Verbindungen“ beim Rechner. `POST /fast {on}` → `{fast: {on}}` (Einschalten unterschrieben, sobald
+schneller aufbraucht. Der Schalter gilt für den Rechner (`fast.mjs`, `fast.json` je Verbindung) und ist aus, bis ihn jemand einschaltet. Er
+steht als Blitz „Schnell“ in der Modellauswahl (`model-picker.js modesRow()`) und in den Einstellungen unter „Verbindungen“ beim Rechner; beide
+rufen `connect-access.js hurry()`, das erst die Freigabe dieses Browsers öffnet, wo sie fehlt. `POST /fast {on}` → `{fast: {on}}` (Einschalten unterschrieben, sobald
 Browser freigegeben sind), dasselbe steht in `GET /access`; nennt ein Programm es dort nicht, fehlt der Schalter.
 
 Codex sagt in `model/list`, wie die schnelle Bedienung eines Modells heißt (`serviceTiers`, der Eintrag „Fast“); gefragt wird einmal je
@@ -1791,7 +1792,8 @@ nicht für Prüfer und Nachbesserungen. Tests: `tests/connect/fast.test.mjs`.
 ## Persistent: stundenlang an einem Ziel
 
 OpenAI nennt für einzelne Modelle eine weitere Denkstufe, `persistent` (`policy.mjs LASTING`): Das Modell arbeitet von sich aus weiter, bis
-das Ziel erreicht ist, und wartet dazwischen. Sie steht in der Auswahl beim Modell, sobald Codex sie dort nennt, und ist nie voreingestellt.
+das Ziel erreicht ist, und wartet dazwischen. Sie steht als Unendlich-Zeichen in der Modellauswahl und unter „Nachdenken“, sobald Codex sie beim
+Modell nennt, und ist nie voreingestellt. Was von beidem an ist, zeigt der Modellknopf mit demselben Zeichen; nochmal tippen bringt die Stufe von vorher zurück.
 
 - **Warten:** Codex schläft mit dem Werkzeug `clock.sleep`. `sleep_tool` ist nur in dieser Stufe an (`codexConfig`), sonst könnte jede
   Antwort stundenlang stehen. Es kommt als Item `sleep` und wird zum Schritt `wait` mit `ends_at`; Verlauf und Chatliste zeigen „Wartet bis …“.

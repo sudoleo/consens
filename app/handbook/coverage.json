@@ -506,10 +506,12 @@
   "presets": [
    "Back to presets",
    "Fast reviewers from different labs",
+   "Fast: all ChatGPT chats on {computer}. Usually takes more of your limits.",
    "High Quality",
    "It uses your daily allowance.",
    "Only open models review",
    "Open Models",
+   "Persistent: only this chat. Takes much more of your limits.",
    "The strongest models, for more of your allowance",
    "Uses your daily allowance and {provider} limit."
   ],
@@ -1126,6 +1128,7 @@
   "choose-reviewers": [
    "1 AI cross-checks",
    "Answering models",
+   "Check answers",
    "Choose reviewers",
    "Choose the reviewers of the agent’s work",
    "Independent reviewers follow the agent’s work and pause it when in doubt. Choose them here.",

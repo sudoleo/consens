@@ -621,6 +621,7 @@
     // On the user's own plan nobody cross-checks: the chip says whose plan
     // answers, with its mark.
     const plan = planOf(select);
+    let modes = [];
     const several = plan ? window.App.connectSeveral?.chosen() || [] : [];
     if (plan === "auto") {
       displayLabel = window.App.t("Automatic");
@@ -644,6 +645,15 @@
         displayTitle = t("{models} answer side by side", { models: several.map(model => model.label).join(", ") });
         ariaLabel = `${t(select.getAttribute("aria-label") || "Choose model")}: ${displayLabel}. ${displayTitle}`;
       }
+      const fast = fastOf(plan, window.App.connect.entry(select.value)?.device_id) === true;
+      const lasting = !several.length && effort?.dataset.available === "true" && effort.value === LASTING;
+      modes = [fast && "fast", lasting && "lasting"].filter(Boolean);
+      if (fast) {
+        displayTitle += `. ${t("Fast")}`;
+        ariaLabel += `. ${t("Fast")}`;
+      }
+      // The sign stands for the word, also where the chip has no room for a level.
+      if (lasting) level = "";
       const marks = families.join(" ");
       if (state.displayButton && state.displayButton.dataset.ownPlan !== marks) {
         state.displayButton.querySelector(".model-picker-display-mark")?.remove();
@@ -682,6 +692,12 @@
           text.after(" ", levelNode);
         }
         if (levelNode.textContent !== window.App.t(level)) levelNode.textContent = level;
+      }
+      if ((state.displayButton.dataset.modes || "") !== modes.join(" ")) {
+        state.displayButton.querySelectorAll(".model-picker-mode-icon").forEach(icon => icon.remove());
+        state.displayButton.append(...modes.map(modeIcon));
+        if (modes.length) state.displayButton.dataset.modes = modes.join(" ");
+        else delete state.displayButton.dataset.modes;
       }
       syncPickerLabel(state.displayButton, "title", displayTitle);
       syncPickerLabel(state.displayButton, "aria-label", ariaLabel);
@@ -1229,6 +1245,64 @@
     return model;
   }
 
+  // What ChatGPT can do beside answering: faster, for every chat of its
+  // computer, and on by itself, for this chat (a level of reasoning).
+  const LASTING = 'persistent';
+  const MODE_ICONS = {
+    fast: '<path d="M13 3.5 5.5 13.2h5.7l-.6 7.3 7.9-9.9h-5.8z"/>',
+    lasting: '<path d="M12 12c-1.8-2.6-3.3-4-5.2-4a4 4 0 0 0 0 8c1.9 0 3.4-1.4 5.2-4 1.8-2.6 3.3-4 5.2-4a4 4 0 0 1 0 8c-1.9 0-3.4-1.4-5.2-4z"/>',
+  };
+  function modeIcon(mode) {
+    const icon = el('span', 'model-picker-mode-icon');
+    icon.dataset.mode = mode;
+    icon.setAttribute('aria-hidden', 'true');
+    icon.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">${MODE_ICONS[mode]}</svg>`;
+    return icon;
+  }
+  // Null where the computer does not know it.
+  function fastOf(plan, device) {
+    const own = plan === 'chatgpt' && device ? window.App.connectAccess?.of?.(device) : null;
+    return own?.status === 'ready' && typeof own.fast === 'boolean' ? own.fast : null;
+  }
+
+  function modesRow(select, state, device) {
+    const { t, connect, connectAccess } = window.App;
+    const effort = state.secondarySelect;
+    const fast = fastOf(state.side, device);
+    const lasting = effort?.dataset.available === 'true' && !effort.disabled && Array.from(effort.options).some(option => option.value === LASTING)
+      ? effort.value === LASTING : null;
+    if (fast === null && lasting === null) return null;
+    const box = el('div', 'model-picker-modes');
+    const mode = (key, label, words, on, run) => {
+      const button = el('button', 'model-picker-mode');
+      button.type = 'button';
+      button.dataset.focusKey = `mode:${key}`;
+      button.setAttribute('aria-pressed', String(on));
+      // On, it is said under them, where the tooltip would stand.
+      if (!on) button.title = t(words);
+      button.append(modeIcon(key), el('span', '', label));
+      button.addEventListener('click', event => {
+        event.preventDefault(); event.stopPropagation();
+        run(!on);
+      });
+      box.append(button);
+    };
+    if (fast !== null) mode('fast', 'Fast', '1.5 to 2 times as fast. Most models use up your limits sooner for it.', fast, on => connectAccess.hurry(device, on));
+    if (lasting !== null) {
+      mode('lasting', 'Persistent', 'Works on by itself until the goal is reached, for hours if need be. Uses up your limits much sooner.', lasting, on => {
+        if (on) state.beforeLasting = effort.value;
+        const back = Array.from(effort.options).some(option => option.value === state.beforeLasting) ? state.beforeLasting : 'default';
+        effort.value = on ? LASTING : back;
+        effort.dispatchEvent(new Event('change', { bubbles: true }));
+        renderCustomModelPicker(select);
+      });
+    }
+    // Said once it is on: for what it counts, and what it costs.
+    if (fast) box.append(given(el('p', 'model-picker-plan-note', t('Fast: all ChatGPT chats on {computer}. Usually takes more of your limits.', { computer: connect.deviceName(device) }))));
+    if (lasting) box.append(el('p', 'model-picker-plan-note', 'Persistent: only this chat. Takes much more of your limits.'));
+    return box;
+  }
+
   // One choice, one row, as with consens' own models: the long list of models
   // stands behind "Model". While several are being ticked, they stand there at once.
   function drawPlanSide(select, state) {
@@ -1259,6 +1333,11 @@
     if (answers) {
       const enter = view => () => enterOwnLevel(select, state, view);
       foot.append(valueRow('Model', several.length ? window.App.t('{count} models', { count: several.length }) : nameOf(chosen), 'models', enter('models')));
+      if (active && part.device.online) {
+        if (state.side === 'chatgpt') window.App.connectAccess?.refresh?.(part.device.id);
+        const modes = !several.length && modesRow(select, state, part.device.id);
+        if (modes) foot.append(modes);
+      }
       const effort = active ? state.secondarySelect : null;
       if (effort?.dataset.available === 'true' && !effort.disabled) {
         foot.append(valueRow(state.secondaryLabel, window.App.t(effort.selectedOptions[0]?.textContent || 'Auto'), 'secondary', enter('secondary')));

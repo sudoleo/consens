@@ -67,6 +67,39 @@ async function signedWell(App, { path, method, body }) {
   return webcrypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, open, Buffer.from(proof.sign, 'base64url'), Buffer.from(said));
 }
 
+describe('fast answers', () => {
+  it('holds at once, is signed where the computer knows its browsers, and is taken back where it was not kept', async () => {
+    let refuse = false;
+    const { App, calls, shown } = await boot({ access: { fast: { on: false }, devices: [{ id: 'd1', name: 'Mac', state: 'allowed' }] },
+      answer: (path, body) => {
+        if (path !== '/fast') return null;
+        if (refuse) return [507, { code: 'disk_full' }];
+        shown.fast = { on: body.on };
+        return [200, { fast: shown.fast }];
+      } });
+    App.toast = vi.fn();
+    const own = App.connectAccess.of(DEVICE);
+    const turned = App.connectAccess.hurry(DEVICE, true);
+    await vi.waitFor(() => expect(own.fast).toBe(true));
+    await turned;
+    expect(await signedWell(App, calls.find(({ path }) => path === '/fast'))).toBe(true);
+    refuse = true;
+    await App.connectAccess.hurry(DEVICE, false);
+    expect(own.fast).toBe(true);
+    expect(calls.filter(({ path }) => path === '/fast').at(-1).body).toEqual({ on: false });
+    expect(App.toast).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens the way to allow this browser first, and sends nothing when that is closed', async () => {
+    const { App, calls } = await boot({ key: 'unknown', access: { fast: { on: false }, devices: [{ id: 'd1', name: 'Mac', state: 'allowed' }] } });
+    App.connectApprove = { open: vi.fn(async () => false) };
+    await App.connectAccess.hurry(DEVICE, true);
+    expect(App.connectApprove.open).toHaveBeenCalledWith(DEVICE);
+    expect(App.connectAccess.of(DEVICE).fast).toBe(false);
+    expect(calls.some(({ path }) => path === '/fast')).toBe(false);
+  });
+});
+
 describe('what a message carries', () => {
   it('discards a delayed access answer and device list after disconnect', async () => {
     const { App, w } = await boot();

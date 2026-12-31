@@ -601,6 +601,29 @@
     return allowed(id) || Boolean(await App.connectApprove?.open(id));
   }
 
+  // OpenAI's Fast for every ChatGPT chat there (connect/fast.mjs): from the model picker and from Settings.
+  async function hurry(id, on) {
+    const own = lane(id);
+    // Only a computer that knows its browsers wants to hear it from one of them.
+    if (on && own.devices.length && !await ready(id)) return;
+    // An answer on its way would bring back what held before.
+    await own.loading;
+    const before = own.fast;
+    own.fast = on;
+    connect.changed();
+    try {
+      await connect.ask(id, "POST", "/fast", { on }, { sign: on && own.key.state === "allowed" });
+    } catch (error) {
+      own.fast = before;
+      connect.changed();
+      if (error?.name === "AbortError") return;
+      const where = { computer: computer(id) };
+      App.toast?.({ tone: "error", message: unproven(id, error?.code) || (error?.code === "disk_full" ? t("{computer} couldn’t save this, because it has no storage space left.", where)
+        : t("{computer} didn’t answer. Try again.", where)) });
+    }
+    await refresh(id, { force: true });
+  }
+
   // Why the computer did not take an answer to one of its questions.
   function refused(id, code) {
     const where = { computer: computer(id) };
@@ -985,7 +1008,7 @@
     if (here) refresh(here.device);
   });
 
-  App.connectAccess = Object.freeze({ of: id => (able(id) ? lane(id) : null), refresh, askThere, ready, leave, blocker, problem, refused, unproven, unreached, folderAhead, forMessage, known, waits, follows, going, sent, back, settle,
+  App.connectAccess = Object.freeze({ of: id => (able(id) ? lane(id) : null), refresh, hurry, askThere, ready, leave, blocker, problem, refused, unproven, unreached, folderAhead, forMessage, known, waits, follows, going, sent, back, settle,
     here, shown, setAuto: switchAuto, autoAt, wouldAsk, nativeRow, visible, undecided, waiting, setCopy, line, ahead: id => lanes.get(id)?.ahead || 0, chip, open, card, question, changes, choose, like, along, blank, inside, without, keyed, holdsBack,
     // {device, access, id} of the next message; null outside the user's own plans.
     next() {

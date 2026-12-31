@@ -366,10 +366,10 @@
     return switchRow(device, "computer", "Let the AI use this computer", "It sees the screen, clicks and types in your programs when you ask for it.", own.computer, on => turn(device, own, "/computer", on));
   }
 
-  // OpenAI's Fast for every ChatGPT chat there (connect/fast.mjs).
+  // The same switch as in the model picker (connect-access.js hurry).
   function hurries(device, own, { switchRow }) {
     if (typeof own.fast !== "boolean" || (!own.fast && !["ready", "limited"].includes(device.providers?.chatgpt?.state))) return null;
-    return switchRow(device, "fast", "Fast answers from ChatGPT", "1.5 to 2 times as fast. Most models use up your limits sooner for it.", own.fast, on => turn(device, own, "/fast", on));
+    return switchRow(device, "fast", "Fast answers from ChatGPT", "1.5 to 2 times as fast. Most models use up your limits sooner for it.", own.fast, on => access.hurry(device.id, on));
   }
 
   async function turn(device, own, path, on) {
