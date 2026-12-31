@@ -56,7 +56,14 @@ function Install-ConsensConnect([string]$Code) {
         }
     }
     function Test-File($file, $sum) {
-        if ((Get-FileHash -Algorithm SHA256 -LiteralPath $file).Hash -ne $sum) { Stop-Damaged }
+        # Windows PowerShell may have no Get-FileHash in a clean session.
+        $algorithm = [Security.Cryptography.SHA256]::Create()
+        try {
+            $stream = [IO.File]::OpenRead($file)
+            try { $hash = [BitConverter]::ToString($algorithm.ComputeHash($stream)).Replace('-', '') }
+            finally { $stream.Dispose() }
+        } finally { $algorithm.Dispose() }
+        if ($hash -ne $sum) { Stop-Damaged }
     }
     function Test-Node($file) {
         if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { return $false }

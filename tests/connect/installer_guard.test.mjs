@@ -70,21 +70,41 @@ test("both installers pin the release key and verify the same manifest before st
   assert.match(windows, /Microsoft Store/);
 });
 
-test("PowerShell replaces an existing launcher atomically and a failed replacement leaves it intact", t => {
+function powershell(t, exercise) {
   const pwsh = process.platform === "win32" ? "powershell.exe" : "pwsh";
   const folder = tempDir();
+  const result = spawnSync(pwsh, ["-NoProfile", "-NonInteractive", "-Command", "$ErrorActionPreference = 'Stop'\n" + exercise], { cwd: folder, encoding: "utf8", timeout: 20000 });
+  if (result.error?.code === "ENOENT" && process.platform !== "win32") return t.skip("PowerShell is not installed");
+  assert.equal(result.status, 0, result.stderr);
+  return result.stdout;
+}
+
+test("PowerShell verifies the pinned SHA256 even without the optional Get-FileHash command", t => {
+  const part = windows.slice(windows.indexOf("    function Test-File"), windows.indexOf("    function Test-Node"));
+  const output = powershell(t, `
+    function Get-FileHash { throw 'unavailable' }
+    function Stop-Damaged { throw 'wrong checksum' }
+    ${part}
+    $target = Join-Path $PWD 'node archive.zip'
+    $sum = 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'
+    [IO.File]::WriteAllText($target, 'abc')
+    Test-File $target $sum
+    [IO.File]::WriteAllText($target, 'ab')
+    try { Test-File $target $sum } catch { Write-Output $_.Exception.Message }
+    [IO.File]::Delete($target)
+  `);
+  if (output !== undefined) assert.equal(output.trim(), "wrong checksum");
+});
+
+test("PowerShell replaces an existing launcher atomically and a failed replacement leaves it intact", t => {
   const part = windows.slice(windows.indexOf("    function Set-InstalledFile"), windows.indexOf("    if ([Environment]::OSVersion"));
-  const exercise = `
-    $ErrorActionPreference = 'Stop'
+  const output = powershell(t, `
     ${part}
     [IO.File]::WriteAllText("$PWD/staged","new")
     [IO.File]::WriteAllText("$PWD/launcher","old")
     Set-InstalledFile "$PWD/staged" "$PWD/launcher"
     try { Set-InstalledFile "$PWD/missing" "$PWD/launcher" } catch { Write-Output 'interrupted' }
     [IO.File]::ReadAllText("$PWD/launcher")
-  `;
-  const result = spawnSync(pwsh, ["-NoProfile", "-NonInteractive", "-Command", exercise], { cwd: folder, encoding: "utf8", timeout: 20000 });
-  if (result.error?.code === "ENOENT" && process.platform !== "win32") return t.skip("PowerShell is not installed");
-  assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /interrupted\s+new/);
+  `);
+  if (output !== undefined) assert.match(output, /interrupted\s+new/);
 });
