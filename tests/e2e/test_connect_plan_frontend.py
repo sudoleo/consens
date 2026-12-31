@@ -46,7 +46,7 @@ def test_the_plan_goes_beside_the_chat_and_back(browser, phase4_server, view):
         page.wait_for_timeout(450)
         shot(page, f"plan-leiste-{suffix(view)}")
         # Closed, the panel takes nothing away; opened again, the plan is there.
-        page.locator("#connectPanel .connect-panel-level:not(.is-below) .agent-sidebar-close").click()
+        page.locator("#connectPanel .connect-panel-level:not(.is-below) [data-close]").click()
         expect(bar).to_be_visible()
         page.locator("#connectPanelButton").click()
         expect(side).to_be_visible()
