@@ -648,6 +648,7 @@ export class Runs {
       // It may have waited in line, and another folder can stand there by now.
       this.intact(run);
       const refused = parent ? "" : await this.parted(run);
+      if (refused === "copy_large" && !run.stopping && !run.over && !this.store.get(run.chat).apart) return this.backInLine(run);
       if (refused || run.stopping || run.over) return this.end(run, { k: "failed", code: run.stopping || refused || "interrupted" });
       // A helper works where the answer does that it helps now, also when it began in one before.
       const folder = run.side ? privateDir(this.store.path(run.chat, "desk")) : parent && !parent.one.own ? parent.run.folder : this.folder(run.chat);
@@ -704,6 +705,21 @@ export class Runs {
       clearInterval(saving);
       run.release();
     }
+  }
+
+  /** Its project does not fit into the copy it was to have while somebody else works there. Nobody asked for that copy, so the question waits for the folder as any other does. Nothing of it was sent yet. */
+  backInLine(run) {
+    run.turn.agent_settings.project = publicProject(this.store.get(run.chat));
+    run.target = run.place.path;
+    run.queued = true;
+    run.short = undefined;
+    this.tasks.listed(run.chat);
+    // First `drive` gives back what it holds: it can begin again at once.
+    queueMicrotask(() => {
+      if (run.over) return;
+      this.next();
+      this.told(run);
+    });
   }
 
   /** Makes the copy this chat is to work in, if it has none yet (projects.mjs). Resolves to why there is none, or to "". */

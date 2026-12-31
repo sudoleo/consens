@@ -2537,7 +2537,7 @@ schreiben auf demselben Weg.
   tragen `copy: true`.
 - **Die Kopie** hat alles, was der Ordner gerade hat, auch noch nicht Gespeichertes in git und
   `node_modules`. Auf dem Mac klont sie der Dateisystemtreiber (`clonefile`), sonst wird
-  kopiert. Über 40.000 eigenen Dateien gibt es keine, und das Programm lehnt mehrere Modelle ab
+  kopiert. Über 100.000 eigenen Dateien gibt es keine (`MAX_FILES`; gemessen auf APFS: 40.000 in 6,5 s), und das Programm lehnt mehrere Modelle ab
   (`too_large`). Was eine Spiel-Engine oder Bauwerkzeuge neben dem Projekt selbst erzeugen (`engines.mjs`), etwa
   `Library` in Unity, ist in der Kopie, wird aber weder gezählt noch verglichen. Sie liegt wie der Ordner jedes Chats unter `~/consens`; was zum Vergleichen
   nötig ist, liegt in `~/.consens`. Auf APFS teilen auch die ausgewählten Vergleichsdateien
@@ -2692,7 +2692,7 @@ Helfer und [mehrere Modelle](#mehrere-modelle-zugleich), die von dieser Kopie au
 gesendet ändert es nichts. Kopiert wird vor der Antwort, der Chat trägt solange `apart`, danach `twin`.
 `project` hat dann `copy: true`. Der eigene Ordner des Chats bleibt der Platz für Anhänge.
 - 422 ohne Projekt. 409 `copies_full` (24 Chats mit eigener Kopie) und `disk_full` (unter 1 GB frei) vor
-  der Frage; `copy_large` (über 40.000 Dateien), `disk_full` oder `folder_gone` als Ende der Antwort,
+  der Frage; `copy_large` (über 100.000 Dateien), `disk_full` oder `folder_gone` als Ende der Antwort,
   wenn es sich erst beim Kopieren zeigt. Nach einem Fehler oder Neustart bleibt `apart` erhalten.
   Ohne fertige Kopie lehnt der Rechner weitere Nachrichten im Projekt mit 409 `copy_incomplete`
   ab, bis der Nutzer mit `own_copy: true` erneut kopiert oder mit `…/copy/drop` ausdrücklich verwirft.
@@ -4192,8 +4192,10 @@ auf jeder Stufe (sonst fehlt das Feld), auch in der Antwort von `PATCH …/acces
   bleiben gesperrt. Eine vorhandene explizite Freigabe hat Vorrang. Nach einem Austausch des
   Verzeichnisses ist eine erneute ausdrückliche Freigabe am Rechner nötig, um den bisherigen Chat
   mit der neuen Ordneridentität zu verbinden.
-- Passt das Projekt nicht in eine automatische Kopie, entfällt die Kopiervormerkung mit
-  `copy_large`. Eine neue Nachricht für das Original wartet auf den freien Ordner.
+- Passt das Projekt nicht in eine automatische Kopie, entfällt die Kopiervormerkung, und dieselbe
+  Nachricht wartet auf den freien Ordner wie jede andere (`runs.mjs backInLine`). Um die Kopie hat
+  niemand gebeten, also scheitert auch nichts daran. `copy_large` hört nur, wer eine Kopie verlangt
+  hat, und eine Antwort, die ihren Ordner erst unterwegs gewählt hat (`folder_tool.mjs`).
   Bei einer unterbrochenen Kopie gilt die Vormerkung weiter.
 - Die engere Stufe `folder` setzt einen am Computer freigegebenen Ordner voraus.
   Fehlt er, melden `POST /agent` und `PATCH …/access` den Fehler 409 `folder_needed`.

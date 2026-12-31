@@ -57,6 +57,34 @@ test("Connect chooses the folder at admission, applies safe work after the other
   assert.equal(read("old.txt"), null);
 });
 
+test("a project too large for the copy nobody asked for waits for the folder and then works there", async (t) => {
+  const { app, server, say, read, quiet, folder } = await setup(t);
+  const direct = await newChat(server), other = await newChat(server), stopped = await newChat(server), manual = await newChat(server);
+  t.mock.method(app.runs.projects.copies, "make", async () => { throw Object.assign(new Error("large"), { code: "project_large" }); });
+  const running = say(direct, "steps hush");
+  await until(() => app.runs.running.get(direct)?.begun);
+  const waits = (chat) => until(() => { const run = app.runs.running.get(chat); return run?.queued && run.short === "folder" && run; });
+  const later = say(other, save({ "new.txt": "ok" }), { auto_workspace: true });
+  const run = await waits(other);
+  assert.equal(run.over, undefined);
+  assert.deepEqual([app.store.get(other).apart, app.store.get(other).twin, read("new.txt")], [undefined, undefined, null]);
+  // One that waits can still be taken back.
+  const gone = say(stopped, save({ "gone.txt": "no" }), { auto_workspace: true });
+  app.runs.stop(stopped, (await waits(stopped)).request);
+  await gone;
+  assert.equal(app.store.turn(stopped, 1).agent_failure.code, "cancelled");
+  // Who asked for a copy hears that there is none.
+  await say(manual, save({ "manual.txt": "no" }), { own_copy: true });
+  assert.equal(app.store.turn(manual, 1).agent_failure.code, "copy_large");
+  app.runs.stop(direct, app.runs.running.get(direct).request);
+  await Promise.all([running, later]);
+  await quiet();
+  const turn = app.store.turn(other, 1);
+  assert.deepEqual([turn.status, turn.agent_failure, read("new.txt"), read("gone.txt"), read("manual.txt")], ["completed", undefined, "ok", null, null]);
+  assert.equal(turn.agent_settings.project.id, folder);
+  assert.ok(!turn.agent_settings.project.copy);
+});
+
 test("a full set of protected copies does not queue an automatic writer", async t => {
   const { app, server, say, main, quiet, read } = await setup(t);
   for (let i = 0; i < MOST_TWINS; ++i) app.store.save({ ...app.store.get(main), id: i.toString(16).padStart(32, "f"), twin: { id: "0".repeat(16), folder: "/none" } });

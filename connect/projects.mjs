@@ -172,8 +172,8 @@ export class Projects {
     } catch (error) {
       if (made) await this.copies.drop(made.id);
       if (error.code === "cancelled") return error.code;
-      // Retrying cannot shrink this project. A fresh message can wait for
-      // the original through the normal writer queue. No work starts here.
+      // Retrying cannot shrink this project. The message waits for the
+      // original in the normal writer queue instead (`backInLine` in runs.mjs).
       if (error.code === "project_large" && chat.apart === "automatic" && !chat.started_by) {
         const current = this.store.get(id);
         if (!over?.() && current?.apart === "automatic" && !current.twin && current.project?.id === chat.project.id) {
