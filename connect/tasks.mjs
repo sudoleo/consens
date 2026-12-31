@@ -51,6 +51,7 @@ export function stepOf(item) {
   if (item?.kind !== "tool" || item.behind !== undefined || item.messages || item.items) return null;
   const step = { kind: "tool", name: item.name, status: item.status };
   for (const key of ["path", "command", "host", "server", "tool", "action"]) if (item[key]) step[key] = short(item[key]);
+  if (item.name === "wait" && item.ends_at) step.ends_at = item.ends_at;
   if (item.queries?.[0]) step.queries = [short(item.queries[0])];
   return step;
 }

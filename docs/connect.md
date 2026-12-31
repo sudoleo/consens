@@ -1793,6 +1793,22 @@ Sitzung und nur, wenn der Schalter an ist. `turn/start` nennt sie als `serviceTi
 nimmt ein ausdrückliches `null` sie nach dem Ausschalten zurück. Es gilt ab der nächsten Frage für Chats, Aufgaben und Helfer,
 nicht für Prüfer und Nachbesserungen. Tests: `tests/connect/fast.test.mjs`.
 
+## Persistent: stundenlang an einem Ziel
+
+OpenAI nennt für einzelne Modelle eine weitere Denkstufe, `persistent` (`policy.mjs LASTING`): Das Modell arbeitet von sich aus weiter, bis
+das Ziel erreicht ist, und wartet dazwischen. Sie steht in der Auswahl beim Modell, sobald Codex sie dort nennt, und ist nie voreingestellt.
+
+- **Warten:** Codex schläft mit dem Werkzeug `clock.sleep`. `sleep_tool` ist nur in dieser Stufe an (`codexConfig`), sonst könnte jede
+  Antwort stundenlang stehen. Es kommt als Item `sleep` und wird zum Schritt `wait` mit `ends_at`; Verlauf und Chatliste zeigen „Wartet bis …“.
+  So lange plus fünf Minuten darf es still sein, danach greift die Wache wie bei einem Befehl, der hängt.
+- **Zwischenstände:** Was das Modell unterwegs an die Person schreibt (`delivery: "async"`), steht hier sofort da und nicht erst am Ende.
+- **Nur für diese Aufgabe:** Ein neuer Chat beginnt nicht mit Persistent, und Helfer, Prüfer, Nachbesserungen, geplante Aufgaben und Aufgaben
+  des Projektchats übernehmen es nicht (`passedOn`). Ein Agent kann es nicht wählen, auch die automatische Auswahl nicht.
+- Rückfragen, Freigaben, Nachrichten der Person, Stopp und das Ende eines Limits gelten wie bei jeder Antwort. Sie belegt ihren Platz, solange sie
+  läuft, auch beim Warten.
+
+Tests: `tests/connect/persistent.test.mjs`.
+
 ## Rechner schonen
 
 Ein Schalter je Rechner, anfangs aus: „Rechner schonen“. Er wirkt, **bevor** es knapp wird. Was im Notfall von selbst

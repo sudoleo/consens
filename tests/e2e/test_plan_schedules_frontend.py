@@ -199,7 +199,7 @@ def test_only_an_allowed_browser_sees_them(browser, phase4_server, view):
     planner = Planner(known="")
     context, page = open_page(browser, phase4_server, planner, view)
     try:
-        note = page.locator(".aw-note", has_text="Erlaube diesen Browser auf MacBook Pro")
+        note = page.locator(".aw-note", has_text="Erlaube dieses Gerät auf MacBook Pro")
         expect(note).to_be_visible()
         expect(plan_rows(page)).to_have_count(0)
         assert planner.reads == 0

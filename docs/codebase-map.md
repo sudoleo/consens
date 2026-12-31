@@ -16771,6 +16771,7 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   der KI benutzt wird, sagt allein `Looks.inUse`. Tests: `tests/connect/{strain,load,relief}.test.mjs` mit gefütterten Werten
   (`struggles.mjs`); `tests/connect/computer.mjs` spielt mit `CONSENS_TEST_STRAIN` einen Rechner, der kämpft.
 - `fast.mjs` (`Fast`): ob ChatGPT schnell antworten soll (`fast.json` je Verbindung, `POST /connect/d/{device}/fast`, [Vertrag](connect.md#schnelle-antworten-von-chatgpt)); `connect-approve.js hurries()` hat den Schalter, `providers/chatgpt.mjs tier()` sagt es Codex.
+- `policy.mjs LASTING`/`passedOn()`: OpenAIs Stufe „Persistent“ ([Vertrag](connect.md#persistent-stundenlang-an-einem-ziel)); `providers/chatgpt.mjs` zeigt das Warten als Schritt `wait`, `agent-chat.js rememberSelection()` merkt sich die Stufe nicht für neue Chats.
 - `easy.mjs` (`Easy`): ob der Nutzer den Rechner schonen will und wie oft heute deshalb gewartet wurde (`easy.json` je Verbindung,
   [Vertrag](connect.md#rechner-schonen)). `App.goEasy` legt um; es wirkt in `slots.mjs` (`easy`, `reason`), `relief.mjs` (`spare`,
   `breath`). Tests: `tests/connect/easy.test.mjs`; Messung `scripts/measure_priority.mjs`.

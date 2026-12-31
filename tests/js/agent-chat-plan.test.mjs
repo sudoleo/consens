@@ -507,6 +507,36 @@ describe('a model of the other side in an open chat', () => {
   });
 });
 
+describe('a level that works on by itself', () => {
+  it('counts for its chat, and no new chat begins with it', async () => {
+    const model = { id: 'm3', label: 'M3', efforts: ['low', 'persistent'] };
+    const models = DEVICES[0].providers.claude.models;
+    models.push(model);
+    try {
+      const { w, d, send } = await boot({ turn: { agent_settings: { ...PICK, model_id: 'plan:claude:m3', reasoning_effort: 'persistent' } } });
+      const { agentChat, connect, userSettings } = w.App;
+      const answer = w.streamSSERequest.getMockImplementation();
+      const during = [];
+      w.streamSSERequest.mockImplementation(async (...args) => {
+        during.push(agentChat.pick().reasoning_effort);
+        return answer(...args);
+      });
+      agentChat.choosePlan({ ...PICK, model_id: 'plan:claude:m3' });
+      const level = d.getElementById('agentReasoningEffort');
+      level.value = 'persistent';
+      level.dispatchEvent(new w.Event('change', { bubbles: true }));
+      expect(agentChat.pick().reasoning_effort).toBe('persistent');
+      expect(connect.lastPick('claude').reasoning_effort).toBe('default');
+      expect(userSettings.get('agent_model').reasoning_effort).toBe('default');
+      await send('Watch the tests');
+      expect(w.streamSSERequest.mock.calls[0][1].reasoning_effort).toBe('persistent');
+      expect([...during, agentChat.pick().reasoning_effort, level.value]).toEqual(['persistent', 'persistent', 'persistent']);
+      w.App.runRegistry.clearVisible();
+      expect(agentChat.pick()).toMatchObject({ model_id: 'plan:claude:m3', reasoning_effort: 'default' });
+    } finally { models.splice(models.indexOf(model), 1); }
+  });
+});
+
 describe('the way back to the other side', () => {
   it('starts with its default, and then with what was used last there', async () => {
     const { w } = await boot();

@@ -66,6 +66,9 @@ it("a helper of consens itself keeps its words", () => {
 
 it("a list knows how many a chat still waits for", () => {
   const { activity } = setup();
+  const wait = { kind: "tool", name: "wait", status: "running" };
+  expect(activity.stepWords({ ...wait, ends_at: new Date(Date.now() + 60_000).toISOString() })).toMatch(/^Waiting until .+…$/);
+  expect(activity.stepWords({ ...wait, ends_at: new Date(Date.now() - 1000).toISOString() })).toBe("Waiting…");
   expect(activity.stepWords({ kind: "tool", name: "delegate", waiting: 2 })).toBe("Waiting for 2 helpers…");
   expect(activity.stepWords({ kind: "tool", name: "delegate", waiting: 1 })).toBe("Waiting for a helper…");
   expect(activity.stepWords({ kind: "tool", name: "delegate", waiting: 0 })).toBe("Thinking…");
