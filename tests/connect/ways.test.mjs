@@ -36,6 +36,7 @@ const SIGNED = {
   "POST /agent/chats/:id/copy/take": ({ chat }) => [`/agent/chats/${chat}/copy/take`, {}],
   "POST /agent/chats/:id/copy/back": ({ chat }) => [`/agent/chats/${chat}/copy/back`, { take: ID }],
   "POST /agent/chats/:id/copy/drop": ({ chat }) => [`/agent/chats/${chat}/copy/drop`, {}],
+  "POST /agent/chats/:id/copy/merge": ({ chat }) => [`/agent/chats/${chat}/copy/merge`, { shown: { branch: "consens/a", commit: "a".repeat(40), open: 0, into: "main", head: "b".repeat(40), seen: "c".repeat(64) } }],
   "POST /agent/chats/:id/copy/replace": ({ chat }) => [`/agent/chats/${chat}/copy/replace`, {}],
   "POST /agent/chats/:id/folder/open": ({ chat }) => [`/agent/chats/${chat}/folder/open`, {}],
   "POST /agent/chats/:id/git": ({ chat }) => [`/agent/chats/${chat}/git`, {}],
@@ -49,6 +50,7 @@ const SIGNED = {
   "POST /agent/chats/:id/browser/open": ({ chat }) => [`/agent/chats/${chat}/browser/open`, {}],
   "POST /agent/chats/:id/simulator/open": ({ chat }) => [`/agent/chats/${chat}/simulator/open`, {}],
   "POST /agent/chats/:id/projects/:id/again": ({ chat }) => [`/agent/chats/${chat}/projects/${PROJECT}/again`, {}],
+  "POST /access/folders/:id/branches": ({ folder }) => [`/access/folders/${folder}/branches`, {}],
   "POST /access/folders/:id/find": ({ folder }) => [`/access/folders/${folder}/find`, { words: "a" }],
   "POST /access/folders/:id/icon": ({ folder }) => [`/access/folders/${folder}/icon`, {}],
   "POST /access/devices": null, // access.test.mjs: signed with the key it asks for.

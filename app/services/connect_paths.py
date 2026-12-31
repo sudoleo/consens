@@ -106,6 +106,8 @@ ROUTES = (
     Route("POST", "agent/chats/{chat}/changes/look", body="json"),
     Route("POST", "agent/chats/{chat}/copy/take", body="json"),
     Route("POST", "agent/chats/{chat}/copy/back", body="json"),
+    # The branch of a chat's worktree goes into the project (connect/projects.mjs merge).
+    Route("POST", "agent/chats/{chat}/copy/merge", body="json"),
     Route("POST", "agent/chats/{chat}/copy/drop", body="json"),
     Route("POST", "agent/chats/{chat}/copy/replace", body="json"),
     Route("GET", "agent/chats/{chat}/folder"),
@@ -163,6 +165,8 @@ ROUTES = (
     Route("DELETE", "access/folders/{folder}"),
     Route("POST", "access/folders/{folder}/find", body="json"),
     Route("POST", "access/folders/{folder}/icon", body="json"),
+    # What a new worktree of it can begin with.
+    Route("POST", "access/folders/{folder}/branches", body="json"),
     Route("DELETE", "access/tools/{tool}"),
     Route("POST", "access/tools/{tool}/login", body="json"),
     Route("PATCH", "chats/{chat}/access", body="json"),

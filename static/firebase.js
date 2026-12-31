@@ -5692,7 +5692,9 @@ function deleteBookmarkWithUndo(bookmarkId, { keyboard = false } = {}) {
 async function deletePlanChat(bookmarkId, trigger) {
   const computer = window.App.connect?.chatComputer?.(bookmarkId) || "";
   const agreed = await window.App.confirm({ title: "Delete this chat?", danger: true, confirmLabel: "Delete chat",
-    body: window.App.t("It is deleted from {computer}. Files the chat made stay in its folder there.", { computer }) });
+    body: window.App.t(window.App.connect?.project?.(bookmarkId)?.tree
+      ? "It is deleted from {computer}. Commits of its worktree stay on their branch in your project. Files nobody has committed are kept there."
+      : "It is deleted from {computer}. Files the chat made stay in its folder there.", { computer }) });
   if (!agreed) { trigger?.focus?.({ preventScroll: true }); return; }
   if (activeBookmarkId() === bookmarkId) leaveDeletedChat();
   deleteBookmark(bookmarkId);

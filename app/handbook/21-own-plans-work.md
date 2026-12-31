@@ -37,28 +37,55 @@ Open the summary below an answer to see the files it changed, even for a single 
 
 If a file was changed again since, only this answer's part is taken out where that is clear; otherwise it stays, and the list says why. Files that are too large and what commands did outside the folder stay as they are; commits stay in Git. It needs a device that is allowed on the computer. Older versions are kept up to about {{ undo_mb }} MB per chat. A backup or Git is still a good idea.
 
-## Two chats in one project: copies {#plan-copies}
-words: worktree, working copy, Arbeitskopie, parallel chats, gleicher Ordner, same folder, bring into the project, in Projekt übernehmen, discard copy, Kopie verwerfen, separate copy, eigene Kopie, direkt im Projekt, zwei Chats gleiches Repo, überschreiben sich, overwrite each other, two chats same repo, gleichzeitig am selben Projekt, kommen sich in die Quere, conflict between chats, Kopie vom Projekt, isolated, stale copy, old tests, Kopie veraltet, Projektstand, Tests in der Kopie
+## Two chats in one project: worktrees {#plan-copies}
+words: worktree, working copy, Arbeitskopie, parallel chats, gleicher Ordner, same folder, base branch, Basis-Branch, Branch wählen, choose branch, merge into main, in main mergen, separate copy, eigene Kopie, direkt im Projekt, zwei Chats gleiches Repo, überschreiben sich, overwrite each other, two chats same repo, gleichzeitig am selben Projekt, kommen sich in die Quere, conflict between chats, isolated, T3 Code, wo ist meine Änderung, change is missing in my project
 needs: own_plans
-When another chat uses the folder, Connect can give this chat its own ([[{folder} · copy]]): with Git a worktree on a branch “consens/…”, begun at your last commit, otherwise a copy. Before finishing, the same model can check proposed merges without tools on supported plans. Connect applies compatible changes when the folder is free. Pushed changes arrive through Git.
+With Git a chat can work in a worktree: a folder of its own on a branch “consens/…”. The folder button of a new chat has the choice: [[Choose automatically]] uses the project folder, and a worktree only while another chat works there. [[In the project folder]] waits instead. [[In a worktree of its own]] always takes one, and [[Begins with]] sets the branch it starts from.
 
-Open the notice below the answer for decisions. The chat panel holds the files. Check interrupted work before applying it. Only you can change protected files. On older versions, [[In a copy of its own]] keeps changes separate.
+Without a choice it starts from the main branch, as the server has it, with [[Choose automatically]] from your project’s branch. What is not committed or Git ignores, such as .env and node_modules, is not in it, nor what you have not pushed if the server has newer commits.
 
-[[Bring into the project]] applies available files. For conflicts, choose [[Have the AI combine them]]. [[Take the files out of the project again]] undoes a transfer. [[Bring into the copy]] applies a chosen answer to this copy. [[Discard the copy]] deletes unique work after confirmation. Commits of a worktree stay.
+**Nothing from a worktree goes into your project by itself.** Below the answer stand the branch and two ways: [[Merge into {branch}]] merges on this computer and pushes nothing, [[Push and open a pull request into {branch}]] has the AI commit, push and open one and needs a server. On a conflict nothing is merged; [[Have the AI combine them]] solves it on the chat’s branch. Your open files are never overwritten.
 
-Tests cover the copy. A warning about a stale or incomplete comparison leaves both folders unchanged. Compare them first. A worktree lacks what you have not committed and what Git ignores, such as .env and node_modules.
+[[Discard the worktree]] removes the folder; commits stay on their branch.
 
-At {{ copies }} copies Connect can clear idle automatic copies after verifying the project has the work. Only manual copies are limited to that count. Each project can have up to {{ copy_files }} files. If a copy is missing, reconnect its drive or [[Create a new copy]].
+At most {{ copies }} chats can have a worktree or copy you asked for.
 
-## Where old copies go {#plan-copies-end}
-words: Kopie löschen, Speicherplatz, disk space, vollgemüllt, clean up, aufräumen, old copies, alte Kopien, Ordner consens, Rest, Festplatte voll, delete worktrees, zu viele Ordner
+## Projects without Git: copies {#plan-copies-plain}
+words: Kopie, ohne Git, no git, bring into the project, in Projekt übernehmen, discard copy, Kopie verwerfen, Kopie vom Projekt, stale copy, old tests, Kopie veraltet, Projektstand, Tests in der Kopie, subfolder, Unterordner, submodule, sparse checkout, missing copy, too many files
 needs: own_plans
-Copies stand in the folder “consens” in your home folder, worktrees under “worktrees” in it. One made by itself, for a task or because another chat was at work, also goes by itself: after a day of rest once the project has everything, after three days also when a few files are only in the copy. Those are kept in a folder ending in “Rest” beside it, and the panel at the right of the chat names it. What was committed in a worktree is on its branch in your project and stays; the chat goes on there with its next message. Nothing goes that has many files of its own, or is a copy with commits the project lacks. One you asked for yourself stays until you choose [[Discard the copy]] in that panel.
+Without Git a chat works in a copy ([[{folder} · copy]]) while another one uses the folder. So does one in a repository without a commit, with submodules or only partly checked out, and in a project that is a folder inside a repository.
+
+Without Git, Connect brings compatible changes of a copy it made itself into the project once the answer is over and the folder is free. A copy of a repository waits for your click. Open the notice below the answer for decisions. [[Bring into the project]] applies available files, [[Have the AI combine them]] is for conflicts, [[Take the files out of the project again]] undoes a transfer. [[Bring into the copy]] applies a chosen answer to this copy. Only you can change protected files. [[Discard the copy]] deletes unique work after confirmation.
+
+Tests cover the copy. A warning about a stale or incomplete comparison leaves both folders unchanged. Each project can have up to {{ copy_files }} files. If a copy is missing, reconnect its drive or [[Create a new copy]].
+
+## A command for each new worktree {#plan-setup-command}
+words: setup script, Setup-Skript, npm install, node_modules fehlt, .env fehlt, install packages automatically, Pakete installieren, consens.json, t3.json, runOnWorktreeCreate, prepare worktree, Worktree vorbereiten, copy env file
+needs: own_plans
+A project can name a command that prepares each new worktree, for example installs packages or copies .env. It stands in a file “consens.json” in the project folder:
+
+`{"scripts": [{"id": "setup", "name": "Setup", "command": "npm ci", "runOnWorktreeCreate": true}]}`
+
+A “t3.json” of T3 Code works as well. The command runs in the worktree; CONSENS_PROJECT_ROOT holds the path of the project. The AI begins meanwhile. With `"async": false` it waits, and if the command fails, the message is not sent.
+
+The first time you are asked and see the exact command. [[Always run it in this project]] stops the question until the command changes. With Full auto it runs without a question. Tasks of a project chat never ask: they run it once you allowed it for good or with Full auto.
+
+## Where old worktrees and copies go {#plan-copies-end}
+words: Kopie löschen, Speicherplatz, disk space, vollgemüllt, clean up, aufräumen, old copies, alte Kopien, Ordner consens, Rest, Festplatte voll, delete worktrees, zu viele Ordner, aufräumen abschalten, turn off cleanup, wie lange bleibt ein Worktree, retention
+needs: own_plans
+They stand in the folder “consens” in your home folder, worktrees under “worktrees” in it, and go by themselves:
+
+- A worktree goes after a day without a message if everything in it is in your project or pushed, otherwise after three days. Its commits stay on their branch, and the next message of the chat goes on there.
+- A copy Connect made itself goes after a day once the project has everything, after three days also when a few files are only there or a transfer could still be undone.
+- Up to 300 files (50 MB) nobody has committed are first put into a folder ending in “Rest”, which the panel at the right of the chat names. With more than that, nothing goes.
+- If you delete a chat, its worktree goes too. With uncommitted files it stays for three more days, and these files are kept the same way.
+
+A copy you asked for yourself stays until you choose [[Discard the copy]]. The clean-up can’t be switched off or set to other days.
 
 ## Git, commits and pull requests {#plan-git}
 words: commit, push, branch, PR, CI, checks failed, Pull-Request, GitHub Actions, merge, conflicts, Konflikte, rerun, automatisch reparieren, fix checks, review whole change, mach einen PR, Tests rot, build failed, push it, hochladen zu GitHub, create a PR, CI ist rot, red checks, main einmischen, merge conflicts, Pull Request erstellen, committen
 needs: own_plans
-In a folder with Git, the panel beside the chat ([[This chat]]) shows branch, open files and the pull request with its checks. Its buttons ask the AI to [[Commit]], [[Commit and push]], [[Open a pull request]] or bring in the newest main branch; it uses the Git and GitHub login of the computer. Existing local history needs no GitHub connection. Connecting GitHub in consens is for the cloud workspace.
+In a folder with Git, the panel beside the chat ([[This chat]]) shows branch, open files and the pull request with its checks. Its buttons ask the AI to [[Commit]], [[Commit and push]], [[Push and open a pull request]] or bring in the newest main branch; it uses the Git and GitHub login of the computer. Existing local history needs no GitHub connection. Connecting GitHub in consens is for the cloud workspace.
 
 Failed checks: read the log there, rerun a job, or [[Fix failed checks automatically]]: the AI then tries up to {{ fix_tries }} times and pushes, as long as the computer is on; it stops when the same checks fail again without a new commit, at the limit of the plan, when one writes in the chat oneself, or when the computer was away for more than 2 hours. [[Checks need approval on GitHub]]: somebody has to allow them there. [[Choose a pull request]]: several belong to the folder. [[Have the AI fix it]] does it once, [[Have the AI combine them]] solves conflicts with the main branch. [[Have {provider} check the whole change]] lets an own plan read the complete change once. All of it counts towards the plan.
 

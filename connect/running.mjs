@@ -69,7 +69,7 @@ export async function shellPath({ env = process.env, platform = process.platform
 }
 
 /** Should this program be ended the hard way, nobody else would end `group` before the next start: its input closes with us, and that is the sign. */
-function guard(group) {
+export function guard(group) {
   const child = spawn("/bin/sh", ["-c", `read -r _; kill -TERM -${group}; sleep 2; kill -KILL -${group}`], { stdio: ["pipe", "ignore", "ignore"], detached: true });
   child.on("error", () => {});
   child.stdin.on("error", () => {});
@@ -127,13 +127,14 @@ export class Running extends EventEmitter {
   /**
    * Begins `command` in `folder` and returns at once. `ready` says when it can
    * be looked at. `access`, `place`, `device`, `at` and `lies` are the right it
-   * began with (runs.mjs `lost`), `apart` says that `folder` is a chat's own copy.
+   * began with (runs.mjs `lost`), `apart` says that `folder` is a chat's own copy,
+   * and `beside` where that one has its repository, if it is a worktree.
    */
-  start({ id = randomBytes(8).toString("hex"), chat, command, folder, title, port = 0, locked = false, access = "own", ...right }) {
+  start({ id = randomBytes(8).toString("hex"), chat, command, folder, title, port = 0, locked = false, access = "own", beside = null, ...right }) {
     const refused = this.shut ? "shut" : this.full(chat);
     if (refused) throw Object.assign(new Error(refused), { code: refused });
     const entry = {
-      id, chat, command, folder, title: plainText(title, TITLE_CHARS) || "Project", wanted: port, locked, access, right,
+      id, chat, command, folder, title: plainText(title, TITLE_CHARS) || "Project", wanted: port, locked, access, right, beside,
       port: 0, host: "", own: {}, state: "starting", code: "", exit: null, since: this.clock(), ended: 0, log: "", mark: "", pid: 0, birth: "", watching: 0, unseen: 0, kb: 0,
     };
     this.entries.set(entry.id, entry);
@@ -158,7 +159,7 @@ export class Running extends EventEmitter {
   }
 
   async launch(entry) {
-    const { folder, command, locked, access } = entry;
+    const { folder, command, locked, access, beside } = entry;
     const search = await this.search();
     // The random name is also how whatever got away from its parents is found again (process.mjs `strays`).
     entry.mark = privateDir(path.join(this.tmp(), randomBytes(6).toString("hex")));
@@ -171,7 +172,7 @@ export class Running extends EventEmitter {
       const profile = path.join(entry.mark, "lock.sb");
       const shim = path.join(entry.mark, "listen.cjs");
       const real = fs.realpathSync(folder);
-      writePrivate(profile, lockFor({ folder: real, tmp: fs.realpathSync(entry.mark), access, search, home: this.home }));
+      writePrivate(profile, lockFor({ folder: real, tmp: fs.realpathSync(entry.mark), access, search, home: this.home, beside }));
       writePrivate(shim, LISTEN_HERE);
       env = { ...Object.fromEntries(["USER", "LOGNAME", "LANG", "TZ"].filter((name) => this.env[name]).map((name) => [name, this.env[name]])), ...quiet, SHELL: "/bin/sh", HOME: entry.mark, NODE_OPTIONS: `--require=${shim}`, npm_config_update_notifier: "false", npm_config_cache: path.join(entry.mark, "npm") };
       [program, args] = [LOCK, ["-f", profile, program, ...args]];

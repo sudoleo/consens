@@ -410,7 +410,7 @@ const NOBODY = tempDir();
 export const EASY = { read: async () => ({ total: 32 * 1024 ** 3, free: 16 * 1024 ** 3, warned: 1, swap: 0, load: 0 }) };
 
 /** `userHome` is never the one of whoever runs the tests: what they set up for Claude Code and Codex is none of a test's. */
-export async function computer(t, { server, home = tempDir(t), pace = 5, times = {}, start = true, slots, userHome = NOBODY, ...options } = {}) {
+export async function computer(t, { server, home = tempDir(t), pace = 5, times = {}, start = true, slots, userHome = NOBODY, hosts, ...options } = {}) {
   const line = server || await FakeServer.open(t);
   const paths = locate({ CONSENS_HOME: home, CONSENS_FILES: path.join(home, "files") });
   const drivers = { claude: new FakeDriver("claude", { pace }), chatgpt: new FakeDriver("chatgpt", { pace }) };
@@ -420,6 +420,8 @@ export async function computer(t, { server, home = tempDir(t), pace = 5, times =
     paths, device, drivers,
     // One more request beside every first question: naming.test.mjs switches it on, next.test.mjs the one after an answer.
     naming: false, suggesting: false,
+    // Not the shell of whoever runs the tests, with all it reads at its start.
+    hosts: { setups: { env: { ...process.env, SHELL: "/bin/sh" } }, ...hosts },
     home: userHome, awake: { hold: () => () => {} }, link: { times: { firstWait: 10, longestWait: 50, spread: 0, ...times } }, strain: EASY, ...options,
   });
   // An answer waits only half a second for the list of its files and then goes

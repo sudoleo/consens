@@ -309,6 +309,18 @@
               <p id="copy_incomplete">Your message didn’t run in the original project. To try again in a separate copy, click “Create a copy and send”.</p>
             </details>
             <details>
+              <summary>The branch you chose is no longer there</summary>
+              <p id="base_gone">consens doesn’t begin with another branch unasked. Click “Begin with the main branch”, or pick another branch at the folder button of a new chat.</p>
+            </details>
+            <details>
+              <summary>No worktree can begin with this branch</summary>
+              <p id="base_unfit">It contains other repositories (submodules), for example, and those would be missing in a worktree. Click “Begin with the main branch”, or pick another branch at the folder button of a new chat.</p>
+            </details>
+            <details>
+              <summary>The setup command of this project failed</summary>
+              <p id="setup_failed">The project’s file consens.json or t3.json names a command for each new worktree, and the AI waits for it there. Its output is in the steps of the answer. Send your message again to begin all the same.</p>
+            </details>
+            <details>
               <summary>The project is not running</summary>
               <p id="project_over">The reason and its last output are shown there. Click “Start again”, or ask in the chat what went wrong. A project also ends when nobody has looked at it for a long time or when your computer restarts.</p>
             </details>
@@ -397,7 +409,7 @@
             {%- endif %}
             <p>Your phone or another browser can work in your folders once you have allowed it on the computer.</p>
             <p>Open the summary below an answer to see the files it changed. “Take back” returns them to how they were before it, one file or all of them, and “Bring back” reverses that. What commands did outside the chat’s folder can’t be taken back there; a backup or Git helps then.</p>
-            <p>When another chat uses the folder, Connect can work in a copy and combine compatible changes. If you need to decide, open the note below the answer. The file list and “Discard the copy” are in the chat panel.</p>
+            <p>When another chat uses the folder, Connect gives the chat a folder of its own. With Git that is a worktree on its own branch, and the buttons below the answer bring it into your project. Without Git it is a copy, and Connect brings compatible changes over by itself. If a project with Git cannot have a worktree, it is a copy as well, which waits for your click. The file list is in the chat panel, where you can also discard that folder.</p>
           </div>
         </details>
         <details>

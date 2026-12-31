@@ -13,7 +13,7 @@ function boot({ own = {}, platform = 'macos', handheld = false, ...more } = {}) 
   const at = { device: DEVICE, chat: '', has: null, granted: 1, copy: null, auto: null, now: { access: 'folder', id: FOLDER.id, name: FOLDER.name },
     own: { folders: [FOLDER, GONE], asking: '', command: '', trouble: '', wanted: '', status: 'ready', most: 'folder', ...own }, ...more };
   let heard;
-  const access = { here: () => at, choose: vi.fn(), setCopy: vi.fn(), setAuto: vi.fn(), askThere: vi.fn(), undecided: () => 'undecided', waiting: (_, what) => (at.own.asking === what ? 'Confirm it on Mac.' : ''), line: (_, what) => `the-line ${what}`, placeOf: () => '' };
+  const access = { here: () => at, choose: vi.fn(), setCopy: vi.fn(), setWork: vi.fn(), setBase: vi.fn(), askBranches: vi.fn(), ways: () => ['auto', 'project', 'apart'].map(mode => ({ mode, name: mode, note: '' })), starts: ({ branches: { first, current, names } }) => [first, current, ...names], setAuto: vi.fn(), askThere: vi.fn(), undecided: () => 'undecided', waiting: (_, what) => (at.own.asking === what ? 'Confirm it on Mac.' : ''), line: (_, what) => `the-line ${what}`, placeOf: () => '' };
   const ctx = loadScripts(['static/js/connect-place.js'], {
     before(w) {
       w.Element.prototype.scrollIntoView = () => {};
@@ -104,6 +104,25 @@ describe('the menu of places', () => {
     expect([row('copy').getAttribute('role'), row('copy').getAttribute('aria-checked')]).toEqual(['switch', 'false']);
     row('copy').click();
     expect(access.setCopy).toHaveBeenCalledWith(true);
+  });
+
+  it('lets a new chat in Git choose where it works, and the branch only for a worktree of its own', () => {
+    const { at, menu, row, access, heard } = boot({ work: { mode: 'auto', branches: { current: 'dev', first: 'main', names: ['side'] }, base: '' } });
+    expect([row('work:auto').getAttribute('aria-current'), row('work:apart').getAttribute('aria-current'), menu().querySelector('select')]).toEqual(['true', null, null]);
+    row('work:apart').click();
+    expect(access.setWork).toHaveBeenCalledWith('apart');
+    at.work = { ...at.work, mode: 'apart' };
+    heard();
+    const select = menu().querySelector('select');
+    expect([select.closest('label').textContent.startsWith('Begins with'), [...select.options].map(one => one.value), select.value]).toEqual([true, ['main', 'dev', 'side'], 'main']);
+    for (const name of ['dev', 'main']) { select.value = name; select.dispatchEvent(new select.ownerDocument.defaultView.Event('change')); }
+    expect(access.setBase.mock.calls).toEqual([['dev'], ['main']]);
+    at.work = { mode: 'apart', branches: null, base: '' };
+    heard();
+    expect(menu().querySelector('select')).toBe(null);
+    at.work = { mode: 'apart', branches: undefined, base: '', failed: true };
+    heard();
+    expect(menu().textContent).toContain('The branches could not be loaded.');
   });
 
   it('offers no window for a new folder on a phone, which nobody could see there', () => {

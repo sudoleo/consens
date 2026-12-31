@@ -65,6 +65,7 @@ import { Pulls } from "./pulls.mjs";
 import { Repository } from "./repository.mjs";
 import { Runs, UNLINKED_LIMIT } from "./runs.mjs";
 import { Search } from "./search.mjs";
+import { Setups } from "./setup.mjs";
 import { ShowTool } from "./show_tool.mjs";
 import { TellTool } from "./tell_tool.mjs";
 import { Schedules } from "./schedules.mjs";
@@ -147,6 +148,9 @@ export class App {
     this.running = new Running({
       file: path.join(device.dir, "running.json"), tmp: () => { tmp ||= freshTmp(paths); return tmp; }, busy: (chat) => this.runs.of(chat).length > 0, log, home: this.access.home, ...hosts,
     });
+    this.setups = this.runs.setups = this.runs.projects.setups = new Setups({
+      file: path.join(device.dir, "setups.json"), tmp: () => { tmp ||= freshTmp(paths); return tmp; }, search: () => this.running.search(), connection: () => this.access.device, log, ...hosts.setups,
+    });
     this.views = new Views({ running: this.running, url: `${device.base.replace(/^http/, "ws")}/connect/view`, token: device.token, awake: () => awake.hold(), log, ...hosts.views });
     this.hosting = new Hosting({ runs: this.runs, running: this.running, views: this.views, access: this.access });
     this.names = new FolderName({ runs: this.runs, running: this.running });
@@ -184,6 +188,7 @@ export class App {
     this.planned = this.runs.plans = new Planned({
       file: path.join(device.dir, "planned.json"), clock: this.clock, access: this.access, store: this.store, runs: this.runs, providers: this.providers, online: () => this.link.up && !this.runs.shut, log, ...hosts.planned,
     });
+    this.runs.projects.scheduled = (id) => [...this.planned.tasks.values()].some((task) => task.chat === id && task.enabled);
     this.runs.news.telling = (run) => this.planned.telling(run);
     this.runs.toolbox.parts.push(new AccessTool(this.runs), new FolderTool(this.runs), new ShowTool(this.runs), new TellTool(this.runs), new PlannedTool(this.runs, this.planned));
     const reviews = new Reviews(this.runs, new Mender(this.runs));
@@ -255,7 +260,7 @@ export class App {
   /** Whether this program can end now without cutting anything off: no answer, nobody who just looks whether one can begin, nobody at work in the browser or the simulator beside a chat, and no program on its way here or waiting for a sign-in. */
   get idle() {
     if (Object.values(this.providers.drivers).some(({ installer, signIn }) => installer?.running || signIn?.ending)) return false;
-    return this.runs.idle && !this.coordination.bringing.size && !this.clock.busy && !this.looks.watched && !this.simulators.watched;
+    return this.runs.idle && !this.setups.busy && !this.coordination.bringing.size && !this.clock.busy && !this.looks.watched && !this.simulators.watched;
   }
 
   /** What a restart waits for, for the person: the chats with an answer, the programs that go on after one, whether they look at a browser or simulator beside a chat, and whether it is something else. */
@@ -288,9 +293,10 @@ export class App {
     dropTmp(this.paths);
     if (this.runs.shut) return;
     this.runs.recover();
+    if (fs.existsSync(this.copies)) this.runs.cutSetups();
     // Before anything is asked: a folder that already has its new name would count as gone.
     this.names.all({ begun: true });
-    if (fs.existsSync(this.copies)) this.runs.projects.tidy();
+    if (fs.existsSync(this.copies)) this.runs.projects.tidy().then(() => this.api.finishDeleting()).catch((error) => this.log("clean_failed", { error: error.code || error.name }));
     this.api.branches.tidy();
     this.running.recover((chat) => !this.store.gone(chat)).then(() => this.names.projects()).catch((error) => this.log("project_recover_failed", { error: error.code || error.name }));
     this.runs.proveAll().catch((error) => this.log("prove_failed", { error: error.code || error.name }));

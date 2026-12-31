@@ -371,7 +371,7 @@ test("the worktree of a chosen answer goes once the project has it and the chat 
   await after(12);
   assert.equal(await back, "undo_gone");
   const { kept } = (await server.ask("GET", `/agent/chats/${made.chat}/folder`)).json;
-  assert.equal(fs.readFileSync(path.join(path.dirname(app.store.get(made.chat).rest), kept, "local.txt"), "utf8"), "only here");
+  assert.equal(fs.readFileSync(path.join(path.dirname(app.store.get(made.chat).rests.at(-1)), kept, "local.txt"), "utf8"), "only here");
   assert.deepEqual([fs.existsSync(folder), app.store.get(id).copy, git("for-each-ref", "--format=%(refname:short)", "refs/heads"), read("a.txt")], [false, undefined, "main", lines({ 2: "the AI" })]);
 });
 

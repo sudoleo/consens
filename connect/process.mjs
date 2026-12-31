@@ -24,12 +24,12 @@ export function stepBack(child) {
   } catch { /* already gone */ }
 }
 
-/** Children of a command keep running when only the provider program is ended, so the whole tree goes. */
+/** Children of a command keep running when only the provider program is ended, so the whole tree goes. Returns whom it told. */
 export function killTree(pid, signal = "SIGTERM") {
-  if (!pid) return;
+  if (!pid) return [];
   if (process.platform === "win32") {
     spawnSync(system("taskkill"), ["/pid", String(pid), "/T", "/F"], { stdio: "ignore", windowsHide: true });
-    return;
+    return [];
   }
   const victims = [pid];
   const table = spawnSync("ps", ["-axo", "pid=,ppid="], { encoding: "utf8" }).stdout || "";
@@ -45,6 +45,22 @@ export function killTree(pid, signal = "SIGTERM") {
       process.kill(victim, signal);
     } catch { /* already gone */ }
   }
+  return victims;
+}
+
+/** The same, and whoever does not listen has to go. Each is remembered: once its parent is gone nothing leads to a child any more. */
+export function endTree(pid, wait = 3000) {
+  const told = killTree(pid);
+  if (told.length) setTimeout(() => { for (const one of told) try { process.kill(one, "SIGKILL"); } catch { /* it listened */ } }, wait).unref();
+}
+
+/** Who is still there of a group whose first process has ended. */
+export function groupOf(first) {
+  if (!first || process.platform === "win32") return [];
+  const table = spawnSync("ps", ["-axo", "pid=,pgid="], { encoding: "utf8" }).stdout || "";
+  const members = table.trim().split("\n").map((line) => line.trim().split(/\s+/).map(Number)).filter(([, group]) => group === first).map(([pid]) => pid);
+  // With somebody of that number in it, it is a new group of somebody else's.
+  return members.includes(first) ? [] : members;
 }
 
 /** What `ps` calls the age of a process, in seconds. */

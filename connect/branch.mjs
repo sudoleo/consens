@@ -50,6 +50,8 @@ function copied(turn, chat, position) {
   // The others' answers belong to the chat they were given in. Nobody chose: then all of them stand in the text.
   if (undecided(turn)) settings.label = several.map(({ label }) => label).join(", ");
   copy.agent_settings = settings;
+  // What still runs belongs to the other chat, and only there somebody writes down how it ended.
+  if (copy.agent_activity) copy.agent_activity = copy.agent_activity.filter(({ status }) => status !== "running");
   if (several) copy.agent_activity = copy.agent_activity.filter(({ name }) => name !== "ask_several");
   if (copy.agent_review?.status === "running") delete copy.agent_review;
   if (copy.agent_failure) delete copy.agent_failure.resumable;
@@ -115,12 +117,24 @@ export class Branches {
     store.save({
       ...made, project: apart ? { ...project, access: "own" } : project, ...(keyed(main) ? { keyed: true } : {}), ...(helping ? { helping } : {}), signed, updated_at: new Date().toISOString(),
       // Its changes stay with the other one; this one gets a copy of its own as soon as it works.
-      ...(main.twin || main.apart ? { apart: true, moved: { after: turns.length, branch: true } } : {}),
+      ...(main.twin || main.apart ? { apart: true, ...this.from(main), moved: { after: turns.length, branch: true } } : {}),
       turn_count: turns.length, turns: turns.map((turn) => turn.id), query: last.question.slice(0, LISTED_QUESTION).toWellFormed(), model_label: last.agent_settings.label,
       attachment_count: last.attachments?.length || 0, provider: (answered || last).provider, unseen: null, ...(answered ? { answered: true } : {}),
       gist: last.status === "completed" ? gistOf(last.assistant_response) : "",
     });
     return store.get(id);
+  }
+
+  /** It begins with what the other one has committed, and is meant to go where that is. */
+  from({ twin, resume }) {
+    const { projects: { copies } } = this.runs;
+    let base = resume?.branch || resume?.from?.base, into = resume?.from?.into || resume?.from?.far || resume?.from?.name, commit = resume?.commit || resume?.from?.commit;
+    try {
+      const went = twin && copies.went(twin.id);
+      // The one it was made with is meant where nothing else is known.
+      if (went) [base, into, commit] = [went.branch, went.from?.into || went.from?.far || went.from?.name, went.commit];
+    } catch { /* nobody can tell any more, and then it begins with the project */ }
+    return base || commit ? { resume: { from: { ...(base ? { base } : {}), ...(into ? { into } : {}), ...(commit ? { commit } : {}) } } } : {};
   }
 
   /** What was attached to these messages or came out of them, and what is shown of their changes. */

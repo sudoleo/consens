@@ -19,13 +19,14 @@ const project = access => ({ id: access === 'folder' ? FOLDER.id : '', access })
 const contexts = [];
 afterEach(() => { contexts.splice(0).forEach(ctx => ctx.window.close()); vi.restoreAllMocks(); });
 
-async function boot({ knows = 1, copies, auto, tasks = [], access = {}, key = 'allowed', answer, chat = '', body } = {}) {
+async function boot({ knows = 1, copies, auto, tasks = [], access = {}, key = 'allowed', answer, chat = '', body, kept } = {}) {
   const calls = [];
   const shown = { ...state(access), key: { id: '', state: key, code: '' } };
   const pick = { model_id: 'plan:claude:m1', device_id: DEVICE };
   const ctx = loadScripts(['static/js/connect.js', 'static/js/connect-key.js', 'static/js/connect-access.js', 'static/js/changed-files-gate.js', 'static/js/file-diff.js', 'static/js/changed-files.js'], {
     body,
     before(w) {
+      if (kept) w.sessionStorage.setItem('consensio.planWork.v1', JSON.stringify({ [DEVICE]: kept }));
       w.auth = { currentUser: { uid: 'u1', getIdToken: async () => 'token' } };
       Object.defineProperty(w, 'crypto', { value: webcrypto });
       Object.assign(w, { TextEncoder, Uint8Array });
@@ -441,6 +442,167 @@ describe('a copy of its own', () => {
       expect(App.connectAccess.here().copy).toBe(null);
       expect(JSON.stringify(App.connectAccess.nativeRow())).not.toContain('In a copy of its own');
     }
+  });
+
+  describe('as a worktree', () => {
+    const ASK = `/access/folders/${FOLDER.id}/branches`;
+    const git = (branches = { current: 'main', first: 'main', names: ['dev', 'origin/next'] }) => inFolder({ copies: 3, tasks: [], answer: path => (path === ASK ? [200, { branches }] : null) });
+    const known = async env => { await env.App.connectAccess.askBranches(DEVICE, FOLDER.id); return env; };
+
+    it('begins with the branch that was picked, once, and the message carries it', async () => {
+      const { App, asks, calls } = await known(await git()), access = App.connectAccess;
+      expect(access.here().work).toEqual({ mode: 'auto', branches: { current: 'main', first: 'main', names: ['dev', 'origin/next'] }, base: '' });
+      expect(access.asCopy(asks())).toEqual({});
+      access.setWork('apart');
+      expect([words(App), asks(), access.asCopy(asks())]).toEqual(['website · worktree', true, { own_copy: true }]);
+      access.setBase('dev');
+      expect([access.here().work.base, access.asCopy(asks())]).toEqual(['dev', { own_copy: true, base: 'dev' }]);
+      await App.connect.fetch('/agent', message({ project: project('folder'), ...access.asCopy(asks()) }));
+      expect(calls.at(-1).body).toMatchObject({ own_copy: true, base: 'dev' });
+      App.connect.learn(OWN, { ...project('folder'), copy: true, tree: true });
+      expect([access.asCopy(asks()), access.here().work.mode]).toEqual([{}, 'auto']);
+    });
+
+    it('is asked for no longer once the person picks the project or leaves it to the computer', async () => {
+      const { App, asks } = await known(await git()), access = App.connectAccess;
+      access.setWork('apart');
+      access.setBase('dev');
+      access.setWork('project');
+      expect([access.here().work.mode, asks(), access.autoWorkspace(DEVICE, '', project('folder'))]).toEqual(['project', false, false]);
+      access.setWork('auto');
+      expect([access.here().work.mode, asks(), access.autoWorkspace(DEVICE, '', project('folder'))]).toEqual(['auto', false, true]);
+      access.setWork('apart');
+      expect(asks()).toBe(true);
+    });
+
+    it('keeps the branch for the words of a message that was refused', async () => {
+      let refuse = true;
+      const { App, asks } = await inFolder({ copies: 3, tasks: [], answer: path => (path === ASK ? [200, { branches: { current: 'main', names: ['dev'] } }] : path === '/agent' && refuse ? [409, { code: 'busy' }] : null) });
+      const access = App.connectAccess;
+      await access.askBranches(DEVICE, FOLDER.id);
+      access.setWork('apart');
+      access.setBase('dev');
+      await App.connect.fetch('/agent', message({ project: project('folder'), ...access.asCopy(asks()) }));
+      expect(access.asCopy(asks())).toEqual({ own_copy: true, base: 'dev' });
+    });
+
+    it('leaves alone what was chosen for the next chat while a first message was refused', async () => {
+      let access;
+      const { App, asks } = await inFolder({ copies: 3, tasks: [], answer: path => {
+        if (path === ASK) return [200, { branches: { current: 'main', names: ['dev', 'side'] } }];
+        if (path !== '/agent') return null;
+        access.setWork('project');
+        return [409, { code: 'busy' }];
+      } });
+      access = App.connectAccess;
+      await access.askBranches(DEVICE, FOLDER.id);
+      access.setWork('apart');
+      access.setBase('dev');
+      App.connectAccess.waits(DEVICE);
+      App.connectAccess.follows(OWN, true);
+      const body = message({ project: project('folder'), own_copy: true, base: 'dev' });
+      await App.connect.fetch('/agent', body);
+      expect(access.ownCopy(DEVICE, '', project('folder'))).toBe(false);
+    });
+
+    it('says the branch that was picked by its name, also the one the project is on', async () => {
+      const { App, asks } = await known(await git({ current: 'side', first: 'main', names: ['main'] })), access = App.connectAccess;
+      access.setWork('apart');
+      expect(access.starts(access.here().work)).toEqual(['main', 'side']);
+      access.setBase('side');
+      expect(access.asCopy(asks())).toEqual({ own_copy: true, base: 'side' });
+    });
+
+    it('keeps the choice for a new chat over a reload, until its first message goes out', async () => {
+      const { App, w } = await known(await git()), access = App.connectAccess, kept = () => JSON.parse(w.sessionStorage.getItem('consensio.planWork.v1') || '{}');
+      access.setWork('apart');
+      access.setBase('dev');
+      expect(kept()).toEqual({ [DEVICE]: { mode: 'apart', base: 'dev', folder: FOLDER.id } });
+      access.setWork('project');
+      expect(kept()[DEVICE].mode).toBe('project');
+      access.waits(DEVICE);
+      expect(kept()).toEqual({});
+    });
+
+    it('takes no branch of one project along into another, also where the first was refused', async () => {
+      const other = 'b00000000002', env = await inFolder({ copies: 3, tasks: [], access: { folders: [FOLDER, { id: other, name: 'other', place: '' }] }, answer: path => (path === ASK ? [200, { branches: { current: 'main', first: 'main', names: ['dev'] } }] : null) });
+      const { App, asks } = await known(env), access = App.connectAccess;
+      access.setWork('apart');
+      access.setBase('dev');
+      access.inside(DEVICE, { id: other, name: 'other' });
+      access.setWork('apart');
+      expect(access.asCopy(access.ownCopy(DEVICE, '', { access: 'folder', id: other }))).toEqual({ own_copy: true });
+      access.along('');
+      expect(asks()).toBe(false);
+    });
+
+    it('comes back after a reload only as it was chosen, also where the folder was changed after it', async () => {
+      const other = 'b00000000002', { App, w } = await inFolder({ copies: 3, tasks: [], auto: true, access: { auto_folder: true, folders: [FOLDER, { id: other, name: 'other', place: '' }] }, answer: path => (path === ASK ? [200, { branches: { current: 'main', first: 'main', names: ['dev'] } }] : null) });
+      const access = App.connectAccess, kept = () => JSON.parse(w.sessionStorage.getItem('consensio.planWork.v1') || '{}')[DEVICE];
+      access.setWork('apart');
+      access.setBase('dev');
+      access.again(DEVICE, { project: { access: 'folder', id: other }, auto_workspace: true });
+      expect([kept().mode, kept().base, kept().folder]).toEqual(['', '', other]);
+      // The switch stays as it is when another folder is picked, and a reload knows it.
+      await access.setAuto(false);
+      await access.choose('folder', FOLDER);
+      expect([kept().folder, kept().auto]).toEqual([FOLDER.id, false]);
+      // A message without a branch of its own takes none that was chosen since.
+      access.setWork('apart');
+      access.setBase('dev');
+      access.again(DEVICE, { project: { access: 'folder', id: FOLDER.id }, own_copy: true });
+      expect([kept().mode, kept().base]).toEqual(['apart', '']);
+    });
+
+    it('keeps a folder picked for this chat over a reload and the login after it, with Full auto as it was switched', async () => {
+      const { App, w } = await known(await git()), access = App.connectAccess, kept = () => JSON.parse(w.sessionStorage.getItem('consensio.planWork.v1') || '{}')[DEVICE];
+      access.again(DEVICE, { project: { access: 'folder', id: FOLDER.id }, own_copy: true, base: 'dev' });
+      expect(kept()).toEqual({ mode: 'apart', base: 'dev', folder: FOLDER.id, once: FOLDER.name, auto: false });
+      expect(access.next()).toMatchObject({ access: 'folder', id: FOLDER.id });
+      expect(access.next().auto).toBeFalsy();
+      access.again(DEVICE, { project: { access: 'folder', id: FOLDER.id }, auto_workspace: true });
+      expect([kept().mode, kept().once, access.here().work.mode]).toEqual(['', FOLDER.name, 'auto']);
+      access.waits(DEVICE);
+      expect(kept()).toBeUndefined();
+      const again = (await boot({ copies: 3, tasks: [], auto: true, kept: { mode: 'apart', base: 'dev', folder: FOLDER.id, once: FOLDER.name, auto: false } })).App.connectAccess;
+      expect([again.next().access, again.next().id, Boolean(again.next().auto), again.ownCopy(DEVICE, '', again.next())]).toEqual(['folder', FOLDER.id, false, 'dev']);
+    });
+
+    it('belongs to the folder it was chosen for: another project has none of it, and it is there again', async () => {
+      const { App } = await known(await git()), access = App.connectAccess, own = () => [access.here().work.mode, access.here().work.base, access.ownCopy(DEVICE, '', access.next())];
+      access.setWork('apart');
+      access.setBase('dev');
+      expect(own()).toEqual(['apart', 'dev', 'dev']);
+      access.inside(DEVICE, { id: 'f'.repeat(16), name: 'other' });
+      expect(access.ownCopy(DEVICE, '', { access: 'folder', id: 'f'.repeat(16) })).toBe(false);
+      access.along('');
+      expect(own()).toEqual(['apart', 'dev', 'dev']);
+    });
+
+    it('asks once for the branches where the computer does not answer, and says so', async () => {
+      const { App, calls } = await inFolder({ copies: 3, tasks: [], answer: path => (path === ASK ? [500, {}] : null) }), access = App.connectAccess;
+      access.setWork('apart');
+      await access.askBranches(DEVICE, FOLDER.id);
+      await access.askBranches(DEVICE, FOLDER.id);
+      expect([calls.filter(({ path }) => path === ASK).length, access.here().work.failed, words(App)]).toEqual([1, true, 'website · worktree']);
+    });
+
+    it('is called a copy in a folder without Git, which has no branches to choose from', async () => {
+      const { App, asks } = await known(await git(null)), access = App.connectAccess;
+      access.setWork('apart');
+      expect([access.here().work, words(App), asks()]).toEqual([{ mode: 'apart', branches: null, base: '' }, 'website · copy', true]);
+      expect(access.ways(access.here().work).at(-1).name).toBe('In a copy of its own');
+    });
+
+    it('stands in the iPhone menu with the three ways and the branches', async () => {
+      const { App } = await known(await git()), access = App.connectAccess;
+      const part = () => access.nativeRow().children.find(one => one.children?.some(child => child.identity?.[1] === 'work')).children;
+      expect(part().map(one => [one.title, one.checked])).toEqual([['Choose automatically', true], ['In the project folder', false], ['In a worktree of its own', false]]);
+      part()[2].run();
+      expect(part()[3].title).toBe('Begins with main');
+      part()[3].children[1].run();
+      expect([part()[3].title, access.here().work.base]).toEqual(['Begins with dev', 'dev']);
+    });
   });
 });
 
@@ -969,6 +1131,19 @@ describe('questions', () => {
     drawn[0].node.querySelector('.agent-hold-continue').click();
     expect([drawn[0].decide.mock.calls, drawn[1].decide.mock.calls]).toEqual([[['choose', { choices: [0] }]], []]);
     expect(drawn[0].card.querySelector('h2').textContent).toBe('May Claude run this command outside the folder?');
+  });
+
+  it('asks about the setup command of a project in its own words, and can be told for good', async () => {
+    const { App, w } = await boot(), d = w.document, decide = vi.fn();
+    const el = tag => d.createElement(tag);
+    const node = App.connectAccess.card({ access: { kind: 'command', command: 'npm ci', folder: '', setup: true } }, { decide, provider: 'Claude', status: () => el('p'), actions: (...all) => { const box = el('div'); box.append(...all.filter(Boolean)); return box; },
+      shell() { const card = el('section'), body = el('div'), alert = el('div'), title = el('h2'); alert.append(title); body.append(alert); card.append(body); return { card, body, alert, title }; },
+      button(words, className, run) { const made = el('button'); made.className = className; made.textContent = words; made.addEventListener('click', run); return made; } });
+    expect([node.querySelector('h2').textContent, node.textContent.includes('npm ci')]).toEqual(['May this project’s setup command run in the new worktree?', true]);
+    const buttons = [...node.querySelectorAll('.agent-hold-deny, .agent-hold-always, .agent-hold-continue')];
+    expect(buttons.map(one => one.textContent)).toEqual(['Go on without it', 'Always run it in this project', 'Run it']);
+    buttons.forEach(one => one.click());
+    expect(decide.mock.calls.map(call => call[0])).toEqual(['deny', 'always', 'continue']);
   });
 });
 

@@ -24,9 +24,11 @@ import { pictureOf } from "./picture_file.mjs";
 import { plainText, sumOf } from "./proof.mjs";
 import { namedModels } from "./consens_helpers.mjs";
 import { PROVIDERS, planModel } from "./providers/catalog.mjs";
+import { COMMIT } from "./repository.mjs";
 import { resumable } from "./resume.mjs";
 import { MOST_ANSWERS, undecided } from "./several.mjs";
 import { REVIEWED_CHARS, reviewMaterial } from "./review.mjs";
+import { withoutSecrets } from "./secrets.mjs";
 import { Shortening } from "./shorten.mjs";
 import { Whole } from "./whole.mjs";
 import { ID, deriveTitle, sessionsOf } from "./store.mjs";
@@ -152,6 +154,7 @@ export class Api {
       ["POST", `/agent/chats/${chat}/changes/look`, this.change],
       ["POST", `/agent/chats/${chat}/copy/take`, this.take],
       ["POST", `/agent/chats/${chat}/copy/back`, this.untake],
+      ["POST", `/agent/chats/${chat}/copy/merge`, this.merge],
       ["POST", `/agent/chats/${chat}/copy/drop`, this.rejoin],
       ["POST", `/agent/chats/${chat}/copy/replace`, this.replaceCopy],
       ["GET", `/agent/chats/${chat}/folder`, this.folder],
@@ -173,6 +176,7 @@ export class Api {
       ["POST", `/agent/chats/${chat}/projects/([0-9a-f]{16})/stop`, this.stopProject],
       ["POST", "/access/folders/(?<folder>[0-9a-f]{12})/find", this.findFilesIn],
       ["POST", "/access/folders/(?<folder>[0-9a-f]{12})/icon", this.icon],
+      ["POST", "/access/folders/(?<folder>[0-9a-f]{12})/branches", this.branchesIn],
       ["GET", `/files/${chat}`, this.files],
       ["PUT", `/files/${chat}/([0-9a-f]{32})`, this.upload],
       ["GET", `/files/${chat}/([0-9a-f]{32})`, this.download],
@@ -409,7 +413,13 @@ export class Api {
     }
   }
 
+  /** Goes on with the chats this program was deleting when it ended. */
+  async finishDeleting() {
+    for (const id of this.runs.projects.cut) await this.deleteChat(id).catch((error) => this.log("clean_failed", { error: error.code || error.name }));
+  }
+
   async dropChat(id) {
+    this.runs.projects.parting(id);
     this.later.drop(id);
     this.fixer.drop(id);
     this.letters.drop(id, { sent: true });
@@ -501,7 +511,7 @@ export class Api {
 
   async admitted(asked, body, right) {
     const id = ID.test(body.chat_id) ? body.chat_id : "";
-    const chat = this.store.get(id);
+    let chat = this.store.get(id);
     if (!chat) return missing();
     if (chat.parent) return belongs();
     const request = body.client_request_id;
@@ -562,6 +572,16 @@ export class Api {
     }
     await this.runs.several.settled(id);
     if (!this.store.get(id)) return missing();
+    if (!right && !chat.side_of && chat.twin?.tree && this.runs.projects.absent(id)) {
+      // What the person signed is used up by looking at it once.
+      if (!entered) {
+        const { access, id: folder } = this.access.place(this.store.get(id), body.project);
+        entered = this.access.enter(asked, { access, folder, always: this.wantsAuto(id, body) || keyed(this.store.get(id)) });
+      }
+      await this.regrown(entered.device, id);
+      if (!this.store.get(id)) return missing();
+      chat = this.store.get(id);
+    }
     // The same question may have come a second time and begun while this one asked.
     const meanwhile = this.store.findTurn(id, turnId(id, request));
     if (meanwhile) return this.repeat(chat, meanwhile, question, body);
@@ -592,6 +612,10 @@ export class Api {
     const branch = current.resume || (current.moved?.branch && current.moved.after === current.turn_count);
     if (current.apart && current.apart !== "automatic" && !current.twin && !apart && !branch && place.path) return refuse(409, "copy_incomplete", "", { recoverable: false });
     if (apart && !place.path) return refuse(422, "invalid_request");
+    // Which branch its worktree begins with. None is the main one of the server, or the one the project is on.
+    // A message that waited for the first answer still names it, and by then the worktree is there.
+    const base = current.twin ? "" : body.base ?? "";
+    if (typeof base !== "string" || base.length > 200 || (base && !apart)) return refuse(422, "invalid_request");
     // The one that coordinates a project is that from its first message on, and works beside the folder (coordinate.mjs).
     const coordinates = body.coordinates === true && !right && !side && !this.store.get(id).turn_count;
     if (coordinates && (!leads(place) || apart || models.length > 1 || current.temporary)) return refuse(422, "invalid_request");
@@ -609,7 +633,7 @@ export class Api {
 
     const live = this.runs.start(id, {
       request, question, dictated: body.dictated === true, files, ...models[0], ...(models.length > 1 ? { several: models } : { named: side ? [] : namedModels(body.consens_models), images: !side && body.consens_images === true, memory: !side && body.consens_memory === true, consensChats: !side && body.consens_chats === true, cloud: !side && ["named", true].includes(body.consens_cloud) && body.consens_cloud, schedules: !side && body.schedules === true, raises: !side && body.raises === true, suggests: body.suggest_next === true }), place, device, signed, signedIn, later: right?.fixing || (right?.letters && right.letters[0].kind !== "task") ? null : { check: body.check, signed, round: right?.round || 0, device: key, order: right?.order }, fixing: right?.fixing, letters: right?.letters, tamed: right?.tamed, coordinates, agreed: right?.agreed, balance: right?.balance || picked?.balance, pledged: picked?.who,
-      apart, auto: auto ? key : "", guide: side ? undefined : guide.guide, page: side || right ? null : pageOf(body), timezone: typeof body.timezone === "string" ? body.timezone : "", resume: body.resume === true && models.length === 1, check: side ? null : this.checks.read(body.check, models[0].provider),
+      apart, base, auto: auto ? key : "", guide: side ? undefined : guide.guide, page: side || right ? null : pageOf(body), timezone: typeof body.timezone === "string" ? body.timezone : "", resume: body.resume === true && models.length === 1, check: side ? null : this.checks.read(body.check, models[0].provider),
     });
     return { status: 200, type: "text/event-stream", stream: live.follow() };
   }
@@ -790,6 +814,7 @@ export class Api {
     try {
       return json(200, { files: await work() });
     } catch (error) {
+      if (error.code === "use_git") return refuse(409, "use_git", "What was made here comes into the project with a merge or a pull request.");
       if (error.code === "undo_gone") return refuse(404, "undo_gone", "These changes cannot be taken back any more.");
       if (error.code === "folder_busy") return refuse(409, "folder_busy", "An answer is at work in this folder.", error.more);
       if (["access_denied", "folder_gone", "copy_unknown"].includes(error.code)) return refuse(409, error.code === "copy_unknown" ? "folder_gone" : error.code, "This folder cannot be used any more.",
@@ -804,6 +829,25 @@ export class Api {
     if (!named(paths)) return refuse(422, "invalid_request");
     const { projects, undo } = this.runs;
     return this.written(asked, () => projects.take(id, { undo, names: paths && new Set(paths) }), id);
+  }
+
+  /** Merges the branch of a chat's worktree into the one the project is on (projects.mjs). The click covers what the page has shown, and nothing that came since. */
+  async merge(asked, id) {
+    const { json: { shown } } = asked;
+    const word = (value) => typeof value === "string" && value.length > 0 && value.length <= 500;
+    if (!shown || ![shown.branch, shown.into].every(word) || ![shown.commit, shown.head].every((one) => COMMIT.test(one || "")) || !Number.isSafeInteger(shown.open) || !/^[0-9a-f]{64}$/.test(shown.seen || "")) return refuse(422, "invalid_request");
+    this.access.admit(asked, { always: true });
+    try {
+      const { branch, into, files } = await this.runs.projects.merge(id, shown, { undo: this.runs.undo, idle: () => !this.runs.shut && !this.runs.going.has(id) && !this.runs.of(id).length });
+      this.runs.tasks.changed(id);
+      return success({ branch: plainText(branch, 200), into: plainText(into, 200), files });
+    } catch (error) {
+      if (/^merge_/.test(error.code || "")) return refuse(409, error.code, "The branch was not merged.", { files: (error.files || []).map((name) => plainText(name, 500)), ...(error.said ? { said: plainText(withoutSecrets(error.said), 400) } : {}) });
+      if (error.code === "folder_busy") return refuse(409, "folder_busy", "An answer is at work in this folder.", error.more);
+      if (["access_denied", "folder_gone", "copy_unknown", "use_git"].includes(error.code)) return refuse(409, "folder_gone", "This folder cannot be used any more.", { project: publicProject(this.store.get(id)) });
+      if (error.code === "git") return refuse(409, "merge_unable", "The branch was not merged.", { files: [], said: plainText(withoutSecrets(error.said || ""), 400) });
+      throw error;
+    }
   }
 
   /** Takes back what was brought over last. `take` says which one that is: a click that comes twice must not reach the one before. */
@@ -829,10 +873,21 @@ export class Api {
     return { source: source.project, copy: source.id, seen: sumOf(JSON.stringify(state)) };
   }
 
-  replaceCopy(asked, id) {
-    const device = this.access.admit(asked, { always: true });
+  /**
+   * Somebody deleted the folder of a worktree. Its branch is in the project's
+   * repository all the same, so the next message makes it again and nobody is
+   * asked. Where that cannot be done, the message is refused as for any folder
+   * that is gone, and the page offers it.
+   */
+  async regrown(device, id) {
+    const offer = device && this.replacement(id, device);
+    if (offer) await this.replaced(id, device, { ...offer, sure: true }, { pause: false });
+  }
+
+  replaceCopy(asked, id) { return this.replaced(id, this.access.admit(asked, { always: true }), asked.json); }
+
+  replaced(id, device, { sure, copy, seen }, { pause = true } = {}) {
     const { projects, undo } = this.runs;
-    const { sure, copy, seen } = asked.json;
     return projects.alone(id, async () => {
       const offer = this.replacement(id, device);
       if (!offer) return refuse(409, "folder_gone");
@@ -861,6 +916,7 @@ export class Api {
           await Promise.all([...this.runs.leaving]);
         },
         pause: () => {
+          if (!pause) return;
           this.planned.pauseForCopy(id);
           this.later.drop(id);
           this.fixer.spoken(id, "moved");
@@ -903,7 +959,7 @@ export class Api {
     // While an automatic transfer waits, a full tree comparison would race
     // the transfer and could offer a second, manual write of the same files.
     const chat = this.store.get(id);
-    if ((chat?.apart === "automatic" || chat?.started_by) && this.runs.coordination?.fresh(id) && this.runs.projects.there(id)) {
+    if ((chat?.apart === "automatic" || chat?.started_by) && !this.runs.projects.planted(chat.twin?.id) && this.runs.coordination?.fresh(id) && this.runs.projects.there(id)) {
       return json(200, { own: true, files: [], left: 0, delivery: chat.brought?.state === "waits" ? "waits" : "pending" });
     }
     return json(200, await this.runs.projects.changes(id));
@@ -1300,8 +1356,8 @@ export class Api {
   folder(_request, id) {
     const place = this.runs.placeOf(id);
     const chat = this.store.get(id), { folder, moved } = chat, project = place && place !== folder;
-    const rest = [moved?.kept, chat.rest].find((one) => one && fs.existsSync(one)), kept = rest ? { kept: path.basename(rest) } : {};
-    return json(200, { ...kept, ...(this.runs.projects.may(chat, () => true) ? { clears: true } : {}), ...(this.runs.projects.planted(chat.twin?.id) ? { tree: true } : {}), ...(!chat.twin && moved?.stands ? { stands: plainText(moved.stands, 200), ...(chat.resume ? { resumes: true } : {}) } : {}), here: Boolean(place), ...(!place && this.runs.projects.absent(id) ? { missing: true } : {}), branch: project ? plainText(branchOf(place, this.access.home), 200) : "" });
+    const rests = [...new Set([...(chat.rests || []), chat.rest, moved?.kept])].filter((one) => one && fs.existsSync(one)).map((one) => path.basename(one)), kept = rests.length ? { kept: rests.at(-1), rests } : {};
+    return json(200, { ...kept, ...(this.runs.projects.may(chat, () => true) ? { clears: true } : {}), ...(this.runs.projects.planted(chat.twin?.id) ? { tree: true } : {}), ...(!chat.twin && moved?.stands ? { stands: plainText(moved.stands, 200) } : {}), ...(!chat.twin && chat.resume ? { resumes: true, ...(chat.resume.branch ? { goes: plainText(chat.resume.branch, 200) } : {}) } : {}), here: Boolean(place), ...(!place && this.runs.projects.absent(id) ? { missing: true } : {}), branch: project ? plainText(branchOf(place, this.access.home), 200) : "" });
   }
 
   /** A window opens on somebody's screen, so an approved browser has to ask for it, on every level. */
@@ -1317,6 +1373,12 @@ export class Api {
     return json(200, { status: "open" });
   }
 
+  /** The branch that of a chat goes into: that of its pull request, else the one its worktree was made for. */
+  goal(id) {
+    const meant = this.runs.projects.meantFor(id);
+    return (...of) => this.pulls.into(...of) || meant;
+  }
+
   /**
    * How the project of a chat stands in Git (repository.mjs), with whatever is
    * in it, also what no answer ever touched: so an approved browser has to ask.
@@ -1329,7 +1391,7 @@ export class Api {
     if (repository !== undefined && typeof repository !== "string") return refuse(422, "invalid_request");
     const place = this.runs.placeOf(id);
     if (!place) return json(200, { repositories: [] });
-    const into = (...of) => this.pulls.into(...of);
+    const into = this.goal(id);
     const found = await this.repository.state(place, { repository, into });
     if (this.runs.placeOf(id) !== place) return json(200, { repositories: [] });
     const checked = await Promise.all(found.repositories.map(async (one) => {
@@ -1364,7 +1426,7 @@ export class Api {
     if ([repository, name, from, seen].some((one) => typeof one !== "string") || !name) return refuse(422, "invalid_request");
     this.access.admit(asked, { always: true });
     const place = this.runs.placeOf(id);
-    const lines = place && await this.repository.lines(place, { repository, path: name, from, seen }, { into: (...of) => this.pulls.into(...of) }).catch(() => null);
+    const lines = place && await this.repository.lines(place, { repository, path: name, from, seen }, { into: this.goal(id) }).catch(() => null);
     return lines && this.runs.placeOf(id) === place ? json(200, lines) : refuse(404, "changes_gone", "These changes are not available any more.");
   }
 
@@ -1382,7 +1444,7 @@ export class Api {
     if (this.providers.refusal(provider, model) === "signed_out") await this.providers.seen(provider);
     const refusal = this.providers.refusal(provider, model) || await this.whole.ask(id, repository, {
       request, provider, model, label: this.providers.label(provider, model), effort: effort === "default" ? "" : effort, own: ownWords(body.reviewer_instructions),
-      whose: this.runs.gate.chosen(provider, signedIn), into: (...of) => this.pulls.into(...of),
+      whose: this.runs.gate.chosen(provider, signedIn), into: this.goal(id),
     });
     return refusal ? refuse(refusal === "folder_gone" || refusal === "changes_gone" ? 404 : 409, refusal) : json(200, { status: "running" });
   }
@@ -1393,7 +1455,7 @@ export class Api {
       || (number !== undefined && (!Number.isSafeInteger(number) || number < 1))) return refuse(422, "invalid_request");
     this.access.admit(asked, { always: true });
     const place = this.runs.placeOf(id);
-    const read = () => place && this.repository.view(place, repository, (...of) => this.pulls.into(...of)).catch(() => null);
+    const read = () => place && this.repository.view(place, repository, this.goal(id)).catch(() => null);
     const before = await read(), from = before?.origin;
     if (this.runs.placeOf(id) !== place || (basis && basis !== before?.basis)) return json(200, { basisChanged: true, pull: null });
     const active = from && this.fixer.activeNumber(from);
@@ -1425,7 +1487,7 @@ export class Api {
     if (!project.id || project.access === "own") return refuse(403, "access_denied");
     this.access.place(this.store.get(id), project);
     const place = this.runs.placeOf(id);
-    const read = () => place && this.repository.view(place, repository, (...of) => this.pulls.into(...of)).catch(() => null);
+    const read = () => place && this.repository.view(place, repository, this.goal(id)).catch(() => null);
     const before = await read(), from = before?.origin;
     if (!from || basis !== before.basis) return refuse(409, "not_possible");
     const still = async () => {
@@ -1496,6 +1558,16 @@ export class Api {
     const place = this.access.grants("folder") && this.access.path(asked.folder);
     const image = place && this.access.usable({ path: place }) ? folderIcon(place, asked.json.dark === true) : "";
     return json(200, { image });
+  }
+
+  /** The branches a chat's worktree can begin with, before its first message. Null where the folder can have none and a chat gets a copy. */
+  async branchesIn(asked) {
+    this.access.admit(asked, { always: true });
+    const place = this.access.grants("folder") && this.access.path(asked.folder);
+    const found = place && this.access.usable({ path: place }) ? await this.runs.projects.copies.branches(place).catch(() => null) : null;
+    // One that nobody can read as it is would be another one once it is sent back.
+    const said = (name) => (plainText(name, 200) === name ? name : "");
+    return json(200, { branches: found && { current: said(found.current), first: said(found.first), names: found.names.filter(said) } });
   }
 
   /** What Claude and ChatGPT do on a schedule was never said to consens, so only an approved browser reads it. */

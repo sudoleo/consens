@@ -34,6 +34,7 @@
 .copy-foot { color: var(--ink-3); }
 .copy-foot .agent-changes-why { margin: 10px 0 0; color: inherit; }
 .copy-ways { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-top: 10px; }
+.copy-ways.is-branch { gap: 8px; margin: 2px 0 6px; }
 .copy-ways [aria-busy="true"], .agent-changes-action[aria-busy="true"] { opacity: 0.55; cursor: progress; }
 
 @media (hover: hover) and (pointer: fine) {
@@ -44,7 +45,7 @@
   .agent-changes { font-size: 0.9375rem; }
   .agent-changes-file { min-height: 48px; }
   .copy-decision { min-height: 44px; }
-  .copy-ways > .text-link { min-height: 44px; }
+  .copy-ways > .text-link, .copy-ways > .connect-btn { min-height: 44px; }
 }
 @container changes (max-width: 460px) {
   /* A long word on the button goes under the title, a short one stays beside it. */

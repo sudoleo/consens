@@ -18,6 +18,7 @@ import { reviewAhead, reviewState, reviewTold } from "./reviewed.mjs";
 import { withoutSecrets } from "./secrets.mjs";
 import { asker, heardWords, noteText, questionText, readSource, reportSource } from "./spoken.mjs";
 import { heldBack } from "./store.mjs";
+import { questioned } from "./pause.mjs";
 import { inLine, waits } from "./tasks.mjs";
 import { planOf, workTold } from "./work_told.mjs";
 import { namedPictures } from "./worklog.mjs";
@@ -42,11 +43,20 @@ const LOOKS = 10_000;
 /** So many words are looked for one by one where no message has them all. */
 const APART = 6;
 
+/** Why a branch did not go into the project (tree.mjs `merge`). */
+const UNMERGED = {
+  merge_conflict: "both sides changed the same places. Ask that chat to merge the project's branch into its own and to put both together, then try again.",
+  merge_open: "the project has changes in the same files that nobody has committed.", merge_pending: "a merge or a rebase is under way there and has to end first.",
+  merge_checks: "the project has checks of its own for each commit, which the app does not run. Ask that chat with `message_chat` (kind=request) to commit what is open, then try again.",
+  merge_moved: "something was changed there meanwhile. Look at it again.", merge_unable: "the app cannot merge in this repository. The person can do it themselves or use a pull request.",
+  folder_busy: "somebody is at work in the project folder.", access_denied: "the folder cannot be used any more.", use_git: "this chat has no branch of its own.",
+};
+
 /** Which of these a chat has that works at `place`. */
 export function chatTools(chat, place) {
   if (!chat || chat.side_of || chat.parent) return [];
   const writes = !chat.temporary && place?.access && place.access !== "own";
-  return [...(place?.id ? ["list_chats"] : []), "search_chats", "read_chat", ...(writes ? ["message_chat"] : []), ...(writes && chat.coordinates && leads(place) ? ["start_chat"] : []), ...(chat.started_by ? ["post_update"] : [])];
+  return [...(place?.id ? ["list_chats"] : []), "search_chats", "read_chat", ...(writes ? ["message_chat"] : []), ...(writes && chat.coordinates && leads(place) ? ["start_chat", ...(place.path ? ["merge_chat"] : [])] : []), ...(chat.started_by ? ["post_update"] : [])];
 }
 
 const refused = (reason) => ({ parts: [reason], failed: true });
@@ -134,7 +144,7 @@ export class ChatTools {
       tool("start_chat", "Start a chat", [
         "Starts a chat of its own in this project for a task that the person gave or agreed to. An agent works on it there with the access this chat has, never with more. It sees the project and the person's instructions for it, but nothing of this conversation. The person sees the chat in the project, can write in it and stop it, and answers there what it asks them.",
         "The call returns at once. Once the answer there is over, the result comes here by itself as a message, also after your answer has ended. Until then `read_chat` shows how far it is, and `message_chat` writes to it.",
-        "By default each chat works in its own copy of the project. If it cannot start yet, `list_chats` tells you why it is waiting. When it finishes, the app brings its changes into the project folder and reports any it could not apply. Use `own_copy: false` only for work that requires the project folder itself, such as running a program there. Chats that work there take turns.",
+        "By default each chat works in its own copy of the project. If it cannot start yet, `list_chats` tells you why it is waiting. In a project with Git that copy is a worktree on a branch of its own: the result stays on that branch until it is merged, by the person's click or with `merge_chat`, or goes through a pull request. Without Git the app brings the changes into the project folder when it finishes and reports any it could not apply. Use `own_copy: false` only for work that requires the project folder itself, such as running a program there. Chats that work there take turns.",
         "The person follows all tasks on the project's page. What they want to see there while the work goes on (pictures of it, for example, or a word at each step) belongs into `task`: the agent there can post it with `post_update`. The person needs no such wish for the result, it stands there by itself.",
         this.runs.balancer?.on
           ? "The person wants you to balance their plans: look at `plan_limits` first, then choose `model` for each task and say why in `reason`. A model they named themselves holds."
@@ -144,6 +154,7 @@ export class ChatTools {
         title: { type: "string", description: "What the person knows it by in their list, a few words" }, task: { type: "string", description: "All that the agent there has to know, in the language of the person" },
         model: { type: "string", description: "One of the models above, by its id" }, effort: { type: "string", description: "How much it thinks, one of the levels `plan_limits` names for that model. Only where the task or the person needs another than usual." }, ...(this.runs.balancer?.on ? { reason: { type: "string", description: `Why this plan and model, in the person's language: ${REASON}.` } } : {}), own_copy: { type: "boolean" },
       }, ["title", "task"], false),
+      tool("merge_chat", "Merge a chat's branch", "Merges the branch of a chat of this project into the branch the project is on, as `git merge` does, and commits first what is open in its worktree. The app puts it before the person, who has to say yes. Only when they want the work merged: a finished task is no such wish. Where both sides changed the same place nothing is merged: ask that chat with `message_chat` (kind=request) to merge the project's branch into its own first.", { chat_id: id }, ["chat_id"], false),
       tool("post_update", "Post an update", "Puts an update on the page of this project, where the person follows all its tasks: one or two plain sentences on what is there now, with pictures if they show it. For what the person or the task asked to be kept posted on, or for what they would want to know before the end. The result of your answer stands there by itself.", {
         text: { type: "string", description: `In the person's language, at most ${UPDATE_CHARS} characters` },
         pictures: { type: "array", maxItems: UPDATE_PICTURES, items: { type: "string" }, description: "Paths of picture files (PNG, JPEG, WebP, GIF, SVG), absolute or from the working folder" },
@@ -156,7 +167,7 @@ export class ChatTools {
     if (!run || run.over || run.stopping || gone.aborted) return refused("No answer is running in this chat.");
     if (!chatTools(this.store.get(run.chat), run.place).includes(name)) return refused("There is no such tool.");
     if (run.locating && name === "start_chat") return refused("Wait for work_in_folder before starting chats.");
-    if (run.paused && ["message_chat", "start_chat"].includes(name)) return refused(`${PAUSED} Nothing was ${name === "start_chat" ? "started" : "sent"}.`);
+    if (run.paused && ["message_chat", "start_chat", "merge_chat"].includes(name)) return refused(`${PAUSED} Nothing was ${{ start_chat: "started", merge_chat: "merged" }[name] || "sent"}.`);
     this.runs.underWay(run);
     run.came = true;
     if (name === "list_chats") return this.list(run, input);
@@ -169,7 +180,30 @@ export class ChatTools {
     const chat = this.all(run).find((one) => one.id === id);
     if (!chat && this.there.knows(id) && !this.store.get(id)) return this.elsewhere(run, name, id, input, gone);
     if (!chat) return refused(`No other chat on this computer has the chat_id ${JSON.stringify(id.slice(0, 80))}. \`search_chats\` names them.`);
+    if (name === "merge_chat") return this.merge(run, chat, gone);
     return name === "read_chat" ? this.read(run, chat, input) : this.write(run, chat, input);
+  }
+
+  /** The branch of a task goes into the project, with the person's yes to exactly what stands there now. */
+  async merge(run, chat, gone) {
+    const { projects, undo } = this.runs, not = (why) => refused(`Nothing was merged: ${why}`);
+    if (!this.others(run).some(({ id }) => id === chat.id) || !projects.planted(chat.twin?.id) || !projects.reached(chat.id)) return not("this chat has no branch of its own in this project.");
+    if (this.runs.of(chat.id).length) return not("an answer is still at work there.");
+    const shown = await projects.copies.stood(chat.twin.id);
+    if (!shown.branch || !shown.into) return not(`${shown.branch ? "the project" : "that worktree"} is on no branch right now.`);
+    if (!shown.commits && !shown.open) return { parts: [`${shown.into} has everything of ${shown.branch} already.`] };
+    const brings = shown.brings || shown.commits, why = [`${titled(chat.title)}: ${brings} ${brings === 1 ? "commit" : "commits"} into ${shown.into}`, ...(shown.open ? [`${shown.open} open ${shown.open === 1 ? "file is" : "files are"} committed first`] : [])].join(", ");
+    const said = await questioned(run, { command: `git merge ${shown.branch}`, why, folder: "", once: true }, new Promise((resolve) => { gone.addEventListener("abort", resolve, { once: true }); }));
+    if (said.action !== "continue") return not(said.text ? `the person says: ${said.text}` : said.action === "deny" ? "the person did not allow it." : "the person did not answer.");
+    if (!this.runs.may(run) || run.over || gone.aborted) return not("this answer is over or its access has changed.");
+    try {
+      const { into, commit, files } = await projects.merge(chat.id, shown, { undo, idle: () => !this.runs.of(chat.id).length });
+      return { parts: [`${shown.branch} is merged into ${into} now (${commit.slice(0, 12)}, ${files} ${files === 1 ? "file" : "files"}). Nothing was pushed.`] };
+    } catch (error) {
+      const why = UNMERGED[error.code === "git" ? "merge_unable" : error.code];
+      if (!why) throw error;
+      return not(`${why}${error.files?.length ? ` These files: ${error.files.join(", ")}.` : ""}${error.said ? ` Git says: ${error.said}` : ""}`);
+    }
   }
 
   /** Of its own answers a model has the words already, but not whether anybody read them after it. */

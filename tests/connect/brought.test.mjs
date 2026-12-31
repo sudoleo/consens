@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 
+import { Coordination } from "../../connect/coordinate.mjs";
 import { MOST_TWINS } from "../../connect/projects.mjs";
 import { granted, newChat, png, question, tempDir, until } from "./helpers.mjs";
 
@@ -20,7 +21,11 @@ async function setup(t, { files = {}, prepare = () => {}, copied = false, ...opt
   for (const [name, text] of Object.entries({ "a.txt": lines(), ...files })) fs.writeFileSync(path.join(project, name), text);
   prepare(project);
   // As a copy from before there were worktrees, or of a project that can have none.
-  if (copied) app.runs.projects.copies.worktrees = false;
+  if (copied) {
+    app.runs.projects.copies.worktrees = false;
+    // What such copies still do in a folder with repositories in it.
+    app.runs.projects.gitted = () => false;
+  }
   const say = (chat, text, more = {}) => browser.send(server, "POST /agent", question(chat, text, { project: { id: folder, access: "all" }, ...more }));
   const main = await newChat(server);
   await say(main, "coordinate", { coordinates: true, ...options.first });
@@ -116,7 +121,10 @@ test("a full set of protected copies does not queue an automatic writer", async 
   assert.equal(app.store.get(next).twin, undefined);
 });
 
-/** A chat beside a direct writer: its copy has brought over what it made, and the writer is gone. */
+/** A project in Git, so that a chat beside another one gets a worktree. */
+const inGit = (project) => { git(project, "init", "-q", "-b", "main"); git(project, "add", "."); git(project, "commit", "-qm", "start"); };
+
+/** A chat beside a direct writer that is gone by now: what its copy made is in the project, and what its worktree made stands there. */
 async function rested(t, options = {}) {
   const one = await setup(t, options);
   const { app, server, say, quiet } = one;
@@ -127,7 +135,7 @@ async function rested(t, options = {}) {
   app.runs.stop(direct, app.runs.running.get(direct).request);
   await running;
   await quiet();
-  assert.equal(one.read("new.txt"), "ok");
+  assert.equal(one.read("new.txt"), options.prepare && !options.copied ? null : "ok");
   const { folder } = app.store.get(chat).twin, day = 24 * 60 * 60_000;
   // Each round is a day after the one before, so that nothing counts as looked at already.
   let round = Date.parse(app.store.get(chat).updated_at);
@@ -135,11 +143,11 @@ async function rested(t, options = {}) {
   return { ...one, chat, folder, after, twin: () => app.store.get(chat).twin, moved: () => app.store.get(chat).moved };
 }
 
-test("a copy that rested for a day goes if the project has all of it, without waiting for a full set", async (t) => {
+test("a copy that rested goes if the project has all of it, but not while what it brought over can still be taken back", async (t) => {
   const { app, after, twin, moved, folder } = await rested(t);
-  await after(0.9);
+  await after(2);
   assert.equal(twin().folder, folder);
-  await after(0.2);
+  await after(1.1);
   assert.deepEqual([twin(), fs.existsSync(folder), moved().spare, moved().kept], [undefined, false, true, undefined]);
   assert.ok(app.store.chats.size);
 });
@@ -259,7 +267,7 @@ test("Git in a copy keeps it only for what the project's own Git does not have",
 });
 
 test("a worktree that rested goes, and the chat goes on in it with its next message", async (t) => {
-  const prepare = (project) => { git(project, "init", "-q", "-b", "main"); git(project, "add", "."); git(project, "commit", "-qm", "start"); };
+  const prepare = inGit;
   const { app, chat, project, folder, after, twin, say, drivers, server, read } = await rested(t, { prepare });
   const last = () => drivers.claude.log.at(-1).text;
   assert.equal(git(folder, "branch", "--show-current"), git(project, "for-each-ref", "--format=%(refname:short)", "refs/heads/consens"));
@@ -296,7 +304,7 @@ test("a worktree that rested goes, and the chat goes on in it with its next mess
 });
 
 test("commits a squash left behind hold a worktree for three days only, and get a branch the chat hears of", async (t) => {
-  const prepare = (project) => { git(project, "init", "-q", "-b", "main"); git(project, "add", "."); git(project, "commit", "-qm", "start"); };
+  const prepare = inGit;
   const { app, chat, project, folder, after, twin, say, drivers } = await rested(t, { prepare });
   const branch = git(folder, "branch", "--show-current");
   git(folder, "commit", "-q", "--allow-empty", "-m", "two");
@@ -312,7 +320,7 @@ test("commits a squash left behind hold a worktree for three days only, and get 
 });
 
 test("a worktree that went missing is made anew where it stood", async (t) => {
-  const prepare = (project) => { git(project, "init", "-q", "-b", "main"); git(project, "add", "."); git(project, "commit", "-qm", "start"); };
+  const prepare = inGit;
   const { chat, folder, twin, say, drivers, server, browser, read } = await rested(t, { prepare });
   const branch = git(folder, "branch", "--show-current");
   fs.writeFileSync(path.join(folder, "a.txt"), "committed\n");
@@ -321,7 +329,8 @@ test("a worktree that went missing is made anew where it stood", async (t) => {
   const post = (body) => browser.send(server, `POST /agent/chats/${chat}/copy/replace`, body);
   const { json } = await post({});
   assert.equal(json.code, "copy_missing");
-  assert.equal((await post({ sure: true, copy: json.copy, seen: json.seen })).status, 200);
+  const made = await post({ sure: true, copy: json.copy, seen: json.seen });
+  assert.equal(made.status, 200, JSON.stringify(made.json));
   assert.equal(read("a.txt", twin().folder), "committed\n");
   await say(chat, "and now?");
   assert.match(drivers.claude.log.at(-1).text, /is missing, so it has a new one/);
@@ -329,7 +338,7 @@ test("a worktree that went missing is made anew where it stood", async (t) => {
 });
 
 test("a task whose worktree was cleared away goes on there when it is written to again", async (t) => {
-  const one = await setup(t, { prepare: (project) => { git(project, "init", "-q", "-b", "main"); git(project, "add", "."); git(project, "commit", "-qm", "start"); } });
+  const one = await setup(t, { prepare: inGit });
   await one.give([{ title: "Task", task: "slow" }]);
   await until(() => one.named("Task")?.twin);
   const { id, twin: { folder } } = one.named("Task");
@@ -511,7 +520,7 @@ test("what a task has pushed comes through Git, and only the rest is written int
   assert.equal((await changes()).json.published, undefined);
 });
 
-test("what is pushed from a worktree comes with the next pull, and what is only committed there goes over like any file", async (t) => {
+test("what a task made in a worktree stays on its branch: the project gets it by a pull or a merge, and nothing is written there", async (t) => {
   const far = tempDir();
   const one = await setup(t, { files: { "b.txt": "b\n" }, prepare: (project) => {
     git(far, "init", "--bare", "-b", "main");
@@ -531,12 +540,32 @@ test("what is pushed from a worktree comes with the next pull, and what is only 
   fs.writeFileSync(path.join(only, "b.txt"), "committed\n");
   git(only, "commit", "-am", "two");
   await one.quiet();
-  assert.deepEqual([one.read("a.txt"), one.read("left.txt"), one.read("b.txt")], [lines(), "left\n", "committed\n"]);
-  const { pushed: count, files, branch } = one.named("Pushed").brought;
-  assert.deepEqual([count, files, branch], [1, 1, "consens/pushed"]);
-  const { json } = await one.server.ask("GET", `/agent/chats/${one.named("Committed").id}/changes`);
-  assert.deepEqual([json.files, json.commits, json.tree], [[], 0, { branch: "consens/committed", commits: 1 }]);
-  git(one.project, "pull", "-q", "--ff-only", "origin", "main");
+  assert.deepEqual([one.read("a.txt"), one.read("left.txt"), one.read("b.txt")], [lines(), null, "b\n"]);
+  const { state, files, commits, open, branch } = one.named("Pushed").brought;
+  assert.deepEqual([state, files, commits, open, branch], ["branch", 0, 0, 1, "consens/pushed"]);
+  assert.match(Coordination.placeTold(one.named("Committed")), /on the branch consens\/committed \(1 commit\) and not in the project folder/);
+  const { id } = one.named("Committed"), look = async () => (await one.server.ask("GET", `/agent/chats/${id}/changes`)).json;
+  const { files: shown, tree: { seen, ...tree } } = await look();
+  assert.match(seen, /^[0-9a-f]{64}$/);
+  assert.deepEqual([shown.map((file) => file.path), tree], [["b.txt"], { branch: "consens/committed", commit: git(only, "rev-parse", "HEAD"), commits: 1, open: 0, into: "main", to: "main", head: git(one.project, "rev-parse", "HEAD"), remote: true }]);
+  const post = (path, body) => one.browser.send(one.server, `POST /agent/chats/${id}/copy/${path}`, body);
+  assert.equal((await post("take", {})).json.code, "use_git");
+  // A yes covers what was shown, and nothing that came after it.
+  fs.writeFileSync(path.join(only, "b.txt"), "and more\n");
+  assert.deepEqual([(await post("merge", { shown: { ...tree, seen } })).json.code, one.read("b.txt")], ["merge_moved", "b\n"]);
+  assert.equal((await post("merge", { shown: { ...tree, seen, commit: "x" } })).status, 422);
+  assert.equal((await post("merge", { shown: tree })).status, 422);
+  // Another change in as many files is another one.
+  const { tree: before } = await look();
+  fs.writeFileSync(path.join(only, "b.txt"), "and other\n");
+  assert.deepEqual([(await post("merge", { shown: before })).json.code, one.read("b.txt")], ["merge_moved", "b\n"]);
+  fs.writeFileSync(path.join(only, "b.txt"), "and more\n");
+  const { status, json } = await post("merge", { shown: (await look()).tree });
+  assert.deepEqual([status, json.branch, json.into, json.files, one.read("b.txt")], [200, "consens/committed", "main", 1, "and more\n"]);
+  const after = await look();
+  assert.deepEqual([after.files, after.tree.commits, after.tree.open, one.named("Committed").brought.state], [[], 0, 0, "merged"]);
+  assert.equal(git(only, "log", "-1", "--format=%s"), "Committed");
+  git(one.project, "pull", "-q", "--no-rebase", "--no-edit", "origin", "main");
   assert.equal(one.read("a.txt"), lines({ 2: "pushed" }));
 });
 
@@ -741,4 +770,37 @@ test("stop during comparison keeps the work in its copy and never delivers it", 
   assert.equal(app.store.get(chat).combined, undefined);
   const { json } = await side.server.ask("GET", `/agent/chats/${chat}/changes`);
   assert.equal(json.files[0].open, "clash");
+});
+
+test("in a project with Git nothing is written by itself, not even where it can have no worktree, and no task moves into its folder unasked", async (t) => {
+  const one = await setup(t, { prepare: inGit });
+  one.app.runs.projects.copies.worktrees = false;
+  await one.give([{ title: "Copied", task: save({ "new.txt": "ok" }) }]);
+  await one.quiet();
+  assert.deepEqual([one.read("new.txt"), one.read("new.txt", one.named("Copied").twin.folder)], [null, "ok"]);
+  assert.match(one.reports().at(-1), /not in the project until the person takes it over/);
+  one.app.runs.projects.copies.worktrees = true;
+  for (let i = 0; i < MOST_TWINS; i += 1) one.app.store.save({ ...one.app.store.get(one.main), coordinates: undefined, orders: undefined, spree: undefined, id: i.toString(16).padStart(32, "f"), twin: { id: "0".repeat(16), folder: "/none" } });
+  const said = await one.give([{ title: "Crowded", task: save({ "other.txt": "x" }) }]);
+  await one.quiet();
+  assert.match(JSON.stringify(said.frames), /as many worktrees as it can/);
+  assert.deepEqual([one.named("Crowded"), one.read("other.txt")], [undefined, null]);
+  // Git's own folder lies elsewhere, which this program does not follow.
+  const far = `${one.project}-git`;
+  fs.renameSync(path.join(one.project, ".git"), far);
+  fs.writeFileSync(path.join(one.project, ".git"), `gitdir: ${far}\n`);
+  assert.equal(one.app.runs.projects.gitted(one.project), true);
+  assert.equal(one.app.runs.projects.gitted(path.join(one.project, "deeper")), true);
+});
+
+test("that a task was merged says nothing of an answer that broke off since, and a task at set times keeps its worktree", async (t) => {
+  const twin = { id: "a", folder: "/x", tree: true }, brought = { turn: "one", state: "merged", into: "main" };
+  assert.match(Coordination.placeTold({ twin, brought, turns: ["one"] }), /merged into main/);
+  assert.match(Coordination.placeTold({ twin, brought, turns: ["one", "two"] }), /since its last merge is not in the project/);
+  const { app, chat, twin: there } = await rested(t, { prepare: inGit });
+  assert.ok(there());
+  assert.equal(app.runs.projects.may(app.store.get(chat), () => true), true);
+  app.planned.tasks.set("x", { chat, enabled: true });
+  assert.equal(app.runs.projects.may(app.store.get(chat), () => true), false);
+  app.planned.tasks.delete("x");
 });

@@ -1,6 +1,7 @@
 // App.connectCopy: what a chat changed in its copy of a project on the user's
 // computer, and the ways out of it: into the project, back again, and gone
-// (docs/connect.md, "Ein Chat in eigener Kopie"). The computer writes; it
+// (docs/connect.md, "Ein Chat in eigener Kopie"). That copy is a worktree in a
+// project with Git: its branch is merged by a click, or goes into a pull request. The computer writes; it
 // decides file by file and says which ones stay. connect-several.js says where
 // the list stands, project-changes.js draws its rows.
 (function () {
@@ -40,6 +41,93 @@
       if (error?.name === "AbortError") return null;
       return { said: App.connectUndo.refused(device, error), code: error?.code, data: error?.data };
     }
+  }
+
+  // --- A worktree ----------------------------------------------------------------
+
+  // How its branch stands for the way into the project, believed as little as everything else from there. Null for a copy.
+  const PRINT = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
+  function treeOf(found) {
+    const raw = found?.tree, name = value => typeof value === "string" && value.length <= 500 ? value : "", count = value => Number.isSafeInteger(value) && value > 0 ? value : 0;
+    // A program from before this knew neither what is open nor where it would go.
+    if (!raw || typeof raw !== "object" || !("into" in raw)) return null;
+    const tree = { branch: name(raw.branch), commit: raw.commit, commits: count(raw.commits), open: count(raw.open), into: name(raw.into), head: raw.head, seen: raw.seen, to: name(raw.to), more: Math.max(0, count(raw.brings) - count(raw.commits)), lacks: count(raw.lacks), remote: raw.remote === true };
+    return { ...tree, waits: tree.commits + tree.open > 0, merges: Boolean(tree.branch && tree.into && tree.branch !== tree.into && PRINT.test(tree.commit) && PRINT.test(tree.head) && /^[0-9a-f]{64}$/.test(tree.seen)) };
+  }
+  const madeOf = ({ commits, open }) => [commits && counted(commits, "1 commit", "{count} commits"), open && counted(open, "1 file not committed", "{count} files not committed")].filter(Boolean).join(", ");
+
+  // Merged as it was shown: whatever came since is another question.
+  const merge = (list, node) => busy(list, node, async () => {
+    const tree = treeOf(list.found), { spec } = list;
+    if (!tree?.merges || !tree.waits) return;
+    const yes = await App.confirm({ title: t("Merge into {branch}?", { branch: tree.into }), confirmLabel: t("Merge"),
+      body: [t("The branch {branch} goes into your project: {made}.", { branch: tree.branch, made: madeOf(tree) }), tree.more ? counted(tree.more, "1 commit of another branch comes with it, for this one began there.", "{count} commits of another branch come with it, for this one began there.") : "", tree.open ? t("Open files are committed first.") : "", t("Nothing is pushed.")].filter(Boolean).join(" ") });
+    if (!yes) return;
+    const { branch, commit, open, seen, into, head } = tree;
+    const done = await post(spec.answer, "merge", { shown: { branch, commit, open, seen, into, head } });
+    if (!done) return;
+    if (!done.said) {
+      App.toast?.({ message: t("Merged into {branch}. Nothing was pushed.", { branch: into }) });
+      await settle(list, []);
+      return;
+    }
+    const files = (Array.isArray(done.data?.files) ? done.data.files : []).filter(name => typeof name === "string"), some = files.slice(0, SHOWN).join(", ") + (files.length > SHOWN ? " …" : "");
+    // The person can be in another chat by now, and a question about "this chat" would be about that one.
+    const here = list.host.isConnected;
+    if (done.code === "merge_checks" && here) {
+      const commits = await App.confirm({ title: t("This project checks each commit itself"), confirmLabel: t("Have the AI commit"), body: t("Nothing was merged. The app does not run these checks. Let the AI commit the open files, then merge.") });
+      if (commits) spec.order?.(t("Commit the open changes."));
+      return;
+    }
+    if (done.code === "merge_conflict" && here) {
+      const combine = await App.confirm({ title: t("Both sides changed the same places"), confirmLabel: t("Have the AI combine them"),
+        body: [t("Nothing was merged. The AI can bring {branch} into the branch of this chat and combine both. After that you can merge.", { branch: into }), some].filter(Boolean).join(" ") });
+      if (combine) spec.order?.(t("Merge the branch {branch} of the project into this one and solve the conflicts so that both changes stay.", { branch: into }));
+      return;
+    }
+    const taken = listOf(list.found?.taken).length > 0, words = typeof done.data?.said === "string" ? done.data.said.trim().slice(0, 300) : "";
+    const said = { merge_conflict: t("Both sides changed the same places. Nothing was merged into {branch}.", { branch: into }), merge_checks: t("This project checks each commit itself. Let the AI commit the open files, then merge."),
+      merge_moved: t("Something has changed since. Check it and merge again."), merge_pending: t("A merge or rebase is under way in your project. Finish that first."),
+      merge_open: t("Your project has files or changes of its own in the same places that nobody has committed: {files}. Commit them there or move them aside first.", { files: some }) + (taken ? ` ${t("Some came from this worktree before: open the list and choose “Take the files out of the project again”.")}` : ""),
+      merge_unable: [t("Git couldn’t merge this here. Open a pull request, or merge the branch yourself."), words && t("Git says: {words}", { words })].filter(Boolean).join(" ") }[done.code === "merge_open" && !some ? "merge_unable" : done.code] || done.said;
+    await settle(list, [said]);
+    if (spec.inline && !spec.apart) App.toast?.({ message: said, tone: "error" });
+  });
+
+  function pull(list) {
+    const { open, to, branch } = treeOf(list.found) || {};
+    // The AI can be on another branch by the time it reads this.
+    list.spec.order?.(to ? t(open ? "Commit the open changes, push the branch {branch} and open a pull request into {to}." : "Push the branch {branch} and open a pull request into {to}.", { branch, to })
+      : t(open ? "Commit the open changes, push the branch {branch} and open a pull request." : "Push the branch {branch} and open a pull request.", { branch }));
+  }
+
+  function waysOf(list, tree) {
+    const button = (label, className, run) => {
+      const node = given(element("button", className, [label]));
+      node.type = "button";
+      node.dataset.focus = className.includes("is-quiet") ? "pull" : "merge";
+      node.addEventListener("click", () => run(node));
+      return node;
+    };
+    if (!tree.waits) return [];
+    return [...(tree.merges ? [button(t("Merge into {branch}", { branch: tree.into }), "connect-btn is-small", node => merge(list, node))] : []),
+      ...(tree.remote && tree.branch && list.spec.order ? [button(tree.to ? t(tree.open ? "Commit, push and open a pull request into {branch}" : "Push and open a pull request into {branch}", { branch: tree.to }) : t(tree.open ? "Commit, push and open a pull request" : "Push and open a pull request"), `connect-btn is-small${tree.merges ? " is-quiet" : ""}`, () => pull(list))] : [])];
+  }
+
+  // Under the answer: where its work is, and the two ways it goes on from there.
+  function branched(list, tree) {
+    const { host } = list, key = JSON.stringify([tree, list.spec.stopped]);
+    list.summary = { files: 0, branch: tree.branch };
+    if (host._branch === key && host.childElementCount) return;
+    App.projectChanges.clear(host);
+    host._branch = key;
+    if (!tree.waits) { list.summary = null; return; }
+    const link = given(element("button", "copy-decision", [tree.branch ? t("On the branch {branch}, not in your project yet: {made}", { branch: tree.branch, made: madeOf(tree) }) : t("In a worktree on no branch, not in your project yet: {made}", { made: madeOf(tree) })]));
+    link.type = "button";
+    link.setAttribute("aria-controls", "connectPanel");
+    link.addEventListener("click", () => App.connectPanel.showMissing({ own: true, branch: tree.branch, list: list.spec }, link));
+    const ways = waysOf(list, tree);
+    host.append(link, ...(ways.length ? [element("div", "copy-ways is-branch", ways)] : []));
   }
 
   // --- The list ------------------------------------------------------------------
@@ -88,6 +176,7 @@
   function notice(list, files, words) {
     const { host } = list;
     list.summary = { files };
+    host._branch = "";
     if (words && host.querySelector(".copy-decision")?.textContent === words) return;
     App.projectChanges.clear(host);
     if (!words) return;
@@ -120,11 +209,12 @@
       App.projectChanges.draw(host, { foot: list.foot });
       return;
     }
-    const { files: all, total } = App.projectChanges.preview(found.files);
+    const { files: all, total } = App.projectChanges.preview(found.files), tree = spec.own && found.own === true ? treeOf(found) : null;
+    if (tree && spec.inline && !spec.apart) { branched(list, tree); return; }
     const pending = ["pending", "waits"].includes(found.delivery);
     const detached = !spec.own && found.detached === true;
     const taken = !detached && found.taken?.id && listOf(found.taken).length ? found.taken : null;
-    if (spec.own ? found.own !== true || (!all.length && !taken && !found.commits && !pending) : !all.length && !taken) {
+    if (spec.own ? found.own !== true || (!all.length && !taken && !found.commits && !tree?.waits && !pending) : !all.length && !taken) {
       App.projectChanges.clear(host);
       return;
     }
@@ -136,6 +226,14 @@
       return;
     }
     const { device, chat } = partsOf(spec.answer);
+    if (tree) {
+      // An earlier version wrote files of worktrees into the project. That can still be taken back.
+      list.taken = taken;
+      footOf(list, { taken, tree });
+      App.projectChanges.draw(host, { files: all.map(file => ({ ...file, open: "", clash: false })), total, foot: list.foot, title: !total ? t("Worktree") : counted(total, "1 file differs from your project", "{count} files differ from your project"),
+        look: file => App.connect.ask(device, "POST", `/agent/chats/${chat}/changes/look`, { path: file.path }) });
+      return;
+    }
     const ready = all.filter(file => !file.open).length, clash = all.some(file => file.open === "clash");
     const into = App.connect.project(spec.chat)?.copy && !spec.own ? "Bring into the copy" : "Bring into the project";
     list.taken = taken;
@@ -166,15 +264,18 @@
     const said = list.said.map(line => given(element("p", "agent-changes-why", [line])));
     if (said.length) said[0].setAttribute("role", "status");
     // A commit never comes along, only the files do. That of a worktree is in the project's Git already.
-    const branch = typeof tree?.branch === "string" ? tree.branch.slice(0, 200) : "";
-    const git = branch && Number.isSafeInteger(tree.commits) && tree.commits > 0
+    const branch = typeof tree?.branch === "string" ? tree.branch.slice(0, 200) : "", ways = tree?.waits !== undefined ? waysOf(list, tree) : [];
+    const git = tree?.waits !== undefined ? [
+      given(element("p", "agent-changes-why", [!tree.waits ? t("{branch} has everything of this worktree.", { branch: tree.into || t("Your project") }) : branch ? t("On the branch {branch}, not in your project yet: {made}", { branch, made: madeOf(tree) }) : t("In a worktree on no branch, not in your project yet: {made}", { made: madeOf(tree) })])),
+      ...(tree.lacks ? [given(element("p", "agent-changes-why", [counted(tree.lacks, "It began with what the server has. 1 commit was only in your project and is not in it.", "It began with what the server has. {count} commits were only in your project and are not in it.")]))] : []),
+    ] : branch && Number.isSafeInteger(tree.commits) && tree.commits > 0
       ? [given(element("p", "agent-changes-why", [counted(tree.commits, "1 commit is on the branch {branch}.", "{count} commits are on the branch {branch}.", { branch })]))]
       : Number.isSafeInteger(commits) && commits > 0 ? [given(element("p", "agent-changes-why", [counted(commits, "1 commit stays in the copy.", "{count} commits stay in the copy.")]))] : [];
     const links = [
       ...(taken ? [link("back", "Take the files out of the project again", node => busy(list, node, () => back(list)))] : []),
-      ...(list.spec.own ? [link("drop", "Discard the copy", node => busy(list, node, () => drop(list.spec.chat, list)))] : []),
+      ...(list.spec.own ? [link("drop", tree?.waits === undefined ? "Discard the copy" : "Discard the worktree", node => busy(list, node, () => drop(list.spec.chat, list)))] : []),
     ];
-    list.foot.replaceChildren(...said, ...git, ...(links.length ? [element("div", "copy-ways", links)] : []));
+    list.foot.replaceChildren(...said, ...git, ...(ways.length ? [element("div", "copy-ways is-branch", ways)] : []), ...(links.length ? [element("div", "copy-ways", links)] : []));
     if (held) list.foot.querySelector(`[data-focus="${held}"]`)?.focus({ preventScroll: true });
   }
 
@@ -208,7 +309,8 @@
     if (done.said) { refused(list, done); return; }
     const files = listOf(done), came = files.filter(file => file.done === true).length;
     const stays = Object.fromEntries(files.filter(file => file.done !== true && !["clash", "guarded", "unreadable", "rest"].includes(file.why)).map(file => [file.path, reason(file.why)]));
-    await settle(list, [...(came ? [counted(came, "1 file is in the project now.", "{count} files are in the project now.")] : []),
+    const words = App.connect.project(list.spec.chat)?.copy && !list.spec.own ? ["1 file is in this chat’s own folder now, not in your project yet.", "{count} files are in this chat’s own folder now, not in your project yet."] : ["1 file is in the project now.", "{count} files are in the project now."];
+    await settle(list, [...(came ? [counted(came, ...words)] : []),
       ...(files.some(file => file.why === "rest") ? [t(REST)] : [])], stays);
     // The button may have gone with the files.
     if (focused && !list.host.contains(document.activeElement)) (list.host.querySelector(".agent-changes-action") || list.foot.querySelector('[data-focus="back"]'))?.focus({ preventScroll: true });
@@ -282,6 +384,7 @@
 
   // Also from the panel, where nothing was changed and no list stands.
   async function drop(chat, list = null) {
+    const tree = App.connect.project(chat)?.tree === true || Boolean(treeOf(list?.found));
     let done = await post(chat, "drop", {});
     let previous;
     while (done?.code === "copy_unsaved") {
@@ -293,10 +396,11 @@
       }
       const lines = [];
       if (previous) lines.push(previous === copy ? t("The copy or project has changed. Check again before discarding.") : t("This chat now has a different copy."));
-      if (files) lines.push(counted(files, "1 file is only in this copy.", "{count} files are only in this copy."));
+      if (files) lines.push(tree ? counted(files, "1 file is only in this worktree and not committed.", "{count} files are only in this worktree and not committed.") : counted(files, "1 file is only in this copy.", "{count} files are only in this copy."));
       if (git) lines.push(t("Commits or unfinished Git operations may exist only in this copy."));
-      lines.push(files || git ? t("They would be gone for good.") : t("This will delete the copy. The chat will continue in the project."));
-      if (!await App.confirm({ title: t("Discard the copy?"), body: lines.join(" "), danger: true, confirmLabel: t("Discard") })) return;
+      lines.push(files || git ? t("They would be gone for good.") : tree ? t("The folder of the worktree goes. The chat will continue in the project.") : t("This will delete the copy. The chat will continue in the project."));
+      if (tree) lines.push(t("What is committed stays on its branch."));
+      if (!await App.confirm({ title: t(tree ? "Discard the worktree?" : "Discard the copy?"), body: lines.join(" "), danger: true, confirmLabel: t("Discard") })) return;
       previous = copy;
       done = await post(chat, "drop", { sure: true, copy, seen });
     }
@@ -307,15 +411,15 @@
       else App.toast?.({ message });
       return;
     }
-    gone(chat, done.project);
+    gone(chat, done.project, tree);
   }
 
-  function gone(chat, project) {
+  function gone(chat, project, tree = false) {
     App.connect.learn(chat, project);
     App.connectAccess.dropped(chat);
     for (const one of lists) if (one.spec.own && one.spec.chat === chat) { one.turn += 1; one.summary = null; App.projectChanges.clear(one.host); lists.delete(one); }
     App.connect.changed();
-    App.toast?.({ message: t("The copy is gone. This chat works in the project now.") });
+    App.toast?.({ message: t(tree ? "The worktree is gone. This chat works in the project now." : "The copy is gone. This chat works in the project now.") });
   }
 
   window.addEventListener("consensio:auth-state", () => {

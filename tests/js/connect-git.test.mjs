@@ -1036,8 +1036,8 @@ describe("App.connectGit", () => {
   it("commits, pushes and opens a pull request by asking the AI for it", async () => {
     const { open, state, ways, press, window } = boot();
     await open();
-    expect(ways()).toEqual(["Commit and open a pull request", "Commit"]);
-    press("Commit and open a pull request");
+    expect(ways()).toEqual(["Commit, push and open a pull request", "Commit"]);
+    press("Commit, push and open a pull request");
     expect(state.said).toEqual([["Commit the open changes, push the branch and open a pull request into main.", "t9"]]);
     expect(window.App.connectPanel.rest).toHaveBeenCalled();
   });
@@ -1060,13 +1060,13 @@ describe("App.connectGit", () => {
   it("offers what comes next, and nothing where nothing is left to do", async () => {
     const done = { ...STAND, open: 0, ahead: 2, unpushed: 0, files: [{ ...FILE, open: undefined }], commits: [{ id: "abc", title: "One" }, { id: "abd", title: "Two" }] };
     const offered = async (stand, pull = null) => { const env = boot({ stand: { ...done, ...stand }, pull }); await env.open(); return env.ways(); };
-    expect(await offered({})).toEqual(["Open a pull request"]);
+    expect(await offered({})).toEqual(["Push and open a pull request"]);
     expect(await offered({ unpushed: 1 }, PULL)).toEqual(["Push"]);
     expect(await offered({}, PULL)).toEqual([]);
     expect(await offered({}, { ...PULL, state: "merged" })).toEqual([]);
     expect(await offered({ behind: 3 }, PULL)).toEqual(["Bring in main"]);
     expect(await offered({ asks: false, unpushed: null })).toEqual(["Push"]);
-    expect(await offered({ main: true, branch: "main", open: 1 })).toEqual(["Commit", "Commit and open a pull request"]);
+    expect(await offered({ main: true, branch: "main", open: 1 })).toEqual(["Commit", "Commit, push and open a pull request"]);
     expect(await offered({ branch: "", open: 1 })).toEqual([]);
   });
 
@@ -1200,7 +1200,7 @@ describe("App.connectGit", () => {
     expect(state.said.at(-1)[0]).toBe("In `api and more`: Checks of pull request #12 failed. Find out why, fix it and push.");
     const odd = boot({ stand: { ...STAND, into: "main`;then=push" } });
     await odd.open();
-    odd.press("Commit and open a pull request");
+    odd.press("Commit, push and open a pull request");
     expect(odd.state.said[0][0]).toBe("Commit the open changes, push the branch and open a pull request into `main ;then=push`.");
   });
 
@@ -1286,7 +1286,7 @@ describe("App.connectGit", () => {
     const { state, open, ways, part } = boot({ stand: { ...STAND, open: 0, ahead: 2, unpushed: 0 } });
     state.lookup = () => ({ pull: null, stale: false, checkedAt: null });
     await open();
-    expect(ways()).toEqual(["Open a pull request"]);
+    expect(ways()).toEqual(["Push and open a pull request"]);
     expect(part("pull").textContent).toBe("");
   });
 
@@ -1320,7 +1320,7 @@ describe("App.connectGit", () => {
     expect(git.rows(view).work[0].words).toBe("feat/recovered");
   });
 
-  it.each([[2, "Open a pull request"], [0, "Push"]])("keeps local actions after a first failed lookup with ahead=%i", async (ahead, label) => {
+  it.each([[2, "Push and open a pull request"], [0, "Push"]])("keeps local actions after a first failed lookup with ahead=%i", async (ahead, label) => {
     const { state, open, ways, part } = boot({ stand: { ...STAND, open: 0, ahead, unpushed: 1 } });
     state.lookup = () => ({ pull: null, stale: true, checkedAt: null });
     await open();

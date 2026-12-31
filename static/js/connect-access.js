@@ -14,7 +14,7 @@
   if (!connect || !App.connectKey) return;
   const t = (text, vars) => App.t(text, vars);
   const PICK_KEY = "consensio.planAccess.v1";
-  const DIRECT_KEY = "consensio.planDirect.v1";
+  const DIRECT_KEY = "consensio.planDirect.v1", WORK_KEY = "consensio.planWork.v1";
   const FRESH_MS = 15000;
   const ASKING_MS = 2000;
   // A browser waits for its yes for up to a week.
@@ -73,6 +73,10 @@
   // Chats that are to work in a copy of the project (a new one: the computer's id), and those whose person
   // wants to stay in the project although another chat works there.
   const copies = new Set(), direct = new Set();
+  // The branch the worktree of a new chat is to begin with, under the same names, and what there is to choose from.
+  const bases = new Map(), branches = new Map();
+  // The computers for whose next new chat the person said something since the last one went out.
+  const said = new Set();
   let directRead = false;
   // Chats this page began, until the computer took a first message: "new", or "sent" while that is on its way.
   // The computer names a project of each from the start, so that does not tell them from the others.
@@ -248,7 +252,7 @@
     if (!chat) {
       if (apiece && once?.device !== device) once = { device, along: true, level: { ...OWN }, chat: "" };
       const now = level(device), { auto, ...rest } = once?.device === device ? once.level : now;
-      if (once?.device === device) Object.assign(once, { level: { ...rest, auto: on }, switched: true });
+      if (once?.device === device) { Object.assign(once, { level: { ...rest, auto: on }, switched: true }); drafted(device); }
       else remember(device, { ...rest, auto: on });
       connect.changed();
       return "";
@@ -289,15 +293,23 @@
   const canCopy = (id, chat) => Boolean(deviceOf(id)?.copies) && inFolder(level(id, chat));
   // What was chosen for a new chat stands under its computer until its first message goes out.
   const keys = (id, chat) => (!chat ? [id] : begins.get(chat) === "new" ? [chat, id] : [chat]);
-  const chosen = (set, id, chat) => keys(id, chat).some(key => set.has(key));
+  // That choice was made with a folder open. In another project it says nothing, and waits until that folder is back.
+  const meant = new Map();
+  const fits = (id, folder = level(id).id) => !meant.get(id) || meant.get(id) === folder;
+  const chosen = (set, id, chat) => keys(id, chat).some(key => set.has(key) && (key !== id || fits(id)));
   const apart = (id, chat) => connect.project(chat)?.copy === true || (canCopy(id, chat) && chosen(copies, id, chat));
+  // What was chosen in another folder is over once something is chosen in this one: its branches are others.
+  const anew = ({ device, chat }) => { if (!chat && !fits(device)) { copies.delete(device); bases.delete(device); staying().delete(device); } };
   function setCopy(on, here = place()) {
     if (!here) return;
+    anew(here);
     for (const key of keys(here.device, here.chat)) {
-      if (on) copies.add(key);
+      if (on === true) copies.add(key);
       else copies.delete(key);
-      stays(key, !on);
+      if (on !== true) bases.delete(key);
+      stays(key, on === false);
     }
+    if (!here.chat) { said.add(here.device); mean(here.device); }
     // Chosen anew over the words of a refused message: what that one kept (back) is over.
     if (!here.chat && !on) begins.forEach((state, chat) => { if (state === "new" && connect.chat(chat)?.device === here.device) copies.delete(chat); });
     connect.changed();
@@ -313,17 +325,80 @@
     try { localStorage.setItem(DIRECT_KEY, JSON.stringify(kept)); } catch (_) { /* this page remembers it */ }
   }
 
+  // Where a new chat works in its folder: "auto" leaves it to the computer, which gives it a worktree only beside another writer.
+  const setWork = (mode, here) => setCopy(mode === "auto" ? null : mode === "apart", here);
+  function setBase(name, here = place()) {
+    if (!here) return;
+    anew(here);
+    for (const key of keys(here.device, here.chat)) if (name) bases.set(key, name); else bases.delete(key);
+    if (!here.chat) { said.add(here.device); mean(here.device); }
+    connect.changed();
+  }
+  function mean(id, folder = level(id).id) {
+    if (folder) meant.set(id, folder); else meant.delete(id);
+    drafted(id);
+  }
+  // What was chosen for a new chat outlives a reload of this tab, as its words do: how it works, with which branch and in which folder.
+  function drafted(id) {
+    try {
+      const all = JSON.parse(sessionStorage.getItem(WORK_KEY) || "{}");
+      let mode = copies.has(id) ? "apart" : staying().has(id) ? "project" : "";
+      const now = once?.device === id && !once.chat && !once.along && !("until" in once) && once.level.access === "folder" ? once.level : null;
+      // Chosen in another folder it says nothing about this one.
+      if (mode && now && !fits(id, now.id)) mode = "";
+      if (mode || now) all[id] = { mode, base: mode && bases.get(id) || "", folder: now?.id || meant.get(id) || "", ...(now ? { once: now.name || "", ...(once.switched ? { auto: now.auto === true } : {}) } : {}) }; else delete all[id];
+      sessionStorage.setItem(WORK_KEY, JSON.stringify(all));
+    } catch (_) { /* this page remembers it */ }
+  }
+  function redraft() {
+    try {
+      for (const [id, { mode, base, folder, once: name, auto }] of Object.entries(JSON.parse(sessionStorage.getItem(WORK_KEY) || "{}"))) {
+        if (mode) said.add(id);
+        if (typeof folder === "string" && folder) {
+          meant.set(id, folder);
+          // Picked for this one chat only, so nothing else remembers it.
+          if (typeof name === "string") once = { device: id, level: { access: "folder", id: folder, name, ...(typeof auto === "boolean" ? { auto } : {}) }, ...(typeof auto === "boolean" ? { switched: true } : {}), chat: "" };
+        }
+        if (mode === "project") staying().add(id);
+        else if (mode) { copies.add(id); if (typeof base === "string" && base) bases.set(id, base); }
+      }
+    } catch (_) { /* no storage, or nothing that can be read */ }
+  }
+  redraft();
+  const baseOf = (id, chat) => keys(id, chat).filter(key => key !== id || fits(id)).map(key => bases.get(key)).find(Boolean) || "";
+  // What goes with a message that is to have a copy: `ownCopy` as it was when the person wrote it.
+  const asCopy = own => (own ? { own_copy: true, ...(typeof own === "string" ? { base: own } : {}) } : {});
+
+  // Asked while the menu is open. `undefined` until it is known, null for a folder without Git: its chats get a copy.
+  async function askBranches(id, folder) {
+    const key = `${id}/${folder}`, had = branches.get(key);
+    if (!deviceOf(id)?.worktrees || !folder || !allowed(id) || (had && Date.now() - had.at < 20_000)) return;
+    const asked = { at: Date.now(), found: had?.found, failed: false };
+    branches.set(key, asked);
+    try {
+      const { branches: raw } = await connect.ask(id, "POST", `/access/folders/${folder}/branches`, {}, { sign: true });
+      const name = value => typeof value === "string" && value.length > 0 && value.length <= 200;
+      asked.found = raw && Array.isArray(raw.names) ? { current: name(raw.current) ? raw.current : "", first: name(raw.first) ? raw.first : name(raw.current) ? raw.current : "", names: raw.names.filter(name).slice(0, 1000) } : null;
+    } catch (_) { asked.failed = true; }
+    if (branches.get(key) === asked) connect.changed();
+  }
+  function workOf(id, chat, now) {
+    if (!deviceOf(id)?.worktrees || !inFolder(now) || (chat && !begins.has(chat)) || App.chatProjects?.[chat ? "handsOut" : "leads"]?.(chat)) return null;
+    const { found, failed = false } = branches.get(`${id}/${now.id}`) || {}, base = baseOf(id, chat);
+    return { mode: chosen(copies, id, chat) ? "apart" : chosen(staying(), id, chat) ? "project" : "auto", branches: found, base: found ? base : "", ...(failed && !found ? { failed, wish: base } : {}) };
+  }
+
   // Only the computer sees all writers when two tabs send together.
   function autoWorkspace(id, chat, project) {
     return Boolean(deviceOf(id)?.autoWorkspace && inFolder(project) && !connect.project(chat)?.copy
       && !chosen(copies, id, chat) && !chosen(staying(), id, chat));
   }
   function ownCopy(id, chat, project) {
-    return Boolean(deviceOf(id)?.copies && inFolder(project) && chosen(copies, id, chat));
+    return Boolean(deviceOf(id)?.copies && inFolder(project) && chosen(copies, id, chat)) && ((deviceOf(id).worktrees && baseOf(id, chat)) || true);
   }
 
   const nameOf = own => (own.access === "own" ? t("No folder") : own.access === "all" ? t("Whole computer") : own.name || t("Your folders"));
-  const wordsOf = (id, chat) => { const name = nameOf(level(id, chat)); return apart(id, chat) ? t("{folder} · copy", { folder: name }) : name; };
+  const wordsOf = (id, chat) => { const name = nameOf(level(id, chat)); return !apart(id, chat) ? name : t(connect.project(chat)?.tree || (!connect.project(chat)?.copy && deviceOf(id)?.worktrees && branches.get(`${id}/${level(id, chat).id}`)?.found !== null) ? "{folder} · worktree" : "{folder} · copy", { folder: name }); };
   const computer = id => connect.deviceName(id);
 
   // `folder`: the one of the list, for "folder".
@@ -333,15 +408,17 @@
     const here = place();
     const chat = here?.device === id ? here.chat : "";
     // A folder says nothing about whether the next new chat asks, only the switch does.
-    const auto = !chat && once?.device === id && once.switched ? once.level.auto : remembered()[id]?.auto;
-    if (!chat) { once = null; apiece = false; }
+    const switched = !chat && once?.device === id && once.switched === true, auto = switched ? once.level.auto : remembered()[id]?.auto;
+    if (!chat) { once = null; apiece = false; bases.delete(id); }
     const has = chat ? connect.project(chat) || OWN : null;
     const next = { access, id: folder?.id || "", name: folder?.name || "" };
     if (access !== "folder" && has) Object.assign(next, { id: has.id, name: has.name });
     if (!only && finds(id) && access === "folder") {
       // A one-off choice, including the new chat opened from another chat's menu.
-      if (!has || next.id !== has.id) once = { device: id, level: { ...next, auto }, chat: "" };
+      if (!has || next.id !== has.id) once = { device: id, level: { ...next, auto }, ...(switched ? { switched } : {}), chat: "" };
     } else if (!only) remember(id, { ...(access === "folder" ? next : { ...OWN, access }), auto });
+    // Another folder keeps how the chat is to work, but its branches are others.
+    if (!chat) mean(id, next.id);
     if (has?.auto) next.auto = true;
     if (has && access === "folder" && next.id !== has.id) {
       // A chat stays in the folder it began in.
@@ -375,7 +452,16 @@
     const { access, id, name, auto } = connect.project(chat) || OWN;
     const attached = access === "folder" || (device && access === "all" && id && finds(device));
     once = device ? { device, level: { ...(attached ? { access, id, name } : { ...OWN, access }), ...(access === "folder" ? { auto: auto === true } : {}) }, chat: "" } : null;
+    if (device) drafted(device);
     connect.changed();
+  }
+  // A first message that waited comes back into the field (connect-outbox.js), and with it where and how it was to work.
+  function again(device, { project, own_copy: copy, base, auto_workspace: auto }) {
+    if (!project || !able(device)) return;
+    const { access, id = "" } = project;
+    once = { device, level: { access, id, name: lane(device).folders.find(item => item.id === id)?.name || "", auto: project.auto === true }, switched: true, chat: "" };
+    setWork(copy ? "apart" : auto || !id ? "auto" : "project", { device, chat: "" });
+    setBase((copy && base) || "", { device, chat: "" });
   }
 
   // A new chat of a project works where its last one on a computer does; null: it is in no project any more
@@ -497,10 +583,13 @@
   // chosen from here on is for the next new chat. A level for once holds until another conversation is on the page.
   function waits(id) {
     copies.delete(id);
+    bases.delete(id);
     direct.delete(id);
     if (once?.device === id) once.until = App.runRegistry?.intent();
+    forgets(id);
     connect.changed();
   }
+  const forgets = id => { said.delete(id); meant.delete(id); drafted(id); };
   // It goes out in this chat now, and takes nothing of the next one's.
   function follows(chat, copy) {
     begins.set(chat, "sent");
@@ -509,29 +598,38 @@
 
   // On its way. Not taken, the message keeps its level for the next try: a
   // chat that has not begun yet knows none of its own.
-  function going(id, chat, project, copy = false) {
+  function going(id, chat, project, copy = false, base = "") {
     // An explicit copy must stay a copy on retry.
     if (copy) copies.add(chat);
+    if (copy && base) bases.set(chat, base);
     lane(id).checked = "";
     const has = connect.project(chat);
     // What was chosen for a new chat is this one's now.
     if (begins.get(chat) === "new" || (!has && !begins.has(chat))) {
       begins.set(chat, "sent");
-      if (once?.device === id) once.chat = chat;
-      if (copies.delete(id)) copies.add(chat);
-      if (direct.delete(id)) stays(chat);
+      if (once?.device === id) { once.chat = chat; drafted(id); }
+      if (fits(id, project.id)) {
+        if (copies.delete(id)) copies.add(chat);
+        bases.delete(id);
+        if (direct.delete(id)) stays(chat);
+        forgets(id);
+      }
     }
     if (has?.access === project.access && has.id === project.id && Boolean(has.auto) === Boolean(project.auto)) return;
     picks.set(chat, { ...project, name: lane(id).folders.find(item => item.id === project.id)?.name || "" });
   }
 
   // Refused: a chat that did not begin leaves its choice to the next new one, for its words are often sent as
-  // that. It keeps it as well: sent again, it never works in the project unasked.
+  // that. It keeps it as well: sent again, it never works in the project unasked. What the person chose for
+  // the next one meanwhile stands.
   function back(id, chat) {
     if (begins.get(chat) !== "sent") return;
     begins.set(chat, "new");
+    if (said.has(id)) return;
     if (copies.has(chat)) copies.add(id);
+    if (bases.has(chat)) bases.set(id, bases.get(chat));
     if (direct.has(chat)) direct.add(id);
+    mean(id, connect.project(chat)?.id || picks.get(chat)?.id || "");
   }
 
   // A fast folder selection can reach this page before the acceptance of the original request.
@@ -543,6 +641,7 @@
     }
     if (once?.chat === chat) once = null;
     begins.delete(chat);
+    bases.delete(chat);
     const pick = picks.get(chat);
     if (pick?.access === project.access && pick.id === project.id) picks.delete(chat);
     setTimeout(connect.changed);
@@ -674,7 +773,8 @@
     const has = chat ? connect.project(chat) : null, now = placed(at);
     return { device, chat, own, now, has, granted: rank(own.most),
       copy: deviceOf(device)?.copies && !deviceOf(device).autoWorkspace && now.access === "folder" && !has?.copy
-        && !(chat ? App.chatProjects?.handsOut?.(chat) : App.chatProjects?.leads?.()) ? ownCopy(device, chat, now) : null,
+        && !(chat ? App.chatProjects?.handsOut?.(chat) : App.chatProjects?.leads?.()) ? Boolean(ownCopy(device, chat, now)) : null,
+      work: workOf(device, chat, now),
       auto: wouldAsk(device, now.access) || now.auto ? now.auto === true : null, autoNote: autoWords(planNow()) };
   }
 
@@ -704,12 +804,24 @@
   // Where a folder lies, only where two of them have the same name.
   const placeOf = (folders, { name, place, id }) => (folders.some(other => other.id !== id && other.name.toLowerCase() === name.toLowerCase()) ? place : "");
 
+  // The three ways a new chat can work in its folder. Without Git, or before that is known, one of its own is a copy.
+  const WAYS = ({ branches: found }) => [
+    { mode: "auto", name: "Choose automatically", note: found !== null ? "In the project folder. While another chat works there, in a worktree of its own." : "In the project folder. While another chat works there, in a copy of its own." },
+    { mode: "project", name: "In the project folder", note: "Waits while another chat works there." },
+    found !== null ? { mode: "apart", name: "In a worktree of its own", note: found ? "On a branch of its own. It comes into the project once you merge it." : "On a branch of its own. In a folder without Git it is a copy." }
+      : { mode: "apart", name: "In a copy of its own", note: "The folder stays as it is until you take the changes over." },
+  ];
+
+  // What a new worktree can begin with, what it begins with by itself first.
+  const starts = ({ branches: { first, current, names } }) => [...new Set([first, current, ...names])].filter(Boolean);
+
   // The same in the iPhone app's own menus (native-chat.js). They close with
   // the pick, so what the computer waits for is said beside it.
   function nativeRow() {
     const at = here();
     if (!at) return null;
-    const { device: id, chat, own, now, has, granted, copy, auto } = at;
+    const { device: id, chat, own, now, has, granted, copy, auto, work } = at;
+    if (work) void askBranches(id, now.id);
     const tell = async (what, wanted) => {
       await askThere(id, what, wanted);
       const words = waiting(id, what);
@@ -721,12 +833,16 @@
       ...(rank(access) > Math.max(0, granted) ? { detail: t("Confirm it on {computer}.", { computer: computer(id) }), run: () => tell("access", access) } : { run: () => choose(access) }) });
     const switches = [...(copy === null ? [] : [{ title: t("In a copy of its own"), identity: ["access", "copy"], checked: copy, run: () => setCopy(!copy) }]),
       ...(auto === null ? [] : [{ title: t("Full auto"), identity: ["access", "auto"], checked: auto, run: () => switchAuto(!auto, { say: true }) }])];
+    const ways = !work ? [] : [...WAYS(work).map(({ mode, name }) => ({ title: t(name), identity: ["access", "work", mode], checked: work.mode === mode, run: () => setWork(mode) })),
+      ...(work.mode === "apart" && work.branches && starts(work).length > 1 ? [{ title: t("Begins with {branch}", { branch: work.base || work.branches.first }), identity: ["access", "base"], children: starts(work).slice(0, 200)
+        .map(name => ({ title: name, identity: ["access", "base", name], checked: name === (work.base || work.branches.first), run: () => setBase(name) })) }] : [])];
     const said = shown();
     return { title: t("Folder"), symbol: "folder", detail: said?.words, children: [
       ...(chat && own.folders.some(folder => folder.id !== has?.id) && folders.length ? [{ title: t("Another folder starts a new chat."), disabled: true }] : []), ...folders,
       granted < 1 ? { title: t("Choose a folder"), identity: ["access", "folder"], detail: t("Confirm it on {computer}.", { computer: computer(id) }), run: () => tell("access", "folder") }
         : { title: t("You choose new folders on {computer}.", { computer: computer(id) }), disabled: true },
       { section: true, children: [level("No folder", "own"), level("Whole computer", "all")] },
+      ...(ways.length ? [{ section: true, children: ways }] : []),
       ...(switches.length ? [{ section: true, children: switches }] : [])] };
   }
 
@@ -822,7 +938,7 @@
   function card(hold, { shell, status, actions, button, decide, provider, device = place()?.device, elsewhere = false }) {
     const { access } = hold;
     const { card: node, body, alert, title } = shell(`agent-ask-card is-plain is-${access.kind}`, ICONS[access.kind]);
-    given(title).append(...(access.kind === "cloud" ? [t("May {provider} use your cloud computer?", { provider })] : access.kind === "computer" ? [t("May the AI use this computer itself?")] : access.kind === "network" ? around(access.whole ? "May the project load from the web, starting with {host}?" : access.loads ? "May the page {provider} has open load from {host}?" : access.page ? "May {provider} read pages from {host}?" : "May {provider} reach {host} with a command?", { provider, host: access.host })
+    given(title).append(...(access.setup ? [t("May this project’s setup command run in the new worktree?")] : access.kind === "cloud" ? [t("May {provider} use your cloud computer?", { provider })] : access.kind === "computer" ? [t("May the AI use this computer itself?")] : access.kind === "network" ? around(access.whole ? "May the project load from the web, starting with {host}?" : access.loads ? "May the page {provider} has open load from {host}?" : access.page ? "May {provider} read pages from {host}?" : "May {provider} reach {host} with a command?", { provider, host: access.host })
       : [t(access.stays ? "May {provider} start this and leave it running?" : access.outside ? "May {provider} run this command outside the folder?" : "May {provider} run this command?", { provider })]));
     if (access.why) alert.append(given(el("p", "agent-ask-request", access.why)));
     if (access.command) {
@@ -848,12 +964,13 @@
       body.append(el("p", "agent-ask-request", "It then sees the screen, clicks and types in your programs, as you would. It types no passwords and waits while you use the mouse."),
         el("p", "agent-hold-note", "Your choice counts for all chats on this computer. You can change it in Settings under Connections."));
     }
-    const no = button("Don’t allow", "text-link agent-hold-deny", () => decide("deny"));
-    const yes = button(["network", "cloud"].includes(access.kind) ? (elsewhere ? "Allow for this task" : "Allow for this chat") : access.kind === "computer" ? "Allow" : "Allow once", "btn agent-hold-continue", () => decide(access.whole ? "always" : "continue"));
+    const no = button(access.setup ? "Go on without it" : "Don’t allow", "text-link agent-hold-deny", () => decide("deny"));
+    const yes = button(access.setup ? "Run it" : ["network", "cloud"].includes(access.kind) ? (elsewhere ? "Allow for this task" : "Allow for this chat") : access.kind === "computer" ? "Allow" : "Allow once", "btn agent-hold-continue", () => decide(access.whole ? "always" : "continue"));
     // What goes on after the answer is asked about each time.
     if (access.stays) body.append(el("p", "agent-ask-request", "It runs without the usual limits until you stop it."));
     // One quiet choice beside yes and no: everything from here on, or where that cannot be had, this command.
-    const always = hold.auto ? button(elsewhere ? "Don’t ask again in this task" : "Don’t ask again in this chat", "text-link agent-hold-always", () => decide("auto")) : access.kind === "command" && !access.stays
+    if (access.setup) body.append(el("p", "agent-hold-note", "It stands in the project and prepares each new worktree, for example by installing packages. The AI begins without it as well."));
+    const always = access.setup ? button("Always run it in this project", "text-link agent-hold-always", () => decide("always")) : hold.auto ? button(elsewhere ? "Don’t ask again in this task" : "Don’t ask again in this chat", "text-link agent-hold-always", () => decide("auto")) : access.kind === "command" && !access.stays && !access.once
       ? button(elsewhere ? "Always allow in this task" : "Always allow in this chat", "text-link agent-hold-always", () => decide("always")) : null;
     if (hold.proof && device) body.append(unprovenNote(device));
     body.append(status(), App.seenOrder(actions(no, always, yes), "(max-width: 640px)"));
@@ -937,7 +1054,7 @@
     const uid = connect.user();
     const mine = [...lanes].filter(([id, own]) => own.key.id && own.key.state !== "unknown" && deviceOf(id)?.online);
     await Promise.allSettled(mine.map(([id, own]) => connect.ask(id, "DELETE", `/access/devices/${own.key.id}`)));
-    try { localStorage.removeItem(PICK_KEY); localStorage.removeItem(DIRECT_KEY); localStorage.removeItem("consensio.planProject.v1"); localStorage.removeItem("consensio.planLeft.v1"); } catch (_) { /* no storage */ }
+    try { localStorage.removeItem(PICK_KEY); localStorage.removeItem(DIRECT_KEY); sessionStorage.removeItem(WORK_KEY); localStorage.removeItem("consensio.planProject.v1"); localStorage.removeItem("consensio.planLeft.v1"); } catch (_) { /* no storage */ }
     if (uid) await App.connectKey.forget(uid);
   }
 
@@ -947,12 +1064,17 @@
       lanes.clear();
       picks.clear();
       copies.clear();
+      bases.clear();
+      meant.clear();
+      branches.clear();
+      said.clear();
       direct.clear();
       begins.clear();
       directRead = false;
       last = {};
       once = null;
       apiece = false;
+      redraft();
     } else if (connect.status() === "ready") {
       for (const id of lanes.keys()) if (!deviceOf(id)) {
         lanes.delete(id);
@@ -986,13 +1108,13 @@
   });
 
   App.connectAccess = Object.freeze({ of: id => (able(id) ? lane(id) : null), refresh, askThere, ready, leave, blocker, problem, refused, unproven, unreached, folderAhead, forMessage, known, waits, follows, going, sent, back, settle,
-    here, shown, setAuto: switchAuto, autoAt, wouldAsk, nativeRow, visible, undecided, waiting, setCopy, line, ahead: id => lanes.get(id)?.ahead || 0, chip, open, card, question, changes, choose, like, along, blank, inside, without, keyed, holdsBack,
+    here, shown, setAuto: switchAuto, autoAt, wouldAsk, nativeRow, visible, undecided, waiting, setCopy, setWork, setBase, askBranches, asCopy, ways: WAYS, starts, line, ahead: id => lanes.get(id)?.ahead || 0, chip, open, card, question, changes, choose, like, again, along, blank, inside, without, keyed, holdsBack,
     // {device, access, id} of the next message; null outside the user's own plans.
     next() {
       const here = place();
       return here && { device: here.device, ...level(here.device, here.chat) };
     },
-    ownCopy, autoWorkspace, apart, placeOf, began: chat => { begins.set(chat, "new"); }, beginning: chat => begins.has(chat), dropped: chat => { copies.delete(chat); },
+    ownCopy, autoWorkspace, apart, placeOf, began: chat => { begins.set(chat, "new"); }, beginning: chat => begins.has(chat), dropped: chat => { copies.delete(chat); bases.delete(chat); },
     reload() { const here = place(); if (here) refresh(here.device, { force: true }); },
     early: ahead, approveAhead,
     approve() { const here = place(); if (here) App.connectApprove?.open(here.device, { instead: true }); } });

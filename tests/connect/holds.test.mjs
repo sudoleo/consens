@@ -89,7 +89,7 @@ test("always means this very command in this chat, until the chat goes down a le
   const project = { id: folder, access: "folder" };
   const again = await browser.send(server, "POST /agent", question(chat, "allow host", { project }));
   assert.match(again.frames.at(-1).data.response, /allow=\{"action":"continue"\} host=\{"action":"continue"\}/);
-  assert.deepEqual(app.store.get(chat).allowed.commands, [{ command: "git push", folder: "" }]);
+  assert.deepEqual(app.store.get(chat).allowed.commands, [{ command: "git push", folder: "", where: "project" }]);
   await server.ask("PATCH", `/chats/${chat}/access`, { access: "own" });
   const later = await asking(server, chat, "allow", { browser });
   await server.ask("POST", later.address, { id: later.hold.id, action: "deny" });

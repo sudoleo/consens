@@ -73,9 +73,9 @@ test("a commit made there is in the project's Git and outlives the folder, an em
   git(one.folder, "add", "-A");
   git(one.folder, "commit", "-qm", "two");
   const tip = git(one.folder, "rev-parse", "HEAD");
-  assert.deepEqual(await copies.tree(one.id), { branch: "consens/work", commits: 1 });
+  assert.deepEqual(await copies.tree(one.id), { branch: "consens/work", commits: 1, into: "main" });
   assert.deepEqual((await copies.changes(one.id)).files.map(({ path: name }) => name), ["a.txt", "new.txt"], "the project's files have none of it");
-  assert.deepEqual(await clear(one.id), { gone: true, grown: { branch: "consens/work", commit: tip, name: path.basename(one.folder), made: true, open: true } });
+  assert.deepEqual(await clear(one.id), { gone: true, grown: { branch: "consens/work", commit: tip, name: path.basename(one.folder), made: true, by: one.id, start: git(project, "rev-parse", "main"), there: git(project, "rev-parse", "main"), from: { ref: "refs/heads/main", name: "main" }, open: true } });
   assert.deepEqual(await clear(two.id), { gone: true, grown: undefined });
   assert.deepEqual([fs.existsSync(one.folder), fs.existsSync(path.dirname(one.folder)), trees(), branches()], [false, false, 1, ["consens/work", "main"]]);
   assert.equal(git(project, "show", "consens/work:new.txt"), "new");
@@ -104,7 +104,7 @@ test("a chat goes on where its worktree stood, in the same place", withGit, asyn
   git(project, "commit", "-qm", "three");
   const last = await copies.make(project, "work", undefined, undefined, { resume: grown });
   assert.deepEqual([read(last.folder, "later.txt"), git(last.folder, "branch", "--show-current")], ["later\n", "consens/work"]);
-  assert.deepEqual([(await clear(last.id)).gone, branches()], [true, ["main"]]);
+  assert.deepEqual([(await clear(last.id)).gone, branches()], [true, ["consens/work", "main"]], "somebody worked on it, so its name stays");
 });
 
 test("nothing that only a worktree has goes without a word", withGit, async (t) => {
@@ -124,6 +124,7 @@ test("nothing that only a worktree has goes without a word", withGit, async (t) 
   await holds("a repository in it", () => { fs.mkdirSync(path.join(folder, "inner")); git(path.join(folder, "inner"), "init", "-q"); }, () => fs.rmSync(path.join(folder, "inner"), { recursive: true }));
   await holds("a worktree in it", () => put(folder, { ".claude/worktrees/x/open.txt": "open" }), () => fs.rmSync(path.join(folder, ".claude"), { recursive: true }));
   await holds("one Git was told to keep", () => git(project, "worktree", "lock", folder), () => git(project, "worktree", "unlock", folder));
+  await holds("a file that is only taken out of Git", () => git(folder, "rm", "-q", "--cached", "a.txt"), back);
   await holds("a deleted file", () => fs.unlinkSync(path.join(folder, "a.txt")), back);
   git(folder, "checkout", "-q", "--detach");
   git(folder, "commit", "-q", "--allow-empty", "-m", "on no branch");
@@ -133,6 +134,79 @@ test("nothing that only a worktree has goes without a word", withGit, async (t) 
   await holds("one that was left behind", () => {}, () => {});
   git(project, "branch", "found", lost);
   assert.equal((await clear(id)).gone, true);
+});
+
+test("a commit whose change was taken back and not committed holds the worktree, and one taken back by another commit goes on in words", withGit, async (t) => {
+  const { project, copies, lost, clear, branches } = place(t);
+  const { id, folder } = await copies.make(project, "work");
+  put(folder, { "a.txt": "tried\n" });
+  git(folder, "commit", "-qam", "tried");
+  put(folder, { "a.txt": "a\n" });
+  const { rest, grown } = await lost(id);
+  assert.deepEqual([rest, grown.branch, (await clear(id)).gone], [[{ name: "a.txt", gone: false, bytes: 2 }], "consens/work", undefined]);
+  git(folder, "commit", "-qam", "back again");
+  assert.equal((await lost(id)).stands, "consens/work");
+  assert.deepEqual([(await clear(id)).gone, branches()], [true, ["consens/work", "main"]]);
+});
+
+test("a repository in a folder nobody compares keeps a worktree, whatever it is", withGit, async (t) => {
+  const { project, copies, lost, clear } = place(t, { ".gitignore": "dist/\n.build/\nnode_modules/\n" });
+  const { id, folder } = await copies.make(project, "work");
+  put(folder, many("dist"));
+  assert.equal((await lost(id)).git, false);
+  for (const [dir, ...how] of [["node_modules/lib", "clone", "-q", project], [".build/repositories/Lib-1a2b", "clone", "-q", "--mirror", project], ["dist/store.git", "init", "-q", "--bare"]]) {
+    git(folder, ...how, path.join(folder, dir));
+    assert.equal((await lost(id)).git, true, dir);
+    fs.rmSync(path.join(folder, dir), { recursive: true });
+  }
+  assert.equal((await clear(id)).gone, true);
+});
+
+test("a branch is only deleted as it was looked at, and never one of the same name that somebody else made", withGit, async (t) => {
+  const { project, copies, clear, branches } = place(t), { trees } = copies;
+  const one = await copies.make(project, "work"), { git: ask } = trees;
+  trees.git = function (common, args, more) {
+    // Somebody commits right before it goes.
+    if (args[0] === "update-ref" && args[1] === "-d") {
+      trees.git = ask;
+      execFileSync("git", ["update-ref", args[2], git(project, "-c", "user.name=T", "commit-tree", "-m", "late", "-p", "HEAD", "HEAD^{tree}")], { cwd: project });
+    }
+    return ask.call(this, common, args, more);
+  };
+  assert.equal((await clear(one.id)).gone, true);
+  assert.deepEqual([branches(), git(project, "log", "-1", "--format=%s", "consens/work")], [["consens/work", "main"], "late"]);
+  const two = await copies.make(project, "other");
+  git(two.folder, "checkout", "-q", "--detach");
+  git(project, "branch", "-D", "consens/other");
+  git(project, "branch", "consens/other");
+  git(two.folder, "checkout", "-q", "consens/other");
+  assert.equal((await clear(two.id)).gone, true);
+  assert.ok(branches().includes("consens/other"));
+});
+
+test("a branch deleted and made anew elsewhere is not taken for the one a chat worked on", withGit, async (t) => {
+  const { project, copies, clear } = place(t);
+  const first = await copies.make(project, "work");
+  put(first.folder, { "a.txt": "mine\n" });
+  git(first.folder, "commit", "-qam", "mine");
+  const { grown } = await clear(first.id);
+  git(project, "branch", "-D", "consens/work");
+  git(project, "branch", "consens/work");
+  const next = await copies.make(project, "work", undefined, undefined, { resume: grown });
+  assert.deepEqual([read(next.folder, "a.txt"), git(next.folder, "branch", "--show-current"), git(project, "rev-parse", "consens/work")], ["mine\n", "consens/work-2", git(project, "rev-parse", "main")]);
+});
+
+test("asking the server ends with whoever it asked for a login", posix, async (t) => {
+  const { dir, project, copies } = place(t), bin = path.join(dir, "bin"), seen = path.join(dir, "pid"), { PATH } = process.env;
+  fs.mkdirSync(bin);
+  fs.writeFileSync(path.join(bin, "ssh"), `#!/bin/sh\ntrap "" TERM\necho "$$ $*" > ${seen}\nwhile :; do sleep 0.2; done\n`, { mode: 0o755 });
+  git(project, "remote", "add", "origin", "ssh://nobody@example.invalid/x.git");
+  process.env.PATH = `${bin}:${PATH}`;
+  t.after(() => { process.env.PATH = PATH; });
+  await assert.rejects(copies.make(project, "work", () => fs.existsSync(seen) && read(dir, "pid").endsWith("\n")), { code: "cancelled" });
+  const [pid] = read(dir, "pid").split(" ");
+  assert.match(read(dir, "pid"), /BatchMode=yes/);
+  assert.throws(() => process.kill(Number(pid), 0));
 });
 
 test("a commit taken back on its branch keeps the branch and not the folder", withGit, async (t) => {
@@ -453,14 +527,492 @@ test("a worktree that is only missing stays known to Git, because it can come ba
 
 test("where a worktree stood is known although Git and the disk forgot it", withGit, async (t) => {
   const { project, copies } = place(t);
-  const { id, folder } = await copies.make(project, "work");
+  const { id, folder } = await copies.make(project, "work"), start = git(folder, "rev-parse", "HEAD");
   put(folder, { "a.txt": "changed\n" });
   git(folder, "commit", "-qam", "two");
   const commit = git(folder, "rev-parse", "HEAD");
   git(project, "worktree", "remove", "--force", folder);
-  assert.deepEqual(copies.went(id), { branch: "consens/work", commit, made: true });
+  assert.deepEqual(copies.went(id), { branch: "consens/work", commit, name: path.basename(folder), made: true, by: id, start, there: start, from: { ref: "refs/heads/main", name: "main" } });
+});
+
+test("a branch somebody made in the same moment is neither taken nor deleted", withGit, async (t) => {
+  const { project, copies, clear, branches } = place(t), { git: ask } = copies.trees, commit = git(project, "commit-tree", "HEAD^{tree}", "-m", "theirs");
+  copies.trees.git = function (common, args, more) {
+    if (args[0] === "update-ref" && !branches().includes("consens/work")) git(project, "branch", "consens/work", commit);
+    return ask.call(this, common, args, more);
+  };
+  const { id, folder } = await copies.make(project, "work");
+  copies.trees.git = ask;
+  assert.equal(git(folder, "branch", "--show-current"), "consens/work-2");
+  assert.equal((await clear(id)).gone, true);
+  assert.deepEqual([branches(), git(project, "rev-parse", "consens/work")], [["consens/work", "main"], commit]);
+});
+
+test("a branch made right before this program ended goes with the next start", withGit, async (t) => {
+  const { project, copies, given, branches } = place(t), { save, sweep } = copies;
+  copies.sweep = async () => {};
+  copies.save = function (copy) { if (copy.tree?.made) throw new Error("ended"); save.call(this, copy); };
+  await copies.make(project, "work").catch(() => {});
+  Object.assign(copies, { save, sweep });
+  assert.ok(branches().includes("consens/work"));
+  await new Copies(given).tidy(new Set());
+  assert.deepEqual(branches(), ["main"]);
+});
+
+test("names below or above one another are kept apart, also once Git has packed them", withGit, async (t) => {
+  const { project, copies } = place(t, {}, (root) => { git(root, "branch", "consens/test/sub"); git(root, "branch", "consens/Other"); git(root, "pack-refs", "--all"); });
+  const names = [];
+  for (const title of ["test", "other"]) names.push(git((await copies.make(project, title)).folder, "branch", "--show-current"));
+  assert.deepEqual(names, ["consens/test-2", "consens/other-2"]);
+});
+
+test("no hook from Git's settings runs, and a filter of the person's keeps the project a copy", posix, async (t) => {
+  const { dir, project, copies, clear } = place(t), mark = path.join(dir, "ran"), config = path.join(dir, "global");
+  fs.writeFileSync(config, "");
+  const before = process.env.GIT_CONFIG_GLOBAL, home = process.env.HOME;
+  t.after(() => { process.env.HOME = home; if (before === undefined) delete process.env.GIT_CONFIG_GLOBAL; else process.env.GIT_CONFIG_GLOBAL = before; });
+  for (const event of ["post-checkout", "reference-transaction"]) {
+    git(project, "config", `hook.a=b ${event}.command`, `touch "${mark}"; true`);
+    git(project, "config", `hook.a=b ${event}.event`, event);
+  }
+  const { id } = await copies.make(project, "work");
+  assert.ok(copies.get(id).tree);
+  assert.equal((await clear(id)).gone, true);
+  assert.equal(fs.existsSync(mark), false);
+  process.env.HOME = path.join(dir, "home");
+  put(process.env.HOME, { ".gitconfig": '[filter "loud"]\n\tsmudge = tr a-z A-Z\n' });
+  const used = async () => Boolean(copies.get((await copies.make(project, "work")).id).tree);
+  assert.equal(await used(), true, "nothing here goes through it");
+  put(project, { ".gitattributes": "a.txt filter=loud\n" });
+  assert.equal(await used(), false);
+});
+
+test("a project whose index lost another one still gets a copy", withGit, async (t) => {
+  const { project, copies } = place(t, {}, (root) => {
+    git(root, "update-index", "--add", "--cacheinfo", "160000", git(root, "rev-parse", "HEAD"), "inner");
+    git(root, "commit", "-qm", "module");
+    git(root, "rm", "-q", "--cached", "inner");
+  });
+  assert.equal(copies.get((await copies.make(project, "work")).id).tree, undefined);
+});
+
+test("what nobody compares still holds a worktree", withGit, async (t) => {
+  const { project, copies, lost, clear } = place(t), { id, folder } = await copies.make(project, "work");
+  put(folder, { "Pods/manual.txt": "mine" });
+  assert.equal((await lost(id)).git, true, "nobody ignores it");
+  fs.rmSync(path.join(folder, "Pods"), { recursive: true });
+  assert.equal((await clear(id)).gone, true);
+});
+
+test("one that has commits goes on there, also when their file was changed again", withGit, async (t) => {
+  const { project, copies, lost } = place(t), { id, folder } = await copies.make(project, "work");
+  put(folder, { "a.txt": "changed\n" });
+  git(folder, "commit", "-qam", "two");
+  put(folder, { "a.txt": "again\n" });
+  const { files, grown } = await lost(id);
+  assert.deepEqual([files, grown?.branch], [1, "consens/work"]);
+});
+
+test("a list of what was only deleted there stands beside the files that are kept", withGit, async (t) => {
+  const { project, copies, lost } = place(t), { id, folder } = await copies.make(project, "work");
+  fs.unlinkSync(path.join(folder, "a.txt"));
+  put(project, { "a.txt": "changed since\n" });
+  put(folder, { "deleted-files.txt": "mine\n" });
+  const kept = await copies.setAside(id, (await lost(id)).rest, "work Rest");
+  assert.deepEqual([read(kept.folder, "deleted-files.txt"), read(kept.folder, "deleted-files-2.txt")], ["mine\n", "a.txt\n"]);
+});
+
+test("a worktree begins with what the server has, and with what is here where nobody answers", withGit, async (t) => {
+  const far = tempDir(t), other = path.join(tempDir(t), "other");
+  const { project, copies } = place(t, {}, (root) => { git(far, "init", "-q", "--bare", "-b", "main"); git(root, "remote", "add", "origin", far); git(root, "push", "-q", "-u", "origin", "main"); git(root, "branch", "-q", "old"); });
+  git(project, "clone", "-q", far, other);
+  const push = (text, branch = "main") => { put(other, { "a.txt": text }); git(other, "commit", "-qam", text); git(other, "push", "-q", "origin", `HEAD:${branch}`); return git(other, "rev-parse", "HEAD"); };
+  const make = async (more) => { const { id, folder } = await copies.make(project, "work", undefined, undefined, more); return { id, folder, tree: copies.get(id).tree, at: git(folder, "rev-parse", "HEAD") }; };
+  const second = push("two\n"), one = await make();
+  assert.deepEqual([one.at, one.tree.from, await copies.tree(one.id)], [second, { ref: "refs/remotes/origin/main", name: "main" }, { branch: "consens/work", commits: 0, into: "main" }]);
+  assert.notEqual(git(project, "rev-parse", "main"), second, "the project itself stays where it is");
+  assert.equal(await copies.projectChange(copies.get(one.id), () => true), "", "that the project is behind is no change of it");
+  // The person has commits nobody pushed: with all of the server's in them they are the newest there is.
+  git(project, "merge", "-q", "--ff-only", "origin/main");
+  put(project, { "own.txt": "mine" });
+  git(project, "add", ".");
+  git(project, "commit", "-qm", "mine");
+  assert.equal((await make()).at, git(project, "rev-parse", "main"));
+  const third = push("three\n"), apart = await make();
+  assert.deepEqual([apart.at, apart.tree.from.lacks], [third, 1]);
+  // Another branch, one only the server has, and one that is none.
+  const side = push("side\n", "side");
+  assert.deepEqual([(await make({ base: "old" })).tree.from.name, (await make({ base: "origin/side" })).at], ["old", side]);
+  await assert.rejects(make({ base: "nowhere" }), { code: "base_gone" }, "one that was chosen just now");
+  const nowhere = await make({ resume: { from: { base: "nowhere" } } });
+  assert.deepEqual([nowhere.at, nowhere.tree.from.name], [third, "main"], "a branch deleted after its merge is no reason not to begin");
+  const listed = await copies.branches(project);
+  assert.deepEqual([listed.current, listed.names.includes("old"), listed.names.includes("origin/side"), listed.names.includes("origin/main")], ["main", true, true, false]);
+  // Without a server it is what stands here, and nothing the repository names runs for it.
+  git(project, "config", "remote.origin.uploadpack", "false");
+  assert.equal((await make()).at, git(project, "rev-parse", "main"));
+  git(project, "config", "--unset", "remote.origin.uploadpack");
+  git(project, "remote", "set-url", "origin", path.join(far, "gone"));
+  assert.equal((await make()).at, git(project, "rev-parse", "main"));
 });
 
 test("names of branches come from any words", () => {
   assert.deepEqual(["Füge “Ça va?” hinzu", "日本語", "", "../../x", "-a--b-", "x".repeat(60)].map(slug), ["fuege-ca-va-hinzu", "chat", "chat", "x", "a-b", "x".repeat(40)]);
+});
+
+/** One worktree with a commit, and how the program merges it. */
+async function finished(t, files = {}) {
+  const one = place(t, files), { copies, project } = one, { id, folder } = await copies.make(project, "work");
+  const head = () => git(project, "rev-parse", "HEAD");
+  const merge = (more = {}) => copies.trees.merge(project, { branch: "consens/work", commit: git(project, "rev-parse", "consens/work"), into: "main", head: head(), ...more });
+  const commit = (text) => { put(folder, { "a.txt": text }); git(folder, "commit", "-qam", text.trim()); };
+  git(project, "config", "user.name", "T");
+  git(project, "config", "user.email", "t@example.org");
+  return { ...one, id, folder, head, merge, commit };
+}
+
+test("a branch is merged into the project beside what is open there, and an overlap leaves everything as it was", withGit, async (t) => {
+  const { project, copies, folder, head, merge, commit } = await finished(t);
+  commit("changed\n");
+  put(project, { "src/b.txt": "open\n", "new.txt": "new\n" });
+  const { files } = await merge();
+  assert.deepEqual([files, read(project, "a.txt"), read(project, "src/b.txt"), git(project, "status", "--porcelain")], [1, "changed\n", "open\n", "M src/b.txt\n?? new.txt"]);
+  assert.deepEqual(await merge(), { commit: head(), files: 0 }, "once is enough");
+  // The same file is open in the project.
+  commit("again\n");
+  put(project, { "a.txt": "mine\n" });
+  const before = [head(), git(project, "status", "--porcelain")];
+  await assert.rejects(merge(), { code: "merge_open", files: ["a.txt"] });
+  // Committed there it is a conflict, and nothing of it stays behind.
+  git(project, "commit", "-qm", "mine", "a.txt");
+  const now = head();
+  await assert.rejects(merge(), { code: "merge_conflict", files: ["a.txt"] });
+  assert.deepEqual([head(), read(project, "a.txt"), fs.existsSync(path.join(project, ".git", "MERGE_HEAD")), before[1].includes("src/b.txt")], [now, "mine\n", false, true]);
+  assert.equal(git(folder, "status", "--porcelain"), "");
+});
+
+test("a merge replaces no file that lies in the project without Git knowing it", withGit, async (t) => {
+  const { project, folder, head, merge } = await finished(t, { ".gitignore": ".env\ndata/\nlogs\n", "Read.txt": "x\n" });
+  put(folder, { ".env": "the chat's", data: "a file now", "logs/x.txt": "x", "read.txt": "x\n" });
+  git(folder, "add", "-f", ".env");
+  git(folder, "commit", "-qm", "env");
+  put(project, { ".env": "mine" });
+  // Straight ahead and as a real merge.
+  for (const apart of [false, true]) {
+    if (apart) {
+      put(project, { "own.txt": "mine" });
+      git(project, "add", "own.txt");
+      git(project, "commit", "-qm", "own");
+    }
+    const was = head();
+    await assert.rejects(merge(), { code: "merge_open", files: [".env"] });
+    assert.deepEqual([read(project, ".env"), head(), git(project, "status", "--porcelain")], ["mine", was, ""]);
+  }
+  fs.unlinkSync(path.join(project, ".env"));
+  await merge();
+  assert.equal(read(project, ".env"), "the chat's");
+  // A folder with something in it where the branch has a file, and a file where it has a folder.
+  git(folder, "add", "-f", "data", "logs/x.txt");
+  git(folder, "commit", "-qm", "both");
+  put(project, { "data/mine.txt": "mine", logs: "mine" });
+  await assert.rejects(merge(), { code: "merge_open", files: ["data/mine.txt", "logs"] });
+  assert.deepEqual([read(project, "data/mine.txt"), read(project, "logs")], ["mine", "mine"]);
+});
+
+test("a merge that cannot end leaves the project as it was, also what is staged there", withGit, async (t) => {
+  const { project, folder, copies, head, merge, commit } = await finished(t, { "c.txt": "x\n" });
+  commit("changed\n");
+  put(project, { "own.txt": "mine" });
+  git(project, "add", "own.txt");
+  const now = () => [head(), read(project, "a.txt"), git(project, "status", "--porcelain")], was = now(), inGit = (name) => path.join(project, ".git", name);
+  for (const lock of ["refs/heads/main.lock", "index.lock"]) {
+    fs.writeFileSync(inGit(lock), "");
+    await assert.rejects(merge(), ({ code }) => ["merge_unable", "merge_pending"].includes(code), lock);
+    fs.unlinkSync(inGit(lock));
+    assert.deepEqual(now(), was, lock);
+  }
+  // Somebody switches the branch in the last moment: Git does not let them, or it is no longer the one shown.
+  const { open } = copies.trees;
+  copies.trees.open = async function (...args) {
+    assert.throws(() => git(project, "switch", "-qc", "elsewhere"), /\.lock/);
+    return open.apply(this, args);
+  };
+  const { commit: next } = await merge();
+  copies.trees.open = open;
+  assert.deepEqual([head(), read(project, "a.txt"), git(project, "status", "--porcelain")], [next, "changed\n", "A  own.txt"]);
+  assert.equal(git(project, "fsck", "--no-dangling"), "");
+  // Git stopped halfway, as on a full disk.
+  put(folder, { "neu.txt": "neu\n" });
+  git(folder, "add", "neu.txt");
+  commit("again\n");
+  const { holding } = copies.trees, before = now();
+  let halfway = {};
+  copies.trees.holding = function (to, work) {
+    return holding.call(this, to, (ask) => work(async (...args) => {
+      const said = await ask(...args);
+      if (args[0] === "read-tree") put(project, halfway);
+      if (args[0] === "read-tree") throw Object.assign(new Error("git"), { code: "git", exit: 128, said: "No space left on device" });
+      return said;
+    }));
+  };
+  await assert.rejects(merge(), { code: "merge_unable" });
+  assert.deepEqual(now(), before);
+  // What it had only begun to write goes as well, and what somebody saved meanwhile stays.
+  halfway = { "a.txt": "aga", "neu.txt": "" };
+  await assert.rejects(merge(), { code: "merge_unable" });
+  assert.deepEqual(now(), before);
+  halfway = { "neu.txt": "somebody's" };
+  await assert.rejects(merge(), { code: "merge_unable" });
+  assert.deepEqual([read(project, "a.txt"), read(project, "neu.txt")], ["changed\n", "somebody's"]);
+});
+
+test("a rebase or a revert that is over is in nobody's way, although Git leaves a trace of it", withGit, async (t) => {
+  const { project, folder, merge, commit } = await finished(t);
+  commit("changed\n");
+  for (const name of ["REBASE_HEAD", "AUTO_MERGE"]) for (const dir of [project, folder]) fs.writeFileSync(path.join(gitOf(dir).git, name), git(project, "rev-parse", "HEAD"));
+  assert.equal((await merge()).files, 1);
+});
+
+test("nothing is merged into a project that moved on, is in the middle of something or names a program", withGit, async (t) => {
+  const { dir, project, folder, head, merge, commit } = await finished(t), mark = path.join(dir, "ran");
+  commit("changed\n");
+  const was = head();
+  await assert.rejects(merge({ into: "other" }), { code: "merge_moved" });
+  await assert.rejects(merge({ commit: was }), { code: "merge_moved" });
+  fs.writeFileSync(path.join(project, ".git", "MERGE_HEAD"), was);
+  await assert.rejects(merge(), { code: "merge_pending" });
+  fs.unlinkSync(path.join(project, ".git", "MERGE_HEAD"));
+  for (const key of ["merge.own.driver", "gpg.program", "filter.own.smudge"]) {
+    git(project, "config", key, `touch "${mark}"`);
+    await assert.rejects(merge(), { code: "merge_unable" }, key);
+    git(project, "config", "--unset", key);
+  }
+  git(project, "config", "pull.rebase", "true");
+  for (const hook of ["pre-merge-commit", "post-merge", "commit-msg", "post-checkout"]) fs.writeFileSync(path.join(project, ".git", "hooks", hook), `#!/bin/sh\ntouch "${mark}"\n`, { mode: 0o755 });
+  put(project, { "own.txt": "mine" });
+  git(project, "-c", "core.hooksPath=/dev/null", "add", "own.txt");
+  git(project, "-c", "core.hooksPath=/dev/null", "commit", "-qm", "mine");
+  await merge();
+  assert.deepEqual([read(project, "a.txt"), git(project, "log", "-1", "--format=%s"), fs.existsSync(mark), read(folder, "a.txt")], ["changed\n", "Merge branch 'consens/work' into main", false, "changed\n"]);
+});
+
+test("what is open in a worktree is committed as it is, but for what an install filled", withGit, async (t) => {
+  const { project, copies, folder } = await finished(t, { "gone.txt": "x", ".gitignore": "*.log\n" });
+  put(folder, { "a.txt": "changed\n", "-odd [name].txt": "new", "node_modules/x.js": "x", "own.log": "x" });
+  fs.unlinkSync(path.join(folder, "gone.txt"));
+  const commit = await copies.trees.commit(folder, "What the chat is about");
+  assert.deepEqual([git(folder, "rev-parse", "HEAD"), git(folder, "log", "-1", "--format=%s"), git(folder, "show", "--name-only", "--format=", "HEAD").split("\n").sort()], [commit, "What the chat is about", ["-odd [name].txt", "a.txt", "gone.txt"]]);
+  assert.deepEqual([git(folder, "status", "--porcelain"), git(project, "status", "--porcelain")], ["?? node_modules/", ""]);
+  put(folder, { "inner/x.txt": "x" });
+  git(path.join(folder, "inner"), "init", "-q");
+  await assert.rejects(copies.trees.commit(folder, "x"), { code: "merge_unable" });
+});
+
+test("what is staged in a worktree goes along, and stays staged where the commit does not work out", withGit, async (t) => {
+  const { project, copies, folder } = await finished(t, { "gone.txt": "x", "old.txt": "moved\n" }), status = () => git(folder, "status", "--porcelain", "--no-renames");
+  git(folder, "rm", "-q", "gone.txt");
+  git(folder, "mv", "old.txt", "new.txt");
+  put(folder, { "a.txt": "staged\n" });
+  git(folder, "add", "a.txt");
+  put(folder, { "a.txt": "later\n" });
+  const was = [status(), git(folder, "show", ":a.txt"), git(folder, "rev-parse", "HEAD")];
+  git(project, "config", "commit.gpgsign", "true");
+  git(project, "config", "user.signingkey", "nobody@example.invalid");
+  await assert.rejects(copies.trees.commit(folder, "x"));
+  git(project, "config", "--unset", "commit.gpgsign");
+  // A project with checks of its own for a commit: they are not run from here, and not passed over either.
+  const hook = path.join(project, ".git", "hooks", "pre-commit");
+  fs.writeFileSync(hook, "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+  await assert.rejects(copies.trees.commit(folder, "x"), { code: "merge_checks" });
+  fs.unlinkSync(hook);
+  const seen = copies.trees.stamp(folder, await copies.trees.changes(folder));
+  put(folder, { "a.txt": "other\n" });
+  await assert.rejects(copies.trees.commit(folder, "x", { seen }), { code: "merge_moved" });
+  put(folder, { "a.txt": "later\n" });
+  assert.deepEqual([status(), git(folder, "show", ":a.txt"), git(folder, "rev-parse", "HEAD")], was);
+  await copies.trees.commit(folder, "x", { seen });
+  assert.deepEqual([status(), git(folder, "show", "HEAD:a.txt"), git(folder, "ls-tree", "--name-only", "HEAD").split("\n").filter((name) => /gone|old|new/.test(name))], ["", "later", ["new.txt"]]);
+});
+
+test("a merge writes over nothing somebody saved, and one that was refused takes nothing back", posix, async (t) => {
+  const { project, folder, copies, head, merge, commit } = await finished(t), a = path.join(project, "a.txt");
+  // Saved again just as it was: no change, whatever its time says.
+  commit("one\n");
+  fs.utimesSync(a, new Date(), new Date(Date.now() + 5000));
+  assert.equal((await merge()).files, 1);
+  const kept = async (why) => {
+    const was = [head(), git(project, "ls-files", "--stage")];
+    await assert.rejects(merge(), { code: "merge_open" }, why);
+    assert.deepEqual([[head(), git(project, "ls-files", "--stage")], read(project, "a.txt")], [was, "own\n"], why);
+  };
+  commit("two\n");
+  // Another version of the same size and time, and one Git was told to overlook.
+  const { atime, mtime } = fs.statSync(a);
+  fs.writeFileSync(path.join(project, "next"), "own\n");
+  fs.utimesSync(path.join(project, "next"), atime, mtime);
+  fs.renameSync(path.join(project, "next"), a);
+  await kept("same size and time");
+  git(project, "update-index", "--assume-unchanged", "a.txt");
+  await kept("overlooked");
+  git(project, "update-index", "--no-assume-unchanged", "a.txt");
+  git(project, "checkout", "--", "a.txt");
+  // Saved after everything was looked at.
+  const { covered } = copies.trees;
+  put(folder, { "new.txt": "theirs\n" });
+  git(folder, "add", ".");
+  git(folder, "commit", "-qm", "three");
+  copies.trees.covered = async function (...args) { const found = await covered.apply(this, args); put(project, { "a.txt": "own\n", "new.txt": "mine\n" }); return found; };
+  await kept("in the last moment");
+  assert.equal(read(project, "new.txt"), "mine\n");
+  copies.trees.covered = covered;
+  fs.unlinkSync(path.join(project, "new.txt"));
+  git(project, "checkout", "--", "a.txt");
+  // A file where the branch has a folder.
+  fs.unlinkSync(path.join(folder, "a.txt"));
+  put(folder, { "a.txt/inside": "x" });
+  await copies.trees.commit(folder, "a folder");
+  await merge();
+  assert.deepEqual([read(project, "a.txt/inside"), git(project, "status", "--porcelain")], ["x", ""]);
+});
+
+test("what is only staged is no commit and stays, and nothing saved meanwhile goes into one unseen", withGit, async (t) => {
+  const { project, folder, copies, id } = await finished(t), { trees } = copies, tip = () => git(folder, "rev-parse", "HEAD"), was = tip();
+  put(folder, { "a.txt": "staged\n" });
+  git(folder, "add", "a.txt");
+  put(folder, { "a.txt": "a\n" });
+  assert.equal(await trees.commit(folder, "x"), was);
+  assert.deepEqual([tip(), git(folder, "show", ":a.txt")], [was, "staged"]);
+  git(folder, "reset", "-q", "--hard");
+  put(folder, { "a.txt": "seen\n" });
+  const { seen, commit } = await copies.stood(id), { changes } = trees;
+  let looks = 0;
+  trees.changes = async function (...args) { const found = await changes.apply(this, args); if ((looks += 1) === 1) setImmediate(() => put(folder, { "a.txt": "not seen\n" })); return found; };
+  await assert.rejects(trees.commit(folder, "x", { seen, at: commit }), { code: "merge_moved" });
+  trees.changes = changes;
+  git(folder, "commit", "-qam", "somebody else");
+  await assert.rejects(trees.commit(folder, "x", { at: commit }), { code: "merge_moved" });
+  assert.equal(read(project, "a.txt"), "a\n");
+});
+
+test("what else a merge brings is told also where nothing was committed yet", withGit, async (t) => {
+  const { project, copies } = place(t, {}, (dir) => { git(dir, "branch", "old"); git(dir, "commit", "-q", "--allow-empty", "-m", "two"); });
+  const { id, folder } = await copies.make(project, "work", undefined, undefined, { base: "main" });
+  git(project, "checkout", "-q", "old");
+  put(folder, { "new.txt": "x" });
+  const { commits, brings, open, into } = await copies.stood(id);
+  assert.deepEqual([commits, brings, open, into], [0, 1, 1, "old"]);
+});
+
+test("a worktree that was moved away keeps what only Git's place for it has, and one that is back is not deleted", withGit, async (t) => {
+  const { dir, project, copies, branches } = place(t), { id, folder } = await copies.make(project, "work"), away = path.join(dir, "away");
+  put(folder, { "a.txt": "staged\n" });
+  git(folder, "add", "a.txt");
+  fs.renameSync(folder, away);
+  assert.equal(await copies.release(id), false);
+  git(project, "worktree", "repair", away);
+  assert.equal(git(away, "show", ":a.txt"), "staged");
+  git(away, "reset", "-q", "--hard");
+  git(project, "worktree", "lock", away);
+  git(project, "worktree", "repair", away);
+  fs.writeFileSync(path.join(gitOf(away).git, "gitdir"), `${path.join(folder, ".git")}\n`);
+  assert.equal(await copies.release(id), false, "somebody said that it must stay");
+  git(project, "worktree", "unlock", folder);
+  // Back in the very moment Git is to forget it.
+  const { git: ask } = copies.trees;
+  copies.trees.git = function (common, args, more) {
+    if (args.includes("worktree") && args.includes("remove")) { copies.trees.git = ask; fs.renameSync(away, folder); put(folder, { "open.txt": "x" }); }
+    return ask.call(this, common, args, more);
+  };
+  await assert.rejects(copies.release(id));
+  assert.deepEqual([read(folder, "open.txt"), git(folder, "branch", "--show-current"), branches().includes("consens/work")], ["x", "consens/work", true]);
+});
+
+test("a branch stays while it is the last to have a commit, and one of somebody else's is never moved", withGit, async (t) => {
+  const { project, copies, clear, branches } = place(t);
+  git(project, "checkout", "-q", "-b", "side");
+  git(project, "commit", "-q", "--allow-empty", "-m", "side");
+  git(project, "checkout", "-q", "main");
+  const one = await copies.make(project, "work", undefined, undefined, { base: "side" });
+  git(project, "branch", "-q", "-D", "side");
+  await clear(one.id);
+  assert.deepEqual(branches(), ["consens/work", "main"]);
+  const two = await copies.make(project, "other");
+  put(two.folder, { "a.txt": "two\n" });
+  git(two.folder, "commit", "-qam", "two");
+  const { grown } = await clear(two.id), old = git(project, "rev-parse", "consens/other");
+  git(project, "merge", "-q", "consens/other");
+  git(project, "branch", "-q", "-D", "consens/other");
+  git(project, "branch", "consens/other", old);
+  git(project, "commit", "-q", "--allow-empty", "-m", "on");
+  const again = await copies.make(project, "other", undefined, undefined, { resume: grown });
+  assert.deepEqual([git(project, "rev-parse", "consens/other"), git(again.folder, "branch", "--show-current")], [old, "consens/other-2"]);
+  // The one of another chat with the same name, begun when the project had all of the first.
+  const first = await copies.make(project, "same");
+  put(first.folder, { "a.txt": "first\n" });
+  git(first.folder, "commit", "-qam", "first");
+  const gone = (await clear(first.id)).grown;
+  git(project, "merge", "-q", "--no-edit", "consens/same");
+  git(project, "branch", "-q", "-D", "consens/same");
+  const second = await copies.make(project, "same");
+  git(second.folder, "commit", "-q", "--allow-empty", "-m", "second");
+  await clear(second.id);
+  const back = await copies.make(project, "same", undefined, undefined, { resume: gone });
+  assert.deepEqual([git(back.folder, "branch", "--show-current"), git(back.folder, "log", "--format=%s").includes("second")], ["consens/same-2", false]);
+  // Renamed or copied by the person it is theirs.
+  const third = await copies.make(project, "third");
+  git(third.folder, "branch", "-m", "consens/saved");
+  git(project, "branch", "-c", "consens/saved", "consens/third");
+  await clear(third.id);
+  assert.ok(["consens/saved", "consens/third"].every((name) => branches().includes(name)));
+});
+
+test("a worktree somebody gave another name stays one of Git's", withGit, async (t) => {
+  const { project, copies } = place(t), { id, folder } = await copies.make(project, "work"), moved = `${folder}-mine`;
+  put(folder, { "open.txt": "mine\n" });
+  fs.renameSync(folder, moved);
+  assert.equal(await copies.release(id, { keep: true }), false);
+  git(project, "worktree", "repair", moved);
+  assert.equal(git(moved, "status", "--porcelain"), "?? open.txt");
+  // Deleted for good it is in nobody's way.
+  fs.rmSync(moved, { recursive: true });
+  assert.equal(await copies.release(id), true);
+});
+
+test("a commit takes what the files are, not what the index says of them, and nothing that came later", withGit, async (t) => {
+  const { project, copies } = place(t, { "b.txt": "b\n", ".gitignore": "node_modules/\n" }), { trees } = copies, { folder } = await copies.make(project, "work"), file = path.join(folder, "a.txt");
+  git(folder, "config", "user.name", "T");
+  git(folder, "config", "user.email", "t@example.org");
+  // As long and as old as the staged one. When it was written at all Git knows by the second.
+  put(folder, { "a.txt": "HIDE\n" });
+  const then = new Date(Date.now() - 60_000);
+  fs.utimesSync(file, then, then);
+  git(folder, "add", ".");
+  await new Promise((resolve) => { setTimeout(resolve, 1100); });
+  put(folder, { "a.txt": "SHOW\n" });
+  fs.utimesSync(file, then, then);
+  const save = async () => trees.commit(folder, "saved", { seen: trees.stamp(folder, await trees.changes(folder)), at: git(folder, "rev-parse", "HEAD"), on: "consens/work" });
+  await save();
+  assert.equal(git(folder, "show", "HEAD:a.txt"), "SHOW");
+  // A folder in the place of a file.
+  fs.unlinkSync(path.join(folder, "b.txt"));
+  put(folder, { "b.txt/inside.txt": "in\n", "b.txt/__pycache__/late.txt": "late\n" });
+  await save();
+  assert.equal(git(folder, "ls-tree", "-r", "--name-only", "HEAD", "b.txt/"), "b.txt/inside.txt");
+  // Staged as deleted, and on another branch meanwhile.
+  git(folder, "rm", "-q", "a.txt");
+  await assert.rejects(trees.commit(folder, "saved", { on: "main" }), { code: "merge_moved" });
+  await save();
+  assert.equal(git(folder, "ls-files", "a.txt"), "");
+});
+
+test("no other project and no other branch is taken for the one that was meant", withGit, async (t) => {
+  const { project, copies } = place(t, {}, (dir) => {
+    git(dir, "checkout", "-q", "-b", "nested");
+    git(dir, "update-index", "--add", "--cacheinfo", `160000,${git(dir, "rev-parse", "HEAD")},sub`);
+    git(dir, "commit", "-qm", "with another repository");
+    git(dir, "checkout", "-q", "main");
+  });
+  await assert.rejects(copies.make(project, "work", undefined, undefined, { base: "nested" }), { code: "base_unfit" });
+  const { tree } = await copies.make(project, "work", undefined, undefined, { resume: { branch: "consens/work", commit: "1".repeat(40), made: true } });
+  assert.equal(tree.lost, true);
 });
