@@ -141,7 +141,7 @@
   // The set-up is not part of the start (later.js), but it has to look for the
   // computer a phone waits for, and to answer the link a phone hands over.
   function setUpAhead() {
-    if (connect.status() !== "ready" || !connect.allowed().length) return;
+    if (App.reloadingAfterSignIn || connect.status() !== "ready" || !connect.allowed().length) return;
     if (window.location.hash === HASH || (connect.handheld() && wish())) App.later?.load("connect-setup");
   }
 
@@ -151,9 +151,8 @@
   }
 
   // --- /app#connect -----------------------------------------------------------------
-  // Signed in, connect-setup.js opens the set-up (setUpAhead). A guest logs in first; the
-  // address stays, so it goes on after the reload that follows. A new account
-  // confirms its email in between and comes back without it: for that the wish.
+  // The guest's intention lives in the link. A synced wish belongs only
+  // to the signed-in person who explicitly sent setup from a phone.
 
   let asked = false;
   function atTheDoor() {
@@ -162,17 +161,29 @@
     if (!user) {
       if (asked || App.authState.uid || !App.openAuthModal) return;
       asked = true;
-      want();
+      const at = App.connectTarget?.();
+      if (at) setTimeout(() => {
+        if (!App.connectTarget() && !window.auth?.currentUser) App.forgetConnectTarget();
+      }, Math.max(0, at + 600000 - Date.now()));
       App.openAuthModal("login", null, "connect", { lead: "Log in to connect your computer." });
       return;
     }
     if (App.reloadingAfterSignIn || App.planAccess?.uid !== user.uid || connect.allowed().length) return;
     window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
-    settle();
-    App.toast?.({ message: "Your own plans aren’t available for this account yet." });
+    App.forgetConnectTarget?.();
+    App.toast?.({ message: "Your own plans aren’t available for this account yet.",
+      action: { label: "Switch account", onAction: () => App.switchConnectAccount?.() } });
   }
 
   const later = run => () => setTimeout(run, 0);
+  window.addEventListener("hashchange", () => {
+    asked = false;
+    atTheDoor();
+    if (window.location.hash !== HASH || !connect.allowed().length || connect.status() !== "ready") return;
+    if (!App.later?.ready("connect-setup")) return setUpAhead();
+    window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+    App.connectSetup?.open();
+  });
   window.addEventListener("consensio:auth-state", later(atTheDoor));
   connect.subscribe(later(() => { atTheDoor(); openOnce(); setUpAhead(); hintAhead(); }));
   userSettings.onChange(["plan_wish"], later(openOnce));

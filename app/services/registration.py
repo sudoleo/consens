@@ -54,14 +54,19 @@ def find_or_provision_user(email: str):
         return auth.get_user_by_email(email), False
 
 
-def password_setup_continue_url() -> str:
+def password_setup_continue_url(*, language: str = "", connect: str = "") -> str:
     """Where Firebase's "password saved" page sends the new user back to.
 
     Without it that page is a dead end on consensai.firebaseapp.com and the
     user has to find consens.io again on their own. /app?setup=1 opens the
     login with the address already filled in.
     """
-    return f"{SITE_URL}/app?setup=1"
+    url = f"{SITE_URL}/app?setup=1"
+    if connect == "setup":
+        if language in {"de", "en"}:
+            url += f"&lang={language}"
+        url += f"#connect={int(sign_in_links.utcnow().timestamp())}"
+    return url
 
 
 def _post_password_setup(api_key: str, payload: dict):
@@ -78,7 +83,7 @@ def _post_password_setup(api_key: str, payload: dict):
     return response
 
 
-def send_password_setup_email(email: str) -> None:
+def send_password_setup_email(email: str, *, continue_url: str = "") -> None:
     """Ask Firebase to deliver its hosted password setup/reset e-mail."""
     api_key = os.environ.get("FIREBASE_API_KEY", "").strip()
     if not api_key:
@@ -87,7 +92,7 @@ def send_password_setup_email(email: str) -> None:
     payload = {"requestType": "PASSWORD_RESET", "email": email}
     try:
         try:
-            _post_password_setup(api_key, {**payload, "continueUrl": password_setup_continue_url()})
+            _post_password_setup(api_key, {**payload, "continueUrl": continue_url or password_setup_continue_url()})
         except requests.HTTPError as exc:
             # A continue URL outside Firebase's authorized domains is rejected
             # with 400. The way back is a convenience; the mail is not.
@@ -112,8 +117,8 @@ def needs_password_setup(user) -> bool:
     return not getattr(metadata, "last_sign_in_timestamp", None)
 
 
-def _password_reset_link(email: str) -> str:
-    settings = auth.ActionCodeSettings(url=password_setup_continue_url())
+def _password_reset_link(email: str, continue_url: str) -> str:
+    settings = auth.ActionCodeSettings(url=continue_url)
     try:
         return auth.generate_password_reset_link(email, action_code_settings=settings)
     except Exception:
@@ -121,7 +126,7 @@ def _password_reset_link(email: str) -> str:
         return auth.generate_password_reset_link(email)
 
 
-def send_own_setup_email(email: str, *, setup: bool, language: str = "") -> bool:
+def send_own_setup_email(email: str, *, setup: bool, language: str = "", connect: str = "") -> bool:
     """Our own wording via SMTP; False means "use Firebase's mail instead".
 
     Firebase's "Reset your password" template cannot be edited for this
@@ -132,7 +137,8 @@ def send_own_setup_email(email: str, *, setup: bool, language: str = "") -> bool
     if not mailer.is_configured():
         return False
     try:
-        link = _password_reset_link(email)
+        continue_url = password_setup_continue_url(language=language, connect=connect)
+        link = _password_reset_link(email, continue_url)
     except Exception as exc:
         logging.warning("Own setup mail: link generation failed (%s)", safe_exception(exc))
         return False
@@ -140,24 +146,24 @@ def send_own_setup_email(email: str, *, setup: bool, language: str = "") -> bool
         message = mailer.build_account_setup_message(recipient=email, setup_url=link, language=language)
     else:
         message = mailer.build_existing_account_message(
-            recipient=email, login_url=password_setup_continue_url(), reset_url=link, language=language,
+            recipient=email, login_url=continue_url, reset_url=link, language=language,
         )
     return mailer.deliver_now(message)
 
 
-def deliver_password_setup_email(email: str, *, setup: bool = True, language: str = "") -> bool:
+def deliver_password_setup_email(email: str, *, setup: bool = True, language: str = "", connect: str = "") -> bool:
     """Background-task wrapper that keeps logs content-free."""
     try:
-        if send_own_setup_email(email, setup=setup, language=language):
+        if send_own_setup_email(email, setup=setup, language=language, connect=connect):
             return True
-        send_password_setup_email(email)
+        send_password_setup_email(email, continue_url=password_setup_continue_url(language=language, connect=connect))
         return True
     except Exception as exc:
         logging.error("Registration setup delivery failed: %s", safe_exception(exc))
         return False
 
 
-def deliver_sign_in_email(email: str, *, uid: str, first: bool, language: str = "") -> bool:
+def deliver_sign_in_email(email: str, *, uid: str, first: bool, language: str = "", connect: str = "") -> bool:
     """The mail behind /register: one button that logs the reader in.
 
     The link needs our own SMTP and Firestore. Without either, the reader
@@ -169,7 +175,7 @@ def deliver_sign_in_email(email: str, *, uid: str, first: bool, language: str = 
         try:
             code = sign_in_links.issue(uid, email)
             message = mailer.build_sign_in_message(
-                recipient=email, sign_in_url=sign_in_links.link_url(code), first=first, language=language,
+                recipient=email, sign_in_url=sign_in_links.link_url(code, language=language, connect=connect), first=first, language=language,
             )
             if mailer.deliver_now(message):
                 return True
@@ -180,4 +186,4 @@ def deliver_sign_in_email(email: str, *, uid: str, first: bool, language: str = 
                 sign_in_links.discard(code)
             except Exception as exc:
                 logging.warning("Sign-in link withdrawal failed (%s)", safe_exception(exc))
-    return deliver_password_setup_email(email, setup=first, language=language)
+    return deliver_password_setup_email(email, setup=first, language=language, connect=connect)

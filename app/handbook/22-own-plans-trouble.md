@@ -28,9 +28,10 @@ words: offline, asleep, nicht erreichbar, schläft, not connected, waiting for y
 needs: own_plans
 The computer must be on, awake and online; a closed laptop usually sleeps. Then:
 1. Wake it up and check its internet connection.
-2. Look for the consens icon in the menu bar or taskbar. If it is missing, open consens. If it says paused, resume.
-3. In [[Check and repair connection]], look at the last known status. If the computer is unreachable the page cannot test it. On Mac use Command and Space to open consens. On Windows search for consens in Start.
-4. For a terminal installation, open [[Installed from a terminal?]] and follow the steps there in Terminal or PowerShell. If background startup is blocked, keep the program running in that window. Only if that fails, use the local doctor command shown there.
+2. Finish any open access question on that computer. Check the computer name in [[Settings]] → [[Connections]].
+{% if downloads() %}If you installed the app, check its icon in the menu bar or taskbar. Open it again if missing, resume if paused.
+{% endif %}3. In [[Check and repair connection]], look at the last known status. If the computer is unreachable the page cannot test it. On Mac use Command and Space to open consens. On Windows search for consens in Start.
+4. For a terminal installation, open [[Installed from a terminal?]] and follow the steps there in Terminal or PowerShell. If background startup is blocked, keep the program running in that window. Only if that fails, use the local doctor command shown there. See /help/connect#background for manual startup.
 
 In a chat that already exists, a message written meanwhile waits in this browser and goes out when the computer is back and consens is open; after a day it no longer goes by itself. A new chat cannot be started there until then. In a hurry: ask a consens model. To keep it reachable while away, set the computer's energy settings so that it does not sleep.
 
@@ -54,7 +55,7 @@ In [[Check and repair connection]], look under the plan for the reset time. If t
 ## Program or Claude Code out of date {#plan-update}
 words: update, version, veraltet, needs a newer, aktualisieren, neue Version, update needed, claude update, outdated, consens app out of date, zu alte Version, says outdated, muss ich updaten, warum kommt das Update nicht, update waits, wartet, Programm aktualisieren, how do I update, update Claude Code
 needs: own_plans
-- consens program: icon in the menu bar or taskbar → get the new version, or [[Settings]] → [[Connections]] → [[Update]] on that computer. Chats and sign-ins stay. Open the menu next to a connected computer to see its running version. If a newer version is available, the menu shows it too. Connect waits for answers and running projects to finish; the menu names what it is waiting for. End that, or leave it: the update then comes by itself. Reloading the page only refreshes the display. If the new program fails to start, Connect returns to its last working version. It waits a day before retrying that same version.
+- consens program: {% if downloads() %}if installed as an app, use its icon → get the new version. Otherwise {% endif %}[[Settings]] → [[Connections]] → [[Update]] on that computer. Chats and sign-ins stay. Open the menu next to a connected computer to see its running version. If a newer version is available, the menu shows it too. Connect waits for answers and running projects to finish; the menu names what it is waiting for. End that, or leave it: the update then comes by itself. Reloading the page only refreshes the display. If the new program fails to start, Connect returns to its last working version. It waits a day before retrying that same version.
 - For Claude Code, use the update offered for the detected installation. If consens cannot identify its source, use the original installer or package manager on that computer. For the native installer run `claude update`. For Homebrew run `brew upgrade claude-code` or `brew upgrade claude-code@latest` for the latest channel. For WinGet use `winget upgrade Anthropic.ClaudeCode`. For a global npm installation use `npm install -g @anthropic-ai/claude-code@latest` with the original npm prefix.
 {% if has.gemini_plan %}- Antigravity CLI (Gemini): run `agy update` there.
 {% endif %}

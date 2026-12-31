@@ -40,7 +40,7 @@ function dialog() {
     for (let i = 0; i < 30; i++) tick();
     el("registrationResendButton").click();
   }
-  return { el, submit, address, resend, requests, remember };
+  return { request, window, el, submit, address, resend, requests, remember };
 }
 
 it("does not replace the new inbox or its countdown with a late resend", async () => {
@@ -164,4 +164,18 @@ it("still reports a wrong password for the current form", async () => {
   await settle();
   expect(el("loginError").textContent).toContain("Email or password is not correct");
   expect(el("loginButton").disabled).toBe(false);
+});
+
+it.each(["authTabRegister", "emailLinkButton"])("keeps the setup in the %s request and offers another way in", async button => {
+  const { window, el, submit, requests, request } = dialog();
+  window.App.connectTarget = () => true;
+  el(button).click();
+  submit();
+  requests[0].resolve(sent);
+  await settle();
+  expect(JSON.parse(request.mock.calls[0][1].body)).toEqual({ email: "one@example.invalid", connect: "setup" });
+  expect(el("registrationLoginButton").hidden).toBe(false);
+  el("registrationLoginButton").click();
+  expect(el("loginForm").dataset.mode).toBe("login");
+  expect(el("loginEmail").value).toBe("one@example.invalid");
 });

@@ -706,3 +706,47 @@ button.connect-plan:focus-visible, .connect-add:focus-visible { outline: var(--f
   .model-picker-consens-mark { background: CanvasText; }
   .plan-card, dialog.modal.connect-dialog > .modal-content.connect-sheet { border: 1px solid CanvasText; }
 }
+
+/* Keep the space for the main action and the stage when the address fits. */
+dialog.modal.connect-dialog > .modal-content.connect-sheet.with-account {
+  height: auto;
+  max-height: calc(100dvh - 24px);
+}
+.with-account > .connect-frame { flex: 0 1 540px; }
+.connect-account {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 14px;
+  flex-wrap: wrap;
+  padding: 5px 16px max(5px, env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--line-soft);
+  font-size: 13px;
+  line-height: 1.35;
+}
+.connect-account[hidden] { display: none; }
+.connect-account bdi { color: var(--ink-2); overflow-wrap: anywhere; min-width: 0; }
+.connect-account .connect-relay { flex-basis: 100%; color: var(--ink-3); padding-bottom: 6px; }
+.connect-account button {
+  min-height: 44px;
+  font: inherit;
+  font-weight: 560;
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.connect-account button:focus-visible { outline: var(--focus-ring); }
+@media (max-width: 640px) {
+  dialog.modal.connect-dialog[data-presentation="sheet"] > .modal-content.connect-sheet.with-account {
+    height: auto;
+    max-height: calc(100% - env(safe-area-inset-top, 0px) - 24px);
+  }
+  .with-account > .connect-frame {
+    flex-basis: calc(548px + max(env(safe-area-inset-bottom, 0px), 10px));
+  }
+}

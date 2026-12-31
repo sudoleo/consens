@@ -17,7 +17,7 @@ import requests
 import app.core.config as cfg
 from app.core.rate_limit import limiter
 from app.core.observability import safe_exception
-from app.core import web_app
+from app.core import i18n, web_app
 from app.core.i18n import TRANSLATED_LANGUAGES, catalog
 from app.core.i18n_middleware import request_language
 from app.core.site import SITE_URL
@@ -753,8 +753,9 @@ def admin_page(request: Request):
         "firebase_messaging_sender_id": os.environ.get("FIREBASE_MESSAGING_SENDER_ID"),
         "firebase_app_id": os.environ.get("FIREBASE_APP_ID")
     }
+    language = request_language(request)
     return templates.TemplateResponse(request=request, name="admin.html", context={
-        **firebase_config
+        **firebase_config, "connect_text": lambda text: i18n.t(text, language)
     })
 
 @router.get("/admin/benchmark", response_class=HTMLResponse)

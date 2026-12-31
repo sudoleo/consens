@@ -753,7 +753,7 @@ entfernt.
 
 | Router | Zweck (Auswahl an Pfaden) |
 |---|---|
-| `admin.py` | `/api/admin/shares` (Filter `reported` = `reports_count > 0` nach Report-Anzahl bzw. `all` = neueste zuerst, jeweils in der Firestore-Abfrage vor dem Limit; `cursor`/`limit`, Antwort mit `has_more`/`next_cursor`, UI mit „Load more“), `/api/admin/shares/{id}/moderate`, `DELETE /api/admin/shares/{id}` (sofortiger Hard-Delete inklusive Watch/History/Followern), `/api/admin/models` (GET/POST; enthält auch die validierte `memory_edit`-Konfiguration), API-Key-Ausgabe/-Liste/-Widerruf unter `/api/admin/api-keys`, Kontostufen unter `/api/admin/account-tier` (GET Lookup per UID/E-Mail, PUT setzen) und `/api/admin/account-tiers` (Liste + Audit), `/api/admin/watches` (cursor-paginierte Diagnose-Liste mit `limit`, `next_cursor`, `has_more`; im API-Tab zusätzlich als gefilterte Liste „Former Publisher pages“ der Legacy-Publisher-Watches), `/api/admin/watches/{id}/run` (fällig stellen + Scheduler sofort wecken), `POST /api/admin/watches/{id}/status` (`{status: active|paused}` über `watch_service.set_watch_status_admin`; „Pause watch“/„Resume watch“/„Pause all watches“ in derselben Liste), `/api/admin/watches/test-email` (SMTP-Test an die verifizierte Admin-Adresse), SEO-Puls unter `GET /api/admin/seo` (Status aus einem Dokument), `PUT /api/admin/seo/config` (`{enabled}`), `POST /api/admin/seo/run` (erzwungener Lauf, 6/Stunde, 409 bei laufendem Lease) und `POST /api/admin/seo/shares/{share_id}/keep` (wieder indexieren + von späteren Sweeps ausnehmen; siehe §4 „SEO-Puls“; die beiden Watch-Listen teilen sich beim Laden einen `/api/admin/watches`-Request), `/api/admin/benchmark/runs` (Liste) + `/api/admin/benchmark/runs/{run_id}` (Detail, liest Firestore-publizierte kompakte Benchmark-Reports mit lokalem Disk-Fallback über `benchmark/report_reader.py`), `GET /api/admin/overview` (`{agent_days, attention}`: die Agent-Turns der letzten 14 Tage und „Needs you“ als `[{kind, count}]`, frisch gelesen über `ops_snapshot.read_attention`), `GET /api/admin/agent-watches` (jede Agent-Watch mit Besitzer-Adresse und den Urteilen `failing`/`overdue` des Servers), Widget-Tokens unter `POST`/`GET /api/admin/ops-tokens` und `DELETE /api/admin/ops-tokens/{id}` (seit 2026-12-21, nur die eigenen). Alle hinter `is_user_admin`; einzig `GET /api/admin/ops-snapshot` (seit 2026-12-21) nimmt statt des Firebase-Logins einen Widget-Token `cns_ops_…`, dessen Konto bei jeder Anfrage noch Admin sein muss (§4 „Das Widget des Inhabers“). |
+| `admin.py` | `/api/admin/shares` (Filter `reported` = `reports_count > 0` nach Report-Anzahl bzw. `all` = neueste zuerst, jeweils in der Firestore-Abfrage vor dem Limit; `cursor`/`limit`, Antwort mit `has_more`/`next_cursor`, UI mit „Load more“), `/api/admin/shares/{id}/moderate`, `DELETE /api/admin/shares/{id}` (sofortiger Hard-Delete inklusive Watch/History/Followern), `/api/admin/models` (GET/POST; enthält auch die validierte `memory_edit`-Konfiguration), API-Key-Ausgabe/-Liste/-Widerruf unter `/api/admin/api-keys`, Kontostufen unter `/api/admin/account-tier` (GET Lookup per UID/E-Mail, PUT setzen) und `/api/admin/account-tiers` (Liste + Audit), `/api/admin/watches` (cursor-paginierte Diagnose-Liste mit `limit`, `next_cursor`, `has_more`; im API-Tab zusätzlich als gefilterte Liste „Former Publisher pages“ der Legacy-Publisher-Watches), `/api/admin/watches/{id}/run` (fällig stellen + Scheduler sofort wecken), `POST /api/admin/watches/{id}/status` (`{status: active|paused}` über `watch_service.set_watch_status_admin`; „Pause watch“/„Resume watch“/„Pause all watches“ in derselben Liste), `/api/admin/watches/test-email` (SMTP-Test an die verifizierte Admin-Adresse), SEO-Puls unter `GET /api/admin/seo` (Status aus einem Dokument), `PUT /api/admin/seo/config` (`{enabled}`), `POST /api/admin/seo/run` (erzwungener Lauf, 6/Stunde, 409 bei laufendem Lease) und `POST /api/admin/seo/shares/{share_id}/keep` (wieder indexieren + von späteren Sweeps ausnehmen; siehe §4 „SEO-Puls“; die beiden Watch-Listen teilen sich beim Laden einen `/api/admin/watches`-Request), `/api/admin/benchmark/runs` (Liste) + `/api/admin/benchmark/runs/{run_id}` (Detail, liest Firestore-publizierte kompakte Benchmark-Reports mit lokalem Disk-Fallback über `benchmark/report_reader.py`), `GET /api/admin/connect-funnel` (Einrichtungen nach System, Schritt und Abbrüchen der letzten 14 UTC-Tage, fehlende Werte bleiben leer), `GET /api/admin/overview` (`{agent_days, attention}`: die Agent-Turns der letzten 14 Tage und „Needs you“ als `[{kind, count}]`, frisch gelesen über `ops_snapshot.read_attention`), `GET /api/admin/agent-watches` (jede Agent-Watch mit Besitzer-Adresse und den Urteilen `failing`/`overdue` des Servers), Widget-Tokens unter `POST`/`GET /api/admin/ops-tokens` und `DELETE /api/admin/ops-tokens/{id}` (seit 2026-12-21, nur die eigenen). Alle hinter `is_user_admin`; einzig `GET /api/admin/ops-snapshot` (seit 2026-12-21) nimmt statt des Firebase-Logins einen Widget-Token `cns_ops_…`, dessen Konto bei jeder Anfrage noch Admin sein muss (§4 „Das Widget des Inhabers“). |
 
 **Zentrale Templates** (`templates/`, gerendert mit `Jinja2Templates`):
 `landing.html` (Marketing), `index.html` (die App — Haupt-Markup; die
@@ -1313,7 +1313,14 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `#appBootstrapConfig`, initialisiert die bisherigen read-only `window.*`-
   Configwerte sowie den sicheren Umami-Wrapper (bis zu 20 Ereignisse warten auf
   das Skript) und stellt Agent-/Auth-/Skeleton-
-  First-Paint ohne Inline-Skript her. Bereits aufgeloeste Auth-Zustaende werden
+  First-Paint ohne Inline-Skript her. Für die Einrichtung ergänzt das mit
+  `connect-setup` geladene `connect-funnel.js` die drei bestehenden
+  `App.trackAppEvent`-Ereignisse über `App.connectFunnel.step(name)`.
+  `trackAnswer` zählt die erste erfolgreiche eigene Abo-Antwort nach Abschluss.
+  Nach den Filtern von Umami lässt `consensioBeforeSend` nur Systemgruppe, Schritt
+  und ggf. Fehlergruppe an `POST /api/connect-funnel` durch. `connect_funnel.py`
+  erhöht Tageszähler in `ops_metrics/connect-YYYY-MM-DD` (UTC). Details und Grenzen
+  in `docs/analytics.md`. Bereits aufgeloeste Auth-Zustaende werden
   nicht durch gecachte Token/Skeletons ueberschrieben. `css/skeleton.css` liefert
   gemeinsame Light-/Dark-Platzhalter fuer Account, Chatliste und wartende
   Modellantworten in `/app`: formgetreue Zeilen,
@@ -14196,12 +14203,21 @@ vollständigen Laufs entsprechen, das Limit dem gewünschten Tagesvolumen.
   (`firebase_auth_proxy.py`): dann `signInWithRedirect`, Rückkehr über
   `sessionStorage["consensio.googleRedirectPending"]` + `getRedirectResult`.
   Ein blockiertes Popup fällt in diesem Fall automatisch auf den Redirect
-  zurück. Nach Popup-/E-Mail-Login lädt die Seite unter ihrer eigenen URL neu
+  zurück. Wo das nicht geht, wechselt der Dialog bei einem blockierten Google-
+  oder Apple-Fenster zur E-Mail-Anmeldung. Erst der Klick verschickt eine Mail.
+  Nach Popup-/E-Mail-Login lädt die Seite unter ihrer eigenen URL neu
   (Deep-Links wie `/app/watches` bleiben, eine Gast-Demo verschwindet);
   `onIdTokenChanged` schließt ein offenes Modal für jeden bestätigten Nutzer.
 - **Anmelden per E-Mail-Link (seit 2026-11-16, `app/services/sign_in_links.py`):**
   Die Mail aus `/register` trägt `{PUBLIC_SITE_URL}/app#signin=<code>`
-  (`secrets.token_urlsafe(32)`, 43 Zeichen). Firestore
+  (`secrets.token_urlsafe(32)`, 43 Zeichen). Bei `POST /register` mit dem
+  optionalen `connect: "setup"` hängt die Mail `&connect=<Unixsekunden>` ans
+  Fragment. Beim Passwort-Rückweg steht stattdessen `#connect=<Unixsekunden>`.
+  `?lang=de` bzw. `?lang=en` vor dem Fragment nimmt die Sprache der Einrichtung mit.
+  `App.connectTarget()` akzeptiert das Ziel zehn Minuten, unabhängig von der
+  Lebensdauer des Codes. Nur der Bildschirm wechselt. Ist schon ein bestätigtes
+  Konto angemeldet, öffnet sich die Einrichtung für dieses Konto mit der Wahl,
+  es zu wechseln. Firestore
   `sign_in_links/{sha256(code)}` hält `uid`, `email_hash`, `created_at` und
   `expires_at` (+60 min), nie den Code. Das Fragment geht mit keinem Request
   mit (Zugriffslog, Mail-Scanner; Umami läuft mit `data-exclude-hash`);
@@ -15940,7 +15956,15 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   `POST /providers/gemini/login` an (`{verify: true}` zum Öffnen, niemals eine Adresse). Ob dies ein Telefon
   ist, sagt schon der Start (`App.connect.handheld`). `connect-desktop.js` nimmt
   `/app?connect=…` an, das `app-bootstrap.js` vorher liest und aus der Adresse nimmt.
-  Der Start prüft den Aufruf und bewahrt ihn über die Anmeldung im Tab auf.
+  Ohne Port und State bedeutet `?connect=desktop` wie `#connect` nur den
+  Dialog. `plan-offer.js` öffnet dafür beim Gast die Anmeldung, ohne
+  `plan_wish` ins nächste Konto mitzunehmen. `continueSignedIn` lädt die Seite
+  mit `#connect` neu. `connect-account.js` zeigt die aktuelle Adresse im
+  Dialog und bietet über `App.switchConnectAccount` die vollständige Abmeldung
+  mit anschließender Einrichtung an.
+  Der Start prüft einen lokalen Aufruf mit Port und State und bewahrt ihn
+  zehn Minuten über die Anmeldung im Tab auf. Bei einem ausdrücklich gewählten
+  Kontowechsel kann nur der noch gültige Aufruf wieder aufgenommen werden.
   Erst für ein berechtigtes Konto lädt er die Übergabe und die Rückkehr mit
   `connect-setup` nach (`desktop-pairing.js`, `App.desktopPairing.run`).
   Ein Kontowechsel während des Ladens oder der Bestätigung verwirft den Aufruf.

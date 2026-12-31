@@ -172,7 +172,8 @@ def test_whoever_has_it_first_can_read_it_and_nobody_else(client, switches, monk
                 assert "noindex" in seen.headers["x-robots-tag"] and "no-store" in seen.headers["cache-control"]
                 # On a computer where nobody is signed in this page is not found, the app asks for the sign-in.
                 phone = seen.text.split('id="phone"')[1].split("</div>")[0]
-                assert "help/connect" not in phone and "consens.io/app" in phone and 'data-link="/app#connect"' in phone
+                target = "/app?lang=de#connect" if path.startswith("/de/") else "/app#connect"
+                assert "help/connect" not in phone and "consens.io/app" in phone and f'data-link="{target}"' in phone
 
     def unreadable(_token):
         raise AuthenticationUnavailable()
@@ -333,3 +334,38 @@ def test_a_busy_computer_is_explained_as_the_program_works():
     guide = (ROOT / "templates/help_connect.html").read_text(encoding="utf-8")
     busy = re.search(r'<p id="busy">(.+?)</p>', guide).group(1)
     assert "no fixed limit" in busy and "memory" in busy and "starts by itself" in busy
+
+
+@pytest.mark.parametrize("systems", DOWNLOADS)
+def test_setup_troubleshooting_links_and_handbook_follow_the_available_downloads(client, switches, downloads, systems):
+    from app.services import handbook
+    switches("all", "all", "all")
+    downloads(*systems)
+    guide = client.get("/help/connect").text
+    for anchor in ("login", "browser", "installation", "background", "models_missing", "openai", "claude_login", "copy_line"):
+        assert f'id="{anchor}"' in guide
+    assert "use the link below the button" not in guide
+    assert "privaterelay.appleid.com" in guide
+    german = client.get("/de/help/connect").text
+    assert 'href="/app?lang=de#connect"' in german and 'data-link="/de/help/connect"' in german
+    assert ('href="#remove_line"' if systems else 'href="#remove"') in guide.split('id="copy_line">')[1].split('</p>')[0]
+    text = handbook.text_of(handbook.sections()["connect-computer"], handbook.Reader())
+    assert ("Microsoft Store" in text) == ("windows" in systems)
+    assert ("Mac download" in text) == ("mac" in systems)
+    assert "PowerShell" in text and "Terminal" in text
+
+
+def test_the_intel_link_is_explained_only_when_it_exists(client, switches, downloads):
+    switches("all", "all", "all")
+    downloads("mac", "mac_intel")
+    assert "use the link below the button" in client.get("/help/connect").text
+
+
+def test_setup_privacy_and_admin_counts_in_both_languages(client, switches):
+    switches("all", "all", "all")
+    for lang, words, privacy in (("en", "First successful plan answer", "last step"), ("de", "Erste erfolgreiche Abo-Antwort", "letzten Schritt")):
+        headers = {"Accept-Language": lang}
+        admin = client.get("/admin", headers=headers).text
+        assert words in admin
+        assert ("Kopplung fehlgeschlagen" if lang == "de" else "Pairing failed") in admin
+        assert privacy in client.get("/privacy", headers=headers).text

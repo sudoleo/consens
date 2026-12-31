@@ -67,9 +67,27 @@
   // /app#signin=<code> (app/services/sign_in_links.py). The code leaves the
   // address before any other script, the history or a bookmark can keep it,
   // and waits here for firebase.js, which spends it once.
+  // A setup link may name just the next screen. Only the original tab knows
+  // a desktop port or state. The mail code and this goal expire independently.
+  const hash = window.location.hash;
+  const goal = /^#(?:signin=[A-Za-z0-9_-]{43}&)?connect=(\d{10})$/.exec(hash);
+  let entered = goal ? Number(goal[1]) * 1000 : hash === "#connect" ? Date.now() : 0;
+  window.App.connectTarget = () => {
+    const age = Date.now() - entered;
+    return entered && age >= 0 && age < 600000 ? entered : 0;
+  };
+  function showSetup() {
+    const url = window.location;
+    window.history.replaceState(window.history.state, "", url.pathname + url.search + (window.App.connectTarget() ? "#connect" : ""));
+  }
+  window.App.forgetConnectTarget = () => {
+    entered = 0;
+    if (window.location.hash === "#connect") showSetup();
+  };
+  if (goal && hash.startsWith("#connect=")) showSetup();
   let signInCode = "";
   if (String(window.location.hash || "").startsWith("#signin=")) {
-    signInCode = window.location.hash.slice("#signin=".length, "#signin=".length + 128);
+    signInCode = hash.slice("#signin=".length).split("&connect=", 1)[0].slice(0, 128);
     try {
       window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
     } catch (_) { /* the page still works; the code is spent at the first try */ }
@@ -92,6 +110,12 @@
         desktopCall[name] = url.searchParams.getAll(name);
         url.searchParams.delete(name);
       }
+      if (desktopCall.connect.length === 1 && desktopCall.connect[0] === "desktop"
+        && !desktopCall.port.length && !desktopCall.state.length && !signInCode && !url.hash) {
+        entered = Date.now();
+        url.hash = "#connect";
+        desktopCall = null;
+      }
       window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
     }
   } catch (_) { /* without a History API the page still works */ }
@@ -104,6 +128,7 @@
   // page takes the code the one way above.
   window.addEventListener("hashchange", () => {
     if (String(window.location.hash || "").startsWith("#signin=")) window.location.reload();
+    entered = window.location.hash === "#connect" ? Date.now() : 0;
   });
 
   function read(key, store = "localStorage") {

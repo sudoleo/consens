@@ -39,6 +39,7 @@ from app.services.agent_budget_config import micro_eur
 from app.services.agent_memory import FirestoreAgentMemoryRepository
 from app.services.agent_tools import argument_schema
 from app.services.api_account_cleanup import ApiAccountInactive, FirestoreApiAccountCleanup
+from app.services import connect_funnel
 from app.services.connect_devices import (
     DEVICE_ID_RE, ConnectDeviceError, FirestoreConnectDevices, InvalidToken, hash_token,
 )
@@ -335,6 +336,21 @@ def list_computers(request: Request):
             **({"help": True} if connect_access.named(providers) else {})}
 
 
+@router.post("/api/connect-funnel", status_code=204)
+@limiter.limit("30/minute")
+def count_setup(request: Request, data: connect_funnel.Event):
+    # The analytics request deliberately carries no credentials or referrer.
+    if (request.headers.get("dnt") == "1" or request.headers.get("sec-gpc") == "1"
+            or request.headers.get("sec-fetch-site", "same-origin") != "same-origin"):
+        return Response(status_code=204)
+    try:
+        connect_funnel.record(db_firestore, data)
+    except Exception as exc:
+        logging.warning("Setup count unavailable category=%s", safe_exception(exc))
+        return Response(status_code=503)
+    return Response(status_code=204)
+
+
 @router.post("/agent/connect/setup-mail")
 @limiter.limit("6/minute")
 def mail_setup_link(request: Request):
@@ -352,9 +368,11 @@ def mail_setup_link(request: Request):
         raise _unavailable("setup mail", exc) from None
     if not recipient:
         raise HTTPException(status_code=409, detail="Your account has no email address.")
+    language = account_language.of(uid, db=db_firestore)
+    lang = f"?lang={language}" if language in {"de", "en"} else ""
     message = mailer.build_plan_setup_message(
         recipient=recipient, plans=connect_access.named(providers),
-        setup_url=f"{SITE_URL}/app#connect", language=account_language.of(uid, db=db_firestore))
+        setup_url=f"{SITE_URL}/app{lang}#connect", language=language)
     if not mailer.deliver_now(message):
         raise HTTPException(status_code=502, detail="The email couldn’t be sent right now. Try again in a moment.")
     return {"status": "sent"}
