@@ -569,8 +569,13 @@
   async function openProjectChat(id, chat, focus) {
     const shown = window.App.runRegistry?.getSelectedConversationIdentity?.()?.bookmarkId === chat && !window.App.runRegistry.opening();
     if (openPage()) onward(chat);
+    // Its first message is on its way: there is nothing to open yet but the answer at work.
+    const run = shown ? null : window.App.runRegistry?.findByBookmarkId?.(chat);
     if (shown) window.App.chatScroll?.opened?.();
-    else {
+    else if (run && !run.bookmark?.uiReady) {
+      window.App.runRegistry.show(run.runId);
+      window.App.chatScroll?.opened?.();
+    } else {
       const there = await window.openBookmark?.(chat);
       // Its computer is off and this browser never had the chat: the page still says how the project stands.
       if (there === false) { await openProjectPage(id, { focus }); return; }

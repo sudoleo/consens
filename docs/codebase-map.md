@@ -2845,12 +2845,12 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   1100 px „Neuer Chat“ daneben (`#topNewRunButton`, klickt `#newRunButton`).
   Tests: `tests/js/chat-title.test.mjs`.
 - **Fragen eines langen Chats (ab 1200 px, mit Zeiger)** — `chat-outline.js` (`App.chatOutline.draw`): ab vier
-  Fragen eine Spalte feiner Striche rechts neben dem Text, `nav.chat-outline` als erstes Kind von `#appMain`, `position: sticky`,
-  damit sie mit der Textspalte wandert, wenn eine Leiste aufgeht. Unter Zeiger oder Fokus wird sie zur Liste der Fragen, ein Klick
+  Fragen eine Spalte feiner Striche am linken Rand des Chats, `nav.chat-outline` als erstes Kind von `#appMain`, `position: sticky`,
+  damit sie mit der Textspalte wandert, wenn eine Leiste aufgeht. Hell sind die, deren Frage oder Antwort zu sehen ist (`.is-seen`). Unter Zeiger oder Fokus wird sie zur Liste der Fragen, ein Klick
   geht hin wie ein Suchtreffer (`chatScroll.returnTo` und `opened`, die Stelle hält, während darüber gebaut wird). Gelesen wird
   aus dem DOM (`.thread-history-question`, `#threadAsk`) und aus `followup.waitingTurns()` (noch nicht gebaut); wer in der Liste
   oben ankommt, holt mit `followup.further` die Seite davor.
-  Neben einem angedockten Leser oder der Dateiansicht ist sie weg. Tests: `tests/js/chat-outline.test.mjs`.
+  Neben einem angedockten Leser ist sie weg. Geladen, sobald die Seite ruht (Gruppe `reading-line`). Tests: `tests/js/chat-outline.test.mjs`.
 - **Titel in der Kopfleiste (Handy)** — `#mobileChatTitle` (`mobile-header.js`):
   bis 640 px steht im Chat sein Titel in der Bildschirmmitte (die aktive
   Zeile der Chatliste, sonst `#appHeading`, nie „consens.io“, nicht auf dem
@@ -12143,8 +12143,8 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   **Projektchat** ([Vertrag](connect.md#koordinierender-chat)): `leadOf(id)` ist der zuletzt benutzte Chat des Projekts mit
   `coordinates`. Gibt es keinen, beginnt `startLead(id)` einen neuen Chat und merkt ihn vor; `leads()` sagt `agent-chat.js`, ob die nächste
   Nachricht ihn dazu macht (`config.coordinates` → `coordinates: true`). Das gilt nur, solange ein Modell eines Rechners mit der
-  Fähigkeit `coordinates` und ein Ordner gewählt sind; sonst wird es ein gewöhnlicher Chat des Projekts. `canLead(id)` nennt den Rechner;
-  ohne ihn beginnt das Feld einen gewöhnlichen Chat.
+  Fähigkeit `coordinates` und ein Ordner gewählt sind, ab `coordinates: 2` (`leadsAnywhere`) auch mit dem ganzen Rechner; sonst wird es ein gewöhnlicher Chat des Projekts. `canLead(id)` nennt den Rechner;
+  ohne ihn beginnt das Feld einen gewöhnlichen Chat. Der neue Chat zählt vom ersten Augenblick an zum Projekt (`beginning(row)`, aus der Zeile des Laufs), nicht erst, wenn er gespeichert ist; eine Aufgabe zählt zum Projekt ihres Auftraggebers, bis der Server ihr `project_id` nennt (`besideGiver` in `chat-list.js`).
   **Unter der Antwort** im Projektchat steht für die Aufgaben dieser Nachricht eine Zeile (`static/js/order-tasks.js`, `App.orderTasks.under`, gerufen von
   `connect-access.js`, am Ende dessen, was `answerTail` kennt: `body._order`): „Working on 3 things“, danach „3 things done“. Ein Klick öffnet darunter jede Aufgabe in der Reihenfolge ihres Beginns.
   Welche dazugehören, sagen die Einträge der Chatliste (`task.serves`) und der Turn (`tasks`), nie der Text der Antwort. Die Zeile kommt erst nach dem letzten Wort der Antwort.
@@ -17311,7 +17311,7 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Öffnet `take` sie für einen einzelnen Helfer (`isAlone`, `body.is-helper-beside`), geht sie als
   Ganzes wieder zu und behält Inhalt und Breite, bis sie hinausgeglitten ist.
   Neben einem Chat eines Projekts zeigt sie dessen übrige Chats: `project-runs.js` (`App.projectRuns`: `follow(host, project, chat)`,
-  `busy(project)`) zeichnet sie mit den Zeilen aus `task-rows.js`. `greet()` öffnet sie dort von selbst, `leave()` merkt sich, dass der Nutzer sie zu haben will.
+  `busy(project)`) zeichnet sie mit den Zeilen aus `task-rows.js` und merkt sich in `trail()` die Schritte vor dem jetzigen. Ab 1200 px ist sie dort die eigene des Projekts (`lane()`, `slim()`: `body.is-project-lane`): `greet()` öffnet sie immer, `leave()` führt nur aus der Ebene zurück, und was den offenen Chat angeht (`parts.own`), zeigt `showOwn()` eine Ebene tiefer.
   Aussehen in `connect-panel.css`. Tests: `tests/js/connect-panel.test.mjs`, `tests/e2e/test_project_runs_frontend.py`.
 - `project-changes.js` (`App.projectChanges`) zeigt geänderte Dateien und ihre Unterschiede.
   Die Projektleiste lädt für „Änderungen“ die Gruppe `project-files`. Erst wenn sie da ist,

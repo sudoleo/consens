@@ -306,10 +306,6 @@
         },
         "static/js/chat-scroll.js",
         {
-          "file": "static/js/chat-outline.js",
-          "note": "App.chatOutline: the questions of a long chat as lines beside its text, in a wide window with a pointer. After chat-scroll.js."
-        },
-        {
           "file": "static/js/thread-glide.js",
           "note": "App.threadGlide: what is in view glides to its new place when a live line joins or leaves. agent-activity.js settle() runs its changes through it, chat-scroll.js toEndNow() scrolls in the same step."
         },
@@ -679,11 +675,15 @@
     },
     {
       "name": "reading-line",
-      "note": "The line being read stays where it is when the chat gets another width (a file, a second chat or the panel beside it, the sidebar, the window). No export. Loaded once the page rests, or with the first turn of the wheel.",
+      "note": "The line being read stays where it is when the chat gets another width (a file, a second chat or the panel beside it, the sidebar, the window), and the lines of a long chat's questions at its left edge. Nothing waits for either. Loaded once the page rests, or with the first turn of the wheel.",
       "rest": true,
       "wakes": [["wheel", "#appMain"]],
       "files": [
-        "static/js/reading-line.js"
+        "static/js/reading-line.js",
+        {
+          "file": "static/js/chat-outline.js",
+          "note": "App.chatOutline: the questions of a long chat as lines at its left edge, in a wide window with a pointer. It draws itself and listens to the page."
+        }
       ]
     },
     {

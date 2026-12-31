@@ -586,7 +586,7 @@ describe("App.connectPanel", () => {
       expect([field.hidden, now(), before()]).toEqual([true, ["Helper 1", "Helper 2"], ["Helper 9"]]);
       expect(document.activeElement).toBe(back());
       expect(window.localStorage.getItem(KEPT)).toBe("on");
-      const blocks = [...document.querySelector(".connect-panel-level .connect-panel-scroll").children];
+      const blocks = [...document.querySelectorAll(".connect-panel-level .connect-panel-scroll > *, .connect-panel-own > *")].filter(one => !one.matches(".connect-panel-more, .connect-panel-own"));
       expect(blocks[blocks.indexOf(document.querySelector(".plan-slot")) + 1]).toBe(document.querySelector(".connect-panel-team"));
       expect(document.querySelectorAll(".connect-panel-team")).toHaveLength(1);
       run([raw(1, "done"), raw(2)], { past });

@@ -307,9 +307,18 @@
     const project = folders.get(id) || (known(id) ? find(id) : null);
     return project && { id, name: calledNow(project), hint: project.hint || "", folder: project.folder || null, since: App.chatList?.toTime?.(project.created_at) || 0 };
   }
+  // A chat whose first message has just gone out has a row (run-view.js) and no entry yet. It is one of the project
+  // all the same, and may be the only one.
+  function beginning({ dataset }) {
+    const run = dataset.runId && App.runRegistry?.get?.(dataset.runId);
+    if (!run) return null;
+    const began = new Date(run.startedAt).toISOString();
+    return { id: dataset.id, title: run.bookmark?.title || "", query: run.question || "", project_id: run.config?.projectId, timestamp: began, began, begins: run.runId,
+      plan: Boolean(run.config?.planDevice), ...(run.config?.coordinates ? { coordinates: true } : {}) };
+  }
   function chatsOf(id) {
     const metas = new Map((window.bookmarksData || []).map(item => [item?.id, item]));
-    return (members.get(id) || []).map(row => metas.get(row.dataset.id)).filter(Boolean)
+    return (members.get(id) || []).map(row => metas.get(row.dataset.id) || beginning(row)).filter(Boolean)
       .sort((one, other) => String(other.timestamp || "").localeCompare(String(one.timestamp || "")));
   }
 
@@ -333,6 +342,7 @@
   const placeFor = id => placed.get(bare(id)) || null;
   function put(entry, projectId) {
     entry.project_id = projectId;
+    entry.out = !projectId;
     const chat = bare(entry.id);
     if (!chat) return;
     if (projectId) placed.set(chat, projectId);
@@ -650,8 +660,8 @@
     if (App.temporaryChat?.armed?.()) App.temporaryChat.arm?.(false);
     takeField("");
   }
-  // The first message goes out now. Where a folder was chosen for it, its chat becomes the project chat and works there:
-  // the folder is the place, not the project, and can have several of them.
+  // The first message goes out now. Its chat becomes the project chat wherever it can lead there (leadsAt): the folder is
+  // the place, not the project, and can have several of them.
   function begin(words) {
     const next = App.connectAccess?.next?.();
     document.body.classList.add("project-armed");
@@ -661,7 +671,7 @@
     loaded.add(project.id);
     unsaved.set(project.id, null);
     armedId = project.id;
-    if (next?.id && next.access !== "own") armedLead = project.id;
+    if (leadsAt(next)) armedLead = project.id;
     syncHero();
     sync();
     return project.id;
@@ -967,15 +977,17 @@
 
   // ---- The project chat ------------------------------------------------------------
   // It hands the tasks to chats of their own (connect/coordinate.mjs). A chat is it from its first message on, and only
-  // where the next one goes to a plan on a computer that knows of it, and there into a folder. Until then the new chat
-  // is an ordinary one of the project.
+  // where the next one goes to a plan on a computer that knows of it, and there into a folder or to the whole computer.
+  // Until then the new chat is an ordinary one of the project.
 
   const leadOf = id => chatsOf(id).find(entry => entry.coordinates === true) || null;
   // The chat a project is, where its page has no room or no use: the one that hands out its tasks, else the first one on
   // a computer. Programs that do not say yet when a chat began leave the one that rested longest.
-  const mainOf = id => leadOf(id) || chatsOf(id).filter(entry => bare(entry.id) && !entry.task && !App.connect.isTemporary?.(entry.id))
+  const mainOf = id => leadOf(id) || chatsOf(id).filter(entry => (bare(entry.id) || entry.plan === true) && !entry.task && !App.connect.isTemporary?.(entry.id))
     .sort((one, other) => String(one.began || one.timestamp || "").localeCompare(String(other.began || other.timestamp || "")) || one.id.localeCompare(other.id))[0] || null;
   const deviceOf = id => (App.connect?.devices?.() || []).find(device => device.id === id && device.online && device.coordinates) || null;
+  // In a folder, or on the whole computer, where it finds the folder itself (connect/coordinate.mjs leads).
+  const leadsAt = next => Boolean(next && next.access !== "own" && (next.id || (next.access === "all" && deviceOf(next.device)?.leadsAnywhere)));
   function canLead(id) {
     const folder = about(id)?.folder || App.connectFolders?.of?.(newestThere(id));
     return folder ? deviceOf(folder.device) : null;
@@ -983,7 +995,7 @@
   function leads() {
     // One is enough: beside it a new chat is an ordinary one.
     const next = armedLead && !leadOf(armedLead) && App.connectAccess?.next?.();
-    return Boolean(next?.id && next.access !== "own" && deviceOf(next.device));
+    return leadsAt(next) && Boolean(deviceOf(next.device));
   }
   // Nobody asked for it (project-page.js), so no window opens and no setting changes: model and folder hold for this
   // one chat.

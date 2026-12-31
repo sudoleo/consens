@@ -107,6 +107,11 @@
 .is-helper-beside .connect-panel .helper-body { font-size: var(--font-size-base); }
 .connect-panel-back[hidden] { display: none !important; }
 
+/* The project's own: as wide as the names of its chats need, and nobody closes it. */
+@media (min-width: 1200px) {
+  body.is-project-lane:not(.workspace-view-docked) { --agent-panel-width: 288px; }
+  .connect-panel.is-lane [data-close] { display: none; }
+}
 /* The way in, at the column's top right; open, the panel's own cross stands there. */
 .connect-panel-button { position: relative; }
 .connect-panel-button svg { width: 18px; height: 18px; stroke-width: 1.25; }
@@ -169,6 +174,10 @@
 .project-runs :is(.tasks-words, .tasks-time) { font-size: var(--font-size-xs); }
 /* What it asks is what the user came to read. */
 .project-runs .tasks-row[data-state="asking"] .tasks-words { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; color: var(--ink-2); }
+/* What it did before, the last step first. */
+.project-runs-steps { grid-column: 1 / -1; margin: -4px 8px 8px 32px; color: var(--ink-3); font-size: var(--font-size-xs); }
+.project-runs-steps > span { display: block; overflow: hidden; opacity: .7; text-overflow: ellipsis; white-space: nowrap; }
+.project-runs-steps > span + span { opacity: .45; }
 .project-runs .tasks-mark { display: none; }
 .project-runs .tasks-time { min-width: 0; }
 .connect-panel .project-runs .tasks-stop { min-height: 0; border-radius: 50%; }

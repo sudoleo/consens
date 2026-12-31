@@ -68,6 +68,25 @@ it("says of a chat how it stands itself, not what its tasks ask", async () => {
   }
 });
 
+it("counts a chat and what it hands out to its project before consens has said so", async () => {
+  const [project] = PROJECTS, begun = days => new Date(NOW - days * DAY).toISOString();
+  const { window, document, chatProjects } = await boot([
+    { id: "part", timestamp: ago(0), task: { by: "lead", begun: begun(0) } },
+    // Long there and in no project: somebody took it out.
+    { id: "gone", timestamp: ago(1), task: { by: "lead", begun: begun(1) } },
+  ], { projects: PROJECTS });
+  const row = document.createElement("div");
+  row.className = "bookmark";
+  Object.assign(row.dataset, { id: "lead", runId: "r1", projectId: project.id });
+  row.innerHTML = "<p>lead</p>";
+  document.getElementById("bookmarksContainer").prepend(row);
+  window.App.runRegistry = { get: id => (id === "r1" ? { runId: "r1", startedAt: NOW, question: "Go", config: { projectId: project.id, planDevice: "d1", coordinates: true } } : null) };
+  window.App.connect = { isTemporary: () => false, devices: () => [] };
+  window.App.chatList.sync();
+  expect(chatProjects.chatsOf(project.id).map(chat => chat.id).sort()).toEqual(["lead", "part"]);
+  expect([chatProjects.mainOf(project.id).id, chatProjects.leadOf(project.id).begins]).toEqual(["lead", "r1"]);
+});
+
 it("goes from a chat of a project to the first one of the list, and marks the entry Projects for it", async () => {
   const { window, document } = await boot([{ id: "new", timestamp: ago(0) }, { id: "part", project_id: PROJECTS[0].id, timestamp: ago(1) }, { id: "next", timestamp: ago(2) }, { id: "old", timestamp: ago(3) }], { projects: PROJECTS });
   const { chatList } = window.App;

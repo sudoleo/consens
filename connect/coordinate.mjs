@@ -18,7 +18,9 @@
  *
  * The coordinating chat does no work in the project folder. It may read there
  * and works in a folder of its own, so it can answer while others are at work
- * and overwrites nothing of theirs (runs.mjs `folder`, `reads`).
+ * and overwrites nothing of theirs (runs.mjs `folder`, `reads`). On the whole
+ * computer it can begin without a folder and set it once it found it
+ * (folder_tool.mjs). Until then its tasks have only their own.
  *
  * What comes back is a letter of the app (letters.mjs): how the answer ended,
  * what a reviewer said and its text. A chat owes one (`owes`) from the moment
@@ -74,6 +76,9 @@ const DECIDED = 5;
 const DECIDED_CHARS = 600;
 /** File names one report has. */
 const NAMED = 12;
+
+/** Where a chat can coordinate: over a folder of the person's, or on the whole computer, where it finds that folder itself or each task has one of its own. */
+export const leads = (place) => Boolean(place?.path) || place?.access === "all";
 
 /** Why a task began nothing, for the AI. */
 const REFUSED = {
@@ -279,7 +284,7 @@ export class Coordination {
     if (!agreed.who[chosen.provider] || agreed.who[chosen.provider] === UNKNOWN) return refuse("Nobody can say right now who is signed in with that plan.");
     // The yes to balancing was for one account of each plan, and `agree` has just looked who is there now.
     if (chosen.who && agreed.who[chosen.provider] !== chosen.who) return refuse("Somebody else may be signed in with that plan now.");
-    const apart = read.apart && (this.runs.atWork(place.path) && this.runs.projects.copies.roomy() || await this.room());
+    const apart = Boolean(place.path) && read.apart && (this.runs.atWork(place.path) && this.runs.projects.copies.roomy() || await this.room());
     if (halted()) return refuse(halted());
     const main = this.store.get(from);
     const auto = this.runs.freeIn(run);

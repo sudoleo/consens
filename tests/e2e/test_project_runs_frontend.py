@@ -115,24 +115,31 @@ def test_one_opens_in_the_middle_and_the_way_back_leads_to_the_project_chat(brow
         context.close()
 
 
-def test_closed_once_it_stays_closed_until_it_is_opened_again(browser, phase4_server):  # noqa: F811
-    context, page = into(browser, phase4_server, "viele")
+def test_the_panel_of_a_project_is_always_there_and_narrower(browser, phase4_server):  # noqa: F811
+    context, page = into(browser, phase4_server, "frage")
     try:
+        panel = page.locator("#connectPanel")
         # Nobody asked for it, so it takes the focus from nothing.
         assert not page.evaluate("document.querySelector('#connectPanel').contains(document.activeElement)")
-        page.locator("#connectPanel").get_by_role("button", name="Leiste schließen").first.click()
-        expect(page.locator("#connectPanel")).to_be_hidden()
-        page.locator("#sidebarProjects").click()
-        tile(page).click()
-        expect(page.locator("#connectPanelButton")).to_be_visible()
+        expect(panel.get_by_role("button", name="Leiste schließen")).to_have_count(0)
+        assert panel.bounding_box()["width"] < 300
+        # Of the open chat only the way to it stands here.
+        expect(panel.locator(".connect-panel-own")).to_be_hidden()
+        page.locator(".connect-panel-more button").click()
+        expect(panel.locator(".connect-panel-own")).to_be_visible()
         page.wait_for_timeout(500)
-        expect(page.locator("#connectPanel")).to_be_hidden()
-        page.locator("#connectPanelButton").click()
-        expect(names(page, "running")).to_have_text(AT_WORK)
+        assert panel.bounding_box()["width"] > 300
+        page.keyboard.press("Escape")
+        expect(page.locator("#projectRuns")).to_be_visible()
+        expect(page.locator(".connect-panel-more button")).to_be_focused()
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(300)
+        expect(panel).to_be_visible()
         page.locator("#sidebarProjects").click()
         expect(page.locator("#projectsPage")).to_be_visible()
+        expect(panel).to_be_hidden()
         page.go_back()
-        expect(page.locator("#connectPanel")).to_be_visible()
+        expect(panel).to_be_visible()
     finally:
         context.close()
 

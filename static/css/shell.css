@@ -3806,15 +3806,15 @@ body.dark-mode .feedback-modal h2 {
 }
 
 body :is(.attach-trigger, .model-picker-display, .auth-top-login,
-  .diff-resolve-btn, .share-secondary-btn, .memory-edit-cancel) {
+  .share-secondary-btn, .memory-edit-cancel) {
   background: var(--app-surface);
 }
 
-body :is(.attach-trigger, .model-picker-display, .auth-top-login, .diff-resolve-btn, .share-secondary-btn, .memory-edit-cancel):focus-visible:not(:disabled):not([aria-disabled="true"]) {
+body :is(.attach-trigger, .model-picker-display, .auth-top-login, .share-secondary-btn, .memory-edit-cancel):focus-visible:not(:disabled):not([aria-disabled="true"]) {
   background: var(--raise-hover);
 }
 @media (hover: hover) and (pointer: fine) {
-  body :is(.attach-trigger, .model-picker-display, .auth-top-login, .diff-resolve-btn, .share-secondary-btn, .memory-edit-cancel):hover:not(:disabled):not([aria-disabled="true"]) {
+  body :is(.attach-trigger, .model-picker-display, .auth-top-login, .share-secondary-btn, .memory-edit-cancel):hover:not(:disabled):not([aria-disabled="true"]) {
     background: var(--raise-hover);
   }
 }

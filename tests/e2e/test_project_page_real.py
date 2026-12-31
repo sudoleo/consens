@@ -46,7 +46,7 @@ def served(tmp_path):
             ["start_chat", {"title": "Datenschutzseite prüfen", "task": PRIVACY}],
             ["start_chat", {"title": "Produktfotos verkleinern", "task": PHOTOS}]]},
         {"ask": COST, "answer": "Die Versandkosten stehen im Warenkorb. Ab 50 € ist der Versand frei.", "files": {"warenkorb.html": "<h1>Warenkorb</h1>\n<p>Versand: 4,90 €</p>\n"}},
-        {"ask": NEWS, "answer": "Die Anmeldung zum Newsletter geht wieder.", "steps": [{"command": "npm test -- newsletter", "prints": "12 von 40 Tests…\n", "output": "✓ 40 Tests\n"}]},
+        {"ask": NEWS, "answer": "Die Anmeldung zum Newsletter geht wieder.", "steps": [{"command": "npm ci", "output": "ok\n", "takes": 2500}, {"command": "npm test -- newsletter", "prints": "12 von 40 Tests…\n", "output": "✓ 40 Tests\n"}]},
         {"ask": PRIVACY, "answer": "Die Datenschutzseite ist auf dem neuesten Stand.", "asks": {"question": "Auf der Seite steht noch Google Analytics. Nutzt ihr das noch?", "options": ["Ja, stehen lassen", "Nein, entfernen"]}},
         {"ask": PHOTOS, "answer": "Die Fotos auf der Startseite sind jetzt 70 % kleiner."},
         # What the project chat says to each result that comes back to it.
@@ -275,6 +275,56 @@ def test_the_project_chat_gives_tasks_to_chats_of_their_own(browser, served, vie
     page.context.close()
 
 
+@pytest.mark.parametrize("view", [DESKTOP, DARK], ids=suffix)
+def test_a_new_project_stands_in_its_form_from_the_first_moment(browser, served, view):
+    """On a slow connection too: its chat with the project's own panel, and in it whoever is at work."""
+    base, computer = served
+    page, tag = begin(browser, base, view, None), suffix(view)
+    page.set_viewport_size({"width": 1440, "height": 900})
+    page.evaluate("""() => { const real = window.fetch; window.fetch = async (...args) => {
+      await new Promise(done => setTimeout(done, /projects|bookmarks/.test(String(args[0]?.url || args[0])) ? 2500 : 500)); return real(...args); }; }""")
+    page.locator("#sidebarProjects").click()
+    page.locator("#projectsPageNew").click()
+    expect(page.locator("#projectPageNewTitle")).to_be_visible()
+    page.wait_for_function("() => !document.body.classList.contains('is-paging')")
+    # No folder: with the whole computer it looks for the right one itself.
+    page.locator("#questionInput").fill(WISH)
+    page.locator("#sendButton").click()
+    expect(page.locator("#connectPanel")).to_be_visible(timeout=3_000)
+    page.locator("#sidebarProjects").click()
+    page.locator("#projectsPage .project-tile").first.click()
+    # From here on neither the empty page of a project nor another form comes in between.
+    page.evaluate("""() => { window.__other = 0; const seen = id => document.getElementById(id)?.checkVisibility();
+      const look = () => { if (seen('projectPage') || !seen('connectPanel')) window.__other += 1; requestAnimationFrame(look); }; setTimeout(look, 600); }""")
+    expect(page.locator("#projectRuns .tasks-row", has_text="Newsletter-Anmeldung reparieren")).to_be_visible(timeout=20_000)
+    expect(page.locator("#connectPanel [data-close]:visible")).to_have_count(0)
+    expect(page.locator("#chatProjectBack")).to_be_hidden()
+    ended(page, "Ich habe vier Chats gestartet")
+    # Who works is seen at it: what it did before stands below what it does now.
+    expect(page.locator('#projectRuns [data-group="running"] .project-runs-steps')).to_be_visible(timeout=20_000)
+    page.wait_for_timeout(1500)
+    snap(page, f"leiste-1-agenten-{tag}")
+    assert page.evaluate("window.__other") == 0
+    page.locator("#projectRuns .tasks-row", has_text="Newsletter-Anmeldung reparieren").locator(".tasks-open").click()
+    expect(page.locator("#chatProjectBack")).to_be_visible()
+    expect(page.locator("#connectPanel")).to_be_visible()
+    page.wait_for_timeout(1200)
+    expect(page.locator('#projectRuns [data-group="running"] .project-runs-steps')).to_be_visible()
+    snap(page, f"leiste-2-ein-agent-{tag}")
+    # What belongs to the open chat alone is one level down.
+    page.locator(".connect-panel-more button").click()
+    expect(page.locator("#connectPanel .connect-panel-own")).to_be_visible()
+    snap(page, f"leiste-3-dieser-chat-{tag}")
+    page.keyboard.press("Escape")
+    expect(page.locator("#projectRuns")).to_be_visible()
+    expect(page.locator("#connectPanel .connect-panel-own")).to_be_hidden()
+    computer.let("step")
+    page.reload(wait_until="domcontentloaded")
+    expect(page.locator("#projectRuns .tasks-row")).to_have_count(4, timeout=30_000)
+    assert page.failures == []
+    page.context.close()
+
+
 @pytest.mark.parametrize("view", [DESKTOP, PHONE], ids=suffix)
 def test_a_project_stops_as_a_whole_and_can_be_begun_twice_in_one_folder(browser, served, view):
     base, computer = served
@@ -316,13 +366,13 @@ def test_a_new_project_without_a_folder_is_ones_own_and_is_called_by_its_chat(br
     page.go_back()
     # Its chat gets no title here, so its words stand there once the wait for one is over.
     expect(page.locator("#projectPageTitle")).to_have_text(LOOKED, timeout=25_000)
-    comes(lambda: reads(page), [f"{LOOKED}: Der Shop besteht aus dem Warenkorb und den Produktseiten."])
+    comes(lambda: reads(page), ["Projektchat: Der Shop besteht aus dem Warenkorb und den Produktseiten."])
     # Its address leads back to it, and there it gets the name the person wants.
     page.reload(wait_until="domcontentloaded")
     expect(page.locator("#projectPageTitle")).to_have_text(LOOKED, timeout=30_000)
     expect(page.locator("#questionInput")).to_be_visible(timeout=30_000)
     page.locator("#projectPageMenu").click()
-    expect(menu(page).locator(".bookmark-menu-item")).to_have_text(["Umbenennen", "Anweisungen", "Projekt löschen"])
+    expect(menu(page).locator(".bookmark-menu-item")).to_have_text(["Neuer Chat", "Umbenennen", "Anweisungen", "Projekt löschen"])
     menu(page).locator('[data-action="rename"]').click()
     page.locator(".project-head > input").fill("Rösterei am Markt")
     page.keyboard.press("Enter")

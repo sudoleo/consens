@@ -1,7 +1,8 @@
-// App.chatOutline: the questions of a long chat as fine lines beside its text,
-// one each, for a pointer in a window with room for them (chat-outline in
-// layout.css). Under the pointer or the keyboard the lines become a list of
-// the questions; a click goes to one. It names what stands on the page:
+// App.chatOutline: the questions of a long chat as fine lines at the left edge
+// of the chat, one each, for a pointer in a window with room for them
+// (chat-outline in layout.css). Bright are those whose question or answer is on
+// the screen. Under the pointer or the keyboard the lines become a list of the
+// questions; a click goes to one. It names what stands on the page:
 // earlier messages join as they are loaded (thread-history.js).
 // Loaded after chat-scroll.js.
 (function () {
@@ -83,9 +84,13 @@
     ticking = 0;
     if (!nav || nav.hidden) return;
     const line = window.innerHeight * READING;
-    let here = Math.max(0, stops.findIndex(({ at }) => at) - 1);
-    stops.forEach(({ at }, index) => { if (at && at.getBoundingClientRect().top <= line) here = index; });
+    const tops = stops.map(({ at }) => (at ? at.getBoundingClientRect().top : null)), first = tops.findIndex(top => top !== null);
+    let here = Math.max(0, first - 1);
+    tops.forEach((top, index) => { if (top !== null && top <= line) here = index; });
     [...list.children].forEach((button, index) => {
+      // A turn reaches to where the next one begins.
+      const seen = tops[index] !== null && tops[index] < window.innerHeight && (tops[index + 1] ?? Infinity) > ABOVE;
+      if (button.classList.contains("is-seen") !== seen) button.classList.toggle("is-seen", seen);
       if (index === here) button.setAttribute("aria-current", "true");
       else button.removeAttribute("aria-current");
     });

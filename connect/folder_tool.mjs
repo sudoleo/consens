@@ -5,6 +5,7 @@ import { projectRules } from "./instructions.mjs";
 import { realFolder, remote, within } from "./places.mjs";
 import { changedFiles } from "./workspace.mjs";
 
+const rulesOf = (folder) => projectRules(folder).map(({ name, text }) => "Project instructions from " + name + " (the person's instructions come first):\n" + text);
 const refused = (reason) => ({ parts: [reason], failed: true });
 const TOOL = {
   name: "work_in_folder",
@@ -24,7 +25,7 @@ export class FolderTool {
   async call(entry, _name, input, gone) {
     const { runs } = this, run = runs.running.get(entry.chat);
     const current = () => run && run.entry === entry && !gone.aborted && runs.may(run) && runs.store.get(entry.chat)?.signed;
-    if (!current() || !entry.locates || run.unprompted || run.parent || run.side || run.several || run.coordinator || !run.device ||
+    if (!current() || !entry.locates || run.unprompted || run.parent || run.side || run.several || !run.device ||
         run.place.access !== "all" || run.place.id || run.locating) return refused("This chat cannot choose another working folder.");
     runs.underWay(run);
     run.came = true;
@@ -43,6 +44,8 @@ export class FolderTool {
       }
       if (!at || !runs.access.usable({ path: real }) || await remote(real)) return refused("Choose an existing, local project directory. Ask if the right one is unclear.");
       if (!current()) return refused("The chat is no longer available.");
+      // The one that leads the project works beside it, so it waits for nobody there (coordinate.mjs).
+      if (runs.store.get(run.chat).coordinates) return this.lead(run, real, at);
       const busy = Boolean(runs.atWork(real));
       if (busy && (runs.store.get(run.chat).temporary || !runs.projects.copies.roomy())) return refused("Another chat is working there. Do not write to the original. Wait until it is free.");
       // Reserving before the first wait prevents a simultaneous admission from writing here.
@@ -77,11 +80,10 @@ export class FolderTool {
       run.changing = runs.changes?.begin({ chat: run.chat, turn: run.turn.id, folder });
       await Promise.race([run.changing?.ready, run.halted]);
       if (!current()) return refused("Permission or the directory changed. Stop work.");
-      const rules = projectRules(folder).map(({ name, text }) => "Project instructions from " + name + " (the person's instructions come first):\n" + text);
       return { parts: [
         "Working folder: " + JSON.stringify(folder) + ". Use absolute paths and explicitly set this directory for every command in this answer. The current program still starts commands in the original chat folder. Existing attachments remain there. Files created there are no longer attached automatically. Future answers start in the working folder.",
         ...(busy ? ["This is an isolated copy. Work only here. The app applies non-conflicting edits to the project automatically."] : []),
-        ...rules,
+        ...rulesOf(folder),
       ] };
     } catch (error) {
       if (run.place.id && !run.over && !run.stopping) runs.stop(run.chat, run.request, "folder_gone");
@@ -90,5 +92,20 @@ export class FolderTool {
       if (!run.place.id) run.target = "";
       run.locating = false;
     }
+  }
+
+  /** Its own folder stays the one it works in. What it begins from now on works in the project. */
+  lead(run, real, at) {
+    const { runs } = this, project = runs.access.locate(real, at, run.device), chat = runs.store.get(run.chat);
+    const next = { ...chat, project, allowed: chat.allowed?.auto ? { auto: chat.allowed.auto } : undefined };
+    runs.store.save(next);
+    run.place = { ...project, path: real };
+    run.at = at;
+    run.turn.agent_settings.project = publicProject(next);
+    runs.tasks.listed(run.chat);
+    return { parts: [
+      `The project folder is ${JSON.stringify(real)}. Chats you start from now on work in this project, each in its own copy. Read there what you need, and change nothing in it yourself: your own working folder stays the one you have.`,
+      ...rulesOf(real),
+    ] };
   }
 }

@@ -10,6 +10,7 @@ import { LEVELS, OWN, Refusal, above, keyed, publicProject } from "./access.mjs"
 import { Branches } from "./branch.mjs";
 import { Carried, left, readCarried } from "./carried.mjs";
 import { ownWords } from "./checks.mjs";
+import { leads } from "./coordinate.mjs";
 import { branchOf, folderIcon, showFolder } from "./folder.mjs";
 import { FAILURES, bookmarkMeta, chatMeta, finalFrame, publicReview, publicTurn, turnId } from "./frames.mjs";
 import { pageOf, said } from "./guide.mjs";
@@ -592,7 +593,7 @@ export class Api {
     if (apart && !place.path) return refuse(422, "invalid_request");
     // The one that coordinates a project is that from its first message on, and works beside the folder (coordinate.mjs).
     const coordinates = body.coordinates === true && !right && !side && !this.store.get(id).turn_count;
-    if (coordinates && (!place.path || apart || models.length > 1 || current.temporary)) return refuse(422, "invalid_request");
+    if (coordinates && (!leads(place) || apart || models.length > 1 || current.temporary)) return refuse(422, "invalid_request");
     if (current.coordinates && (apart || models.length > 1)) return refuse(422, "invalid_request");
     const taskCopy = current.started_by && right?.letters?.[0]?.kind === "task" && this.runs.projects.copies.roomy();
     const crowded = apart && !automatic && !taskCopy && this.runs.projects.full;

@@ -2228,7 +2228,8 @@ Im Simulator gegen einen isolierten lokalen Server (`docs/ios-app.md`,
       und die Worte stehen nur dort wieder, weder in „Neuer Chat“ noch im Feld eines anderen Projekts.
       Absenden: Das Feld gleitet an seinen Platz im Chat, Überschrift und Satz blenden aus, nichts springt. Der Name ist erst der Anfang der Nachricht, dann der Titel des Chats; ein selbst gegebener bleibt.
 - [ ] Projekt am Mac, Fenster ab 1200 px: Die Kachel öffnet den Projektchat, rechts stehen die übrigen Chats des Projekts und wechseln live ihre Gruppe.
-      Leiste schließen, anderen Chat und wieder das Projekt öffnen: Sie bleibt zu. Fenster schmaler ziehen und das Projekt öffnen: Es kommt die Projektseite.
+      Die Leiste ist schmal und lässt sich nicht schließen; „Dieser Chat“ führt eine Ebene tiefer, Escape zurück. Eine Datei öffnen und schließen: Sie steht wieder da.
+      Gleich nach dem Absenden eines neuen Projekts auf „Projekte“ und seine Kachel: Es kommt sofort der Projektchat mit der Leiste, nie eine leere Seite. Fenster schmaler ziehen und das Projekt öffnen: Es kommt die Projektseite.
 - [ ] Projektseite (Rechner verbunden, Ordner erlaubt, Handy oder Fenster unter 1200 px): Zwei Aufgaben auf einmal verteilen lassen. Unter der Antwort steht eine Zeile, „Arbeitet an 2 Dingen“;
       ein Tipp öffnet sie zu den Aufgaben. Auf der Seite steht unter dem Namen „2 Aufgaben arbeiten“ und je Aufgabe eine Zeile mit ihrem Schritt. Eine Rückfrage steht ganz oben und lässt sich dort beantworten, im Projektchat auch über dem Feld; im Chat der Aufgabe ist sie dann weg.
       Der Projektchat meldet sich nach jeder fertigen Aufgabe von selbst; ihr Ergebnis steht dort als eine Zeile, die sich aufklappen lässt, nicht als Blase.

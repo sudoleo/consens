@@ -741,7 +741,7 @@ body.comparison-layout-changing .input-section { transition: none; }
 .answer-reader-inspector .diff-position-stance { font-size: var(--font-size-read); font-weight: 400; line-height: 1.55; color: var(--ink); }
 /* The answer's sentence as a finding's head reads like a claim, not a title. */
 .answer-reader-inspector .diff-card-claim.is-answer-text { font-weight: 400; line-height: 1.55; }
-.answer-reader-inspector :is(.diff-position-meta, .diff-versus-mark, .diff-position-lead, .diff-card-topic) {
+.answer-reader-inspector :is(.diff-position-meta, .diff-position-lead, .diff-card-topic) {
   font-size: var(--font-size-ui);
   line-height: var(--diff-meta-line);
   color: var(--ink-2);

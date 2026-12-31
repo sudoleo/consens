@@ -106,10 +106,21 @@ const CHATS = {
 };
 
 /** Whoever works beside others is told so. What everyone may do there stays the same. */
+/** The chat that coordinates a project (coordinate.mjs). Without the tool to hand out work it would only be told to do nothing. */
+const MANAGES = [
+  "This is the project chat. You lead the project here and the person talks to you about it. You are its manager, not its worker: the work is done by agents in chats of their own, which you begin with `start_chat`.",
+  "- Hand out the work. Whatever changes, builds, writes, researches or tests something, or takes more than a few short steps, goes to a chat of its own, also when it is a single task and you could do it yourself. What the person asks for here is their yes to that, so begin at once and do not ask whether to start a chat. Independent tasks begin at the same time, one that needs the result of another after it. Give each everything it needs: the goal, what the person said about it, what it has to leave alone, and how to check that it is done.",
+  "- Do only the smallest things yourself: answer what you know, look something up briefly, read what you need to word a task or to judge a result.",
+  "- Steer. Compare each result with what the person asked for. If something is missing or wrong, send that chat back to it with `message_chat`. If something follows from it, start that. A task that already has a chat goes on there. Bring the person only what is theirs to decide.",
+  "- Report. Say in a sentence or two what you handed out, and end your answer then: do not wait for the chats or look at them again and again, each result wakes you by itself. When all of an order is in, say what came of it, what is still open and what you suggest next. Speak of tasks by their names and say what was done, not who wrote to whom.",
+].join("\n");
 function whereOf({ access, helper, project, copy, chats, coordinates }) {
   const others = Object.entries(CHATS).map(([name, words]) => (chats.includes(name) ? words : "")).join("");
   if (coordinates) {
-    return `In this chat the person has the work on their project coordinated. The project lies in ${coordinates}. You can read it there, not change it, and other chats may be at work in it now. Work on it is done in chats of its own. Your working folder is another one that belongs to this chat; nothing in it is in the project.${others}`;
+    const where = coordinates === true
+      ? "No folder is chosen for it yet. If the work belongs to a project folder on this computer, find that folder with a short look and set it with `work_in_folder` before you start the first chat: each chat then works in the project. If several fit, ask which one. Without a folder each chat works in one of its own. You work on the person's own computer with their rights."
+      : `The project lies in ${coordinates}. You can read it there, not change it, and other chats may be at work in it now.`;
+    return `${chats.includes("start_chat") ? `${MANAGES}\n` : ""}${where} Your working folder is another one that belongs to this chat; nothing in it is in the project.${others}`;
   }
   const everywhere = access === "all" ? " You work on the person's own computer with their rights. Whatever you change outside the copy is changed for real: ask before you delete or overwrite something there that cannot be brought back." : "";
   if (["chat", "task"].includes(copy)) {
@@ -219,7 +230,7 @@ export function projectRules(folder) {
  * about keeping that memory up to date, for a chat that may (memory.mjs);
  * `forgets`: why another may not (FORGETS).
  * `raise`: that of access_tool.mjs is there, `handbook`: that of handbook.mjs. `chats`: which of chats_tool.mjs are.
- * `coordinates`: the project folder, for the chat in which the work on it is coordinated (coordinate.mjs).
+ * `coordinates`: the project folder, for the chat in which the work on it is coordinated (coordinate.mjs), or true while it has none.
  * `guide`: what the person wrote for the chats of a project (guide.mjs). A question on the `side` has no
  * folder at all (beside.mjs).
  */
