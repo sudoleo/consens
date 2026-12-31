@@ -15541,6 +15541,13 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   `PLANS` ist die eine Liste der Anbieter am Server (Schalter und Familie). Das Programm hat seine in
   `connect/providers/catalog.mjs`, die Seite ihre in `connect.js`; `tests/test_connect_plans.py` hält alle drei
   gleich. Ein Programm von früher übergeht in `welcome` einen Anbieter, den es nicht kennt.
+- Anbieterstatus (`connect/providers/index.mjs`, `connect_state.providers_of`) enthält den Pfad von
+  Claude Code oder Gemini nur auf der offenen Leitung des eigenen Kontos. `connect._note_seen` entfernt
+  ihn vor dem Speichern. Bei `limited` zählt `resets_at` in Unix-Millisekunden, beim ChatGPT-Download
+  nennt `download_mb` die ungefähre Größe. Nach der Anmeldung kommen Status und Modellliste gemeinsam.
+  `siwc.mjs` wechselt die Registrierung erst nach erfolgreicher Prüfung. `vendor.mjs` aktualisiert eine
+  erkannte veraltete Claude-Installation auf Klick mit ihrem Paketmanager über den signierten Installationsweg.
+  [Vertrag](connect.md#rechner-verbinden), Tests in `tests/connect/onboarding.test.mjs`, `test_connect_line.py`.
 - Obergrenze (`connect_hub.most_lines`, `CONNECT_MAX_LINES`, Standard 300): `Hub.has_room`
   vor jedem Lesezugriff, `Hub.register` mit dem letzten Wort, Absage `bye busy`.
   `Hub.turn` lässt die Rechner nacheinander ein (`ADMIT_SECONDS`). Prüfungen beim

@@ -23,6 +23,8 @@ STATES = frozenset({"absent", "installing", "signed_out", "signing_in", "ready",
 # Only Gemini's sign-in can ask for a second step. These are not failures of a chat.
 _GEMINI_SIGN_IN = frozenset({"account_unnamed", "verification_required", "verification_pending",
                              "verification_closed", "verification_expired"})
+_SETUP = frozenset({"models_empty", "models_unavailable", "network_unreachable", "login_expired", "browser_failed"})
+_CLAUDE_SETUP = frozenset({"claude_missing", "claude_free", "claude_api", "update_manual", "update_failed"})
 WINDOWS = ("five_hour", "seven_day")
 _PLATFORMS = {"mac": "mac", "macos": "mac", "darwin": "mac", "linux": "linux", "windows": "windows", "win32": "windows"}
 _VERSION = re.compile(r"(\d{1,4})\.(\d{1,4})\.(\d{1,4})(?:-[0-9A-Za-z.]{1,20})?")
@@ -227,6 +229,13 @@ def _usage(value) -> list[dict]:
     return [rows[name] for name in WINDOWS if name in rows]
 
 
+def _program(value: object) -> bool:
+    # A path is copied into a command. Never shorten it or strip a character
+    # out of it: that could select another program.
+    return (isinstance(value, str) and 1 < len(value) <= 1024 and value.isprintable()
+            and bool(re.match(r"^(?:/(?!/)|[A-Za-z]:[\\/])", value)))
+
+
 def providers_of(value: object) -> dict:
     """The ``providers`` of a computer (docs/connect.md ``Provider``)."""
     value = value if isinstance(value, dict) else {}
@@ -236,7 +245,13 @@ def providers_of(value: object) -> dict:
         if not isinstance(raw, dict):
             continue
         state, detail = raw.get("state"), raw.get("detail")
-        details = ERROR_CODES | _GEMINI_SIGN_IN if name == "gemini" and state == "signed_out" else ERROR_CODES
+        details = ERROR_CODES | _SETUP
+        if name == "gemini" and state == "signed_out":
+            details |= _GEMINI_SIGN_IN
+        elif name == "claude":
+            details |= _CLAUDE_SETUP
+        elif name == "chatgpt":
+            details |= {"plan_permission"}
         result[name] = {
             "state": state if isinstance(state, str) and state in STATES else "error",
             "detail": detail if isinstance(detail, str) and detail in details else "",
@@ -244,6 +259,14 @@ def providers_of(value: object) -> dict:
             "models": _models(raw.get("models")), "usage": _usage(raw.get("usage")),
             "usage_at": _moment(raw.get("usage_at")),
         }
+        if name in ("claude", "gemini") and state != "absent" and _program(raw.get("path")):
+            result[name]["path"] = raw["path"]
+        at = raw.get("resets_at")
+        if state == "limited" and type(at) is int and 10**12 <= at < 10**13:
+            result[name]["resets_at"] = at
+        size = raw.get("download_mb")
+        if name == "chatgpt" and state == "installing" and type(size) is int and 0 < size <= 10000:
+            result[name]["download_mb"] = size
         subscription = raw.get("subscription")
         if isinstance(subscription, str) and re.fullmatch(r"[a-f0-9]{24}", subscription):
             result[name]["subscription"] = subscription
@@ -251,9 +274,10 @@ def providers_of(value: object) -> dict:
 
 
 def same_states(before: dict, after: dict) -> bool:
-    """A different subscription needs a redraw even when both are ready."""
+    """Setup can change while a plan's state stays the same."""
     def states(providers):
-        return {name: (said["state"], said["detail"], said.get("subscription")) for name, said in providers.items()}
+        return {name: (said["state"], said["detail"], said.get("subscription"), said.get("path"),
+                       said.get("resets_at"), said.get("models")) for name, said in providers.items()}
     return states(before) == states(after)
 
 

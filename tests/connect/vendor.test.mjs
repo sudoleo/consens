@@ -58,7 +58,7 @@ posix("what is there already stays as it is, whether it starts or not", async (t
 
 posix("why it did not work has a code the page has words for", async (t) => {
   const cases = [
-    ["nobody answers", place(t, INSTALLS, { curl: "exit 6" }), "provider_busy"],
+    ["nobody answers", place(t, INSTALLS, { curl: "exit 6" }), "network_unreachable"],
     ["a page instead of the installer", place(t, "<!DOCTYPE html><p>Not here</p>"), "provider_busy"],
     ["no space", place(t, "#!/bin/bash\necho 'write error: No space left on device' >&2\nexit 1\n"), "disk_full"],
     ["it says it is done and is not", place(t, "#!/bin/bash\nexit 0\n"), "provider_error"],

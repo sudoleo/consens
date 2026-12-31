@@ -120,6 +120,7 @@ export async function readGeminiModels({ command, dir, env = process.env }) {
     await line.begin();
     const session = await line.request("session/new", { cwd, mcpServers: [] });
     const first = optionOf(session, "model");
+    if (!Array.isArray(first?.options)) throw refused("models_unavailable");
     const models = [];
     for (const entry of valuesOf(first).filter(ofGemini).slice(0, MOST_MODELS)) {
       const chosen = entry.value === first.currentValue ? session : await line.choose(session.sessionId, "model", entry.value);

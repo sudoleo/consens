@@ -34,8 +34,9 @@ const WITHDRAW_LIMIT = 10_000;
 /** Claude Code knows it without asking anybody. */
 const CONTEXT_LIMIT = 1000;
 
+const freePlan = (plan) => /^(?:claude )?free$/i.test(plan);
 /** Whether Claude Code itself says that the plan pays. With any kind of key each word would cost money nobody agreed to. */
-const paidByPlan = (account) => Boolean(account?.subscriptionType) && !account.apiKeySource && (account.apiProvider || "firstParty") === "firstParty";
+const paidByPlan = (account) => Boolean(account?.subscriptionType) && !freePlan(account.subscriptionType) && !account.apiKeySource && (account.apiProvider || "firstParty") === "firstParty";
 const billedToKey = (event) => event.type === "system" && event.subtype === "init" && event.apiKeySource && event.apiKeySource !== "none";
 
 export function newEnough(version, minimum = MINIMUM_CLAUDE) {
@@ -46,16 +47,38 @@ export function newEnough(version, minimum = MINIMUM_CLAUDE) {
   return true;
 }
 
+export function wingetRoots(home, env) {
+  const local = env.LOCALAPPDATA || path.join(home, "AppData", "Local");
+  const system = env.ProgramFiles || env.PROGRAMFILES;
+  return [path.join(local, "Microsoft", "WinGet"), ...(system ? [path.join(system, "WinGet")] : [])];
+}
+
 /** launchd and systemd start us with a bare PATH, so the usual places are looked up as well. */
-export function* claudePrograms({ env = process.env, home = os.homedir(), hint = "" } = {}) {
-  const name = process.platform === "win32" ? "claude.exe" : "claude";
+export function* claudePrograms({ env = process.env, home = os.homedir(), hint = "", platform = process.platform } = {}) {
+  const windows = platform === "win32", name = windows ? "claude.exe" : "claude";
+  const prefix = env.npm_config_prefix || env.NPM_CONFIG_PREFIX;
+  const folders = [path.join(home, ".local", "bin"), path.join(home, ".claude", "local"),
+    ...(env.PATH || env.Path || "").split(windows ? ";" : ":").filter(Boolean)];
+  if (prefix) folders.push(windows ? prefix : path.join(prefix, "bin"));
+  if (windows) {
+    folders.push(path.join(env.APPDATA || path.join(home, "AppData", "Roaming"), "npm"));
+    for (const root of wingetRoots(home, env)) {
+      folders.push(path.join(root, "Links"));
+      // WinGet can put the package directory on PATH instead of creating a link.
+      const packages = path.join(root, "Packages");
+      try {
+        for (const folder of fs.readdirSync(packages)) {
+          if (/^Anthropic\.ClaudeCode_/i.test(folder)) folders.push(path.join(packages, folder));
+        }
+      } catch { /* not installed here */ }
+    }
+  } else folders.push("/opt/homebrew/bin", "/usr/local/bin");
   const files = [
     ...(typeof hint === "string" && hint ? [hint] : []),
-    ...[path.join(home, ".local", "bin"), path.join(home, ".claude", "local"),
-      ...(env.PATH || "").split(path.delimiter).filter(Boolean), "/opt/homebrew/bin", "/usr/local/bin"].map((folder) => path.join(folder, name)),
+    ...folders.map(folder => path.join(folder, name)),
   ];
   // npm puts a script beside its packages there, which only a shell can start; the program itself lies in the package.
-  if (process.platform === "win32") files.push(...files.map((file) => path.join(path.dirname(file), "node_modules", "@anthropic-ai", "claude-code", "bin", name)));
+  if (windows) files.push(...folders.map(folder => path.join(folder, "node_modules", "@anthropic-ai", "claude-code", "bin", name)));
   for (const file of new Set(files)) {
     if (path.isAbsolute(file) && fs.existsSync(file)) yield file;
   }
@@ -66,7 +89,7 @@ export async function findClaude({ env = process.env, ...options } = {}) {
   let old = null;
   for (const file of claudePrograms({ env, ...options })) {
     const { code, stdout } = await run(file, ["--version"], { env: childEnv(env) });
-    if (code !== 0) continue;
+    if (code !== 0 || !/^\d+\.\d+\.\d+\b/.test(stdout.trim())) continue;
     const found = { command: file, version: stdout.trim().split(" ")[0] };
     if (newEnough(stdout)) return found;
     old ||= { ...found, outdated: true };
@@ -86,8 +109,14 @@ export async function claudeStatus(command, env = childEnv()) {
   } catch {
     return { state: "error", detail: "provider_error", account: "", plan: "" };
   }
-  const plan = status.loggedIn && status.authMethod === "claude.ai" && status.subscriptionType;
-  if (!plan || plan === "free") return { state: "signed_out", detail: "signed_out", account: "", plan: "" };
+  const plan = status?.loggedIn && status.authMethod === "claude.ai" && status.subscriptionType;
+  const api = status?.loggedIn && (["console", "api_key", "api_key_helper"].includes(status.authMethod)
+    || (status.apiKeySource && status.apiKeySource !== "none"));
+  if (!plan || api || freePlan(plan)) {
+    const expired = !status?.loggedIn && Date.parse(status?.loginExpiresAt) <= Date.now();
+    const detail = api ? "claude_api" : freePlan(plan) ? "claude_free" : expired ? "login_expired" : "signed_out";
+    return { state: "signed_out", detail, account: "", plan: "" };
+  }
   return { state: "ready", detail: "", account: maskAccount(status.email), owner: accountKey(status.email), plan: clip(String(plan), 40) };
 }
 
@@ -922,7 +951,7 @@ async function inquire({ command, env = childEnv(), cwd = os.tmpdir(), timeout, 
 /** Which models the plan offers, or null when no plan would pay. */
 export async function readClaudeModels({ timeout = 20_000, ...options }) {
   const [first] = await inquire({ ...options, timeout });
-  if (!first) return [];
+  if (!first || (paidByPlan(first.account) && !Array.isArray(first.models))) throw Object.assign(new Error("models"), { code: "models_unavailable" });
   return paidByPlan(first.account) ? claudeModels(first.models) : null;
 }
 

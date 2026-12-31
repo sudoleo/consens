@@ -232,11 +232,24 @@ lesbar, 503: Er arbeitet mit dem weiter, was er weiß.
 `Device` = `{id, name, platform, version, online, last_seen_at, update_required, access,
 providers: {claude: Provider, chatgpt: Provider, gemini: Provider}}`
 
-`Provider` = `{state, detail, account, subscription?, plan, models, usage, usage_at}`
+`Provider` = `{state, detail, account, subscription?, plan, models, usage, usage_at, path?, resets_at?, download_mb?}`
 - `state`: `absent` (Programm fehlt) | `installing` | `signed_out` |
   `signing_in` | `ready` | `limited` | `error`
-- `detail`: Code aus der Liste unten oder leer, nie Freitext des Anbieters. Nur für Gemini bei
-  `signed_out` auch `account_unnamed` und die Bestätigungscodes unter [Gemini einrichten](#gemini-einrichten).
+- `detail` enthält nur bekannte Kennungen. Für die Einrichtung gibt es zusätzlich
+  `browser_failed`, `login_expired`, `network_unreachable`, `models_empty` (keine verwendbaren Modelle)
+  und `models_unavailable` (keine lesbare Liste). Bei Claude kommen `claude_missing`, `claude_free`,
+  `claude_api`, `update_manual` und `update_failed` dazu, bei ChatGPT `plan_permission`, bei Gemini
+  im Zustand `signed_out` auch `account_unnamed` und die Bestätigungscodes unter [Gemini einrichten](#gemini-einrichten).
+- Nur bei Claude und Gemini nennt `path` das tatsächlich gefundene Programm. Der Server verwirft relative
+  Pfade, Steuerzeichen und Werte über 1024 Zeichen. Der Pfad bleibt auf der offenen Leitung des eigenen
+  Kontos und fehlt in Firestore und im Protokoll. Die Oberfläche muss ihn für die jeweilige Shell als
+  einzelnes Argument schützen, auch bei Leerzeichen, Umlauten und Apostrophen.
+- Bei `limited` gibt `resets_at` den bekannten Zeitpunkt in Unix-Millisekunden an. Auch ein später
+  gemeldetes volles Fenster zählt. Die halbe Stunde, die das Programm bei unbekannter Zeit intern
+  wartet, wird nie als Zeitpunkt ausgegeben. Die Zeit in `usage[].resets_at` bleibt eine ISO-Zeit.
+- Bei ChatGPT heißt `installing`, dass das Zusatzprogramm noch fehlt. `download_mb` ist dessen ungefähre
+  Downloadgröße. Vor dem Auspacken prüft das Programm die fest hinterlegte Prüfsumme. Ein abgerissener
+  Download räumt seinen Arbeitsordner weg und die nächste Anmeldung kann ihn erneut starten.
 - `account`: gekürzt (`max…k@g…l.com`, bei höchstens sieben Zeichen `m…k@…`), schon auf dem Rechner gekürzt; ohne `…`
   verwirft der Server es
 - `subscription` ist bei bekannter Identität eine Kennung mit 24 kleinen Hex-Zeichen.
@@ -245,6 +258,9 @@ providers: {claude: Provider, chatgpt: Provider, gemini: Provider}}`
   E-Mail kann ChatGPT die lokale Kennung aus bestätigtem Aussteller und Subject bilden.
 - `plan`: kurzes Wort (`max`, `plus`) oder leer
 - `models`: `[{id, label, efforts: [..], default}]`, höchstens 30
+- Nach dem Anmelden liest das Programm Zustand und Modelle zusammen neu. Solange es darauf wartet, bleibt
+  `signing_in` sichtbar. Eine verspätete Antwort von davor zählt nicht. Auch bei `ready` kann die Liste leer
+  sein. Dann sieht das Programm bei einer Nachfrage bereits nach zehn Sekunden wieder nach.
 - `usage`: `[{window: "five_hour"|"seven_day", used: 0..1, resets_at}]`
 - `usage_at`: ISO-Zeit, zu der das Programm diesen Stand gehört hat, oder leer. Beides
   übersteht einen Neustart des Programms und geht mit dem Abmelden oder einem anderen
@@ -5793,8 +5809,15 @@ nicht, und aus dem Abo ablesen darf man sie nicht. In einem laufenden Strom komm
 Sharing usage limit“), und Codex fragt trotzdem fünfmal nach. `chatgpt.mjs` erkennt ihn beim ersten Mal, bricht ab und
 endet mit `limit_reached` ohne `resets_at`; die Karte führt zur
 [Verbrauchsseite](https://chatgpt.com/settings/usage), wo man es ändern kann, und zu „Anderes Konto verwenden“.
-Das meldet ab und öffnet gleich OpenAIs Seite für das nächste Konto (`connectSetup.switchAccount`, auch in den
-Einstellungen); kommt die Anmeldung an, während das Abmelden noch läuft, wartet das Programm darauf.
+„Anderes Konto“ ruft nur `/providers/chatgpt/login` auf. Die Anmeldung beginnt mit
+[`dynamic_agent_client`](https://developers.openai.com/siwc/token-sharing-open-source/profiles-and-sessions)
+ohne Kontohinweise, auch wenn erst der Abruf der Modelle mit 403 endete. Die Kennung des Computers bleibt.
+Erst nach Prüfung der neuen Anmeldung wechselt der aktive Eintrag unter derselben Sperre wie die
+Token-Erneuerung. Die alte lokale Token-Datei geht dann weg. Bei Abbruch bleibt ein nutzbares Konto erhalten.
+Ein ausdrückliches Abmelden ist ein getrennter Auftrag, der den Zugang bei OpenAI widerruft.
+Ein fehlender Scope oder `chatpass_v2_scope_not_authorized` ergibt `plan_permission`.
+[OpenAI unterscheidet bei einer Ablehnung](https://developers.openai.com/siwc/token-sharing-open-source/errors-and-recovery)
+Konto, Workspace und Richtlinie nicht verlässlich. Dafür bleibt `not_eligible`.
 
 **Volle Platte.** Läuft das Programm schon, zeigt es die Chats weiter; eine neue Frage
 endet mit `disk_full`. Startet es erst, wartet es, bis Platz für seine Sperre ist. Trennen geht
@@ -5846,10 +5869,18 @@ Fehlt es, holt „Installieren“ es auf den Rechner (`connect/vendor.mjs`):
 - **Stand:** `installing`, danach der gewöhnliche. Geht es nicht, wieder `absent` mit dem Grund in
   `detail`: `provider_busy` (Anthropic nicht erreichbar), `disk_full`, `provider_error`,
   `cancelled` (15 Minuten oder das Programm ging zu). Der Grund bleibt bis zum nächsten Versuch.
-- **Anmelden bleibt zwischen dem Nutzer und Claude Code.** Die Seite zeigt auch bei
-  bereits installiertem Claude Code die Zeile für `auth login` mit dem Pfad der Standardinstallation,
-  weil ein offenes Terminal den Namen unter Umständen noch nicht kennt. Sie
-  startet Claude Code nicht und sieht nur, wann es angemeldet ist.
+- **Anmelden bleibt zwischen dem Nutzer und Claude Code.** Der Dienst prüft den bei der Kopplung
+  gemerkten Ort, die native Installation, PATH, beide [Homebrew-Pfade](https://docs.brew.sh/FAQ),
+  [globale npm-Installationen](https://docs.npmjs.com/cli/v11/configuring-npm/folders/) und unter Windows
+  auch die Links und [Paketordner von WinGet](https://learn.microsoft.com/en-us/windows/package-manager/winget/settings).
+  Die erste geeignete Fassung liefert `path` für die Zeile mit
+  [`auth login`](https://code.claude.com/docs/en/cli-reference). Nur der Nutzer führt sie aus.
+- **Aktualisieren** nutzt nach einem Klick denselben signierten Auftrag wie Installieren.
+  Nur eine bereits als veraltet erkannte Installation wird auf diesem Weg aktualisiert. Der Rechner
+  prüft sie vor dem Start erneut. Er folgt dem Link zum Paket und verwendet den
+  [Weg des Anbieters](https://code.claude.com/docs/en/setup) mit demselben Homebrew-Kanal,
+  npm-Präfix oder WinGet-Bereich. Nativ ruft er das gefundene Programm mit `update` auf.
+  Bei unklarer Herkunft bleibt es bei `update_manual`. Ist es danach noch zu alt, folgt `update_failed`.
 - **Fähigkeit.** `hello` trägt `installs` (ab 1), `GET /agent/connect` reicht die Zahl weiter, solange
   der Rechner verbunden ist. Ohne sie zeigt die Seite wie bisher den Weg zur Anleitung.
 
@@ -6459,8 +6490,8 @@ Rechner verbunden ist. Tests: `tests/connect/carried.test.mjs`, `tests/test_carr
 - Einstellungen › Verbindungen hat je Computer die Zeile „Skills und Werkzeuge“, sobald dort etwas
   eingerichtet ist und der ganze Computer erlaubt ist (`connect-approve.js`, Daten aus `connect-tools.js`). Ausschalten wirkt
   sofort, Einschalten fragt am Computer. Im Eingabefeld ruft `/name` einen eingeschalteten Skill auf.
-- Claude nicht angemeldet: Die Anleitung zeigt unter Windows `& "$HOME/.local/bin/claude.exe" auth login`,
-  sonst `~/.local/bin/claude auth login`. Nach der Anmeldung aktualisiert sich der Stand von selbst.
+- Für die Claude-Anmeldung nennt die Anleitung das Programm aus `path` und ergänzt `auth login`.
+  Nach der Anmeldung aktualisiert sich der Stand von selbst.
 - Suche, Archiv, Mehrfachauswahl, Download, „In neuem Chat weitermachen“, der Stift an einer
   früheren Frage und „Nebenbei fragen“ gehen in Abo-Chats wie in allen anderen, auch gemischt
   ausgewählt. Was ein älteres Programm nicht kann, bietet die Seite dort nicht an

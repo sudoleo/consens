@@ -1078,6 +1078,12 @@ async def _save(device, fields: dict) -> None:
 
 
 def _note_seen(device, fields: dict) -> None:
+    # A local executable's path is only for the owner's live setup screen.
+    if "providers" in fields:
+        fields = {**fields, "providers": {
+            name: {key: value for key, value in status.items() if key != "path"}
+            for name, status in fields["providers"].items()
+        }}
     try:
         devices.seen(device.token_hash, **fields)
     except Exception as exc:
