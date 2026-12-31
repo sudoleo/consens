@@ -4,6 +4,8 @@
   "nativeKeyboardDone": "closes or goes back",
   "chatProjectBack": "project-chat",
   "toggleSidebarButton": "layout",
+  "chatTitle": "rename-pin",
+  "topNewRunButton": "layout",
   "watchBackToChat": "closes or goes back",
   "mobileChatTitle": "iphone-layout",
   "temporaryChatButton": "temporary-chat",
@@ -210,6 +212,9 @@
   "command share": "share-answer",
   "command download": "copy-answer",
   "command settle": "settle",
+  "command unpin-chat": "rename-pin",
+  "command pin-chat": "rename-pin",
+  "command rename-chat": "rename-pin",
   "command project-instructions": "project-instructions",
   "command model": "choose-model",
   "command reviewers": "choose-reviewers",
@@ -223,6 +228,8 @@
   "command watches": "scheduled-page",
   "command all-chats": "all-chats",
   "command tasks": "chat-states",
+  "command projects": "projects",
+  "command new-project": "projects",
   "command usage": "usage-page",
   "command select-chats": "select-chats",
   "command settle-old": "settle",
@@ -1607,6 +1614,8 @@
    "Clear search",
    "Earlier chats",
    "No archived chats match “{shown}”",
+   "Pin this chat",
+   "Rename this chat",
    "Search archived chats",
    "Select chats",
    "Settings: Account",
@@ -1630,6 +1639,7 @@
    "These chats couldn’t be settled. Try again.",
    "This chat couldn’t be settled. Try again.",
    "This chat couldn’t be unarchived. Try again.",
+   "Unpin this chat",
    "Your archived chats couldn’t be loaded. Try again.",
    "Your chats couldn’t be loaded. Try again.",
    "{n} chats settled"
@@ -5426,6 +5436,9 @@
   ],
   "static/js/chat-tidy.js": [
    "settle"
+  ],
+  "static/js/chat-title.js": [
+   "rename-pin"
   ],
   "static/js/chats-page.js": [
    "all-chats",

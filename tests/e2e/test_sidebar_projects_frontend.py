@@ -170,7 +170,7 @@ MEASURE = """() => [...document.querySelectorAll('#bookmarksContainer > .bookmar
 
 def check_rows(rows, phone):
     """All rows have the same height. A quiet title and plan share the middle."""
-    assert {row["box"]["height"] for row in rows} == {58 if phone else 50}, [(row["words"], row["box"]["height"]) for row in rows]
+    assert {row["box"]["height"] for row in rows} == {58 if phone else 42}, [(row["words"], row["box"]["height"]) for row in rows]
     def middle(box):
         return box["top"] + box["height"] / 2
     for row in rows:

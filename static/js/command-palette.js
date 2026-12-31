@@ -1,8 +1,8 @@
 // =====================================================================
 // command-palette.js
 // App.commandPalette: Cmd+K (Ctrl+K). One field over everything: the
-// commands (commands.js), the chat models, the saved prompts and the chats,
-// by their name at once and by their words when the server answers
+// commands (commands.js), the projects, the chat models, the saved prompts and
+// the chats, by their name at once and by their words when the server answers
 // (chat-search.js), and the files of the project the open chat works in
 // (named-files.js). Empty, it shows the newest chats and the commands.
 //
@@ -14,7 +14,7 @@
   "use strict";
   const App = window.App = window.App || {};
   const t = (text, params) => App.t ? App.t(text, params) : text;
-  const RECENT = 5, NAMED = 8, TEXT = 8, COMMANDS = 6, MODELS = 5, PROMPTS = 5;
+  const RECENT = 5, NAMED = 8, TEXT = 8, COMMANDS = 6, MODELS = 5, PROMPTS = 5, PROJECTS = 5;
 
   let dialog = null, input = null, box = null, status = null;
   let rows = [];
@@ -74,6 +74,14 @@
       words: prompt.text, run: () => App.savedPrompts.use(prompt)
     }));
   }
+  // As their tile opens them (projects-page.js). A folder on a computer that is no project of its own counts too.
+  function projectRows() {
+    if (!App.watch?.openProject) return [];
+    return (App.chatProjects?.all?.() || []).map(({ id, name }) => ({
+      id: `project:${id}`, group: "Projects", title: name, own: true, words: "project projekt",
+      run: () => App.watch.openProject(id, { focus: true })
+    }));
+  }
   // Newest first, over the chats at consens and those on the user's computers:
   // each comes in its own order, one after the other.
   function chatRows() {
@@ -102,12 +110,15 @@
     if (!words.length) return [...chats.slice(0, RECENT).map(row => ({ ...row, group: "Recent chats" })), ...commandRows()];
     const commands = best(commandRows(), words, COMMANDS);
     const named = best(chats, words, NAMED);
+    const projects = best(projectRows(), words, PROJECTS);
     const others = [...best(modelRows(), words, MODELS), ...best(promptRows(), words, PROMPTS)];
     // What the words name best comes first: "settings" is a command, a trip is a chat.
     const first = commands.length && (!named.length || rank(commands[0].title, words) >= 0
       && rank(commands[0].title, words) <= Math.max(0, rank(named[0].title, words)));
+    // A chat that is only found by its project stands behind the project itself.
+    const homes = projects.length && named.length && rank(named[0].title, words) < 0 ? [...projects, ...named] : [...named, ...projects];
     const files = App.namedFiles?.rows(value.trim(), () => { if (dialog.open) draw({ keep: true }); }) || [];
-    return [...(first ? [...commands, ...others, ...named] : [...named, ...others, ...commands]), ...files, ...hitRows(chats, named)];
+    return [...(first ? [...commands, ...projects, ...others, ...named] : [...homes, ...others, ...commands]), ...files, ...hitRows(chats, named)];
   }
 
   // --- The list ----------------------------------------------------------

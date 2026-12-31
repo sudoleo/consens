@@ -1,5 +1,5 @@
 {
-  "sources": "1310091aff1a",
+  "sources": "09aecf20c33d",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -163,6 +163,7 @@
     "static/js/chat-settle.js",
     "static/js/chat-snooze.js",
     "static/js/chat-tidy.js",
+    "static/js/chat-title.js",
     "static/js/chats-page.js",
     "static/js/code-highlight.js",
     "static/js/command-palette.js",
@@ -825,13 +826,13 @@
     },
     {
       "name": "auth",
-      "src": "/static/dist/auth.79d41014b09f.js",
+      "src": "/static/dist/auth.e2cdd3d52f4c.js",
       "module": false,
       "defer": true
     },
     {
       "name": "firebase",
-      "src": "/static/dist/firebase.1f33700f6958.js",
+      "src": "/static/dist/firebase.7aa31bfe6524.js",
       "module": true,
       "defer": false
     },
@@ -843,7 +844,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.0db50e4732f8.js",
+      "src": "/static/dist/app.7c741318e6f8.js",
       "module": false,
       "defer": true
     }
@@ -1120,7 +1121,7 @@
     }
   ],
   "styles": {
-    "app": "/static/dist/app.b2c475f55296.css",
+    "app": "/static/dist/app.78c0149d0b5b.css",
     "home": "/static/dist/home.49e48c38296a.css",
     "landing": "/static/dist/landing.a309bdcf33e1.css",
     "public": "/static/dist/public.796df8361562.css"
@@ -1128,7 +1129,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "34dffd0b3af6",
+      "hash": "e378dac05623",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -1255,16 +1256,16 @@
     }
   },
   "previous_assets": [
+    "app.b2c475f55296.css",
     "app.8914f3d909a3.css",
-    "app.cc989926230b.css",
+    "app.0db50e4732f8.js",
     "app.37f207b1b6f1.js",
-    "app.d02277baad6d.js",
+    "auth.79d41014b09f.js",
     "auth.67793d469e1d.js",
-    "auth.1609eb3b4efa.js",
     "demo.61fd576c8eaf.js",
     "demo.148b634e6806.js",
+    "firebase.1f33700f6958.js",
     "firebase.ecb33d3319ca.js",
-    "firebase.723413ac390e.js",
     "head.8c8cde950fe2.js",
     "head.0d6ec0a49997.js",
     "home.02a808ca70c4.css",

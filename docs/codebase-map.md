@@ -2001,7 +2001,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Jeder `RunContext.usage` hält seinen logischen
   Idempotency-Key, geteilt von `/prepare`, allen `/ask_*` und `/consensus` genau
   dieses Laufs; `window.App.usageRun` ist nur die Legacy-/UI-Brücke.
-  `setAppTitle` setzt den Standardtitel oder
+  `setAppTitle` setzt den Standardtitel, den Namen des Chats (`nameTab`, `chat-title.js`) oder
   einen gekürzten, fragebezogenen Browser-Tab-Titel; `exitHeroMode` schaltet
   Antwortbereich und Input vom zentrierten Leerzustand in den Laufzustand.
   `scrollBehavior()` liefert `"smooth"` oder bei `prefers-reduced-motion:
@@ -2826,7 +2826,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Der Zustand ist rein transient als `body.is-reading-chrome-hidden` und
   verändert weder Sidebar-Persistenz noch Watch-/Consensus-Daten. Agent-Chats
   blenden nichts aus. Ab 1100 px schützt `.app-mobile-header-edge` beim
-  Scrollen die Navigation auf der Watch-Seite und im Chat bei eingeklappter
+  Scrollen die Navigation auf der Watch-Seite und im Chat bei seinem Namen, eingeklappter
   Sidebar, offener Leiste am Chat oder dem Ordner-Knopf oben rechts. Im Chat
   blendet der Text nur in den obersten 12 px aus. Nur die schwebenden Knöpfe
   (`.app-nav-float`, `.app-top-actions`) decken den Text direkt dahinter mit
@@ -2835,6 +2835,14 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Die Kopfzeile liest die Scrollposition beim Start, beim Scrollen und wenn
   das Watch-Dashboard die Sichtbarkeit wechselt. Änderungen der Klassen am
   Body wie beim Ziehen der Seitenleiste lösen keine Messung aus.
+- **Name des Chats oben links (ab 641 px)** — `chat-title.js` (`App.chatTitle`: `rename()`,
+  `chat()`, `shown()`), `#chatTitle` in `.app-nav-float`. Er liest die aktive Zeile der Chatliste,
+  sonst `#appHeading`; auf dem Start und auf Seiten steht er nicht. Ein Klick öffnet das Menü der
+  Zeile an dieser Stelle (`App.chatRow.menu`), „Umbenennen“ schreibt hier statt in der Zeile
+  (`.chat-title-field`), denn die Liste kann zu sein und ein Projektchat hat dort keine sichtbare
+  Zeile. Derselbe Name führt den Browser-Tab (`App.nameTab`). Bei eingeklappter Sidebar steht ab
+  1100 px „Neuer Chat“ daneben (`#topNewRunButton`, klickt `#newRunButton`).
+  Tests: `tests/js/chat-title.test.mjs`.
 - **Titel in der Kopfleiste (Handy)** — `#mobileChatTitle` (`mobile-header.js`):
   bis 640 px steht im Chat sein Titel in der Bildschirmmitte (die aktive
   Zeile der Chatliste, sonst `#appHeading`, nie „consens.io“, nicht auf dem
@@ -14830,7 +14838,7 @@ die laufende Antwort an. In der Chatliste selbst gehen ↑ und ↓ von Zeile zu 
 ein Kürzel weiter ein: Esc zählt nur aus dem leeren Feld oder von außerhalb eines
 Felds, wenn es sonst nichts schließt (`App.composerKeys.stops`).
 
-**Palette** (`command-palette.js`, `#commandPalette`): Befehle, Chatmodelle, eigene
+**Palette** (`command-palette.js`, `#commandPalette`): Befehle, Projekte, Chatmodelle, eigene
 Prompts und Chats nach Namen aus dem, was die Seite schon hat, im selben Frame;
 die Dateien des Projekts, in dem der offene Chat arbeitet (`App.namedFiles.rows`), und
 Treffer im Text der Chats über einen eigenen Sucher (`App.chatSearch.finder`)
@@ -17273,6 +17281,8 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   von außen über `enter(from, spec)`; `rest` schließt am Handy, ohne die Ebene zu verlieren, `wake`
   holt sie zurück. `stepBack` ist der Schritt zurück des Browsers, solange sie den Chat verdeckt
   (`chat-address.js`).
+  Sie gehört zum Chat: Auf Seiten (`body.is-watch-view`: Aufgaben, Projekte, Geplant …) steht sie nicht und
+  kommt mit dem Chat zurück, wie sie war.
   Grund, Kopf und Bewegung kommen von der Aktivitätsleiste (`agent-sidebar`), den Platz neben
   dem Chat teilen sich beide über `App.sideLane(who, open, sheet)` aus `agent-delegation.js`.
   Öffnet `take` sie für einen einzelnen Helfer (`isAlone`, `body.is-helper-beside`), geht sie als

@@ -12,8 +12,8 @@ html.is-inbox #sidebarTasks { display: none; }
 
 /* --- The settled chats a search finds ------------------------------------------ */
 .sidebar .inbox-old {
-  position: relative; display: grid; grid-template: var(--row-line) var(--row-about) / minmax(0, 1fr) auto; gap: 2px 10px; align-items: center; align-content: center;
-  box-sizing: border-box; min-height: var(--row-height); margin: 0 0 2px; padding: 0 var(--row-pad); border-radius: var(--radius-xs);
+  position: relative; display: grid; grid-template: var(--row-line) var(--row-about) / minmax(0, 1fr) auto; gap: var(--row-rift, 2px) 10px; align-items: center; align-content: center;
+  box-sizing: border-box; min-height: var(--row-height); margin: 0 0 var(--row-rift, 2px); padding: 0 var(--row-pad); border-radius: var(--radius-xs);
   color: var(--ink-3); cursor: pointer; font-size: var(--font-size-sm); line-height: var(--row-line); -webkit-user-select: none; user-select: none;
 }
 .sidebar .inbox-old > p { grid-area: 1 / 1 / auto / -1; margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

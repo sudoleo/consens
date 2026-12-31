@@ -4982,12 +4982,14 @@ document.addEventListener("keydown", event => {
 // it; it sits at the "…" it came from and closes like any menu: Escape, a
 // press elsewhere, Tab, or the list scrolling away under it.
 let openBookmarkMenu = null;
-function showBookmarkMenu(button, { keyboard = false } = {}) {
+// `row`: whose menu it is where the control stands elsewhere, at the chat's name over the chat (chat-title.js).
+// `rename` then takes the place of the field in the list, which may be closed.
+function showBookmarkMenu(button, { keyboard = false, row = button.closest(".bookmark"), rename = null } = {}) {
   closeBookmarkMenu();
   // A menu still on its way out gives way to the new one at once.
   document.querySelectorAll(".bookmark-menu.is-leaving").forEach(menu => menu.remove());
-  const row = button.closest(".bookmark");
   if (!row?.dataset.id) return;
+  const away = !row.contains(button);
   const menu = document.createElement("div");
   menu.className = "bookmark-menu";
   menu.setAttribute("role", "menu");
@@ -4998,6 +5000,8 @@ function showBookmarkMenu(button, { keyboard = false } = {}) {
   for (const [action, label, glyph] of BOOKMARK_MENU_ITEMS) {
     if (window.App?.connect?.chat?.(row.dataset.id) && !["pin", "rename", "share", "move", "unproject", "instructions", "download", "select", "settle", "delete"].includes(action)) continue;
     if (action === "share" && !bookmarkShareable(meta)) continue;
+    // It marks rows of the list.
+    if (action === "select" && away) continue;
     if (action === "snooze" && !window.App.chatSnooze?.canSet(meta, row.dataset.task)) continue;
     if (action === "settle" && !canSettle(row.dataset.id)) continue;
     if ((action === "move" || action === "unproject" || action === "select") && (!projects || !meta)) continue;
@@ -5027,11 +5031,11 @@ function showBookmarkMenu(button, { keyboard = false } = {}) {
   const bounds = button.getBoundingClientRect();
   const width = menu.offsetWidth, height = menu.offsetHeight;
   const below = bounds.bottom + 4 + height <= window.innerHeight - 8;
-  menu.style.left = `${Math.max(8, Math.min(bounds.right - width, window.innerWidth - width - 8))}px`;
+  menu.style.left = `${Math.max(8, Math.min(away ? bounds.left : bounds.right - width, window.innerWidth - width - 8))}px`;
   menu.style.top = `${below ? bounds.bottom + 4 : Math.max(8, bounds.top - 4 - height)}px`;
   menu.classList.toggle("opens-up", !below);
   button.setAttribute("aria-expanded", "true");
-  row.classList.add("has-menu");
+  if (!away) row.classList.add("has-menu");
   openBookmarkMenu = { menu, button, row };
   // Read at every key: "Move to project" fills the menu anew (chat-projects.js).
   const menuItems = () => [...menu.querySelectorAll(".bookmark-menu-item")];
@@ -5050,7 +5054,7 @@ function showBookmarkMenu(button, { keyboard = false } = {}) {
     // Rename takes the focus into its field; Settle and Delete take the row
     // away and hand it to their Undo.
     closeBookmarkMenu({ focus: !["rename", "settle", "delete"].includes(item.dataset.action) });
-    if (item.dataset.action === "rename") startBookmarkRename(row);
+    if (item.dataset.action === "rename") (rename || startBookmarkRename)(row);
     else if (item.dataset.action === "pin") pinBookmark(bookmarkId, meta?.pinned !== true);
     else if (item.dataset.action === "unproject") projects?.move?.(bookmarkId, null, { keyboard: event.detail === 0 });
     else if (item.dataset.action === "instructions") window.App.projectInstructions?.open(meta.project_id, { opener: button });
@@ -5075,6 +5079,17 @@ function deleteBookmarkRow(bookmarkId, { trigger = null, keyboard = false } = {}
 // Only `full` can be triggered by distance. A Delete that needs confirmation
 // keeps its row in sight behind the question.
 window.App.chatRow = Object.freeze({
+  // The menu of a chat's row, at a control outside the list.
+  menu(bookmarkId, button, options = {}) {
+    if (openBookmarkMenu?.button === button) { closeBookmarkMenu(); return; }
+    const row = document.querySelector(`#bookmarksContainer .bookmark[data-id="${CSS.escape(bookmarkId)}"]`);
+    if (row) showBookmarkMenu(button, { ...options, row });
+  },
+  rename(bookmarkId, value) {
+    const row = document.querySelector(`#bookmarksContainer .bookmark[data-id="${CSS.escape(bookmarkId)}"]`);
+    const label = row?.querySelector(":scope > p");
+    if (label) saveBookmarkName(label, bookmarkId, value);
+  },
   actions(bookmarkId, trigger = null) {
     const meta = (window.bookmarksData || []).find(item => item.id === bookmarkId);
     if (!meta) return [];
@@ -5146,14 +5161,7 @@ function startBookmarkRename(row) {
     row.classList.remove("is-renaming");
     if (document.activeElement === document.body || !document.activeElement) label.focus({ preventScroll: true });
     if (!save || !value || value === previous) return;
-    label.textContent = bookmarkLabelText(value);
-    renameBookmark(bookmarkId, value).then(named => {
-      if (named) applyBookmarkTitle(named, "user");
-    }).catch(error => {
-      console.warn("Bookmark rename failed:", error);
-      if (label.isConnected && label.textContent === bookmarkLabelText(value)) label.textContent = previous;
-      window.App?.showPopup?.("This chat couldn’t be renamed. Try again.");
-    });
+    saveBookmarkName(label, bookmarkId, value);
   };
   input.addEventListener("keydown", event => {
     event.stopPropagation();
@@ -5162,6 +5170,19 @@ function startBookmarkRename(row) {
     else if (event.key === "Escape") { event.preventDefault(); finish(false); }
   });
   input.addEventListener("blur", () => finish(true));
+}
+
+// The new name stands there at once; a refusal puts the old one back.
+function saveBookmarkName(label, bookmarkId, value) {
+  const previous = label.textContent;
+  label.textContent = bookmarkLabelText(value);
+  renameBookmark(bookmarkId, value).then(named => {
+    if (named) applyBookmarkTitle(named, "user");
+  }).catch(error => {
+    console.warn("Bookmark rename failed:", error);
+    if (label.isConnected && label.textContent === bookmarkLabelText(value)) label.textContent = previous;
+    window.App?.showPopup?.("This chat couldn’t be renamed. Try again.");
+  });
 }
 
 async function renameBookmark(bookmarkId, title) {

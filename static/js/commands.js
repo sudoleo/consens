@@ -57,6 +57,8 @@
     (beside && !beside.hidden ? beside : byId("agentComparisonMenuOption")).click();
   }
 
+  const pinning = () => App.chatRow?.actions(App.chatTitle?.chat() || "").find(({ action }) => action === "pin");
+
   const LAST_ANSWER = ":is(.thread-history, #agentAnswer)";
   // The next chat that waits for the person, on their computers (connect-tasks.js) or in the inbox (inbox.js): a question first, then what
   // failed, then an answer nobody has read, each the longest wait first. From one of them on to the one after it, so
@@ -83,6 +85,9 @@
     { id: "share", title: "Share the last answer", group: "Chat", words: "link public", slash: "share", target: `${LAST_ANSWER} .agent-share-pill`, shown: true },
     { id: "download", title: "Download as Markdown", group: "Chat", words: "export file save datei exportieren", slash: "download", when: () => Boolean(App.chatDownload?.openChat()), run: () => App.chatDownload.save(App.chatDownload.openChat()) },
     { id: "settle", title: "Settle this chat", group: "Chat", words: "done archive fertig erledigen archivieren", when: () => App.bookmarkUi?.canSettle?.(App.chatDownload?.openChat()) === true, run: () => App.bookmarkUi.settleChats([App.chatDownload.openChat()]) },
+    { id: "rename-chat", title: "Rename this chat", group: "Chat", words: "name title umbenennen titel", when: () => Boolean(App.chatTitle?.shown()), run: () => App.chatTitle.rename() },
+    { id: "pin-chat", title: "Pin this chat", group: "Chat", words: "keep top anheften", when: () => pinning()?.label === "Pin", run: () => pinning().run() },
+    { id: "unpin-chat", title: "Unpin this chat", group: "Chat", words: "anheften lösen", when: () => pinning()?.label === "Unpin", run: () => pinning().run() },
     { id: "project-instructions", title: "Project instructions", group: "Chat", words: "rules context regeln", when: () => Boolean(App.projectInstructions?.current()), run: () => App.projectInstructions.open(App.projectInstructions.current()) },
     { id: "model", title: "Choose a model", group: "Chat", words: "switch llm", slash: "model", when: () => usable(byId("questionInput")), run: chooseModel },
     { id: "reviewers", title: "Reviewers", group: "Chat", words: "check cross-check", slash: "reviewers", when: () => byId("agentComparisonMenuOption")?.hidden === false, run: chooseReviewers },
@@ -97,8 +102,9 @@
     { id: "sidebar", title: "Show or hide the sidebar", group: "App", words: "toggle menu leiste", keys: { key: "s", shift: true }, target: ".sidebar-toggle" },
     { id: "watches", title: "Scheduled", group: "App", words: "watches monitor schedule tasks", target: "#viewSwitchWatches" },
     { id: "all-chats", title: "All chats", group: "App", words: "history archive search verlauf archiv suche", when: () => Boolean(App.inbox?.on()), run: () => App.watch.openChats() },
-    // Its row in the sidebar is All chats there.
-    { id: "tasks", title: "Tasks", group: "App", words: "running computer aufgaben", when: () => Boolean(App.inbox?.on() && App.connectTasks?.connected()), run: () => App.watch.openTasks() },
+    { id: "tasks", title: "Tasks", group: "App", words: "running computer aufgaben", when: () => Boolean(App.connectTasks?.connected?.()), run: () => App.watch.openTasks() },
+    { id: "projects", title: "Projects", group: "App", words: "folders projekte", when: () => signedIn() && byId("sidebarProjects")?.hidden === false, run: () => App.watch.openProjects() },
+    { id: "new-project", title: "New project", group: "App", words: "create projekt neu anlegen", when: () => signedIn() && byId("sidebarProjects")?.hidden === false, run: () => App.watch.openProject("", { focus: true }) },
     { id: "usage", title: "Usage", group: "App", words: "tokens cost api limits plan nutzung verbrauch kosten limit", when: signedIn, run: () => App.watch.openUsage() },
     { id: "select-chats", title: "Select chats", group: "App", words: "multiple bulk delete move mehrere löschen", when: () => Boolean(App.chatSelect?.possible()), run: () => App.chatSelect.start() },
     { id: "settle-old", title: "Settle old chats", group: "App", words: "archive clean up all aufräumen archivieren alle", when: signedIn, run: () => App.chatTidy.open() },

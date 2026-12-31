@@ -153,7 +153,7 @@ def test_the_list_shows_what_needs_the_person_and_what_runs(browser, phase4_serv
     expect(page.locator("#sidebarChats")).to_be_visible()
     expect(page.locator("#sidebarTasks")).to_be_hidden()
     heights = page.evaluate("() => [...document.querySelectorAll('#bookmarksContainer .bookmark')].filter(row => row.getClientRects().length).map(row => row.offsetHeight)")
-    assert set(heights) == {58 if view[0] < 700 else 50}
+    assert set(heights) == {58 if view[0] < 700 else 42}
     shot(page, f"inbox-{suffix(view)}")
     context.close()
 
@@ -316,7 +316,7 @@ def test_the_search_finds_the_earlier_and_the_settled_chats(browser, phase4_serv
     assert shown(page) == {"Frühere Chats": ["Tram in München", "Stromtarif wechseln"]}
     expect(page.locator(".inbox-old", has_text="Stromtarif").locator("mark")).to_have_text("München")
     # With the words found or without, as high as every other chat.
-    assert page.locator(".inbox-old").evaluate_all("rows => rows.map(row => row.offsetHeight)") == [50, 50]
+    assert page.locator(".inbox-old").evaluate_all("rows => rows.map(row => row.offsetHeight)") == [42, 42]
     shot(page, "inbox-suche")
     page.locator("#chatSearch").fill("flug")
     expect(page.locator("#bookmarksContainer .inbox-old")).to_have_count(0)

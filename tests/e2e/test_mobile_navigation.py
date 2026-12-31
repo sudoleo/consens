@@ -127,8 +127,8 @@ def test_mobile_islands_float_over_the_thread_and_yield_while_reading(browser, p
             assert page.evaluate('() => !document.querySelector(".app-mobile-header").contains(document.elementFromPoint(innerWidth / 2 - 30, 28))')
         buttons=header.locator('button:visible:not(#mobileChatTitle)').all()
         bounds=[button.bounding_box() for button in buttons]
-        # Menu, New chat and the answer's actions; no Watch pill (archived).
-        assert len(bounds)==3
+        # Menu, New chat and the answer's actions, and the chat's name where it is a button; no Watch pill (archived).
+        assert len(bounds)==(3 if width <= 640 else 4)
         assert all(box['width']>=44 and box['height']>=44 for box in bounds)
         assert all(a['x']+a['width']<=b['x']+.5 for a,b in zip(bounds,bounds[1:]))
         assert bounds[-1]['x']+bounds[-1]['width']<=width

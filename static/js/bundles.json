@@ -384,6 +384,10 @@
           "file": "static/js/mobile-header.js",
           "note": "Moves the existing Share/Cite controls and the view switch after consensus-actions.js has built them."
         },
+        {
+          "file": "static/js/chat-title.js",
+          "note": "App.chatTitle: the open chat's name with its menu at the top left from 641px, and the browser tab's name. Uses App.nameTab (app-core.js) at once, App.chatRow (firebase.js) at runtime."
+        },
         "static/js/user-tier.js",
         {
           "file": "static/js/composer-quote.js",

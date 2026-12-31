@@ -3,7 +3,7 @@ Finding, naming, tidying up and deleting chats, temporary chats, asking on the s
 
 ## Find a chat again {#find-chat}
 words: search, history, old chat, Suche, Verlauf, alte Chats, wiederfinden, verschwunden, chat missing, where are my chats, weg, find text, durchsuchen, altes Gespräch finden, wo ist mein Chat, can't find a conversation, letzten Monat gefragt, asked last month, Chat ist weg, chat disappeared, Unterhaltung suchen, frühere Frage, search old questions, look up
-Chats stand in the sidebar on every device with the account. On a phone, open it at the top left. The chats of a project are not in the list: open [[Projects]] above it. The search there looks at names and, from {{ search_chars }} letters on, inside the chats. ⌘K or Ctrl+K searches from anywhere.
+Chats stand in the sidebar on every device with the account. On a phone, open it at the top left. The chats of a project are not in the list: open [[Projects]] above it. The search there looks at names and, from {{ search_chars }} letters on, inside the chats. ⌘K or Ctrl+K searches from anywhere, projects and commands included.
 
 If a chat is missing: it may be in a project (look under [[Projects]]), settled (look under {% if has.inbox %}[[All chats]] or {% endif %}[[Archived chats]]){% if has.inbox %}, snoozed{% endif %}, have been a temporary chat, or be in another account.{% if has.own_plans %} What a project chat has handed out stands on the page of its project.{% endif %} Chats on the own Claude or ChatGPT plan lie on the computer and appear once it is reachable.
 
@@ -16,7 +16,7 @@ needs: inbox
 
 ## Rename, pin, sort {#rename-pin}
 words: rename, title, name, pin, favorite, umbenennen, anheften, oben halten, Titel ändern, Reihenfolge, sortieren, anpinnen, drag, anderer Name für den Chat, oben festhalten, wichtiger Chat nach oben, keep at the top, Überschrift ändern, change the title, falscher Titel, Lieblingschat
-The menu “…” at a chat has [[Rename]] and [[Pin]]. Pinned chats stay at the top. A chat gets its first name by itself from the first question; a name given by hand stays.
+The menu “…” at a chat has [[Rename]] and [[Pin]]. In a wider window the open chat’s name stands at the top left: a click on it opens the same menu. Pinned chats stay at the top. A chat gets its first name by itself from the first question; a name given by hand stays.
 
 ## Delete chats {#delete-chat}
 words: remove, löschen, entfernen, alle Chats löschen, Papierkorb, trash, undo delete, rückgängig, wiederherstellen, restore deleted chat, delete all chats, Gespräch wegwerfen, Unterhaltung weg, get rid of a chat, aus Versehen gelöscht, accidentally deleted, endgültig löschen, alles löschen, alten Kram löschen, kann ich gelöschte zurückholen
@@ -92,7 +92,7 @@ They cannot be changed.
 
 ## Work with the sidebar and the window {#layout}
 words: sidebar, collapse, width, wide, breite, Seitenleiste, einklappen, ausblenden, Breite, wider answers, Vollbild, schmal, Fenster, Layout, linke Leiste weg, Leiste verschwunden, sidebar gone, Seitenleiste wieder einblenden, mehr Platz, breiter machen, hide the left bar, Menü links, linke Spalte
-[[Collapse sidebar]] or ⇧⌘S hides it; its edge can be dragged. In [[Compare]], [[Wider answers]] at the message field uses the whole width of the window. The panel beside a chat (files, browser, workspace) is as wide as one drags it.
+[[Collapse sidebar]] or ⇧⌘S hides it; its edge can be dragged. [[New chat]] then stands at the top left. In [[Compare]], [[Wider answers]] at the message field uses the whole width of the window. The panel beside a chat (files, browser, workspace) is as wide as one drags it.
 
 ## “consens.io was updated. Reload the page to go on.” {#page-updated}
 words: update, reload, neue Version, neu laden, aktualisieren, app updated, stale, refresh, Seite neu laden Meldung, reload message, wurde aktualisiert, es gibt eine neue Version, asks me to reload

@@ -517,6 +517,33 @@ def test_folders_stand_before_the_computer_answers_and_go_with_it(browser, phase
         context.close()
 
 
+def test_the_chat_has_its_name_and_a_page_is_free_of_its_panel(browser, phase4_server):
+    context, page = begin(browser, phase4_server, DESKTOP, Desk())
+    try:
+        name, panel, collapse = page.locator("#chatTitle .chat-title-text"), page.locator("#connectPanel"), page.locator("#sidebarToggleInner")
+        expect(name).to_be_visible()
+        said = name.inner_text()
+        expect(page.locator(".sidebar .bookmark.is-active > p")).to_have_text(said)
+        expect(page).to_have_title(re.compile(re.escape(said)))
+        # The ground behind the name ends where the sidebar begins, or it hides the button that closes it.
+        ground = page.locator(".app-nav-float").evaluate("el => el.getBoundingClientRect().left + parseFloat(getComputedStyle(el, '::before').left)")
+        assert ground >= collapse.bounding_box()["x"] + collapse.bounding_box()["width"]
+        open_panel(page)
+        page.locator("#sidebarTasks").click()
+        expect(page.locator("#tasksPage")).to_be_visible()
+        expect(panel).to_be_hidden()
+        expect(name).to_be_hidden()
+        page.go_back()
+        expect(name).to_have_text(said)
+        expect(panel).to_be_visible()
+        name.click()
+        page.get_by_role("menuitem", name=re.compile("Umbenennen|Rename")).click()
+        page.locator(".chat-title-field").press("Escape")
+        expect(page.locator("#chatTitle")).to_be_focused()
+    finally:
+        context.close()
+
+
 @pytest.mark.parametrize("view", [DESKTOP, DARK], ids=suffix)
 @pytest.mark.parametrize("opened", [True, False], ids=["neben-der-leiste", "ohne-leiste"])
 def test_what_scrolls_away_fades_below_the_folder(browser, phase4_server, view, opened):

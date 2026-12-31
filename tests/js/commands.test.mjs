@@ -83,6 +83,35 @@ it("finds chats and commands by the starts of their words, without accents", () 
   expect(names(ctx)).toEqual([]);
 });
 
+it("finds projects by name, their page, and what can be done with the open chat", () => {
+  const ctx = boot();
+  const pinned = vi.fn(), renamed = vi.fn();
+  ctx.document.body.insertAdjacentHTML("beforeend", '<button id="sidebarProjects"></button>');
+  ctx.App.watch = { openProject: vi.fn(), openProjects: vi.fn() };
+  ctx.App.chatProjects = { all: () => [{ id: "p1", name: "Move to Leipzig" }], nameOf: () => "" };
+  let open = "";
+  ctx.App.chatTitle = { chat: () => open, shown: () => Boolean(open), rename: renamed };
+  ctx.App.chatRow = { actions: id => (id ? [{ action: "pin", label: "Pin", run: pinned }] : []) };
+  ctx.press("k", { metaKey: true });
+  ctx.type("rename");
+  expect(names(ctx)).toEqual([]);
+  ctx.type("project");
+  expect(names(ctx).slice(0, 3)).toEqual(["Projects", "New project", "Move to Leipzig"]);
+  ctx.type("leipz");
+  expect(names(ctx)).toEqual(["Move to Leipzig"]);
+  ctx.press("Enter");
+  expect(ctx.App.watch.openProject).toHaveBeenCalledWith("p1", { focus: true });
+  open = "b1";
+  for (const [words, name, ran] of [["rename", "Rename this chat", renamed], ["pin", "Pin this chat", pinned]]) {
+    ctx.press("k", { metaKey: true });
+    ctx.type(words);
+    expect(names(ctx)).toContain(name);
+    expect(names(ctx)).not.toContain("Unpin this chat");
+    ctx.press("Enter");
+    expect(ran).toHaveBeenCalledTimes(1);
+  }
+});
+
 it("lists the newest chats first, wherever they are kept", () => {
   const ctx = boot();
   const at = day => `2026-12-${day}T10:00:00Z`;

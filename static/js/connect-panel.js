@@ -342,9 +342,10 @@
   }
   // A file or a side chat that opens over a helper takes its place.
   if (typeof MutationObserver === "function") {
-    let covered = stands(OVER);
+    let covered = stands(OVER), away = onPage();
     new MutationObserver(() => {
       if (!window.document?.body) return;
+      if (away !== onPage()) { away = !away; place(); }
       const before = covered;
       covered = stands(OVER);
       if (covered && !before && opened && alone) shut();
@@ -439,11 +440,14 @@
     if (focus) (returnTo?.checkVisibility?.() ?? returnTo?.isConnected ? returnTo : document.getElementById("connectPanelButton"))?.focus({ preventScroll: true });
   }
 
+  function onPage() { return document.body.classList.contains("is-watch-view"); }
+
   // As the activity panel comes and goes (agent-delegation.js setPanelVisible).
   function place() {
     if (!parts) return;
     const { panel, scrim } = parts;
-    const visible = opened && Boolean(now), sheet = visible && !wide();
+    // It belongs to the chat: a page such as Tasks has the whole width, and back in the chat it stands there again.
+    const visible = opened && Boolean(now) && !onPage(), sheet = visible && !wide();
     App.sideLane?.("connect", visible, sheet);
     panel.setAttribute("role", sheet ? "dialog" : "complementary");
     panel.toggleAttribute("aria-modal", sheet);

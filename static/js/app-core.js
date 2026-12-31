@@ -66,25 +66,39 @@
 
   // Same as <title> in templates/index.html.
   const DEFAULT_APP_TITLE = "consens.io";
+  const TITLE_LENGTH = 64;
+  // The chat's own name (chat-title.js). It leads over the question: with several tabs open one looks for the chat.
+  let tabName = "", tabQuestion = "";
+
+  const shortTitle = text => (text.length > TITLE_LENGTH
+    ? `${text.slice(0, TITLE_LENGTH - 1).replace(/[\uD800-\uDBFF]$/, "").trimEnd()}…` : text);
+
+  function drawTabTitle() {
+    const title = tabQuestion ? `${tabName || tabQuestion} | consens.io` : DEFAULT_APP_TITLE;
+    // A hidden tab keeps the run's label in front (tab-status.js).
+    document.title = window.App.tabStatus?.titled?.(title) ?? title;
+  }
+
+  function nameTab(name = "") {
+    const next = shortTitle(String(name || "").replace(/\s+/g, " ").trim());
+    if (next === tabName) return;
+    tabName = next;
+    drawTabTitle();
+  }
 
   function setAppTitle(question = "") {
     const normalized = String(question || "").replace(/\s+/g, " ").trim();
     // The page's one h1, for screen readers (index.html #appHeading).
     const heading = document.getElementById("appHeading");
-    // A hidden tab keeps the run's label in front (tab-status.js).
-    const setTitle = title => { document.title = window.App.tabStatus?.titled?.(title) ?? title; };
+    tabQuestion = shortTitle(normalized);
+    if (!normalized) tabName = "";
+    drawTabTitle();
     if (!normalized) {
-      setTitle(DEFAULT_APP_TITLE);
       if (heading) heading.textContent = DEFAULT_APP_TITLE;
       return;
     }
 
-    const maxQuestionLength = 64;
-    const shortened = normalized.length > maxQuestionLength
-      ? `${normalized.slice(0, maxQuestionLength - 1).replace(/[\uD800-\uDBFF]$/, "").trimEnd()}…`
-      : normalized;
-    setTitle(`${shortened} | consens.io`);
-    if (heading) heading.textContent = shortened;
+    if (heading) heading.textContent = tabQuestion;
   }
 
   // Anhaenge der sichtbaren Frage. Sie gehoeren zu der Nachricht, mit der sie
@@ -775,6 +789,7 @@
     getModelOptionLabel,
     getSelectedModelCount,
     setAppTitle,
+    nameTab,
     setThreadQuestion,
     normalizeQuestionText,
     fillQuestionText,
