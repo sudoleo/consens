@@ -49,6 +49,7 @@
   const MAX_LINES = 20000;
   const PART_LINES = 200;
   const MAX_ROWS = 1000;
+  const FIGURE = /^[-+−]?[$€£]?\s?\d[\d.,'\s]*(?:[%€$£]|EUR|USD|CHF)?$/;
   const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2];
   // 100 % is a page at its printed size: 72 points an inch, 96 CSS pixels.
   const CSS_PER_POINT = 96 / 72;
@@ -67,6 +68,8 @@
     code: 'M9 8l-4 4 4 4M15 8l4 4-4 4',
     download: 'M12 4v11M7 10l5 5 5-5M5 20h14',
     share: 'M12 15V3M8 7l4-4 4 4M7 10H5v11h14V10h-2',
+    copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
+    done: 'M5 12.5l4.5 4.5L19 7.5',
     expand: 'M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7',
     collapse: 'M20 10h-6V4M4 14h6v6M14 10l7-7M10 14l-7 7',
     play: 'M8 5.5v13l11-6.5z',
@@ -373,6 +376,7 @@
     zoom.addEventListener('click', () => toggleMenu(zoomMenu, zoom));
     zoomWrap.append(zoom, zoomMenu);
     const present = toolButton('play', 'Present', startPresenting);
+    const copy = toolButton('copy', 'Copy the content', copyText);
     const downloadWrap = node('div', 'file-viewer-menu-wrap');
     // In the app, App.saveFile opens the iPhone's share sheet.
     const shares = Boolean(App.native?.can('save-file'));
@@ -402,7 +406,7 @@
     closer.title = 'Close preview';
     closer.innerHTML = App.closeIcon?.() || '<svg class="close-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4 4l8 8M12 4l-8 8"/></svg>';
     closer.addEventListener('click', () => close());
-    tools.append(zoomWrap, present, downloadWrap, moreWrap, expand, closer);
+    tools.append(zoomWrap, present, copy, downloadWrap, moreWrap, expand, closer);
     head.append(file, count, tools);
 
     const main = node('div', 'file-viewer-main');
@@ -428,7 +432,7 @@
       App.popover?.menuKeys?.(menu, { close: () => closeMenu(menu), opener: () => menu.previousElementSibling });
     }
     document.body.append(panel);
-    return { panel, resizer, name, glyph, count, zoom, zoomLabel, zoomMenu, present, download, downloadMenu, more,
+    return { panel, resizer, name, glyph, count, zoom, zoomLabel, zoomMenu, present, copy, download, downloadMenu, more,
       moreMenu, expand, closer, main, rail, railCount, thumbs, showRail, stage, pages };
   }
 
@@ -457,6 +461,21 @@
   document.addEventListener('click', event => {
     if (ui && !event.target.closest?.('.file-viewer-menu-wrap')) closeMenus();
   });
+  // The whole text, also where the preview shows only its beginning.
+  let copiedTimer = 0;
+  async function copyText() {
+    const current = view;
+    if (typeof current?.text !== 'string' || !await App.copyText?.(current.text) || current !== view) return;
+    markCopied(true);
+    copiedTimer = setTimeout(() => markCopied(false), 1600);
+  }
+  function markCopied(on) {
+    clearTimeout(copiedTimer);
+    const label = on ? 'Copied' : 'Copy the content';
+    ui.copy.replaceChildren(icon(on ? 'done' : 'copy'));
+    ui.copy.setAttribute('aria-label', label);
+    ui.copy.title = label;
+  }
   async function runDownload(entry, control) {
     if (!entry) return;
     // Disabling the focused button would send Escape to the page instead
@@ -639,6 +658,9 @@
     ui.download.setAttribute('aria-haspopup', (item.downloads || []).length > 1 ? 'menu' : 'false');
     ui.more.parentElement.hidden = typeof item.remove !== 'function';
     ui.present.hidden = true;
+    markCopied(false);
+    ui.copy.hidden = true;
+    trigger?.closest?.('button')?.setAttribute('aria-current', 'true');
     ui.zoom.parentElement.hidden = true;
     ui.pages.replaceChildren(loadingSheet(described));
     ui.thumbs.replaceChildren();
@@ -665,6 +687,7 @@
     if (!view) return;
     closeMenus();
     stopPresenting();
+    view.trigger?.closest?.('button')?.removeAttribute('aria-current');
     view.observer?.disconnect();
     view.thumbObserver?.disconnect();
     for (const entry of view.entries) {
@@ -1141,6 +1164,8 @@
   function showText(current, text, how) {
     if (current !== view) return;
     current.kind = 'text';
+    current.text = text;
+    ui.copy.hidden = !text;
     ui.stage.classList.add('is-text');
     syncRail();
     let content;
@@ -1285,6 +1310,13 @@
       tbody.append(tr);
     });
     grid.append(tbody);
+    // Figures under each other: a column of nothing else stands on the right.
+    const width = Math.max(0, ...rest.map(row => row.length));
+    for (let at = 0; at < width; at++) {
+      const cells = rest.slice(0, MAX_ROWS).map(row => (row[at] || '').trim()).filter(Boolean);
+      if (!cells.length || !cells.every(cell => FIGURE.test(cell))) continue;
+      for (const tr of grid.querySelectorAll('tr')) tr.children[at + 1]?.classList.add('file-viewer-figure');
+    }
     wrap.append(grid);
     wrap._rowsCut = Boolean(read.cut) || rest.length > MAX_ROWS;
     return wrap;

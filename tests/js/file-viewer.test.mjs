@@ -210,4 +210,25 @@ describe('file preview (file-viewer.js)', () => {
     expect(document.querySelector('.file-viewer-sheet-note').textContent).toBe('Showing the first 1000 rows. Download the file for the rest.');
     dom.window.close();
   });
+
+  it('copies the whole text, marks the open file in the chat and sets figures on the right', async () => {
+    const { window, document, dom } = boot();
+    const copied = [];
+    window.App.copyText = async words => { copied.push(words); return true; };
+    const row = document.body.appendChild(document.createElement('button'));
+    const csv = ['Ort,Preis,Notiz', ...Array.from({ length: 1200 }, (_, i) => `Verona,"${i},50 €",1 Bus`)].join('\n');
+    window.App.fileViewer.open({ key: 'c', name: 'kosten.csv', load: text(csv), trigger: row });
+    const copy = document.querySelector('.file-viewer-tool-copy');
+    expect(copy.hidden).toBe(true);
+    expect(row.getAttribute('aria-current')).toBe('true');
+    await vi.waitFor(() => expect(copy.hidden).toBe(false));
+    expect([...document.querySelectorAll('.file-viewer-table tr:nth-child(1) > *')].map(cell => cell.classList.contains('file-viewer-figure')))
+      .toEqual([false, false, true, false, false, false, true, false]);
+    copy.click();
+    await vi.waitFor(() => expect(copy.getAttribute('aria-label')).toBe('Copied'));
+    expect(copied).toEqual([csv]);
+    window.App.fileViewer.close();
+    expect(row.hasAttribute('aria-current')).toBe(false);
+    dom.window.close();
+  });
 });

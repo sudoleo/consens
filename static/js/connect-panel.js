@@ -77,6 +77,8 @@
   // Such a one on its way out: it keeps its words and its width until it is gone.
   let fading = false;
   let covering = "";
+  // Beside the chat when the window became too narrow for both: "asked" or, where it had come by itself, "itself".
+  let narrowed = "";
   let leaving = 0;
   let returnTo = null;
   // Nobody opened it: beside a project's chat it came, and with the project it goes.
@@ -339,7 +341,21 @@
         return true;
       },
     });
-    wideQuery?.addEventListener?.("change", place);
+    wideQuery?.addEventListener?.("change", refit);
+  }
+  // A window that gets narrower is no wish to have the panel over the chat.
+  // It steps aside and stands there again once there is room.
+  function refit() {
+    if (!wide() && covering === "docked") {
+      const by = itself ? "itself" : "asked";
+      rest();
+      narrowed = by;
+    } else if (wide() && narrowed && !opened && now) {
+      const by = narrowed;
+      open(null, { quiet: true });
+      itself = by === "itself";
+    }
+    place();
   }
   // A file or a side chat that opens over a helper takes its place.
   if (typeof MutationObserver === "function") {
@@ -385,6 +401,7 @@
     if (!quiet) App.answerReader?.close?.({ focus: false });
     opened = true;
     itself = false;
+    narrowed = "";
     returnTo = from || null;
     if (projectOf(now.chat).copy) askPlace(now);
     draw();

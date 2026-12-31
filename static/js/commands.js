@@ -85,7 +85,7 @@
     { id: "share", title: "Share the last answer", group: "Chat", words: "link public", slash: "share", target: `${LAST_ANSWER} .agent-share-pill`, shown: true },
     { id: "download", title: "Download as Markdown", group: "Chat", words: "export file save datei exportieren", slash: "download", when: () => Boolean(App.chatDownload?.openChat()), run: () => App.chatDownload.save(App.chatDownload.openChat()) },
     { id: "settle", title: "Settle this chat", group: "Chat", words: "done archive fertig erledigen archivieren", when: () => App.bookmarkUi?.canSettle?.(App.chatDownload?.openChat()) === true, run: () => App.bookmarkUi.settleChats([App.chatDownload.openChat()]) },
-    { id: "rename-chat", title: "Rename this chat", group: "Chat", words: "name title umbenennen titel", when: () => Boolean(App.chatTitle?.shown()), run: () => App.chatTitle.rename() },
+    { id: "rename-chat", title: "Rename this chat", group: "Chat", words: "name title umbenennen titel", when: () => Boolean(App.chatTitle?.can()), run: () => App.chatTitle.rename() },
     { id: "pin-chat", title: "Pin this chat", group: "Chat", words: "keep top anheften", when: () => pinning()?.label === "Pin", run: () => pinning().run() },
     { id: "unpin-chat", title: "Unpin this chat", group: "Chat", words: "anheften lösen", when: () => pinning()?.label === "Unpin", run: () => pinning().run() },
     { id: "project-instructions", title: "Project instructions", group: "Chat", words: "rules context regeln", when: () => Boolean(App.projectInstructions?.current()), run: () => App.projectInstructions.open(App.projectInstructions.current()) },

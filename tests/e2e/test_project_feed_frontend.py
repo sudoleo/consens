@@ -155,6 +155,11 @@ def test_the_entry_projects_and_the_page_of_one_say_what_happens(browser, phase4
             page.wait_for_function("() => document.querySelector('#chatProjectBack').getBoundingClientRect().x < 100")
             edge = toggle.bounding_box()
             assert back.bounding_box()["x"] >= edge["x"] + edge["width"]
+            # New chat and the chat's name leave the way back alone.
+            page.wait_for_function("""() => {
+              const [fresh, back, name] = ['#topNewRunButton', '#chatProjectBack', '#chatTitle'].map(one => document.querySelector(one).getBoundingClientRect());
+              return fresh.width && name.width && fresh.right <= back.left && back.right <= name.left;
+            }""")
         back.click()
         expect(page.locator("#projectPageTitle")).to_have_text("consens")
         expect(back).to_be_hidden()

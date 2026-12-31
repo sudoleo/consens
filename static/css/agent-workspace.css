@@ -179,6 +179,8 @@ button.agent-doc-main:focus-visible { outline: var(--focus-ring); outline-offset
   cursor: pointer; transition: background-color var(--dur-press) var(--ease-standard);
 }
 .agent-file-open:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+/* The file that stands beside the chat. */
+.agent-file-open[aria-current], .agent-doc-main[aria-current] { background: var(--selected); }
 .agent-file-preview-hint {
   flex: none; margin-left: auto; padding: 0 4px; color: var(--ink-3); font-size: var(--font-size-xs);
   transition: color var(--dur-press) var(--ease-standard);

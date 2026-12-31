@@ -2844,8 +2844,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Die Kopfzeile liest die Scrollposition beim Start, beim Scrollen und wenn
   das Watch-Dashboard die Sichtbarkeit wechselt. Änderungen der Klassen am
   Body wie beim Ziehen der Seitenleiste lösen keine Messung aus.
-- **Name des Chats oben links (ab 641 px)** — `chat-title.js` (`App.chatTitle`: `rename()`,
-  `chat()`, `shown()`), `#chatTitle` in `.app-nav-float`. Er liest die aktive Zeile der Chatliste,
+- **Name des Chats oben links (ab 641 px, nur bei geschlossener Seitenleiste)** — `chat-title.js` (`App.chatTitle`: `rename()`,
+  `chat()`, `can()`), `#chatTitle` in `.app-nav-float`. Neben der offenen Liste stünde er doppelt; ⌘K „Umbenennen“ öffnet dort nur das Feld. Er liest die aktive Zeile der Chatliste,
   sonst `#appHeading`; auf dem Start und auf Seiten steht er nicht. Ein Klick öffnet das Menü der
   Zeile an dieser Stelle (`App.chatRow.menu`), „Umbenennen“ (in der Liste auch per Doppelklick auf den offenen Chat) schreibt hier statt in der Zeile
   (`.chat-title-field`), denn die Liste kann zu sein und ein Projektchat hat dort keine sichtbare
@@ -5674,6 +5674,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Deshalb blendet ein Follow-up den bisherigen Konsens auch NICHT mehr beim
   Absenden aus, sondern erst beim Archivieren: bis dahin ist er die Antwort auf
   die Frage, die oben noch als Kopf steht.
+  `reading-line.js` (kein Export, geladen, sobald die Seite ruht, nur Fenster mit Zeiger ab 641 px) hält die Zeile, die
+  gerade gelesen wird, wenn die Spalte eine andere Breite bekommt (Datei, Nebenchat
+  oder Leiste daneben, Seitenleiste, Fenster): das angeklickte Element im Chat, sonst die
+  erste Textzeile unter dem Kopf. Folgt der Chat einer laufenden Antwort, bleibt es weg.
   `App.readingPlace` (`reading-place.js`, davor) merkt sich je Chat die
   Lesestelle: den obersten sichtbaren `[data-turn-key]` (nur seine Kennung) und
   seinen Abstand zur Oberkante, dazu `scrollY`. Beim Verlassen halbiert die Suche

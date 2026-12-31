@@ -521,21 +521,24 @@ def test_the_chat_has_its_name_and_a_page_is_free_of_its_panel(browser, phase4_s
     context, page = begin(browser, phase4_server, DESKTOP, Desk())
     try:
         name, panel, collapse = page.locator("#chatTitle .chat-title-text"), page.locator("#connectPanel"), page.locator("#sidebarToggleInner")
-        expect(name).to_be_visible()
-        said = name.inner_text()
-        expect(page.locator(".sidebar .bookmark.is-active > p")).to_have_text(said)
+        # Beside the open list, where the chat is marked, the name would stand there twice.
+        said = page.locator(".sidebar .bookmark.is-active > p").inner_text()
         expect(page).to_have_title(re.compile(re.escape(said)))
-        # The ground behind the name ends where the sidebar begins, or it hides the button that closes it.
-        ground = page.locator(".app-nav-float").evaluate("el => el.getBoundingClientRect().left + parseFloat(getComputedStyle(el, '::before').left)")
-        assert ground >= collapse.bounding_box()["x"] + collapse.bounding_box()["width"]
+        expect(name).to_be_hidden()
+        collapse.click()
+        expect(name).to_be_visible()
+        expect(name).to_have_text(said)
+        page.locator("#toggleSidebarButton").click()
+        expect(name).to_be_hidden()
         open_panel(page)
         page.locator("#sidebarTasks").click()
         expect(page.locator("#tasksPage")).to_be_visible()
         expect(panel).to_be_hidden()
         expect(name).to_be_hidden()
         page.go_back()
-        expect(name).to_have_text(said)
         expect(panel).to_be_visible()
+        collapse.click()
+        expect(name).to_have_text(said)
         name.click()
         page.get_by_role("menuitem", name=re.compile("Umbenennen|Rename")).click()
         page.locator(".chat-title-field").press("Escape")
@@ -595,5 +598,30 @@ def test_what_scrolls_away_fades_below_the_folder(browser, phase4_server, view, 
         shot(page, f"ordner-beim-scrollen-{'leiste' if opened else 'breit'}-{suffix(view)}")
         folder.click()
         expect(folder).to_have_attribute("aria-expanded", "true")
+    finally:
+        context.close()
+
+
+def test_a_narrower_window_puts_the_panel_aside_and_a_wider_one_brings_it_back(browser, phase4_server):
+    context, page = begin(browser, phase4_server, DESKTOP, Desk())
+    try:
+        panel = open_panel(page)
+        size = page.viewport_size
+        page.set_viewport_size({"width": 1100, "height": size["height"]})
+        expect(panel).to_be_hidden()
+        expect(page.locator("body")).not_to_have_class(re.compile("agent-sidebar-sheet"))
+        page.set_viewport_size(size)
+        expect(panel).to_be_visible()
+        expect(panel).to_have_attribute("role", "complementary")
+        # Asked for in the narrow window it lies over the chat; closed there it stays closed.
+        page.set_viewport_size({"width": 1100, "height": size["height"]})
+        expect(panel).to_be_hidden()
+        page.locator("#connectPanelButton").click()
+        expect(panel).to_have_attribute("role", "dialog")
+        page.keyboard.press("Escape")
+        expect(panel).to_be_hidden()
+        page.set_viewport_size(size)
+        page.wait_for_timeout(300)
+        expect(panel).to_be_hidden()
     finally:
         context.close()

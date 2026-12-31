@@ -120,6 +120,13 @@
     return false;
   }
 
+  // A file, a second chat or the panel docked beside the chat takes the margin.
+  function onPanel(element, x, y) {
+    const there = document.elementFromPoint?.(x, y);
+    const page = element.closest("#appMain");
+    return Boolean(there && page && there !== document.documentElement && there !== document.body && !page.contains(there));
+  }
+
   // The line, and the keys that do the same (commands.js).
   function write(node, element, text) {
     node.textContent = text;
@@ -183,7 +190,8 @@
       }
     }
     const place = positions.find(({ left, top }) => !coversOpenPopover(element,
-      { left, right: left + size.width, top, bottom: top + size.height }));
+      { left, right: left + size.width, top, bottom: top + size.height })
+      && !(element.hasAttribute("data-answer-time") && onPanel(element, left + size.width, top + size.height / 2)));
     if (!place) return false;
     node.style.left = `${Math.round(place.left)}px`;
     node.style.top = `${Math.round(place.top)}px`;

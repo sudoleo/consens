@@ -16,7 +16,7 @@ needs: inbox
 
 ## Rename, pin, sort {#rename-pin}
 words: rename, title, name, pin, favorite, umbenennen, anheften, oben halten, Titel ändern, Reihenfolge, sortieren, anpinnen, drag, anderer Name für den Chat, oben festhalten, wichtiger Chat nach oben, keep at the top, Überschrift ändern, change the title, falscher Titel, Lieblingschat, new tab, neuer Tab, zwei Chats nebeneinander
-The menu “…” at a chat has [[Rename]] and [[Pin]]; with a mouse, a double click on the open chat in the list renames it too. In a wider window the open chat’s name stands at the top left: a click on it opens the same menu. Pinned chats stay at the top. A chat gets its first name by itself from the first question; a name given by hand stays.
+The menu “…” at a chat has [[Rename]] and [[Pin]]; with a mouse, a double click on the open chat in the list renames it too. In a wider window with the sidebar closed the open chat’s name stands at the top left: a click on it opens the same menu. Pinned chats stay at the top. A chat gets its first name by itself from the first question; a name given by hand stays.
 
 Two chats side by side on a computer: [[Open in a new tab]] in the same menu, or a click on the chat with ⌘ (Ctrl) or the middle mouse button.
 
