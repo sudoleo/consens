@@ -525,6 +525,9 @@ test("what a task made in a worktree stays on its branch: the project gets it by
   const one = await setup(t, { files: { "b.txt": "b\n" }, prepare: (project) => {
     git(far, "init", "--bare", "-b", "main");
     git(project, "init", "-b", "main");
+    // The app commits here itself, also on a machine whose Git knows no name.
+    git(project, "config", "user.name", "T");
+    git(project, "config", "user.email", "t@example.org");
     git(project, "add", "-A");
     git(project, "commit", "-m", "one");
     git(project, "remote", "add", "origin", far);

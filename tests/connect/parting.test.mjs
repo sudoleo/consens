@@ -18,6 +18,9 @@ async function planted(t, options = {}) {
   const made = await granted(t, { letters: { settles: 0, again: 30 }, ...options }), { app, server, browser, folder, project } = made;
   fs.writeFileSync(path.join(project, "a.txt"), "one\n");
   git(project, "init", "-q", "-b", "main");
+  // The app commits here itself, also on a machine whose Git knows no name.
+  git(project, "config", "user.name", "T");
+  git(project, "config", "user.email", "t@example.org");
   git(project, "add", ".");
   git(project, "commit", "-qm", "start");
   const say = (chat, text, more = {}) => browser.send(server, "POST /agent", question(chat, text, { project: { id: folder, access: "all" }, ...more }));
