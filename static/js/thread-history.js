@@ -850,6 +850,7 @@
       questionMore.textContent = questionText.dataset.passageLabel || "Show more";
       questionMore.setAttribute("aria-expanded", "false");
       questionBubble.appendChild(questionMore);
+      if (window.App.askCopyButton) questionBubble.append(window.App.askCopyButton());
 
       const { answer, attached, branches } = this.buildHistoryAnswer(turn, turnData, chatId, height);
       // Its question goes back into the field in a new chat, unless a Watch

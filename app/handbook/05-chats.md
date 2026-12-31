@@ -16,7 +16,7 @@ needs: inbox
 
 ## Rename, pin, sort {#rename-pin}
 words: rename, title, name, pin, favorite, umbenennen, anheften, oben halten, Titel ändern, Reihenfolge, sortieren, anpinnen, drag, anderer Name für den Chat, oben festhalten, wichtiger Chat nach oben, keep at the top, Überschrift ändern, change the title, falscher Titel, Lieblingschat
-The menu “…” at a chat has [[Rename]] and [[Pin]]. In a wider window the open chat’s name stands at the top left: a click on it opens the same menu. Pinned chats stay at the top. A chat gets its first name by itself from the first question; a name given by hand stays.
+The menu “…” at a chat has [[Rename]] and [[Pin]]; with a mouse, a double click on the open chat in the list renames it too. In a wider window the open chat’s name stands at the top left: a click on it opens the same menu. Pinned chats stay at the top. A chat gets its first name by itself from the first question; a name given by hand stays.
 
 ## Delete chats {#delete-chat}
 words: remove, löschen, entfernen, alle Chats löschen, Papierkorb, trash, undo delete, rückgängig, wiederherstellen, restore deleted chat, delete all chats, Gespräch wegwerfen, Unterhaltung weg, get rid of a chat, aus Versehen gelöscht, accidentally deleted, endgültig löschen, alles löschen, alten Kram löschen, kann ich gelöschte zurückholen
@@ -81,7 +81,7 @@ words: maximum length, too long, limit, voll, zu lang, Chat voll, Maximum, saved
 
 ## Keyboard shortcuts {#shortcuts}
 words: hotkeys, Tastenkürzel, Tastenkombination, Tastatur, keys, Kurzbefehle, ctrl, cmd, command palette, Befehle, ohne Maus, with the keyboard, Tasten, schneller bedienen, keyboard, Tastaturbefehl
-⌘ on a Mac, Ctrl elsewhere:
+⌘ on a Mac, Ctrl elsewhere (a button's hint names its keys when the mouse rests on it):
 - ⌘K search and commands · ⌘/ list of all shortcuts · ⌘, settings
 - ⇧⌘O new chat · ⇧⌘S sidebar
 - Esc stops the answer (with an empty field) · ⇧Esc goes to the message field

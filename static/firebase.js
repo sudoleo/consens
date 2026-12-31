@@ -4951,6 +4951,8 @@ function createBookmarkMenuButton(title) {
   return button;
 }
 
+// The row whose chat was already on screen when it was last clicked.
+let bookmarkClickedOpen = null;
 // The chat's row a pointer is on, if a click there opens the chat.
 function openableRow(target) {
   if (target.closest(".bookmark-menu-button, .bookmark-settle-button, .bookmark-rename-input")) return null;
@@ -4977,7 +4979,8 @@ document.addEventListener("click", event => {
     return;
   }
   const row = openableRow(event.target);
-  if (!row) return;
+  if (!row || event.detail === 2) return;
+  bookmarkClickedOpen = row.classList.contains("is-active") ? row : null;
   if (!window.App.chatSearch?.open(row.dataset.id)) window.openBookmark(row.dataset.id);
 });
 document.addEventListener("keydown", event => {
@@ -4987,6 +4990,16 @@ document.addEventListener("keydown", event => {
   event.preventDefault();
   const id = label.parentElement.dataset.id;
   if (!window.App.chatSearch?.open(id)) window.openBookmark(id);
+});
+
+// A double click names the open chat, as in a list of files. On any other chat
+// it only opens it: who opens by double click would type the next message into its name.
+document.addEventListener("dblclick", event => {
+  if (event.metaKey || event.ctrlKey || event.shiftKey || window.App.chatSelect?.active?.()) return;
+  const row = window.matchMedia("(hover: hover) and (pointer: fine)").matches ? openableRow(event.target) : null;
+  if (!row || row !== bookmarkClickedOpen) return;
+  event.preventDefault();
+  startBookmarkRename(row);
 });
 
 // The menu lives on <body>, so the list's scrolling and soft edge never cut

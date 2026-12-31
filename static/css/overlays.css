@@ -1139,6 +1139,8 @@ body .chat-input-container :is(.model-picker-menu, .attach-menu)[data-popover]:n
     padding-block: var(--toast-air, 0px);
   }
 
+  .toast.has-controls { --toast-air: 8px; }
+
   /* A long text would have too little width beside the button, which then
      goes under it. */
   .toast.has-action {

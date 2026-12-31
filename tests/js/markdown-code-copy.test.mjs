@@ -43,6 +43,18 @@ describe("Copying a code block", () => {
     expect(output.querySelectorAll(".code-copy")).toHaveLength(1);
   });
 
+  it("copies a message that was sent from the button beside it", async () => {
+    const writeText = vi.fn(async () => {});
+    const { window, document } = boot({ writeText });
+    document.body.innerHTML = '<div class="thread-ask-bubble"><div class="thread-ask-text" data-question="Two\nlines">Two lines</div></div>';
+    const button = window.App.askCopyButton();
+    document.querySelector(".thread-ask-bubble").append(button);
+    expect([button.getAttribute("aria-label"), button.textContent]).toEqual(["Copy message", ""]);
+    button.click();
+    await vi.waitFor(() => expect(button.getAttribute("aria-label")).toBe("Copied"));
+    expect(writeText).toHaveBeenCalledWith("Two\nlines");
+  });
+
   it("says so when the clipboard refuses", async () => {
     const { window, document } = boot({ writeText: vi.fn(async () => { throw new Error("denied"); }) });
     window.App.showPopup = vi.fn();

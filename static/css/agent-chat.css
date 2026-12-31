@@ -790,32 +790,38 @@ body.single-agent-active .thread-history:not([hidden]):has(+ .thread-ask:not([hi
    bubble, on the middle of its last line (11px under the line, half of its
    25.6px), outside the bubble's surface and taking no room, so it comes
    and goes with the run without moving a thing. A glyph in the quiet ink
-   of the row under the answer. With a mouse it shows while the pointer is
+   of the row under the answer. Copy stands between it and the bubble, and stays
+   while the pencil goes. With a mouse it shows while the pointer is
    on the message (the pencil is part of it, so reaching for it keeps it)
    or the keyboard is on it, as a code block's Copy does (base.css); under
    a finger, which has no hover, always. 44px for the finger, the drawn
    square stays 32px. */
 :is(#threadAsk, .thread-history-question) .thread-ask-bubble { position: relative; }
-.thread-ask-edit {
+:is(.thread-ask-edit, .thread-ask-copy) {
   position: absolute; right: 100%; bottom: calc(11px + var(--line-height-reading) * var(--font-size-base) / 2 - 16px);
   display: grid; place-items: center; width: 32px; height: 32px; margin-right: var(--space-1); padding: 0;
   border: 0; border-radius: var(--radius-2xs); background: transparent; color: var(--ink-3); cursor: pointer;
   transition: opacity var(--dur-press) var(--ease-standard), background-color var(--dur-press) var(--ease-standard),
     color var(--dur-press) var(--ease-standard);
 }
-.thread-ask-edit[hidden], body.thread-message-pending .thread-ask-edit, .thread-ask.is-watch-run .thread-ask-edit { display: none; }
+.thread-ask-edit { margin-right: calc(var(--space-1) + 34px); }
+.thread-ask-pending .thread-ask-copy, .thread-ask-edit[hidden], body.thread-message-pending .thread-ask-edit, .thread-ask.is-watch-run .thread-ask-edit { display: none; }
 /* A message with files has none: the pencil gives back words, not files,
    and a message of files alone reads as their names. */
 :is(.thread-ask, .thread-history-question):has(> .message-attachments:not([hidden]) > *) .thread-ask-edit { display: none; }
+.thread-ask-copy.is-copied { color: var(--ink); }
+.thread-ask-copy svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round; }
 .thread-ask-edit svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 @media (hover: hover) and (pointer: fine) {
-  .thread-ask-edit { opacity: 0; }
-  :is(.thread-ask, .thread-history-question):hover .thread-ask-edit, .thread-ask-edit:focus-visible { opacity: 1; }
-  .thread-ask-edit:hover { background: var(--raise); color: var(--ink); }
+  :is(.thread-ask-edit, .thread-ask-copy) { opacity: 0; }
+  :is(.thread-ask, .thread-history-question):hover :is(.thread-ask-edit, .thread-ask-copy), :is(.thread-ask-edit, .thread-ask-copy):focus-visible { opacity: 1; }
+  :is(.thread-ask-edit, .thread-ask-copy):hover { background: var(--raise); color: var(--ink); }
 }
-.thread-ask-edit:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+:is(.thread-ask-edit, .thread-ask-copy):focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 @media (pointer: coarse) {
-  .thread-ask-edit::after { content: ""; position: absolute; inset: var(--hit-slop); }
+  /* Two targets of a finger's size beside each other. */
+  .thread-ask-edit { margin-right: calc(var(--space-1) + 46px); }
+  :is(.thread-ask-edit, .thread-ask-copy)::after { content: ""; position: absolute; inset: var(--hit-slop); }
 }
 /* The empty Consensus section between question and answer (order 3) adds no
    gap of its own: the question's margin is the whole distance, as in the
@@ -2755,7 +2761,7 @@ button.thread-switch:focus-visible { outline: var(--focus-ring); outline-offset:
   /* No pencil: a long press on the bubble opens Copy and Edit
      (agent-chat.js). The press selects nothing and opens no callout of
      iOS's own. */
-  .thread-ask-edit { display: none; }
+  :is(.thread-ask-edit, .thread-ask-copy) { display: none; }
   .thread-ask-bubble { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
   /* What runs now is a state, not text, and the empty page around the texts
      is none either: a long press there marked the nearest block, grey across

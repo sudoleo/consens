@@ -268,6 +268,11 @@ def test_the_list_is_walked_with_the_keyboard_and_never_marked(desk):
     row(page, "Bewerbung kürzen").dblclick()
     expect(page.locator("#threadAskText")).to_have_text("Kürze die Bewerbung.")
     assert not page.evaluate("() => String(getSelection()).trim()")
+    # The first double click only opens it; one on the open chat names it.
+    expect(page.locator(".bookmark-rename-input")).to_have_count(0)
+    row(page, "Bewerbung kürzen").dblclick()
+    expect(page.locator(".bookmark-rename-input")).to_be_focused()
+    page.keyboard.press("Escape")
     titles = page.locator("#bookmarksContainer .bookmark > p").all_text_contents()
     page.locator("#bookmarksContainer .bookmark > p").first.focus()
     page.keyboard.press("ArrowDown")
