@@ -1,5 +1,5 @@
 {
-  "sources": "fecf048aaa5d",
+  "sources": "22af9a583786",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -927,7 +927,7 @@
     {
       "name": "native-gestures",
       "src": "/static/dist/later-native-gestures.318f6f46e3a9.js",
-      "style": "/static/dist/later-native-gestures.02371c9a7d9c.css"
+      "style": "/static/dist/later-native-gestures.9d3b95498088.css"
     },
     {
       "name": "native-passages",
@@ -1137,7 +1137,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "38f3f39de51b",
+      "hash": "7a01a5cfde32",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -1353,8 +1353,8 @@
     "later-memory-notes.a94574bd327e.js",
     "later-mention.74b47e367dca.js",
     "later-mention.0720a6dd1a85.js",
+    "later-native-gestures.02371c9a7d9c.css",
     "later-native-gestures.656c9fbb8126.css",
-    "later-native-gestures.75396558f5ca.css",
     "later-native-gestures.7816ce90c93f.js",
     "later-native-gestures.4523b893808e.js",
     "later-native-passages.ff1bd91746d5.css",
