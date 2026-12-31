@@ -297,7 +297,7 @@ export class App {
     // A browser that asked before a restart still waits for its yes.
     this.windows?.look();
     this.sweeper = setInterval(() => this.changes.clean(), SWEEP_EVERY);
-    this.cleaner = setInterval(() => { this.clean(); this.keepPrograms(); }, CLEAN_EVERY);
+    this.cleaner = setInterval(() => { this.clean(); this.keepPrograms(); if (!this.runs.shut && this.strain.level < 2) void this.coordination.tidy(); }, CLEAN_EVERY);
     this.guarded = Math.min(30_000, this.unlinkedLimit);
     this.checked = Date.now();
     this.guard = setInterval(() => { this.checkLink(); this.enforce(); this.store.flush(); this.runs.recover(); this.names.all(); }, this.guarded);

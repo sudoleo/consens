@@ -1116,7 +1116,12 @@ Bericht, der sagt, wo die Änderungen sind (`placeTold`; `brought: {turn, state,
   Was der Chat selbst ins Projekt gebracht oder nur umbenannt hat, zählt nicht dazu.
 - Eine Aufgabe aus einem Programm, das noch auf den Klick des Nutzers wartete, wartet weiter darauf (`combine.mjs brings`): Was er dort zurückgenommen hatte, steht nirgends vermerkt.
 - Eine gestoppte oder abgebrochene Antwort geht nirgendwohin. Nimmt der Nutzer eine Übernahme zurück, wartet dieser Chat ab da auf seinen Klick (`by_hand`).
-- Ab 24 Kopien kann eine ungenutzte automatische oder Aufgaben-Kopie weichen, von der das Projekt alles hat (`Projects.spare`). Ist keine entbehrlich, arbeitet die Aufgabe im Ordner und stellt sich dort an.
+- Ab 24 Kopien kann eine ungenutzte automatische oder Aufgaben-Kopie sofort weichen, von der das Projekt alles hat (`Projects.spare`). Ist keine entbehrlich, arbeitet die Aufgabe im Ordner und stellt sich dort an.
+- **Alte Kopien gehen von selbst** (`Projects.outdated`, alle 10 Minuten bis zu vier, solange der Rechner Speicher hat). Automatische und Aufgaben-Kopien weichen, wenn ihr Chat einen Tag ruht und das Projekt alles hat.
+  Nach drei Tagen weicht auch eine, die noch bis zu 300 Dateien und 50 MB für sich allein hat: Diese Dateien, auch von Git ignorierte, kommen vorher geprüft in einen Ordner `~/consens/<Titel> Rest-…` (`Copies.setAside`).
+  `moved.kept` nennt ihn, die Leiste am Chat und das Modell sagen es weiter. Mehr als das, eine Verknüpfung oder Unlesbares lässt die Kopie stehen; einen Tag später wird sie wieder geprüft.
+  Was in Git liegt, zählt nur dann als vorhanden, wenn das Git des Projekts selbst jeden Commit erreicht: Branches, Tags, Stashes, Worktrees und alles, worauf die Kopie seit ihrem Beginn stand (`Repository.held`). Eine vorgemerkte Fassung, die in keiner Datei steht, hält die Kopie ebenfalls.
+  Vom Nutzer verlangte Kopien und solche mit zurückgenommener Übernahme (`by_hand`) bleiben, bis er sie verwirft.
 
 **Updates.** Die Seite des Projekts zeigt, was geschieht. Von selbst steht dort das Ergebnis jeder Aufgabe. Will der Nutzer mehr, sagt er es dem Projektchat in seinen Worten („ich will Bild-Updates aus jeder Session“):
 Der gibt es mit der Aufgabe weiter, auch an laufende mit `message_chat`, und die Aufgabe schickt unterwegs `post_update`. Text (400 Zeichen) und Kennungen der Bilder stehen an ihrem Eintrag
@@ -2783,7 +2788,7 @@ In ein Repository, das in einem anderen liegt, sieht das Programm dabei nicht hi
 einem Stand etwas geändert, warnt es auch dann vor möglichem Verlust.
 Was Git auslässt, zählt weiter mit. Danach arbeitet der Chat im Projekt, und das Modell erfährt es einmal, mit
 den Dateien, die beim Verwerfen nur in der Kopie lagen. Von selbst löscht das Programm nur eine automatische oder Aufgaben-Kopie, von der
-das Projekt nachweislich alles hat, und nur, wenn der Platz für eine neue gebraucht wird.
+das Projekt nachweislich alles hat oder der kleine Rest aufgehoben ist ([Koordinierender Chat](#koordinierender-chat), „Alte Kopien gehen von selbst“).
 
 **Automatische Wahl.** Ab `copies: 2` schickt die Seite bei einer normalen Nachricht mit Projektordner
 `auto_workspace: true` in der unterschriebenen Anfrage. Bei der Annahme prüft Connect mit `Runs.atWork`,
@@ -6617,6 +6622,12 @@ Rechts neben jedem Abo-Chat. Sie öffnet auf ihren Knopf oben rechts oder mit ei
 einen Helfer; ein Punkt daran heißt, dass etwas auf den Nutzer wartet. Ab
 1200 px steht sie neben dem Chat und bleibt beim Wechsel zu einem anderen Chat offen,
 darunter liegt sie darüber, am Handy über die ganze Seite.
+
+Neben einem Chat eines Projekts trägt sie dessen Namen, „…“ (`project-menu.js`) und zuoberst nach
+dem, was auf den Nutzer wartet, die übrigen Chats des Projekts (`project-runs.js`): was jemanden
+braucht, arbeitet, wartet und fertig ist. Dort kommt sie ab 1200 px von selbst und geht, wenn der
+Nutzer das Projekt verlässt. Schließt er sie, bleibt sie zu, bis er sie wieder öffnet
+(`consensio.projectRuns.v1`).
 
 Von oben nach unten: was auf den Nutzer wartet (Frage eines Helfers, Dateien der gewählten
 Antwort, die im Projekt noch fehlen), der Plan der laufenden Antwort, wenn der Nutzer ihn aus dem

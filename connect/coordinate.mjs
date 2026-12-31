@@ -194,16 +194,28 @@ export class Coordination {
 
   /** Whether one more copy can be made. An old one that nobody needs makes way for it. Without room the task works in the project folder. */
   async room() {
-    const { projects } = this.runs, idle = (id) => !this.runs.of(id).length && !this.runs.going.has(id) && !this.bringing.has(id) && !this.timers.has(id) && !this.lived(id) && !this.runs.undo.at(id) && !projects.replacing.has(id) && !this.store.get(id)?.running
-      && !this.runs.stoppingIn(this.store.get(id)?.twin?.folder);
-    if (projects.full === "copies_full") {
-      this.cleaning ??= projects.spare(idle, (id) => this.vacate(id))
-        .catch((error) => this.log("copy_failed", { error: error.code || error.name }))
-        .finally(() => { this.cleaning = null; });
-      await this.cleaning;
-    }
+    const { projects } = this.runs;
+    if (projects.full === "copies_full") await this.cleared(() => projects.spare((id) => this.rests(id), (id) => this.vacate(id)));
     return !projects.full;
   }
+
+  /** Whether nothing of a chat is at work, begins, or stands ready in its copy. */
+  rests(id) {
+    const { projects } = this.runs;
+    return !this.runs.of(id).length && !this.runs.going.has(id) && !this.bringing.has(id) && !this.timers.has(id) && !this.lived(id) && !this.runs.undo.at(id) && !projects.replacing.has(id) && !this.store.get(id)?.running
+      && !this.runs.stoppingIn(this.store.get(id)?.twin?.folder);
+  }
+
+  /** Copies are looked through once at a time: whoever asks meanwhile waits for that. */
+  cleared(work) {
+    this.cleaning ??= work()
+      .catch((error) => this.log("copy_failed", { error: error.code || error.name }))
+      .finally(() => { this.cleaning = null; });
+    return this.cleaning;
+  }
+
+  /** Lets go the copies of chats that have rested long enough. */
+  tidy() { return this.cleared(() => this.runs.projects.outdated((id) => this.rests(id), (id) => this.vacate(id))); }
 
   /** What a task says to the person while it works, with the pictures it shows for that. */
   posted(id, text, pictures) {

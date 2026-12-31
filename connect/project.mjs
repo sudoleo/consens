@@ -24,11 +24,13 @@ import { identityOf, sameFolder } from "./identity.mjs";
 import { ignoring } from "./ignored.mjs";
 import { keptBack } from "./places.mjs";
 import { privateDir, readJson, sweepUnfinished, writeJson } from "./paths.mjs";
-import { createWorkspace, folded, markOf, openNoLinks, openPlain, openWorkspace, readPlain, removeWorkspace, written } from "./workspace.mjs";
+import { copyPlain, createWorkspace, folded, markOf, openNoLinks, openPlain, openWorkspace, readPlain, removeWorkspace, written } from "./workspace.mjs";
 
 /** Of the project's own files. A folder with more is no project but a whole disk, and copying it would take minutes. */
 const MAX_FILES = 100_000;
 const AT_ONCE = 64;
+/** So much of a copy nobody uses any more is kept when it goes (`setAside`). One that has more only for itself stays whole. */
+const MOST_KEPT = 300, KEPT_BYTES = 50 * 1024 * 1024;
 /** Belong to a computer and not to a project: in the copy, because programs need them, but never compared. */
 const HEAVY = new Set([".git", ".hg", ".svn", "node_modules", "bower_components", "__pycache__", "venv", ".venv", "site-packages", ".tox", ".mypy_cache", ".pytest_cache", ".ruff_cache", ".gradle", ".next", ".nuxt", ".turbo", ".cache", ".parcel-cache", "Pods", "DerivedData"]);
 /** Say what a program or an agent may do from now on, so no agent takes them over. */
@@ -831,7 +833,7 @@ export class Copies {
     const moved = aside.filter(({ mine }) => mine && deleted.some(other => same(other.there, mine)));
     found.push(...moved);
     found.sort((a, b) => (a.name < b.name ? -1 : 1));
-    return { found, both, past, left: aside.length - moved.length, now, closed: !open() };
+    return { found, both, past, aside: aside.filter((one) => !moved.includes(one)), left: aside.length - moved.length, now, closed: !open() };
   }
 
   /** Both versions as they are now, in one word: so whoever looks again can tell whether it is still the same. */
@@ -1015,21 +1017,23 @@ export class Copies {
    * What would be gone with the copy because the project does not have it right
    * now: how many files, the `names` of those that are known, and whether its
    * repositories have something new. Layers do not count, as in `needless`:
-   * what was brought over can have been undone there since.
+   * what was brought over can have been undone there since. `automatic`:
+   * nobody was asked, so what Git has only counts as kept where the project's
+   * own Git has it, and `rest` names every file, also those Git ignores.
    */
   async unsaved(id, may = always, final = false, automatic = false) {
     const { layers: _layers, ...copy } = this.get(id);
-    const { found, past, both, left, closed, now } = await this.changed(copy, may);
+    const { found, past, both, aside, left, closed, now } = await this.changed(copy, may);
     if (closed) throw problem("folder_gone");
     const names = [...found, ...past].map(({ name }) => name);
-    const safe = await this.checked(copy, now, automatic ? null : names);
+    const safe = await this.checked(copy, now, automatic ? null : names, automatic);
     const hash = createHash("sha256");
-    for (const one of [...found, ...past, ...both]) hash.update(JSON.stringify([one.name, this.stamp(copy, one)]));
+    for (const one of [...found, ...past, ...both, ...(automatic ? aside : [])]) hash.update(JSON.stringify([one.name, this.stamp(copy, one)]));
     const comparison = hash.digest("hex");
     const snapshot = final ? currentTree(copy.folder) : (await treeState(copy.folder)).tree;
     if (!this.ours(copy) || !may() || !this.here(copy)) throw problem("folder_gone");
     if (safe?.left) return { files: safe.left.length + left, names: safe.left, git: false, pushed: safe.branch, snapshot, comparison };
-    return { files: names.length + left, names, git: !safe, snapshot, comparison };
+    return { files: names.length + left, names, git: !safe, snapshot, comparison, ...(automatic ? { rest: [...found, ...past, ...aside].map(({ name, mine }) => ({ name, gone: mine === null, bytes: mine === null ? 0 : statOf(copy.folder, name)?.size ?? 0 })) } : {}) };
   }
 
   /** Those of these files that the copy has committed and pushed (repository.mjs `pushed`). */
@@ -1056,6 +1060,34 @@ export class Copies {
     return lost;
   }
 
+  /**
+   * Puts the few files only this copy has into a folder of their own, so that
+   * the rest of it can go. Resolves to that folder ("" where files are only
+   * missing in the copy) and its identity, or to null
+   * where one of them could not be copied whole: then nothing is left of it.
+   */
+  async setAside(id, rest, title) {
+    const copy = this.get(id), files = rest.filter(({ gone }) => !gone);
+    if (files.length > MOST_KEPT || files.reduce((sum, { bytes }) => sum + bytes, 0) > KEPT_BYTES) return null;
+    if (!files.length) return { folder: "", made: null };
+    const folder = createWorkspace(this.files, title), made = identityOf(folder);
+    try {
+      let room = KEPT_BYTES;
+      for (const { name } of files) {
+        const to = path.join(folder, native(name));
+        fs.mkdirSync(path.dirname(to), { recursive: true, mode: 0o700 });
+        room -= await copyPlain(copy.folder, native(name), to, room);
+        const [was, is] = [await this.version(copy.folder, name), await this.version(folder, name)];
+        if (!was || !same({ ...was, mode: is?.mode }, is)) throw problem("folder_gone");
+      }
+      return { folder, made };
+    } catch (error) {
+      this.log("copy_kept", { copy: id, error: error.code || error.name });
+      await removeWorkspace(this.files, folder, made);
+      return null;
+    }
+  }
+
   /** Inert until the chat durably gives up this exact copy. */
   prepareDiscard(id, snapshot) {
     if (!/^[0-9a-f]{64}$/.test(snapshot)) throw problem("folder_gone");
@@ -1067,8 +1099,8 @@ export class Copies {
     return Boolean(await this.checked(copy, now));
   }
 
-  /** Only an explicit discard (with `names`) may discount work Git keeps elsewhere. */
-  async checked(copy, now, names = null) {
+  /** Only an explicit discard (with `names`) may discount work Git keeps elsewhere, `held` only what the project's own Git has. */
+  async checked(copy, now, names = null, held = false) {
     const { folder, project, logs } = copy;
     const repositories = [];
     const again = await this.look(copy, repositories);
@@ -1076,8 +1108,10 @@ export class Copies {
     const before = standing(folder, repositories);
     const unchanged = copy.git === before;
     if (!repositories.length) return unchanged ? {} : null;
-    if ((!unchanged && !names) || !this.repository) return null;
-    const safe = await this.repository.alone(folder, names || [], project, repositories, { unchanged, logs }).catch(() => null);
+    if ((!unchanged && !names && !held) || !this.repository) return null;
+    const safe = await (held && !unchanged
+      ? this.repository.held(folder, project, repositories, { logs }).then((all) => (all ? {} : null))
+      : this.repository.alone(folder, names || [], project, repositories, { unchanged, logs })).catch(() => null);
     if (!safe) return null;
     // The Git subprocesses can take seconds. A new file or operation in
     // the meantime invalidates their answer.

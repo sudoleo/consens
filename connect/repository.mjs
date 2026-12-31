@@ -139,8 +139,8 @@ const indexOf = (git) => {
 };
 
 /** Commits that a reset may have left only in this copy's log. */
-function sinceCopy(git, since) {
-  const log = readPlain(git, path.join("logs", "HEAD"), REFS_BYTES);
+function sinceCopy(git, since, name = "HEAD") {
+  const log = readPlain(git, path.join("logs", ...name.split("/")), REFS_BYTES);
   if (!log && !since) return [];
   if (!log?.bytes || log.bytes.length < since) return null;
   const commits = new Set();
@@ -151,6 +151,18 @@ function sinceCopy(git, since) {
     for (const commit of [from, to]) if (!/^0+$/.test(commit)) commits.add(commit);
   }
   return [...commits];
+}
+
+/** What the worktrees of a repository stand on, or null where one cannot be read. */
+function besides(git) {
+  const dir = path.join(git, "worktrees"), commits = [];
+  if (!fs.existsSync(dir)) return commits;
+  for (const name of fs.readdirSync(dir)) {
+    const said = readPlain(git, path.join("worktrees", name, "HEAD"), 4096)?.bytes?.toString("utf8").trim();
+    if (COMMIT.test(said)) commits.push(said);
+    else if (!said?.startsWith("ref: refs/heads/")) return null;
+  }
+  return commits;
 }
 
 /** The names a repository has for its commits, read where Git keeps them. */
@@ -617,6 +629,42 @@ export class Repository {
       branch ||= headOf(path.join(place, ".git"));
     }
     return { left: [...left], branch };
+  }
+
+  /**
+   * Whether the repositories of `original` have every commit a copy of that
+   * folder names or has stood on since, so that only files can still be
+   * missing there. False as well where one cannot be read for certain, where
+   * something is unfinished, and where a version is staged that no file has.
+   */
+  async held(folder, original, known, { logs = {} } = {}) {
+    if (!known.length || !this.program) return false;
+    const here = this.within(folder);
+    if (here.length !== known.length || known.some((name) => !here.some((repository) => path.join(repository, ".git") === name))) return false;
+    for (const repository of here) {
+      const git = path.join(folder, repository, ".git"), root = path.join(original, repository), other = gitOf(root, this.home);
+      if (other?.root !== root || !fs.lstatSync(git, { throwIfNoEntry: false })?.isDirectory()) return false;
+      const source = new Names(other);
+      if (pending(git) || !source.resolved()) return false;
+      const index = indexOf(git);
+      const mine = await this.inside(path.join(folder, repository), async (ask, { names: refs }) => {
+        if (refs.git !== git || !refs.resolved()) return null;
+        if (parts(await ask("ls-files", "--stage", "-z")).some((line) => line.startsWith("160000"))) return null;
+        const open = await ask("status", "--porcelain", "-z", "--untracked-files=no", "--no-renames", "--ignore-submodules=dirty");
+        if (parts(open).some((line) => /^(?:U.|.U|[^ ][^ ]) /.test(line))) return null;
+        const recent = sinceCopy(git, logs[`${repository ? `${repository}/` : ""}.git`] || 0), stashed = sinceCopy(git, 0, "refs/stash"), beside = besides(git);
+        return recent && stashed && beside && [...refs.tips("heads"), ...refs.tips("tags"), refs.head.commit, refs.commit("refs/stash"), ...recent, ...stashed, ...beside].filter(Boolean);
+      });
+      if (!mine || pending(git) || index !== indexOf(git)) return false;
+      const stashes = sinceCopy(source.common, 0, "refs/stash");
+      const there = new Set([source.head.commit, ...source.tips("heads"), ...(stashes || []), source.commit("refs/stash"), ...source.tips("tags"), ...source.tips("remotes")].filter(Boolean));
+      const open = [...new Set(mine)].filter((commit) => !there.has(commit));
+      if (open.length > MOST_TIPS) return false;
+      // Asked in the original: a commit it does not know is an error there, and so an answer as well.
+      const only = open.length ? await this.inside(root, (ask) => ask("rev-list", "--max-count=1", ...open, "--not", ...[...there].slice(0, MOST_TIPS))).catch(() => null) : "";
+      if (only === null || only.trim()) return false;
+    }
+    return true;
   }
 
   /**

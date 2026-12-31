@@ -114,6 +114,111 @@ test("a full set of protected copies does not queue an automatic writer", async 
   assert.equal(app.store.get(next).twin, undefined);
 });
 
+/** A chat beside a direct writer: its copy has brought over what it made, and the writer is gone. */
+async function rested(t, { prepare } = {}) {
+  const one = await setup(t, { prepare });
+  const { app, server, say, quiet } = one;
+  const direct = await newChat(server), chat = await newChat(server);
+  const running = say(direct, "steps hush");
+  await until(() => app.runs.running.get(direct)?.begun);
+  await say(chat, save({ "new.txt": "ok" }), { auto_workspace: true });
+  app.runs.stop(direct, app.runs.running.get(direct).request);
+  await running;
+  await quiet();
+  assert.equal(one.read("new.txt"), "ok");
+  const { folder } = app.store.get(chat).twin, day = 24 * 60 * 60_000;
+  // Each round is a day after the one before, so that nothing counts as looked at already.
+  let round = Date.parse(app.store.get(chat).updated_at);
+  const after = (days) => app.runs.projects.outdated((id) => app.coordination.rests(id), async () => {}, round += days * day);
+  return { ...one, chat, folder, after, twin: () => app.store.get(chat).twin, moved: () => app.store.get(chat).moved };
+}
+
+test("a copy that rested for a day goes if the project has all of it, without waiting for a full set", async (t) => {
+  const { app, after, twin, moved, folder } = await rested(t);
+  await after(0.9);
+  assert.equal(twin().folder, folder);
+  await after(0.2);
+  assert.deepEqual([twin(), fs.existsSync(folder), moved().spare, moved().kept], [undefined, false, true, undefined]);
+  assert.ok(app.store.chats.size);
+});
+
+test("a small rest only the copy has is put aside after three days, and only then the copy goes", async (t) => {
+  const { app, server, chat, after, twin, moved, folder, drivers, say } = await rested(t);
+  fs.mkdirSync(path.join(folder, "notes"));
+  fs.writeFileSync(path.join(folder, "notes", "small.txt"), "only here");
+  fs.unlinkSync(path.join(folder, "a.txt"));
+  await after(1.5);
+  assert.equal(twin().folder, folder, "somebody may still decide about it");
+  await after(2);
+  assert.deepEqual([twin(), fs.existsSync(folder)], [undefined, false]);
+  const { kept, lost } = moved();
+  assert.deepEqual(lost, ["a.txt", "notes/small.txt"]);
+  assert.equal(fs.readFileSync(path.join(kept, "notes", "small.txt"), "utf8"), "only here");
+  assert.equal((await server.ask("GET", `/agent/chats/${chat}/folder`)).json.kept, path.basename(kept));
+  await say(chat, "hello");
+  assert.ok(drivers.claude.log.some(({ text, instructions }) => `${text}${instructions}`.includes(path.basename(kept))), "the model hears where they are");
+  assert.ok(app.store.get(chat));
+});
+
+test("a copy stays whole where its rest is too much, cannot be copied, or changes while it is put aside", async (t) => {
+  const { app, after, twin, folder } = await rested(t);
+  const kept = () => fs.readdirSync(app.runs.projects.copies.files).filter((name) => name.includes("Rest"));
+  for (let i = 0; i < 301; i += 1) fs.writeFileSync(path.join(folder, `many-${i}.txt`), String(i));
+  await after(4);
+  assert.deepEqual([twin().folder, kept()], [folder, []]);
+  for (let i = 0; i < 301; i += 1) fs.unlinkSync(path.join(folder, `many-${i}.txt`));
+  fs.writeFileSync(path.join(folder, "big.bin"), Buffer.alloc(51 * 1024 * 1024));
+  await after(4);
+  assert.deepEqual([twin().folder, kept()], [folder, []]);
+  fs.unlinkSync(path.join(folder, "big.bin"));
+  if (process.platform !== "win32") {
+    fs.symlinkSync("/etc/hosts", path.join(folder, "link"));
+    await after(4);
+    assert.deepEqual([twin().folder, kept()], [folder, []]);
+    fs.unlinkSync(path.join(folder, "link"));
+  }
+  fs.writeFileSync(path.join(folder, "small.txt"), "one");
+  const { copies } = app.runs.projects, aside = copies.setAside.bind(copies);
+  const late = t.mock.method(copies, "setAside", async (...args) => {
+    const made = await aside(...args);
+    fs.writeFileSync(path.join(folder, "small.txt"), "written later");
+    return made;
+  });
+  await after(4);
+  late.mock.restore();
+  // The copy is only cleared as it was when it was compared, so the later words stand somewhere.
+  const later = [folder, ...fs.readdirSync(path.dirname(folder)).filter((name) => name.endsWith(".leaving")).map((name) => path.join(path.dirname(folder), name))]
+    .filter((place) => fs.existsSync(path.join(place, "small.txt"))).map((place) => fs.readFileSync(path.join(place, "small.txt"), "utf8"));
+  assert.deepEqual(later, ["written later"]);
+});
+
+test("Git in a copy keeps it only for what the project's own Git does not have", async (t) => {
+  const prepare = (project) => { git(project, "init", "-q", "-b", "main"); git(project, "add", "."); git(project, "commit", "-qm", "start"); };
+  const { project, after, twin, folder } = await rested(t, { prepare });
+  const stays = async (why) => { await after(4); assert.equal(twin()?.folder, folder, why); };
+  const at = (...args) => git(folder, ...args);
+  at("commit", "-q", "--allow-empty", "-m", "only in the copy");
+  await stays("a commit");
+  // Taken back, it still stands in the log.
+  at("reset", "-q", "--hard", "HEAD~1");
+  fs.writeFileSync(path.join(folder, "new.txt"), "ok");
+  await stays("a commit only the log knows");
+  // The project gets it: from here on nothing of Git is only in the copy.
+  git(project, "fetch", "-q", folder, `${at("rev-parse", "HEAD@{1}")}:refs/heads/fetched`);
+  fs.writeFileSync(path.join(folder, "a.txt"), "staged\n");
+  at("add", "a.txt");
+  fs.writeFileSync(path.join(folder, "a.txt"), lines());
+  await stays("a staged version that no file has");
+  at("reset", "-q");
+  at("stash", "push", "-q", "--include-untracked");
+  at("stash", "apply", "-q");
+  await stays("a stash");
+  at("stash", "drop", "-q");
+  at("branch", "beside");
+  await after(4);
+  assert.deepEqual([twin(), fs.existsSync(folder)], [undefined, false]);
+});
+
 test("an interrupted automatic copy is retried in isolation on the next message", async (t) => {
   const { app, server, say, read, quiet, project } = await setup(t);
   const writer = await newChat(server), other = await newChat(server);
@@ -353,7 +458,7 @@ test("room below the threshold is recovered even after several simultaneous admi
   for (const id of ids) app.store.save({ ...app.store.get(main), id, coordinates: undefined, apart: "automatic", twin: { id: id.slice(-16), folder: "/none" } });
   t.mock.method(projects, "rejoin", async (id, consent) => {
     const chat = app.store.get(id);
-    if (!consent) return { copy: chat.twin.id, seen: "seen", files: 0, git: false };
+    if (!consent?.copy) return { copy: chat.twin.id, seen: "seen", files: 0, git: false };
     app.store.save({ ...chat, twin: undefined, apart: undefined });
     return null;
   });

@@ -4,6 +4,7 @@
  */
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
+import path from "node:path";
 
 import { LEVELS, OWN, Refusal, above, keyed, publicProject } from "./access.mjs";
 import { Branches } from "./branch.mjs";
@@ -1286,8 +1287,9 @@ export class Api {
 
   folder(_request, id) {
     const place = this.runs.placeOf(id);
-    const project = place && place !== this.store.get(id).folder;
-    return json(200, { here: Boolean(place), ...(!place && this.runs.projects.absent(id) ? { missing: true } : {}), branch: project ? plainText(branchOf(place, this.access.home), 200) : "" });
+    const chat = this.store.get(id), { folder, moved } = chat, project = place && place !== folder;
+    const kept = moved?.kept && fs.existsSync(moved.kept) ? { kept: path.basename(moved.kept) } : {};
+    return json(200, { ...kept, ...(this.runs.projects.may(chat, () => true) ? { clears: true } : {}), here: Boolean(place), ...(!place && this.runs.projects.absent(id) ? { missing: true } : {}), branch: project ? plainText(branchOf(place, this.access.home), 200) : "" });
   }
 
   /** A window opens on somebody's screen, so an approved browser has to ask for it, on every level. */
