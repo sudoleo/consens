@@ -12,7 +12,7 @@ import { writeGitLogin } from "../gitlogin.mjs";
 import { privateDir, writePrivate } from "../paths.mjs";
 import { codexPlan } from "../plan.mjs";
 import { Printing } from "../printed.mjs";
-import { besideProxy, childEnv, codexAgreed, codexConfig, codexThread, loginEnv, LONGEST_COMMAND, validEffort, validModel, writeGit } from "../policy.mjs";
+import { besideProxy, childEnv, codexAgreed, codexConfig, codexThread, LASTING, loginEnv, LONGEST_COMMAND, validEffort, validModel, writeGit } from "../policy.mjs";
 import { JsonLines, run } from "../process.mjs";
 import { CODEX } from "../programs.mjs";
 import { OwnServers } from "../servers.mjs";
@@ -136,12 +136,15 @@ function describe(item, workspace, servers, working) {
     const output = item.error?.message ?? (item.result?.content || []).map((part) => part?.text || "").join("\n");
     return { name: "own", state, server: servers.titles.get(item.server), tool: String(item.tool || ""), input: JSON.stringify(item.arguments ?? {}), ...(state === "running" ? {} : { output }) };
   }
+  if (item.type === "sleep") return { name: "wait", ends_at: new Date((item.startedAtMs || Date.now()) + (item.durationMs || 0)).toISOString() };
   if (item.type === "imageView") return { name: "view", state: "succeeded", path: shownPath(workspace, item.path, undefined, working) };
   return null;
 }
 
 /** Steps of this computer. While one runs, the model reads nothing. */
-const STEPS = ["commandExecution", "fileChange", "mcpToolCall", "dynamicToolCall"];
+const STEPS = ["commandExecution", "fileChange", "mcpToolCall", "dynamicToolCall", "sleep"];
+/** So much later than it said a wait may end before it counts as one that hangs. */
+const OVERSLEPT = 5 * 60_000;
 
 /** What it says of itself and nobody here has to know. Whatever is neither here nor handled goes into the log by name. */
 const QUIET = new Set([
@@ -183,7 +186,7 @@ export class ChatGPTTurn {
     this.error = null;
     /** What the person wrote meanwhile, until the model has read it. */
     this.notes = new Map();
-    /** The steps that run, and since when. */
+    /** The steps that run, and until when each may be quiet. */
     this.steps = new Map();
     /** Words that come beside the answer and are no part of the message being written, like a question it does not wait with. They close it, or they would get lost. */
     this.asides = [];
@@ -242,7 +245,7 @@ export class ChatGPTTurn {
   /** What still runs. A command can go on in the background: with the model's next sign of work nobody waits for it any more. */
   follow(method, { item = {} }) {
     if (method === "item/started" && STEPS.includes(item.type)) {
-      this.steps.set(item.id, Date.now());
+      this.steps.set(item.id, Date.now() + (item.type === "sleep" ? (item.durationMs || 0) + OVERSLEPT : LONGEST_COMMAND));
       return;
     }
     if (method === "item/completed" && STEPS.includes(item.type)) {
@@ -254,7 +257,7 @@ export class ChatGPTTurn {
 
   /** Whether a step runs that may still be quiet. Codex tells no limit of it, so one that hangs gets the longest a command may have. */
   get atWork() {
-    return [...this.steps.values()].some((since) => Date.now() - since < LONGEST_COMMAND);
+    return [...this.steps.values()].some((until) => Date.now() < until);
   }
 
   item(item, completed) {
@@ -267,7 +270,14 @@ export class ChatGPTTurn {
       }
     }
     if (item.type === "agentMessage" && item.delivery === "async") {
-      if (completed && item.text) this.asides.push(item.text);
+      if (!completed || !item.text) return;
+      if (!this.lasting) this.asides.push(item.text);
+      else {
+        // The end can be days away, and this is said to the person now.
+        this.another();
+        this.answer.add(item.text);
+        this.answer.setAside();
+      }
       return;
     }
     if (item.type === "agentMessage") {
@@ -297,7 +307,7 @@ export class ChatGPTTurn {
       if (!QUIET_ITEMS.includes(item.type)) this.unknown.heard("item", item.type);
       return;
     }
-    this.answer.tool(item.id, item.type === "webSearch" ? { ...tool, state: completed ? "succeeded" : "running" } : tool);
+    this.answer.tool(item.id, ["webSearch", "sleep"].includes(item.type) ? { ...tool, state: completed ? "succeeded" : "running" } : tool);
     if (completed && item.type === "imageView" && !item.error) this.inspected?.(item.path);
   }
 
@@ -463,7 +473,7 @@ export class ChatGPTSession {
     // On this level every command of Codex' runs outside a sandbox, after a yes.
     const login = access === "folder" && commands && !review && !mend ? writeGitLogin({ base: gitFile, dir: path.join(codexHome, "git"), folder: workspace, env }) : "";
     writePrivate(path.join(codexHome, "config.toml"), codexConfig({
-      workspace, tmp, tokenCommand, commands, access, reads, programs: commands && access !== "all" ? toolchains({ search: env.PATH }) : [], tools, review, mend, baseUrl, gitConfig: login || gitFile, sshAgent: env.SSH_AUTH_SOCK, logins: loginEnv(env),
+      workspace, tmp, tokenCommand, commands, access, reads, programs: commands && access !== "all" ? toolchains({ search: env.PATH }) : [], tools, review, mend, lasting: effort === LASTING, baseUrl, gitConfig: login || gitFile, sshAgent: env.SSH_AUTH_SOCK, logins: loginEnv(env),
     }));
     this.lines = new JsonLines(command, ["app-server", "--listen", "stdio://", "--strict-config"], {
       cwd: workspace,
@@ -694,7 +704,7 @@ export class ChatGPTSession {
         turn.unanswered = true;
         this.lines.kill();
       } });
-      Object.assign(turn, { hold, there, hints, inspected, shows });
+      Object.assign(turn, { hold, there, hints, inspected, shows, lasting: this.effort === LASTING });
       this.turn = turn;
       emit({ k: "status", state: "starting" });
       this.ready.then(async () => {

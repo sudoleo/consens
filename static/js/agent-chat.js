@@ -45,7 +45,9 @@
     high: ["High", "Spend more time on complex questions"],
     xhigh: ["Extra high", "Explore the question in greater depth"],
     max: ["Max", "Use the highest supported reasoning effort"],
+    persistent: ["Persistent", "Works on by itself until the goal is reached, for hours if need be. Uses up your limits much sooner."],
   };
+  const LASTING = "persistent";
   // Auto with the level it runs at, whole for translation (docs/i18n.md).
   const autoCopy = {
     none: "Auto · Off", minimal: "Auto · Minimal", low: "Auto · Low", medium: "Auto · Medium",
@@ -213,9 +215,11 @@
   function rememberSelection(value, options) {
     if (!options?.derived) suggested = null;
     selections.set(selectionKey(), value);
-    App.userSettings.set("agent_model", { model_id: value.model_id, reasoning_effort: value.reasoning_effort }, options);
+    // Persistent is for the task at hand: a new chat never begins with it unasked.
+    const kept = value.reasoning_effort === LASTING ? { ...value, reasoning_effort: "default" } : value;
+    App.userSettings.set("agent_model", { model_id: kept.model_id, reasoning_effort: kept.reasoning_effort }, options);
     // Which computer it runs on is this browser's knowledge, not the account's.
-    App.connect?.remember?.(value);
+    App.connect?.remember?.(kept);
   }
   // The preferred model or level cannot run: selection() falls back for every
   // render and send. Only a lasting cause is written back: a migrated ID or a
@@ -6040,6 +6044,7 @@
     const settings = recovery?.config.agentSettings || {
       ...selection(), reasoning_effort: byId("agentReasoningEffort")?.value || "default",
     };
+    if (settings.reasoning_effort === LASTING) forgetNewChatPick();
     const comparisonModels = comparisonSelection();
     const chatReviewers = App.userSettings.chatReviewers?.capture();
     const reviewerMode = App.words.reviewerSetting();

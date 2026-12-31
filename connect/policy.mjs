@@ -24,10 +24,14 @@ import { TASK_TOOLS } from "./plan.mjs";
 import { toolchains } from "./toolchains.mjs";
 
 const MODEL = /^[a-z0-9][a-z0-9._-]{0,63}(\[1m\])?$/i;
-const EFFORTS = new Set(["none", "minimal", "low", "medium", "high", "xhigh", "max"]);
+/** OpenAI's Persistent: the model goes on by itself until the goal is reached, for hours or days, and waits in between. */
+export const LASTING = "persistent";
+const EFFORTS = new Set(["none", "minimal", "low", "medium", "high", "xhigh", "max", LASTING]);
 
 export const validModel = (value) => typeof value === "string" && MODEL.test(value);
 export const validEffort = (value) => EFFORTS.has(value);
+/** What others take over from a chat: a helper, a task or a check that never ends by itself is nothing anybody asked for. `none` is what stands for "as the model does by itself" there. */
+export const passedOn = (effort, none = "default") => (effort === LASTING ? none : effort);
 
 /** Commands may fetch packages, nothing else. Reading the web is the job of the search and fetch tools. */
 export const COMMAND_HOSTS = ["pypi.org", "files.pythonhosted.org", "registry.npmjs.org"];
@@ -471,8 +475,6 @@ const CODEX_OFF = [
   "browser_use", "browser_use_external", "browser_use_full_cdp_access", "in_app_browser", "computer_use",
   "image_generation", "shell_snapshot", "skill_mcp_dependency_install", "tool_suggest", "daemon_auto_start",
   "daemon_updates", "external_agent_memory_import", "workspace_dependencies",
-  // It would wait up to twelve hours without a word. A command that waits is seen as one.
-  "sleep_tool",
 ];
 
 /**
@@ -514,8 +516,11 @@ export function codexAgreed(commands, { approvalPolicy, sandbox } = {}, access =
  * for the current models, and OpenAI refuses this sign-in at the address of the
  * one Codex has instead. The search is a tool of this program (websearch.mjs),
  * and no model ever has two of them.
+ *
+ * `lasting`: only Persistent may wait with Codex' own tool, up to twelve hours
+ * at a time. Everywhere else a command that waits is seen as one.
  */
-export function codexConfig({ workspace, tmp, tokenCommand, commands, access = "own", reads = [], programs = [], tools = null, review: checks = false, mend = false, baseUrl = "https://api.openai.com/v1", platform = process.platform, gitConfig = "", sshAgent = "", logins = {} }) {
+export function codexConfig({ workspace, tmp, tokenCommand, commands, access = "own", reads = [], programs = [], tools = null, review: checks = false, mend = false, lasting = false, baseUrl = "https://api.openai.com/v1", platform = process.platform, gitConfig = "", sshAgent = "", logins = {} }) {
   const locked = access === "folder" ? [...STEERING_FILES, ...GIT_FILES] : STEERING_FILES;
   const review = checks || mend || access === "read";
   if (access === "read" && (commands || tools)) throw Object.assign(new Error("policy"), { code: "sandbox_unavailable" });
@@ -549,6 +554,7 @@ refresh_interval_ms = 300000
 network_proxy = ${!open(commands)}
 shell_tool = ${Boolean(commands)}
 unified_exec = ${Boolean(commands)}
+sleep_tool = ${lasting}
 ${[...CODEX_OFF, ...(commands === "asks" ? ["unified_exec_tty"] : []), ...(review || commands === "asks" ? ["view_image"] : [])].map((name) => `${name} = false`).join("\n")}
 
 ${tools ? `[mcp_servers.consens]

@@ -1,5 +1,5 @@
 {
-  "sources": "d47288cf8214",
+  "sources": "f05aedcf7a71",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -846,7 +846,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.74b4f02ad410.js",
+      "src": "/static/dist/app.0c51ea603111.js",
       "module": false,
       "defer": true
     }
@@ -916,7 +916,7 @@
     },
     {
       "name": "agent-settings",
-      "src": "/static/dist/later-agent-settings.f56ef9b8b494.js",
+      "src": "/static/dist/later-agent-settings.4153c1b6d7b3.js",
       "style": "/static/dist/later-agent-settings.c897fbc99a57.css"
     },
     {
@@ -1265,8 +1265,8 @@
   "previous_assets": [
     "app.69acaf1aa212.css",
     "app.eea674a31131.css",
+    "app.74b4f02ad410.js",
     "app.2e459439b87c.js",
-    "app.f4f1c9778ae7.js",
     "auth.51d417ae1d6a.js",
     "auth.80f1e8cccf8b.js",
     "demo.61fd576c8eaf.js",
@@ -1281,6 +1281,7 @@
     "landing.5a5878e118fc.css",
     "later-account-line.fed0ad0f0a0a.js",
     "later-account-line.fcaacbb67f37.js",
+    "later-agent-settings.f56ef9b8b494.js",
     "later-answer-reader.bc5455badb46.css",
     "later-answer-reader.e582dd595da0.css",
     "later-answer-reader.8a30ccbfe72a.js",

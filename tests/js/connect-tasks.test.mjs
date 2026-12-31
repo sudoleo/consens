@@ -512,6 +512,38 @@ describe("App.connectTasks", () => {
     expect(state.addRows).toHaveBeenCalledTimes(1);
   });
 
+  it("asks the computer for its list when a chat it never heard of is over or looked at already", async () => {
+    const { streams, state, window } = boot();
+    const again = vi.fn();
+    window.App.connectChats = { again, forget() {} };
+    await settle();
+    streams[0].say({ all: true, tasks: [said(1, "done")] });
+    expect(again).not.toHaveBeenCalled();
+    streams[0].say({ tasks: [said(2, "done")] });
+    expect(again.mock.calls).toEqual([[MAC]]);
+    // Not again for one it asked about, one in the list, one deleted, or one whose beginning it saw.
+    window.bookmarksData = [{ id: chat(3) }];
+    streams[0].say({ tasks: [said(2, "done"), said(3, "done")] });
+    streams[0].say({ gone: [HEX(4)], deleted: [HEX(4)] });
+    streams[0].say({ tasks: [said(5, "running")] });
+    streams[0].say({ gone: [HEX(5)] });
+    expect(again).toHaveBeenCalledTimes(1);
+    streams[0].say({ gone: [HEX(6)] });
+    expect(again).toHaveBeenCalledTimes(2);
+    expect(state.addRows.mock.calls.flat(2).map(row => row.id)).toEqual([chat(5)]);
+  });
+
+  it("shows until when a task waits in place of what it said before", async () => {
+    const { window, tasks, streams } = boot();
+    window.App.agentActivity = { sentenceOf: text => text || "", stepWords: step => `Waiting until ${step.ends_at}…` };
+    await settle();
+    const step = { kind: "tool", name: "wait", status: "running", ends_at: "2026-12-31T16:14:33.602Z" };
+    streams[0].say({ all: true, tasks: [said(1, "running", { said: "Still green.", step })] });
+    expect(tasks.line(tasks.get(chat(1)))).toBe("Waiting until 2026-12-31T16:14:33.602Z");
+    streams[0].say({ steps: [{ id: HEX(1), step: { ...step, status: "succeeded" } }] });
+    expect(tasks.line(tasks.get(chat(1)))).toBe("Still green.");
+  });
+
   it("knows of this page's question before the computer does, and never lists a temporary one", async () => {
     const run = (number, config = {}) => ({ runId: `run-${number}`, status: "running", question: `Q${number}`, startedAt: Date.now(),
       bookmark: { id: chat(number) }, metadata: {}, config: { executionMode: "agent", planDevice: MAC, ...config } });

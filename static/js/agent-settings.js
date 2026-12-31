@@ -43,7 +43,7 @@
   // The Settings dialog's and the picker's words (templates/index.html,
   // agent-chat.js effortCopy; agent_settings.py names the same).
   const EFFORTS = { default: 'Auto', none: 'Off', minimal: 'Minimal', low: 'Low', medium: 'Medium',
-    high: 'High', xhigh: 'Extra high', max: 'Max' };
+    high: 'High', xhigh: 'Extra high', max: 'Max', persistent: 'Persistent' };
   const SETTINGS = {
     consensus_preset: ['Reviewers', { fast: 'Daily', balanced: 'Open Models', thorough: 'High Quality', custom: 'Custom' },
       () => App.activeConsensusPresetId?.() || App.userSettings.get('consensus_preset')],

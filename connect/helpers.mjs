@@ -20,7 +20,7 @@ import { reasonOf } from "./consens_helpers.mjs";
 import { FAILURES, turnId } from "./frames.mjs";
 import { HelperReviews } from "./helper_review.mjs";
 import { noSpace } from "./paths.mjs";
-import { validModel } from "./policy.mjs";
+import { passedOn, validModel } from "./policy.mjs";
 import { CATALOG, PROVIDERS, planModel } from "./providers/catalog.mjs";
 import { resumable } from "./resume.mjs";
 import { heardWords } from "./spoken.mjs";
@@ -323,7 +323,7 @@ export class Helpers {
    * open and could not know its levels, so the next one that fits will do.
    */
   thinks(modelId, wanted, { selection }, open = false) {
-    if (wanted === undefined || wanted === "") wanted = modelId === selection.model_id ? selection.reasoning_effort : "default";
+    if (wanted === undefined || wanted === "") wanted = modelId === selection.model_id ? passedOn(selection.reasoning_effort) : "default";
     else if (wanted !== "default") {
       const { efforts = [] } = this.offers().find(({ id }) => id === modelId) || {};
       if (open) wanted = levelOf(efforts, wanted);

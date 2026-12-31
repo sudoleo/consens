@@ -117,7 +117,7 @@ export function planFacts(plan, { now, zone = "", folder = false }) {
     told ? `- these values are ${span(now - told)} old` : "- the provider has not told what is left, which says neither that it is empty nor that it is full",
     `- answers at work or in line: ${work}${fresh ? `, ${fresh} of them began after these values` : ""}`,
     ...(!commands ? [`- ${where} it cannot run commands${opensByCommand ? " or open files" : ""}`] : commands === "asks" ? [`- ${where} it asks the person before each command and waits until they answer`] : []),
-    `- models: ${models.map((model) => `plan:${id}:${model.id} (${model.label || model.id}${isSmall(id, model) ? ", small" : ""}${model.efforts?.length ? `; effort ${model.efforts.join(", ")}` : ""})`).join("; ") || "unknown"}`,
+    `- models: ${models.map((model) => `plan:${id}:${model.id} (${model.label || model.id}${isSmall(id, model) ? ", small" : ""}${model.efforts?.length ? `; effort ${model.efforts.filter((effort) => LEVELS.includes(effort)).join(", ")}` : ""})`).join("; ") || "unknown"}`,
   ].join("\n");
 }
 

@@ -56,6 +56,7 @@
     for (const key of ["path", "command", "host", "action"]) if (raw[key]) step[key] = text(raw[key]);
     // How many of its helpers a chat still waits for.
     if (helpers && ["delegate", "ask_several"].includes(raw.name)) step.waiting = Math.max(0, Number(helpers.total) - Number(helpers.done)) || 0;
+    if (raw.name === "wait" && Number.isFinite(Date.parse(raw.ends_at))) step.ends_at = text(raw.ends_at, 40);
     if (Array.isArray(raw.queries)) step.queries = raw.queries.slice(0, 1).map(query => text(query));
     return step;
   }
@@ -121,8 +122,11 @@
       const now = Date.parse(data.now || "");
       line.offset = Number.isFinite(now) ? Date.now() - now : 0;
     }
+    // Over, or looked at elsewhere, before this page heard that it began.
+    const missed = new Set();
     for (const raw of Array.isArray(data.gone) ? data.gone : []) {
       const id = App.connect.chatId(device, raw);
+      if (id && !line.tasks.has(id)) missed.add(id);
       // Stopped by another page.
       if (working(line.tasks.get(id)) && !ours(line.tasks.get(id).request) && onScreen({ behind: true })?.id === id) App.bookmarkUi?.refresh?.(id);
       // Gone while it worked: stopped, so there is no answer to speak of.
@@ -145,6 +149,7 @@
       const task = readTask(raw, device, line.offset);
       if (!task) continue;
       const before = line.tasks.get(task.id)?.state;
+      if (!before) missed.add(task.id);
       line.tasks.set(task.id, task);
       App.runRegistry?.outrun?.(task.id, task);
       gists.set(task.id, { words: task.gist, at: Date.parse(raw.ended_at) || 0 });
@@ -185,6 +190,10 @@
           && !App.runRegistry?.list?.().some(run => run.bookmark?.id === entry.id)) rows.push(entry);
     }
     if (rows.length) App.bookmarkUi?.addListRows?.(rows);
+    // Whether such a chat was put away is in the computer's list alone.
+    const mine = new Set([...rows.map(({ id }) => id), ...(App.runRegistry?.list?.() || []).map(run => run.bookmark?.id)]);
+    const gone = new Set((Array.isArray(data.deleted) ? data.deleted : []).map(raw => App.connect.chatId(device, raw)));
+    if (data.all !== true && [...missed].some(id => ![known, mine, gone].some(there => there.has(id)))) App.connectChats?.again?.(device);
     // Back after a while: what ended and was looked at elsewhere is no task any more.
     if (data.all === true && line.stood) App.runRegistry?.outrun?.("");
     const { id = "" } = data.all === true && line.stood ? onScreen({ behind: true }) || {} : {};
@@ -571,7 +580,9 @@
       // The reset time and the warning before continuing are in the body alone.
       return ["limit_reached", "session_uncertain"].includes(task.code) ? `${App.t(card.title)}. ${App.t(card.body)}` : App.t(card.title);
     }
-    if (task.said) return task.said;
+    // What it said before a wait can be hours old.
+    const waits = task.step?.name === "wait" && task.step.status === "running";
+    if (task.said && !waits) return task.said;
     const step = App.agentActivity?.stepWords?.(task.step, task.family !== "cloud");
     return say((task.step?.kind === "progress" ? inWords(step) : step) || "Thinking…");
   }

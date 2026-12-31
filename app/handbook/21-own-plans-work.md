@@ -169,6 +169,11 @@ words: Fast, Fast mode, Speed, Tempo, schneller, schneller antworten, priority, 
 needs: own_plans
 [[Fast answers from ChatGPT]] in [[Settings]] → [[Connections]] → the computer makes ChatGPT models of the person's plan answer 1.5 to 2 times as fast. It is off at first, because most models use up the limits of the plan sooner for it. It counts for all ChatGPT chats, tasks and helpers on that computer from the next message on, not for checks of an answer. The switch is missing while ChatGPT is not signed in there or the consens program on the computer is older. Other plans have no such switch.
 
+## Persistent: ChatGPT works on until the goal is reached {#plan-persistent}
+words: Persistent, Persistence, Persistent mode, Persistent-Modus, /persistent, /goal, goal, Ziel, dranbleiben, arbeitet allein weiter, selbstständig weiterarbeiten, über Nacht, stundenlang, keep going, keep working, overnight, long-running, watch a deployment, babysit, Unendlich-Zeichen
+needs: own_plans
+[[Persistent]] is a level of [[Reasoning]] beside the model at the message field, for models of a ChatGPT plan that OpenAI offers it for (at present GPT-6.3 Astra). The model then goes on by itself until the goal is reached, for hours or longer, tells results on the way and can wait in between to look again later; the chat then says [[Waiting until {time}…]]. Say in the message what the goal is, what to check and when to stop. It uses much more of the plan’s limits. While it works, messages, questions and [[Stop]] work as with any answer; approvals stay as they are set, and the computer has to stay on. It counts for this chat until another level is chosen. New chats, helpers, tasks and checks do not take it over. If it is missing, the model has no such level or the consens program on the computer is older.
+
 ## Several tasks at once, and going easy on the computer {#plan-load}
 words: slow computer, Computer langsam, memory, RAM, Arbeitsspeicher, lüfter, fan, battery, Akku, queue, in line, wartet, starts as soon as there is room, schonen, performance, Tasks page, Lüfter dreht hoch, laut, Laptop heiß, fan is loud, computer gets hot, Rechner lahm, drei Sachen parallel, wartet in der Schlange, slows my computer, Akku leer, everything is slow, ruckelt
 needs: own_plans

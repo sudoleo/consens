@@ -9,6 +9,7 @@
  */
 import { MOST_PLANNED, TASK_CHARS, nextTime, readWhen } from "./planned.mjs";
 import { zoneNow } from "./clock.mjs";
+import { passedOn } from "./policy.mjs";
 
 export const NAME = "prepare_schedule";
 const QUIET = "nothing_new";
@@ -91,7 +92,7 @@ export class PlannedTool {
     if (next === null) return refused(`This time is over. It is ${told(now)} here now.`);
     if (this.planned.tasks.size >= MOST_PLANNED) return refused(`There are ${MOST_PLANNED} tasks already, which is the most. One has to be deleted first.`);
     const { model_id, reasoning_effort } = run.turn.agent_settings;
-    run.turn.agent_schedule = { text, when, model_id, reasoning_effort, zone: zoneNow() };
+    run.turn.agent_schedule = { text, when, model_id, reasoning_effort: passedOn(reasoning_effort), zone: zoneNow() };
     run.writer.prepared();
     return { parts: [`The card is prepared and stands under your answer when it ends. Nothing runs yet: the person decides. ${when.every === "once" ? "It would run" : "The first run would be"} on ${told(next)}; it is ${told(now)} now.`] };
   }

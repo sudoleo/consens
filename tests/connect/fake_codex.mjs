@@ -57,6 +57,10 @@ const RECORDED = {
   rerouted: [["model/rerouted", { fromModel: "gpt-6-luna", toModel: "gpt-6-astra", reason: "highRiskCyberActivity" }], ...saying("hello")],
   question: [["item/started", { item: question }], ["item/completed", { item: question }], ...saying("I went on.")],
   used: [...saying("hello"), used],
+  // As it came from 0.179.0 with GPT-6.3-Astra at "persistent". The message in between is one Codex sends where it may.
+  watched: [["item/started", { item: { type: "agentMessage", id: "m0", text: "", phase: "commentary", delivery: null } }], ["item/agentMessage/delta", { itemId: "m0", delta: "ONE" }], ["item/completed", { item: { type: "agentMessage", id: "m0", text: "ONE", phase: "commentary", delivery: null } }],
+    ["item/started", { item: { type: "sleep", id: "s1", durationMs: 12000, startedAtMs: 1798733661602, completedAtMs: null } }], ["item/completed", { item: { type: "sleep", id: "s1", durationMs: 12000, startedAtMs: 1798733661602, completedAtMs: 1798733673607 } }],
+    ["item/completed", { item: { type: "agentMessage", id: "q2", text: "Still green.", phase: "commentary", delivery: "async" } }], ...saying("TWO")],
   tomorrow: [["turn/telepathy", { secret: "blue" }], ["turn/telepathy", { secret: "blue" }], ["item/started", { item: { type: "dream", id: "d1", secret: "blue" } }], ["item/completed", { item: { type: "dream", id: "d1" } }], ...saying("hello")],
   newer: [], declined: [], crowded: [], budget: [], silence: [again(1)],
 };

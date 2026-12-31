@@ -2845,6 +2845,13 @@
   "Can I turn on fast mode for Codex?",
   "Warum antwortet ChatGPT hier langsamer als in Codex?"
  ],
+ "plan-persistent": [
+  "Wie schalte ich Persistent ein?",
+  "Kann ChatGPT über Nacht allein an einem Ziel weiterarbeiten?",
+  "Where is persistent mode for Codex?",
+  "Can it keep working until it is done without me writing continue?",
+  "Warum gibt es Persistent bei meinem Modell nicht?"
+ ],
  "plan-computer": [
   "Kannst du meinen PC steuern?",
   "Funktioniert die Steuerung meines PCs aus consens?",

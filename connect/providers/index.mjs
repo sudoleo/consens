@@ -10,7 +10,7 @@ import path from "node:path";
 import { iso, modelName } from "../frames.mjs";
 import { Guard, ownProxy } from "../guard.mjs";
 import { changeSettings, privateDir, readJson, writeJson, writePrivate } from "../paths.mjs";
-import { commandMode, validModel } from "../policy.mjs";
+import { commandMode, passedOn, validModel } from "../policy.mjs";
 import { run } from "../process.mjs";
 import { accountKey, maskAccount } from "../text.mjs";
 import { ClaudeInstaller, ClaudeKeeper, GeminiInstaller, GeminiKeeper, GeminiSignIn } from "../vendor.mjs";
@@ -237,7 +237,7 @@ export class RealChatGPT {
     passOn(shared, path.join(codexHome, "models_cache.json"));
     const takeBack = lendKeys(path.join(this.paths.chatgpt, "servers.json"), codexHome, Boolean(!mend && servers?.length));
     const opened = new ChatGPTSession({
-      command, codexHome, workspace: mend ? privateDir(path.join(copy, "empty")) : workspace, tmp, model, effort, session, instructions, onIdleLimits, search, onSpent: this.onSpent, tokenCommand: this.tokenCommand,
+      command, codexHome, workspace: mend ? privateDir(path.join(copy, "empty")) : workspace, tmp, model, effort: mend || review ? passedOn(effort, "") : effort, session, instructions, onIdleLimits, search, onSpent: this.onSpent, tokenCommand: this.tokenCommand,
       token: () => this.account.accessToken(), log: this.log,
       ...(mend ? { commands: "", mend } : { commands, access, reads, tools, servers, memory, review }),
       ...(mend || review ? {} : { fast: () => this.fast() }),
@@ -747,7 +747,7 @@ export class Providers {
   /** Keep the model visible to the agent even when it cannot start another helper. */
   offers() {
     return this.ids.filter((id) => this.allowed.includes(id) && ["ready", "limited"].includes(this.states[id].state))
-      .flatMap((id) => this.states[id].models.map((model) => ({ id: `plan:${id}:${model.id}`, label: model.label, limited: this.helperLimited(id), efforts: model.efforts || [] })));
+      .flatMap((id) => this.states[id].models.map((model) => ({ id: `plan:${id}:${model.id}`, label: model.label, limited: this.helperLimited(id), efforts: (model.efforts || []).filter((effort) => passedOn(effort) === effort) })));
   }
 
   /**

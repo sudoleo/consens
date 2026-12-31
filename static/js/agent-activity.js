@@ -80,6 +80,8 @@
     call_mcp_tool: ['Your tools', 'Using your tool…', 'Used your tool'],
     // The same of a chat on the user's own computer (connect/servers.mjs).
     own_tool: ['Your tools', 'Using your tool…', 'Used your tool'],
+    // Between two looks at something, where the model works on by itself (connect/providers/chatgpt.mjs).
+    wait: ['Wait', 'Waiting…', 'Waited'],
     // A program that goes on after the answer (connect/projects_tool.mjs).
     start_project: ['Project', 'Starting the project…', 'Started the project'],
     // The other chats of the same project (connect/chats_tool.mjs).
@@ -248,6 +250,10 @@
   }
   const shortTitle = title => (title.length > 60 ? `${title.slice(0, 59).trimEnd()}…` : title);
   const busy = helpers => helpers.filter(helper => helper.state === 'queued' || helper.state === 'running').length;
+  function waitsUntil(at) {
+    const today = at.toDateString() === new Date().toDateString();
+    return App.t('Waiting until {time}…', { time: today ? App.format.time(at.getTime()) : App.format.upcoming(at.getTime()) });
+  }
   function stepLabel(item, textOnly = false, review = null) {
     if (item.name === 'read_settings' && item.outcome === 'handbook') item = { ...item, name: 'read_handbook' };
     const running = item.status === 'running', succeeded = item.status === 'succeeded';
@@ -280,6 +286,7 @@
       if (item.status === 'failed') return App.t('Couldn’t use {tool}', {tool: action});
     }
     if (item.name === 'own_tool' && ownToolSummary(item)) return ownToolSummary(item);
+    if (item.name === 'wait' && running && Date.parse(item.ends_at) > Date.now()) return waitsUntil(new Date(item.ends_at));
     if (item.name === 'start_project' && item.project?.title && (running || succeeded)) {
       return App.t(running ? 'Starting “{name}”…' : 'Started “{name}”', { name: String(item.project.title).slice(0, 60) });
     }
@@ -1463,7 +1470,7 @@
 
   // Same wording as the reasoning picker (agent-chat.js effortCopy).
   const effortNames = { default: 'Model default', none: 'Off', minimal: 'Minimal', low: 'Low', medium: 'Medium',
-    high: 'High', xhigh: 'Extra high', max: 'Max' };
+    high: 'High', xhigh: 'Extra high', max: 'Max', persistent: 'Persistent' };
   const effortName = effort => effortNames[effort] || String(effort || '');
   function label(settings) {
     if (!settings?.label) return "Agent answer";
