@@ -131,6 +131,8 @@ ROUTES = (
     Route("GET", "load"),
     # What an update of the program there still waits for (connect/app.mjs).
     Route("GET", "holding"),
+    Route("GET", "doctor", {"key": _KEY, "id": re.compile(r"[a-z.]{1,40}")}),
+    Route("POST", "doctor/repair", body="json"),
     # Sums of what the plans used on this computer (connect/spent.mjs).
     Route("POST", "usage/history", body="json"),
     # What holds the computer's memory, and ending what no chat stands for (connect/load.mjs).

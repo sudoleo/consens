@@ -1,5 +1,5 @@
 {
-  "sources": "b8d5ea6cb432",
+  "sources": "50429a1b6495",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -40,6 +40,7 @@
     "static/css/composer.css",
     "static/css/computer-load.css",
     "static/css/connect-access.css",
+    "static/css/connect-doctor.css",
     "static/css/connect-git.css",
     "static/css/connect-guide.css",
     "static/css/connect-panel.css",
@@ -192,6 +193,7 @@
     "static/js/connect-context.js",
     "static/js/connect-copy.js",
     "static/js/connect-desktop.js",
+    "static/js/connect-doctor.js",
     "static/js/connect-export.js",
     "static/js/connect-files.js",
     "static/js/connect-fix.js",
@@ -849,7 +851,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.2220af32cdb9.js",
+      "src": "/static/dist/app.a26c8f5b7bfc.js",
       "module": false,
       "defer": true
     }
@@ -996,9 +998,14 @@
       "style": "/static/dist/later-settings.6bd18f315c9d.css"
     },
     {
+      "name": "connect-doctor",
+      "src": "/static/dist/later-connect-doctor.aee5a7c577d5.js",
+      "style": "/static/dist/later-connect-doctor.52687d6065f1.css"
+    },
+    {
       "name": "connect-setup",
       "src": "/static/dist/later-connect-setup.423f1afa6807.js",
-      "style": "/static/dist/later-connect-setup.8cf2fac5d47f.css"
+      "style": "/static/dist/later-connect-setup.daa8ef541b6d.css"
     },
     {
       "name": "watches",
@@ -1136,7 +1143,7 @@
     }
   ],
   "styles": {
-    "app": "/static/dist/app.290ed14f0dec.css",
+    "app": "/static/dist/app.b0cfa06b1e35.css",
     "home": "/static/dist/home.d48dba6a03af.css",
     "landing": "/static/dist/landing.22871f85f1ab.css",
     "public": "/static/dist/public.7f6b829c60da.css"
@@ -1144,7 +1151,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "31c6c6b340cb",
+      "hash": "e5ad959f9ef5",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -1174,6 +1181,7 @@
         "static/css/composer.css",
         "static/css/computer-load.css",
         "static/css/connect-access.css",
+        "static/css/connect-doctor.css",
         "static/css/connect-git.css",
         "static/css/connect-panel.css",
         "static/css/connect-projects.css",
@@ -1271,10 +1279,10 @@
     }
   },
   "previous_assets": [
+    "app.290ed14f0dec.css",
     "app.01f7bd5879e7.css",
-    "app.69acaf1aa212.css",
+    "app.2220af32cdb9.js",
     "app.7b7914912e3e.js",
-    "app.74b4f02ad410.js",
     "auth.469bac3988ce.js",
     "auth.51d417ae1d6a.js",
     "demo.61fd576c8eaf.js",
@@ -1323,8 +1331,8 @@
     "later-connect-place.1afcaf7c26c1.css",
     "later-connect-place.bf83a8c95a6c.js",
     "later-connect-place.83fcadde2ba9.js",
+    "later-connect-setup.8cf2fac5d47f.css",
     "later-connect-setup.4e6d57ea6ea6.css",
-    "later-connect-setup.ed1b929f5296.css",
     "later-connect-setup.859ebd7e9164.js",
     "later-connect-setup.cc78d033ef43.js",
     "later-connect-strain.84ab788201ec.css",

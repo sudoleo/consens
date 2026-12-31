@@ -3,6 +3,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
+import { Access } from "./access.mjs";
+import { CodexProgram } from "./programs.mjs";
+import { newer } from "./update.mjs";
 import { tell } from "./control.mjs";
 import { diskSpace } from "./gauges.mjs";
 import { identityOf, sameFolder } from "./identity.mjs";
@@ -108,75 +111,227 @@ function settings(paths, found) {
   return null;
 }
 
-/** Running provider programs can create sessions or rotate tokens. Without the service, report only local evidence. */
-async function provider(id, paths, config, live, drivers) {
+const check = (id, state, key, values = {}, repair) => ({ id, state, key, values, ...(repair && { repair }) });
+const line = ({ state, key, values }) => [state === "ok" ? true : state === "fail" ? false : null, key, values];
+
+function pairing(paths, expected) {
+  let key;
   try {
-    let status;
-    if (drivers) status = await drivers[id].look();
-    else if (live?.providers?.[id]) status = live.providers[id];
-    else if (id === "claude") {
-      if (!config) return [null, "doctor.claude_settings"];
-      const found = claudePrograms({ hint: config.claude }).next().value;
-      return found ? [null, "doctor.claude_found"] : [false, "state.absent.claude"];
-    } else if (id === "chatgpt") {
-      status = new ChatGPTAccount(paths.chatgpt).status();
-      if (status.state === "ready") return [null, "doctor.chatgpt_login"];
-    } else status = { state: "error", detail: "provider_error" };
-    return [status.state === "limited" ? null : status.state === "ready", ...describe(id, status)];
+    const device = readDevice(paths, { strict: true });
+    if (device && (!expected || device.token === expected.token)) return { device, row: check("account", "ok", "doctor.paired") };
+    key = wasRevoked(paths) ? "status.revoked" : "unpaired";
+  } catch (error) {
+    key = error.code === "damaged" ? "doctor.pair_damaged" : "doctor.pair_read";
+  }
+  return { row: check("account", "fail", key, {}, "pair") };
+}
+
+function browser(device, key) {
+  try {
+    // A separate reader never initializes access.json or acts on a change of access.
+    const access = new Access({ file: path.join(device.dir, "access.json"), device: device.id });
+    const allowed = access.state.devices.some(entry => key == null || entry.id === key);
+    if (allowed) return check("browser", "ok", "doctor.approved");
+    const waiting = access.asked().some(entry => key == null || entry.id === key);
+    return check("browser", "warn", waiting ? "doctor.waiting" : "doctor.unapproved", {}, "approve");
   } catch {
-    return [false, ...describe(id, { state: "error", detail: "provider_error" })];
+    return check("browser", "fail", "doctor.access_read");
   }
 }
 
-/** Lines of [good, message key, values]; `good` null is only information. */
-export async function examine({ paths, service, base, drivers, request = globalThis.fetch, minutes = sleepMinutes, sandbox = sandboxReady, statfs = fs.promises.statfs }) {
-  const found = [[null, "doctor.version", { version: VERSION, node: process.versions.node, system: `${os.type()} ${os.release()} ${process.arch}` }]];
-  let device;
+export function versionCheck(live) {
+  const { available, result } = live?.update || {};
+  const values = { version: live?.version || VERSION };
+  if (result === "rolled_back") return check("version", "warn", "doctor.rollback", values, "update");
+  if (result === "failed") return check("version", "warn", "doctor.update_failed", values, "update");
+  if (newer(available, values.version)) return check("version", "warn", "doctor.outdated", { ...values, available }, "update");
+  return check("version", live?.online ? "ok" : "info", "doctor.program", values);
+}
+
+export async function startup(live, service) {
+  if (!live) return check("service", "fail", "stopped");
+  if (live.host === "desktop") {
+    if (live.autostart === true) return check("service", "ok", "doctor.auto");
+    return check("service", "warn", live.autostart === false ? "doctor.no_auto" : "doctor.check_auto", {}, "settings");
+  }
   try {
-    device = readDevice(paths, { strict: true });
-    if (!device) found.push([false, wasRevoked(paths) ? "status.revoked" : "unpaired"]);
-  } catch (error) {
-    found.push([false, error.code === "damaged" ? "doctor.pair_damaged" : "doctor.pair_read"]);
+    const status = service?.inspect ? await service.inspect() : { ok: service?.ours?.() ?? service?.installed?.() };
+    if (status.ok) return check("service", "ok", "doctor.running");
+    return serviceProblem(status.reason);
+  } catch {
+    return serviceProblem("permission");
   }
-  const live = await tell(paths, "status", { timeout: 5000 });
-  if (device && !live) found.push([false, "stopped"]);
-  if (device && live) {
-    if (live.keptOther) found.push([null, "doctor.copy_kept"]);
-    found.push(service.installed() ? [true, "doctor.running"] : [null, "doctor.manual"]);
-    found.push(live.online ? [true, "status.online", { account: device.account }] : [false, "status.offline", { account: device.account }]);
-  }
-  if (device) for (const folder of pendingCopies(device)) found.push([null, "doctor.copy_pending", { folder }]);
-  if (!live?.online) {
-    const reached = await request(`${device?.base || base}/static/connect/manifest.json`, { method: "HEAD", signal: AbortSignal.timeout(10_000) }).then((answer) => answer.status < 500, () => false);
-    found.push([reached, reached ? "doctor.reach" : "doctor.no_reach"]);
-  }
-  const config = settings(paths, found);
-  if (!drivers && PROVIDERS.some(id => live?.providers?.[id])) found.push([null, "doctor.service_state"]);
-  for (const id of drivers ? Object.keys(drivers) : plansOf(live)) found.push(await provider(id, paths, config, live, drivers));
-  const shielded = await sandbox();
-  found.push([shielded, shielded ? "doctor.sandbox" : "doctor.no_sandbox"]);
-  if (!shielded && process.platform === "linux") found.push([null, "doctor.sandbox_linux"]);
+}
+
+export function serviceProblem(reason) {
+  const key = {
+    other_installation: "doctor.other", desktop: "doctor.check_auto", disabled: "doctor.disabled", permission: "doctor.permission",
+    disk_full: "doctor.no_space", scheduler: "doctor.scheduler", launchagent: "doctor.launchagent", systemd: "doctor.systemd",
+    not_running: "doctor.not_running",
+  }[reason] || "doctor.manual";
+  const repair = reason === "desktop" ? "settings" : ["other_installation", "disk_full"].includes(reason) ? "" : "service";
+  return check("service", "warn", key, {}, repair);
+}
+
+function resetTime(status) {
+  const time = value => typeof value === "number" ? value : Date.parse(value);
+  const known = [time(status.resets_at), ...(status.usage || []).filter(w => w.used >= 1).map(w => time(w.resets_at))];
+  return Math.max(0, ...known.filter(t => t > Date.now() && t < 8.64e15));
+}
+
+/** The state belongs to the provider, never to the support report. Only known reasons and counts cross this boundary. */
+export function planChecks(id, status, codex) {
+  const { state, detail } = status || {};
+  const name = CATALOG[id].name;
+  const rows = [];
+  const add = (part, tone, key, action, values) => rows.push(check(`${id}.${part}`, tone, `doctor.${key}`, { name, ...values }, action && `${id}.${action}`));
+  const usable = ["ready", "limited"].includes(state);
+  const updating = ["update_required", "update_manual", "update_failed"].includes(detail);
+  const busy = ["signing_in", "installing"].includes(state);
+  const missing = id === "chatgpt" ? codex === false : state === "absent";
+  const failed = ["disk_full", "provider_busy", "network_unreachable", "provider_error", "cancelled"].includes(detail);
+  if (state === "installing") add("program", "info", "installing");
+  else if (missing) add("program", "warn", detail === "disk_full" ? "no_space" : failed ? "download" : "missing", detail === "disk_full" ? "" : "install");
+  else if (state && (updating || usable || state !== "error" || detail === "not_eligible")) add("program", "ok", "installed");
+  else add("program", "info", "unknown");
+  if (updating) add("version", "fail", detail, detail === "update_manual" ? "manual" : "update");
+  else if (!missing && (usable || state === "signed_out")) add("version", "ok", "compatible");
+  else add("version", "info", "unknown");
+
+  if (busy) add("login", "info", state === "installing" ? "unknown" : state);
+  else if (usable) add("login", "ok", "signed_in", "switch");
+  else if (updating || (missing && id !== "chatgpt")) add("login", "info", "unknown");
+  else if (["not_eligible", "plan_permission", "claude_api", "claude_free", "account_unnamed"].includes(detail)) add("login", "fail", detail, "switch");
+  else if (id === "gemini" && detail?.startsWith("verification_")) add("login", "fail", "verify", "verify");
+  else if (state === "signed_out" || state === "absent") {
+    const key = ["browser_failed", "login_expired", "network_unreachable"].includes(detail) ? detail : "signed_out";
+    add("login", "warn", key, missing ? "" : "login");
+  } else add("login", "fail", detail === "network_unreachable" ? detail : "provider_error", "refresh");
+
+  const count = status?.models?.filter(model => model?.id).length || 0;
+  if (!usable || status.models === undefined) add("models", "info", "unknown");
+  else if (!count) add("models", "fail", detail === "models_unavailable" ? detail : "models_empty", "models");
+  else add("models", "ok", "models", "", { count });
+  const until = usable && resetTime(status);
+  if (state === "limited" || until) add("limit", "warn", "limit", "another", until ? { until: new Date(until).toISOString() } : {});
+  else if (usable && status.usage?.length) add("limit", "ok", "available");
+  else add("limit", "info", "unknown");
+  return rows;
+}
+
+async function reach(live, base, request) {
+  if (live?.online) return check("server", "ok", "doctor.reach");
+  const reached = await request(`${base}/static/connect/manifest.json`, { method: "HEAD", signal: AbortSignal.timeout(10_000) })
+    .then(answer => answer.status >= 200 && answer.status < 400, () => false);
+  return check("server", reached ? "ok" : "fail", reached ? "doctor.reach" : "doctor.no_reach");
+}
+
+async function sleepCheck(minutes) {
   const sleeps = await minutes().catch(() => null);
-  if (sleeps !== null) found.push(sleeps ? [null, "doctor.sleep", { minutes: sleeps }] : [null, "doctor.no_sleep"]);
-  if (process.platform === "darwin") found.push([null, "doctor.lid"]);
-  const checks = [disk("home", paths.home, statfs)];
-  if (device) checks.push(disk("chats", path.join(device.dir, "chats"), statfs));
-  checks.push(disk("files", paths.files, statfs));
-  found.push(...await Promise.all(checks));
-  return found;
+  if (sleeps === null) return check("sleep", "info", "doctor.sleep_unknown");
+  return sleeps ? check("sleep", "info", "doctor.sleep", { minutes: sleeps }) : check("sleep", "ok", "doctor.no_sleep");
+}
+
+/** A missing program may only be looked for locally. Even starting a provider for its version can change the user's sign-in. */
+function localPlan(id, paths, config) {
+  try {
+    if (id === "claude") {
+      if (!config) return [null, "doctor.claude_settings"];
+      return claudePrograms({ hint: config.claude }).next().value ? [null, "doctor.claude_found"] : [false, "state.absent.claude"];
+    }
+    if (id === "chatgpt") {
+      const status = new ChatGPTAccount(paths.chatgpt).status();
+      if (status.state === "ready") return [null, "doctor.chatgpt_login"];
+      return [false, ...describe(id, status)];
+    }
+  } catch { /* No reliable local evidence. */ }
+  return [false, ...describe(id, { state: "error", detail: "provider_error" })];
+}
+
+/** Select one row or one plan after an action, without probing unrelated parts. Only the terminal gets local details. */
+export async function diagnose({ paths, service, base, drivers, request = globalThis.fetch, minutes = sleepMinutes, sandbox = sandboxReady,
+  statfs = fs.promises.statfs, live, expected, key, only = "", terminal = false, codex = () => Boolean(new CodexProgram(paths.programs).command) }) {
+  const wants = id => !only || id === only || id.startsWith(only + ".");
+  const rows = [], local = [];
+  const add = row => { if (wants(row.id)) rows.push(row); };
+  const { device, row } = pairing(paths, expected);
+  if (terminal) local.push([null, "doctor.version", { version: VERSION, node: process.versions.node, system: `${os.type()} ${os.release()} ${process.arch}` }]);
+  add(row);
+  if (!device && terminal) local.push(line(row));
+  if (expected && !device) return { checks: [row] };
+  if (live === undefined) live = await tell(paths, "status", { timeout: 5000 });
+  if (wants("server")) {
+    const server = await reach(live, device?.base || base, request);
+    add(server);
+    if (terminal && !live?.online) local.push(line(server));
+  }
+  if (wants("version")) add(versionCheck(live));
+  if (device && wants("service")) add(await startup(live, service));
+  if (device && wants("browser")) add(browser(device, key));
+  if (terminal && device) {
+    if (live?.keptOther) local.push([null, "doctor.copy_kept"]);
+    if (live) local.push([live.online, live.online ? "status.online" : "status.offline", { account: device.account }]);
+    for (const folder of pendingCopies(device)) local.push([null, "doctor.copy_pending", { folder }]);
+  }
+  const settingsErrors = [];
+  const config = wants("settings") ? settings(paths, settingsErrors) : null;
+  for (const [, reason] of settingsErrors) add(check("settings", "fail", reason));
+  if (terminal && !drivers && PROVIDERS.some(id => live?.providers?.[id])) local.push([null, "doctor.service_state"]);
+  const plans = drivers ? Object.keys(drivers) : live?.allowed ? PROVIDERS.filter(id => live.allowed.includes(id)) : plansOf(live);
+  for (const id of plans) {
+    if (only && id !== only && !only.startsWith(id + ".")) continue;
+    let status = live?.providers?.[id];
+    if (drivers) {
+      try { status = await drivers[id].look(); }
+      catch { status = { state: "error", detail: "provider_error" }; }
+    }
+    if (terminal) {
+      if (!status) { local.push(localPlan(id, paths, config)); continue; }
+      local.push([status.state === "limited" ? null : status.state === "ready", ...describe(id, status)]);
+    }
+    const installed = id === "chatgpt" && (expected || status?.models) ? codex() : undefined;
+    for (const result of planChecks(id, status, installed)) add(result);
+  }
+  if (terminal) {
+    const shielded = await sandbox();
+    local.push([shielded, shielded ? "doctor.sandbox" : "doctor.no_sandbox"]);
+    if (!shielded && process.platform === "linux") local.push([null, "doctor.sandbox_linux"]);
+    if (process.platform === "darwin") local.push([null, "doctor.lid"]);
+  }
+  if (wants("sleep")) add(await sleepCheck(minutes));
+  const folders = { home: paths.home, ...(device && { chats: path.join(device.dir, "chats") }), files: paths.files };
+  const places = Object.keys(folders).filter(place => wants(`disk.${place}`));
+  rows.push(...await Promise.all(places.map(async place => {
+    const [good, reason, values] = await disk(place, folders[place], statfs);
+    return check(`disk.${place}`, good ? "ok" : reason === "doctor.disk_low" ? "warn" : "fail", reason, values);
+  })));
+  return { checks: rows, ...(terminal && { local }) };
+}
+
+export async function examine(options) {
+  const { checks, local } = await diagnose({ ...options, terminal: true });
+  for (const row of checks) {
+    if (row.id === "account" || row.id === "server" || row.key === "doctor.unknown") continue;
+    const value = line(row);
+    if (row.key === "doctor.disk_low") value[0] = false;
+    local.push(value);
+  }
+  return local;
 }
 
 /** The plans to speak of. One that `waits` (catalog.mjs) is not mentioned to anybody consens has not opened it for. */
 export const plansOf = (live) => PROVIDERS.filter((id) => !CATALOG[id].waits || Boolean(live?.allowed?.includes(id)));
 
 /** The message for one plan's state, for `status` and `doctor` alike. */
-export function describe(id, { state, detail, account }) {
+export function describe(id, { state, detail, account, path: file }, platform = process.platform) {
   const values = { name: CATALOG[id].name, account: account ? `, ${account}` : "", detail };
   if (detail === "account_unnamed") return [`state.${detail}.${id}`, values];
   if (id === "claude" && state === "signed_out") {
-    const windows = process.platform === "win32";
+    const windows = platform === "win32";
     const native = path.join(os.homedir(), ".local", "bin", windows ? "claude.exe" : "claude");
-    values.login = !fs.existsSync(native) ? "claude auth login"
+    if (typeof file === "string" && !/[\p{C}\u2018\u2019\u201a\u201b]/u.test(file) && (windows ? path.win32 : path.posix).isAbsolute(file)) {
+      values.login = windows ? `& '${file.replaceAll("'", "''")}' auth login` : `'${file.replaceAll("'", "'\\''")}' auth login`;
+    } else values.login = !fs.existsSync(native) ? "claude auth login"
       : windows ? '& "$HOME/.local/bin/claude.exe" auth login' : "~/.local/bin/claude auth login";
   }
   if (["absent", "signed_out"].includes(state)) return [`state.${state}.${id}`, values];

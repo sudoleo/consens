@@ -1,0 +1,103 @@
+dialog.modal.doctor-dialog[open] { display: grid; place-items: center; }
+dialog.modal.doctor-dialog > .modal-content.doctor-sheet {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 26px;
+  background: var(--connect-surface);
+  color: var(--ink);
+  width: min(540px, 100vw - 32px);
+  height: auto;
+  max-height: min(730px, 100dvh - 40px);
+  padding: 26px 26px 20px;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.doctor-dialog #doctorTitle {
+  margin: 0 36px 0 0;
+  color: var(--ink);
+  text-align: left;
+  font-size: 21px;
+  line-height: 1.22;
+  font-weight: 640;
+  letter-spacing: -0.024em;
+  text-wrap: balance;
+}
+.doctor-dialog .doctor-computer,
+.doctor-dialog .doctor-content,
+.doctor-dialog .doctor-notice {
+  margin: 4px 0 0;
+  color: var(--ink-3);
+  font-size: var(--font-size-ui);
+  line-height: 1.45;
+}
+.doctor-dialog .doctor-content {
+  min-height: 0;
+  margin: 18px -8px 0;
+  padding: 0 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.doctor-dialog .doctor-content p { margin: 0; color: inherit; font: inherit; text-align: left; }
+.doctor-dialog .doctor-content strong { color: var(--ink); font-weight: 580; }
+.doctor-dialog .doctor-content .doctor-good { margin-bottom: 16px; color: var(--ink); font-size: 15px; }
+.doctor-dialog .doctor-list { margin: 0; padding: 0; list-style: none; }
+.doctor-dialog .doctor-row {
+  display: grid;
+  grid-template-columns: 7px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 13px 0;
+  border-top: 1px solid var(--line-soft);
+}
+.doctor-row .connect-dot { align-self: start; margin-top: 8px; }
+.doctor-row[data-tone="warn"] .connect-dot { background: var(--partial); }
+.doctor-row[data-tone="fail"] .connect-dot { background: var(--dispute); }
+.doctor-row[data-tone="ok"] .connect-dot { background: var(--agree); }
+.doctor-guide { grid-column: 2 / -1; }
+.doctor-dialog details { border-top: 1px solid var(--line-soft); }
+.doctor-dialog details[open] { padding-bottom: 12px; }
+.doctor-dialog details summary { padding: 12px 0; cursor: pointer; font-weight: var(--font-weight-medium); color: var(--ink); }
+.doctor-dialog .doctor-steps { margin: 12px 0 16px; padding-left: 20px; }
+.doctor-steps li + li { margin-top: 8px; }
+.doctor-dialog .doctor-content :is(pre, code) {
+  display: block;
+  margin: 10px 0;
+  padding: 12px;
+  border-radius: 12px;
+  color: var(--ink);
+  background: var(--selected);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  font-size: 13px;
+}
+.doctor-dialog :is(details, .doctor-guide) > button { margin-top: 10px; }
+.doctor-dialog .doctor-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line-soft);
+}
+.doctor-dialog .doctor-notice { margin: 0 auto 0 0; }
+@media (max-width: 640px) {
+  dialog.modal.doctor-dialog[data-presentation="page"] > .modal-content.doctor-sheet {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    max-height: none;
+    padding: max(22px, env(safe-area-inset-top)) 20px max(16px, env(safe-area-inset-bottom));
+    border-radius: 0;
+  }
+  .doctor-dialog .doctor-content { flex: 1; }
+  dialog.modal.doctor-dialog > .doctor-sheet > .close-button { top: max(18px, env(safe-area-inset-top)); }
+  .doctor-dialog .doctor-foot { flex-wrap: wrap; }
+  .doctor-dialog .doctor-row { grid-template-columns: 7px minmax(0, 1fr); }
+  .doctor-row > button { grid-column: 2; justify-self: start; }
+  .doctor-dialog .connect-btn.is-small { max-width: 100%; height: auto; min-height: 40px; white-space: normal; line-height: 1.3; }
+}

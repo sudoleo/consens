@@ -1129,6 +1129,12 @@
       ]
     },
     {
+      "name": "connect-doctor",
+      "note": "App.connectDoctor.open({ device, opener }): read-only connection checks and individual fixes, opened from connect-setup.js.",
+      "provides": { "connectDoctor": { "waits": ["open"] } },
+      "files": ["static/js/connect-doctor.js"]
+    },
+    {
       "name": "connect-setup",
       "note": "The set-up of the user's own plans and their computers in Settings > Connections. plan-offer.js loads it by itself for a phone that waits for its computer and for the link #connect.",
       "opens": [

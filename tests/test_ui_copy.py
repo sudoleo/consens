@@ -61,7 +61,14 @@ def test_the_thing_is_a_chat(name, pattern):
 
 # The accounts at OpenAI, Anthropic, Google and the services under "Your tools",
 # never the one at consens.
+CLAUDE_ACCOUNT = "Open Claude Code on this computer and sign in with a paid plan. To change accounts, use /login there."
 SIGN_IN_ELSEWHERE = {
+    CLAUDE_ACCOUNT,
+    "Finish signing in on the computer.",
+    "The program couldn’t identify the account. Sign in again.",
+    "Your sign-in has expired.",
+    "Check the default browser on your computer, then sign in again.",
+    "On this computer, sign out in Antigravity CLI, then sign in with the other account.",
     "consens is signed in to ChatGPT as {account}.",
     "Sign in to {provider} on {computer}, then send your message again.",
     "Sign in with your ChatGPT account, then you can start.",
@@ -102,9 +109,15 @@ SIGN_IN_ELSEWHERE = {
 
 
 def test_one_style_for_logging_in_and_email():
+    # Exact names in the desktop app and System Settings.
+    startup = {
+        "Check “Start at login” in the consens menu.",
+        "On the Mac, choose “Start at login” in the consens menu. Check System Settings → General → Login Items & Extensions.",
+        "Choose “Start at login” in the consens menu. Check Settings → Apps → Startup in Windows.",
+    }
     # Commands must keep the spelling of the provider's CLI.
     claude = {'& "$HOME/.local/bin/claude.exe" auth login', "~/.local/bin/claude auth login"}
-    assert offenders(re.compile(r"\b(log(in|out))\b(?<!\bagy login)", re.I), allow=claude) == []
+    assert offenders(re.compile(r"\b(log(in|out))\b(?<!\bagy login)", re.I), allow=claude | startup | {CLAUDE_ACCOUNT}) == []
     assert offenders(re.compile(r"\bsign(ed|ing)?[ -]?in\b", re.I), allow=SIGN_IN_ELSEWHERE) == []
     assert offenders(re.compile(r"\be-mail", re.I)) == []
 

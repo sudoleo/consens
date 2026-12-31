@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { Access } from "./access.mjs";
+import { Doctor } from "./repair.mjs";
 import { Api } from "./api.mjs";
 import { Awake } from "./awake.mjs";
 import { Browser } from "./browser.mjs";
@@ -232,6 +233,7 @@ export class App {
       store: this.store, live: this.live, runs: this.runs, reviews, checks: this.checks, providers: this.providers, access: this.access, extras: this.extras, schedules, planned: this.planned, changes: this.changes, lookup: this.lookup, repository, pulls, hosting: this.hosting, load: this.load, gauges: new Gauges({ strain: this.strain }), fast: this.fast, easy: this.easy, goEasy: (on) => this.goEasy(on), holding: () => this.holding, balancer: this.balancer, spent: this.spent, later: this.later, fixer: this.fixer, letters: this.letters, coordination: this.coordination, search, install: (plan) => this.installProgram(plan, awake), signIn: (verify) => this.providers.drivers.gemini?.signIn?.serve(this.providers, verify), terminal, windows: this.windows, log,
       forgetSessions: (folder, sessions) => Object.values(drivers).forEach((driver) => driver.forget?.(folder, sessions)),
     });
+    this.api.doctor = new Doctor(this, { terminal, service: ownName?.service });
     this.link = new Link({
       url: `${device.base.replace(/^http/, "ws")}/connect/ws`, token: device.token, name: device.name, platform: PLATFORM,
       api: this.api, providers: () => this.providers.shown(), simulator: () => this.simulators.there, log, ...link,

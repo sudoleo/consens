@@ -1,6 +1,16 @@
 # Own Claude or ChatGPT plan: when something does not work
 Computer not reachable, signed out, limits, updates, folders, copies, and what the messages mean.
 
+## Check and repair a connection {#plan-diagnosis}
+words: Verbindung prüfen und reparieren, Diagnose, doctor, Start reparieren, Reparatur, Hintergrundstart, Anmeldeobjekte, IT, Bericht für den Support, connection check, repair startup, support report, reload model list
+needs: own_plans
+Open [[Settings]] → [[Connections]] for the computer or use [[Check and repair connection]] during setup. It checks the computer and the last sign-in, model list and limit reported for each plan. It does not send a question to a model. Expand [[Show all checks]] for details or to change the account. An unknown limit has no estimate.
+
+- Choose the button beside a problem. The result is checked again. If a task is running, wait for it to finish. For browser approval, compare the code on both devices and confirm only on the computer.
+- For an app, choose Start at login in its menu. On Mac check System Settings → General → Login Items & Extensions. On Windows check Settings → Apps → Startup. For a terminal installation use [[Repair startup]] or [[Start service]]. Another installation stays untouched.
+- If the program is too old for these checks, update it on the computer. If an access question is still open, answer it there first. If the pairing has expired, use [[Create a new connection]].
+- A company network or policy may block a download or startup. [[Help for your IT team]] gives a text to copy. For an unexplained problem, [[View support report]] shows the complete report before [[Copy report]]. It leaves out names, addresses, keys, paths and chat content. Nothing is sent automatically.
+
 ## An answer could not start {#plan-not-started}
 words: konnte nicht beginnen, nichts gesendet, startet gar nicht, couldn't start, nothing was sent, not sent, computer busy, ausgelastet, dieser computer ist nicht mehr verbunden, no longer connected
 needs: own_plans
@@ -19,7 +29,8 @@ needs: own_plans
 The computer must be on, awake and online; a closed laptop usually sleeps. Then:
 1. Wake it up and check its internet connection.
 2. Look for the consens icon in the menu bar or taskbar. If it is missing, open consens. If it says paused, resume.
-3. Connected in the terminal: restart the computer and sign in to it, or run `~/.consens/bin/consens-connect doctor`.
+3. In [[Check and repair connection]], look at the last known status. If the computer is unreachable the page cannot test it. On Mac use Command and Space to open consens. On Windows search for consens in Start.
+4. For a terminal installation, open [[Installed from a terminal?]] and follow the steps there in Terminal or PowerShell. If background startup is blocked, keep the program running in that window. Only if that fails, use the local doctor command shown there.
 
 In a chat that already exists, a message written meanwhile waits in this browser and goes out when the computer is back and consens is open; after a day it no longer goes by itself. A new chat cannot be started there until then. In a hurry: ask a consens model. To keep it reachable while away, set the computer's energy settings so that it does not sleep.
 
@@ -34,9 +45,9 @@ needs: own_plans
 - [[{provider} may be logged in with another account now]]: a planned message was held back so that it does not run on the wrong account. Check the account, then send again.
 
 ## The limit of the plan is used up {#plan-limit-reached}
-words: usage limit reached, rate limit, Limit erreicht, aufgebraucht Abo, wann wieder frei, ChatGPT limit for each app, used up for now, weekly limit reached, Limit vom Abo erreicht, Claude sagt Limit, my Claude is maxed out, out of messages, Codex limit, wann geht Claude wieder
+words: usage limit reached, rate limit, Limit erreicht, aufgebraucht Abo, wann wieder frei, ChatGPT limit for each app, used up for now, weekly limit reached, Limit vom Abo erreicht, Claude sagt Limit, my Claude is maxed out, out of messages, Codex limit, wann geht Claude wieder, when the plan resets, reset time, nächstes Zeitfenster, anderes Abo nutzen
 needs: own_plans
-The message says when it is free again, if the provider names a time. Until then: one click lets the chat continue at that time, or go on with the other plan on the same computer, or ask a consens model. consens cannot raise the limit; it belongs to Anthropic{% if has.gemini_plan %}, OpenAI or Google{% else %} or OpenAI{% endif %}.
+In [[Check and repair connection]], look under the plan for the reset time. If the provider gives no time, the check says so. [[Choose another plan]] lets you switch without sending anything. Until then: one click lets the chat continue at that time, or go on with the other plan on the same computer, or ask a consens model. consens cannot raise the limit; it belongs to Anthropic{% if has.gemini_plan %}, OpenAI or Google{% else %} or OpenAI{% endif %}.
 
 [[Your ChatGPT limit for consens is used up]]: ChatGPT lets people set a limit for each app; it can be raised in the settings of ChatGPT, even if the plan itself still has room.
 

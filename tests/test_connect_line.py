@@ -353,6 +353,26 @@ def test_guessing_codes_stops_after_ten_tries_over_both_routes(server):
     assert server.client.post("/connect/pair/inspect", json=body).status_code == 429
 
 
+def test_diagnostics_read_the_last_state_without_refresh_and_relay_only_their_own_fields(server):
+    computer = server.connected()
+    line = server.hub.get(UID, computer.id)
+    assert server.client.get("/agent/connect?diagnosis=1", headers=headers()).json()["devices"][0]["online"]
+    assert line.refreshed == 0
+    key = "a" * 32
+    call = server.ask(computer, "GET", f"doctor?key={key}&id=browser&token=secret")
+    request, body = computer.request()
+    assert request["query"] == {"key": key, "id": "browser"} and not body
+    computer.answer(request, {"checks": []})
+    assert call.result(5).json() == {"checks": []}
+    assert server.ask(computer, "POST", "doctor/repair", who=OTHER, json={}).result(5).status_code == 404
+    assert server.ask(computer, "GET", "doctor?key=invalid").result(5).status_code == 404
+    call = server.ask(computer, "POST", "doctor/repair", json={"id": "service", "proof": {}})
+    request, body = computer.request()
+    assert json.loads(body) == {"id": "service", "proof": {}}
+    computer.answer(request, {"code": "proof_required"}, status=403)
+    assert call.result(5).status_code == 403
+
+
 def test_the_list_shows_what_is_live_and_removing_ends_the_line_at_once(server):
     computer = server.connected()
     assert computer.welcome["providers"] == ["claude", "chatgpt"] and computer.welcome["protocol"] == 2

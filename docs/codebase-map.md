@@ -15898,6 +15898,11 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   der freigeschalteten Anbieter aus `PROVIDERS[plan].requirement`. Die Modellauswahl zeigt sie
   je Anbieter, wenn kein konkreter Hinweis zum Verbinden vorliegt. Die Freigabe zur Nutzung
   in consens prüft OpenAI bei der Anmeldung, unabhängig vom Zugang zu Codex selbst.
+- `connect-doctor.js` (`App.connectDoctor.open({ device, opener })`, `later`: `connect-doctor`) zeigt
+  die Prüfung für genau eine Rechnerkennung oder den letzten bekannten Stand mit Starthilfe.
+  `GET /agent/connect?diagnosis=1` löst keine Anbieterabfrage aus. `connectKey.of(uid, { existing: true })`
+  legt dabei keinen Schlüssel an. Die Freigabe läuft über `connectApprove`. Der Supportbericht besteht
+  aus bekannten Kennungen und Zuständen, nie aus Rohdaten. Tests in `tests/js/connect-doctor.test.mjs` und `tests/e2e/test_connect_doctor.py`.
 - `connect-setup.js` (`App.connectSetup`, `later`: `connect-setup`): Einrichten, neue
   Fassung, Settings › Connections, „Installieren“ für Claude Code und Googles `agy`, „Anmelden“ für Gemini (`start`, am Rechner
   `connect/vendor.mjs`; `docs/connect.md` „Claude Code einrichten“, „Gemini einrichten“); `connect-scene.js` zeichnet dazu.
@@ -16790,11 +16795,16 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   über `computer_source.mjs`) und `computer_tool.mjs` (`look_at_computer`, `use_computer`: Rückfrage, Vorrang des Nutzers, eine Maus, auf dem Mac möglichst hinter seinem Fenster), `computer_leave.mjs` (`ComputerLeave`: der Schalter, `POST /connect/d/{device}/computer`)
   ([Vertrag](connect.md#den-computer-bedienen)). `own_name.mjs` (`OwnName`, `moveService`, `askAnew`) bringt einen alten Dienst von
   „node“ zu „consens“. Tests: `tests/connect/{computer,own_name}.test.mjs`, echt `{computer,computer_form,own_name}.real.mjs`.
-- `doctor.mjs` (`examine`) prüft die Einstellungen und die Verbindung getrennt. Es misst mit
+- `doctor.mjs` (`diagnose`, für das Terminal `examine`) prüft die Einstellungen und die Verbindung getrennt. Es misst mit
   `gauges.mjs` (`diskSpace`) den freien Platz für Connect-Daten, Chatverläufe des verbundenen Kontos
   und Arbeitsdateien [am jeweiligen Speicherort](connect.md#das-programm-im-einzelnen).
   Für die Anbieter nutzt es den Dienststatus oder bei gestopptem Dienst nur lokale Hinweise.
-  Tests in `tests/connect/doctor.test.mjs` und `tests/connect/install.test.mjs`.
+  `repair.mjs` (`Doctor`) verbindet diese Prüfung in `app.mjs` mit `api.mjs`. Die Freigabeliste in
+  `app/services/connect_paths.py` erlaubt `GET /doctor?key=&id=` und `POST /doctor/repair`.
+  Der Rechner verlangt für jede Reparatur eine Unterschrift und prüft vor der Ausführung den aktuellen
+  Zustand, die Kopplung, den Anbieter und laufende Aufgaben. Langsame Reparaturen bleiben je Anbieter
+  gesperrt, die Seite fragt nur diesen Anbieter nach. [Vertrag](connect.md#verbindung-prüfen-und-reparieren).
+  Tests in `tests/connect/{doctor,repair,install}.test.mjs` und `tests/test_connect_line.py`.
 - `gauges.mjs` (`Gauges.now()`): wie viel von Prozessor, Speicher und Platte frei ist, für `GET /load`
   ([Vertrag](connect.md#auslastung)). Misst nur auf Frage, einmal für alle; den Speicher liest es bei `strain.mjs`.
 - `engines.mjs` (`made(names)`): welche Ordner neben einem Projekt eine Spiel-Engine oder Bauwerkzeuge selbst füllen
