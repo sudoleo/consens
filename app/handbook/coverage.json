@@ -1832,6 +1832,7 @@
    "“{title}” reached its limit"
   ],
   "project-tasks": [
+   "Copy message",
    "Queued for delivery",
    "Waiting for confirmation"
   ],
@@ -5787,6 +5788,9 @@
    "plan-undo",
    "allow-device",
    "file-preview"
+  ],
+  "static/js/native-page-back.js": [
+   "iphone-layout"
   ],
   "static/js/native-pull.js": [
    "iphone-layout"
