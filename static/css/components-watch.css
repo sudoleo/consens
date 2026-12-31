@@ -1555,3 +1555,8 @@ dialog.watch-sheet .wc-taken { white-space: pre-line; }
   .wd-switch-knob { transition: none; }
   dialog.modal.wd-detail > .modal-content { translate: none !important; }
 }
+
+/* The button that ends a phone's sheet looks like that of a new Watch. */
+@media (max-width: 640px) {
+  .wd-webhook .wd-edit > .wd-button.is-primary { min-height: 50px; border-radius: var(--radius-pill); font-size: 17px; }
+}

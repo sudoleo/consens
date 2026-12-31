@@ -1,5 +1,5 @@
 {
-  "sources": "af1c3a1be3c2",
+  "sources": "f836a4d597d1",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -996,7 +996,7 @@
     {
       "name": "watches",
       "src": "/static/dist/later-watches.ef20dd84e00d.js",
-      "style": "/static/dist/later-watches.6fbcc3f1d418.css"
+      "style": "/static/dist/later-watches.e19847ecb679.css"
     },
     {
       "name": "account-line",
@@ -1137,7 +1137,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "4a22462b3460",
+      "hash": "c2f183608a0e",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -1413,8 +1413,8 @@
     "later-usage.c527cf2befe9.css",
     "later-usage.9b728a9a5405.js",
     "later-usage.547d18a85c69.js",
+    "later-watches.6fbcc3f1d418.css",
     "later-watches.4a970504abd5.css",
-    "later-watches.fba8d29929fc.css",
     "later-watches.8f2a36db7de1.js",
     "later-watches.147fb382561d.js",
     "later-work-log.e22232a0e7c5.js",
