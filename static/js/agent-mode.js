@@ -292,8 +292,10 @@
       if (available.agent.visible && !agentOption) {
         const option = document.createElement("option");
         option.value = "agent";
-        option.textContent = window.App.runMode.copy("agent").label;
-        setting.appendChild(option);
+        const copy = window.App.runMode.copy("agent");
+        option.textContent = copy.label;
+        option.dataset.description = copy.description;
+        setting.prepend(option);
       } else if (!available.agent.visible && agentOption) agentOption.remove();
       const preference = window.App.runMode.preference();
       const shown = setting.querySelector(`option[value="${preference}"]`) ? preference : "compare";
