@@ -1,5 +1,5 @@
 {
-  "sources": "5c64df5997c7",
+  "sources": "7119cfcb274b",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -932,7 +932,7 @@
     {
       "name": "native-passages",
       "src": "/static/dist/later-native-passages.81b8706ab182.js",
-      "style": "/static/dist/later-native-passages.af503b6b8a19.css"
+      "style": "/static/dist/later-native-passages.8042189de96c.css"
     },
     {
       "name": "consensus-menu",
@@ -1137,7 +1137,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "6727fda25903",
+      "hash": "aac9c241bbcd",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -1353,8 +1353,8 @@
     "later-memory-notes.a94574bd327e.js",
     "later-mention.74b47e367dca.js",
     "later-mention.0720a6dd1a85.js",
+    "later-native-passages.af503b6b8a19.css",
     "later-native-passages.ff1bd91746d5.css",
-    "later-native-passages.d43ab5f87b45.css",
     "later-native-passages.eded9af28d86.js",
     "later-native-passages.60ac40686e5c.js",
     "later-native-swipe-icons.fc2816d8132c.css",
