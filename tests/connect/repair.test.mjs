@@ -112,6 +112,25 @@ test("an install is a single job across tabs, an update respects a foreign insta
   assert.deepEqual(hits, ["claude", "update"]);
 });
 
+test("an explicit Claude update uses only the package manager identified by the installer", async t => {
+  const { app, providers, repair, hits } = await fixture(t);
+  const driver = providers.drivers.claude;
+  const program = { command: "/test/claude", outdated: true };
+  driver.program = program;
+  driver.installer = { end() {}, updateFor: () => null };
+  providers.states.claude = { state: "error", detail: "update_required" };
+  t.mock.method(app.api, "install", async id => { hits.push(id); providers.states[id] = ready; });
+  assert.equal((await repair("claude.update")).json.key, "doctor.update_manual");
+  assert.deepEqual(hits, []);
+  for (const manager of ["brew", "npm", "winget"]) {
+    providers.states.claude = { state: "error", detail: "update_failed" };
+    driver.installer.updateFor = command => command === program.command ? [manager, []] : null;
+    assert.equal((await repair("claude.update")).json.key, "doctor.compatible");
+    await repair("claude.update");
+  }
+  assert.deepEqual(hits, ["claude", "claude", "claude"]);
+});
+
 test("sign-in and switching use the provider's login without signing out, then inspect that account", async t => {
   const { providers, repair, hits, measure, app } = await fixture(t);
   providers.states.chatgpt = { state: "signed_out" };

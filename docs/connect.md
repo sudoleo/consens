@@ -5609,7 +5609,8 @@ Der Browser liefert weder einen Befehl noch einen Pfad. Ein Klick ändert nie di
 Keine Reparatur beendet eine Antwort. Bei Arbeit kommt `409 busy`, bei unbekannter Kennung
 `422 invalid_request`. Eine erledigte Reparatur gibt die geprüfte Zeile zurück. Bleibt ein Download
 oder eine Anmeldung offen, kommt der Zwischenstand, die Seite liest diesen Anbieter weiter.
-Eine fremde Installation wird über ihren ursprünglichen Installationsweg aktualisiert.
+Bei Claude Code nutzt die Reparatur den Installer, wenn er den ursprünglichen Installationsweg
+eindeutig erkennt. Andernfalls bleibt es bei der Anleitung. Die Seite wählt keinen Paketmanager aus.
 
 Einige Kennungen führen stattdessen zur vorhandenen Oberfläche. `approve` öffnet den Zahlenvergleich
 mit Bestätigung auf dem Rechner. `settings` nennt die Systemeinstellung für den App-Start.

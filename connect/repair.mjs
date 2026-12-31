@@ -66,6 +66,11 @@ export class Doctor {
         const run = async () => {
           if (action === "models" || action === "refresh") return providers.refresh(plan);
           if (action === "install" && driver.installer) return app.api.install(plan);
+          if (plan === "claude" && action === "update" && driver.program?.outdated && driver.installer?.updateFor) {
+            // Only the installer can tell a package manager from a native installation. It verifies the path again before changing it.
+            if (!driver.installer.updateFor(driver.program.command)) return "doctor.update_manual";
+            return app.api.install(plan);
+          }
           if (action === "update" && driver.keeper && driver.program?.outdated) {
             // The keeper checks ownership, the provider's opt-out and administrator rights.
             if (!driver.keeper.own(driver.program.command) || driver.keeper.off()) return "doctor.update_manual";
