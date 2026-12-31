@@ -66,6 +66,7 @@
     sheet: 'M4 4h16v16H4zM4 10h16M4 15h16M10 4v16',
     code: 'M9 8l-4 4 4 4M15 8l4 4-4 4',
     download: 'M12 4v11M7 10l5 5 5-5M5 20h14',
+    share: 'M12 15V3M8 7l4-4 4 4M7 10H5v11h14V10h-2',
     expand: 'M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7',
     collapse: 'M20 10h-6V4M4 14h6v6M14 10l7-7M10 14l-7 7',
     play: 'M8 5.5v13l11-6.5z',
@@ -373,11 +374,14 @@
     zoomWrap.append(zoom, zoomMenu);
     const present = toolButton('play', 'Present', startPresenting);
     const downloadWrap = node('div', 'file-viewer-menu-wrap');
-    const download = toolButton('download', 'Download', () => {
+    // In the app, App.saveFile opens the iPhone's share sheet.
+    const shares = Boolean(App.native?.can('save-file'));
+    const download = toolButton('download', shares ? 'Share file' : 'Download', () => {
       const list = view?.item.downloads || [];
       if (list.length > 1) toggleMenu(downloadMenu, download);
       else runDownload(list[0], download);
     });
+    if (shares) download.replaceChildren(icon('share'));
     const downloadMenu = node('div', 'file-viewer-menu');
     downloadMenu.setAttribute('role', 'menu');
     downloadMenu.setAttribute('aria-label', 'Download');

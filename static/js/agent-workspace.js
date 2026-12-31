@@ -48,6 +48,7 @@
   const ICONS = {
     document: 'M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M9 13h6M9 17h6',
     download: 'M12 4v11M7 10l5 5 5-5M5 20h14',
+    share: 'M12 15V3M8 7l4-4 4 4M7 10H5v11h14V10h-2',
     chat: 'M18.5 4h-13A2.5 2.5 0 0 0 3 6.5v8A2.5 2.5 0 0 0 5.5 17H7v3.5l4.5-3.5h7a2.5 2.5 0 0 0 2.5-2.5v-8A2.5 2.5 0 0 0 18.5 4zM12 7.5v6M9 10.5h6',
     more: 'M5 12h.01M12 12h.01M19 12h.01',
     warning: 'M12 4 2.5 20h19zM12 10v4M12 17h.01',
@@ -404,11 +405,13 @@
   // ---- rendering ----------------------------------------------------------------
   function downloadChip(chatId, file, context, withLabel) {
     const control = node('button', withLabel ? 'agent-files-chip' : 'agent-files-icon-btn'); control.type = 'button';
-    control.setAttribute('aria-label', `Download ${file.name}${context}`);
+    // In the app, App.saveFile opens the iPhone's share sheet.
+    const shares = Boolean(App.native?.can('save-file'));
+    control.setAttribute('aria-label', shares ? `Share ${file.name}${context}` : `Download ${file.name}${context}`);
     // Size and expiry are details for the pointer, not for the row. Part by
     // part (docs/i18n.md).
     control.title = [App.t(`Download ${file.name}`), size(file.size), App.t(expiry(file))].filter(Boolean).join(' · ');
-    control.append(icon('download'));
+    control.append(icon(shares ? 'share' : 'download'));
     if (withLabel) control.append(node('span', 'agent-files-chip-type', extension(file)));
     const available = ['ready', 'partial'].includes(file.status) && expiry(file) !== 'Expired';
     control.disabled = !available;

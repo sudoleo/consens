@@ -627,6 +627,8 @@
   "Confirm removal": "Entfernen bestätigen",
   "Removing…": "Wird entfernt…",
   "Download {name}{context}": "{name}{context} herunterladen",
+  "Share {name}{context}": "{name}{context} teilen",
+  "Share {name}": "{name} teilen",
   "Download {name}": "{name} herunterladen",
   "Still processing": "Wird noch verarbeitet",
   "No longer available": "Nicht mehr verfügbar",
