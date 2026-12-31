@@ -1,5 +1,5 @@
 {
-  "sources": "22af9a583786",
+  "sources": "9e9f1b51d1b3",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -926,7 +926,7 @@
     },
     {
       "name": "native-gestures",
-      "src": "/static/dist/later-native-gestures.318f6f46e3a9.js",
+      "src": "/static/dist/later-native-gestures.052f3581d4b7.js",
       "style": "/static/dist/later-native-gestures.9d3b95498088.css"
     },
     {
@@ -985,7 +985,7 @@
     },
     {
       "name": "settings",
-      "src": "/static/dist/later-settings.d76ae34370e4.js",
+      "src": "/static/dist/later-settings.2a1b7d29e42c.js",
       "style": "/static/dist/later-settings.6bd18f315c9d.css"
     },
     {
@@ -1355,8 +1355,8 @@
     "later-mention.0720a6dd1a85.js",
     "later-native-gestures.02371c9a7d9c.css",
     "later-native-gestures.656c9fbb8126.css",
+    "later-native-gestures.318f6f46e3a9.js",
     "later-native-gestures.7816ce90c93f.js",
-    "later-native-gestures.4523b893808e.js",
     "later-native-passages.ff1bd91746d5.css",
     "later-native-passages.d43ab5f87b45.css",
     "later-native-passages.eded9af28d86.js",
@@ -1396,8 +1396,8 @@
     "later-selection.1424e7011633.js",
     "later-settings.e5252af57646.css",
     "later-settings.597ea035b122.css",
+    "later-settings.d76ae34370e4.js",
     "later-settings.30c965ec15ce.js",
-    "later-settings.4109f496b55e.js",
     "later-share.71d8e1435430.css",
     "later-share.f7bee1e69f62.css",
     "later-share.3bc21fd58033.js",

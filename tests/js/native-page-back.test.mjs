@@ -56,4 +56,17 @@ describe("a page of the iPhone app under a finger from the left edge", () => {
     browser.drag("help", 4, 250);
     expect(browser.closed).toEqual([]);
   });
+
+  it("calls its button Back, and Close where it is a sheet or a browser's dialog", () => {
+    const opens = ({ document }, id) => {
+      const dialog = document.getElementById(id);
+      const event = new document.defaultView.Event("beforetoggle");
+      event.newState = "open";
+      dialog.dispatchEvent(event);
+      return dialog.querySelector("button").getAttribute("aria-label");
+    };
+    expect(opens(pages(), "helpModal")).toBe("Back");
+    expect(opens(pages(), "shareModal")).toBe("Close dialog");
+    expect(opens(pages({ app: false }), "helpModal")).toBe("Close dialog");
+  });
 });

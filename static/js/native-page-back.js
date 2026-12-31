@@ -19,6 +19,14 @@
   // The styles of the pages opened over a tab wait for this name (native-navigation.css).
   document.documentElement.classList.add("native-page-turns");
 
+  // Its button draws ‹ and is read as that. Beside the list it closes, as in a browser.
+  document.addEventListener("beforetoggle", event => {
+    const dialog = event.target;
+    if (event.newState !== "open" || !dialog.matches?.("#helpModal, #chatArchiveDialog, #shareModal")) return;
+    const button = dialog.querySelector(":scope > .modal-content > .close-button");
+    button?.setAttribute("aria-label", dialog.dataset.presentation === "page" && native() ? "Back" : "Close dialog");
+  }, true);
+
   function place({ dialog, content, width }, way) {
     content.style.transition = "none";
     content.style.translate = `${way}px 0`;

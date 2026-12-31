@@ -628,7 +628,7 @@
     text.setAttribute("data-i18n-skip", "");
     text.textContent = entry.text;
     textButton.append(text);
-    textButton.setAttribute("aria-label", `Edit memory: ${entry.text}`);
+    textButton.setAttribute("aria-label", App.t("Edit memory: {text}", { text: entry.text }));
     textButton.addEventListener("click", () => startEdit(entry.key));
     const meta = document.createElement("p");
     meta.className = "memory-row-meta";
@@ -644,7 +644,7 @@
     more.innerHTML = MORE_ICON;
     more.setAttribute("aria-haspopup", "menu");
     more.setAttribute("aria-expanded", "false");
-    more.setAttribute("aria-label", `Options for memory: ${entry.text}`);
+    more.setAttribute("aria-label", App.t("Options for memory: {text}", { text: entry.text }));
     more.addEventListener("click", event => {
       event.stopPropagation();
       if (openMenu?.button === more) { closeMenu({ focus: true }); return; }
