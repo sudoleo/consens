@@ -116,7 +116,7 @@ body.is-hero:not(.direct-comparison-active) {
   }
 }
 
-/* The open chat's name (chat-title.js), beside the sidebar or its button.
+/* The open chat's name (chat-title.js), while the sidebar is closed.
    It never reaches the controls at the top right. */
 .chat-title, .top-new-run, .chat-title-field { display: none; }
 
@@ -160,9 +160,9 @@ body.is-hero:not(.direct-comparison-active) {
 
 @media (min-width: 1100px) {
   :is(.chat-title:not([hidden]), .chat-title-field) { height: 34px; margin-left: 14px; }
-  /* Once the text runs under the bar, a long name keeps to the room beside it: over its lines it could not be read, nor they. */
-  .is-scrolled .chat-title:not([hidden]) { max-width: max(96px, (100vw - var(--app-sidebar-offset, 0px) - var(--title-lane) - 704px) / 2 - 22px); }
-  body.is-sidebar-collapsed .is-scrolled .chat-title:not([hidden]) { max-width: max(160px, (100vw - var(--title-lane) - 704px) / 2 - 100px); }
+  /* No margin left beside the text (chat-title.js fit): gone once the text runs under the bar. */
+  body.is-sidebar-collapsed .is-scrolled .chat-title.is-tight { max-width: 0; margin: 0; padding: 0; opacity: 0; visibility: hidden; }
+  .is-scrolled #chatProjectBack.is-tight > span { display: none; }
   body.agent-sidebar-open .chat-title { --title-lane: var(--agent-panel-width, 346px); }
   /* The closed sidebar leaves New chat here. Out of the row, so that the name glides with the sidebar instead of stepping aside. */
   body.is-sidebar-collapsed:is(.is-watch-view, :not(.is-hero)) .top-new-run {
@@ -173,7 +173,10 @@ body.is-hero:not(.direct-comparison-active) {
     background: transparent; color: var(--ink); cursor: pointer;
   }
   .top-new-run svg { width: 20px; height: 20px; }
-  body.is-sidebar-collapsed :is(.chat-title:not([hidden]), .chat-title-field, .app-back) { margin-left: 34px; }
+  body.is-sidebar-collapsed :is(.chat-title:not([hidden]), .chat-title-field) { margin-left: 34px; }
+  body.is-sidebar-collapsed:not(.is-watch-view) #chatProjectBack:not([hidden]),
+  body.is-sidebar-collapsed.is-watch-view .watch-back-to-chat { margin-left: 34px; }
+  body.is-sidebar-collapsed #chatProjectBack:not([hidden]) ~ :is(.chat-title:not([hidden]), .chat-title-field) { margin-left: 4px; }
 }
 
 /* The questions of a long chat beside its text (chat-outline.js): lines, and under a pointer the list of them. */
@@ -224,7 +227,7 @@ body.is-hero:not(.direct-comparison-active) {
    need a solid ground. Their backing follows them when a panel opens, so
    the reading column can scroll right up to the window edge. */
 @media (min-width: 1100px) {
-  :is(body:is(.is-watch-view, .is-sidebar-collapsed, .agent-sidebar-open) .app-mobile-header, .app-mobile-header:is(.has-place, .has-chat-title)) > .app-mobile-header-edge {
+  :is(body:is(.is-watch-view, .is-sidebar-collapsed, .agent-sidebar-open) .app-mobile-header, .app-mobile-header.has-place) > .app-mobile-header-edge {
     display: block;
     position: fixed;
     inset: 0 0 auto var(--app-sidebar-offset);
@@ -242,7 +245,7 @@ body.is-hero:not(.direct-comparison-active) {
     --edge-start: #000 46px;
   }
 
-  body:not(.is-watch-view) :where(body.is-sidebar-collapsed .app-mobile-header, .app-mobile-header.has-chat-title) > .app-nav-float::before,
+  body:not(.is-watch-view) :where(body.is-sidebar-collapsed .app-mobile-header) > .app-nav-float::before,
   body:not(.is-watch-view) :where(.app-mobile-header.has-place, body.agent-sidebar-open .app-mobile-header) > .app-top-actions::before {
     content: "";
     position: absolute;
@@ -257,11 +260,8 @@ body.is-hero:not(.direct-comparison-active) {
     transition: opacity var(--dur-state) var(--ease-standard);
   }
 
-  /* Beside an open sidebar the float begins over the sidebar, with the hidden button that opens it. */
-  body:not(.is-sidebar-collapsed) .app-mobile-header.has-chat-title > .app-nav-float::before { left: 49px; }
-
   body:not(.is-reading-chrome-hidden) .app-mobile-header.is-scrolled > :is(.app-nav-float, .app-top-actions)::before,
-  body:not(.is-reading-chrome-hidden) :is(body:is(.is-watch-view, .is-sidebar-collapsed, .agent-sidebar-open) .app-mobile-header, .app-mobile-header:is(.has-place, .has-chat-title)).is-scrolled > .app-mobile-header-edge {
+  body:not(.is-reading-chrome-hidden) :is(body:is(.is-watch-view, .is-sidebar-collapsed, .agent-sidebar-open) .app-mobile-header, .app-mobile-header.has-place).is-scrolled > .app-mobile-header-edge {
     opacity: 1;
   }
 }

@@ -489,20 +489,21 @@ def test_a_temporary_chat_leaves_nothing_in_the_browser(desk):
     assert path(page) == "/app"
 
 
-@pytest.mark.parametrize("collapsed", [False, True])
-def test_a_long_name_keeps_beside_the_text_that_runs_under_it(desk, collapsed):
+@pytest.mark.parametrize("width", [1120, 1280, 1440])
+def test_a_long_name_never_lies_over_the_text(desk, width):
     page = desk
     page.set_viewport_size({"width": 1440, "height": 800})
     opened(page, "Mietvertrag prüfen", "Und die Kaution?")
     # Opened, a chat still settles on its newest answer.
     page.wait_for_timeout(900)
-    if collapsed:
-        page.locator("#sidebarToggleInner").click()
+    page.locator("#sidebarToggleInner").click()
     row(page, "Mietvertrag prüfen").evaluate("name => name.textContent = 'Ein sehr langer Name, der weit in die Spalte des Textes reichen würde und dort läge'")
-    box = "(e => { const { left, right } = document.querySelector(e).getBoundingClientRect(); return [left, right]; })"
-    page.evaluate("scrollTo(0, 0)")
-    page.wait_for_timeout(500)
-    assert page.evaluate(box + "('.chat-title')")[1] > page.evaluate(box + "('#appMain')")[0] + 40
+    page.set_viewport_size({"width": width, "height": 800})
     page.evaluate("scrollTo(0, 400)")
-    page.wait_for_timeout(500)
-    assert page.evaluate(box + "('.chat-title')")[1] <= page.evaluate(box + "('#questionInput')")[0], collapsed
+    page.wait_for_timeout(700)
+    name = page.locator("#chatTitle")
+    if width == 1120:
+        expect(name).to_be_hidden()  # no margin that a name could be read in
+        return
+    box, text = name.bounding_box(), page.evaluate("(({ left }, look) => left + parseFloat(look.paddingLeft))(appMain.getBoundingClientRect(), getComputedStyle(appMain))")
+    assert box["width"] >= 100 and box["x"] + box["width"] <= text

@@ -13,6 +13,7 @@ function boot({ body = "", rows = ROW("a", "Mietvertrag prüfen", "is-active"), 
       <button id="newRunButton"></button><h1 id="appHeading">${heading}</h1><div id="bookmarksContainer">${rows}</div>${after}`,
     before(window) {
       window.document.body.className = body;
+      window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
       window.App = { t: text => text, nameTab: vi.fn(), chatRow: { menu: vi.fn(), rename: vi.fn() } };
     },
   });
@@ -48,6 +49,18 @@ describe("the open chat's name", () => {
     document.body.className = "";
     await settled();
     expect(App.nameTab).toHaveBeenLastCalledWith("Mietvertrag prüfen");
+  });
+
+  it("is not there beside the open list, where Rename still opens its field", async () => {
+    const { title, App, document, settled } = boot({ body: "is-sidebar-open" });
+    expect(title.hidden).toBe(true);
+    expect(App.nameTab).toHaveBeenLastCalledWith("Mietvertrag prüfen");
+    expect(App.chatTitle.can()).toBe(true);
+    App.chatTitle.rename();
+    expect(document.querySelector(".chat-title-field").value).toBe("Mietvertrag prüfen");
+    document.body.className = "is-sidebar-collapsed";
+    await settled();
+    expect(title.hidden).toBe(false);
   });
 
   it("shows the question of a chat without a row, and has no menu for it", () => {

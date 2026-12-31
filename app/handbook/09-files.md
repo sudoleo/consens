@@ -40,10 +40,12 @@ With four or more files in the list, tap [[Files]] below the answer to see their
 A web page made by the agent runs right under the answer, without access to the network. For something bigger that really runs, the agent uses the workspace.
 
 ## Look at a file beside the chat {#file-preview}
-words: viewer, open file, preview, Vorschau, ansehen, öffnen, slides, Folien, präsentieren, Vollbild, zoom, no preview, present, Datei ansehen, ohne herunterzuladen, open the PDF, sieht komisch aus, größer ansehen, look at the file, Datei öffnet nicht, neben dem Chat
+words: viewer, open file, preview, Vorschau, ansehen, öffnen, slides, Folien, präsentieren, Vollbild, zoom, no preview, present, Datei ansehen, ohne herunterzuladen, open the PDF, sieht komisch aus, größer ansehen, look at the file, Datei öffnet nicht, neben dem Chat, copy the text of a file, Inhalt kopieren, Code kopieren
 Tap a file: PDF, Word, Excel, slides, text, code and pictures open beside the chat, with zoom, full screen, and [[Present]] for slides. Some layouts are shown as text only; the download has everything. [[There is no preview of this file. Download it to open it.]] means what it says.
 
-Long files show only their beginning; the download is complete.
+On a computer [[Copy the content]] at the top copies the whole text of a text, code, Markdown or CSV file.
+
+Long files show only their beginning; the download and the copy are complete.
 
 ## Remove a file {#remove-file}
 words: delete file, Datei löschen, entfernen, attachment remove, aus Chat entfernen, falsche Datei angehängt, wrong file, Anhang wieder raus, Datei zurücknehmen, take the file out

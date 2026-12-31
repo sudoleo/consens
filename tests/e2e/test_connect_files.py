@@ -394,3 +394,46 @@ def test_slow_list_after_follow_up_belongs_to_the_original_answer(browser, phase
         expect(page.locator("#agentAnswer .agent-file-row")).to_have_count(0)
     finally:
         context.close()
+
+
+def test_the_clicked_file_stays_under_the_pointer_as_the_chat_narrows(browser, phase4_server):
+    computer = Computer(device())
+    context, page = open_app(browser, phase4_server, computer, DESKTOP)
+    try:
+        pick(page, OPUS)
+        ask(page, "Schreib mir einen langen Reiseplan.")
+        body = page.evaluate("window.__asked[0].body")
+        chat = body["chat_id"]
+        words = "\n\n".join("Die Route führt von München über Innsbruck nach Verona. " * 14 for _ in range(12))
+        answer = turn(1, body["question"], words, client_request_id=body["client_request_id"])
+        computer.turns[chat] = [answer]
+        text = "# Reiseplan\n\n## Tag 1\n\nVerona".encode()
+        file = {"id": "a" * 32, "name": "reiseplan.md", "kind": "vm_file", "mime": "text/markdown", "status": "ready",
+                "turn_id": answer["id"], "size": len(text)}
+        base = f"**/connect/d/{MAC}/files/{chat}"
+        page.route(base, lambda route: _json(route, {"files": [file]}))
+        page.route(base + "/" + file["id"], lambda route: route.fulfill(body=text, content_type="text/markdown"))
+        frame(page, "accepted", chat_id=chat, turn_id=answer["id"])
+        frame(page, "final", response=answer["consensus"], turn=answer, chat_id=chat, turn_id=answer["id"],
+              bookmark_meta=computer.chats[0])
+        page.evaluate("window.__end()")
+        row = page.locator("#agentAnswer .agent-file-open")
+        expect(row).to_be_visible()
+        page.wait_for_timeout(1700)  # the answer is followed a moment longer (chat-scroll.js ATTACH_TAIL_MS)
+        page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
+        page.wait_for_timeout(250)
+        page.wait_for_function("() => App.later.ready('reading-line')")
+        before, height = row.bounding_box()["y"], page.evaluate("document.documentElement.scrollHeight")
+        row.click()
+        expect(row).to_have_attribute("aria-current", "true")
+        heading = page.locator(".file-viewer-markdown h2")
+        expect(heading).to_have_css("text-align", "left")
+        page.wait_for_timeout(600)
+        assert page.evaluate("document.documentElement.scrollHeight") > height + 300
+        assert abs(row.bounding_box()["y"] - before) <= 2
+        page.locator(".file-viewer-close").click()
+        page.wait_for_timeout(600)
+        assert abs(row.bounding_box()["y"] - before) <= 30
+        expect(row).not_to_have_attribute("aria-current", "true")
+    finally:
+        context.close()

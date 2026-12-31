@@ -678,6 +678,15 @@
       ]
     },
     {
+      "name": "reading-line",
+      "note": "The line being read stays where it is when the chat gets another width (a file, a second chat or the panel beside it, the sidebar, the window). No export. Loaded once the page rests, or with the first turn of the wheel.",
+      "rest": true,
+      "wakes": [["wheel", "#appMain"]],
+      "files": [
+        "static/js/reading-line.js"
+      ]
+    },
+    {
       "name": "text-bands",
       "note": "The sweeps on checked sentences and corrections start in CSS. agent-review.js quietly loads their shared pause clock when a sweep first appears.",
       "provides": { "textBands": { "until": { "now": null, "watch": null } } },

@@ -90,7 +90,7 @@ it("finds projects by name, their page, and what can be done with the open chat"
   ctx.App.watch = { openProject: vi.fn(), openProjects: vi.fn() };
   ctx.App.chatProjects = { all: () => [{ id: "p1", name: "Move to Leipzig" }], nameOf: () => "" };
   let open = "";
-  ctx.App.chatTitle = { chat: () => open, shown: () => Boolean(open), rename: renamed };
+  ctx.App.chatTitle = { chat: () => open, can: () => Boolean(open), rename: renamed };
   ctx.App.chatRow = { actions: id => (id ? [{ action: "pin", label: "Pin", run: pinned }] : []) };
   ctx.press("k", { metaKey: true });
   ctx.type("rename");
