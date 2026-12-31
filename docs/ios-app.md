@@ -274,7 +274,7 @@ sucht sie im Fenster):
   WebKit es hat: WebKit setzt `bouncesHorizontally`/`Vertically` bei jeder
   Aktualisierung aus der `overscroll-behavior` der Seite, die Seite sagt
   also selbst, wo sie nachfedert. Der leere Startbildschirm federt nicht
-  (`html.is-start-at-rest`, components-input.css),
+  (`html.is-start-at-rest`, components-input.css; die Seiten darüber wie Geplant schon),
   mit offener Tastatur schon: Erst dieses Nachfedern lässt die Scroll-View
   dem Finger folgen, und nur dann nimmt ein Zug nach unten die Tastatur mit
   (`keyboardDismissMode`). Hinter der Seite liegt `Ground`
@@ -390,6 +390,13 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
   Übersicht erreichbar, solange die Tastatur geschlossen ist.
 - **Projekte** haben im Verlauf keine Zeile. Der Eintrag „Projekte“ darüber zeigt
   Punkt, Ring oder Haken, wenn eins jemanden braucht, arbeitet oder fertig ist.
+- **Eine Liste über ihren Anfang hinaus nach unten ziehen** fragt nach Neuem
+  (`native-pull.js`): Verlauf, Aufgaben, Projekte und „Alle Chats“ gleichen mit
+  dem Server ab (`App.accountLine.refresh`), Geplant lädt die Watches neu. Die
+  Listen bleiben auch ohne das aktuell. iOS bewegt die Liste, die Seite liest
+  nur die negative Scrollposition. Ab 84 px gibt es einen leichten Impuls und
+  die Anfrage, nach dem Loslassen hält ein Streifen den Ring, bis die Antwort
+  da ist, mindestens 0,6 s. Antwortet niemand, sagt es ein Hinweis.
 - **Eine Chatzeile im Verlauf nach links ziehen** zeigt daneben Anheften,
   Löschen und Erledigt (`native-list-swipe.js`): dieselben Aktionen wie im
   Menü der Zeile, mit derselben Rückfrage oder demselben „Rückgängig“. Weit

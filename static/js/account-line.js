@@ -290,6 +290,16 @@
     if (!answer?.ok) App.showPopup?.("The answer couldn’t be stopped. Try again.");
   }
 
+  // Asked for by hand (native-pull.js): the list against the server's, and the
+  // user's computers anew. False where nobody answered.
+  function refresh() {
+    const mine = uid;
+    if (!mine) return Promise.resolve(false);
+    const asked = queue.then(() => mine === uid && take({ all: true, changes: [{ kind: "computer" }] }));
+    queue = asked.catch(() => {});
+    return asked;
+  }
+
   // `from`: the position the first page of the list was read at (firebase.js).
   function begin(account, from) {
     end();
@@ -319,7 +329,7 @@
   window.addEventListener("pageshow", event => { if (event.persisted) { drop(); wake(); } });
 
   App.accountLine = Object.freeze({
-    begin, end, stopRun,
+    begin, end, stopRun, refresh,
     // The runs begun on another page, of chats this page runs nothing in.
     elsewhere: () => [...runs.values()].filter(run => !ours(run.request)),
   });

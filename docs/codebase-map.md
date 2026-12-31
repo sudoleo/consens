@@ -1895,6 +1895,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   derselbe Zug neben einer Zeile nicht den Verlauf wegschiebt.
   Tests in `tests/js/native-list-swipe.test.mjs`, `tests/e2e/test_ios_navigation.py`
   und `ios/ConsensTests/SwipeMotionTests.swift`.
+- **`native-pull.js`** (Gruppe `native-pull`, lädt nach dem ersten Bild in
+  `html.native-app`): eine Liste nach unten ziehen fragt nach Neuem
+  ([ios-app.md](ios-app.md)). Verlauf, Aufgaben, Projekte, Alle Chats:
+  `App.accountLine.refresh`; Geplant: `App.watchDashboard.renew`; `false`
+  heißt, dass niemand geantwortet hat. Test: `tests/js/native-pull.test.mjs`.
 - **`app-text.js`** (seit 2026-10-20, Apple-Audit H1, H8, H9; erstes Skript
   der `head`-Gruppe, reine Funktionen, also auch für `firebase.js` und
   `token-budget.js` jederzeit da) — wie die App schreibt, an einer Stelle:

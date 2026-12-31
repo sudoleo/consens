@@ -1849,6 +1849,9 @@
     await page.rest;
   }
 
+  // The page pulled down (native-pull.js): false where nobody answered.
+  const renew = () => load().then(fresh => { if (fresh) draw(); return true; }, () => false);
+
   function failureNote(message) {
     const box = el('div', 'aw-alert');
     box.setAttribute('role', 'alert');
@@ -2080,7 +2083,7 @@
   });
   document.getElementById('watchDashNew')?.addEventListener('click', event => compose({ trigger: event.currentTarget }));
   App.watchDashboard = {
-    render, refresh: render, renderGuest, renderSkeleton, focusWatch, addCreated, compose,
+    render, refresh: render, renew, renderGuest, renderSkeleton, focusWatch, addCreated, compose,
     // A notification can take the reader straight from a result to another chat.
     commitPending: closeDetail, reset,
   };

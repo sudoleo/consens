@@ -815,6 +815,17 @@
       ]
     },
     {
+      "name": "native-pull",
+      "note": "The iPhone app's lists pulled down past their top. A list pulled before the group is there only springs back.",
+      "when": "html.native-app",
+      "files": [
+        {
+          "file": "static/js/native-pull.js",
+          "note": "History, Tasks, Projects, All chats (App.accountLine.refresh) and Scheduled (App.watchDashboard.renew), asked again by a pull."
+        }
+      ]
+    },
+    {
       "name": "native-passages",
       "note": "Several quoted passages in one message, a comment to each. In a browser memory-edit.js and composer-quote.js ask for it with the first quote, in the iPhone app composer-quote.js asks for it at startup.",
       "provides": {
@@ -1196,6 +1207,7 @@
             "commitPending": null,
             "compose": false,
             "renderSkeleton": null,
+            "renew": null,
             "reset": null
           }
         }
@@ -1240,6 +1252,7 @@
             "begin": null,
             "end": null,
             "stopRun": null,
+            "refresh": null,
             "elsewhere": []
           }
         }

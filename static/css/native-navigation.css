@@ -1177,3 +1177,27 @@ html.native-voice #launchDictationDialog .dictation-button:not([hidden]) {
     --cx-dots-size: max(1.2px, .07em);
   }
 }
+
+/* native-pull.js. The ring stands above the list's first line, where only a
+   pull shows it; the strip under it opens once the finger is gone. */
+.native-pull {
+  position: relative;
+  height: 0;
+  pointer-events: none;
+  transition: height var(--dur-state) var(--ease-standard);
+  & > .spinner {
+    position: absolute;
+    left: calc(50% - 11px);
+    bottom: 12px;
+    width: 22px;
+    height: 22px;
+    border-width: 2px;
+    opacity: var(--pull, 0);
+    transform: rotate(calc(var(--pull, 0) * 360deg));
+    animation: none;
+    transition: opacity var(--dur-state) var(--ease-standard);
+  }
+  &.is-held { height: 46px; }
+  &.is-busy > .spinner { opacity: 1; animation: spinner-turn var(--dur-spin) var(--ease-linear) infinite; }
+  &.is-over > .spinner { opacity: 0; }
+}
