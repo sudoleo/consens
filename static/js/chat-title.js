@@ -32,11 +32,15 @@
     return question === UNTITLED ? "" : question;
   }
 
+  // Tasks, Projects, Scheduled …: the tab is called what is seen, not the chat behind it.
+  const page = () => document.body.classList.contains("is-watch-view")
+    ? clean([...document.querySelectorAll("main.watch-page:not([hidden]) h1")].find(one => one.checkVisibility?.() !== false)?.textContent) : "";
+
   function sync() {
     if (frame) cancelAnimationFrame(frame);
     frame = 0;
     const text = name(), shown = Boolean(text) && !document.body.classList.contains("is-watch-view");
-    App.nameTab?.(clean(row()?.querySelector(":scope > p")?.textContent) && text);
+    App.nameTab?.(page() || clean(row()?.querySelector(":scope > p")?.textContent) && text);
     if (field && field.dataset.id !== saved()) field.blur();
     if (shown && words.textContent !== text) words.textContent = text;
     if (button.hidden !== !shown) button.hidden = !shown;
@@ -91,6 +95,7 @@
   watch(heading, { childList: true, characterData: true, subtree: true });
   // The open chat's row: marked, renamed, saved, or drawn anew.
   watch(list, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ["class", "data-id"] });
+  ["consensio:view-changed", "consensio:projects"].forEach(name => window.addEventListener(name, schedule));
   document.getElementById("topNewRunButton")?.addEventListener("click", () => document.getElementById("newRunButton")?.click());
   sync();
 

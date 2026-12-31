@@ -4427,8 +4427,10 @@ let pendingRow = null;
 // ``turnId``: a message that has to be there once the chat is.
 window.openBookmark = (bookmarkId, options = {}) => window.App.runRegistry.choose(bookmarkId,
   wanted => openChosenBookmark(bookmarkId, wanted, options), options);
+let openingTrouble = null;
 async function openChosenBookmark(bookmarkId, wanted, { quiet = false, unasked = false, turnId = "", fromProject = null }) {
   const registry = window.App.runRegistry;
+  if (!unasked) openingTrouble?.dismiss?.();
   bookmarkTurnWanted = turnId ? { bookmarkId, turnId } : null;
   if (!bookmarkWriteAllowed(sessionUid(), bookmarkId)) return false;
   // Both kept and fresh rows can be clicked before the renderer runs.
@@ -4648,8 +4650,10 @@ async function openChosenBookmark(bookmarkId, wanted, { quiet = false, unasked =
     }
     console.error("Error opening bookmark:", error);
     const fallback = "This chat couldn’t be opened. Try again.";
-    window.App?.showPopup?.(error.gone && !window.App?.connect?.chat?.(bookmarkId) ? "This chat no longer exists."
-      : window.App?.userError?.(error, { fallback }) || fallback);
+    if (error.gone && !window.App?.connect?.chat?.(bookmarkId)) window.App?.showPopup?.("This chat no longer exists.");
+    // The chat is one click away again, while the start screen stands where it was to be.
+    else openingTrouble = window.App?.showPopup?.(window.App?.userError?.(error, { fallback }) || fallback, { tone: "error", duration: 12000,
+      action: { label: "Try again", onAction: () => window.openBookmark(bookmarkId, { turnId, fromProject }) } });
     return false;
   } finally {
     row?.classList.remove("is-loading");

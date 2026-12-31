@@ -544,6 +544,24 @@ def test_the_chat_has_its_name_and_a_page_is_free_of_its_panel(browser, phase4_s
         context.close()
 
 
+def test_a_chat_that_does_not_open_is_one_click_away(browser, phase4_server):
+    desk = Desk()
+    context, page = open_app(browser, phase4_server, desk, DESKTOP)
+    try:
+        broken = [True]
+        page.route("**/conversation*", lambda route: route.fulfill(status=500, content_type="application/json", body='{"detail": "x"}') if broken[0] else route.fallback())
+        row = page.locator(f".bookmark[data-id$='{desk.rows[0]['id']}'] > p")
+        row.click()
+        again = page.locator("#appToasts button", has_text=re.compile("Try again|versuchen"))
+        expect(again).to_be_visible(timeout=15000)
+        broken[0] = False
+        again.click()
+        expect(page.locator("#chatTitle .chat-title-text")).to_have_text(row.inner_text())
+        expect(again).to_have_count(0)
+    finally:
+        context.close()
+
+
 @pytest.mark.parametrize("view", [DESKTOP, DARK], ids=suffix)
 @pytest.mark.parametrize("opened", [True, False], ids=["neben-der-leiste", "ohne-leiste"])
 def test_what_scrolls_away_fades_below_the_folder(browser, phase4_server, view, opened):

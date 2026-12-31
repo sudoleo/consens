@@ -559,7 +559,7 @@
   "Unpin this chat": "Diesen Chat lösen",
   "This chat couldn’t be pinned. Try again.": "Dieser Chat konnte nicht angeheftet werden. Versuch es noch einmal.",
   "This chat couldn’t be unpinned. Try again.": "Dieser Chat konnte nicht gelöst werden. Versuch es noch einmal.",
-  "Drop file to attach": "Zum Anhängen hier ablegen",
+  "Drop file to attach": "Zum Anhängen loslassen",
   "<0>GitHub</0> <1>Connect GitHub so the Agent can bring your repositories into its workspace and propose pull requests.</1>": "<0>GitHub</0> <1>Verbinde GitHub, damit der Agent deine Repositories in seinen Arbeitsplatz holen und Pull Requests vorschlagen kann.</1>",
   "<0>Logins in the workspace</0> <1>Sites the workspace’s browser is logged in to; removing one here doesn’t log it out.</1>": "<0>Anmeldungen am Arbeitsplatz</0> <1>Seiten, auf denen der Browser des Arbeitsplatzes angemeldet ist; Entfernen meldet ihn dort nicht ab.</1>",
   "The Agent and you share one Linux computer across your chats.": "Der Agent arbeitet für alle Chats auf einem Linux-Rechner, den du mit ihm teilst.",

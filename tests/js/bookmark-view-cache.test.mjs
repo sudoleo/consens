@@ -119,6 +119,9 @@ const full = { bookmark: { id: "a", chat_id: "c".repeat(32), title: "A", respons
 const other = { bookmark: { id: "b", chat_id: "d".repeat(32), title: "B" }, turns: [], conversationLoadFailed: false, running: null };
 const failed = { ...full, turns: [], conversationLoadFailed: true };
 
+// The chat that did not open is one click away.
+const again = expect.objectContaining({ tone: "error", action: { label: "Try again", onAction: expect.any(Function) } });
+
 describe("a chat that is loading", () => {
   // The listener that takes the skeleton away, beside the real registry.
   function counted() {
@@ -216,7 +219,7 @@ describe("a chat that is not whole any more", () => {
     win.App.showPopup = vi.fn();
     loadBookmarkView.mockRejectedValue(new TypeError("Failed to fetch"));
     await open("pc_mac_a");
-    expect(win.App.showPopup.mock.calls).toEqual([["consens.io can’t be reached right now."]]);
+    expect(win.App.showPopup.mock.calls).toEqual([["consens.io can’t be reached right now.", again]]);
   });
 });
 
@@ -324,7 +327,7 @@ describe("a chat that is not in memory", () => {
     expect(said).toEqual(["opening a"]);
     await open("b");
     expect(said).toEqual(["opening a", "opening b", "failed"]);
-    expect(win.App.showPopup).toHaveBeenCalledWith("This chat couldn’t be opened. Try again.");
+    expect(win.App.showPopup).toHaveBeenCalledWith("This chat couldn’t be opened. Try again.", again);
     expect(drawn).toHaveBeenCalledTimes(1);
   });
 });

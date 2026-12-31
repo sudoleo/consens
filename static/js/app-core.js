@@ -74,7 +74,7 @@
     ? `${text.slice(0, TITLE_LENGTH - 1).replace(/[\uD800-\uDBFF]$/, "").trimEnd()}…` : text);
 
   function drawTabTitle() {
-    const title = tabQuestion ? `${tabName || tabQuestion} | consens.io` : DEFAULT_APP_TITLE;
+    const title = tabName || tabQuestion ? `${tabName || tabQuestion} | consens.io` : DEFAULT_APP_TITLE;
     // A hidden tab keeps the run's label in front (tab-status.js).
     document.title = window.App.tabStatus?.titled?.(title) ?? title;
   }

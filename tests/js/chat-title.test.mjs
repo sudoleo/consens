@@ -6,11 +6,11 @@ afterEach(() => windows.splice(0).forEach(window => window.close()));
 
 const ROW = (id, name, more = "") => `<div class="bookmark ${more}" data-id="${id}"><p>${name}</p></div>`;
 
-function boot({ body = "", rows = ROW("a", "Mietvertrag prüfen", "is-active"), heading = "Und die Kaution?" } = {}) {
+function boot({ body = "", rows = ROW("a", "Mietvertrag prüfen", "is-active"), heading = "Und die Kaution?", after = "" } = {}) {
   const env = loadScripts(["static/js/chat-title.js"], {
     body: `<header class="app-mobile-header"><button id="topNewRunButton"></button>
       <button id="chatTitle" hidden><span class="chat-title-text"></span></button></header>
-      <button id="newRunButton"></button><h1 id="appHeading">${heading}</h1><div id="bookmarksContainer">${rows}</div>`,
+      <button id="newRunButton"></button><h1 id="appHeading">${heading}</h1><div id="bookmarksContainer">${rows}</div>${after}`,
     before(window) {
       window.document.body.className = body;
       window.App = { t: text => text, nameTab: vi.fn(), chatRow: { menu: vi.fn(), rename: vi.fn() } };
@@ -40,10 +40,13 @@ describe("the open chat's name", () => {
     expect(title.textContent.trim()).toBe("Bewerbung kürzen");
   });
 
-  it("is not there on the start screen and over a page, whose tab keeps the chat's name", async () => {
+  it("is not there on the start screen and over a page, which names the tab itself", async () => {
     expect(boot({ body: "is-hero" }).title.hidden).toBe(true);
-    const { title, App } = boot({ body: "is-watch-view" });
+    const { title, App, document, settled } = boot({ body: "is-watch-view", after: '<main class="watch-page" hidden><h1>Tasks</h1></main><main class="watch-page"><h1>Projects</h1></main>' });
     expect(title.hidden).toBe(true);
+    expect(App.nameTab).toHaveBeenLastCalledWith("Projects");
+    document.body.className = "";
+    await settled();
     expect(App.nameTab).toHaveBeenLastCalledWith("Mietvertrag prüfen");
   });
 

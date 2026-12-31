@@ -140,7 +140,7 @@ body.is-hero:not(.direct-comparison-active) {
     flex: 0 0 16px; width: 16px; height: 16px;
     fill: none; stroke: var(--ink-3); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
   }
-  .chat-title:disabled { cursor: default; }
+  .chat-title:disabled { color: var(--ink); cursor: default; }
   .chat-title:disabled svg, .chat-title.is-renaming { display: none; }
   .chat-title[aria-expanded="true"] { background-color: var(--selected); }
   .chat-title:focus-visible, .top-new-run:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
@@ -162,7 +162,7 @@ body.is-hero:not(.direct-comparison-active) {
   :is(.chat-title:not([hidden]), .chat-title-field) { height: 34px; margin-left: 14px; }
   body.agent-sidebar-open .chat-title { --title-lane: var(--agent-panel-width, 346px); }
   /* The closed sidebar leaves New chat here. Out of the row, so that the name glides with the sidebar instead of stepping aside. */
-  body.is-sidebar-collapsed .top-new-run {
+  body.is-sidebar-collapsed:is(.is-watch-view, :not(.is-hero)) .top-new-run {
     position: absolute; left: 38px; top: 0;
     display: inline-flex; align-items: center; justify-content: center;
     width: 34px; height: 34px; padding: 0;

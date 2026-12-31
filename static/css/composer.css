@@ -534,14 +534,15 @@ body.is-hero .has-access-picker > .composer-models > .composer-reviewers:not([da
     .input-section:not(:has(> .composer-mode-bar:not([hidden]))) > .chat-input-container {
       border-radius: var(--composer-pill-radius);
     }
-    .composer-models { display: none; }
+    /* Half a computer's window has the room to say who answers, as its full width does. */
+    .composer-models { order: 3; margin-left: 0; }
     .composer-lead { order: 1; }
     .chat-input-container {
       align-items: center;
       padding: 6px;
       margin: 0;
       > .agent-google-chips { display: none; }
-      > .input-actions-container { order: 3; margin-left: 0; }
+      > .input-actions-container { order: 4; margin-left: 0; }
       > .input-field {
         order: 2;
         flex: 1 1 0;
@@ -555,6 +556,9 @@ body.is-hero .has-access-picker > .composer-models > .composer-reviewers:not([da
     }
   }
   body.composer-collapsed:not(.is-hero, .direct-comparison-preview) .demo-chip { display: none; }
+}
+@media (max-width: 640px) {
+  body.composer-collapsed:not(.direct-comparison-preview) .composer-models { display: none; }
 }
 
 /* ---- The (+) menu ---------------------------------------------------------

@@ -2840,7 +2840,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   sonst `#appHeading`; auf dem Start und auf Seiten steht er nicht. Ein Klick öffnet das Menü der
   Zeile an dieser Stelle (`App.chatRow.menu`), „Umbenennen“ schreibt hier statt in der Zeile
   (`.chat-title-field`), denn die Liste kann zu sein und ein Projektchat hat dort keine sichtbare
-  Zeile. Derselbe Name führt den Browser-Tab (`App.nameTab`). Bei eingeklappter Sidebar steht ab
+  Zeile. Derselbe Name führt den Browser-Tab (`App.nameTab`),
+  auf einer Seite (Aufgaben, Projekte …) deren Überschrift. Bei eingeklappter Sidebar steht ab
   1100 px „Neuer Chat“ daneben (`#topNewRunButton`, klickt `#newRunButton`).
   Tests: `tests/js/chat-title.test.mjs`.
 - **Titel in der Kopfleiste (Handy)** — `#mobileChatTitle` (`mobile-header.js`):
@@ -7054,7 +7055,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   gewinnen).
 - **`composer-collapse.js`** — der Composer klappt auf dem Handy (bis 1099 px,
   `COLLAPSE_QUERY` muss zur Grenze in `composer.css` passen) in jedem Modus auf
-  (+), Feld und Senden ein: beim Absenden (`window.App.composer.collapse()` aus
+  (+), Feld und Senden ein (über 640 px, im halben Fenster am Computer, bleibt auch das Modell stehen):
+  beim Absenden (`window.App.composer.collapse()` aus
   `query-send.js`) und beim Scrollen nach unten. Antippen, Fokus oder
   der erste Tastendruck holt Modus, Modelle und Fuß zurück. Getippter Text wird nie unter
   den Fingern weggeräumt. Zustand ist allein `body.composer-collapsed`; Desktop

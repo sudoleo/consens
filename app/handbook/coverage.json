@@ -212,6 +212,7 @@
   "command share": "share-answer",
   "command download": "copy-answer",
   "command settle": "settle",
+  "command details": "plan-git",
   "command unpin-chat": "rename-pin",
   "command pin-chat": "rename-pin",
   "command rename-chat": "rename-pin",

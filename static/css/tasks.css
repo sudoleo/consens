@@ -139,7 +139,7 @@ body:is(.is-projects-view, .is-project-view, .is-project-laid) { --app-container
   margin: 0; color: var(--ink); text-align: left; overflow-wrap: anywhere;
   font-size: 1.875rem; font-weight: 700; line-height: 1.267; letter-spacing: -.027em;
 }
-body:is(.is-projects-view, .is-project-view) .watch-back-to-chat { display: none; }
+body.is-project-view .watch-back-to-chat { display: none; }
 
 .projects-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
 .project-pill {
