@@ -884,11 +884,13 @@ test("what is only staged is no commit and stays, and nothing saved meanwhile go
   assert.deepEqual([tip(), git(folder, "show", ":a.txt")], [was, "staged"]);
   git(folder, "reset", "-q", "--hard");
   put(folder, { "a.txt": "seen\n" });
-  const { seen, commit } = await copies.stood(id), { changes } = trees;
+  const { seen, commit } = await copies.stood(id), { stamp } = trees;
   let looks = 0;
-  trees.changes = async function (...args) { const found = await changes.apply(this, args); if ((looks += 1) === 1) setImmediate(() => put(folder, { "a.txt": "not seen\n" })); return found; };
+  // Right after the first look, and not while Git reads the file: there Git itself would give up.
+  trees.stamp = function (...args) { const found = stamp.apply(this, args); if ((looks += 1) === 1) put(folder, { "a.txt": "not seen\n" }); return found; };
   await assert.rejects(trees.commit(folder, "x", { seen, at: commit }), { code: "merge_moved" });
-  trees.changes = changes;
+  trees.stamp = stamp;
+  assert.equal(looks, 2);
   git(folder, "commit", "-qam", "somebody else");
   await assert.rejects(trees.commit(folder, "x", { at: commit }), { code: "merge_moved" });
   assert.equal(read(project, "a.txt"), "a\n");
