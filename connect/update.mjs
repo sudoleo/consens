@@ -208,15 +208,17 @@ export class Updater {
  */
 export async function supervise({ updater, start, trialTime = 3 * 60_000 }) {
   let fallback;
-  // Once the child has ended even a disk that refuses the rollback record
-  // must not prevent a verified previous copy from starting.
-  const undo = (version) => {
+  // Even a disk that refuses the rollback record must not prevent a
+  // verified previous copy from starting.
+  const undo = (version, { silent = false } = {}) => {
     try {
-      return updater.back({ version, incomplete: true });
+      return updater.back({ version, incomplete: !silent });
     } catch (error) {
       updater.log("update_rollback_pending", { error: updateFailure(error) });
       const state = updater.state;
-      if (state.version !== version || !(state.trial || state.pending) || !state.previousSha256) return false;
+      if (state.version !== version || !(state.trial || (!silent && state.pending))) return false;
+      if (!VERSION_FORM.test(state.previous) || !state.previousSha256) return false;
+      if (silent && !complete(updater.file(state.previous), state.previousSha256) && !complete(updater.launcher, state.previousSha256)) return false;
       fallback = { version: state.previous, sha256: state.previousSha256 };
       return true;
     }
@@ -248,17 +250,20 @@ export async function supervise({ updater, start, trialTime = 3 * 60_000 }) {
       if (trial && undo(version)) continue;
       throw error;
     }
+    let retrying = false;
     const check = () => {
       if (connected) return;
       try {
-        reverted = updater.state.trial && updater.back({ version });
+        const state = updater.state;
+        if (!state.trial || state.version !== version) return;
+        reverted = retrying ? undo(version, { silent: true }) : updater.back({ version });
       } catch (error) {
-        // Disconnecting the worker would end an answer even if it just got through.
+        // Give an in-flight welcome a chance before stopping a silent worker.
         updater.log("update_rollback_pending", { error: updateFailure(error) });
-        timer = setTimeout(check, trialTime);
-        return;
+        retrying = true;
       }
       if (reverted) child.stop();
+      else if (retrying) timer = setTimeout(check, trialTime);
     };
     if (trial && own && !connected) timer = setTimeout(check, trialTime);
     const code = await child.ended;

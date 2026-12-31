@@ -146,8 +146,15 @@ VERIFY
     say "Dieser Computer ist schon verbunden. Die Kopplung bleibt erhalten." \
         "This computer is already connected. Keeping its pairing."
     [ -s "$work/consens-connect.mjs" ] && entry=$work/consens-connect.mjs
-    CONSENS_HOME="$home" "$node" "$entry" repair
-    return
+    result=0
+    message=$(CONSENS_HOME="$home" "$node" "$entry" repair) || result=$?
+    # Public installers and signed releases can arrive in either order.
+    if [ "$result" = 2 ]; then
+      CONSENS_HOME="$home" "$node" "$entry" status
+      return
+    fi
+    printf '%s\n' "$message"
+    return "$result"
   fi
   rm -rf "$work"
   trap - EXIT

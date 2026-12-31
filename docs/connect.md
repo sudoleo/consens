@@ -152,8 +152,9 @@ schließen; die Texte der öffentlichen Seiten richten sich danach
    Die Deinstallation nimmt alle Laufzeitfassungen unter `node/` mit.
 
    Ist der Rechner gekoppelt, bleibt die Kopplung bei erneutem Aufruf erhalten.
-   Der Installer ruft `repair` auf, die Aktualisierung des laufenden Programms
-   übernimmt dessen Aufseher mit Rückweg. Für ein anderes Konto dient ausdrücklich
+   Der Installer ruft `repair` auf. Kennt das signierte Paket diesen Befehl noch
+   nicht, zeigt er mit `status` den Zustand der Verbindung an. Die Aktualisierung
+   übernimmt der Aufseher mit Rückweg. Für ein anderes Konto dient ausdrücklich
    `consens-connect pair`. Sonst startet `consens-connect pair <code>`, ohne Code
    fragt das Programm im Terminal danach. Befehle:
    - macOS, Linux: `curl -fsSL <Basis>/static/connect/install.sh | sh -s -- <code>`
@@ -6081,8 +6082,9 @@ Aufseher prüft sie vor dem Start. Erreicht der Probelauf (`trial`) nicht binnen
 drei Minuten `welcome`, läuft wieder die alte Fassung. Das laufende Programm
 meldet dem Aufseher die erste Verbindung direkt über den Prozesskanal. So endet
 die Frist auch, wenn der Datenträger nicht einmal Platz für die Sperrdatei hat.
-Ein fehlgeschlagener Rückfall bei laufendem Prozess wird nach drei Minuten
-erneut versucht, solange die Verbindung ausbleibt. Ein älterer Aufseher kennt
+Scheitert das Speichern des Rückfalls, bekommt das Programm noch einmal
+drei Minuten für die Bestätigung. Bleibt es stumm und stimmt die Prüfsumme
+der alten Fassung, startet diese auch bei voller Platte. Ein älterer Aufseher kennt
 nur die Bestätigung über die Datei. Ein neuer Versuch mit
 derselben Version folgt frühestens nach einem Tag. Die zurückgekehrte Fassung
 meldet im lokalen Status `update.result = "rolled_back"`, `rolledBackFrom` und

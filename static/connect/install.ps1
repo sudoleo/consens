@@ -30,7 +30,11 @@ function Install-ConsensConnect([string]$Code) {
     }
     function Stop-Storage($problem) {
         $errorNumber = 0
-        if ($problem) { $errorNumber = $problem.Exception.GetBaseException().HResult -band 0xffff }
+        if ($problem) {
+            $cause = $problem.Exception.GetBaseException()
+            $errorNumber = $cause.HResult -band 0xffff
+            Write-Verbose "$($cause.GetType().Name) $errorNumber, line $($problem.InvocationInfo.ScriptLineNumber)"
+        }
         if ($errorNumber -in 39,112,1816 -or ($drive -and $drive.AvailableFreeSpace -lt 512MB)) {
             Stop-Install "Zu wenig Platz. Gib mindestens 512 MiB auf dem Laufwerk von $root frei und versuche es erneut." "Not enough space. Free at least 512 MiB on the drive containing $root and retry."
         }
@@ -45,7 +49,9 @@ function Install-ConsensConnect([string]$Code) {
     function Get-File($url, $target) {
         try { Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $target -TimeoutSec 180 }
         catch {
-            if ($_.Exception.GetBaseException() -is [IO.IOException] -or $_.Exception -is [UnauthorizedAccessException]) { Stop-Storage $_ }
+            $cause = $_.Exception.GetBaseException()
+            Write-Verbose "$($cause.GetType().Name) while downloading $url"
+            if (($cause.HResult -band 0xffff) -in 5,32,33,39,112,225,226,1816) { Stop-Storage $_ }
             Stop-Install "Download von $url fehlgeschlagen. Pr${ue}fe Netzwerk, Firewall, VPN und Proxy. Bitte im Firmennetz die IT, diese Adresse zu pr${ue}fen." "Download from $url failed. Check your network, firewall, VPN and proxy. On a company network ask IT to check this address."
         }
     }
@@ -126,15 +132,25 @@ function Install-ConsensConnect([string]$Code) {
             $zip = Join-Path $work 'node.zip'
             Get-File "$mirror/v$nodeVersion/$name.zip" $zip
             Test-File $zip $nodeSums[$processor]
-            # Windows 10 includes bsdtar. Avoid deep npm paths in long profile names.
-            & "$env:SystemRoot\System32\tar.exe" -xf $zip -C $work "$name/node.exe" "$name/LICENSE"
-            if ($LASTEXITCODE) { Stop-Storage }
-            $unpacked = Join-Path $work $name
-            if (-not (Test-Node (Join-Path $unpacked 'node.exe'))) { Stop-Blocked }
-            # A running task may still hold the previous node.exe open.
+            # Windows may keep the directory of a recently started executable locked.
+            # Prepare just these files in the private work folder and give them their
+            # final names before the first start. The old service still has its own path.
+            Add-Type -AssemblyName System.IO.Compression.FileSystem
+            $archive = [IO.Compression.ZipFile]::OpenRead($zip)
+            try {
+                foreach ($part in 'LICENSE', 'node.exe') {
+                    $member = $archive.GetEntry("$name/$part")
+                    if (-not $member) { $member = $archive.GetEntry("$name\$part") }
+                    if (-not $member) { Stop-Damaged }
+                    [IO.Compression.ZipFileExtensions]::ExtractToFile($member, (Join-Path $work $part))
+                }
+            } finally { $archive.Dispose() }
             if (Test-Path -LiteralPath $runtime) { $runtime = "$runtime.$id" }
-            [IO.Directory]::Move($unpacked, $runtime)
+            [IO.Directory]::CreateDirectory($runtime) | Out-Null
             $node = Join-Path $runtime 'node.exe'
+            [IO.File]::Move((Join-Path $work 'LICENSE'), (Join-Path $runtime 'LICENSE'))
+            [IO.File]::Move((Join-Path $work 'node.exe'), $node)
+            if (-not (Test-Node $node)) { Stop-Blocked }
         }
 
         Say 'consens connect wird installiert.' 'Installing consens connect.'
@@ -188,7 +204,10 @@ console.log(token && digest(token) !== read('left.json')?.token ? 'repair' : 'pa
         if ($action -eq 'repair') {
             Say "Dieser Computer ist schon verbunden. Die Kopplung bleibt erhalten." 'This computer is already connected. Keeping its pairing.'
             if (Test-Path -LiteralPath $program) { $entry = $program }
-            & $node $entry repair
+            $message = & $node $entry repair
+            # Public installers and signed releases can arrive in either order.
+            if ($LASTEXITCODE -eq 2) { & $node $entry status }
+            else { $message | Write-Host }
         } elseif ($Code) { & $node $entry pair $Code }
         else { & $node $entry pair }
         $global:LASTEXITCODE = $LASTEXITCODE

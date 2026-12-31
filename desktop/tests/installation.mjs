@@ -22,7 +22,7 @@ assert.ok(process.env.GITHUB_ACTIONS === "true" && process.env.RUNNER_ENVIRONMEN
 assert.equal(process.arch, process.argv[2]);
 
 test("install from the checkout, interrupt, repeat, start at login, update and remove", { timeout: 420_000 }, async t => {
-  const dir = tempDir(), root = path.join(dir, "test profile", ".consens");
+  const dir = fs.realpathSync.native(tempDir()), root = path.join(dir, "test profile", ".consens");
   const paths = locate({ CONSENS_HOME: root, CONSENS_FILES: path.join(dir, "files") });
   const { privateKey, publicKey } = generateKeyPairSync("ed25519");
   const key = publicKey.export({ format: "der", type: "spki" }).subarray(-32).toString("base64");
@@ -46,12 +46,13 @@ test("install from the checkout, interrupt, repeat, start at login, update and r
   const source = fs.readFileSync("static/connect/" + name, "utf8");
   fs.writeFileSync(installer, source.replace(RELEASE_KEY, key));
   const env = { ...process.env, CONSENS_HOME: root, CONSENS_FILES: paths.files, CONSENS_BASE: server.base, CONSENS_TEST_INSTALLER: installer };
-  const install = (interrupt = false) => new Promise((resolve, reject) => {
-    const args = windows ? ["-NoProfile", "-NonInteractive", "-Command", "& ([scriptblock]::Create([IO.File]::ReadAllText($env:CONSENS_TEST_INSTALLER))) K7QXM-3PRTA"]
+  const install = ({ interrupt = false, paired = false } = {}) => new Promise((resolve, reject) => {
+    const args = windows ? ["-NoProfile", "-NonInteractive", "-Command", "$VerbosePreference = 'Continue'; & ([scriptblock]::Create([IO.File]::ReadAllText($env:CONSENS_TEST_INSTALLER))) K7QXM-3PRTA; exit $LASTEXITCODE"]
       : [installer, "K7QXM-3PRTA"];
     const child = execFile(windows ? "powershell.exe" : "/bin/sh", args, { env, timeout: 210_000 }, (error, out, err) => {
       console.log(out, err);
       if (error?.killed && !interrupt) reject(new Error("installer timed out"));
+      else if (error && paired) reject(error);
       else resolve(out + err);
     });
     child.stdin.end();
@@ -92,7 +93,7 @@ test("install from the checkout, interrupt, repeat, start at login, update and r
   assert.equal(version(), VERSION);
   assert.equal(running.exitCode, null);
   pages[payload] = bytes;
-  await install(true);
+  await install({ interrupt: true });
   assert.ok(fs.readdirSync(path.join(root, "node")).some(file => file.startsWith("install.")));
   assert.equal(version(), VERSION);
   await install();
@@ -114,7 +115,7 @@ test("install from the checkout, interrupt, repeat, start at login, update and r
   assert.deepEqual(await service.repair(), { ok: true, reason: null });
   await until(async () => (await status())?.online, 30_000);
   const pid = (await status()).pid;
-  await install();
+  await install({ paired: true });
   assert.equal((await status()).pid, pid);
   assert.equal(readDevice(paths).token, device.token);
   assert.equal(readJson(paths.settings).own, true);

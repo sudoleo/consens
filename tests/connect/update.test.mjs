@@ -587,3 +587,42 @@ test("even when the disk stays full, a previous worker sees the refused trial an
   lock.mock.restore();
   assert.equal(result, 0);
 });
+
+test("an existing connection survives the installer, even with a release without a repair command", posix, async t => {
+  const own = key(tempDir(t));
+  const bytes = Buffer.from(`
+    if (process.argv[2] === "--version") console.log("${VERSION}");
+    else if (process.argv[2] === "repair") { console.log("help text"); process.exit(2); }
+    else if (process.argv[2] === "status") console.log("still running");
+    else process.exit(3);
+  `);
+  const server = await FakeServer.open(t, { pages: shop(describe(bytes, VERSION, own.file), bytes) });
+  const { paths, install } = installed(t, server.base, own.key);
+  connected(paths);
+  const device = fs.readFileSync(paths.device);
+  const result = await install("K7QXM-3PRTA");
+  assert.equal(result.code, 0, result.text);
+  assert.match(result.text, /still running/);
+  assert.doesNotMatch(result.text, /help text/);
+  assert.deepEqual(fs.readFileSync(paths.device), device);
+});
+
+test("a silent trial with no space left gets a last chance for a welcome, then the verified worker resumes", async t => {
+  const { old, next } = await staged(t);
+  const started = [];
+  const child = Promise.withResolvers();
+  const lock = t.mock.method(fs, "writeFileSync", () => { throw Object.assign(new Error(), { code: "ENOSPC" }); });
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const result = supervise({ updater: old, trialTime: 50, start(version) {
+    started.push(version);
+    return version ? { ended: child.promise, stop: () => child.resolve(1) } : { ended: Promise.resolve(0) };
+  } });
+  t.mock.timers.tick(50);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(started, [next.version]);
+  t.mock.timers.tick(50);
+  await new Promise(resolve => setImmediate(resolve));
+  lock.mock.restore();
+  assert.deepEqual(started, [next.version, null]);
+  assert.equal(await result, 0);
+});
