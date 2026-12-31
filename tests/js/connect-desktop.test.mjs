@@ -63,6 +63,16 @@ describe('what an address may say', () => {
 });
 
 describe('loading the desktop dialog', () => {
+  it('discards a pending call when a mail link lands in an already confirmed session', async () => {
+    vi.useFakeTimers();
+    const { App, w, seen } = boot(null, { stored: { port: 49152, state: STATE, at: Date.now() } });
+    App.ignoredSignInLink = true;
+    await vi.advanceTimersByTimeAsync(10);
+    expect(App.connectSetup.handOver).not.toHaveBeenCalled();
+    expect(w.sessionStorage.getItem('consensio.desktopCall.v1')).toBeNull();
+    expect(seen).toEqual([]);
+  });
+
   it('needs no setup bundle for an ordinary visit, an invalid call or a guest', async () => {
     vi.useFakeTimers();
     for (const [arrival, uid] of [[null, 'u1'], [call({ port: ['80'] }), 'u1'], [call(), '']]) {

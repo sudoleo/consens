@@ -1998,7 +1998,7 @@
       }
       const limits = own && nativeLimits();
       if (limits) all.push({ section: true, children: [limits] });
-      const way = !hasRail(select) && window.App.planOffer?.row();
+      const way = window.App.planOffer?.row();
       if (way) all.push({ section: true, children: [{ title: t(way.label), symbol: "laptopcomputer", run: () => way.run(state.displayButton) }] });
 
       // What is left decides which one to take. In a chat that a choice would
@@ -2316,6 +2316,7 @@
       window.App.connectContext.draw(place);
       syncCustomModelPicker(select);
     } else { state.view = 'overview'; drawPlanSide(select, state); }
+    if (state.view === 'overview' && primary === select) renderConnectRow(select, state);
     setInRail(primary, owner);
   }
 

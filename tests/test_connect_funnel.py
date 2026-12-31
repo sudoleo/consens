@@ -57,3 +57,29 @@ def test_only_admins_read_the_funnel(client):
          patch.object(admin, "is_user_admin", return_value=False), patch.object(connect_funnel, "recent") as read:
         assert client.get("/api/admin/connect-funnel").status_code == 403
         read.assert_not_called()
+
+
+def test_no_exit_after_completion_or_answer(client, monkeypatch):
+    db = Mock()
+    monkeypatch.setattr(connect, "db_firestore", db)
+    for step in ("setup_done", "first_answer"):
+        assert client.post("/api/connect-funnel", json={"system": "linux", "step": step, "error": "pairing"}).status_code == 422
+    db.collection.assert_not_called()
+
+
+def test_shared_write_budget(monkeypatch):
+    db = Mock()
+    monkeypatch.setattr(connect, "db_firestore", db)
+    app = FastAPI()
+    app.state.limiter = limiter
+    app.include_router(connect.router)
+    with patch.object(limiter, "enabled", True), TestClient(app, raise_server_exceptions=False) as http:
+        results = [http.post("/api/connect-funnel", json={"system": "mac", "step": "opened"},
+                             headers={"CF-Connecting-IP": f"192.0.2.{i}"}).status_code for i in range(1, 122)]
+    assert results[:-1] == [204] * 120 and results[-1] == 429
+    assert db.collection.return_value.document.return_value.set.call_count == 120
+
+
+def test_false_is_not_a_zero_measurement():
+    db = FakeDb({"connect-2026-12-31": {"mac": {"steps": {"opened": False}, "exits": {"line": {"pairing": False}}}}})
+    assert connect_funnel.recent(db, today=date(2026, 12, 31)) == {}

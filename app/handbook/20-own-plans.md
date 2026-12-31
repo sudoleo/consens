@@ -13,37 +13,39 @@ One can try ChatGPT Free. OpenAI decides at sign-in whether the account and work
 ## Connect a computer {#connect-computer}
 words: install, set up, einrichten, verbinden, installieren, download app, Terminal line, pairing, Mac verbinden, PC verbinden, Windows, Linux, how to connect, Programm, Code, first time, Anleitung, Computer koppeln, Laptop verbinden, wie richte ich das ein, link my laptop, auf meinem Rechner einrichten, set it up on my PC, Befehl kopieren, Zeile einfügen, paste the command
 needs: own_plans
-On the computer open /app#connect, the model menu or [[Settings]] → [[Connections]] → {% if has.gemini_plan %}[[Connect a plan]]{% else %}[[Connect Claude or ChatGPT]]{% endif %}. On a phone, send or copy the link. Check the email and [[Switch account]] if needed. If offered, choose ChatGPT, Claude or [[Both plans]]. Pick a connected computer for sign-in or add this one. Resume in the same tab.
+Open /app#connect, the model menu or [[Settings]] → [[Connections]]. From a phone send or copy the link. Check the email and [[Switch account]] if needed. Choose a plan or [[Both plans]], then a computer.
 {% set apps = downloads() %}
 {% if apps.mac is defined %}- Open the Mac download (macOS 13.5+). For Intel use {% if apps.mac_intel is defined %}the link below the button{% else %}the Terminal line{% endif %}.
 {% endif %}{% if apps.windows is defined %}- On Windows open consens from the Microsoft Store.
 {% endif %}{% if apps %}- Or choose [[Rather in the terminal]].
 {% endif %}- For terminal setup (including Linux), paste the line in Terminal or PowerShell and press Enter. Avoid root and sudo. It works once for {{ pairing_minutes }} minutes. [[Code already used?]] replaces it.
 
-Check the full consens email. If wrong, cancel and sign in again on consens.io. Compare any number with the browser. Confirm only a match (y or German j). Here Enter cancels. After an interruption reopen the app or choose [[Get a new line]].
+Check the full email and any number against the browser. Confirm only a match (y or German j). Enter cancels or keeps the connection if two addresses appear. After an interruption choose [[Get a new line]].{% if apps %} When the app asks to stop running answers or projects, cancel to keep the terminal installation.{% endif %}
 
 Enter at the access question selects [[New folder]]. [[Whole computer]] needs separate confirmation. Keep PowerShell open if the background task failed. Then sign in to your plan. See /help/connect#setup for help.
 
 ## Sign in to Claude or ChatGPT {#plan-sign-in}
 words: login plan, anmelden bei Claude, anmelden ChatGPT, Claude Code install, installieren, signed out, abgemeldet, wrong account, anderes Konto, use another account, claude login, authenticate, bei Claude anmelden, log in to ChatGPT, Claude Code fehlt, wo melde ich mein Abo an, sign in with my ChatGPT, anderes Claude Konto{% if has.gemini_plan %}, Gemini anmelden, Google-Konto bestätigen, QR-Code Gemini, verify Google account, Google still needs confirmation{% endif %}
 needs: own_plans
-- ChatGPT: [[Continue with ChatGPT]] in the setup window, or [[Settings]] → [[Connections]] → [[Sign in]]. OpenAI's page opens on the connected computer. If Codex is missing, the first sign-in downloads about 150 MB.
+- ChatGPT: [[Continue with ChatGPT]] in the setup window, or [[Settings]] → [[Connections]] → [[Sign in]] → [[Continue with ChatGPT]]. OpenAI's page opens on the connected computer. If Codex is missing, the first sign-in downloads about 150 MB.
 - Claude: Choose [[Set up]] → [[Install]] if Claude Code is missing, then [[Sign in]] beside Claude. Paste the line in a new PowerShell or Terminal window on the named computer. It uses the reported Claude path when available. Press Enter and sign in with your paid Claude plan in the browser. Setup updates automatically. Usage history can appear even when signed out.
 {% if has.gemini_plan %}- Gemini: [[Set up]] → [[Install]] downloads Google’s Antigravity CLI (about 300 MB, 800 MB during setup). [[Sign in]] opens Google Antigravity on the connected computer. Choose your Gemini account. Google may still require verification after sign-in. Follow its instructions, then return to consens and [[Sign in again]] with the same account. [[Open verification]] reopens the check. For a failed sign-in see [[Sign in with a command]]. To switch accounts use [[Other account]] if offered, otherwise `agy logout` and `agy login` in Terminal. If you see [[Show how]], update Connect or run `agy update`.
 {% endif %}
 
-consens never sees the password. Another ChatGPT account: [[Settings]] → [[Connections]] → the computer → tap the row ChatGPT → [[Use another account]]. Another Claude account: sign in to it in Claude Code on that computer.
+consens never sees the password. Another ChatGPT account: [[Settings]] → [[Connections]] → the computer → tap the row ChatGPT → [[Use another account]]. For Claude switch accounts in Claude Code.
 
 ## Finish setup and choose the first model {#finish-plan-setup}
 words: Alles bereit, Loslegen, Modell fehlt, erstes Modell, beide Abos, welches Abo, five computers, fünf Computer, Zeile kopieren, PowerShell, Intel, ARM64
 needs: own_plans
-At {{ computers }} computers, choose one to [[Disconnect]] and confirm before adding another. For the right download, look under Apple menu → About This Mac for Chip (Apple) or Processor (Intel). Windows Settings → System → About shows the system type. The Microsoft Store chooses the build.
+Setup links start fresh. In the same tab choose [[Continue setup]] in the model menu after reloading. The choice is kept without codes.
+
+At {{ computers }} computers, choose one to [[Disconnect]] and confirm before adding another. {% set apps = downloads() %}{% if apps.mac is defined %}For the right Mac download, look under Apple menu → About This Mac for Chip (Apple) or Processor (Intel).{% endif %}{% if apps.windows is defined %} Windows Settings → System → About shows the system type. The Microsoft Store chooses the build.{% endif %}
 
 If the line won’t copy, it is selected for manual copying with Command+C or Ctrl+C. Find Terminal on Mac with Command and Space. On Windows, use PowerShell. Command Prompt cannot run the line. [[What does this line do?]] explains installation and removal.
 
 [[Everything is ready]] names the computer, account when known, model and the plan your first question counts toward. [[Get started]] selects it and puts the cursor in the chat. Nothing is sent until you ask. If offered, [[Check and repair connection]] is available on errors and beside each computer in [[Connections]].
 
-If several plans are ready and you have not picked one yet, choose which to start with. With [[Both plans]] you can change the first model here even after signing in to ChatGPT. If your limit is reached, wait until the time shown or select another ready plan. If the computer lists no models, use [[Reload models]].
+With [[Both plans]] choose the first model even after signing in to ChatGPT. In the Claude instructions go back to the list or use ChatGPT if ready. If your limit is reached, wait until the time shown or select another ready plan. If the computer lists no models, use [[Reload models]].
 
 ## What the AI may do on the computer {#plan-access}
 words: permission, access level, Zugriff, Rechte, which files, welche Dateien, sicher, safe, no folder, your folders, whole computer, ganzer Computer, Ordner freigeben, allow folder, ändern, limit access, was darf der auf meinem Rechner, kann der alles lesen, can it read my files, darf er auf meine Fotos, access to everything, einschränken, nur einen Ordner erlauben, mehr Rechte geben, allow more, dangerous, gefährlich, löscht er was
@@ -53,7 +55,7 @@ There are three levels, chosen on the computer itself:
 - [[Your folders]]: it works in a folder one has allowed and asks before anything outside it, unless [[Full auto]] is on.
 - [[Whole computer]]: it may do everything the person may do there, without asking first.
 
-The current level stays in place until you change it. To change it on the computer, click the consens icon in the menu bar or taskbar → Access. Connected in the terminal: run `~/.consens/bin/consens-connect access`, on Windows `& "$HOME\.consens\bin\consens-connect.cmd" access`. The website cannot widen it, on purpose; it can only open the question on the computer.
+The current level stays in place until you change it. {% set apps = downloads() %}{% if apps.mac is defined %}On Mac choose Access from the consens icon in the menu bar. {% endif %}{% if apps.windows is defined %}On Windows choose Access from the consens icon in the taskbar. {% endif %}For a terminal installation run `~/.consens/bin/consens-connect access`, on Windows `& "$HOME\.consens\bin\consens-connect.cmd" access`. The website cannot widen it, on purpose; it can only open the question on the computer.
 
 ## Choose the folder of a chat {#plan-folder}
 words: working directory, Projektordner, Ordner wählen, choose folder, change folder, where does it work, Arbeitsordner, repo, repository, anderer Ordner, in welchem Ordner arbeitet er, falscher Ordner, which directory, anderes Projekt öffnen, mein Repo auswählen, work in my repo, Verzeichnis, Ordner wechseln
@@ -89,17 +91,19 @@ The chats and files are stored on the computer. Messages, answers and the file c
 
 Everything binding is in the privacy notice (/privacy).
 
-## The consens app on the computer {#desktop-app}
+## Running Connect on the computer {#desktop-app}
 words: menu bar, taskbar, tray, Menüleiste, Symbol, icon, pause, start at login, Autostart, beenden, quit, new version, update, background, slow, memory use, open consens, kleines Programm oben in der Leiste, Icon in der Menüleiste, Programm im Hintergrund, startet von selbst, runs in the background, wie beende ich das Programm, quit the app, anhalten
 needs: own_plans
-The small app sits in the menu bar (Mac) or taskbar (Windows) and shows whether it is connected and what is running. Its menu: open the folder or consens, pause and resume, disconnect, access, continue in the browser, get the new version, start at login, quit. While paused or quit, no answers run on this computer.
-
-In the background it needs little memory. A computer connected in the terminal has no icon; there the program starts by itself after signing in to the computer.
+{% set apps = downloads() %}
+{% if apps.mac is defined %}The Mac app is in the menu bar.
+{% endif %}{% if apps.windows is defined %}The Windows app is in the taskbar.
+{% endif %}{% if apps %}Its menu lets you open the folder or consens, pause and resume, disconnect, change access, continue in the browser, get the new version, start at login or quit. While paused or quit, no answers run on this computer.
+{% endif %}A computer connected in the terminal has no icon. Connect normally starts when you sign in to the computer.
 
 ## Commands for the terminal {#connect-commands}
 words: command line, CLI, consens-connect, terminal commands, Befehle, status, doctor, logout, headless, server ohne Bildschirm, Diagnose, im Terminal prüfen, command to check, Kommandozeile, Befehlsliste, server without display, ssh
 needs: own_plans
-Only on a computer that was connected in the terminal; with the app, use its menu. Mac and Linux: `~/.consens/bin/consens-connect <command>`, Windows: `& "$HOME\.consens\bin\consens-connect.cmd" <command>`.
+For a computer connected in the terminal. Mac and Linux: `~/.consens/bin/consens-connect <command>`, Windows: `& "$HOME\.consens\bin\consens-connect.cmd" <command>`.
 - `status`: connection and plans · `doctor`: finds problems · `repair`: repairs background startup
 - `login`, `logout`: sign in to or out of ChatGPT
 - `access`, `folder`: what the AI may work with · `devices`: allowed devices · `tools`: own skills and tools
@@ -111,4 +115,4 @@ words: uninstall, deinstallieren, trennen, entfernen, löschen, remove app, dele
 needs: own_plans
 Disconnect: [[Settings]] → [[Connections]] → menu of the computer → [[Disconnect]]. Its chats disappear from the list and stay on that computer; connecting it again with the same account brings them back. A running answer stops.
 
-Remove completely: disconnect (sign out of ChatGPT before), quit the app, then move consens to the Trash (Mac) or uninstall it under Settings → Apps (Windows). Connected in the terminal: `~/.consens/bin/consens-connect uninstall`, on Windows `& "$HOME\.consens\bin\consens-connect.cmd" uninstall`; it asks whether the chats should go too. The chats are in the folder “.consens” and files in “consens”, both in the user folder. There is no other copy, so delete them only when no longer needed. Claude Code is removed separately.
+Sign out of ChatGPT before disconnecting. {% set apps = downloads() %}{% if apps.mac is defined %}Quit the Mac app and move consens to the Trash. {% endif %}{% if apps.windows is defined %}Quit the Windows app and uninstall it under Settings → Apps. {% endif %}For a terminal installation run `~/.consens/bin/consens-connect uninstall`, on Windows `& "$HOME\.consens\bin\consens-connect.cmd" uninstall`; it asks whether the chats should go too. The chats are in the folder “.consens” and files in “consens”, both in the user folder. There is no other copy, so delete them only when no longer needed. Claude Code is removed separately.

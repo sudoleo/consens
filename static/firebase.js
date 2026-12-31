@@ -2593,9 +2593,9 @@ linkConfirmBtn.addEventListener("click", () => {
     // A confirmed session is never switched by a link; an unconfirmed one
     // may go on through its link.
     if (user?.emailVerified) {
-      if (window.App.connectTarget?.() && !window.App.connectDesktop?.pending?.()) {
-        window.location.hash = "connect";
-      } else window.App.toast?.({ message: "You’re already logged in." });
+      window.App.ignoredSignInLink = true;
+      window.App.forgetConnectTarget?.();
+      window.App.toast?.({ message: "You’re already logged in." });
       trackAppEvent("auth_link_result", { status: "already_signed_in" });
       return;
     }

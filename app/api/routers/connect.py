@@ -340,6 +340,7 @@ def list_computers(request: Request):
 
 @router.post("/api/connect-funnel", status_code=204)
 @limiter.limit("30/minute")
+@limiter.limit("120/minute", key_func=lambda: "connect-funnel")
 def count_setup(request: Request, data: connect_funnel.Event):
     # The analytics request deliberately carries no credentials or referrer.
     if (request.headers.get("dnt") == "1" or request.headers.get("sec-gpc") == "1"

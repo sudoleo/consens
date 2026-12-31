@@ -1,4 +1,4 @@
-// One setup in this tab, including its first completed own-plan answer.
+// A completed setup can still be waiting for its answer while another is open.
 // No tracking ID or browser storage. The existing Umami hook forwards only
 // the small set of categories it has allowed through.
 (function () {
@@ -11,7 +11,9 @@
   };
   const errors = new Set(["pairing", "access", "provider", "models", "offline", "limit", "download", "unknown"]);
   const systems = ["mac", "windows", "linux", "mobile", "other"];
+  const order = ["opened", "plan_chosen", "download", "line", "computer_connected", "access_decided", "provider_ready"];
   let run = null;
+  let waiting = null;
 
   function system() {
     if (App.connect?.handheld?.()) return "mobile";
@@ -21,6 +23,7 @@
 
   function current() {
     if (run && run.uid !== window.auth?.currentUser?.uid) run = null;
+    if (waiting && waiting.uid !== window.auth?.currentUser?.uid) waiting = null;
     return run;
   }
 
@@ -33,18 +36,40 @@
     if (allowed()) App.trackAppEvent?.(name, data);
   }
 
+  // The download and the local program already have a one-off handover.
+  // Resume from those UI steps without sending them or a tracking key again.
+  function resume(download = false) {
+    const uid = window.auth?.currentUser?.uid;
+    if (!uid || current()) return;
+    const seen = new Set(download ? order.slice(0, 3) : ["opened"]);
+    run = { uid, system: system(), seen, last: download ? "download" : "opened", error: "unknown" };
+  }
+
+  function handOff() { run = null; }
+
   function step(name) {
     try {
       if (!Object.hasOwn(events, name) || !window.auth?.currentUser) return;
-      if (name === "opened" && (!current() || run.seen.has("setup_done"))) {
-        run = { uid: window.auth.currentUser.uid, system: system(), seen: new Set() };
+      current();
+      if (name === "first_answer") {
+        if (!waiting) return;
+        const finished = waiting;
+        waiting = null;
+        emit(events[name], { system: finished.system, step: name });
+        return;
       }
-      if (!current() || run.seen.has(name)) return;
-      if (name === "first_answer" && !run.seen.has("setup_done")) return;
-      run.seen.add(name);
-      run.last = name;
-      run.error = "unknown";
-      emit(events[name], { system: run.system, step: name });
+      if (name === "opened" && !run) run = { uid: window.auth.currentUser.uid, system: system(), seen: new Set() };
+      if (!run || run.seen.has(name)) return;
+      const active = run;
+      active.seen.add(name);
+      if (name === "setup_done") {
+        waiting = active;
+        run = null;
+      } else if (order.indexOf(name) > order.indexOf(active.last)) {
+        active.last = name;
+        active.error = "unknown";
+      }
+      emit(events[name], { system: active.system, step: name });
     } catch (_) { /* Measurement must never hold up setup. */ }
   }
 
@@ -52,7 +77,7 @@
     if (errors.has(code) && current()) run.error = code;
   }
   function close() {
-    if (!current() || run.seen.has("setup_done")) return;
+    if (!current()) return;
     const ended = run;
     run = null;
     try {
@@ -67,7 +92,7 @@
       const { system, step, error } = data || {};
       if (!allowed() || !systems.includes(system) || !Object.hasOwn(events, step)) return false;
       const exit = name === "app_connect_exit";
-      if (exit ? !errors.has(error) : name !== events[step]) return false;
+      if (exit ? !order.includes(step) || !errors.has(error) : name !== events[step] || error !== undefined) return false;
       const event = exit ? { system, step, error } : { system, step };
       fetch("/api/connect-funnel", { method: "POST", credentials: "omit", referrerPolicy: "no-referrer",
         headers: { "Content-Type": "application/json" }, body: JSON.stringify(event), keepalive: true }).catch(() => {});
@@ -77,5 +102,5 @@
 
   window.addEventListener("consensio:auth-state", current);
   window.addEventListener("pagehide", event => { if (!event.persisted) close(); });
-  App.connectFunnel = Object.freeze({ step, error, close, count });
+  App.connectFunnel = Object.freeze({ step, error, close, count, resume, handOff });
 })();

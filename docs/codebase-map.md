@@ -1316,7 +1316,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   First-Paint ohne Inline-Skript her. Das mit `connect-setup` geladene
   `connect-funnel.js` führt alle neun Schritte über `App.connectFunnel.step(name)`
   zusammen und gibt jedes Ereignis höchstens einmal an `App.trackAppEvent` weiter.
-  `trackAnswer` zählt die erste erfolgreiche eigene Abo-Antwort nach Abschluss.
+  Der einmalige Downloadvermerk übergibt die Zählung an den zweiten Tab
+  (`handOff/resume`). `trackAnswer` zählt nach Abschluss separat nur die
+  erste erfolgreiche eigene Abo-Antwort. Beim Schließen vor Abschluss zählt
+  der am weitesten erreichte Schritt. Die Route lehnt Abbrüche nach Abschluss
+  ab und begrenzt auf 30 je IP und 120 insgesamt pro Minute je Limiter.
   Nach den Filtern von Umami lässt `consensioBeforeSend` nur Systemgruppe, Schritt
   und ggf. Fehlergruppe an `POST /api/connect-funnel` durch. `connect_funnel.py`
   erhöht Tageszähler in `ops_metrics/connect-YYYY-MM-DD` (UTC). Details und Grenzen
@@ -14555,7 +14559,7 @@ nie; siehe „Anweisung an die Prüfer“ in §4),
 nach der ersten fertigen Gegenprüfung durch consens-Modelle, danach bleibt der Satz unter
 dem Knopf weg),
 `plan_offer` (`{days: 1..3, last}`: an wie vielen Tagen das Angebot des eigenen
-Abos unter dem leeren Kontingent stand), `plan_wish` (`{day, opened}`: der Tag, an
+Abos unter dem leeren Kontingent stand), `plan_wish` (`{day, opened, scope?}` mit optionaler Abo-Wahl: der Tag, an
 dem jemand die Einrichtung am Handy wollte; `opened`, sobald sie sich am Computer
 einmal von selbst geöffnet hat), `plan_hint_hidden` (der Hinweis auf dem Startbildschirm
 wurde weggeklickt) und `plan_welcomed` (OpenAIs einmaliges Willkommen
@@ -15957,9 +15961,20 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Rechner während `awaiting: "access"`, bietet der Dialog eine neue Kopplung an.
   Der Dialog leitet seine vier Schritte aus Abo-Auswahl (`flow.scope`),
   Kopplung, Zugriff und verfügbaren Modellen ab. `flow.plan` bestimmt das
-  Startmodell. Beim Schließen merkt sich der Tab die Auswahl pro Konto in
+  Startmodell. `usePlan(plan)` übernimmt eine Wahl aus der Diagnose, wenn
+  der Dialog offen ist. Erst „Loslegen“ prüft den Stand auf Aktualität,
+  übernimmt das Modell und schließt auch die Einstellungen. Der Tab hält
+  die Auswahl bei jedem Übergang und beim Schließen pro Konto in
   `consensio.connectSetup.v1`, ohne Code und ohne Kontoadresse. Die Rückkehr
   aus der App nutzt die Abo-Auswahl aus dem einmaligen Downloadvermerk.
+  `planOffer.row` bleibt auch im Modellwähler mit Abo-Spalten erreichbar.
+  Eine gespeicherte Terminalansicht ohne aktive Kopplung fordert keinen Code an.
+  Abmelden und Kontowechsel löschen Dialoginhalt und lokale Vermerke.
+  `newPairing` prüft das auslösende Konto auch nach der Schlüsselbereitstellung
+  und beim Kompatibilitätsversuch. `installs >= 3` signalisiert Anbieterupdates,
+  signierte Aktionswahl und geschützte ChatGPT-Wechsel. Der Dialog wertet
+  `attempt` getrennt vom weiter gültigen Anbieterstatus aus und sperrt den
+  Wechsel bei `busy`. Auf `program_changed` folgt eine neue Wahl.
   `connectAccount.attach`, `connectFunnel.step/error/close` und der Aufruf
   `connectDoctor.open({device, opener})` (Geräte-ID) sind optional.
   Beim Öffnen des Rechnermenüs lädt die Seite den Stand erneut und aktualisiert auch die
@@ -15975,7 +15990,8 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   ist, sagt schon der Start (`App.connect.handheld`). `connect-desktop.js` nimmt
   `/app?connect=…` an, das `app-bootstrap.js` vorher liest und aus der Adresse nimmt.
   Ohne Port und State bedeutet `?connect=desktop` wie `#connect` nur den
-  Dialog. `plan-offer.js` öffnet dafür beim Gast die Anmeldung, ohne
+  frischen Dialog über `openFromAddress`, auch bei Hashwechsel. Eine bestätigte
+  Sitzung verwirft das Ziel eines Anmeldelinks. `plan-offer.js` öffnet beim Gast die Anmeldung, ohne
   `plan_wish` ins nächste Konto mitzunehmen. `continueSignedIn` lädt die Seite
   mit `#connect` neu. `connect-account.js` zeigt die aktuelle Adresse im
   Dialog und bietet über `App.switchConnectAccount` die vollständige Abmeldung

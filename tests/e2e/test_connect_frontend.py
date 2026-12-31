@@ -109,6 +109,22 @@ STREAM = r"""
 """
 
 
+def setup_lines(code):
+    """The same lengths and line breaks in the browser fixtures and the illustrated guide."""
+    script = f"{SITE}/static/connect/install.sh"
+    unix = (
+        f"if command -v curl >/dev/null; then curl -fsSL {script} | sh -s -- {code}; "
+        f"elif command -v wget >/dev/null; then wget -qO- {script} | sh -s -- {code}; "
+        "else echo 'Bitte curl oder wget installieren. / Please install curl or wget.' >&2; fi"
+    )
+    windows = (
+        "if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') { "
+        "Write-Error 'PowerShell ist eingeschraenkt. Frage deine IT. / PowerShell is restricted. Ask IT.' "
+        f"}} else {{ & ([scriptblock]::Create((irm {SITE}/static/connect/install.ps1))) {code} }}"
+    )
+    return {"mac": unix, "linux": unix, "windows": windows}
+
+
 class Computer:
     """The server's routes for the user's computers, and one computer's chats."""
 
@@ -137,11 +153,9 @@ class Computer:
         self.calls.append((method, path))
         if path.endswith("/pairings"):
             code = "K7RQM-4WXTH"
-            unix = f"curl -fsSL {SITE}/static/connect/install.sh | sh -s -- {code}"
             number = self.calls.count(("POST", path))
-            return _json(route, {"pairing_id": f"p{number}", "code": code, "expires_at": _iso(minutes=10), "commands": {
-                "mac": unix, "linux": unix,
-                "windows": f"& ([scriptblock]::Create((irm {SITE}/static/connect/install.ps1))) {code}"}}, 201)
+            return _json(route, {"pairing_id": f"p{number}", "code": code, "expires_at": _iso(minutes=10),
+                                 "commands": setup_lines(code)}, 201)
         if path.endswith("/setup-mail"):
             return _json(route, {"status": "sent"})
         if "/pairings/" in path:
@@ -805,6 +819,10 @@ def test_without_a_program_the_same_button_leads_to_the_line(browser, phase4_ser
         expect(dialog.locator("code")).to_contain_text("install.sh | sh -s -- K7RQM-4WXTH" if system == "mac" else "install.ps1")
         expect(dialog.locator(".connect-state")).to_contain_text("Die Zeile gilt noch")
         assert place(page)["over"] <= 0
+        code = dialog.locator("code")
+        expect(code).to_be_in_viewport()
+        expect(code).to_have_attribute("tabindex", "0")
+        expect(dialog.get_by_role("button", name="Zeile kopieren")).to_be_in_viewport(ratio=1)
         shot(page, f"einrichtung-zeile-{system}-desktop-hell")
         computer.devices.append(device(platform=system))
         computer.pairing = "connected"

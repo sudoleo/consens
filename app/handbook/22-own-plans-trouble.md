@@ -7,8 +7,8 @@ needs: own_plans
 Open [[Settings]] → [[Connections]] for the computer or use [[Check and repair connection]] during setup. It checks the computer and the last sign-in, model list and limit reported for each plan. It does not send a question to a model. Expand [[Show all checks]] for details or to change the account. An unknown limit has no estimate.
 
 - Choose the button beside a problem. The result is checked again. If a task is running, wait for it to finish. For browser approval, compare the code on both devices and confirm only on the computer.
-- For an app, choose Start at login in its menu. On Mac check System Settings → General → Login Items & Extensions. On Windows check Settings → Apps → Startup. For a terminal installation use [[Repair startup]] or [[Start service]]. Another installation stays untouched.
-- If the program is too old for these checks, update it on the computer. If an access question is still open, answer it there first. If the pairing has expired, use [[Create a new connection]]. If setup reports an interrupted connection, reopen the program or choose [[Get a new line]].
+- {% if downloads() %}For an installed app choose Start at login in its menu. {% endif %}For a terminal installation use [[Repair startup]] or [[Start service]]. If Connect is busy or unresponsive, wait for replies to finish before trying again.
+- If the program is too old for these checks, update it on the computer. If an access question is still open, answer it there first. If the pairing has expired, use [[Create a new connection]]. If setup reports an interrupted connection, choose [[Get a new line]].
 - A company network or policy may block a download or startup. [[Help for your IT team]] gives a text to copy. For an unexplained problem, [[View support report]] shows the complete report before [[Copy report]]. It leaves out names, addresses, keys, paths and chat content. Nothing is sent automatically.
 
 ## An answer could not start {#plan-not-started}
@@ -29,16 +29,16 @@ needs: own_plans
 The computer must be on, awake and online; a closed laptop usually sleeps. Then:
 1. Wake it up and check its internet connection.
 2. Finish any open access question on that computer. Check the computer name in [[Settings]] → [[Connections]].
-{% if downloads() %}If you installed the app, check its icon in the menu bar or taskbar. Open it again if missing, resume if paused.
-{% endif %}3. In [[Check and repair connection]], look at the last known status. If the computer is unreachable the page cannot test it. On Mac use Command and Space to open consens. On Windows search for consens in Start.
-4. For a terminal installation, open [[Installed from a terminal?]] and follow the steps there in Terminal or PowerShell. If background startup is blocked, keep the program running in that window. Only if that fails, use the local doctor command shown there. See /help/connect#background for manual startup.
+{% set apps = downloads() %}
+3. In [[Check and repair connection]], look at the last known status. If the computer is unreachable the page cannot test it.{% if apps.mac is defined %} For the Mac app use Command and Space to open consens and check its menu bar icon.{% endif %}{% if apps.windows is defined %} For the Windows app search for consens in Start and check its taskbar icon.{% endif %}
+4. For a terminal installation, run the command shown in Terminal or PowerShell. On older versions use the Connect command with the argument run. If background startup is blocked, keep the program running in that window. Only if that fails, use the local doctor command shown there. See /help/connect#background for manual startup.
 
 In a chat that already exists, a message written meanwhile waits in this browser and goes out when the computer is back and consens is open; after a day it no longer goes by itself. A new chat cannot be started there until then. In a hurry: ask a consens model. To keep it reachable while away, set the computer's energy settings so that it does not sleep.
 
 ## Signed out, or the wrong account {#plan-signed-out}
 words: signed out, abgemeldet, sign in again, login expired, falsches Konto, account not allowed, plan can't be used, work account, Firmenkonto, free account, Abo wird nicht erkannt, is signed out, falsches Konto angemeldet, mit dem falschen Konto, private statt Arbeit, wrong Claude account, privates Konto, Claude sagt abgemeldet, switch account, Schulkonto, nicht mehr eingeloggt, ausgeloggt
 needs: own_plans
-- For ChatGPT, choose [[Settings]] → [[Connections]] → [[Sign in]]. OpenAI's page opens on the connected computer. [[OpenAI hasn’t enabled this account for consens]] can reflect a restriction on the account or workspace. Check the selected workspace and permission to use your plan. [[Other account]] starts a fresh sign-in. Cancelling leaves a working account connected.
+- For ChatGPT, choose [[Settings]] → [[Connections]] → [[Sign in]] → [[Continue with ChatGPT]]. OpenAI's page opens on the connected computer. [[OpenAI hasn’t enabled this account for consens]] can reflect a restriction on the account or workspace. Check the workspace. Wait until ChatGPT is idle before switching. With current Connect, a canceled, rejected or failed switch leaves the working account connected. Check the account shown, then choose [[Retry]] or [[Keep using this account]]. Older versions can sign you out. Approvals apply only to the same clearly identified workspace.
 - For Claude, run the sign-in line for the detected Claude Code installation on that computer. Choose a paid Claude plan. Claude Free, API keys and Console accounts do not qualify.
 {% if has.gemini_plan %}- For Gemini, open [[Settings]] → [[Connections]] → Gemini. At [[Google needs verification]], choose [[Continue]] and follow Google’s instructions on the connected computer. Return and choose [[Sign in again]] with the same account. If Google asks again, check the account and wait a little. [[Open verification]] resumes an unfinished check.
 {% endif %}
@@ -48,7 +48,7 @@ needs: own_plans
 ## The limit of the plan is used up {#plan-limit-reached}
 words: usage limit reached, rate limit, Limit erreicht, aufgebraucht Abo, wann wieder frei, ChatGPT limit for each app, used up for now, weekly limit reached, Limit vom Abo erreicht, Claude sagt Limit, my Claude is maxed out, out of messages, Codex limit, wann geht Claude wieder, when the plan resets, reset time, nächstes Zeitfenster, anderes Abo nutzen
 needs: own_plans
-In [[Check and repair connection]], look under the plan for the reset time. If the provider gives no time, the check says so. [[Choose another plan]] lets you switch without sending anything. Until then: one click lets the chat continue at that time, or go on with the other plan on the same computer, or ask a consens model. consens cannot raise the limit; it belongs to Anthropic{% if has.gemini_plan %}, OpenAI or Google{% else %} or OpenAI{% endif %}.
+When the workspace is uncertain, Codex usage can be missing. In [[Check and repair connection]], look under the plan for the reset time. If the provider gives no time, the check says so. [[Choose another plan]] lets you switch without sending anything. Until then: one click lets the chat continue at that time, or go on with the other plan on the same computer, or ask a consens model. consens cannot raise the limit; it belongs to Anthropic{% if has.gemini_plan %}, OpenAI or Google{% else %} or OpenAI{% endif %}.
 
 [[Your ChatGPT limit for consens is used up]]: ChatGPT lets people set a limit for each app; it can be raised in the settings of ChatGPT, even if the plan itself still has room.
 
@@ -56,7 +56,7 @@ In [[Check and repair connection]], look under the plan for the reset time. If t
 words: update, version, veraltet, needs a newer, aktualisieren, neue Version, update needed, claude update, outdated, consens app out of date, zu alte Version, says outdated, muss ich updaten, warum kommt das Update nicht, update waits, wartet, Programm aktualisieren, how do I update, update Claude Code
 needs: own_plans
 - consens program: {% if downloads() %}if installed as an app, use its icon → get the new version. Otherwise {% endif %}[[Settings]] → [[Connections]] → [[Update]] on that computer. Chats and sign-ins stay. Open the menu next to a connected computer to see its running version. If a newer version is available, the menu shows it too. Connect waits for answers and running projects to finish; the menu names what it is waiting for. End that, or leave it: the update then comes by itself. Reloading the page only refreshes the display. If the new program fails to start, Connect returns to its last working version. The update window shows which version is running again. Leave it running. It waits a day before retrying that same version.
-- For Claude Code, use the update offered for the detected installation. If consens cannot identify its source, use the original installer or package manager on that computer. For the native installer run `claude update`. For Homebrew run `brew upgrade claude-code` or `brew upgrade claude-code@latest` for the latest channel. For WinGet use `winget upgrade Anthropic.ClaudeCode`. For a global npm installation use `npm install -g @anthropic-ai/claude-code@latest` with the original npm prefix.
+- Connect can update Claude Code automatically only for an unambiguous user installation. If the installation changed, check the program and choose again. If consens cannot identify its source, use the original installer or package manager on that computer. For the native installer run `claude update`. For Homebrew run `brew upgrade claude-code` or `brew upgrade claude-code@latest` for the latest channel. For WinGet use `winget upgrade Anthropic.ClaudeCode`. For a global npm installation use `npm install -g @anthropic-ai/claude-code@latest` with the original npm prefix.
 {% if has.gemini_plan %}- Antigravity CLI (Gemini): run `agy update` there.
 {% endif %}
 
@@ -91,10 +91,11 @@ needs: own_plans
 words: pairing failed, line not valid, code expired, wrong account in window, installation failed, Einrichtung klappt nicht, five computers, Code ungültig, PowerShell error, can't install, Verbindung klappt nicht, Zeile funktioniert nicht, command does not work, Fehler beim Einrichten, installer fails, Fenster zeigt falsches Konto, hängt beim Verbinden, connection line expired, pairing
 needs: own_plans
 - Each code works once for {{ pairing_minutes }} minutes. Get a new line if needed. At {{ computers }} computers disconnect one first. Wrong account? Cancel (n), sign in again in the browser and retry.
-- Use 64-bit Windows 10 1809+ or macOS 13.5+. Setup picks x64 or ARM64. Allow 512 MiB and write access to .consens in your user folder.
-- Store unavailable? Use PowerShell instead of cmd. Ask IT about policy blocks or downloads (address, firewall, VPN, proxy). Try another network if consens is unreachable.
+- Policy can block PowerShell.{% if downloads().windows is defined %} Try the Microsoft Store.{% endif %} Ask IT if curl and wget are missing.
+- Use 64-bit Windows 10 1809+ or macOS 13.5+. Allow 512 MiB and write access to .consens in your user folder.
+- Use PowerShell, not cmd. Ask IT about downloads, policy blocks, firewall or proxy.
 - For locked files wait for antivirus. For invalid signatures or checksums download again from consens.io. Rerun interrupted setup. Pairing, settings and chats stay.
-- Check Windows Startup Apps or Mac Login Items and retry repair. For terminal installs leave `consens-connect run` open. If Mac takeover fails keep the service, move the app to Applications, allow Login Items and retry in its menu.
+- Check Windows Startup Apps or Mac Login Items and retry repair. For terminal installs leave `consens-connect run` open. {% if downloads().mac is defined %}If Mac takeover fails keep the service, move the app to Applications, allow Login Items and retry in its menu.{% endif %}
 - Even with the Claude app, missing Claude Code needs [[Set up]] → [[Install]]. Run the sign-in line there in PowerShell or Terminal. If ChatGPT’s first download stops, check network and space (150 MB).
 - Check the default browser there if sign-in did not open. Restart expired sign-ins.
 - If models failed to load, check the connection there and reopen [[Connections]]. If none are available, check the account and plan. A chat needs a model.

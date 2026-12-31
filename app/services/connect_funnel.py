@@ -3,7 +3,7 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Literal, get_args
 
 from google.cloud import firestore
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, model_validator
 
 System = Literal["mac", "windows", "linux", "mobile", "other"]
 Step = Literal["opened", "plan_chosen", "download", "line", "computer_connected",
@@ -16,6 +16,12 @@ class Event(BaseModel):
     system: System
     step: Step
     error: Failure | None = None
+
+    @model_validator(mode="after")
+    def unfinished_exit(self):
+        if self.error and self.step in ("setup_done", "first_answer"):
+            raise ValueError("A completed setup cannot have an exit")
+        return self
 
 
 def _document(db, day: date):
@@ -55,6 +61,6 @@ def recent(db, *, today=None):
             for step in get_args(Step):
                 add(fields(row, "steps").get(step), system, "steps", step)
                 for error, value in fields(fields(row, "exits"), step).items():
-                    if error in get_args(Failure):
+                    if step not in ("setup_done", "first_answer") and error in get_args(Failure):
                         add(value, system, "exits", step, error)
     return totals

@@ -7141,12 +7141,19 @@ Handy. Es steht in `static/js/plan-offer.js` (`App.planOffer`) und `plan-hint.js
   wenn ein Abo bereit ist, sonst mit dem Weg zu den Limits (`allowanceNotice` in `agent-chat.js`). Die Zeile
   hält Senden nicht auf: Ob das Kontingent reicht, entscheidet der Server.
 - **Modellauswahl.** Letzte Zeile nach einem Strich, bis ein Abo verbunden ist.
+  Eine offene Wahl bleibt im selben Tab unter „Einrichtung fortsetzen“
+  erreichbar, selbst bei einem schon nutzbaren Abo. Der Tab merkt sich die
+  Wahl beim Wechsel jedes Schritts kontogebunden und ohne Code. Ohne laufende
+  Kopplung führt eine gespeicherte Terminalansicht zurück zur Rechnerwahl
+  oder Verbindung. Nur eine bewusste Auswahl fordert eine neue Zeile an.
 - **`/app#connect`.** Der Weg aus Mail, Hilfe und Startseite. Ebenso öffnet
   `?connect=desktop` ohne Port und State nur die Einrichtung. Gäste melden sich
   zuerst an. Für zehn Minuten kennt der Tab das Ziel, unabhängig von gespeicherten
   Kontoeinstellungen. Eine zur Einrichtung angeforderte Anmeldemail trägt nur
   das interne Ziel mit Zeitstempel im Fragment neben dem Anmeldecode. Auch ein
-  anderer Browser kommt damit nach der Bestätigung zur Einrichtung. Den lokalen
+  anderer Browser kommt damit nach der Bestätigung zur Einrichtung. Bei einer
+  bestätigten Sitzung verwirft der Browser das Anmeldeziel. Ein ausdrücklicher
+  Einrichtungslink beginnt frisch, auch bei einem Hashwechsel. Den lokalen
   Aufruf der Desktop-App kennt nur der ursprüngliche Tab. Dorthin zurückkehren
   oder die App erneut öffnen. Die Kopplungsregel oben bleibt unverändert.
   Die Kontoadresse steht unten im Dialog. Bei falschem Konto dort wechseln,
@@ -7160,7 +7167,7 @@ Handy. Es steht in `static/js/plan-offer.js` (`App.planOffer`) und `plan-hint.js
 
 **Vom Handy zum Computer.** Am Handy lässt sich nichts installieren. „Link per Mail
 schicken“ (`setup-mail`, nur an die eigene Adresse) oder ohne Mailversand Teilen und
-Kopieren. Dabei merkt sich das Konto den Wunsch (`plan_wish`) 14 Tage: Die Einrichtung
+Kopieren. Das Konto merkt sich den Wunsch mit der Abo-Wahl in `plan_wish` für 14 Tage. Die Einrichtung
 öffnet sich am Computer einmal von selbst, wenn sonst kein Fenster offen ist, und das
 Handy wartet weiter, auch nach dem Neuladen. Kommt der Computer, geht es am Handy weiter
 und der Wunsch ist erledigt.
@@ -7174,10 +7181,19 @@ Abo leer, zählt das späteste erschöpfte Zeitfenster, sonst `resets_at` des
 Anbieters in Millisekunden. Ein anderes Abo braucht einen Klick. Eine leere
 Modellliste lässt sich neu laden. Beim ChatGPT-Kontowechsel startet die Seite
 nur die Anmeldung und blendet die bisherigen Kontohinweise sofort aus.
+Laufende ChatGPT-Arbeit sperrt den Wechsel. Nach einem erfolglosen Wechsel
+zeigen Einstellungen und Einrichtung das bisherige Konto. Der Dialog bietet
+einen neuen Versuch oder das bewusste Weiternutzen an. Ab `installs: 3`
+werden Installieren und Aktualisieren als `{action: "install" | "update"}`
+signiert. Bei `program_changed` liest der Dialog den Stand neu und verlangt
+eine neue Wahl. Vor Claude-Updates oder ChatGPT-Kontowechseln auf älteren
+Rechnern bietet er ein verfügbares höheres Connect-Release an. Andernfalls
+erklärt er die manuelle Aktualisierung oder das Abmelderisiko.
 
 **Fertig.** Wählt der Nutzer ChatGPT, steht das Willkommen von OpenAI mit dem
 Hinweis auf den Verbrauch und seiner Verwaltung im letzten Schritt. „Loslegen“
-bestätigt den Hinweis einmal je Konto (`plan_welcomed`). Fehlt danach noch die Zustimmung zur Weitergabe an KI-Anbieter, zeigt
+prüft einen veralteten Stand neu, bestätigt den Hinweis einmal je Konto
+(`plan_welcomed`), schließt die Einstellungen und fokussiert das Eingabefeld. Fehlt danach noch die Zustimmung zur Weitergabe an KI-Anbieter, zeigt
 der Dialog bei der ersten Abo-Nachricht nur diesen Schritt, mit einem eigenen Satz über
 den Weg über den Computer.
 

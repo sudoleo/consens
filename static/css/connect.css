@@ -317,6 +317,13 @@ dialog.modal.connect-dialog[data-step="4"] .connect-foot { margin-top: 10px; }
 .connect-dialog[data-view="plans"] .connect-end { padding-bottom: 0; }
 .connect-dialog[data-view="line"] .connect-body { padding-top: 6px; }
 .connect-dialog[data-view="line"] :is(.connect-platforms, .connect-command) { margin-top: 10px; }
+/* Long commands scroll inside the selectable code so the comparison number and Copy stay in view. */
+.connect-dialog[data-view="line"] .connect-command code {
+  max-height: calc(3lh + 18px);
+  padding-block: 0;
+  border-block: 9px solid transparent;
+  overflow-y: auto;
+}
 .connect-dialog[data-view="line"] .connect-foot { gap: 8px 14px; align-items: baseline; }
 .connect-dialog[data-view="line"] .connect-state { font-size: 13px; line-height: 18px; }
 .connect-dialog .connect-uninstall { display: block; margin-top: 6px; font-size: 13px; overflow-wrap: anywhere; user-select: all; }

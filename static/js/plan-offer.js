@@ -25,10 +25,22 @@
 
   // --- The menu's row: there until a plan is in use ----------------------------
 
+  const resumeKey = "consensio.connectSetup.v1";
+  const downloadKey = "consensio.connectStart.v1";
+  function unfinished() {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(resumeKey));
+      return saved?.uid && saved.uid === connect.user() && saved.scope;
+    } catch (_) { return false; }
+  }
+
   function row() {
     const plans = connect.allowed();
-    if (!plans.length || connect.inUse()) return null;
-    return { label: plans.length > 1 ? connect.connectLabel() : PROVIDERS[plans[0]].join, families: plans.map(plan => PROVIDERS[plan].family),
+    if (!plans.length) return null;
+    const resume = unfinished();
+    if (!resume && connect.inUse()) return null;
+    const label = resume ? "Continue setup" : plans.length > 1 ? connect.connectLabel() : PROVIDERS[plans[0]].join;
+    return { label, families: plans.map(plan => PROVIDERS[plan].family),
       run: opener => App.connectSetup?.open({ opener }) };
   }
 
@@ -121,7 +133,7 @@
     // A day ahead: made in another time zone.
     return age >= -1 && age <= WISH_DAYS ? kept : null;
   }
-  const want = () => userSettings.set("plan_wish", { day: today(), opened: false });
+  const want = scope => userSettings.set("plan_wish", { day: today(), opened: false, ...(scope ? { scope } : {}) });
   const settle = () => { if (userSettings.get("plan_wish")) userSettings.set("plan_wish", null); };
   function opened() {
     const kept = wish();
@@ -132,11 +144,11 @@
   // own values are known, so a second computer does not ask again.
   function openOnce() {
     const kept = wish();
-    if (!kept || kept.opened || connect.handheld() || !userSettings.status().loaded) return;
+    if (App.ignoredSignInLink || !kept || kept.opened || connect.handheld() || !userSettings.status().loaded) return;
     if (!connect.allowed().length || connect.status() !== "ready" || connect.inUse()) return;
     if (document.visibilityState === "hidden" || document.querySelector("dialog[open]") || window.location.hash === HASH) return;
     opened();
-    App.connectSetup?.open();
+    App.connectSetup?.open({ scope: kept.scope, chooseDevice: Boolean(connect.devices().length), freshLink: true });
   }
   // The set-up is not part of the start (later.js), but it has to look for the
   // computer a phone waits for, and to answer the link a phone hands over.
@@ -181,13 +193,23 @@
     atTheDoor();
     if (window.location.hash !== HASH || !connect.allowed().length || connect.status() !== "ready") return;
     if (!App.later?.ready("connect-setup")) return setUpAhead();
-    window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
-    App.connectSetup?.open();
+    App.connectSetup?.openFromAddress?.();
   });
   window.addEventListener("consensio:auth-state", later(atTheDoor));
+  // This module is present even when setup has never been loaded in this tab.
+  function forgetSetup() {
+    try { sessionStorage.removeItem(resumeKey); sessionStorage.removeItem("consensio.desktopCall.v1"); } catch (_) { /* no storage */ }
+    try { localStorage.removeItem(downloadKey); } catch (_) { /* no storage */ }
+  }
+  let owner = connect.user();
+  connect.subscribe(change => {
+    if (!change?.account) return;
+    if (owner && owner !== connect.user()) forgetSetup();
+    owner = connect.user();
+  });
   connect.subscribe(later(() => { atTheDoor(); openOnce(); setUpAhead(); hintAhead(); }));
   userSettings.onChange(["plan_wish"], later(openOnce));
   setTimeout(atTheDoor, 0);
 
-  App.planOffer = Object.freeze({ row, card, draw, wish, want, settle, opened, spent: code => SPENT.has(code) });
+  App.planOffer = Object.freeze({ row, card, draw, wish, want, settle, opened, forgetSetup, spent: code => SPENT.has(code) });
 })();

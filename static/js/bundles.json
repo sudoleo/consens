@@ -1154,7 +1154,9 @@
             "newPairing"
           ],
           "until": {
-            "begun": false
+            "begun": false,
+            "openFromAddress": false,
+            "usePlan": false
           }
         },
         "connectFunnel": {

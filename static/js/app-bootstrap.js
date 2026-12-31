@@ -116,6 +116,8 @@
         url.hash = "#connect";
         desktopCall = null;
       }
+      // A sign-in link has no authority to open a local program.
+      if (signInCode) desktopCall = null;
       window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
     }
   } catch (_) { /* without a History API the page still works */ }

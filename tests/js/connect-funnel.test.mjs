@@ -119,3 +119,42 @@ it("consumes the one-off setup target when the dialog opens", () => {
   dialog.dispatchEvent(new w.Event("toggle"));
   expect(a.forgetConnectTarget).toHaveBeenCalled();
 });
+
+it("keeps the first successful answer separate from later dialogs, then stops", () => {
+  const { f, answer, sent } = boot();
+  f.step("opened");
+  answer("ok");
+  expect(sent().map(e => e.step)).toEqual(["opened"]);
+  f.step("setup_done");
+  f.step("download");
+  f.step("opened");
+  f.close();
+  answer("ok");
+  f.step("download");
+  answer("ok");
+  expect(sent().map(e => e.step)).toEqual(["opened", "setup_done", "opened", "opened", "first_answer"]);
+});
+
+it("counts two complete runs and ignores later updates", () => {
+  const { f, answer, sent } = boot();
+  for (let i = 0; i < 2; i++) {
+    f.step("opened");
+    f.step("setup_done");
+    answer("ok");
+    f.step("download");
+  }
+  expect(sent().map(e => e.step)).toEqual(Array(2).fill(["opened", "setup_done", "first_answer"]).flat());
+});
+
+it("reports the furthest step only once on pagehide, except for the back-forward cache", () => {
+  const { w, f, sent } = boot();
+  f.step("opened");
+  f.step("line");
+  f.step("plan_chosen");
+  w.dispatchEvent(new w.PageTransitionEvent("pagehide", { persisted: true }));
+  expect(sent().filter(e => e.error)).toEqual([]);
+  w.dispatchEvent(new w.PageTransitionEvent("pagehide"));
+  f.close();
+  expect(sent().filter(e => e.error)).toEqual([{ system: "windows", step: "line", error: "unknown" }]);
+  expect(f.count("app_connect_exit", { system: "mac", step: "setup_done", error: "pairing" })).toBe(false);
+});

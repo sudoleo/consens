@@ -131,8 +131,15 @@ def test_setup_mail_in_a_tab_that_recognises_the_address(browser, phase4_server,
     context, page, computer = login_page(browser, phase4_server, before=before, extra=routes,
         path=f"/app?lang=en#signin={LINK_CODE}&connect={int(time.time())}")
     try:
+        if signed_in:
+            expect(page.get_by_text("You’re already logged in.", exact=True)).to_be_visible()
+            page.wait_for_function("() => App.connect?.status() === 'ready'")
+            expect(page.locator("#connectDialog")).to_be_hidden()
+            assert not page.evaluate("App.connectTarget()")
+            assert not spent and ("POST", "/agent/connect/pairings") not in computer.calls
+            return
         row = page.locator("#connectDialog .connect-account")
-        expect(row).to_contain_text(("already" if signed_in else "new") + "@example.invalid")
+        expect(row).to_contain_text("new@example.invalid")
         expect(row.locator("button")).to_have_text("Switch account")
         assert spent == ([] if signed_in else [{"code": LINK_CODE}])
         assert ("POST", "/agent/connect/pairings") not in computer.calls
