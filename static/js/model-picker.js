@@ -1266,7 +1266,7 @@
   }
 
   function modesRow(select, state, device) {
-    const { t, connect, connectAccess } = window.App;
+    const { t, connectAccess } = window.App;
     const effort = state.secondarySelect;
     const fast = fastOf(state.side, device);
     const lasting = effort?.dataset.available === 'true' && !effort.disabled && Array.from(effort.options).some(option => option.value === LASTING)
@@ -1298,8 +1298,8 @@
       });
     }
     // Said once it is on: for what it counts, and what it costs.
-    if (fast) box.append(given(el('p', 'model-picker-plan-note', t('Fast: all ChatGPT chats on {computer}. Usually takes more of your limits.', { computer: connect.deviceName(device) }))));
-    if (lasting) box.append(el('p', 'model-picker-plan-note', 'Persistent: only this chat. Takes much more of your limits.'));
+    if (fast) box.append(el('p', 'model-picker-plan-note', 'Fast: all ChatGPT chats, higher usage'));
+    if (lasting) box.append(el('p', 'model-picker-plan-note', 'Persistent: only this chat, much higher usage'));
     return box;
   }
 

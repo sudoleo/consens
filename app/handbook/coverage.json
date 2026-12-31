@@ -506,12 +506,12 @@
   "presets": [
    "Back to presets",
    "Fast reviewers from different labs",
-   "Fast: all ChatGPT chats on {computer}. Usually takes more of your limits.",
+   "Fast: all ChatGPT chats, higher usage",
    "High Quality",
    "It uses your daily allowance.",
    "Only open models review",
    "Open Models",
-   "Persistent: only this chat. Takes much more of your limits.",
+   "Persistent: only this chat, much higher usage",
    "The strongest models, for more of your allowance",
    "Uses your daily allowance and {provider} limit."
   ],

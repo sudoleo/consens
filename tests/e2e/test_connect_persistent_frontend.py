@@ -38,7 +38,7 @@ def test_both_are_switched_on_in_the_picker_and_seen_at_the_model(browser, phase
         shot(page, f"symbole-aus-{name}")
         fast.click()
         expect(fast).to_have_attribute("aria-pressed", "true")
-        expect(menu).to_contain_text("alle ChatGPT-Chats auf MacBook Pro")
+        expect(menu).to_contain_text("Schnell: alle ChatGPT-Chats, mehr Verbrauch")
         lasting.click()
         expect(lasting).to_have_attribute("aria-pressed", "true")
         expect(menu.locator('[data-picker-level="secondary"]')).to_contain_text("Persistent")
