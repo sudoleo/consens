@@ -25,8 +25,14 @@ def press(page, at):
     at.tap() if page.viewport_size["width"] < 700 else at.click()
 
 
+def beside(page):
+    if page.viewport_size["width"] >= 1200:
+        page.set_viewport_size({"width": 1180, "height": page.viewport_size["height"]})
+
+
 def overview(page):
-    """All projects, opened from the list of chats."""
+    """All projects, opened from the list of chats, in a window too narrow for the chat of a project with its tasks beside it (test_project_runs_frontend.py)."""
+    beside(page)
     press(page, page.locator("#sidebarProjects"))
     expect(page.locator("#projectsPage")).to_be_visible()
     page.wait_for_function("() => !document.body.classList.contains('is-paging') && document.getElementById('appSidebar').getAnimations().length === 0")

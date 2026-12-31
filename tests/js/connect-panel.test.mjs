@@ -1,7 +1,7 @@
 /**
  * The panel beside a chat on the user's computer (static/js/connect-panel.js,
  * docs/connect.md "Die Leiste am Chat"): only for chats that have something to
- * show there, asked for once an answer, never opened by itself.
+ * show there, asked for once an answer. It opens by itself only beside a chat of a project.
  */
 
 import { describe, expect, it, vi } from "vitest";
@@ -55,6 +55,23 @@ describe("App.connectPanel", () => {
     expect(words()).toEqual(["Mac", "A folder of its own for this chat", "Open in Finder"]);
     window.App.connectPanel.follow({ chat: "of-consens", past: () => [], turn: work(helper(2)) });
     expect(button.hidden).toBe(true);
+  });
+
+  it("says what becomes of a copy, and where the rest of one that went is", async () => {
+    const mac = { access: "folder", id: "1".repeat(12), name: "website" };
+    const one = boot({ project: { ...mac, copy: true }, place: { here: true, branch: "main", clears: true } });
+    one.window.App.connectAccess.apart = () => true;
+    one.follow();
+    await settle();
+    one.button.click();
+    await settle();
+    expect(one.words()).toContain("Works in a copy that goes by itself once your project has everything");
+    const gone = boot({ project: mac, place: { here: true, branch: "main", kept: "Shop Rest-1a2b3c4d" } });
+    gone.follow();
+    await settle();
+    gone.button.click();
+    await settle();
+    expect(gone.words()).toContain("The copy was cleared away. What only it had is in consens/Shop Rest-1a2b3c4d.");
   });
 
   it("shows the files made in the chat, asked for only while it is open", async () => {

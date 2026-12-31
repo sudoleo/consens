@@ -222,8 +222,9 @@ describe("focus ring and press (E4, E11)", () => {
     // a control focused by script after a click shows it with keyboard navigation,
     // and so does a helper's text that the page itself gave the keys to. A
     // passage's comment field is there only while it has the keys. The picture
-    // viewer's dialog is the whole window and nothing one operates.
-    const keep = /auth-modal:focus|auth-success:focus|agent-action-title:focus|model-picker-wrapper select:focus|bookmark > p:focus-visible|bookmark-rename-input|project-ask-plain:focus-visible$|project-entry-open:focus-visible$|project-page :is\(h1, \.project-start\):focus$|mcp-form input:focus-visible$|account-identity:focus-visible$|memory-row-text:focus-visible$|wd-setting > \.wd-pill:focus-visible$|start-plans-connect\.connect-btn\.is-small:focus-visible$|html\[data-by-pointer\] :focus-visible:not\(:where\(input, textarea, select, \[contenteditable\]\)\)$|helper-body\[data-handed\]:focus-visible$|textarea\.passage-field:focus$|attachment-viewer-dialog:focus-visible$/;
+    // viewer's dialog is the whole window and nothing one operates, and the
+    // heading of the panel only holds the keys after a new name was typed there.
+    const keep = /auth-modal:focus|auth-success:focus|agent-action-title:focus|model-picker-wrapper select:focus|bookmark > p:focus-visible|bookmark-rename-input|project-ask-plain:focus-visible$|project-entry-open:focus-visible$|project-page :is\(h1, \.project-start\):focus$|mcp-form input:focus-visible$|account-identity:focus-visible$|memory-row-text:focus-visible$|wd-setting > \.wd-pill:focus-visible$|start-plans-connect\.connect-btn\.is-small:focus-visible$|html\[data-by-pointer\] :focus-visible:not\(:where\(input, textarea, select, \[contenteditable\]\)\)$|helper-body\[data-handed\]:focus-visible$|textarea\.passage-field:focus$|attachment-viewer-dialog:focus-visible$|connect-panel \.agent-sidebar-header h2:focus$/;
     for (const file of APP_CSS.filter(file => !file.endsWith("variables.css"))) {
       const css = read(file);
       for (const match of css.matchAll(/([^{}]*:focus(?:-visible)?[^{}]*)\{([^}]*)\}/g)) {

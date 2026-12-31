@@ -4,7 +4,8 @@
    it two levels. A row with an arrow leads to the second one, which slides
    over the first as a page does on a phone.
    ========================================================================== */
-.connect-panel { padding: 0; }
+/* Clipped, not hidden: the level beside it could be scrolled into sight by a focus or a script. */
+.connect-panel.connect-panel { padding: 0; overflow: clip; }
 .connect-panel-level {
   position: absolute; inset: 0; display: flex; flex-direction: column; box-sizing: border-box; padding: 12px 0 0;
   background: var(--agent-panel-bg); translate: 0 0; visibility: visible;
@@ -141,4 +142,44 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .connect-panel .connect-panel-level.connect-panel-level { transition: none; }
+}
+
+/* The other chats of its project (project-runs.js), with the rows of tasks.css, here as narrow as the panel. */
+.connect-panel .connect-panel-options > svg { width: 18px; height: 18px; stroke-width: 2.6; }
+.connect-panel-options[hidden] { display: none !important; }
+.connect-panel .agent-sidebar-header h2:focus { outline: none; }
+.connect-panel .agent-sidebar-header.is-renaming > h2 { display: none; }
+.connect-panel .agent-sidebar-header > input.bookmark-rename-input, .connect-panel .agent-sidebar-header > input.bookmark-rename-input:focus {
+  flex: 1; box-sizing: border-box; min-width: 0; height: 34px; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; outline: none;
+  color: var(--ink); font: inherit; font-size: var(--font-size-sm); font-weight: 600;
+}
+.connect-panel-runs { padding: 0 0 10px; }
+.connect-panel-runs:empty { display: none; }
+.project-runs .tasks-section { margin-top: 12px; }
+.project-runs .tasks-section:not(.tasks-section:not([hidden]) ~ .tasks-section) { margin-top: 2px; }
+.project-runs .tasks-section-head { min-height: 28px; margin: 0; }
+.project-runs .tasks-heading { font-size: var(--font-size-xs); font-weight: 400; }
+.connect-panel .project-runs .tasks-row { margin: 0 -8px; border-radius: var(--radius-xs); }
+.connect-panel .project-runs .tasks-open { grid-template-columns: 14px minmax(0, 1fr) auto; column-gap: 10px; min-height: 52px; padding: 7px 8px; border-radius: var(--radius-xs); color: var(--ink); }
+@media (hover: hover) and (pointer: fine) {
+  .connect-panel .project-runs .tasks-open:hover:not([aria-current="true"]) { background: transparent; }
+}
+.connect-panel .project-runs .tasks-open[aria-current="true"] { background: var(--hover); }
+.project-runs .tasks-name { font-size: var(--font-size-ui); }
+.project-runs :is(.tasks-words, .tasks-time) { font-size: var(--font-size-xs); }
+/* What it asks is what the user came to read. */
+.project-runs .tasks-row[data-state="asking"] .tasks-words { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; color: var(--ink-2); }
+.project-runs .tasks-mark { display: none; }
+.project-runs .tasks-time { min-width: 0; }
+.connect-panel .project-runs .tasks-stop { min-height: 0; border-radius: 50%; }
+/* A button beside the name would leave neither of them room. */
+.project-runs .tasks-row:has(> .tasks-go:not([hidden])) { grid-template-columns: minmax(0, 1fr); padding-bottom: 8px; }
+.project-runs .tasks-row > .tasks-go { justify-self: start; margin: 0 0 0 32px; }
+.connect-panel .project-runs-more { min-height: 32px; margin: 0 -8px; padding: 0 8px 0 32px; color: var(--ink-3); font-size: var(--font-size-xs); }
+.project-runs-empty { margin: 8px 0; color: var(--ink-3); font-size: var(--font-size-ui); line-height: 1.45; }
+.connect-panel :is(.project-runs-more, .project-runs-empty)[hidden] { display: none; }
+@media (max-width: 640px) {
+  .project-runs .tasks-heading, .project-runs :is(.tasks-words, .tasks-time), .connect-panel .project-runs-more { font-size: 15px; }
+  .project-runs .tasks-name { font-size: 16px; }
+  .connect-panel .project-runs-more { min-height: 44px; }
 }

@@ -1,5 +1,5 @@
 {
-  "sources": "082008e91d22",
+  "sources": "ba8b7e74f963",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -312,6 +312,7 @@
     "static/js/project-instructions.js",
     "static/js/project-menu.js",
     "static/js/project-page.js",
+    "static/js/project-runs.js",
     "static/js/project-view.js",
     "static/js/projects-page.js",
     "static/js/push.js",
@@ -842,7 +843,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.115a7c4e8820.js",
+      "src": "/static/dist/app.356389c48b8d.js",
       "module": false,
       "defer": true
     }
@@ -960,8 +961,8 @@
     },
     {
       "name": "tasks",
-      "src": "/static/dist/later-tasks.c701e9dc17db.js",
-      "style": "/static/dist/later-tasks.e247d5bb7b0d.css"
+      "src": "/static/dist/later-tasks.9edcbebd8488.js",
+      "style": "/static/dist/later-tasks.ebf38050b6d7.css"
     },
     {
       "name": "github",
@@ -1119,7 +1120,7 @@
     }
   ],
   "styles": {
-    "app": "/static/dist/app.cc989926230b.css",
+    "app": "/static/dist/app.b2c475f55296.css",
     "home": "/static/dist/home.49e48c38296a.css",
     "landing": "/static/dist/landing.a309bdcf33e1.css",
     "public": "/static/dist/public.796df8361562.css"
@@ -1127,7 +1128,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "13978d0316b0",
+      "hash": "34dffd0b3af6",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -1254,10 +1255,10 @@
     }
   },
   "previous_assets": [
-    "app.4b225c2e5e6a.css",
-    "app.2fa86fda7e73.css",
-    "app.5dae77d56be4.js",
-    "app.5b16834f522e.js",
+    "app.8914f3d909a3.css",
+    "app.cc989926230b.css",
+    "app.06ac13b0c33c.js",
+    "app.4f9c9b1a641a.js",
     "auth.1609eb3b4efa.js",
     "auth.139cd4d027da.js",
     "demo.61fd576c8eaf.js",
@@ -1393,10 +1394,10 @@
     "later-sidebar-drafts.6fa45417c4f7.css",
     "later-sidebar-drafts.1962ff3f90d5.js",
     "later-sidebar-drafts.147e4ef48ad6.js",
-    "later-tasks.977f199a2c11.css",
-    "later-tasks.314d9fc04df5.css",
-    "later-tasks.bc3efe891b06.js",
-    "later-tasks.624a5a00b3c0.js",
+    "later-tasks.eebd96020214.css",
+    "later-tasks.8521d1c576a4.css",
+    "later-tasks.1747c2160028.js",
+    "later-tasks.c701e9dc17db.js",
     "later-usage.109bac852bbb.css",
     "later-usage.c527cf2befe9.css",
     "later-usage.9b728a9a5405.js",

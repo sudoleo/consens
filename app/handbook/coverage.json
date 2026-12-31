@@ -1807,6 +1807,9 @@
    "{count} things done",
    "{count} things waiting"
   ],
+  "project-runs": [
+   "Tasks the project chat hands out show up here."
+  ],
   "project-chat": [
    "“{title}” reached its limit"
   ],
@@ -4018,6 +4021,7 @@
    "The answer stopped. Check which changes to keep.",
    "The copy is gone. This chat works in the project now.",
    "The copy or project has changed. Check again before discarding.",
+   "The copy was cleared away. What only it had is in {folder}.",
    "The folders or access have changed. Check the project and its copy again.",
    "The working copy is missing",
    "The working copy is missing. If its drive is disconnected, reconnect it first.",
@@ -4030,6 +4034,7 @@
    "Update Connect on your computer before discarding this copy.",
    "Working copy",
    "Works in a copy of its own",
+   "Works in a copy that goes by itself once your project has everything",
    "Your project has other changes at the same place. The AI has to combine them.",
    "{count} commits stay in the copy."
   ],
@@ -5534,7 +5539,8 @@
    "plan-git",
    "plan-helpers",
    "plan-copies",
-   "plan-folder"
+   "plan-folder",
+   "project-runs"
   ],
   "static/js/connect-place.js": [
    "plan-folder",
@@ -6055,6 +6061,9 @@
   ],
   "static/js/reaction-bar.js": [
    "react-while-working"
+  ],
+  "static/js/project-runs.js": [
+   "project-runs"
   ]
  },
  "untold": {

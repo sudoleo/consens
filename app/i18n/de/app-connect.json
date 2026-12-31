@@ -566,6 +566,8 @@
   "In a copy of its own": "In eigener Kopie",
   "{folder} · copy": "{folder} · Kopie",
   "Works in a copy of its own": "Arbeitet in einer eigenen Kopie",
+  "Works in a copy that goes by itself once your project has everything": "Arbeitet in einer Kopie, die von selbst verschwindet, sobald dein Projekt alles hat",
+  "The copy was cleared away. What only it had is in {folder}.": "Die Kopie wurde aufgeräumt. Was nur sie hatte, liegt in {folder}.",
   "There was too much for one click. The next one goes on.": "Für einen Klick war es zu viel. Der nächste macht weiter.",
   "Bring into the copy": "In die Kopie übernehmen",
   "Have the AI combine them": "Von der KI zusammenführen lassen",

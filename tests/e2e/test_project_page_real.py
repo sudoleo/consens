@@ -93,6 +93,9 @@ def drawer(page):
 
 def to_projects(page):
     """By the sidebar, or one step back where the page of a project is open."""
+    # Wider, a project opens in its chat (test_project_runs_frontend.py) and not on its page.
+    if page.viewport_size["width"] >= 1200:
+        page.set_viewport_size({"width": 1180, "height": page.viewport_size["height"]})
     if page.locator("#projectPageBack").is_visible():
         page.locator("#projectPageBack").click()
     else:

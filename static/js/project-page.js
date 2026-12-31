@@ -24,6 +24,7 @@
 //   leaves(id)     that project goes: all projects stand there instead.
 //                  Returns the way back for its Undo, null where another page is
 //   gone()         the page is out of sight, also the last of its way out
+//   stopAll(id)    halts everything in that project
 //   behind(id)     draws this project while a chat of it is still open: the
 //                  finger brings the page over it (projects-page.js)
 //   laying(), before()  for whoever hears that a chat was opened behind it
@@ -87,8 +88,8 @@
   // A computer that knows of project chats stops those first, and with them what they have begun, so that nothing new
   // begins while the others end (docs/connect.md "Koordinierender Chat"). It is told all of them: one that is quiet
   // can have a message on its way.
-  function stopAll() {
-    const chats = projects.chatsOf(id), at = new Map();
+  function stopAll(project = id) {
+    const chats = projects.chatsOf(project), at = new Map();
     const ids = [...chats.filter(chat => chat.coordinates), ...chats.filter(chat => !chat.coordinates)].map(chat => chat.id);
     for (const chat of ids) {
       const own = App.connect.chat(chat);
@@ -975,7 +976,7 @@
     const { folder } = projects.about(id) || {};
     App.projectMenu.open(event.currentTarget, id, { keyboard: event.detail === 0, chat: Boolean(found?.main),
       place: [folder ? App.connect.deviceName(folder.device) : "", folder?.place].filter(Boolean).join(" · "),
-      stop: found?.busy ? stopAll : null });
+      stop: found?.busy ? () => stopAll() : null });
   });
   window.addEventListener("consensio:projects", () => schedule());
   window.addEventListener("consensio:auth-state", event => { if (!event.detail?.uid) { laid = null; clear(); } schedule(); });
@@ -991,7 +992,7 @@
   App.connectTasks.subscribe(schedule);
   App.connect?.subscribe?.(() => schedule());
 
-  App.projectPage = Object.freeze({ render: () => render(), target, show, leaves, gone, behind, laying: () => laying,
+  App.projectPage = Object.freeze({ render: () => render(), stopAll, target, show, leaves, gone, behind, laying: () => laying,
     // The chat the person left for the page ("" for a new one), while another one stands there only for the page;
     // else null (chat-address.js).
     before: () => (still() ? laid.before : null) });

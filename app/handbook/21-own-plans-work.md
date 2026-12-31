@@ -50,6 +50,11 @@ Tests cover the copy. A warning about a stale or incomplete comparison leaves bo
 
 At {{ copies }} copies Connect can clear idle automatic copies after verifying the project has the work. Automatic copies can exceed that count if disk space allows. Manual copies still have that limit. Each project can have up to {{ copy_files }} files. If a copy is missing, reconnect its drive or [[Create a new copy]].
 
+## Where old copies go {#plan-copies-end}
+words: Kopie löschen, Speicherplatz, disk space, vollgemüllt, clean up, aufräumen, old copies, alte Kopien, Ordner consens, Rest, Festplatte voll, delete worktrees, zu viele Ordner
+needs: own_plans
+Copies stand in the folder “consens” in your home folder. One made by itself, for a task or because another chat was at work, also goes by itself: after a day of rest once the project has everything, after three days also when a few files are only in the copy. Those are kept in a folder ending in “Rest” beside it, and the panel at the right of the chat names it. A copy with commits the project lacks or with many files of its own stays. One you asked for yourself stays until you choose [[Discard the copy]] in that panel.
+
 ## Git, commits and pull requests {#plan-git}
 words: commit, push, branch, PR, CI, checks failed, Pull-Request, GitHub Actions, merge, conflicts, Konflikte, rerun, automatisch reparieren, fix checks, review whole change, mach einen PR, Tests rot, build failed, push it, hochladen zu GitHub, create a PR, CI ist rot, red checks, main einmischen, merge conflicts, Pull Request erstellen, committen
 needs: own_plans

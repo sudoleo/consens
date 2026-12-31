@@ -1,10 +1,12 @@
-// The "…" on the project page and on its tile. Only the
-// project page has a title to edit and the controls for running tasks.
+// The "…" on the project page, on its tile and in the panel beside its chats
+// (connect-panel.js). The tile has neither a title to edit nor the controls for
+// running tasks.
 //
-// Exports: window.App.projectMenu.open(button, id, {keyboard, place, chat, stop, overview})
+// Exports: window.App.projectMenu.open(button, id, {keyboard, place, chat, stop, overview, title})
 //   place   where the folder lies
 //   chat    a new chat is something else there than the field
 //   stop()  halts everything in it; null while nothing goes on
+//   title   the heading that becomes a field for another name
 (function () {
   "use strict";
   const App = window.App = window.App || {};
@@ -18,7 +20,7 @@
     stop: "M7.5 5.5h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2Z",
   });
 
-  function open(button, id, { keyboard = false, place = "", chat = false, stop = null, overview = false } = {}) {
+  function open(button, id, { keyboard = false, place = "", chat = false, stop = null, overview = false, title = document.getElementById("projectPageTitle") } = {}) {
     if (overview && !button.isConnected) return;
     if (menus.openAtButton() === button) { menus.close(); return; }
     const project = projects.about(id);
@@ -53,7 +55,7 @@
       const fromKeys = keyboard || event.detail === 0;
       // The others move the focus themselves: to a field, a dialog or Undo.
       menus.close({ focus: fromKeys && item.dataset.action === "stop" });
-      ({ new: () => projects.newChat(id), stop, out: () => projects.takeOut(id, { keyboard: fromKeys }), rename: () => startRename(project),
+      ({ new: () => projects.newChat(id), stop, out: () => projects.takeOut(id, { keyboard: fromKeys }), rename: () => startRename(project, title),
         instructions: () => App.projectInstructions?.open(id, { opener: button }), delete: () => projects.remove(id, { keyboard: fromKeys }) })[item.dataset.action]?.();
     });
     menu.tabIndex = -1;
@@ -61,9 +63,9 @@
     else menu.focus({ preventScroll: true });
   }
 
-  // Where its name stands on its page. Enter or leaving the field saves, Escape keeps what was there.
-  function startRename({ id, name }) {
-    const title = document.getElementById("projectPageTitle"), node = title?.parentElement;
+  // Where its name stands. Enter or leaving the field saves, Escape keeps what was there.
+  function startRename({ id, name }, title) {
+    const node = title?.parentElement;
     if (!node || node.classList.contains("is-renaming")) return;
     const input = Object.assign(document.createElement("input"), { type: "text", className: "bookmark-rename-input", value: name, maxLength: NAME_CHARS, placeholder: "Project name", autocomplete: "off", spellcheck: false });
     input.setAttribute("aria-label", "Project name");

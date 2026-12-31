@@ -258,8 +258,11 @@
   // The header and the swipe must lead to the same page. While opening a
   // different chat the registry can still name the one being left.
   const back = node("chatProjectBack");
-  const destination = () => !App.runRegistry?.opening?.()
-    && !document.body.matches(".is-hero, .temporary-chat") && homeNow();
+  const destination = () => {
+    const home = !App.runRegistry?.opening?.() && !document.body.matches(".is-hero, .temporary-chat") && homeNow();
+    // The project chat is the project where it opens in place of the page.
+    return home && App.watch.projectChat?.(home) !== App.connectTasks.front() ? home : "";
+  };
   if (back) {
     const sync = () => {
       const shown = Boolean(destination());
@@ -271,6 +274,7 @@
     });
     window.addEventListener("consensio:projects", sync);
     window.addEventListener("consensio:view-changed", sync);
+    window.matchMedia?.("(min-width: 1200px)").addEventListener?.("change", sync);
     window.addEventListener("consensio:run-registry-change", event => {
       if (["visible", "visible-cleared", "opening", "opening-failed", "saved-view", "conversation-selected", "cleared"].includes(event.detail?.type)) sync();
     });

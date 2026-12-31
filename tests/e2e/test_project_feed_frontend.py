@@ -77,6 +77,9 @@ ROWS = """() => [...document.querySelectorAll('#bookmarksContainer > .bookmark')
 
 
 def into(page):
+    # Wider, the project opens in its chat (test_project_runs_frontend.py).
+    if page.viewport_size["width"] >= 1200:
+        page.set_viewport_size({"width": 1180, "height": page.viewport_size["height"]})
     press(page, page.locator("#sidebarProjects"))
     page.wait_for_function("() => !document.body.classList.contains('is-paging')")
     press(page, page.locator("#projectsPage .project-tile", has_text="consens").first)

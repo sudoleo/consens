@@ -1149,6 +1149,16 @@
   "see finished chats of a project",
   "status of my tasks at a glance"
  ],
+ "project-runs": [
+  "Warum geht beim Projekt gleich ein Chat auf?",
+  "Was ist die Leiste rechts neben dem Projektchat?",
+  "Rechts die anderen Chats vom Projekt sehen",
+  "Seitenleiste mit den Aufgaben ausblenden",
+  "Wo ist die Projektseite am großen Bildschirm hin?",
+  "see all runs next to the chat",
+  "side panel with the project's sessions",
+  "close the list of tasks beside the chat"
+ ],
  "project-chat": [
   "Kann eine KI meine Aufgaben auf mehrere Chats verteilen?",
   "Ein Gespräch, das die anderen steuert",
@@ -2761,6 +2771,16 @@
   "my edits don't show up in the original folder",
   "get the latest project state into the copy",
   "undo bringing the copy in"
+ ],
+ "plan-copies-end": [
+  "consens hat meinen Rechner vollgemüllt",
+  "Welche Ordner in consens kann ich löschen?",
+  "Was ist der Ordner mit „Rest“ am Ende?",
+  "Werden alte Kopien von allein gelöscht?",
+  "Die Kopien brauchen so viel Speicherplatz",
+  "old copies take up disk space",
+  "when is a project copy deleted",
+  "clean up leftover working folders"
  ],
  "plan-git": [
   "Er soll einen Commit machen und hochladen",

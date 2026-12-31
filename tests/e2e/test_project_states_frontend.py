@@ -70,6 +70,7 @@ class Project(Scene):
         super().__init__(extra=self.rows)
         # Behind the page lies the project chat with what was said there.
         self.turns.update({f"{LEAD:032x}": [turn(0x1, "Mach die Website bereit für den Frühling.", "Ich habe die Aufgaben verteilt.", plan="claude")]})
+        self.turns.update({row["id"]: [turn(int(row["id"], 16), row["title"], row["gist"], plan="claude")] for row in self.rows if row["id"] != f"{LEAD:032x}" and row.get("gist")})
         self.projects = [{"id": ID, "name": self.called, "instructions": False, "created_at": _iso(days=-9)}, *self.beside, *self.projects]
 
     def lead(self, gist, title="Website für den Frühling", state="", **at):

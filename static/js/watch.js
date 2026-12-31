@@ -559,8 +559,35 @@
     });
   }
 
+  // Beside a chat that is wide enough stands all there is to a project (connect-panel.js), so there its project chat is
+  // what opens. Its page is for where only one of the two has room, and for a project that has no such chat yet.
+  const besideQuery = window.matchMedia?.("(min-width: 1200px)");
+  function projectChat(id) {
+    if (!id || !besideQuery?.matches || nativeTabs() || document.documentElement.classList.contains("native-chat")) return "";
+    return window.App.chatProjects?.leadOf?.(id)?.id || "";
+  }
+  async function openProjectChat(id, chat, focus) {
+    const shown = window.App.runRegistry?.getSelectedConversationIdentity?.()?.bookmarkId === chat && !window.App.runRegistry.opening();
+    if (openPage()) onward(chat);
+    if (shown) window.App.chatScroll?.opened?.();
+    else {
+      const there = await window.openBookmark?.(chat);
+      // Its computer is off and this browser never had the chat: the page still says how the project stands.
+      if (there === false) { await openProjectPage(id, { focus }); return; }
+      if (!there) return;
+    }
+    if (focus) document.getElementById("questionInput")?.focus({ preventScroll: true });
+  }
+  function openProject(id = "", options = {}) {
+    const chat = projectChat(id);
+    if (!chat) return openProjectPage(id, options);
+    wireWatchPage();
+    window.App.watchDashboard?.commitPending?.();
+    return openProjectChat(id, chat, Boolean(options.focus));
+  }
+
   // Shown once its files are there, as Usage below: its frame says nothing without the name. Without an id: a new one.
-  function openProject(id = "", { focus = false, restore = false } = {}) {
+  function openProjectPage(id, { focus = false, restore = false } = {}) {
     wireWatchPage();
     window.App.watchDashboard?.commitPending?.();
     const chosen = window.App.runRegistry?.intent?.();
@@ -814,7 +841,7 @@
 
   window.openWatchDashboard = openWatchDashboard;
   window.App.watch = Object.assign(window.App.watch || {}, {
-    openTasks, openUsage, openChats, openProjects, openProject, onward, openPage,
+    openTasks, openUsage, openChats, openProjects, openProject, projectChat, onward, openPage,
     stoodAt: (name, id = "") => stood.get(PAGES[name].path + (id && `#${encodeURIComponent(id)}`)) || 0,
     // The sidebar's Watch count, loaded once per session.
     loadState: loadWatchLimits,

@@ -12038,12 +12038,12 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   Waiting, wenn nichts arbeitet und etwas wartet, Done bis zum Öffnen, sonst den Tag, `dayOf`), dazu einen Punkt oder den Kreis der Arbeit; bei zwei gleichen Namen eine leise zweite Zeile (`hint`).
   Die Reihenfolge (braucht jemanden, arbeitet, wartet, zuletzt benutzt) ist die beim Öffnen (`anew()`), nach einem Neustart die, sobald die Rechner geantwortet haben (`ready()`, höchstens `SETTLES_MS`, oder bis eine Hand auf der Seite ist): Danach tauscht nichts unter dem Finger den Platz, ein Neues kommt ans Ende.
   Ein Name bricht nur zwischen Wörtern und hinter einem Bindestrich: `widest()` misst den breitesten Teil ohne Umbruch (`--widest`; Messung und Kachel beide mit `geometricPrecision`, sonst rundet Linux die Buchstaben je Schriftgröße anders), und die Schrift wird etwas kleiner; erst was auch in der kleinsten Schrift nicht in die Kachel passt, wird getrennt (`has-long-word`).
-  **Der Weg hinein und zurück.** `App.watch.openProjects()` und `openProject(id)`; ohne `id` ist es die Seite „New project“. Jede Seite ist ein Eintrag im Verlauf und merkt sich, wo sie stand (`stoodAt`). Am Handy schiebt
+  **Der Weg hinein und zurück.** `App.watch.openProjects()` und `openProject(id)`; ohne `id` ist es die Seite „New project“. Ab 1200 px öffnet `openProject(id)` statt der Projektseite den Projektchat (`App.watch.projectChat(id)`), neben dem `connect-panel.js` die Läufe zeigt; schmaler, in der iPhone-App, ohne Projektchat oder wenn dessen Rechner weg ist, die Seite. Im Projektchat selbst fehlt dort „Back to project“. Jede Seite ist ein Eintrag im Verlauf und merkt sich, wo sie stand (`stoodAt`). Am Handy schiebt
   `slide()` die Projektseite über die Kacheln und wieder weg, mit ihrem Feld; ein Finger, der nach rechts zieht, nimmt sie mit.
   Aus einem Chat des Projekts führt derselbe Zug auf die Projektseite (`leadsHome()`, `chatProjects.homeOf(chat)`), nicht in den Verlauf; an beiden Stellen öffnet er die Seitenleiste nicht (`app-init.js opensFrom`). Beide Seiten zeichnet der Start aus dem Gemerkten (`app-bootstrap.js`, `SEED_KEYS`).
   Tests: `tests/js/projects-page.test.mjs`, `tests/e2e/test_projects_frontend.py`.
 - **Projektseite** (`static/js/project-page.js`, `App.projectPage`, nachgeladene Gruppe `tasks`, `/app/project#<Projekt>`,
-  `#projectPage`, `body.is-project-view`). Für beide Arten von Projekten. Oben „‹ Projects“ (`#projectPageBack`) und „…“ (`#projectPageMenu`, `static/js/project-menu.js`), dazwischen die Sprechblase „Open project chat“ (`#projectPageChat`) in den steuernden Chat. Ein Punkt daran (`has-news`) heißt: Er hat etwas gesagt, das keine Zeile auf der Seite hat, weil seine Aufgaben noch arbeiten.
+  `#projectPage`, `body.is-project-view`). Für beide Arten von Projekten; ab 1200 px nur, solange es keinen Projektchat gibt. Oben „‹ Projects“ (`#projectPageBack`) und „…“ (`#projectPageMenu`, `static/js/project-menu.js`), dazwischen die Sprechblase „Open project chat“ (`#projectPageChat`) in den steuernden Chat. Ein Punkt daran (`has-news`) heißt: Er hat etwas gesagt, das keine Zeile auf der Seite hat, weil seine Aufgaben noch arbeiten.
   Darunter der Name, ein Satz zum Stand, offene Fragen, das neueste Ergebnis, was arbeitet und die früheren Ergebnisse (`lists()`). Kein Teil steht ohne Inhalt da; Überschriften hat nur der Screenreader.
   - **Der Satz** (`#projectPageStanding`, `sentence()`): was arbeitet und wer jemanden braucht, sonst was wartet (am Limit mit der Uhrzeit, `waits()`), „Nothing is working right now“ (etwas ist nicht fertig) oder seit wann alles fertig ist.
     Er behauptet nur, was die Rechner gesagt haben (`quietness()`, `connectTasks.heard(devices)`): Bis dahin bleibt die Zeile leer, nach `HEARS_WITHIN_MS` oder ohne Verbindung heißt es „… isn’t reachable“; „All done“ bleibt auch dann wahr, außer dem Projekt fehlen Chats (`chatProjects.absent()`), die ein ausgeschalteter Rechner nicht liefert.
@@ -17274,7 +17274,9 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   dem Chat teilen sich beide über `App.sideLane(who, open, sheet)` aus `agent-delegation.js`.
   Öffnet `take` sie für einen einzelnen Helfer (`isAlone`, `body.is-helper-beside`), geht sie als
   Ganzes wieder zu und behält Inhalt und Breite, bis sie hinausgeglitten ist.
-  Aussehen in `connect-panel.css`.
+  Neben einem Chat eines Projekts zeigt sie dessen übrige Chats: `project-runs.js` (`App.projectRuns`: `follow(host, project, chat)`,
+  `busy(project)`) zeichnet sie mit den Zeilen aus `task-rows.js`. `greet()` öffnet sie dort von selbst, `leave()` merkt sich, dass der Nutzer sie zu haben will.
+  Aussehen in `connect-panel.css`. Tests: `tests/js/connect-panel.test.mjs`, `tests/e2e/test_project_runs_frontend.py`.
 - `project-changes.js` (`App.projectChanges`) zeigt geänderte Dateien und ihre Unterschiede.
   Die Projektleiste lädt für „Änderungen“ die Gruppe `project-files`. Erst wenn sie da ist,
   zeichnet `drawTurns` die aktuelle Liste der Antworten. Ein Wechsel des Chats oder der

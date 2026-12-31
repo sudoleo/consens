@@ -2,8 +2,11 @@
 // (docs/connect.md, "Die Leiste am Chat"): what waits for them, where the chat
 // works, what it changed and made, and who works on it. A row with an arrow leads one
 // level down in the panel, the arrow at its top back again. It opens on its
-// button alone and then stays while the user goes from chat to chat; on
+// button and then stays while the user goes from chat to chat; on
 // anything narrower than a desktop it covers the chat and closes with it.
+// Beside a chat of a project it also has the project's other chats
+// (project-runs.js). There it comes by itself on a desktop, and goes with the
+// project, until the user closes it once.
 (function () {
   "use strict";
   const App = window.App = window.App || {};
@@ -26,6 +29,7 @@
     more: "m9 6 6 6-6 6",
     back: "m15 6-6 6 6 6",
     close: "M6 6l12 12M18 6L6 18",
+    options: "M5.5 12h.01M12 12h.01M18.5 12h.01",
   };
   // Beside these the chat has no room for one more, and a side chat has words of its own in its field.
   const TAKEN = ["workspace-view-docked", "side-chat-docked"];
@@ -34,6 +38,7 @@
   const stands = names => names.some(name => document.body.classList.contains(name));
   // Folded once, the files stay so in every chat.
   const FILES_KEY = "consensio.panelFiles.v1";
+  const RUNS_KEY = "consensio.projectRuns.v1";
   const OPEN = { mac: "Open in Finder", windows: "Open in Explorer", linux: "Open folder" };
 
   const uid = () => window.auth?.currentUser?.uid || "";
@@ -74,6 +79,10 @@
   let covering = "";
   let leaving = 0;
   let returnTo = null;
+  // Nobody opened it: beside a project's chat it came, and with the project it goes.
+  let itself = false;
+  // The chat it was offered to already: closed there by something else, it does not come back.
+  let greeted = "";
   // The chat on the page: { chat, device, running, turns: [{id, question, helpers, changes}], latest }
   let now = null;
   // The level below: { kind, body, leave, from }
@@ -167,7 +176,44 @@
     }
     now = next;
     draw();
+    greet();
   }
+
+  // ---- The project of the chat -------------------------------------------------------
+
+  const homeOf = chat => App.chatProjects?.homeOf?.(chat) || "";
+  const away = () => { try { return localStorage.getItem(RUNS_KEY) === "shut"; } catch (_) { return false; } };
+  function wish(open) {
+    if (!now || !wide() || !homeOf(now.chat)) return;
+    try { if (open) localStorage.removeItem(RUNS_KEY); else localStorage.setItem(RUNS_KEY, "shut"); } catch (_) { /* this page remembers it */ }
+  }
+  // A project's page lays the project chat behind itself: there is no chat to stand beside yet.
+  function greet() {
+    if (!now || document.body.classList.contains("is-watch-view")) return;
+    const home = homeOf(now.chat);
+    if (!home) { if (opened && itself && !below) shut(); return; }
+    if (greeted === now.chat) return;
+    if (!wide() || stands(TAKEN) || stands(OVER)) return;
+    greeted = now.chat;
+    if (opened || away()) return;
+    open(null, { quiet: true });
+    itself = true;
+  }
+  function drawRuns(home) {
+    parts.runs.hidden = parts.options.hidden = !home;
+    if (!home) { App.projectRuns?.follow(parts.runs, ""); return; }
+    if (App.projectRuns?.follow(parts.runs, home, now.chat)) return;
+    // Until its group is there, only the stand-in answers (bundles.json `provides`).
+    App.later?.load("tasks", { quiet: true }).then(there => { if (there && opened && now && parts.runs.isConnected) drawRuns(homeOf(now.chat)); });
+  }
+  function options(from, event) {
+    const home = now && homeOf(now.chat);
+    if (!home) return;
+    App.projectMenu.open(from, home, { keyboard: event.detail === 0, chat: true, title: parts.title,
+      stop: App.projectRuns?.busy(home) ? () => App.projectPage.stopAll(home) : null });
+  }
+  window.addEventListener("consensio:projects", () => { if (now) { if (opened) draw(); greet(); } });
+  window.addEventListener("consensio:view-changed", () => greet());
 
   // The branch can be another one after every answer.
   async function askPlace(view) {
@@ -179,7 +225,8 @@
     if (view.uid !== uid() || asking.get(view.chat) !== question) return;
     asking.delete(view.chat);
     // A program from before this route: neither the branch nor a way to open the folder.
-    places.set(view.chat, { of, here: found?.here === true, missing: found?.missing === true, branch: typeof found?.branch === "string" ? found.branch.slice(0, 200) : "" });
+    places.set(view.chat, { of, here: found?.here === true, missing: found?.missing === true, clears: found?.clears === true,
+      kept: typeof found?.kept === "string" ? found.kept.slice(0, 200) : "", branch: typeof found?.branch === "string" ? found.branch.slice(0, 200) : "" });
     if (now?.chat === view.chat) draw();
   }
   // Only a project of the person's stands anywhere in Git; its rows are connect-git.js. The files an answer names (named-files.js) come with it.
@@ -209,10 +256,11 @@
     return node;
   }
 
-  function header(title) {
-    const close = button("agent-sidebar-close", [glyph("close")], () => shut({ back: true }));
+  function header(title, more = []) {
+    const close = button("agent-sidebar-close", [glyph("close")], () => leave());
+    close.dataset.close = "";
     close.setAttribute("aria-label", "Close panel");
-    const node = element("div", "agent-sidebar-header", [title, element("div", "agent-sidebar-actions", [close])]);
+    const node = element("div", "agent-sidebar-header", [title, element("div", "agent-sidebar-actions", [...more, close])]);
     node.setAttribute("data-sheet-head", "");
     return node;
   }
@@ -221,11 +269,21 @@
     if (parts) return;
     const title = given(element("h2", "")), under = given(element("h2", ""));
     title.id = "connectPanelTitle";
+    title.tabIndex = -1;
     under.id = "connectPanelLevelTitle";
     const turnBack = button("connect-panel-back", [glyph("back")], () => back());
     turnBack.setAttribute("aria-label", "Back");
     const plan = element("div", "plan-slot");
     plan.hidden = true;
+    const menu = element("button", "agent-sidebar-close connect-panel-options", [glyph("options")]);
+    menu.type = "button";
+    menu.hidden = true;
+    menu.setAttribute("aria-label", "Project options");
+    menu.setAttribute("aria-haspopup", "menu");
+    menu.setAttribute("aria-expanded", "false");
+    menu.addEventListener("click", event => options(menu, event));
+    const runs = element("div", "connect-panel-block connect-panel-runs");
+    runs.hidden = true;
     const waits = element("div", "connect-panel-block"), running = element("div", "connect-panel-block"), where = element("div", "connect-panel-block"), work = element("div", "connect-panel-block");
     const said = element("span", "connect-panel-done"), segments = element("div", "agent-sidebar-segments");
     segments.setAttribute("aria-hidden", "true");
@@ -243,7 +301,7 @@
       try { if (made.open) localStorage.removeItem(FILES_KEY); else localStorage.setItem(FILES_KEY, "folded"); } catch (_) { /* this page remembers it */ }
     });
     const team = element("section", "connect-panel-block connect-panel-team", [element("div", "connect-panel-count", [element("h3", "", ["Helpers"]), said, tools]), segments, list, earlier]);
-    const top = element("div", "connect-panel-level", [header(title), element("div", "connect-panel-scroll", [waits, plan, team, running, where, work, made])]);
+    const top = element("div", "connect-panel-level", [header(title, [menu]), element("div", "connect-panel-scroll", [waits, runs, plan, team, running, where, work, made])]);
     const second = header(under);
     second.prepend(turnBack);
     const body = element("div", "connect-panel-scroll");
@@ -255,8 +313,8 @@
     const scrim = element("div", "agent-sidebar-scrim");
     scrim.hidden = true;
     scrim.setAttribute("aria-hidden", "true");
-    scrim.addEventListener("click", () => shut({ back: true }));
-    parts = { panel, scrim, top, lower, title, under, turnBack, waits, running, where, work, made, files, team, said, segments, list, old, earlier, body };
+    scrim.addEventListener("click", () => leave());
+    parts = { panel, scrim, top, lower, title, under, turnBack, options: menu, runs, waits, running, where, work, made, files, team, said, segments, list, old, earlier, body };
     panel.addEventListener("keydown", keys);
     swipe();
     // What had the focus can go while it covers the page: Escape still leads out.
@@ -305,7 +363,7 @@
     if (event.key === "Escape") {
       event.preventDefault();
       if (below) back();
-      else shut({ back: true });
+      else leave();
       return;
     }
     if (event.key !== "Tab" || wide()) return;
@@ -317,18 +375,20 @@
     else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
   }
 
-  function open(from) {
+  // `quiet`: nobody asked for it, so the focus stays where it is.
+  function open(from, { quiet = false } = {}) {
     if (!now) return;
     ensure();
     settle();
-    App.answerReader?.close?.({ focus: false });
+    if (!quiet) App.answerReader?.close?.({ focus: false });
     opened = true;
+    itself = false;
     returnTo = from || null;
     if (projectOf(now.chat).copy) askPlace(now);
     draw();
     askGit();
     showFiles();
-    (below ? parts.turnBack : parts.top.querySelector(".agent-sidebar-close")).focus({ preventScroll: true });
+    if (!quiet) (below ? parts.turnBack : parts.top.querySelector("[data-close]")).focus({ preventScroll: true });
   }
 
   // A running project is opened from the chat or from here (project-view.js).
@@ -363,9 +423,15 @@
     return true;
   }
 
+  // The user closes it: beside the next chat of a project it stays closed.
+  function leave() {
+    if (opened && !alone) wish(false);
+    shut({ back: true });
+  }
+
   function shut({ back: focus = false } = {}) {
     if (!opened) return;
-    opened = false;
+    opened = itself = false;
     fading = alone;
     if (!alone) back({ still: true });
     draw();
@@ -451,7 +517,7 @@
     const held = parts.lower.contains(document.activeElement);
     turn(false);
     finish();
-    if (!still && held) (from?.isConnected ? from : parts.top.querySelector(".agent-sidebar-close")).focus({ preventScroll: true });
+    if (!still && held) (from?.isConnected ? from : parts.top.querySelector("[data-close]")).focus({ preventScroll: true });
   }
 
   // A helper opened anywhere in the chat is read here, beside it. Its own window
@@ -590,7 +656,10 @@
     else list.push({ key: "folder", glyph: "folder", words: App.t(project.access === "all" ? "Whole computer" : "A folder of its own for this chat") });
     const missing = project.copy && placeOf(view.chat)?.missing;
     if (missing) list.push({ key: "copy", glyph: "copy", words: App.t("The working copy is missing") });
-    else if (App.connectAccess?.apart(view.device, view.chat)) list.push({ key: "copy", glyph: "copy", words: App.t("Works in a copy of its own") });
+    else if (App.connectAccess?.apart(view.device, view.chat)) list.push({ key: "copy", glyph: "copy", words: App.t(placeOf(view.chat)?.clears
+      ? "Works in a copy that goes by itself once your project has everything" : "Works in a copy of its own") });
+    const kept = !project.copy && placeOf(view.chat)?.kept;
+    if (kept) list.push({ key: "kept", glyph: "folder", words: App.t("The copy was cleared away. What only it had is in {folder}.", { folder: `consens/${kept}` }) });
     const here = App.connect.systemOf(navigator.userAgentData?.platform || navigator.platform || "");
     // The window opens on that computer: of use only to whoever sits at it.
     const sits = device?.online && !App.connect.handheld() && App.connect.systemOf(device.platform) === here && lane?.key.state === "allowed";
@@ -694,8 +763,9 @@
     App.simulatorPages?.button(now?.chat || "", opened && offered ? below?.kind || "" : "");
     if (opened && offered) {
       ensure();
-      const project = projectOf(now.chat);
-      say(parts.title, inProject(project) ? project.name : App.t("This chat"));
+      const project = projectOf(now.chat), home = homeOf(now.chat);
+      say(parts.title, App.chatProjects?.about?.(home)?.name || (inProject(project) ? project.name : App.t("This chat")));
+      drawRuns(home);
       rows(parts.waits, waiting(now));
       rows(parts.running, [...browserOf(now), ...simulatorOf(now), ...projectsOf(now)]);
       rows(parts.where, whereabouts(now, project));
@@ -712,7 +782,7 @@
     const opener = event.target.closest?.("#connectPanelButton");
     // Beside a helper that stands there alone it leads to the rest of the chat's.
     if (opener && opened && alone) openHere();
-    else if (opener) { if (opened) shut({ back: true }); else open(opener); }
+    else if (opener) { if (opened) leave(); else { open(opener); wish(true); } }
     const browser = event.target.closest?.("#browserButton");
     if (browser && now) { if (opened && below?.kind === "browser") shut(); else App.browserView.open(now.chat, { from: browser }); }
     const phone = event.target.closest?.("#simulatorButton");
