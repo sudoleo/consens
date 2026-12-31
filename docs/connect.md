@@ -1776,6 +1776,18 @@ Tests: `tests/connect/{strain,load,relief}.test.mjs`, `tests/js/connect-strain.t
 `tests/e2e/test_connect_strain_frontend.py`. Sie füttern Messwerte und Prozesslisten (`tests/connect/struggles.mjs`);
 keiner belastet den Rechner. Einen Testrechner, der kämpft, startet `CONSENS_TEST_STRAIN=<Datei>`.
 
+## Schnelle Antworten von ChatGPT
+
+OpenAI bietet für ein Modell eine schnelle Bedienung an („Fast“, 1,5- bis 2-mal so schnell), die bei den meisten Modellen den Plan
+schneller aufbraucht. Der Schalter gilt für den Rechner (`fast.mjs`, `fast.json` je Verbindung), ist aus, bis ihn jemand einschaltet, und
+steht in den Einstellungen unter „Verbindungen“ beim Rechner. `POST /fast {on}` → `{fast: {on}}` (Einschalten unterschrieben, sobald
+Browser freigegeben sind), dasselbe steht in `GET /access`; nennt ein Programm es dort nicht, fehlt der Schalter.
+
+Codex sagt in `model/list`, wie die schnelle Bedienung eines Modells heißt (`serviceTiers`, der Eintrag „Fast“); gefragt wird einmal je
+Sitzung und nur, wenn der Schalter an ist. `turn/start` nennt sie als `serviceTier`. Codex behält sie für die folgenden Fragen, deshalb
+nimmt ein ausdrückliches `null` sie nach dem Ausschalten zurück. Es gilt ab der nächsten Frage für Chats, Aufgaben und Helfer,
+nicht für Prüfer und Nachbesserungen. Tests: `tests/connect/fast.test.mjs`.
+
 ## Rechner schonen
 
 Ein Schalter je Rechner, anfangs aus: „Rechner schonen“. Er wirkt, **bevor** es knapp wird. Was im Notfall von selbst

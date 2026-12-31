@@ -339,7 +339,7 @@
   function habits(device, parts) {
     const own = device.online && !device.updateRequired ? access.of(device.id) : null;
     if (own?.status !== "ready") return [];
-    return [usesIt(device, own, parts), balanceRow(device, parts), App.planLater?.row?.(device, parts), App.computerLoad?.row?.(device, parts)].filter(Boolean);
+    return [usesIt(device, own, parts), balanceRow(device, parts), App.planLater?.row?.(device, parts), hurries(device, own, parts), App.computerLoad?.row?.(device, parts)].filter(Boolean);
   }
 
   function balanceRow(device, parts) {
@@ -363,16 +363,24 @@
   // that knows its browsers wants to hear it from one of them.
   function usesIt(device, own, { switchRow }) {
     if (typeof own.computer !== "boolean") return null;
-    return switchRow(device, "computer", "Let the AI use this computer", "It sees the screen, clicks and types in your programs when you ask for it.", own.computer, async on => {
-      try {
-        await App.connect.ask(device.id, "POST", "/computer", { on }, { sign: on && own.key.state === "allowed" });
-      } catch (error) {
-        const computer = App.connect.deviceName(device.id);
-        App.toast?.({ tone: "error", message: access.unproven(device.id, error?.code) || (error?.code === "disk_full" ? App.t("{computer} couldn’t save this, because it has no storage space left.", { computer })
-          : App.t("{computer} didn’t answer. Try again.", { computer })) });
-      }
-      await access.refresh(device.id, { force: true });
-    });
+    return switchRow(device, "computer", "Let the AI use this computer", "It sees the screen, clicks and types in your programs when you ask for it.", own.computer, on => turn(device, own, "/computer", on));
+  }
+
+  // OpenAI's Fast for every ChatGPT chat there (connect/fast.mjs).
+  function hurries(device, own, { switchRow }) {
+    if (typeof own.fast !== "boolean" || (!own.fast && !["ready", "limited"].includes(device.providers?.chatgpt?.state))) return null;
+    return switchRow(device, "fast", "Fast answers from ChatGPT", "1.5 to 2 times as fast. Most models use up your limits sooner for it.", own.fast, on => turn(device, own, "/fast", on));
+  }
+
+  async function turn(device, own, path, on) {
+    try {
+      await App.connect.ask(device.id, "POST", path, { on }, { sign: on && own.key.state === "allowed" });
+    } catch (error) {
+      const computer = App.connect.deviceName(device.id);
+      App.toast?.({ tone: "error", message: access.unproven(device.id, error?.code) || (error?.code === "disk_full" ? App.t("{computer} couldn’t save this, because it has no storage space left.", { computer })
+        : App.t("{computer} didn’t answer. Try again.", { computer })) });
+    }
+    await access.refresh(device.id, { force: true });
   }
 
   connect.subscribe(change => {

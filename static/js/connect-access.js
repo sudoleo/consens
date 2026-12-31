@@ -105,6 +105,8 @@
       // Whether the user has it spared (computer-load.js), likewise.
       // Whether the AI may use the computer itself; null where it cannot or nobody knows.
       computer: typeof raw?.computer?.on === "boolean" ? raw.computer.on : null,
+      // Whether ChatGPT answers fast there, likewise (connect-approve.js).
+      fast: typeof raw?.fast?.on === "boolean" ? raw.fast.on : null,
       easy: typeof raw?.easy?.on === "boolean" ? raw.easy.on : null,
       // How commands go there on each level: {claude: {own, folder, all}, chatgpt}.
       commands: raw?.commands && typeof raw.commands === "object" ? raw.commands : {},
@@ -143,7 +145,7 @@
       }
       own.loading = null;
       own.at = Date.now();
-      const seen = JSON.stringify([own.status, own.icons, own.most, own.asking, own.folders, own.key, own.devices, own.command, own.trouble, own.tools, own.goesOn, own.easy, own.computer, own.balance, own.autoFolder]);
+      const seen = JSON.stringify([own.status, own.icons, own.most, own.asking, own.folders, own.key, own.devices, own.command, own.trouble, own.tools, own.goesOn, own.easy, own.fast, own.computer, own.balance, own.autoFolder]);
       if (own.seen !== seen) { own.seen = seen; connect.changed(); }
       watch();
       return ok;

@@ -3643,6 +3643,7 @@
    "{program} isn’t installed on {computer}."
   ],
   "plan-access": [
+   "1.5 to 2 times as fast. Most models use up your limits sooner for it.",
    "Allow and continue",
    "Allow for this task",
    "Chats on the whole computer then follow its instructions where they fit.",
@@ -4356,6 +4357,7 @@
    "{name} is using the simulator"
   ],
   "plan-skills": [
+   "Fast answers from ChatGPT",
    "No skills or tools are set up for Claude Code and Codex on this computer.",
    "Skills and tools",
    "Skills and tools are only for chats that may work on the whole computer: {command} access",

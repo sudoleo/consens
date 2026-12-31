@@ -164,6 +164,11 @@ words: context window, context full, Kontext voll, compact, zusammenfassen, chat
 needs: own_plans
 Tapping the model at the message field shows [[This chat]] with how full it is for the AI. When it gets full, earlier messages are summarized for the AI; everything stays readable. [[Summarize chat]] does it right away and uses a little of the plan{% if has.gemini_plan %} (not with Gemini){% endif %}. For a new topic a new chat is better.
 
+## Fast answers from ChatGPT {#plan-fast}
+words: Fast, Fast mode, Speed, Tempo, schneller, schneller antworten, priority, Codex fast, /fast, zu langsam, too slow, speed up, Turbo, beschleunigen
+needs: own_plans
+[[Fast answers from ChatGPT]] in [[Settings]] → [[Connections]] → the computer makes ChatGPT models of the person's plan answer 1.5 to 2 times as fast. It is off at first, because most models use up the limits of the plan sooner for it. It counts for all ChatGPT chats, tasks and helpers on that computer from the next message on, not for checks of an answer. The switch is missing while ChatGPT is not signed in there or the consens program on the computer is older. Other plans have no such switch.
+
 ## Several tasks at once, and going easy on the computer {#plan-load}
 words: slow computer, Computer langsam, memory, RAM, Arbeitsspeicher, lüfter, fan, battery, Akku, queue, in line, wartet, starts as soon as there is room, schonen, performance, Tasks page, Lüfter dreht hoch, laut, Laptop heiß, fan is loud, computer gets hot, Rechner lahm, drei Sachen parallel, wartet in der Schlange, slows my computer, Akku leer, everything is slow, ruckelt
 needs: own_plans
