@@ -320,7 +320,8 @@ def list_computers(request: Request):
                    **({"balance": line.balance} if line is not None and line.balance else {}),
                    # Its projects can be looked at from here: the program knows how, and there is a host for them.
                    **({"projects": True} if line is not None and line.projects and agent_apps.host() else {}))
-        if line is not None and time.monotonic() - line.refreshed >= REFRESH_SECONDS:
+        # Diagnostics must not launch provider programs or rotate a sign-in.
+        if line is not None and request.query_params.get("diagnosis") != "1" and time.monotonic() - line.refreshed >= REFRESH_SECONDS:
             # Whoever looks sees a sign-in made in a terminal a moment ago.
             line.refreshed = time.monotonic()
             hub.tell(uid, row["id"], {"t": "refresh"})

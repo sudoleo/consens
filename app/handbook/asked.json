@@ -3048,6 +3048,14 @@
   "project guidelines apply to local chats too",
   "rules file in a nested directory has no effect"
  ],
+ "plan-diagnosis": [
+  "Wie prüfe und repariere ich die Verbindung?",
+  "Wie kann ich dem Support eine Diagnose schicken?",
+  "Wo kann ich die Modellliste neu laden?",
+  "Repair the background service",
+  "Can I copy a report for support?",
+  "Does checking my connection use my plan?"
+ ],
  "computer-offline": [
   "Dein Computer ist nicht erreichbar",
   "Laptop zugeklappt, jetzt geht vom Handy nichts mehr",

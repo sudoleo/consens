@@ -623,6 +623,7 @@ Oberfläche sie zeichnet. Ein Chat hat genau einen Listeneintrag; `{chat}` und
   [Wenn der Rechner kämpft](#wenn-der-rechner-kämpft)
 - `GET /holding` → `{answers, chats: [{id, title}], projects: [Name], more, viewing, other}`: worauf ein
   Update noch wartet („Updates“ unter [Das Programm im Einzelnen](#das-programm-im-einzelnen))
+- `GET /doctor?key=&id=` und `POST /doctor/repair {id, proof}`: [Verbindung prüfen und reparieren](#verbindung-prüfen-und-reparieren)
 - `GET /load` → `{cpu, memory: {free, total, state}, disk: {free, total, low}}`: [Auslastung](#auslastung)
 - `POST /agent/chats/{chat}/shorten {client_request_id, model_id}` → SSE: siehe [Lange Chats](#lange-chats).
   `model_id` ist das Modell der letzten Antwort: Der Server prüft daran, ob dieses Abo freigegeben ist
@@ -5699,6 +5700,38 @@ Parts of the running project, as its page shows them:
   hinterlassen. React 19 kennt nur die Datei, die Zeile fehlt dann. Vom Pfad geht nur der Teil im Projekt mit.
 - Alles ist Text einer fremden Seite: gekürzt, ohne Steuerzeichen, jede Zeile mit `|` davor.
 
+## Verbindung prüfen und reparieren
+
+`doctor.mjs` liefert die gemeinsamen Prüfungen für Terminal und Seite. `GET /doctor` antwortet mit
+`{checks: [{id, state, key, values, repair?}]}`. Der Zustand ist `ok`, `warn`, `fail` oder `info`.
+Der optionale Parameter `key` nennt den Browser wie bei `GET /access`. Ohne ihn bestätigt der Rechner
+keine Freigabe für diese Seite. `id` grenzt eine Nachfrage auf eine Prüfung oder einen Anbieter ein.
+Die laufende Leitung belegt die Erreichbarkeit. Das Terminal kann auch ohne Leitung fragen und nennt
+zusätzlich die lokal zurückgehaltenen Projektkopien. Ihre Namen und die Kontoadresse bleiben dort.
+
+Die Prüfung liest die Kopplung, die letzte Versionsmeldung, den Zustand des Dienstes bzw. den von der
+Desktop-App gemeldeten Autostart, die Browserfreigabe, freien Platz und Ruhezustand am Netzteil.
+Je freigeschaltetem Abo zeigt sie Installation, Versionsverträglichkeit, Anmeldung, Modelle und Limit.
+Es zählt nur eine vom Anbieter gemeldete Zeit. Die Prüfung startet kein Anbieterprogramm, holt keine
+Zugangsdaten und verbraucht kein Abo. `GET /agent/connect?diagnosis=1` liest die Rechnerliste, ohne die
+gewöhnliche Nachricht `refresh` auszulösen.
+
+`POST /doctor/repair {id, proof}` verlangt immer die [Unterschrift](#unterschrift) eines erlaubten
+Browsers. `repair.mjs` prüft die Kennung und den aktuellen Stand. `service` fragt `Service.repair()`,
+`<anbieter>.install` den eigenen Installer, `.update` den Aktualisierer des Anbieters, `.models` und
+`.refresh` die Statusabfrage dieses Anbieters, `.login` und `chatgpt.switch` die Anmeldung.
+Der Browser liefert weder einen Befehl noch einen Pfad. Ein Klick ändert nie die Zugriffsstufe.
+Keine Reparatur beendet eine Antwort. Bei Arbeit kommt `409 busy`, bei unbekannter Kennung
+`422 invalid_request`. Eine erledigte Reparatur gibt die geprüfte Zeile zurück. Bleibt ein Download
+oder eine Anmeldung offen, kommt der Zwischenstand, die Seite liest diesen Anbieter weiter.
+Bei Claude Code nutzt die Reparatur den Installer, wenn er den ursprünglichen Installationsweg
+eindeutig erkennt. Andernfalls bleibt es bei der Anleitung. Die Seite wählt keinen Paketmanager aus.
+
+Einige Kennungen führen stattdessen zur vorhandenen Oberfläche. `approve` öffnet den Zahlenvergleich
+mit Bestätigung auf dem Rechner. `settings` nennt die Systemeinstellung für den App-Start.
+`pair` und `update` führen zur Einrichtung. Für Claude Code bleibt die Anmeldung auf dem Rechner.
+`.another` wählt ein verfügbares anderes Abo oder öffnet die Auswahl. Es geht keine Nachricht hinaus.
+
 ## Das Programm im Einzelnen
 
 **Auf der Platte** (`~/.consens`): `node/`, `app/` (Programm und seine Fassungen),
@@ -6447,6 +6480,17 @@ Rechner verbunden ist. Tests: `tests/connect/carried.test.mjs`, `tests/test_carr
 `tests/e2e/test_chat_handoff_around_real.py`.
 
 ## Oberfläche
+
+`App.connectDoctor.open({ device, opener })` lädt Skript und Stil erst beim Öffnen.
+`device` ist die Kennung, das Fenster bleibt bei diesem Rechner. Die Seite zeigt zuerst
+die offenen Punkte. Wenn alles stimmt, genügt ein Satz. Unter „Alle Prüfungen anzeigen“
+stehen die Einzelheiten. Bei einem älteren Programm bleiben Rechnerstatus und Updateweg sichtbar.
+Ist der Rechner weg, stehen dort die letzte Meldung und der Weg zum Starten auf seinem System.
+Bei `awaiting: "access"` hat die offene Frage am Rechner Vorrang.
+Der Text für die IT und der Bericht für den Support lassen sich erst nach dem Aufklappen kopieren.
+Der Bericht wird aus einer festen Liste von Prüfungen, Gründen und Zuständen sowie System und
+Versionsnummer gebildet. Keine Protokolle, Namen, IDs des Rechners, Pfade oder Originalfehlermeldungen.
+
 
 - Modellauswahl, sobald ein Abo verbunden ist: ein Fenster, zwei Spalten. Links
   Claude, ChatGPT und consens als Zeichen, rechts sofort die Modelle, dazu Denkstufe

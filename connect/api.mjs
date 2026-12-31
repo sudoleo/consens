@@ -121,6 +121,8 @@ export class Api {
       ["POST", "/usage/history", this.usageHistory],
       ["GET", "/load", this.free],
       ["GET", "/holding", this.shownHolding],
+      ["GET", "/doctor", this.diagnose],
+      ["POST", "/doctor/repair", this.repair],
       ["POST", "/load", this.shownLoad],
       ["POST", "/load/free", this.freeLoad],
       ["POST", "/load/easy", this.spare],
@@ -1125,6 +1127,15 @@ export class Api {
 
   /** What an update still waits for (work.mjs). */
   shownHolding() { return json(200, this.holding()); }
+
+  async diagnose({ query }) {
+    return json(200, await this.doctor.read(query.get("id") || "", query.get("key") || ""));
+  }
+
+  async repair(asked) {
+    this.access.admit(asked, { always: true });
+    return json(200, await this.doctor.repair(asked.json.id));
+  }
 
   /** The person wants this computer spared (easy.mjs). On, others wait for it, so where browsers are approved one of them has to say so. */
   spare(asked) {
