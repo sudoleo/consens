@@ -265,8 +265,8 @@ test("where the model that had the work is gone, a small model says where it goe
 });
 
 test("plans that refuse again and again end it: no circle", async (t) => {
-  // Without a time it is waited for a while, with one that is over nobody knows more.
-  for (const [ms, waits] of [[0, true], [-HOUR, false]]) {
+  // A refusal with a past reset has no reliable time either. The same backoff prevents a retry loop.
+  for (const ms of [0, -HOUR]) {
     const { server, app, drivers, turns, idle } = await balanced(t);
     const claude = refuses(drivers.claude, ms, { times: 99 }), gpt = refuses(drivers.chatgpt, ms, { times: 99 });
     const chat = await newChat(server);
@@ -276,8 +276,7 @@ test("plans that refuse again and again end it: no circle", async (t) => {
     await sleep(150);
     assert.deepEqual([claude.asked, gpt.asked, (await turns(chat)).length], [1, 1, 2], "each one was asked once");
     const order = app.later.of(chat);
-    assert.equal(Boolean(order), waits);
-    if (waits) assert.ok(order.at > Date.now() + 20 * 60_000);
+    assert.ok(order.at > Date.now() + 20 * 60_000);
   }
   assert.ok(ROUNDS <= 10);
 });

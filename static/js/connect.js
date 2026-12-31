@@ -78,9 +78,12 @@
     const usage = (Array.isArray(raw?.usage) ? raw.usage : [])
       .filter(item => ["five_hour", "seven_day"].includes(item?.window) && Number.isFinite(item.used))
       .map(item => ({ window: item.window, left: Math.min(1, Math.max(0, 1 - item.used)), resetsAt: text(item.resets_at) }));
+    const attempt = raw?.attempt;
     return { state: STATES.has(raw?.state) ? raw.state : "absent", detail: text(raw?.detail, 60),
+      ...(Number.isSafeInteger(attempt?.at) && { attempt }),
+      busy: raw?.busy === true, modelsStale: raw?.models_stale === true,
       ...(typeof raw?.path === "string" && raw.path.length <= 4096 ? { path: raw.path } : {}),
-      ...(Number.isSafeInteger(raw?.resets_at) && raw.resets_at > 0 && raw.resets_at <= 8640000000000000 ? { resetsAt: raw.resets_at } : {}),
+      ...(Number.isSafeInteger(raw?.resets_at) && raw.resets_at > 0 && raw.resets_at < 4102444800000 ? { resetsAt: raw.resets_at } : {}),
       subscription: typeof raw?.subscription === "string" && /^[a-f0-9]{24}$/.test(raw.subscription) ? raw.subscription : "",
       account: text(raw?.account), usageAt: text(raw?.usage_at), plan: text(raw?.plan, 40), models, usage };
   }
@@ -115,6 +118,7 @@
     if (raw.online === true) shows[raw[name] >= 1 ? "add" : "delete"](key);
     return shows.has(key);
   }
+  const level = value => Number.isInteger(value) ? value : 0;
   function readDevice(raw) {
     if (!text(raw?.id)) return null;
     const providers = {}, told = record(raw.providers) ? raw.providers : {};
@@ -143,7 +147,7 @@
       // while the computer is there; this page remembers it.
       projects: showed(raw, "projects"),
       // Whether its program knows levels of access (connect-access.js).
-      access: Number.isInteger(raw.access) ? raw.access : 0,
+      access: level(raw.access),
       // Whether a chat can work in a copy of its own of a project (connect-copy.js).
       copies: raw.copies >= 1, autoWorkspace: raw.copies >= 2,
       // Whether that copy is a worktree in a project with Git: with a branch to begin with, and merged by a click.
@@ -170,7 +174,7 @@
       // Also before the project has a folder, on the whole computer.
       leadsAnywhere: raw.coordinates >= 2,
       // Which programs of the plans it can put there, and open the sign-in of (connect-setup.js).
-      installs: Number.isInteger(raw.installs) ? raw.installs : 0,
+      installs: level(raw.installs),
       // Whether it can tell how a chat's project stands in Git (connect-git.js).
       git: raw.git >= 1,
       // Whether a conversation from somewhere else can go on there (chat-handoff.js).
@@ -186,12 +190,12 @@
       // Whether the user can have it spared (the same file).
       easy: raw.load >= 2,
       // Whether it can tell what the plans used there (usage-page.js). `usage` is what is left of them.
-      spends: Number.isInteger(raw.usage) && raw.usage >= 2,
+      spends: level(raw.usage) >= 2,
       // Whether it opens the program of a plan while the message is still being written (connect-warm.js).
       warm: raw.warm >= 1,
       // How far it has answers checked by itself (plan-checker.js): 1 the answer, 2 the work as well, 3 along with it.
       // Known only while it is there.
-      check: Number.isInteger(raw.check) ? raw.check : 0,
+      check: level(raw.check),
       // Whether its chats can be searched, archived, continued in a new chat and asked on the side (docs/connect.md
       // "Suchen, archivieren, abzweigen"). The server says it while the computer is there; this page remembers it.
       chats: chatsOf(raw), providers };
@@ -550,7 +554,7 @@
   // The moment a used-up window is free again: the latest one that is empty.
   function resetOf(provider) {
     const times = (provider?.usage || []).filter(item => item.left <= 0.001).map(item => Date.parse(item.resetsAt)).filter(Number.isFinite);
-    return times.length ? Math.max(...times) : provider?.resetsAt || 0;
+    return Math.max(provider?.resetsAt || 0, ...times.filter(at => at < 4102444800000));
   }
 
   // "Used up until …": on the same day the hour says it.
@@ -577,6 +581,8 @@
     }
     if (provider.unheard) return { kind: "old", words: t("The consens app on {computer} is out of date.", { computer: device.name }) };
     const { program } = PROVIDERS[plan];
+    const words = App.connectDetail?.(plan, provider.detail);
+    if (words) return { words, kind: provider.detail.startsWith("update_") ? "outdated" : provider.state === "absent" ? "missing" : "signed_out" };
     if (program && provider.state === "absent") {
       return { kind: "missing", words: t("{program} isn’t installed on {computer}.", { program, computer: device.name }) };
     }
@@ -629,7 +635,9 @@
       return { ...found, available: false, reason: "unknown", unavailable_reason: t("Your computers could not be loaded.") };
     }
     if (!model && device && found.available) {
-      return { ...found, available: false, reason: "model", unavailable_reason: t("This model is no longer part of your plan.") };
+      const status = device.providers[parsed.plan];
+      const message = App.connectDetail?.(parsed.plan, status.modelsStale ? "models_stale" : status.detail);
+      return { ...found, available: false, reason: "model", unavailable_reason: message || t("This model is no longer part of your plan.") };
     }
     return found;
   }
@@ -641,11 +649,13 @@
       const many = several(plan);
       for (const device of state.devices) {
         if (!known(device, plan)) continue;
-        const models = device.providers[plan].models.map(model => entryOf(device, plan, model));
+        const provider = device.providers[plan];
+        const models = provider.models.map(model => entryOf(device, plan, model));
         if (!models.length) continue;
+        const why = blocked(device, plan);
         parts.push({ key: `plan:${plan}#${device.id}`, plan, family: PROVIDERS[plan].family, label: PROVIDERS[plan].name,
-          summary: PROVIDERS[plan].plan, computer: many ? device.name : "", kind: blocked(device, plan)?.kind || "",
-          reason: blocked(device, plan)?.words || "", models });
+          summary: provider.modelsStale ? App.connectDetail(plan, "models_stale") : PROVIDERS[plan].plan,
+          computer: many ? device.name : "", kind: why?.kind || "", reason: why?.words || "", models });
       }
     }
     return parts;

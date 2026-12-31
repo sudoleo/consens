@@ -1,5 +1,5 @@
 {
-  "sources": "ac3d5142a36f",
+  "sources": "9fa4b4aad220",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -854,7 +854,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.a813f7673da3.js",
+      "src": "/static/dist/app.413d86ababd5.js",
       "module": false,
       "defer": true
     }
@@ -1002,7 +1002,7 @@
     },
     {
       "name": "connect-doctor",
-      "src": "/static/dist/later-connect-doctor.9a3259b35f23.js",
+      "src": "/static/dist/later-connect-doctor.5378fb14f871.js",
       "style": "/static/dist/later-connect-doctor.52687d6065f1.css"
     },
     {
@@ -1284,8 +1284,8 @@
   "previous_assets": [
     "app.19cdcb3224d7.css",
     "app.08da7e542288.css",
+    "app.a813f7673da3.js",
     "app.3eb7605ead59.js",
-    "app.ac12387e3dfd.js",
     "auth.3c2fb4d46f34.js",
     "auth.469bac3988ce.js",
     "demo.61fd576c8eaf.js",
@@ -1325,6 +1325,7 @@
     "later-computer-load.cd8c236de74d.js",
     "later-connect-context.883668d96e43.js",
     "later-connect-context.9effc84c4720.js",
+    "later-connect-doctor.9a3259b35f23.js",
     "later-connect-git.a8e87c124c3a.css",
     "later-connect-git.9f03af990c9c.js",
     "later-connect-git.bebebc769558.js",

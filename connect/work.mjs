@@ -24,11 +24,18 @@ export const ALREADY = 3;
 /** The address carries the open sign-in, so it goes to the browser and nowhere else. */
 export function openPage(url, start = spawn) {
   const [program, args] = process.platform === "darwin" ? ["/usr/bin/open", [url]]
-    : process.platform === "win32" ? [system("rundll32"), ["url.dll,FileProtocolHandler", url]] : ["xdg-open", [url]];
+    : process.platform === "win32" ? [system("rundll32"), ["url.dll,FileProtocolHandler", url]] : ["/usr/bin/xdg-open", [url]];
   return new Promise((resolve, reject) => {
     const child = start(program, args, { stdio: "ignore", detached: true, windowsHide: true });
-    child.once("error", () => reject(Object.assign(new Error("browser"), { code: "provider_error" })));
-    child.once("spawn", () => { child.unref(); resolve(); });
+    const fail = () => reject(Object.assign(new Error("browser"), { code: "browser_failed" }));
+    // A launcher may keep running with the browser. Only wait for an immediate refusal.
+    const timer = setTimeout(() => { child.unref(); resolve(); }, 1000);
+    child.once("error", () => { clearTimeout(timer); fail(); });
+    child.once("exit", code => {
+      clearTimeout(timer);
+      if (code === 0) resolve();
+      else fail();
+    });
   });
 }
 

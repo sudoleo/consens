@@ -15567,9 +15567,17 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Claude Code oder Gemini nur auf der offenen Leitung des eigenen Kontos. `connect._note_seen` entfernt
   ihn vor dem Speichern. Bei `limited` zählt `resets_at` in Unix-Millisekunden, beim ChatGPT-Download
   nennt `download_mb` die ungefähre Größe. Nach der Anmeldung kommen Status und Modellliste gemeinsam.
-  `siwc.mjs` wechselt die Registrierung erst nach erfolgreicher Prüfung. `vendor.mjs` aktualisiert eine
-  erkannte veraltete Claude-Installation auf Klick mit ihrem Paketmanager über den signierten Installationsweg.
-  [Vertrag](connect.md#rechner-verbinden), Tests in `tests/connect/onboarding.test.mjs`, `test_connect_line.py`.
+  `App.chatGPTBusy` sperrt den Kontowechsel bei laufender Arbeit. `siwc.mjs` prüft Berechtigung und
+  Modellzugriff vor dem atomaren Wechsel der Registrierung. Tokenhilfe und Websuche bleiben an die
+  Registrierung der Sitzung gebunden. Der lokale Kontoschlüssel trennt Benutzer und Workspaces auch
+  für `agreed.mjs`, `balancer.mjs` und den Verbrauch. Ohne eindeutige Zuordnung zählt die einzelne
+  Registrierung. `attempt` meldet einen gescheiterten Wechsel unabhängig vom aktiven Konto,
+  `models_stale` kennzeichnet die letzte bestätigte Liste desselben Kontos.
+  Mit `installs: 3` prüft `vendor.mjs` die signierte Aktion, das aufgelöste Ziel, die Version und den
+  Installationsweg. Die Diagnose liest nach einer Reparatur alle Zeilen des Anbieters neu und nutzt
+  bei Bedarf die Offlinehilfe passend zu `host`. `App.connectDetail(plan, detail)` übersetzt die Kennungen.
+  [Vertrag](connect.md#rechner-verbinden), Tests in `tests/connect/registration.test.mjs`,
+  `onboarding.test.mjs`, `vendor.test.mjs`, `test_connect_state.py` und `tests/js/connect-doctor.test.mjs`.
 - Obergrenze (`connect_hub.most_lines`, `CONNECT_MAX_LINES`, Standard 300): `Hub.has_room`
   vor jedem Lesezugriff, `Hub.register` mit dem letzten Wort, Absage `bye busy`.
   `Hub.turn` lässt die Rechner nacheinander ein (`ADMIT_SECONDS`). Prüfungen beim

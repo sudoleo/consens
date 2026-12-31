@@ -36,7 +36,7 @@ test("diagnostics return the shared checks, no secrets, no provider calls and no
   const { app, providers, server, browser, hits, paths } = await fixture(t);
   const before = fs.readFileSync(app.access.file);
   const privateText = "cns_dev_test /Users/private/folder bob@example.org chat title";
-  providers.states.claude = { ...ready, account: privateText, path: privateText, models: [{ id: privateText }], detail: privateText };
+  providers.states.claude = { ...ready, account: privateText, path: paths.device, models: [{ id: privateText }], detail: privateText };
   providers.states.chatgpt = { ...ready, state: "limited", resets_at: Date.now() + 3600000 };
   for (const id of providers.allowed) t.mock.method(providers.drivers[id], "look", () => hits.push("look"));
   const response = await server.ask("GET", "/doctor?key=" + browser.id);
@@ -234,4 +234,39 @@ test("diagnostics preserve setup details even when the previous account is ready
     words(problem);
     if (detail === "browser_failed") assert.equal(problem.repair, "chatgpt.switch");
   }
+});
+
+test("a removed program cannot remain installed or signed in", async t => {
+  const { providers, server, paths } = await fixture(t);
+  providers.states.claude = { ...ready, path: paths.home + "/gone" };
+  const rows = lookup((await server.ask("GET", "/doctor?id=claude")).json.checks);
+  for (const id of ["program", "version", "login"]) assert.notEqual(rows["claude." + id].state, "ok");
+});
+
+test("a failed switch, a stale model list and a full window without time all require attention", () => {
+  const rows = lookup(planChecks("chatgpt", { ...ready, attempt: { result: "rejected", detail: "provider_busy" },
+    models_stale: true, usage: [{ used: 1 }] }, true));
+  for (const id of ["models", "login", "limit"]) assert.equal(rows["chatgpt." + id].state, "warn");
+  assert.equal(rows["chatgpt.limit"].values.until, undefined);
+});
+
+test("terminal status explains setup errors and a disabled service has steps", () => {
+  for (const detail of ["models_unavailable", "browser_failed", "plan_permission", "update_manual", "claude_api", "update_failed"]) {
+    const [key, values] = describe("claude", { state: detail === "models_unavailable" ? "ready" : "error", detail });
+    for (const lang of ["de", "en"]) assert.doesNotMatch(say(key, lang, values), new RegExp(detail + "|ready|bereit"));
+  }
+  assert.equal(serviceProblem("disabled").repair, "settings");
+  assert.equal(serviceProblem("busy").key, "doctor.busy");
+  assert.equal(versionCheck({ version: "1.2.3", update: { result: "failed", available: "1.2.3" } }).repair, undefined);
+});
+
+test("the diagnostic switch reports busy work alongside the usable account", async t => {
+  const { app, providers, repair } = await fixture(t);
+  providers.states.chatgpt = ready;
+  app.runs.running.set("test", { provider: "chatgpt" });
+  try {
+    assert.equal((await repair("chatgpt.switch")).json.key, "doctor.provider_busy");
+    assert.equal(providers.shown().chatgpt.state, "ready");
+    assert.equal(providers.shown().chatgpt.attempt?.detail, "provider_busy");
+  } finally { app.runs.running.clear(); }
 });

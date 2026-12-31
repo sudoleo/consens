@@ -67,6 +67,7 @@ SIGN_IN_ELSEWHERE = {
     "Finish signing in on the computer.",
     "The program couldn’t identify the account. Sign in again.",
     "Your sign-in has expired.",
+    "Sign-in was canceled.",
     "Check the default browser on your computer, then sign in again.",
     "On this computer, sign out in Antigravity CLI, then sign in with the other account.",
     "consens is signed in to ChatGPT as {account}.",
@@ -111,6 +112,7 @@ SIGN_IN_ELSEWHERE = {
 def test_one_style_for_logging_in_and_email():
     # Exact names in the desktop app and System Settings.
     startup = {
+        "In System Settings → General → Login Items & Extensions, allow consens to run in the background.",
         "Check “Start at login” in the consens menu.",
         "On the Mac, choose “Start at login” in the consens menu. Check System Settings → General → Login Items & Extensions.",
         "Choose “Start at login” in the consens menu. Check Settings → Apps → Startup in Windows.",

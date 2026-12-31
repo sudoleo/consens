@@ -158,7 +158,8 @@ test("the week is full by then as well: nothing is asked in vain, and the card s
 
 test("a time nobody knows, one that is over and an answer that went on already are refused", async (t) => {
   const over = await stopped(t, -5000);
-  assert.equal((await over.click()).json.code, "free_again");
+  assert.equal(over.turn.agent_failure.resets_at, undefined);
+  assert.equal((await over.click()).json.code, "reset_unknown");
   const line = await FakeServer.open(t);
   const { server, drivers } = await computer(t, { server: line, later: soon });
   refuses(drivers.claude, 0).at = null;

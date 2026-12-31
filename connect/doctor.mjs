@@ -32,10 +32,10 @@ export async function sleepMinutes({ platform = process.platform, execute = run 
     const values = [...stdout.matchAll(/0x([0-9a-f]{8})/gi)].map((match) => Number.parseInt(match[1], 16));
     return values.length >= 2 ? Math.round(values.at(-2) / 60) : null;
   }
-  const kind = await execute("gsettings", ["get", "org.gnome.settings-daemon.plugins.power", "sleep-inactive-ac-type"], { timeout: 5000 });
+  const kind = await execute("/usr/bin/gsettings", ["get", "org.gnome.settings-daemon.plugins.power", "sleep-inactive-ac-type"], { timeout: 5000 });
   if (kind.code !== 0) return null;
   if (/nothing/.test(kind.stdout)) return 0;
-  const { stdout } = await execute("gsettings", ["get", "org.gnome.settings-daemon.plugins.power", "sleep-inactive-ac-timeout"], { timeout: 5000 });
+  const { stdout } = await execute("/usr/bin/gsettings", ["get", "org.gnome.settings-daemon.plugins.power", "sleep-inactive-ac-timeout"], { timeout: 5000 });
   const seconds = Number(/(\d+)\s*$/.exec(stdout)?.[1]);
   return Number.isFinite(seconds) ? Math.round(seconds / 60) : null;
 }
@@ -142,8 +142,9 @@ function browser(device, key) {
 export function versionCheck(live) {
   const { available, result } = live?.update || {};
   const values = { version: live?.version || VERSION };
-  if (result === "rolled_back") return check("version", "warn", "doctor.rollback", values, "update");
-  if (result === "failed") return check("version", "warn", "doctor.update_failed", values, "update");
+  const repair = newer(available, values.version) ? "update" : "";
+  if (result === "rolled_back") return check("version", "warn", "doctor.rollback", values, repair);
+  if (result === "failed") return check("version", "warn", "doctor.update_failed", values, repair);
   if (newer(available, values.version)) return check("version", "warn", "doctor.outdated", { ...values, available }, "update");
   return check("version", live?.online ? "ok" : "info", "doctor.program", values);
 }
@@ -167,22 +168,22 @@ export function serviceProblem(reason) {
   const reasons = {
     other_installation: "doctor.other", desktop: "doctor.check_auto", disabled: "doctor.disabled", permission: "doctor.permission",
     disk_full: "doctor.no_space", scheduler: "doctor.scheduler", launchagent: "doctor.launchagent", systemd: "doctor.systemd",
-    not_running: "doctor.not_running",
+    not_running: "doctor.not_running", busy: "doctor.busy",
   };
   const key = Object.hasOwn(reasons, reason) ? reasons[reason] : "doctor.manual";
-  const repair = reason === "desktop" ? "settings" : ["other_installation", "disk_full"].includes(reason) ? "" : "service";
+  const repair = ["desktop", "disabled"].includes(reason) ? "settings" : ["other_installation", "disk_full"].includes(reason) ? "" : "service";
   return check("service", "warn", key, {}, repair);
 }
 
 function resetTime(status) {
-  const time = value => typeof value === "number" ? value : Date.parse(value);
+  const time = value => typeof value === "number" ? (value < 1e12 ? value * 1000 : value) : Date.parse(value);
   const known = [time(status.resets_at), ...(status.usage || []).filter(w => w.used >= 1).map(w => time(w.resets_at))];
-  return Math.max(0, ...known.filter(t => t > Date.now() && t < 8.64e15));
+  return Math.max(0, ...known.filter(t => t > Date.now() && t < 4102444800000));
 }
 
 /** The state belongs to the provider, never to the support report. Only known reasons and counts cross this boundary. */
 export function planChecks(id, status, codex) {
-  const { state, detail } = status || {};
+  const { state, detail, attempt } = status || {};
   const name = CATALOG[id].name;
   const rows = [];
   const add = (part, tone, key, action, values) => rows.push(check(`${id}.${part}`, tone, `doctor.${key}`, { name, ...values }, action && `${id}.${action}`));
@@ -192,7 +193,8 @@ export function planChecks(id, status, codex) {
   const missing = id === "chatgpt" ? codex === false : state === "absent";
   const missingReason = ["claude_missing", "network_unreachable"].includes(detail) ? detail
     : ["provider_busy", "provider_error", "cancelled"].includes(detail) ? "download" : "missing";
-  if (state === "installing") add("program", "info", "installing");
+  if (detail === "claude_broken") add("program", "fail", detail, "manual");
+  else if (state === "installing") add("program", "info", "installing");
   else if (missing) add("program", "warn", detail === "disk_full" ? "no_space" : missingReason, detail === "disk_full" ? "" : "install");
   else if (state && (updating || usable || state !== "error" || detail === "not_eligible")) add("program", "ok", "installed");
   else add("program", "info", "unknown");
@@ -201,6 +203,10 @@ export function planChecks(id, status, codex) {
   else add("version", "info", "unknown");
 
   if (busy) add("login", "info", state === "installing" ? "unknown" : state);
+  else if (attempt) {
+    const why = loginMessage(attempt.detail);
+    add("login", "warn", why, usable ? "switch" : "login");
+  }
   else if (usable && (["browser_failed", "login_expired"].includes(detail) || (detail === "network_unreachable" && status.models?.length))) {
     add("login", "warn", detail, "switch");
   } else if (usable) add("login", "ok", "signed_in", "switch");
@@ -213,12 +219,14 @@ export function planChecks(id, status, codex) {
   } else add("login", "fail", detail === "network_unreachable" ? detail : "provider_error", "refresh");
 
   const count = status?.models?.filter(model => model?.id).length || 0;
-  if (usable && ["models_empty", "models_unavailable", "network_unreachable"].includes(detail) && !count) add("models", "fail", detail, "models");
+  if (usable && status.models_stale) add("models", "warn", "models_stale", "models");
+  else if (usable && ["models_empty", "models_unavailable", "network_unreachable"].includes(detail) && !count) add("models", "fail", detail, "models");
   else if (!usable || status.models === undefined) add("models", "info", "unknown");
   else if (!count) add("models", "fail", "models_empty", "models");
   else add("models", "ok", "models", "", { count });
   const until = usable && resetTime(status);
-  if (state === "limited" || until) add("limit", "warn", "limit", "another", until ? { until: new Date(until).toISOString() } : {});
+  const unknown = usable && status.usage?.some(row => row.used >= 1 && !row.resets_at);
+  if (state === "limited" || until || unknown) add("limit", "warn", "limit", "another", until ? { until: new Date(until).toISOString() } : {});
   else if (usable && status.usage?.length) add("limit", "ok", "available");
   else add("limit", "info", "unknown");
   return rows;
@@ -282,13 +290,17 @@ export async function diagnose({ paths, service, base, drivers, request = global
   const config = wants("settings") ? settings(paths, settingsErrors) : null;
   for (const [, reason] of settingsErrors) add(check("settings", "fail", reason));
   if (terminal && !drivers && PROVIDERS.some(id => live?.providers?.[id])) local.push([null, "doctor.service_state"]);
-  const plans = drivers ? Object.keys(drivers) : live?.allowed ? PROVIDERS.filter(id => live.allowed.includes(id)) : plansOf(live);
+  const cold = terminal && !live?.online && !live?.allowed?.length;
+  const plans = drivers ? Object.keys(drivers) : !cold && live?.allowed ? PROVIDERS.filter(id => live.allowed.includes(id)) : plansOf(live);
   for (const id of plans) {
     if (only && id !== only && !only.startsWith(id + ".")) continue;
     let status = live?.providers?.[id];
     if (drivers) {
       try { status = await drivers[id].look(); }
       catch { status = { state: "error", detail: "provider_error" }; }
+    }
+    if (status?.path && path.isAbsolute(status.path) && !fs.existsSync(status.path)) {
+      status = { state: "absent", detail: id === "claude" ? "claude_missing" : "" };
     }
     if (terminal) {
       if (!status) { local.push(localPlan(id, paths, config)); continue; }
@@ -327,15 +339,23 @@ export async function examine(options) {
 /** The plans to speak of. One that `waits` (catalog.mjs) is not mentioned to anybody consens has not opened it for. */
 export const plansOf = (live) => PROVIDERS.filter((id) => !CATALOG[id].waits || Boolean(live?.allowed?.includes(id)));
 
+const explained = ["models_empty", "models_unavailable", "models_stale", "browser_failed", "login_expired", "network_unreachable",
+  "claude_api", "claude_free", "claude_missing", "claude_broken", "update_manual", "update_failed", "plan_permission", "provider_busy"];
+const loginMessage = detail => detail === "cancelled" ? "cancelled" : detail === "disk_full" ? "no_space"
+  : explained.includes(detail) || detail === "not_eligible" ? detail : "provider_error";
+
 /** The message for one plan's state, for `status` and `doctor` alike. */
-export function describe(id, { state, detail, account, path: file }, platform = process.platform) {
+export function describe(id, { state, detail, account, path: file, attempt, models_stale: stale }, platform = process.platform) {
   const values = { name: CATALOG[id].name, account: account ? `, ${account}` : "", detail };
+  if (attempt) return [`doctor.${loginMessage(attempt.detail)}`, values];
+  if (stale) return ["doctor.models_stale", values];
+  if (explained.includes(detail)) return [`doctor.${detail}`, values];
   if (detail === "account_unnamed") return [`state.${detail}.${id}`, values];
   if (id === "claude" && state === "signed_out") {
     const windows = platform === "win32";
     const native = path.join(os.homedir(), ".local", "bin", windows ? "claude.exe" : "claude");
     if (typeof file === "string" && !/[\p{C}\u2018\u2019\u201a\u201b]/u.test(file) && (windows ? path.win32 : path.posix).isAbsolute(file)) {
-      values.login = windows ? `& '${file.replaceAll("'", "''")}' auth login` : `'${file.replaceAll("'", "'\\''")}' auth login`;
+      values.login = windows ? `& ${/[/\\]cli\.js$/i.test(file) ? "node " : ""}'${file.replaceAll("'", "''")}' auth login` : `'${file.replaceAll("'", "'\\''")}' auth login`;
     } else values.login = !fs.existsSync(native) ? "claude auth login"
       : windows ? '& "$HOME/.local/bin/claude.exe" auth login' : "~/.local/bin/claude auth login";
   }

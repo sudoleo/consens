@@ -1,5 +1,10 @@
 // Both the setup and the separate diagnostic dialog must explain the same provider result.
 window.App.connectDetails = Object.freeze({
+  models_stale: "The last model list may be out of date. Try reloading it later.",
+  claude_broken: "The Claude Code link is broken. Repair it where you installed Claude Code and check again.",
+  provider_busy: "The provider is busy. Wait for the current work to finish and try again.",
+  cancelled: "Sign-in was canceled.",
+  program_changed: "The installation has changed. Check again before continuing.",
   models_empty: "No models were reported by this computer.",
   models_unavailable: "The provider couldn’t send the model list.",
   browser_failed: "The browser didn’t open. Check your default browser and try again.",
@@ -12,6 +17,12 @@ window.App.connectDetails = Object.freeze({
   update_failed: "The update failed. Try again.",
   plan_permission: "Allow consens to use your ChatGPT plan when OpenAI asks.",
 });
+
+window.App.connectDetail = (plan, detail) => {
+  const { connectDetails, t } = window.App;
+  if (detail === "update_manual" && plan === "gemini") return t("Update Antigravity CLI where you installed it.");
+  return Object.hasOwn(connectDetails, detail) ? t(connectDetails[detail]) : "";
+};
 
 window.App.confirmConnectSwitch = computer => window.App.confirm({
   title: "Use another ChatGPT account?", confirmLabel: "Continue",

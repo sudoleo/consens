@@ -25,6 +25,7 @@ export class Doctor {
     const { checks } = await diagnose({ ...this.measure, paths, expected: device, only, key, service, live });
     for (const row of checks) {
       const plan = row.id.split(".")[0];
+      if (row.id === plan + ".login" && providers.looked[plan]) row.values.checked_at = providers.looked[plan];
       if (this.pending.get(plan) === row.id) {
         row.state = "info";
         if (!["doctor.installing", "doctor.signing_in"].includes(row.key)) row.key = "doctor.working";
@@ -50,7 +51,12 @@ export class Doctor {
     const row = (await this.read(part)).checks[0];
     if (!row || row.id !== part) throw new Refusal(409, "device_offline");
     // A repeat that has already succeeded does nothing. An install can never turn into an update.
+    if (row.repair !== id && ["install", "update"].includes(action) && plan === "claude") throw new Refusal(409, "program_changed");
     if (row.repair !== id && !(action === "refresh" && ["claude", "gemini"].includes(plan))) return row;
+    if (plan === "chatgpt" && ["login", "switch"].includes(action) && providers.busy()) {
+      providers.failedLogin(providers.states.chatgpt, "provider_busy");
+      return (await this.read(part)).checks[0];
+    }
     if (this.pending.has(plan) || !app.idle || app.running.active.length || app.runs.shut) throw new Refusal(409, "busy");
     if (!connectedAs(app.paths, app.device)) throw new Refusal(409, "device_offline");
     if (!service && !providers.allowed.includes(plan)) throw new Refusal(403, "not_eligible");
@@ -65,11 +71,14 @@ export class Doctor {
         const driver = providers.drivers[plan];
         const run = async () => {
           if (action === "models" || action === "refresh") return providers.refresh(plan);
-          if (action === "install" && driver.installer) return app.api.install(plan);
+          if (action === "install" && driver.installer) return app.api.install(plan, action);
           if (plan === "claude" && action === "update" && driver.program?.outdated && driver.installer?.updateFor) {
             // Only the installer can tell a package manager from a native installation. It verifies the path again before changing it.
-            if (!driver.installer.updateFor(driver.program.command)) return "doctor.update_manual";
-            return app.api.install(plan);
+            if (!driver.installer.updateFor(driver.program.command)) {
+              if (driver.program.installation) throw new Refusal(409, "program_changed");
+              return "doctor.update_manual";
+            }
+            return app.api.install(plan, action);
           }
           if (action === "update" && driver.keeper && driver.program?.outdated) {
             // The keeper checks ownership, the provider's opt-out and administrator rights.

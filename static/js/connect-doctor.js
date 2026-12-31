@@ -25,6 +25,7 @@
     "doctor.no_auto": "The app doesn’t start when you log in.",
     "doctor.check_auto": "Check “Start at login” in the consens menu.",
     "doctor.other": "Another installation owns the service. It will stay as it is.",
+    "doctor.busy": "Connect is busy or temporarily unresponsive. Wait for all replies to finish, then try again.",
     "doctor.disabled": "Background startup is turned off.",
     "doctor.permission": "Your computer won’t allow background startup. Ask your IT team.",
     "doctor.no_space": "Free some space on this computer first.",
@@ -81,6 +82,12 @@
     || (!known(messages, row.key) && !["doctor.models", "doctor.limit"].includes(row.key));
   const idOf = row => row.id.split(".")[0];
   const version = value => typeof value === "string" && /^\d{1,5}\.\d{1,5}\.\d{1,5}$/.test(value) ? value : "";
+  function newer(candidate, installed) {
+    if (!version(candidate) || !version(installed)) return false;
+    const parts = installed.split(".").map(Number);
+    const change = candidate.split(".").map((part, index) => Number(part) - parts[index]).find(value => value);
+    return change > 0;
+  }
   const valid = row => row && (!row.repair || typeof row.repair === "string") && typeof row.id === "string" && title(row.id) && states.includes(row.state) && typeof row.key === "string";
 
   function result(row) {
@@ -93,7 +100,9 @@
     }
     if (key === "doctor.unknown" && row.id.endsWith(".limit")) return t("No usage figures reported");
     if (key === "doctor.missing" && idOf(row) === "chatgpt") return t("The program is missing. The download is about 150 MB.");
-    return t(known(messages, key) || "The check didn’t finish. Try again or view the report.", values);
+    const explanation = App.connectDetail(idOf(row), key.replace(/^doctor\./, ""));
+    const words = explanation || t(known(messages, key) || "The check didn’t finish. Try again or view the report.", values);
+    return Number.isSafeInteger(values.checked_at) ? words + " · " + t("Last checked {time}", { time: time(values.checked_at) }) : words;
   }
 
   // Construct from a closed vocabulary even when an older computer sends unexpected fields.
@@ -165,14 +174,19 @@
     const system = connect.systemOf(run.device.platform);
     const line = action => el("code", "", App.connectAccess.line(run.id, action));
     const last = fold(t("Still stuck? Run the local check."), line("doctor"));
-    return fold(t("Installed from a terminal?"), el("p", "", t(system === "mac" ? "Open Terminal with Command and Space. Run this command to start the service again." : system === "windows" ? "Press the Windows key and open PowerShell. Run this command to start the service again." : "Open a terminal and run this command to start the service again.")),
-      line("repair"), el("p", "", t("If startup is blocked, run this instead and leave the window open.")), line("run"), last);
+    const modern = run.device.installs >= 3 || run.device.host;
+    const commands = fold(t("Installed from a terminal?"), el("p", "", t(system === "mac" ? "Open Terminal with Command and Space. Run this command to start the service again." : system === "windows" ? "Press the Windows key and open PowerShell. Run this command to start the service again." : "Open a terminal and run this command to start the service again.")),
+      ...(modern ? [line("repair"), el("p", "", t("If startup is blocked, run this instead and leave the window open."))]
+        : [el("p", "", t("Leave this window open while you use consens."))]), line("run"), last);
+    commands.open = !run.desktop;
+    return commands;
   }
   function offline(run) {
     const device = run.device;
     const steps = el("ol", "doctor-steps");
     const platform = connect.systemOf(device.platform);
-    for (const text of ["Make sure the computer is on, awake and online. Open the lid of a laptop.", "Look for the consens icon. If it says “Paused”, resume the connection.", platform === "mac" ? "On the Mac, press Command and Space, type “consens” and open the app. Look in the menu bar." : platform === "windows" ? "On the PC, press the Windows key, type “consens” and open the app. Check the taskbar by the clock." : "Start consens from your applications menu."]) steps.append(el("li", "", t(text)));
+    steps.append(el("li", "", t("Make sure the computer is on, awake and online. Open the lid of a laptop.")));
+    if (run.desktop) for (const text of ["Look for the consens icon. If it says “Paused”, resume the connection.", platform === "mac" ? "On the Mac, press Command and Space, type “consens” and open the app. Look in the menu bar." : platform === "windows" ? "On the PC, press the Windows key, type “consens” and open the app. Check the taskbar by the clock." : "Start consens from your applications menu."]) steps.append(el("li", "", t(text)));
     content.append(el("strong", "", t("{computer} isn’t reachable.", { computer: device.name })), steps, command(run));
   }
 
@@ -234,9 +248,10 @@
     content.replaceChildren();
     computer.textContent = device?.name || "";
     if (mode === "offline") offline(run);
+    if (run.localCheck) content.append(el("code", "", App.connectAccess.line(run.id, "doctor")));
     if (mode === "awaiting") content.append(el("strong", "", t("Answer the access question on {computer} first. You can choose a new folder.", { computer: device.name })));
     if (mode === "unknown") content.append(el("strong", "", t("The check didn’t finish. Try again or view the report.")));
-    if (mode === "online" && !attention.length) {
+    if (mode === "online" && !attention.length && !run.error && !run.busy) {
       computer.textContent = "";
       content.append(el("p", "doctor-good", t("Everything looks good on {computer}.", { computer: device.name })));
     } else if (attention.length) content.append(list(attention));
@@ -277,9 +292,12 @@
         text: t(last === "allowed" ? "Approved at last check" : last === "waiting" ? "Waiting for approval at last check" : last ? "Not approved at last check" : "Can only be checked when the computer is reachable.") });
       const seen = time(device.lastSeen);
       rows.push({ id: "computer", state: "info", key: "doctor.unknown", text: seen ? t("Last seen {time}", { time: seen }) : t("No contact recorded yet") });
-      const old = mode === "old" || device.updateRequired || device.availableVersion;
-      rows.push({ id: "version", state: old ? "warn" : "info", key: "doctor.program", repair: old ? "update" : "",
-        text: [version(device.version), old && t("This version can’t check itself here. Update consens on the computer.")].filter(Boolean).join(" · ") || t("Not checked") });
+      const update = newer(device.availableVersion, device.version);
+      const old = mode === "old" || device.updateRequired;
+      rows.push({ id: "version", state: old || update ? "warn" : "info", key: "doctor.program", repair: update ? "update" : "",
+        text: [version(device.version), update ? t("Version {available} is available.", { available: device.availableVersion })
+          : old && t("This version can’t check itself here. Run the local check on the computer.")].filter(Boolean).join(" · ") || t("Not checked") });
+      if (mode === "old" && !update) run.localCheck = true;
       if (mode === "old") for (const plan of connect.allowed()) {
         const status = device.providers?.[plan];
         if (!status) continue;
@@ -317,6 +335,10 @@
       }
       run.device = { ...run.device, name: raw.name, platform: raw.platform, version: raw.version, lastSeen: raw.last_seen_at,
         updateRequired: raw.update_required, availableVersion: raw.available_version, providers: raw.providers };
+      run.device.installs = raw.installs;
+      run.device.host = Object.values(raw.providers || {}).find(provider => ["desktop", "terminal"].includes(provider?.host))?.host;
+      const system = connect.systemOf(raw.platform);
+      run.desktop = run.device.host === "desktop" && Boolean(connect.app?.(system) || (system === "mac" && connect.app?.("mac_intel")));
       if (raw.awaiting === "access") return fallback(run, "awaiting");
       if (!raw.online) return fallback(run, "offline");
     } catch { if (here(run)) fallback(run, "network"); return; }
@@ -337,9 +359,13 @@
     try {
       const rows = await read(run, id);
       if (!here(run)) return;
-      run.rows = run.rows.map(row => rows.find(next => next.id === row.id) || row);
+      run.rows = run.rows.filter(row => row.id !== id && idOf(row) !== id).concat(rows);
       run.error = "";
-    } catch { run.error = t("The check didn’t finish. Try again or view the report."); }
+    } catch (error) {
+      if (!here(run)) return;
+      if (error.code === "device_offline") return fallback(run, "offline");
+      run.error = t("The check didn’t finish. Try again or view the report.");
+    }
     draw(run);
   }
 
@@ -355,9 +381,12 @@
   async function repair(run, row, node) {
     if (!here(run) || run.busy) return;
     const [plan, action] = row.repair.split(".");
+    const setup = App.connectSetup;
     const closeAnd = callback => { modalDialog.close(dialog); callback(); };
-    if (plan === "pair") return closeAnd(() => App.connectSetup.open({ another: true, terminal: true }));
-    if (plan === "update") return closeAnd(() => App.connectSetup.update(run.id));
+    if (plan === "pair") return closeAnd(() => setup.open({ another: true, terminal: true }));
+    if (plan === "update") return closeAnd(() => setup.update(run.id));
+    if (plan === "settings" && row.key === "doctor.disabled") return guide(run, row, node,
+      connect.systemOf(run.device.platform) === "mac" ? "In System Settings → General → Login Items & Extensions, allow consens to run in the background." : "Allow background startup in your computer’s settings.");
     if (plan === "settings") return guide(run, row, node, connect.systemOf(run.device.platform) === "mac" ? "On the Mac, choose “Start at login” in the consens menu. Check System Settings → General → Login Items & Extensions." : "Choose “Start at login” in the consens menu. Check Settings → Apps → Startup in Windows.");
     if (plan === "approve") {
       await App.connectApprove.open(run.id);
@@ -370,11 +399,13 @@
     if (action === "another") {
       const choice = alternative(plan);
       return closeAnd(() => {
+        if (choice && setup.usePlan?.(choice.plan)) return;
         if (choice) App.agentChat.choosePlan(choice);
-        else App.connectSetup.open({ device: run.id });
+        else setup.open({ device: run.id });
       });
     }
-    if (action === "verify") return closeAnd(() => App.connectSetup.open({ device: run.id, plan }));
+    if (action === "verify") return closeAnd(() => setup.open({ device: run.id, plan }));
+    if (row.key === "doctor.claude_broken") return guide(run, row, node, App.connectDetails.claude_broken, plan);
     if (action === "manual" || row.key === "doctor.update_manual") return guide(run, row, node, "Use the original installer or package manager on the computer, then check again.", plan);
     if (plan === "claude" && ["login", "switch"].includes(action)) return guide(run, row, node, "Open Claude Code on this computer and sign in with a paid plan. To change accounts, use /login there.", plan);
     if (plan === "gemini" && action === "switch") return guide(run, row, node, "On this computer, sign out in Antigravity CLI, then sign in with the other account.", plan);
@@ -400,9 +431,15 @@
       if (!here(run)) return;
       if (!valid(row) || idOf(row) !== only) throw new Error();
       run.rows = run.rows.map(before => before.id === row.id ? row : before);
-      if (!active(row) && only !== "service" && row.id !== only + ".models") await recheck(run, only);
+      if (only !== "service") await recheck(run, only);
     } catch (error) {
       if (!here(run)) return;
+      if (error.code === "device_offline") return fallback(run, "offline");
+      if (error.code === "program_changed") {
+        await recheck(run, only);
+        if (run.mode === "online") run.error = App.connectDetail(only, error.code);
+        return;
+      }
       run.error = App.connectAccess.unproven(run.id, error.code) || t(error.code === "busy" ? "An answer or another task is running. Nothing was interrupted. Try again when it finishes." : "The repair failed. Check again or view the report.");
     } finally {
       run.busy = false;

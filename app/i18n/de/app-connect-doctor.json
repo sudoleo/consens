@@ -114,5 +114,18 @@
   "Only what you see below will be copied. Nothing is sent.": "Nur der folgende Text wird kopiert. Nichts wird verschickt.",
   "Copy text": "Text kopieren",
   "Copy report": "Bericht kopieren",
-  "Free some space on this computer first.": "Schaffe zuerst Platz auf diesem Computer."
+  "Free some space on this computer first.": "Schaffe zuerst Platz auf diesem Computer.",
+  "The last model list may be out of date. Try reloading it later.": "Die letzte Modellliste ist möglicherweise veraltet. Lade sie später erneut.",
+  "The Claude Code link is broken. Repair it where you installed Claude Code and check again.": "Die Verknüpfung zu Claude Code ist defekt. Repariere sie am Installationsort und prüfe erneut.",
+  "The provider is busy. Wait for the current work to finish and try again.": "Der Anbieter ist beschäftigt. Warte, bis die laufende Arbeit beendet ist, und versuche es noch einmal.",
+  "Sign-in was canceled.": "Die Anmeldung wurde abgebrochen.",
+  "The installation has changed. Check again before continuing.": "Die Installation hat sich geändert. Prüfe sie erneut, bevor du fortfährst.",
+  "Update Antigravity CLI where you installed it.": "Aktualisiere Antigravity CLI dort, wo du es installiert hast.",
+  "Connect is busy or temporarily unresponsive. Wait for all replies to finish, then try again.": "Connect ist noch beschäftigt oder reagiert gerade nicht. Warte, bis alle Antworten fertig sind, und versuche es noch einmal.",
+  "Last checked {time}": "Zuletzt geprüft am {time}",
+  "Leave this window open while you use consens.": "Lass dieses Fenster offen, solange du consens verwendest.",
+  "Version {available} is available.": "Version {available} ist verfügbar.",
+  "This version can’t check itself here. Run the local check on the computer.": "Diese Version kann sich hier nicht selbst prüfen. Starte die lokale Prüfung auf dem Computer.",
+  "In System Settings → General → Login Items & Extensions, allow consens to run in the background.": "Erlaube consens unter Systemeinstellungen → Allgemein → Anmeldeobjekte & Erweiterungen, im Hintergrund zu laufen.",
+  "Allow background startup in your computer’s settings.": "Erlaube den Hintergrundstart in den Anmeldeoptionen deines Computers."
 }

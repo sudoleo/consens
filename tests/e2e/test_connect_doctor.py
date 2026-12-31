@@ -18,6 +18,11 @@ class Diagnosis(Station):
         path = urlsplit(request.url).path
         if path.endswith("/doctor"):
             self.calls.append((request.method, "/doctor"))
+            if "id=claude" in request.url:
+                return _json(route, {"checks": [
+                    {"id": "claude.models", "state": "ok", "key": "doctor.models", "values": {"count": 2}},
+                    {"id": "claude.login", "state": "ok", "key": "doctor.signed_in"},
+                ]})
             return _json(route, {"checks": [
                 {"id": "account", "state": "ok", "key": "doctor.paired", "values": {"account": "private@example.org"}},
                 {"id": "browser", "state": "ok", "key": "doctor.approved", "values": {}},
@@ -62,8 +67,9 @@ def test_diagnose_and_repair(browser, phase4_server, view):
         assert station.signed == ["POST /doctor/repair"] * 2
         station.devices[0]["online"] = False
         dialog.locator(".doctor-foot button").click()
-        expect(dialog.locator(".doctor-steps li")).to_have_count(3)
-        assert station.calls.count(("GET", "/doctor")) == 1
+        expect(dialog.locator(".doctor-steps li")).to_have_count(1)
+        expect(dialog.locator("code").first).to_contain_text("run")
+        assert station.calls.count(("GET", "/doctor")) == 2
         assert dialog.locator(".doctor-content").evaluate("el => el.scrollWidth <= el.clientWidth")
         shot(page, f"doctor-offline-{suffix(view)}")
     finally:

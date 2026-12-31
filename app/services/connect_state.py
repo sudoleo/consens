@@ -24,7 +24,7 @@ STATES = frozenset({"absent", "installing", "signed_out", "signing_in", "ready",
 _GEMINI_SIGN_IN = frozenset({"account_unnamed", "verification_required", "verification_pending",
                              "verification_closed", "verification_expired"})
 _SETUP = frozenset({"models_empty", "models_unavailable", "network_unreachable", "login_expired", "browser_failed"})
-_CLAUDE_SETUP = frozenset({"claude_missing", "claude_free", "claude_api", "update_manual", "update_failed"})
+_CLAUDE_SETUP = frozenset({"claude_missing", "claude_broken", "claude_free", "claude_api", "update_manual", "update_failed"})
 WINDOWS = ("five_hour", "seven_day")
 _PLATFORMS = {"mac": "mac", "macos": "mac", "darwin": "mac", "linux": "linux", "windows": "windows", "win32": "windows"}
 _VERSION = re.compile(r"(\d{1,4})\.(\d{1,4})\.(\d{1,4})(?:-[0-9A-Za-z.]{1,20})?")
@@ -122,7 +122,7 @@ def coordinates_of(value: object) -> int:
 
 def installs_of(value: object) -> int:
     """Which form of "put a plan's program on this computer" the program knows
-    (connect/vendor.mjs), 0 for none: 1 Claude Code, 2 also Google's, with its sign-in."""
+    (connect/vendor.mjs), 0 for none: 1 Claude Code, 2 also Google's, 3 signed updates and registration-bound sessions."""
     return value if type(value) is int and 0 < value < 100 else 0
 
 
@@ -204,8 +204,11 @@ def _moment(value) -> str:
 def _account(value) -> str:
     # The computer shortens the address itself. One that arrives whole is not
     # shown and not stored.
-    name = clean_name(value)[:80]
-    return name if "…" in name or "*" in name else ""
+    name = clean_name(value)
+    # maskAccount in connect/text.mjs keeps one or three letters and an optional final letter.
+    part = r"[^@…\s]"
+    mask = rf"(?:{part}|{part}{{3}})…{part}?@{part}…{part}?\.[^@….\s]+"
+    return name if len(name) <= 80 and re.fullmatch(mask, name) else ""
 
 
 def _rows(value) -> list[dict]:
@@ -269,6 +272,19 @@ def providers_of(value: object) -> dict:
         }
         if name in ("claude", "gemini") and state != "absent" and _program(raw.get("path")):
             result[name]["path"] = raw["path"]
+        if raw.get("host") in ("desktop", "terminal"):
+            result[name]["host"] = raw["host"]
+        if raw.get("models_stale") is True and result[name]["models"]:
+            result[name]["models_stale"] = True
+        if name == "chatgpt":
+            if raw.get("busy") is True:
+                result[name]["busy"] = True
+            attempt = raw.get("attempt")
+            if isinstance(attempt, dict):
+                outcome, reason, when = attempt.get("result"), attempt.get("detail"), attempt.get("at")
+                if (outcome in ("rejected", "canceled", "failed") and isinstance(reason, str) and reason in details
+                        and type(when) is int and 10**12 <= when < 10**13):
+                    result[name]["attempt"] = {"result": outcome, "detail": reason, "at": when}
         at = raw.get("resets_at")
         if state == "limited" and type(at) is int and 10**12 <= at < 10**13:
             result[name]["resets_at"] = at
@@ -285,7 +301,8 @@ def same_states(before: dict, after: dict) -> bool:
     """Setup can change while a plan's state stays the same."""
     def states(providers):
         return {name: (said["state"], said["detail"], said.get("subscription"), said.get("path"),
-                       said.get("resets_at"), said.get("models")) for name, said in providers.items()}
+                       said.get("resets_at"), said.get("models"), said.get("models_stale"),
+                       said.get("attempt"), said.get("busy")) for name, said in providers.items()}
     return states(before) == states(after)
 
 
