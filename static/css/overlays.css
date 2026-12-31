@@ -1017,6 +1017,10 @@ body .chat-input-container :is(.model-picker-menu, .attach-menu)[data-popover]:n
   border: 1px solid var(--line);
 }
 
+/* One on its way out leaves its place to the next, which comes in under it:
+   still in the column it would hop up by its own height. */
+.toast:not(.is-shown, :last-child) { position: absolute; bottom: 0; }
+
 .toast.is-shown {
   opacity: 1;
   translate: none;

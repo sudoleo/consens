@@ -86,6 +86,28 @@ describe("App.chatHold", () => {
     dom.window.close();
   });
 
+  it("keeps the button under the finger while the text over it folds, though more comes into view above", () => {
+    const body = '<article id="ask"><p id="text" data-h="1500"></p><button id="more" data-h="40"></button></article><p id="c" data-h="3000"></p>';
+    const { App, node, at, scroll, window, dom } = boot({ body: '<p id="old" data-h="900"></p>' + body });
+    let now = 1000;
+    vi.spyOn(window.performance, "now").mockImplementation(() => now);
+    scroll(2100);
+    const stood = at("more");
+    App.chatHold.stay(node("more"), 600);
+    for (const height of [1300, 700, 300, 220]) {
+      node("text").dataset.h = height;
+      App.chatHold.check();
+      expect(at("more")).toBe(stood);
+    }
+    // After that the first thing in view counts again.
+    now += 700;
+    App.chatHold.accept();
+    node("text").dataset.h = 260;
+    App.chatHold.check();
+    expect(at("more")).toBe(stood + 40);
+    dom.window.close();
+  });
+
   it("adds nothing where the page was moved already, by its own code or by its end", () => {
     const { App, node, scroll, dom } = boot({ body: LONG });
     scroll(1000);

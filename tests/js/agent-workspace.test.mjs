@@ -32,6 +32,24 @@ const UPLOAD = { id: 'a'.repeat(32), name: 'offer.pdf', mime: 'application/pdf',
   expires_at: '2099-10-29T10:00:00Z', warnings: ['Page 4 is a scanned image and was not read.'] };
 
 describe('private Agent workspace', () => {
+  it('lets the text glide out of the way in the app when the files come after it', async () => {
+    const { window, document, dom } = boot({ files: DOCS, body: `<main class="container">${ANSWER}</main>` });
+    const order = [];
+    window.App.threadGlide = { fits: () => true, enter: vi.fn(), run: vi.fn((root, change, how) => {
+      order.push(document.querySelectorAll('.agent-doc-card').length); change(); order.push(document.querySelectorAll('.agent-doc-card').length, how.far);
+    }) };
+    window.App.chatHold = { check: vi.fn() };
+    await window.App.agentWorkspace.refresh(CHAT);
+    expect(window.App.threadGlide.run).not.toHaveBeenCalled();
+    document.documentElement.classList.add('native-chat');
+    document.querySelectorAll('.agent-doc-card').forEach(card => card.remove());
+    await window.App.agentWorkspace.refresh(CHAT, true);
+    await vi.waitFor(() => expect(window.App.threadGlide.run).toHaveBeenCalledOnce(), { timeout: 5000 });
+    expect(order.at(-1)).toBe(Infinity);
+    expect(window.App.chatHold.check).toHaveBeenCalledOnce();
+    dom.window.close();
+  });
+
   it('renders one document row per document under the answer text, grouped by version and without raw IDs', async () => {
     const { window, document, dom } = boot({ files: [UPLOAD, ...DOCS] });
     await window.App.agentWorkspace.refresh(CHAT);

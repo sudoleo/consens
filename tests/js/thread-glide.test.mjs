@@ -94,11 +94,18 @@ describe("a line that joins the live answer", () => {
     expect(p.of("m3")[0].frames).toEqual([{ opacity: 0 }, { opacity: 1 }]);
   });
 
+  it("glides any distance for whoever asks for it: a picture that came late", () => {
+    const p = page({ room: 200 });
+    p.toEnd();
+    p.glide.run(p.preview, () => { for (let i = 0; i < 12; i++) p.add(`m${i}`); }, { far: Infinity });
+    expect(p.animations.filter(a => a.frames[0].transform).length).toBeGreaterThan(0);
+  });
+
   it("says which lines left and where they were seen", () => {
     const p = page();
     const leave = vi.fn();
     p.add("two");
-    p.glide.run(p.preview, () => p.document.getElementById("one").remove(), leave);
+    p.glide.run(p.preview, () => p.document.getElementById("one").remove(), { leave });
     expect(leave.mock.calls[0][0]).toEqual([{ node: expect.objectContaining({ id: "one" }), top: 0 }]);
   });
 

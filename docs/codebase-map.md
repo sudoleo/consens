@@ -2195,7 +2195,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
     über Begrüßung und Prüferzeile, wenn die direkt darüber stehen, Tastatur, Safe
     Area; bewegt sich das Feld, solange sie steht, geht sie mit: 500 ms lang
     Bild für Bild nach `resize`, `consens-native:keyboard` und
-    `consensio:field-room` und wenn sich die Größe des Felds ändert, am Handy
+    `consensio:field-room` und wenn sich die Größe des Felds ändert, im Chat der
+    iPhone-App gleitend, am Handy
     ebenso mit einem Blatt, das unter ihr aufgeht oder höher wird), immer nur eine, weitere warten (eine mit Aktion
     verdrängt sofort, die vorige wird „expired“; Ersetzen — Aktion oder
     gleicher `key` — schaltet die Warteschlange nicht weiter), `role=status`,
@@ -5898,7 +5899,17 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   das Ältere gleitet hoch (`threadGlide`). `overflow-anchor` ist dort aus,
   sonst zöge WebKit zusätzlich. Korrigiert wird immer um den Unterschied
   (`scrollBy`), nie auf eine Position: iOS scrollt von sich aus weiter, und
-  `scrollY` ist im Ausrollen ein Bild alt. Tests: `tests/js/chat-hold.test.mjs`.
+  `scrollY` ist im Ausrollen ein Bild alt. Auch nach einer eigenen
+  Verschiebung meldet iOS noch ein, zwei Bilder lang die Stelle davor;
+  `settled()` in `chat-scroll.js` rechnet mit der erwarteten, sonst zählte die
+  nächste Korrektur doppelt (etwas faltet sich über mehrere Bilder). Messen
+  lässt sich das nur im Film, nicht an `scrollY`. `stay(node, ms)` hält einen
+  bestimmten Knopf: „Weniger anzeigen“, während der Text darüber zuklappt
+  (`holdLine(edge)` reicht in der App dorthin weiter). Kommt die Dateiliste
+  nach dem Text (`agent-workspace.js projectInView`), gleitet er den Bildern
+  aus dem Weg, beliebig weit (`threadGlide.run(…, { far })`). Frühere
+  Nachrichten, auf deren leeren Platz jemand gerade schaut, blenden ein
+  (`thread-history.js build`). Tests: `tests/js/chat-hold.test.mjs`.
   Eine Nachricht, die gewartet hat und von selbst rausgeht, holt niemanden
   mehr ans Ende, der oben liest (`readsOn` in `agent-chat.js`). Liegt eine
   gesendete Nachricht mehr als einen Bildschirm entfernt, geht die Seite den

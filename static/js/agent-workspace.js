@@ -871,6 +871,26 @@
     // Closing the sheet rejects as well.
     await navigator.share({ files }).catch(() => {});
   }
+  function inView(element) {
+    const box = element.getBoundingClientRect();
+    return box.height > 0 && box.bottom > 0 && box.top < window.innerHeight;
+  }
+  // The list of files can come long after the text (a poor mobile line). Its
+  // pictures then open their room over words somebody reads: in the app these
+  // glide out of the way, however far, and where the reader is past the
+  // pictures the page goes along instead.
+  function projectInView() {
+    const column = document.documentElement.classList.contains('native-chat') && document.querySelector('.container');
+    if (!column || !App.threadGlide?.fits(column)) { project(); return; }
+    const had = new Set(column.querySelectorAll('.agent-vm-picture'));
+    App.threadGlide.run(column, () => {
+      project();
+      App.chatHold?.check();
+      for (const figure of column.querySelectorAll('.agent-vm-picture')) {
+        if (!had.has(figure) && inView(figure)) App.threadGlide.enter(figure);
+      }
+    }, { far: Infinity });
+  }
   function fadeIn(element) {
     if (!element.animate || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
     element.animate([{ opacity: 0 }, { opacity: 1 }], { duration: App.motion?.ms?.('state') ?? 200,
@@ -1002,7 +1022,9 @@
           // A skipped history turn keeps its outer height until far-turns wakes it.
           const restore = !figure._shape && !figure.hasAttribute('data-gallery-size') && figure.closest('.container')
             ? App.chatScroll?.preserveAbove?.(figure.closest('.thread-history-turn.is-far') || figure) : null;
-          figure.classList.remove('is-loading');
+          const grow = () => figure.classList.remove('is-loading');
+          if (restore || figure._shape || !inView(figure) || !App.threadGlide?.fits(figure)) grow();
+          else App.threadGlide.run(figure, grow);
           restore?.();
           fadeIn(img);
         }, { once: true });
@@ -1520,7 +1542,7 @@
       error = App.userError(failure, { fallback: 'Try again.' }); revision++;
       away = failure.code === 'device_offline';
     }
-    project();
+    projectInView();
   }
   function pump() {
     if (timer || inflight || !waiting) return;

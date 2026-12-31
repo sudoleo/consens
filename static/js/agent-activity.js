@@ -771,7 +771,7 @@
     // glides. Growing the height instead pushed the status down behind the
     // field until the page had scrolled after it.
     if (App.threadGlide?.fits(preview)) {
-      App.threadGlide.run(preview, change, gone => leave(preview, gone.filter(line => left(line.node))));
+      App.threadGlide.run(preview, change, { leave: gone => leave(preview, gone.filter(line => left(line.node))) });
       return true;
     }
     if (nativeChat()) { change(); return true; }

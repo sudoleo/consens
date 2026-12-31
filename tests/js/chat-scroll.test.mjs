@@ -687,6 +687,24 @@ describe("conversation scroll", () => {
     app.dom.window.close();
   });
 
+  it("reckons the next correction from where the page will be, while iOS still reports the place before", () => {
+    const app = boot();
+    app.document.documentElement.classList.add("native-chat");
+    app.scroll(1200);
+    const moved = [];
+    app.window.scrollBy = ({ top }) => { moved.push(top); };
+    const { carry, settled } = app.window.App.chatScroll;
+    carry(-60);
+    expect(settled()).toBe(1140);
+    carry(-40);
+    expect(moved).toEqual([-60, -40]);
+    expect(settled()).toBe(1100);
+    // Somewhere else altogether it was the reader.
+    app.window.scrollTo({ top: 1500 });
+    expect(settled()).toBe(1500);
+    app.dom.window.close();
+  });
+
   it("drops a fold and a late picture correction when switching saved chats", () => {
     const app = boot();
     app.saved("a");

@@ -21,7 +21,7 @@
   // What stands below a picture that began above the window goes by its height.
   const DRAWN = "img, svg, canvas, video, iframe"; // i18n-ignore
   const DEPTH = 14;
-  let held = null;
+  let held = null, chosen = null;
 
   const on = () => document.documentElement.classList.contains("native-chat");
 
@@ -51,22 +51,28 @@
     return null;
   }
   function pick() {
+    if (chosen && window.performance.now() < chosen.until && chosen.node.isConnected) {
+      const box = chosen.node.getBoundingClientRect();
+      if (box.height) return { node: chosen.node, top: box.top };
+    }
+    chosen = null;
     const column = document.querySelector(".container");
     if (!column?.getClientRects().length) return null;
     // Under the bar at the top, where the text begins.
     return firstIn(column, parseFloat(window.getComputedStyle(column).paddingTop) || 0);
   }
+  const place = y => App.chatScroll.settled?.(y) ?? y;
   // From here on this is where everything belongs.
   function accept() {
     held = null;
     if (!on() || !App.chatScroll?.holds?.()) return;
     const found = pick(), y = window.scrollY;
-    if (found) held = { node: found.node, at: found.top + y, laid: laidAt(found.node), y };
+    if (found) held = { node: found.node, at: found.top + y, laid: laidAt(found.node), y: place(y) };
   }
   function check() {
     const was = held;
     if (was && on() && App.chatScroll?.holds?.() && was.node.isConnected && was.node.getClientRects().length) {
-      const y = window.scrollY, moved = y - was.y;
+      const y = window.scrollY, moved = place(y) - was.y;
       let shift = was.node.getBoundingClientRect().top + y - was.at;
       if (Math.abs(laidAt(was.node) - was.laid) < 1) shift = 0;
       // Whoever made the change can have moved the page already.
@@ -77,6 +83,13 @@
         App.chatScroll.carry(shift);
       }
     }
+    accept();
+  }
+  // For a while `node` is what stays, though more begins in view above it: the
+  // button under the finger, while the text over it folds.
+  function stay(node, ms) {
+    check();
+    chosen = { node, until: window.performance.now() + ms };
     accept();
   }
   // `change` puts something over `node`, which is in view. It opens its own
@@ -95,5 +108,5 @@
     else held();
   }
   window.addEventListener("scroll", check, { passive: true });
-  App.chatHold = Object.freeze({ check, accept, keep });
+  App.chatHold = Object.freeze({ check, accept, keep, stay });
 })(window, document);

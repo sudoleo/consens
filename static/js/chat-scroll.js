@@ -372,13 +372,34 @@
     // Our own move, not the reader's (the scroll listener below).
     if (attached) attachY = window.scrollY;
   }
+  // After a move of ours iOS can report the place before it for a frame or two
+  // more, but takes the next difference from where it really is. Reckoned from
+  // the reported place, a correction for something that folds over several
+  // frames counted the one before it twice, and the text hopped up and down.
+  const LATE_MS = 120;
+  let moves = [];
+  function remember(from, to) {
+    const now = window.performance.now();
+    moves = moves.filter(move => now - move.at < LATE_MS);
+    moves.push({ from, to, at: now });
+  }
+  // Where the page is, once `y` as reported has caught up with our own moves.
+  function settled(y = window.scrollY) {
+    const now = window.performance.now(), recent = moves.filter(move => now - move.at < LATE_MS);
+    const latest = recent.at(-1);
+    if (!latest || Math.abs(latest.to - y) <= 1) return y;
+    return recent.some(move => Math.abs(move.from - y) <= 1 || Math.abs(move.to - y) <= 1) ? latest.to : y;
+  }
   // Text that changed above the reader moves the page by the difference.
   // iOS scrolls on by itself: while the page coasts scrollY is a frame old,
   // and set to a position made from it the text jerked back by that frame.
   function moveTo(top) {
     if (window.performance.now() - abandoned < GLIDE_MAX_MS) { write(top); return; }
     stopNative();
-    window.scrollBy({ top: top - window.scrollY, behavior: "instant" });
+    const by = top - settled();
+    if (Math.abs(by) <= .5) return;
+    remember(window.scrollY, top);
+    window.scrollBy({ top: by, behavior: "instant" });
     if (attached) attachY = window.scrollY;
     App.chatHold?.accept();
   }
@@ -557,7 +578,8 @@
     };
   }
   // The text above the reader became `shift` taller: the page goes along.
-  function carry(shift, y = window.scrollY) {
+  function carry(shift, reported = window.scrollY) {
+    const y = settled(reported);
     if (jump && destination !== null) destination += shift;
     if (jump && started !== null && !onTap) from += shift;
     // Growth above the reader that the run's floor took into the reserve
@@ -663,6 +685,8 @@
     // Keep the original word through an entire drag or a quick reversal.
     if (holdFrame) { holdUntil = window.performance.now() + HOLD_MS; return; }
     if (!valid() || jump || attached || window.scrollY <= 0) return;
+    // In the app one holds, or the two undo each other's moves.
+    if (edge && nativeChat() && App.chatHold) { App.chatHold.stay(edge, HOLD_MS); return; }
     const end = !edge && maxTop() - window.scrollY <= NEAR_END ? maxTop() - window.scrollY : null;
     // During a fold the text at the upper third can itself disappear.
     const line = edge ? () => edge.isConnected ? edge.getBoundingClientRect().top : null
@@ -677,10 +701,10 @@
       const top = end === null ? line() : null;
       if (context !== owner || !valid() || jump || attached || (end === null && top === null)) { letLineGo(); return; }
       // Moved by somebody else: the reader, or a page that became too short.
-      if (Math.abs(window.scrollY - last) > 1 && last <= maxTop()) { letLineGo(); return; }
+      if (Math.abs(settled() - last) > 1 && last <= maxTop()) { letLineGo(); return; }
       const target = Math.max(0, Math.min(maxTop(), end === null ? window.scrollY + top - stood : maxTop() - end));
       if (Math.abs(target - window.scrollY) > .5) moveTo(target);
-      last = window.scrollY;
+      last = settled();
       if (now < holdUntil) holdFrame = window.requestAnimationFrame(hold);
       else { letLineGo(); syncButton(); }
     };
@@ -1171,6 +1195,6 @@
   function returnTo(where, id) { pendingPlace = typeof where === "function" ? { where, id } : null; }
   // Whether the reader is at the end, or on the way there.
   function atEnd() { return following() || (valid() && maxTop() - window.scrollY <= BACK_AT_END); }
-  App.chatScroll = { project, changed, sent, reach, opened, closeMenu, latest: () => start("latest"), preserveTurn, preserveAbove, carry, holds, preserveReadingPlace, letGo, makeRoom, foldAbove, toEndNow, holdLine, returnTo, atEnd, fitFloor, syncButton: () => syncButton(),
+  App.chatScroll = { project, changed, sent, reach, opened, closeMenu, latest: () => start("latest"), preserveTurn, preserveAbove, carry, settled, holds, preserveReadingPlace, letGo, makeRoom, foldAbove, toEndNow, holdLine, returnTo, atEnd, fitFloor, syncButton: () => syncButton(),
     stopNative, writing: () => { if (jump && !following()) pause(); } };
 })(window, document);

@@ -405,6 +405,27 @@ describe("a toast that is up while the field moves", () => {
     resized();
     expect(lift()).toBe(at(56));
   });
+
+  it("glides to its new place in the app's chat instead of hopping there", () => {
+    vi.useFakeTimers();
+    const { window, document } = boot('<section class="input-section"></section>');
+    document.querySelector(".input-section").getBoundingClientRect = () => ({ top: 600, height: 100, bottom: 700 });
+    let room = 0;
+    window.matchMedia = () => ({ matches: false });
+    window.App.nativeChat = { aboveField: () => room };
+    window.requestAnimationFrame = fn => setTimeout(fn, 16);
+    window.App.toast({ message: "Chat deleted.", tone: "error" });
+    const region = document.getElementById("appToasts");
+    region.getBoundingClientRect = () => ({ bottom: window.innerHeight - parseFloat(region.style.getPropertyValue("--toast-lift")) });
+    region.animate = vi.fn(() => ({ cancel() {} }));
+    const move = to => { room = to; window.dispatchEvent(new window.Event("consensio:field-room")); vi.advanceTimersByTime(1000); };
+    move(20);
+    expect(region.animate).not.toHaveBeenCalled();
+    document.documentElement.classList.add("native-chat");
+    move(76);
+    expect(region.animate).toHaveBeenCalledTimes(1);
+    expect(region.animate.mock.calls[0][0][0].transform).toBe("translateY(56px)");
+  });
 });
 
 describe("App.confirm", () => {

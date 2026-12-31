@@ -83,7 +83,8 @@
   // Runs `change`, which puts lines into `preview` or takes them out. False
   // where nothing glides; `change` has run either way. `leave` gets the lines
   // that are gone from the preview, as { node, top }: where they were seen.
-  function run(preview, change, leave) {
+  // `far`: how much of the window a block may glide.
+  function run(preview, change, { leave = null, far = FAR } = {}) {
     if (!fits(preview)) { change(); return false; }
     const root = preview.closest(".container");
     const height = preview.offsetHeight, before = blocks(root, preview);
@@ -107,7 +108,7 @@
       if (!box.height || Math.abs(shift) < .5) continue;
       moved.push([node, shift]);
     }
-    if (moved.some(([, shift]) => Math.abs(shift) > window.innerHeight * FAR)) {
+    if (moved.some(([, shift]) => Math.abs(shift) > window.innerHeight * far)) {
       for (const [node] of before) { gliding.get(node)?.motion.cancel(); gliding.delete(node); }
       for (const node of entering) node.animate([{ opacity: 0 }, { opacity: 1 }], { duration: FADE_MS, easing: "ease-out" });
       return false;

@@ -270,6 +270,20 @@ describe("a window of a long chat", () => {
     expect(chat.history.querySelector(".thread-earlier")).toBeNull();
   });
 
+  it("lets the text fade in on the phone only where the reader looks at the empty stretch", async () => {
+    const chat = longChat();
+    chat.document.documentElement.classList.add("native-chat");
+    const faded = [];
+    chat.window.HTMLElement.prototype.animate = function animate(frames) { faded.push([this.dataset.turnId, Object.keys(frames[0])]); };
+    chat.followup.renderStoredTurns(turns("A", 1, 60, { consensus: "word ".repeat(480) }));
+    chat.scroll(60 * TURN - SCREEN);
+    await chat.settle();
+    expect(faded).toEqual([]);
+    chat.scroll(0);
+    await chat.settle();
+    expect(faded.find(([id]) => id === "A1")).toEqual(["A1", ["opacity"]]);
+  });
+
   it("removes the spare room on the phone before a fling can reach the blank above the first question", async () => {
     const chat = longChat();
     chat.document.documentElement.classList.add("native-chat");
