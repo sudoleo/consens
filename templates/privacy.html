@@ -155,7 +155,7 @@
         </p>
         {%- if own_plans() %}
         <p>
-          For your own plan we also track that the set-up was opened, that the app was downloaded and that a computer was connected, without details about the computer or the plan.
+          For your own plan we count setup steps through the first successful answer in the same tab, including the download click or copying the terminal line. Closing setup early records the last step and a general error category if known. We also keep daily totals by operating system on our server. These counters contain no account, computer or plan identifiers, addresses, file paths or content. The tracking choices below apply to both counts.
         </p>
         {%- endif %}
         <p>

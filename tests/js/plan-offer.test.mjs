@@ -147,7 +147,7 @@ describe('/app#connect', () => {
     expect(logins).toHaveLength(1);
     expect(logins[0][3]).toEqual({ lead: 'Log in to connect your computer.' });
     expect(w.location.hash).toBe('#connect');
-    expect(App.userSettings.get('plan_wish')).toEqual({ day: '2026-12-22', opened: false });
+    expect(App.userSettings.get('plan_wish')).toBeUndefined();
   });
 
   it('says so to an account without plans', async () => {

@@ -14,6 +14,7 @@ afterEach(() => { ctx?.window.close(); ctx = null; vi.useRealTimers(); });
 function boot(arrived = null, { uid = 'u1', plans = ['claude'], made = { code: CODE, pairing_id: 'p1' }, stored = null, begun = true, agrees = true } = {}) {
   const seen = [];
   ctx = loadScripts(['static/js/connect-desktop.js', 'static/js/desktop-pairing.js'], { before(w) {
+    w.Date = Date;
     if (stored) w.sessionStorage.setItem('consensio.desktopCall.v1', JSON.stringify(stored));
     w.auth = { currentUser: uid ? { uid } : null };
     w.App = { takeDesktopCall: () => arrived, planAccess: { uid }, authState: { known: true, uid }, toast: vi.fn(), openAuthModal: vi.fn(),
@@ -279,4 +280,53 @@ describe('the hand-over', () => {
     const update = boot({ connect: ['desktop-update'] });
     await vi.waitFor(() => expect(update.App.connectSetup.update).toHaveBeenCalledTimes(1));
   });
+});
+
+it("will not keep a future call or start one left open past its deadline", async () => {
+  vi.useFakeTimers();
+  const waiting = { port: 49152, state: STATE };
+  const future = boot(null, { stored: { ...waiting, at: Date.now() + 100000 } });
+  await vi.advanceTimersByTimeAsync(10);
+  expect(future.App.connect.request).not.toHaveBeenCalled();
+  future.w.close();
+  const { w, App, desktop } = boot(call(), { uid: "" });
+  await vi.advanceTimersByTimeAsync(610000);
+  w.auth.currentUser = { uid: "u" };
+  App.planAccess.uid = "u";
+  await desktop.check();
+  expect(App.connect.request).not.toHaveBeenCalled();
+});
+
+it('cancels the desktop target when a guest dismisses the login', async () => {
+  vi.useFakeTimers();
+  const { w, App, desktop } = boot(call(), { uid: '' });
+  await desktop.check();
+  desktop.cancelPending();
+  expect(w.sessionStorage.getItem('consensio.desktopCall.v1')).toBeNull();
+  w.auth.currentUser = { uid: 'later' };
+  App.planAccess.uid = 'later';
+  await desktop.check();
+  expect(App.connectSetup.handOver).not.toHaveBeenCalled();
+});
+
+it('keeps only the live desktop request through a confirmed account switch, without renewing its deadline', async () => {
+  vi.useFakeTimers();
+  const at = Date.now();
+  let resolve;
+  const agrees = new Promise(done => { resolve = done; });
+  const { w, App, desktop } = boot(call(), { begun: false, agrees });
+  const checking = desktop.check();
+  expect(App.connectSetup.handOver).toHaveBeenCalled();
+  const restore = desktop.afterSwitch();
+  App.connect.subscribe.mock.calls[0][0]({ account: true });
+  w.auth.currentUser = null;
+  resolve(false);
+  await checking;
+  expect(App.connect.request).not.toHaveBeenCalled();
+  expect(w.sessionStorage.getItem('consensio.desktopCall.v1')).toBeNull();
+  vi.setSystemTime(at + 120000);
+  expect(restore()).toBe(true);
+  expect(JSON.parse(w.sessionStorage.getItem('consensio.desktopCall.v1'))).toEqual({ at, port: 49152, state: STATE });
+  vi.setSystemTime(at + 600000);
+  expect(restore()).toBe(false);
 });

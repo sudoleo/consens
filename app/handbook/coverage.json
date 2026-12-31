@@ -303,6 +303,8 @@
    "Opening Apple…",
    "Telekom Mail",
    "There is already an account with this email address. Log in the way you did before.",
+   "This logs you out in every tab and removes this browser’s access to your computers. Setup will continue after you log in.",
+   "Try another way to log in",
    "Waiting for Apple…",
    "Yahoo Mail",
    "Your password is set. Log in to start.",
@@ -359,7 +361,11 @@
    "Use the app’s ••• menu and choose “Open in browser”, or use your email below.",
    "Waiting for Google…",
    "Your browser blocked the Apple window. Allow pop-ups for consens.io and try again, or use your email below.",
-   "Your browser blocked the Google window. Allow pop-ups for consens.io and try again, or use your email below."
+   "Your browser blocked the Google window. Allow pop-ups for consens.io and try again, or use your email below.",
+   "Your browser blocked the pop-up. Log in by email here."
+  ],
+  "apple-login-trouble": [
+   "Apple forwards mail to you at this address."
   ],
   "link-expired": [
    "Email me a link",
@@ -406,6 +412,8 @@
    "Log in first.",
    "Log in to open this chat.",
    "Log in to open your private watch page.",
+   "Switch account",
+   "Switch your consens account?",
    "The account changed while this chat was loading.",
    "You can log back in any time. Your chats stay saved to your account."
   ],
@@ -3547,6 +3555,7 @@
    "Stop at any time",
    "The AI's reason: {why}",
    "The code has ten characters, for example K7QXM-3PRTA.",
+   "The connection request expired. Open consens on your computer to start again.",
    "The link is on its way to {address}. It goes on here by itself then.",
    "The same number appears on your computer. Allow this device there only if they match.",
    "This Mac is out of space. Free some up, then try again.",
@@ -5609,6 +5618,10 @@
   "static/js/connect-copy.js": [
    "plan-copies",
    "plan-copy-trouble"
+  ],
+  "static/js/connect-account.js": [
+   "connect-computer",
+   "apple-login-trouble"
   ],
   "static/js/connect-desktop.js": [
    "own-plans-unavailable",

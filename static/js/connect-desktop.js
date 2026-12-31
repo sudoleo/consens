@@ -29,9 +29,9 @@
   }
 
   // A sign-in reloads this page, so the call waits in this tab meanwhile.
-  function keep(value) {
+  function keep(value, at = Date.now()) {
     try {
-      if (value) sessionStorage.setItem(KEY, JSON.stringify({ ...value, at: Date.now() }));
+      if (value) sessionStorage.setItem(KEY, JSON.stringify({ ...value, at }));
       else sessionStorage.removeItem(KEY);
     } catch (_) { /* no storage: the call lives as long as this page */ }
   }
@@ -40,13 +40,17 @@
       const saved = JSON.parse(sessionStorage.getItem(KEY) || "null");
       // The program may have used its code in time and returned later.
       if (typeof saved?.pairing === "string" && saved.pairing) return { pairing: saved.pairing };
-      if (!saved || !(Date.now() - Number(saved.at) < LIFE_MS)) return null;
+      if (!saved || !Number.isSafeInteger(saved.at) || saved.at > Date.now() || Date.now() - saved.at >= LIFE_MS) return null;
+      started = saved.at;
       if (saved.update === true) return { update: true };
       return read({ connect: ["desktop"], port: [String(saved.port)], state: [String(saved.state)] });
     } catch (_) { return null; }
   }
 
-  const arrived = read(App.takeDesktopCall?.());
+  let started = Date.now();
+  const raw = App.takeDesktopCall?.();
+  const arrived = read(raw);
+  if (!arrived && (raw || window.location.hash === "#connect")) keep(null);
   let pairing = "";
   let call = null;
   if (arrived?.done) {
@@ -61,9 +65,26 @@
   let askedToSignIn = false;
   let running = false;
   let owner = null;
+  let request = null;
+  const fresh = () => started <= Date.now() && Date.now() - started < LIFE_MS;
+  function afterSwitch() {
+    const pending = request || call;
+    const at = started;
+    return () => {
+      if (!pending || at > Date.now() || Date.now() - at >= LIFE_MS) return false;
+      keep(pending, at);
+      return true;
+    };
+  }
 
   async function go() {
     if ((!call && !done) || running || !App.connect) return;
+    if (call && !fresh()) {
+      call = null;
+      keep(null);
+      App.toast?.({ message: "The connection request expired. Open consens on your computer to start again." });
+      return;
+    }
     const user = window.auth?.currentUser;
     if (!user) {
       if (!call || askedToSignIn || !App.authState?.known || App.authState.uid || !App.openAuthModal) return;
@@ -75,35 +96,43 @@
     // The sign-in made here is about to reload the page, which goes on then.
     if (App.reloadingAfterSignIn) return;
     if (!App.connect.allowed().length) {
+      const restore = afterSwitch();
       call = null; done = false;
       keep(null);
-      App.toast?.({ message: "Your own plans aren’t available for this account yet." });
+      App.toast?.({ message: "Your own plans aren’t available for this account yet.",
+        action: { label: "Switch account", onAction: () => App.switchConnectAccount?.(restore) } });
       return;
     }
     running = true;
     owner = user;
     const returning = done;
-    const current = () => (!returning || done) && owner === user && user === window.auth?.currentUser && user.uid === App.planAccess?.uid;
+    const current = () => (returning ? done : fresh()) && owner === user && user === window.auth?.currentUser && user.uid === App.planAccess?.uid;
     try {
       if (App.later && !await App.later.load("connect-setup")) return;
       if (!current()) return;
-      const request = call;
+      request = call;
       call = null;
       await App.desktopPairing.run({ call: request, pairing, current, keep });
+      request = null;
       done = false;
     } finally {
       running = false;
     }
   }
 
+  function cancelPending() {
+    if (!call || window.auth?.currentUser) return;
+    call = null;
+    keep(null);
+  }
   function cancelReturn() { done = false; }
-  App.connectDesktop = { read, check: go, cancelReturn, go: target => window.location.replace(target) };
+  App.connectDesktop = { read, check: go, cancelReturn, cancelPending, afterSwitch, pending: () => Boolean(call && fresh()), go: target => window.location.replace(target) };
   if (call || done) {
     window.addEventListener("consensio:auth-state", () => setTimeout(go, 0));
     App.connect?.subscribe(change => {
       // A load, confirmation or retry may outlive the account that started it.
       if (owner && change?.account) {
-        owner = call = null;
+        owner = request = call = null;
         done = false;
         keep(null);
       }

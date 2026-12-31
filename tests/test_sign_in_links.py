@@ -654,3 +654,24 @@ def test_the_account_question_is_limited_and_says_wait_in_an_outage(client):
     statuses = [client.post("/auth/email-link/account", json={"code": "A" * 43}).status_code for _ in range(10)]
     assert statuses[:9] == [400] * 9
     assert statuses[9] == 429
+
+
+@pytest.mark.parametrize("first", [True, False])
+def test_connect_mail_has_a_fixed_short_return_and_no_callback(monkeypatch, outbox, first):
+    import re
+    db = FakeDb()
+    monkeypatch.setattr(sign_in_links, "_db", lambda _db: db)
+    assert registration.deliver_sign_in_email(EMAIL, uid="reader", first=first, language="de", connect="setup")
+    [mail] = outbox
+    [link] = [word for word in _body(mail, "plain").split() if word.startswith("http")]
+    code, marker = link.split("&connect=")
+    assert re.fullmatch(re.escape(sign_in_links.SITE_URL) + r"/app\?lang=de#signin=[\w-]{43}", code)
+    assert abs(int(marker) - sign_in_links.utcnow().timestamp()) < 5
+    assert "port=" not in link and "state=" not in link
+    assert registration.password_setup_continue_url(language="de", connect="setup").startswith(
+        f"{sign_in_links.SITE_URL}/app?setup=1&lang=de#connect=")
+
+
+def test_english_setup_language_survives_opening_mail_in_a_german_browser():
+    assert "/app?lang=en#signin=" in sign_in_links.link_url("x" * 43, language="en", connect="setup")
+    assert "/app?setup=1&lang=en#connect=" in registration.password_setup_continue_url(language="en", connect="setup")

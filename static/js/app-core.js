@@ -24,6 +24,11 @@
 
   // Telemetrie-Wrapper (Guard um window.trackUmamiEvent).
   function trackAppEvent(eventName, eventData = {}) {
+    if (window.App.connectFunnel && !eventData?.step) {
+      if (eventName === "app_connect_opened") return window.App.connectFunnel.step("opened");
+      if (eventName === "app_connect_download") return window.App.connectFunnel.step("download");
+      if (eventName === "app_connect_computer") return window.App.connectFunnel.step("computer_connected");
+    }
     if (typeof window.trackUmamiEvent === "function") {
       window.trackUmamiEvent(eventName, eventData);
     }
@@ -58,6 +63,9 @@
     if (!context?.metadata || context.metadata.answerTracked) return;
     context.metadata.answerTracked = true;
     trackAppEvent("answer", { mode: analyticsMode(context), status });
+    if (status === "ok" && analyticsMode(context) === "agent" && window.App.connectFunnel && window.App.connect?.owns?.(context.config?.agentSettings?.model_id)) {
+      window.App.connectFunnel.step("first_answer");
+    }
   }
 
   function getSelectedModelCount() {

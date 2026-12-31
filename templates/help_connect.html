@@ -25,6 +25,7 @@
   {%- set about = "How to connect your ChatGPT plan to consens on a Mac or a Windows PC, and what to do when something doesn’t work." %}
 {%- endif %}
 {%- set language = request.state.language if request.state.language is defined else "en" -%}
+{%- set setup_url = "/app?lang=de#connect" if language == "de" else "/app#connect" %}
 {#- Both looks, the theme picks one (connect-guide.css): the reader's own choice
     of theme is a class, which no <source media> knows. A hidden lazy picture
     is never loaded. A picture that names a plan exists for each `plans`. -#}
@@ -74,14 +75,15 @@
       {% if plans == "both" %}<h1>Use your Claude or <span>ChatGPT plan</span> in consens</h1>{% elif plans == "claude" %}<h1>Use your <span>Claude plan</span> in consens</h1>{% else %}<h1>Use your <span>ChatGPT plan</span> in consens</h1>{% endif %}
       <p class="lead">{% if plans != "claude" %}<span>You can use ChatGPT Free if OpenAI grants access to your account.</span>{% endif %} {% if plans != "chatgpt" %}<span>Claude requires a paid plan with Claude Code.</span>{% endif %}</p>
       <div class="links guide-start">
-        <a href="/app#connect" class="button-primary">Connect your computer</a>
+        <a href="{{ setup_url }}" class="button-primary">Connect your computer</a>
+        <a href="#setup" class="guide-link">Help with setup</a>
         <a href="#help" class="guide-link">Something doesn’t work</a>
       </div>
     </header>
 
     <div class="guide-phone" id="phone">
       <p>You set it up on your computer. After that you can write on your phone too.</p>
-      <p class="guide-send" hidden data-copied="Link copied" data-link="{{ '/help/connect' if public else '/app#connect' }}"><button type="button" class="button-secondary">Send the link to my computer</button></p>
+      <p class="guide-send" hidden data-copied="Link copied" data-link="{{ ('/de/help/connect' if language == 'de' else '/help/connect') if public else setup_url }}"><button type="button" class="button-secondary">Send the link to my computer</button></p>
       {% if public %}<p>Or open consens.io/help/connect there.</p>{% else %}<p>Or open consens.io/app there and sign in.</p>{% endif %}
     </div>
 
@@ -104,17 +106,18 @@
           </div>
           {%- if apps.mac %}
           <h3 class="on-mac">Download the app</h3>
-          <p class="on-mac"><a href="/app#connect">Open this window in consens</a> and download the small app. If your Mac has an Intel processor, use the link below the button.</p>
+          {% if apps.mac_intel %}<p class="on-mac"><a href="{{ setup_url }}">Open this window in consens</a> and download the small app. If your Mac has an Intel processor, use the link below the button.</p>
+          {% else %}<p class="on-mac"><a href="{{ setup_url }}">Open this window in consens</a> to download the app for Apple chips. On Intel use the Terminal line instead.</p>{% endif %}
           {%- else %}
           <h3 class="on-mac">Copy the line</h3>
-          <p class="on-mac"><a href="/app#connect">Open consens</a>, click “Connect this Mac” and then “Copy the line”. The line installs a small program. It is valid for ten minutes.</p>
+          <p class="on-mac"><a href="{{ setup_url }}">Open consens</a>, click “Connect this Mac” and then “Copy the line”. The line installs a small program. It is valid for ten minutes.</p>
           {%- endif %}
           {%- if apps.windows %}
           <h3 class="on-windows">Download the app</h3>
-          <p class="on-windows"><a href="/app#connect">Open this window in consens</a> and get the small app from the Microsoft Store.</p>
+          <p class="on-windows"><a href="{{ setup_url }}">Open this window in consens</a> and get the small app from the Microsoft Store.</p>
           {%- else %}
           <h3 class="on-windows">Copy the line</h3>
-          <p class="on-windows"><a href="/app#connect">Open consens</a>, click “Connect this PC” and then “Copy the line”. The line installs a small program. It is valid for ten minutes.</p>
+          <p class="on-windows"><a href="{{ setup_url }}">Open consens</a>, click “Connect this PC” and then “Copy the line”. The line installs a small program. It is valid for ten minutes.</p>
           {%- endif %}
         </li>
         <li id="confirm">
@@ -211,7 +214,7 @@
         </details>
         <details>
           <summary>Waiting for your computer</summary>
-          <p id="waiting">{% if apps %}Open consens on your computer. If no window appears, click the consens icon in the menu bar or taskbar, then “Connect Mac” or “Connect PC”.{% else %}Open consens.io on your computer and <a href="#connect">connect it there</a>. If it is already connected, wake it up.{% endif %}</p>
+          <p id="waiting">{% if apps %}If you installed the app, open it and choose “Connect Mac” or “Connect PC”. If you used the line, finish the questions in Terminal or PowerShell and keep it open.{% else %}Open consens.io on your computer and <a href="#connect">connect it there</a>. If it is already connected, wake it up.{% endif %}</p>
         </details>
         <details>
           {% if plans == "both" %}<summary>Claude or ChatGPT is signed out</summary>{% elif plans == "claude" %}<summary>Claude is signed out</summary>{% else %}<summary>ChatGPT is signed out</summary>{% endif %}
@@ -227,7 +230,7 @@
         </details>
         <details>
           <summary>That didn’t work</summary>
-          <p id="failed"><span id="too_many"></span>{% if apps %}The reason is below it. If the link is no longer valid, start again <a href="/app#connect">in consens</a>. If five computers are already connected, disconnect one first under Settings › Connections.{% else %}The reason is below it. If five computers are already connected, disconnect one first under Settings › Connections.{% endif %}</p>
+          <p id="failed"><span id="too_many"></span>{% if apps %}The reason is below it. If the link is no longer valid, start again <a href="{{ setup_url }}">in consens</a>. If five computers are already connected, disconnect one first under Settings › Connections.{% else %}The reason is below it. If five computers are already connected, disconnect one first under Settings › Connections.{% endif %}</p>
         </details>
         {%- if not apps %}
         <details>
@@ -256,7 +259,7 @@
             </details>
             <details>
               {% if apps %}<summary>The window shows the wrong account</summary>{% else %}<summary>The terminal shows the wrong account</summary>{% endif %}
-              <p id="account">{% if apps %}Click “Cancel”. Sign in to the right consens account in your browser, then start again.{% else %}Type “n” and press Return. Sign in to the right consens account in your browser and copy a new line there.{% endif %}</p>
+              <p id="account">{% if apps %}Click “Cancel” in the app or type “n” in the terminal. Switch accounts in consens and start again.{% else %}Type “n” and press Return. Sign in to the right consens account in your browser and copy a new line there.{% endif %}</p>
             </details>
             <details>
               <summary>Your computer is busy right now</summary>
@@ -282,7 +285,7 @@
             {%- endif %}
             <details>
               <summary>The consens app is out of date</summary>
-              <p id="update_required">{% if apps %}Click the consens icon in the menu bar or taskbar, then “Get the new version”. If there is no icon, open Settings › Connections in consens on that computer and click “Update”. Your chats and sign-ins stay.{% else %}On that computer, open Settings › Connections in consens and click “Update”. Copy the line and paste it like the first time. Your chats and sign-ins stay.{% endif %}</p>
+              <p id="update_required">{% if apps %}For an app installation, use “Get the new version” in its menu. For a terminal installation, open Settings › Connections in consens on that computer and click “Update”. Your chats and sign-ins stay.{% else %}On that computer, open Settings › Connections in consens and click “Update”. Copy the line and paste it like the first time. Your chats and sign-ins stay.{% endif %}</p>
             </details>
             <details>
               <summary>This computer is no longer connected</summary>
@@ -351,6 +354,74 @@
       </div>
     </section>
 
+    <section class="guide-section guide-lines" id="setup" aria-labelledby="setup-title">
+      <h2 id="setup-title">Help with setup</h2>
+      <div>
+        <details>
+          <summary>No email, expired link or blocked sign-in window</summary>
+          <p id="login">Check the address and spam folder. After the countdown, send the link again. For an expired link, request a new one. If Google or Apple cannot open, use email in your regular browser. Return to the tab that opened the desktop program.</p>
+        </details>
+        <details>
+          <summary>Wrong account or Apple relay address</summary>
+          <p id="login_account">Check the email in setup. An address ending in privaterelay.appleid.com forwards mail for Apple and may belong to a separate account. Choose “Switch account” and use your usual login. In Terminal or PowerShell, decline with “n” and copy a fresh line.</p>
+        </details>
+        <details>
+          <summary>Setup closed or several computers listed</summary>
+          <p id="continue_setup">Open the model menu or Settings › Connections. Check the computer name before signing in to a plan. If it is already listed, continue there. Otherwise connect it again. With five computers, disconnect an unused one first.</p>
+        </details>
+        <details>
+          <summary>What the line installs and how to copy it</summary>
+          <p id="copy_line">The line installs the program in .consens in your user folder so your computer can reach your plan. Only use a line from your own setup. Select the whole line and copy it manually if needed. A new line replaces the old one. <a href="{{ '#remove_line' if apps else '#remove' }}">How to uninstall it</a></p>
+        </details>
+        <details>
+          <summary>Numbers differ, approval skipped or private window</summary>
+          <p id="browser">If the numbers differ, cancel and start again. To allow this browser later, open Settings › Connections, select the computer and choose “Allow this device”. Check the number on both screens. Use a regular window to keep approval after closing the browser.</p>
+        </details>
+        <details>
+          <summary>Which access should I choose?</summary>
+          <p id="access">Choose “New folder” for a separate space. Choose “Your folders” for specific projects. “Whole computer” gives the AI all your rights. Check the selection before confirming. If setup is waiting, look for an unanswered question on your computer.</p>
+        </details>
+        <details>
+          <summary>Download blocked, no space or no write access</summary>
+          <p id="installation">Check free space and write access in your user folder. For a blocked download, note the host in the error. The line uses www.consens.io and nodejs.org. Try an allowed network or ask IT to check the firewall, VPN and security policy. Keep security software on.</p>
+        </details>
+        <details>
+          <summary>PowerShell or Windows version</summary>
+          <p id="windows_setup">Press the Windows key and search for PowerShell. Use a normal window. The line requires Windows 10 version 1809 or later or Windows 11 on x64 or ARM64. Check System › About. A 32-bit Windows installation cannot run it.</p>
+        </details>
+        <details>
+          <summary>Mac chip, Terminal and permissions</summary>
+          <p id="mac_setup">Check About This Mac for the processor and macOS version. The line selects Intel or Apple silicon automatically. Press Command and Space to find Terminal. If the system is too old, check Software Update. Under System Settings › Privacy & Security, allow only the requested access you need.</p>
+        </details>
+        {% if apps.mac %}
+        <details>
+          <summary>Will the download run on my Mac?</summary>
+          <p id="mac_download">The Mac app requires macOS 13.5 or later. For Intel use the Intel link if shown, otherwise use the Terminal line.</p>
+        </details>
+        {% endif %}
+        <details>
+          <summary>The program stops when I close the window</summary>
+          <p id="background">Keep PowerShell open if the background task failed. On a Mac, check Login Items in System Settings. For a terminal installation you can start it manually with ~/.consens/bin/consens-connect run and leave Terminal open. Check the computer in Settings › Connections.</p>
+        </details>
+        {% if plans != "claude" %}
+        <details>
+          <summary>ChatGPT does not open or uses the wrong account</summary>
+          <p id="openai">Sign in separately with OpenAI on the selected computer. Allow time for the first download of about 150 MB. Check the default browser and local connections if no window opens. Check the account and workspace. Even with a paid plan, OpenAI decides access. Choose “Other account” to try another eligible login.</p>
+        </details>
+        {% endif %}
+        {% if plans != "chatgpt" %}
+        <details>
+          <summary>Claude is installed but the login fails</summary>
+          <p id="claude_login">The Claude app alone is not enough. Install Claude Code and use a paid plan that includes it. If the suggested path fails, open a fresh terminal where Claude Code works and run claude auth login. Use claude update for an older version. Then reopen Connections.</p>
+        </details>
+        {% endif %}
+        <details>
+          <summary>No models after login or the wrong plan is selected</summary>
+          <p id="models_missing">Wake the computer, finish the sign-in there, then reopen Connections to refresh the list. In the model menu check the plan and model before sending. If a limit is reached, wait until the time shown or choose an available model.</p>
+        </details>
+      </div>
+    </section>
+
     <section class="guide-section guide-lines" id="questions" aria-labelledby="questions-title">
       <h2 id="questions-title">Questions</h2>
       <div>
@@ -402,11 +473,12 @@
             <p>You pick it with the folder button: beside the + of a new chat, at the top of a running one. To change what is allowed on your computer, click the consens icon there, then “Access”.</p>
             {%- else %}
             <p>You pick it with the folder button: beside the + of a new chat, at the top of a running one. To change what is allowed on your computer, you need one line there.</p>
+            {%- endif %}
+            {% if apps %}<p>If you used the terminal, change access there.</p>{% endif %}
             <ul>
               <li>Mac: open Terminal and paste this: <code>~/.consens/bin/consens-connect access</code></li>
               <li>Windows: open PowerShell and paste this: <code>&amp; "$HOME\.consens\bin\consens-connect.cmd" access</code></li>
             </ul>
-            {%- endif %}
             <p>Your phone or another browser can work in your folders once you have allowed it on the computer.</p>
             <p>Open the summary below an answer to see the files it changed. “Take back” returns them to how they were before it, one file or all of them, and “Bring back” reverses that. What commands did outside the chat’s folder can’t be taken back there; a backup or Git helps then.</p>
             <p>When another chat uses the folder, Connect gives the chat a folder of its own. With Git that is a worktree on its own branch, and the buttons below the answer bring it into your project. Without Git it is a copy, and Connect brings compatible changes over by itself. If a project with Git cannot have a worktree, it is a copy as well, which waits for your click. The file list is in the chat panel, where you can also discard that folder.</p>

@@ -438,7 +438,7 @@ def test_the_setup_link_goes_to_the_accounts_own_address_alone(setup_mail):
     assert mail["To"] == f"{UID}@example.com" and mail["Subject"] == "Dein Link für den Computer"
     plain = mail.get_body(("plain",)).get_content()
     # The address alone: no code, no token, nothing that signs anybody in.
-    assert [word for word in plain.split() if word.startswith("http")] == [f"{setup_mail.router.SITE_URL}/app#connect"]
+    assert [word for word in plain.split() if word.startswith("http")] == [f"{setup_mail.router.SITE_URL}/app?lang=de#connect"]
     assert "ChatGPT-Abo" in plain and "Claude" not in str(mail)
 
 

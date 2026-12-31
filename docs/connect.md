@@ -215,7 +215,7 @@ dort nicht angeboten: Fenster und Anleitung führen auf diesem System über die 
 das Terminal. Die Adresse für Intel zählt nur zusammen mit der für den Mac.
 
 `POST /agent/connect/setup-mail` schickt den Weg vom Handy zum Computer: eine Mail
-mit `<Basis>/app#connect`. Sie geht nur an die Adresse des angemeldeten Kontos, die
+mit `<Basis>/app?lang=de#connect` bzw. `?lang=en#connect`. Sie geht nur an die Adresse des angemeldeten Kontos, die
 Anfrage nennt keine, und der Link enthält kein Geheimnis. Grenze: 3 in zehn Minuten,
 10 am Tag. 409 ohne Adresse, 502 wenn der Versand scheitert, 503 ohne Mailversand;
 `mail` in `GET /agent/connect` sagt der Seite vorher, ob es ihn gibt.
@@ -6948,9 +6948,22 @@ Handy. Es steht in `static/js/plan-offer.js` (`App.planOffer`) und `plan-hint.js
   wenn ein Abo bereit ist, sonst mit dem Weg zu den Limits (`allowanceNotice` in `agent-chat.js`). Die Zeile
   hält Senden nicht auf: Ob das Kontingent reicht, entscheidet der Server.
 - **Modellauswahl.** Letzte Zeile nach einem Strich, bis ein Abo verbunden ist.
-- **`/app#connect`.** Der Weg aus Mail, Hilfe und Startseite. Angemeldet geht die
-  Einrichtung auf. Gäste melden sich zuerst an, die Adresse bleibt dabei stehen. Ein
-  Konto ohne offenen Anbieter bekommt einen Satz und die normale App.
+- **`/app#connect`.** Der Weg aus Mail, Hilfe und Startseite. Ebenso öffnet
+  `?connect=desktop` ohne Port und State nur die Einrichtung. Gäste melden sich
+  zuerst an. Für zehn Minuten kennt der Tab das Ziel, unabhängig von gespeicherten
+  Kontoeinstellungen. Eine zur Einrichtung angeforderte Anmeldemail trägt nur
+  das interne Ziel mit Zeitstempel im Fragment neben dem Anmeldecode. Auch ein
+  anderer Browser kommt damit nach der Bestätigung zur Einrichtung. Den lokalen
+  Aufruf der Desktop-App kennt nur der ursprüngliche Tab. Dorthin zurückkehren
+  oder die App erneut öffnen. Die Kopplungsregel oben bleibt unverändert.
+  Die Kontoadresse steht unten im Dialog. Bei falschem Konto dort wechseln,
+  ohne offenen Anbieter über die Meldung. Das meldet das Konto in allen Tabs ab
+  und entfernt die lokale Freigabe. Ein noch gültiger Desktop-Aufruf behält
+  seine ursprüngliche Frist.
+- **Hilfe.** `/help/connect#setup` und das Handbuch richten den Einstieg
+  nach `connect_access.app_downloads()` je System aus. Ohne Intel-Download
+  gilt für einen Intel-Mac die Terminalzeile. Zur Messung der einzelnen
+  Schritte siehe [Analytics](analytics.md#ein-eigenes-abo-einrichten).
 
 **Vom Handy zum Computer.** Am Handy lässt sich nichts installieren. „Link per Mail
 schicken“ (`setup-mail`, nur an die eigene Adresse) oder ohne Mailversand Teilen und

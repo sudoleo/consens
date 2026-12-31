@@ -8,6 +8,45 @@ Bot-Filter, Kampagnen-Parameter, `open_app`). App-Events laufen über
 `consensioBeforeSend` den Seitentitel (dort steht die Frage, `setAppTitle`)
 durch „consens.io app“ — Fragetexte gehen nie an Umami.
 
+## Ein eigenes Abo einrichten
+
+`connect-funnel.js` zählt pro geöffneter Einrichtung im selben Tab jeden Schritt
+einmal. Die Zuordnung lebt nur im Arbeitsspeicher der Seite und endet beim
+Kontowechsel. Nach dem Abschluss zählt noch die erste erfolgreiche Antwort
+eines eigenen Abos (`trackAnswer`, Agent, `ok`). Andere Tabs, eine Rückkehr
+nach Neuladen und der Wechsel vom Handy zum Rechner werden nicht verknüpft.
+Die Zahlen sind erreichte Schritte, keine Personen oder zusammenhängenden
+Verläufe. Bei einem Tababbruch ist die letzte Meldung nicht garantiert.
+
+| Umami-Ereignis | Schritt |
+|---|---|
+| `app_connect_opened` | `opened` |
+| `app_connect_plan_chosen` | `plan_chosen` |
+| `app_connect_download` | `download` (Klick) |
+| `app_connect_line` | `line` (Zeile übernommen) |
+| `app_connect_computer` | `computer_connected` |
+| `app_connect_access_decided` | `access_decided` |
+| `app_connect_provider_ready` | `provider_ready` |
+| `app_connect_setup_done` | `setup_done` |
+| `app_connect_first_answer` | `first_answer` |
+| `app_connect_exit` | letzter Schritt vor Abbruch, dazu Fehlergruppe |
+
+Der Dialog meldet Schritte über `App.connectFunnel.step(name)`, Fehler über
+`error(code)` und das Schließen über `close()`. Nur Abbrüche vor dem Abschluss
+tragen die letzte Fehlergruppe seit dem letzten Schritt (`pairing`, `access`,
+`provider`, `models`, `offline`, `limit`, `download` oder `unknown`).
+`system` steht für den Browser (`windows`, `mac`, `linux`, `mobile`, `other`).
+
+Erst im vorhandenen Umami-Hook, nach den Ausschlüssen, gehen diese festen
+Werte an `POST /api/connect-funnel`, ohne Cookies, Anmeldung oder Referrer.
+Bei blockiertem Tracker, Widerspruch, DNT oder GPC zählt die Seite nichts.
+Der Server akzeptiert nur die festen Kategorien. Er erhöht in Firestore
+`ops_metrics/connect-YYYY-MM-DD` je System den UTC-Tageszähler
+`steps.<Schritt>` oder `exits.<Schritt>.<Fehlergruppe>`. Keine Einzelereignisse,
+Konto- oder Rechnerkennungen. `GET /api/admin/connect-funnel` summiert in der
+Admin-Übersicht die letzten 14 UTC-Tage einschließlich heute. Fehlendes steht
+als Strich da. Die anonymen Meldungen sind keine Abrechnungsdaten.
+
 ## Die Kern-Events (für Auswertungen und Funnels)
 
 Diese sechs reichen für fast jede Frage. Sie haben in jedem Modus dieselbe Form.

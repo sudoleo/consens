@@ -173,6 +173,7 @@ async function performLogout() {
     resetLoadedRunAfterLogout();
     clearAuthenticatedUiState();
     clearLocalProviderKeys();
+    return true;
   } catch (error) {
     endedSession.stay();
     console.error("Logout failed:", error);
@@ -225,6 +226,23 @@ async function openLogoutConfirm() {
   });
   if (confirmed) performLogout();
 }
+
+// Keep only a still-live local desktop request, never a pairing or
+// permission of the previous account. Use the normal full logout.
+window.App.switchConnectAccount = async (restore = window.App.connectDesktop?.afterSwitch?.()) => {
+  const user = auth.currentUser;
+  if (!user || !await window.App.confirm({
+    title: "Switch your consens account?",
+    body: "This logs you out in every tab and removes this browser’s access to your computers. Setup will continue after you log in.",
+    list: [{ text: user.email }],
+    confirmLabel: "Switch account",
+  }) || auth.currentUser !== user) return;
+  if (await performLogout() && !auth.currentUser) {
+    const lang = window.App.lang === "de" ? "?lang=de" : "?lang=en";
+    window.history.replaceState(window.history.state, "", "/app" + lang + (restore?.() ? "" : "#connect"));
+    window.location.reload();
+  }
+};
 
 function resetLoadedRunAfterLogout({ keepInput = false } = {}) {
   // A response belongs to the authenticated session that loaded it. Abort
@@ -1420,7 +1438,10 @@ function prefersRedirect() {
 }
 
 function passwordSetupSettings() {
-  return { url: `${window.location.origin}/app?setup=1`, handleCodeInApp: false };
+  const lang = window.App.lang === "de" ? "&lang=de" : "&lang=en";
+  const target = window.App.connectTarget?.();
+  const back = target ? lang + "#connect=" + Math.floor(target / 1000) : "";
+  return { url: `${window.location.origin}/app?setup=1${back}`, handleCodeInApp: false };
 }
 
 function rememberEmail(email) {
@@ -1453,7 +1474,13 @@ async function continueSignedIn() {
   } catch (_) { /* the fresh page still finds the session, one frame later */ }
   const url = new URL(window.location.href);
   url.searchParams.delete("setup");
-  window.location.replace(url.pathname + url.search);
+  const setup = window.App.connectTarget?.() && !window.App.connectDesktop?.pending?.();
+  if (setup) {
+    // A fragment-only replace stays in the guest document. Sign-in needs
+    // a fresh page even when the mail and /app have the same path.
+    window.history.replaceState(window.history.state, "", url.pathname + url.search + "#connect");
+    window.location.reload();
+  } else window.location.replace(url.pathname + url.search);
 }
 
 // --- Elements -----------------------------------------------------------
@@ -1734,7 +1761,8 @@ async function requestSignInLink(email) {
     const response = await fetch("/register", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(HOME_SCREEN_APP ? { email, password_setup: true } : { email })
+      body: JSON.stringify({ email, ...(HOME_SCREEN_APP ? { password_setup: true } : {}),
+        ...(window.App?.connectTarget?.() || window.App?.connectDesktop?.pending?.() ? { connect: "setup" } : {}) })
     });
     const data = await response.json().catch(() => ({}));
     if (response.ok && data.status === "check_inbox") return { ok: true };
@@ -1878,7 +1906,10 @@ registrationChangeBtn.addEventListener("click", () => {
   emailEl.select();
 });
 
-// Home-screen app: back from setting the password in Safari, log in here.
+if (!HOME_SCREEN_APP) {
+  registrationLoginBtn.textContent = "Try another way to log in";
+  registrationLoginBtn.hidden = false;
+}
 registrationLoginBtn.addEventListener("click", () => {
   setMode("login");
   if (lastRegisteredEmail) emailEl.value = lastRegisteredEmail;
@@ -1992,7 +2023,10 @@ function syncInAppBrowserNotice(emphasize = false) {
   const android = /Android/i.test(navigator.userAgent || "");
   inAppOpenEl.hidden = !android;
   if (android) {
-    inAppOpenEl.href = `intent://${window.location.host}${window.location.pathname}${window.location.search}`
+    const path = window.App.connectTarget?.() || window.App.connectDesktop?.pending?.()
+      ? "/app?connect=desktop" + (window.App.lang === "de" ? "&lang=de" : "&lang=en")
+      : window.location.pathname + window.location.search;
+    inAppOpenEl.href = `intent://${window.location.host}${path}`
       + "#Intent;scheme=https;package=com.android.chrome;end";
   }
   inAppHintEl.textContent = android
@@ -2003,7 +2037,9 @@ function syncInAppBrowserNotice(emphasize = false) {
 }
 
 inAppCopyEl.addEventListener("click", () => {
-  const link = `${window.location.origin}${window.location.pathname}`;
+  const link = window.App.connectTarget?.() || window.App.connectDesktop?.pending?.()
+    ? `${window.location.origin}/app${window.App.lang === "de" ? "?lang=de" : "?lang=en"}#connect`
+    : `${window.location.origin}${window.location.pathname}`;
   const done = label => {
     inAppCopyEl.textContent = label;
     window.setTimeout(() => { inAppCopyEl.textContent = "Copy link"; }, 2400);
@@ -2016,7 +2052,26 @@ inAppCopyEl.addEventListener("click", () => {
   navigator.clipboard.writeText(link).then(() => done("Link copied"), () => done(link));
 });
 
+function prepareRedirect() {
+  const target = window.App.connectTarget?.();
+  if (target) {
+    const url = new URL(window.location.href);
+    url.hash = "connect=" + Math.floor(target / 1000);
+    window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+  }
+}
+
+// A different auth domain can lose the session on the way back. Leave
+// sending the mail to a deliberate click, even with a prefilled address.
+function blockedPopup() {
+  if (!authDialog()?.open || formEl.hidden) return;
+  setMode(HOME_SCREEN_APP ? "register" : "link");
+  leadEl.textContent = "Your browser blocked the pop-up. Log in by email here.";
+  if (!isCoarsePointer()) emailEl.focus();
+}
+
 function startGoogleRedirect() {
+  prepareRedirect();
   try { sessionStorage.setItem(REDIRECT_KEY, "1"); } catch (_) {}
   setGooglePending(true, "Opening Google…");
   signInWithRedirect(auth, googleProvider).catch(error => {
@@ -2084,6 +2139,11 @@ function handleGoogleSignIn() {
         startGoogleRedirect();
         return;
       }
+      if (error?.code === "auth/popup-blocked") {
+        setGooglePending(false);
+        blockedPopup();
+        return;
+      }
       console.warn("Google sign-in failed:", error?.code || error);
       setGooglePending(false);
       googleErr.textContent = mapGoogleSignInError(error);
@@ -2120,6 +2180,7 @@ async function startAppAppleSignIn() {
 }
 
 function startAppleRedirect() {
+  prepareRedirect();
   try { sessionStorage.setItem(REDIRECT_KEY, "apple"); } catch (_) {}
   setApplePending(true, "Opening Apple…");
   signInWithRedirect(auth, appleProvider).catch(error => {
@@ -2144,6 +2205,11 @@ function handleAppleSignIn() {
     })
     .catch(error => {
       if (error?.code === "auth/popup-blocked" && authDomainIsFirstParty()) { startAppleRedirect(); return; }
+      if (!native && error?.code === "auth/popup-blocked") {
+        setApplePending(false);
+        blockedPopup();
+        return;
+      }
       appleFailed(error, flow);
     });
 }
@@ -2176,7 +2242,11 @@ function bindAuthDialog(modal) {
       // Closed by hand, not by a sign-in: a guest's question stays in the
       // field and no longer goes out by itself. With the mail on its way the
       // sign-in goes on in the mailbox.
-      if (!auth.currentUser && registrationSuccessEl.hidden) window.App.composerInvite?.forgetPending?.();
+      if (!auth.currentUser && registrationSuccessEl.hidden) {
+        window.App.composerInvite?.forgetPending?.();
+        window.App.forgetConnectTarget?.();
+        window.App.connectDesktop?.cancelPending?.();
+      }
       authContextLead = "";
       linkFailureLead = "";
       pendingLinkCode = "";
@@ -2523,7 +2593,9 @@ linkConfirmBtn.addEventListener("click", () => {
     // A confirmed session is never switched by a link; an unconfirmed one
     // may go on through its link.
     if (user?.emailVerified) {
-      window.App.toast?.({ message: "You’re already logged in." });
+      if (window.App.connectTarget?.() && !window.App.connectDesktop?.pending?.()) {
+        window.location.hash = "connect";
+      } else window.App.toast?.({ message: "You’re already logged in." });
       trackAppEvent("auth_link_result", { status: "already_signed_in" });
       return;
     }

@@ -18,8 +18,9 @@ words: offline, asleep, nicht erreichbar, schläft, not connected, waiting for y
 needs: own_plans
 The computer must be on, awake and online; a closed laptop usually sleeps. Then:
 1. Wake it up and check its internet connection.
-2. Look for the consens icon in the menu bar or taskbar. If it is missing, open consens. If it says paused, resume.
-3. Connected in the terminal: restart the computer and sign in to it, or run `~/.consens/bin/consens-connect doctor`.
+2. Finish any open access question on that computer. Check the computer name in [[Settings]] → [[Connections]].
+{% if downloads() %}3. If you installed the app, check its icon in the menu bar or taskbar. Open it again if missing, resume if paused.
+{% endif %}For a terminal installation, restart and sign in, or see /help/connect#background for manual startup.
 
 In a chat that already exists, a message written meanwhile waits in this browser and goes out when the computer is back and consens is open; after a day it no longer goes by itself. A new chat cannot be started there until then. In a hurry: ask a consens model. To keep it reachable while away, set the computer's energy settings so that it does not sleep.
 
@@ -43,7 +44,7 @@ The message says when it is free again, if the provider names a time. Until then
 ## Program or Claude Code out of date {#plan-update}
 words: update, version, veraltet, needs a newer, aktualisieren, neue Version, update needed, claude update, outdated, consens app out of date, zu alte Version, says outdated, muss ich updaten, warum kommt das Update nicht, update waits, wartet, Programm aktualisieren, how do I update, update Claude Code
 needs: own_plans
-- consens program: icon in the menu bar or taskbar → get the new version, or [[Settings]] → [[Connections]] → [[Update]] on that computer. Chats and sign-ins stay. Open the menu next to a connected computer to see its running version. If a newer version is available, the menu shows it too. Connect waits for answers and running projects to finish; the menu names what it is waiting for. End that, or leave it: the update then comes by itself. Reloading the page only refreshes the display.
+- consens program: {% if downloads() %}if installed as an app, use its icon → get the new version. Otherwise {% endif %}[[Settings]] → [[Connections]] → [[Update]] on that computer. Chats and sign-ins stay. Open the menu next to a connected computer to see its running version. If a newer version is available, the menu shows it too. Connect waits for answers and running projects to finish; the menu names what it is waiting for. End that, or leave it: the update then comes by itself. Reloading the page only refreshes the display.
 - Claude Code: open a terminal on that computer and run `claude update`.
 {% if has.gemini_plan %}- Antigravity CLI (Gemini): run `agy update` there.
 {% endif %}

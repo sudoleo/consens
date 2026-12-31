@@ -1147,6 +1147,12 @@
             "begun": false
           }
         },
+        "connectFunnel": {
+          "until": {
+            "step": null,
+            "count": false
+          }
+        },
         "desktopPairing": {
           "waits": [
             "run"
@@ -1159,6 +1165,14 @@
         }
       },
       "files": [
+        {
+          "file": "static/js/connect-account.js",
+          "note": "App.connectAccount: the current account and the switch in the setup sheet. Uses firebase.js at click time."
+        },
+        {
+          "file": "static/js/connect-funnel.js",
+          "note": "App.connectFunnel: milestones of one setup through its first completed answer. App.trackAppEvent carries only categories."
+        },
         {
           "file": "static/js/desktop-pairing.js",
           "note": "App.desktopPairing: passes a code to the local program and confirms the returning computer. Uses App.connectSetup at runtime."
