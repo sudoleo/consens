@@ -13,7 +13,7 @@ import { describe, examine, plansOf } from "./doctor.mjs";
 import { ownName } from "./listed.mjs";
 import { logger } from "./log.mjs";
 import { OwnName, moveService } from "./own_name.mjs";
-import { BASE, PAIR_ERRORS, askCode, askTerminal, forgetToken, pair, readDevice, release, unwritten, wasRevoked, yes } from "./pair.mjs";
+import { BASE, PAIR_ERRORS, askCode, askTerminal, connectedAs, forgetToken, pair, readDevice, release, unwritten, wasRevoked, yes } from "./pair.mjs";
 import { changeSettings, locate, readJson } from "./paths.mjs";
 import { commandMode } from "./policy.mjs";
 import { CATALOG, PROVIDERS } from "./providers/catalog.mjs";
@@ -85,18 +85,24 @@ class Cli {
   }
 
   async pair([code]) {
+    const interrupted = new AbortController();
+    const stop = () => interrupted.abort();
     const ask = async (question) => {
-      const answer = await this.ask(question);
+      const answer = await this.ask(question, interrupted.signal);
       if (answer === null) this.unanswered = true;
       return answer;
     };
-    if (appSetUp(this.paths) || await this.hosted()) return this.pairInWindow(code, ask);
     let device;
     let previous;
+    const signals = ["SIGINT", "SIGTERM", "SIGHUP"];
+    for (const signal of signals) process.once(signal, stop);
     try {
+      if (appSetUp(this.paths) || await this.hosted()) return await this.pairInWindow(code, ask, interrupted.signal);
       previous = readDevice(this.paths);
       const log = previous && logger(this.paths);
-      device = await pair({ paths: this.paths, code, base: this.flags.base || this.env.CONSENS_BASE || BASE, lang: this.lang, print: this.print, ask });
+      device = await pair({ paths: this.paths, code, base: this.flags.base || this.env.CONSENS_BASE || BASE, lang: this.lang, print: this.print, ask,
+        onDecline: (reason) => { this.declined = reason; },
+        choose: () => this.first(ask), current: () => !interrupted.signal.aborted && !appSetUp(this.paths) });
       // The old pairing has ended even if the new access cannot be saved.
       if (device && previous) forgetHistory(this.paths, previous, log);
     } catch (error) {
@@ -104,13 +110,17 @@ class Cli {
       const before = readDevice(this.paths);
       if (before) this.say("pair.still", { account: before.account });
       return 1;
+    } finally {
+      for (const signal of signals) process.off(signal, stop);
     }
     if (!device) {
-      this.say(this.unanswered ? "pair.no_terminal" : "pair.declined");
+      this.say(this.unanswered ? "pair.no_terminal" : this.declined || "pair.cancelled");
+      const kept = readDevice(this.paths);
+      if (kept) this.say("pair.still", { account: kept.account });
       return 1;
     }
-    const level = await this.first();
-    await this.quiet();
+    const { level } = device;
+    if (previous?.id && connectedAs(this.paths, device)) await this.quiet(previous.id);
     // Before anything connects: what an earlier connection was allowed is over. Without it there is no connection either.
     let failed = "";
     try {
@@ -129,28 +139,31 @@ class Cli {
       this.say(`error.${failed}`, { home: this.paths.home });
       return 1;
     }
+    if (!connectedAs(this.paths, device)) return 1;
     this.say("access.now", { level: this.level(level) });
     if (level === "folder") this.say("folder.hint");
     const automatic = this.flags.service !== false && this.env.CONSENS_SERVICE !== "off";
     if (automatic) this.say("pair.starting");
     // This runs in the user's own terminal, whose PATH the service will not have.
     const claude = await findClaude({ hint: readJson(this.paths.settings, {})?.claude });
+    if (!connectedAs(this.paths, device)) return 1;
     if (claude) changeSettings(this.paths, (settings) => ({ ...settings, claude: claude.command }));
     if (!automatic) return 0;
     const result = await startPaired({ service: this.service, status: () => tell(this.paths, "status", { timeout: 2000 }) });
     if (readDevice(this.paths)?.token !== device.token) return 1;
+    if (["foreground", "no_service"].includes(result) && this.service.reason) this.serviceProblem(this.service.reason);
     this.say(`pair.${result}`);
     return result === "foreground" ? this.run() : 0;
   }
 
   /** The app connects, and its window asks whose account it is and what the chats may do. */
-  async pairInWindow(given, ask) {
+  async pairInWindow(given, ask, signal) {
     if (!await this.hosted()) {
       this.say("person.window");
       return 1;
     }
     const code = await askCode({ code: given, ask, print: this.print, lang: this.lang });
-    if (!code) {
+    if (!code || signal.aborted) {
       this.say(this.unanswered ? "pair.no_terminal" : "pair.declined");
       return 1;
     }
@@ -163,6 +176,11 @@ class Cli {
     let live;
     do {
       await sleep(500);
+      if (signal.aborted) {
+        await tell(this.paths, `connect ${JSON.stringify({ cancel: begun.attempt })}`, { timeout: 3000 });
+        this.say("pair.cancelled");
+        return 1;
+      }
       live = await tell(this.paths, "status", { timeout: 5000 });
     } while (live?.pairing?.attempt === begun.attempt && live.pairing.state === "open");
     const state = live?.pairing?.attempt === begun.attempt ? live.pairing.state : "network";
@@ -176,17 +194,19 @@ class Cli {
 
   async hosted() { return (await tell(this.paths, "status", { timeout: 3000 }))?.host === "desktop"; }
 
-  /** What this computer lets the chats do. Just Enter takes the first, any other word the least, "" stands for no answer. */
-  async first() {
-    const answer = await this.ask(say("access.first", this.lang));
-    return answer === null ? "" : { "": "all", 1: "all", 2: "folder", 3: "own" }[answer.trim()] || "own";
+  async first(ask) {
+    const answer = await ask(say("access.first", this.lang));
+    if (answer === null) return "";
+    if (answer.trim() === "1") return yes(await ask(say("access.confirm_all", this.lang))) ? "all" : "";
+    return answer.trim() === "2" ? "folder" : "own";
   }
 
   level(name) { return say(`level.${name || "none"}`, this.lang); }
 
   /** The program that still works for the connection before this ends. One that does not is refused by the file (access.mjs). */
-  async quiet() {
-    if (!await tell(this.paths, "stop", { timeout: 5000 })) return;
+  async quiet(device) {
+    const result = await tell(this.paths, `stop ${JSON.stringify({ device })}`, { timeout: 5000 });
+    if (!result || result.error) return;
     for (let i = 0; i < 100 && await taken(this.paths); i += 1) await sleep(100);
   }
 
@@ -368,6 +388,30 @@ class Cli {
     return 0;
   }
 
+  serviceProblem(reason) {
+    const known = ["missing", "other_installation", "disabled", "permission", "disk_full", "scheduler", "launchagent", "systemd", "not_running", "desktop"];
+    this.say(`repair.${known.includes(reason) ? reason : "failed"}`);
+  }
+
+  async repair() {
+    if (!readDevice(this.paths)) {
+      this.say("unpaired");
+      return 1;
+    }
+    if (appSetUp(this.paths) || await this.hosted()) {
+      this.serviceProblem("desktop");
+      return 1;
+    }
+    const result = await this.service.repair?.().catch(() => null);
+    if (result?.ok) {
+      this.say("repair.done");
+      return 0;
+    }
+    this.serviceProblem(result?.reason);
+    if (result?.reason !== "desktop") this.say("pair.no_service");
+    return 1;
+  }
+
   async doctor() {
     const lines = await examine({ paths: this.paths, service: this.service, base: this.flags.base || this.env.CONSENS_BASE || BASE });
     for (const [good, key, values] of lines) {
@@ -419,7 +463,7 @@ class Cli {
   }
 }
 
-const COMMANDS = ["pair", "run", "work", "desktop", "status", "login", "logout", "access", "folder", "tools", "asks", "devices", "commands", "doctor", "uninstall", "token", "own-name", "version", "help"];
+const COMMANDS = ["pair", "run", "work", "desktop", "status", "login", "logout", "access", "folder", "tools", "asks", "devices", "commands", "doctor", "repair", "uninstall", "token", "own-name", "version", "help"];
 
 export async function main(argv, more = {}) {
   const { command, rest, flags } = options(argv);

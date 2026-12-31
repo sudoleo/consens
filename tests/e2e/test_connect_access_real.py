@@ -147,7 +147,7 @@ def test_an_answer_works_in_a_real_folder(browser, server, tmp_path):
         settled(menu)
         menu.locator('[data-key="all"]').click()
         assert person.sees(lambda now: now["question"]) == "access"
-        person.does("grant", level="all")
+        person.does("grant", level="all", confirmed=True)
         expect(chip).to_have_count(0, timeout=10000)
         page.locator("#attachTrigger").click()
         option = page.locator("#attachPlaceOption")
@@ -290,7 +290,7 @@ def test_a_change_of_the_persons_own_in_the_way_is_named_before_and_kept_after(b
 
     try:
         person = Person(server, tmp_path / "home", page.evaluate("() => App.connectSetup.newPairing()")["code"])
-        person.does("grant", level="all")
+        person.does("grant", level="all", confirmed=True)
         person.does("folder", path=str(project))
         for _ in range(100):
             page.evaluate("() => App.connect.load({ force: true })")

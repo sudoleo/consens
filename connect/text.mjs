@@ -112,16 +112,20 @@ const MESSAGES = {
     "This consens account will then be able to use your plans through this computer:\n\n  {account}\n\nIs that your own account? Connect? (y/n) ",
   ],
   "pair.browser": [
-    "\nDiesen Browser gleich mit erlauben? {name}\nSag nur Ja, wenn auf consens.io vor dir dieselbe Zahl steht: {number}\nTippe j zum Erlauben oder n zum Überspringen (Enter = nein) ",
-    "\nAllow this browser right away? {name}\nSay yes only if consens.io in front of you shows the same number: {number}\nType y to allow or n to skip (Enter = no) ",
+    "\nVergleiche die Zahl für {name} mit der auf consens.io.\n\n  {number}\n\nStimmen die Zahlen überein? Mit j verbindest du diesen Computer und erlaubst den Browser. Mit n oder Enter brichst du ab. ",
+    "\nCompare the number for {name} with the one on consens.io.\n\n  {number}\n\nDo they match? Type y to connect this computer and allow the browser. Type n or press Enter to cancel. ",
   ],
-  "pair.browser_no": ["Dieser Browser ist noch nicht freigegeben. Auf consens.io kannst du ihn unter Einstellungen → Verbindungen → Dieses Gerät erlauben.", "This browser hasn’t been approved. You can allow it on consens.io under Settings → Connections → This device."],
+  "pair.browser_no": [
+    "Der Browser wurde nicht freigegeben. Hol dir auf consens.io eine neue Zeile und vergleiche die Zahlen noch einmal.",
+    "The browser wasn’t approved. Get a new line on consens.io and compare the numbers again.",
+  ],
   "pair.window": ["Bestätige die Verbindung jetzt in der consens-App auf diesem Computer.", "Now confirm the connection in the consens app on this computer."],
   "pair.busy": ["In der consens-App ist schon eine Verbindung offen. Schließ sie dort erst ab.", "A connection is already being set up in the consens app. Finish it there first."],
-  "pair.declined": ["Nicht verbunden. Es wurde nichts freigegeben.", "Not connected. Nothing was shared."],
+  "pair.cancelled": ["Verbindungsversuch abgebrochen. Hol dir auf consens.io unter Einstellungen → Verbindungen eine neue Zeile.", "Connection cancelled. Get a new line on consens.io under Settings → Connections."],
+  "pair.declined": ["Nicht verbunden. Melde dich auf consens.io mit dem richtigen Konto an und hol dir eine neue Zeile unter Einstellungen → Verbindungen.", "Not connected. Sign in to the right account on consens.io and get a new line under Settings → Connections."],
   "pair.no_terminal": [
-    "Zum Verbinden braucht es ein Terminal, in dem du antworten kannst. Starte dort: {command} pair",
-    "Connecting needs a terminal you can answer in. Run there: {command} pair",
+    "Hol dir auf consens.io eine neue Zeile und füge sie in ein Terminal ein, in dem du antworten kannst.",
+    "Get a new line on consens.io and paste it into a terminal where you can answer.",
   ],
   "pair.still": ["Dieser Computer bleibt mit {account} verbunden.", "This computer stays connected to {account}."],
   "pair.starting": ["Connect startet. Lass dieses Fenster noch offen.", "Starting Connect. Keep this window open for now."],
@@ -137,6 +141,30 @@ const MESSAGES = {
   "pair.no_service": [
     "Der automatische Start ließ sich hier nicht einrichten. Solange dieses Fenster offen bleiben kann, geht es so: {command} run",
     "Starting automatically could not be set up here. While this window can stay open, this works: {command} run",
+  ],
+  "repair.done": ["Der Hintergrundstart ist eingerichtet. Mach auf consens.io weiter.", "Background startup is set up. Continue on consens.io."],
+  "repair.missing": ["Installiere Connect über Einstellungen → Verbindungen auf consens.io erneut.", "Reinstall Connect from Settings → Connections on consens.io."],
+  "repair.other_installation": ["Der Hintergrundstart gehört zu einer anderen Installation. Öffne diese Installation, um ihn dort zu ändern.", "Background startup belongs to another installation. Open that installation to change it."],
+  "repair.disabled": ["Erlaube den Hintergrundstart in den Anmeldeoptionen deines Computers.", "Allow background startup in your computer’s login settings."],
+  "repair.permission": ["Dein Benutzerkonto darf den Hintergrundstart nicht ändern. Bitte die Systemverwaltung um Freigabe.", "Your user account can’t change background startup. Ask your administrator for permission."],
+  "repair.disk_full": ["Mach Platz auf diesem Computer frei und versuche es erneut.", "Free up space on this computer and try again."],
+  "repair.scheduler": ["Prüfe in der Windows-Aufgabenplanung, ob die Aufgabe für consens aktiviert ist.", "Check that the consens task is enabled in Windows Task Scheduler."],
+  "repair.launchagent": ["Prüfe in den Systemeinstellungen unter Allgemein → Anmeldeobjekte, ob consens im Hintergrund laufen darf.", "Check System Settings → General → Login Items and allow consens to run in the background."],
+  "repair.systemd": ["Prüfe, ob systemd in deiner Benutzersitzung läuft.", "Check that systemd is running in your user session."],
+  "repair.not_running": ["Connect läuft nicht. Melde dich am Computer ab und wieder an.", "Connect isn’t running. Sign out of your computer and back in."],
+  "repair.desktop": ["Öffne die consens-App und aktiviere im Menü den automatischen Start.", "Open the consens app and turn on automatic startup in its menu."],
+  "repair.failed": ["Der Hintergrundstart konnte nicht repariert werden. Prüfe deine Installation mit consens-connect doctor.", "Background startup couldn’t be repaired. Check the installation with consens-connect doctor."],
+  "error.expired_code": [
+    "Der Code ist abgelaufen. Hol dir auf consens.io eine neue Zeile.",
+    "This code has expired. Get a new line on consens.io.",
+  ],
+  "error.used_code": [
+    "Dieser Code wurde schon verwendet. Prüfe unter Einstellungen → Verbindungen, ob der Computer verbunden ist. Wenn er fehlt, hol dir eine neue Zeile.",
+    "This code has already been used. Check Settings → Connections for this computer. If it’s missing, get a new line.",
+  ],
+  "error.replaced_code": [
+    "Eine neuere Verbindung hat diesen Code ersetzt. Nutze die neueste Zeile auf consens.io.",
+    "A newer connection replaced this code. Use the latest line on consens.io.",
   ],
   "error.invalid_code": [
     "Dieser Code gilt nicht mehr. Hol dir auf consens.io einen neuen.",
@@ -236,7 +264,7 @@ const MESSAGES = {
   3  Neuer Ordner: arbeiten nur im Ordner des Chats.
 
 Im einzelnen Chat kannst du immer weniger wählen, hier später ändern: consens-connect access
-1, 2 oder 3 (Enter = 1): `,
+1, 2 oder 3 (Enter = 3): `,
     `What may your chats do on this computer at most?
 
   1  Whole computer: work everywhere, without asking, with all the rights you have here.
@@ -244,7 +272,11 @@ Im einzelnen Chat kannst du immer weniger wählen, hier später ändern: consens
   3  New folder: work only in the chat's folder.
 
 In a single chat you can always choose less, and change this later: consens-connect access
-1, 2 or 3 (Enter = 1): `,
+1, 2 or 3 (Enter = 3): `,
+  ],
+  "access.confirm_all": [
+    "Mit „Ganzer Computer“ dürfen Chats überall Dateien ändern und Befehle mit deinen Rechten ausführen, ohne zu fragen. Vollzugriff erlauben? (j/n, Enter = nein) ",
+    "Whole computer lets chats change files anywhere and run commands with your permissions without asking. Allow full access? (y/n, Enter = no) ",
   ],
   "access.question": [
     `
@@ -316,6 +348,11 @@ In a single chat you can always choose less, and change this later: consens-conn
   ],
   "window.folders": ["Ordner auswählen …", "Choose a folder…"],
   "window.all": ["Ganzer Computer", "Whole computer"],
+  "window.confirm_all": ["Vollzugriff erlauben", "Allow full access"],
+  "window.whole": [
+    "Chats dürfen überall Dateien lesen und ändern und mit deinen Rechten Befehle ausführen, ohne zu fragen.",
+    "Chats may read and change files anywhere and run commands with your permissions without asking.",
+  ],
   "window.keep": ["Nichts ändern", "Change nothing"],
   "window.folder": ["In welchem Ordner darf consens arbeiten?", "Which folder may consens work in?"],
   "window.device": ["Dieses Gerät erlauben?", "Allow this device?"],
@@ -407,6 +444,7 @@ In a single chat you can always choose less, and change this later: consens-conn
   devices          freigegebene Geräte ansehen und wegnehmen
   commands on|off  Befehle auf diesem Computer erlauben oder abschalten
   doctor           prüfen, ob alles in Ordnung ist
+  repair           Hintergrundstart reparieren
   uninstall        alles wieder entfernen`,
     `consens connect connects your Claude and ChatGPT plans to consens.io.
 
@@ -421,6 +459,7 @@ In a single chat you can always choose less, and change this later: consens-conn
   devices          see approved devices and take them away
   commands on|off  allow or turn off commands on this computer
   doctor           check whether everything is in order
+  repair           repair background startup
   uninstall        remove everything again`,
   ],
 };

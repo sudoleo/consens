@@ -145,22 +145,36 @@ schließen; die Texte der öffentlichen Seiten richten sich danach
    soll: Mit dem Namen gelten die Freigaben nicht mehr, und danach soll macOS nur fragen, wenn jemand davor sitzt. Den geltenden Namen erfährt das Modell mit
    „Ganzer Computer“ und Full Auto, damit es den richtigen Schalter nennt. Windows kennt solche Schalter für
    Programme nicht.
-3. `POST /connect/pair/inspect {code, verifier?}` → `{account, key?}` mit der **vollen** Adresse
-   des Kontos und dem Schlüssel aus Schritt 1. Das Programm zeigt sie ganz und fragt „Diesen Computer mit …
-   verbinden?“. Ohne Bestätigung passiert nichts: sonst könnte jemand ein Opfer
-   mit einem fremden Code dazu bringen, seinen Computer dem Angreifer zu öffnen,
-   und eine gekürzte Adresse ließe sich nachahmen.
-4. `POST /connect/pair {code, verifier?, name, platform, arch, version}` →
-   `{device_id, token, account_key}`. Der Rechner legt die Chats unter `account_key`
-   ab (fest je Konto, aus ihm folgt kein Konto), nicht unter der Adresse: Die kann
-   sich ändern. Token `cns_dev_` + `token_urlsafe(32)`, gespeichert als
-   SHA-256, nur einmal gezeigt, höchstens 5 Rechner je Konto.
+3. `POST /connect/pair/inspect {code, verifier?, guided: true}` liefert
+   `{account, key?, pairing_id, order}`. Vor der Entscheidung zeigt das Programm
+   die **volle** Adresse des consens-Kontos. Wer das falsche Konto sieht, bricht ab,
+   meldet sich auf consens.io mit dem richtigen Konto an und beginnt erneut.
+   Bei Ablehnung löscht `POST /connect/pair/decline {code, verifier?, pairing_id}`
+   genau diesen offenen Code. Eine bestehende Verbindung und die Chats bleiben.
+4. `POST /connect/pair {code, verifier?, name, platform, arch, version, guided: true, awaiting?}`
+   liefert `{device_id, token, account_key, pending: true}`. Unter `account_key`
+   liegen die Chats eines Kontos auch nach einer Änderung der Adresse.
+   Token `cns_dev_` + `token_urlsafe(32)`, gespeichert als SHA-256, nur einmal gezeigt.
+   Höchstens fünf Rechner je Konto, auch während der Auswahl.
 5. `GET /agent/connect/pairings/{pairing_id}` meldet der Seite
-   `waiting | connected | expired` samt `device_id`.
+   `waiting | connected | expired` samt `device_id` bei `connected`. Das Terminal
+   schickt bei Schritt 4 `awaiting: "access"` mit. Solange die Frage offen ist,
+   steht dieses Feld am Rechner in `GET /agent/connect`. Das Programm erneuert
+   die vorläufige Anmeldung alle 20 s über `POST /connect/device/pairing` mit
+   Geräte-Token und `{awaiting: "access"}`. Nach 75 s ohne Nachricht verfällt sie.
+   Das App-Fenster fragt bereits vor Schritt 4 nach der Stufe.
+6. Erst `POST /connect/device/pairing` mit `{}` schaltet den Geräte-Token für
+   die Leitung frei, entfernt `awaiting` und veranlasst die Mail. Eine späte
+   Erneuerung hat dann keine Wirkung mehr. Bei Abbruch gibt das Programm den
+   vorläufigen Token über `DELETE /connect/device` zurück. Bei einem Absturz
+   räumen Geräteliste, Kopplungsstatus, nächste Kopplung oder stündliche Wartung auf.
+   Ältere Programme ohne `guided` und `awaiting` schließen die Kopplung in Schritt 4 ab.
 
-Ein Programm aus dem Terminal, das hier noch mit der vorigen Verbindung läuft, endet,
-bevor die neue etwas erteilt. Läuft die App, übernimmt sie die neue Verbindung und fragt
-selbst nach der Stufe; das Terminal erteilt dann nichts.
+`order` legt die Reihenfolge der Codes fest. Beim Einlösen verfallen ältere offene
+Codes des Kontos. Der Rechner merkt sich den Versuch in `pairing.json` und prüft
+vor dem Wechsel auch die bisherige Verbindung. Ein neuer Versuch räumt eine
+unterbrochene Anmeldung weg. Der Stopp für einen alten Dienst nennt dessen Geräte-ID.
+Läuft die App, fragt ihr Fenster nach der Stufe. Das Terminal wartet auf diese Entscheidung.
 
 ### Die Zahl beim Verbinden
 
@@ -182,15 +196,17 @@ Probe: Code `K7QXM-3PRTA`, `key` `00112233445566778899aabbccddeeff` → `9470 90
   Gib diesen Browser dort nur frei, wenn sie übereinstimmt.“ Ohne `key` (kein WebCrypto) zeigt
   sie keine.
 - Das Terminal fragt zweimal: erst nach dem Konto, dann nach dem Browser mit Name und
-  Zahl. Nur ein ausdrückliches Ja gibt ihn frei. Verbunden ist der Computer auch ohne;
-  der Browser fragt dann später wie jedes andere [Gerät](#unterschrift).
+  Zahl. Nur ein ausdrückliches Ja setzt die Kopplung fort. Nein, Enter oder eine
+  ungültige Antwort brechen ab. Der Browser erhält keine Freigabe. Mit einer neuen
+  Zeile auf consens.io lässt sich der Vergleich wiederholen.
 - Das Fenster der App braucht die Zahl nicht: Sie hat den Browser auf diesem Computer
   selbst geöffnet und nimmt den Code nur mit ihrem eigenen `state` und `verifier`.
 
-Ungültiger, abgelaufener und verbrauchter Code geben dieselbe Antwort (404,
-`invalid_code`). Grenze: 10 Versuche je Minute und Adresse, für `inspect` und
-`pair` zusammen. Der sechste Rechner bekommt 409 `too_many_computers`. Für jeden
-neuen Rechner geht eine Mail an das Konto.
+Mit `guided` unterscheidet der Server `expired_code`, `used_code` und `replaced_code`
+(404), solange er den Grund noch kennt. Sonst und für ältere Programme gilt
+`invalid_code`. Bei allen vier hilft eine neue Zeile. Für `inspect`, `decline` und
+`pair` zusammen gelten zehn Versuche je Minute und Adresse. Der sechste Rechner
+bekommt 409 `too_many_computers`. Dann erst einen alten Rechner in den Einstellungen entfernen.
 
 `DELETE /connect/device` (Geräte-Token) → 204: Der Computer trennt sich selbst.
 Eintrag und Token sind sofort weg, eine offene Leitung endet mit `bye revoked`. Auch
@@ -229,7 +245,7 @@ Notiz]` und, solange der Agent das Gedächtnis ändern darf, `memory` mit den Ke
 und `memory_update: {prompt, description, schema}` ([Gedächtnis](#gedächtnis)). Ist es gerade nicht
 lesbar, 503: Er arbeitet mit dem weiter, was er weiß.
 
-`Device` = `{id, name, platform, version, online, last_seen_at, update_required, access,
+`Device` = `{id, name, platform, version, online, last_seen_at, update_required, access, awaiting?: "access",
 providers: {claude: Provider, chatgpt: Provider, gemini: Provider}}`
 
 `Provider` = `{state, detail, account, subscription?, plan, models, usage, usage_at}`
@@ -265,8 +281,9 @@ Zeile fürs Terminal bleibt für Linux und Fachleute hinter einem Link.
    (`POST /agent/connect/pairings` mit `state` als `challenge`) und leitet das Fenster auf
    `http://127.0.0.1:<port>/pair?code=<code>&state=<state>`. Die App nimmt nur ihren
    eigenen `state`, einmal, höchstens 10 Minuten lang, zeigt die **volle**
-   Kontoadresse und die drei Stufen („Ganzer Computer“ ist gewählt) und koppelt erst nach
-   „Verbinden“. Den Browser, der dabei gleich freigegeben wird, nennt es mit. Das Fenster zu
+   Kontoadresse und die drei Stufen. „Neuer Ordner“ ist gewählt. „Ganzer Computer“
+   verlangt nach „Verbinden“ eine eigene Bestätigung. Das Fenster nennt auch den Browser,
+   der bei erfolgreicher Kopplung freigegeben wird. Das Fenster zu
    schließen heißt nein. Danach leitet sie den Browser auf `<Basis>/app?connect=done`. `port` ist
    eine Zahl von 1024 bis 65535, `state` 32 bis 64 Zeichen aus `A-Za-z0-9_-`; die
    Seite baut die Adresse selbst und leitet nirgendwo anders hin. Den alten Namen
@@ -302,11 +319,14 @@ Sie besteht aus zwei Prozessen und enthält keine zweite Logik:
 - Das Programm aus `connect/` läuft in mitgeliefertem Node als `consens-connect
   desktop`. Über seine Ausgabe schreibt es bei jeder Änderung den ganzen Zustand als
   eine Zeile JSON (`connect/desktop.mjs`, `desktop/src/state.rs`), über die Eingabe
-  liest es ein Wort je Zeile: `connect`, `confirm`, `decline`, `pause`, `resume`,
+  liest es einen Befehl je Zeile: `connect`, `confirm <level> <id> [confirmed]`,
+  `decline <id>`, `pause`, `resume`,
   `disconnect`, `signin`, `seen`, `folder`, `web`, `download`, `adopted`,
   `person <JSON>` ([Am Computer entscheiden](#am-computer-entscheiden)),
   `stop_run <chat> <request>` (ohne `request` von älteren Hüllen: der erste Lauf des Chats),
-  `power mains|battery`. Endet die Eingabe, endet das Programm. Stürzt es ab, startet
+  `power mains|battery`, `autostart on|off|unknown`. Der lokale `status` der App
+  enthält `autostart` (true, false oder null) und `update.available` (Version oder leer).
+  Endet die Eingabe, endet das Programm. Stürzt es ab, startet
   die Hülle es neu, mit wachsendem Abstand bis 60 s.
 
 Die Seite im Fenster kommt aus der App, kann nichts laden und darf nur um das bitten,
@@ -4435,8 +4455,12 @@ Das schützt davor, dass die KI oder eine Webseite sich selbst Rechte gibt. Ein 
 ohnehin mit den vollen Rechten des Nutzers läuft, kann eine lokale App nie aufhalten, und
 nichts hier verspricht das.
 
-`pair` fragt nach der Adresse des Kontos auch nach
-der Stufe (Enter = „Ganzer Computer“).
+`pair` fragt nach dem Konto und gegebenenfalls dem Zahlenvergleich nach der Stufe.
+Enter wählt „Neuer Ordner“ (3). Auch eine ungültige Auswahl bleibt bei dieser Stufe.
+Ohne Terminal zum Antworten bricht die Kopplung ab. „Ganzer Computer“ (1) braucht
+eine zweite, ausdrücklich bestätigte Frage, auch bei `access all`. Enter heißt dort Nein.
+Bei `access` behält Enter die bestehende Auswahl. `repair` versucht für eine bestehende
+Terminalinstallation den Hintergrundstart wiederherzustellen. Es koppelt keinen Rechner.
 
 **Kleine Fenster ohne die App** (`connect/window.mjs`). Am Mac zeigt das im Terminal eingerichtete
 Programm, was die Seite fragt, selbst: Zugriff, Ordner und ein wartendes Gerät, über `osascript` und die
@@ -4444,6 +4468,7 @@ Dialoge des Systems. Das gilt nur für den Dienst von launchd (`hasScreen`), ein
 Programm hat sein Terminal.
 - Das Fenster nimmt die Tastatur nicht weg, wählt nichts vor, und ein Ja zählt erst nach 0,6 s. Es
   schließt sich, wenn sich die Frage erledigt hat oder das Programm endet.
+- „Ganzer Computer“ öffnet eine zweite Frage. Erst „Vollzugriff erlauben“ gibt ihn frei.
 - Beim Zugriff führt „Ordner auswählen …“ gleich in die Ordnerauswahl. Der gewählte Ordner erteilt die
   Stufe `folder` mit, die Seite nimmt ihn aus `chosen` und fragt nicht noch einmal.
 - Rückfragen zu Befehlen und Werkzeugen bleiben auf der Seite und im Terminal.
@@ -4452,9 +4477,9 @@ Programm hat sein Terminal.
 **Die App** bekommt im Zustand (eine Zeile JSON je Änderung):
 
 ```
-pairing: {step: "confirm", account, browser, error}   // browser: Name des Browsers, der gleich freigegeben ist, oder ""
+pairing: {id, step: "confirm", account, browser, error}   // browser: Name des Browsers, der gleich freigegeben ist, oder ""
 running: [{…, waiting: true | false}]                 // wartet auf einen Menschen
-person: null | {most, question: "" | "access" | "folder" | "commands" | "tool",
+person: null | {device, most, question: "" | "access" | "folder" | "commands" | "tool",
   commands: ["claude" | "chatgpt"],                   // wessen Befehle `question: "commands"` meint, sonst leer
   tool: null | {id, print, kind, name, source, place, text, given, only, on, changed}, // worum es bei `question: "tool"` geht
   folders: [{id, path}], devices: [{id, name}], waiting: [{id, name, code}],
@@ -4462,12 +4487,14 @@ person: null | {most, question: "" | "access" | "folder" | "commands" | "tool",
 decided: null | {do, error, count}                    // wie die letzte Entscheidung ausging
 ```
 
-Sie schreibt dafür `confirm all|folder|own` (ohne Stufe bleibt sie offen, und die Seite
-fragt später) und `person <JSON>` in einer Zeile:
+Die App antwortet mit `confirm <level> <id>` oder `decline <id>` für genau diesen Versuch.
+Nur `confirm all <id> confirmed` nach einer zweiten Frage erlaubt Vollzugriff. Dabei
+steht der Fokus auf Abbrechen und Enter erteilt keine Erlaubnis. Für spätere
+Entscheidungen schreibt sie `person <JSON>` in einer Zeile:
 
 | `do` | dazu | Wirkung |
 |---|---|---|
-| `grant` | `level` | so weit dürfen die Chats höchstens; niedriger gilt sofort |
+| `grant` | `level`, `device`, für `all` auch `confirmed: true` | Höchststufe der angegebenen Verbindung, niedriger gilt sofort |
 | `folder` | `path` | Ordner aus dem Dialog des Systems freigeben |
 | `remove`, `forget` | `id` | Ordner bzw. Gerät wegnehmen |
 | `commands` | `ids` | Ja zu `question: "commands"`: Befehle genau der Anbieter erlauben, die das Fenster nannte (`commands`); fragt die Frage inzwischen nach anderen, `over` |
@@ -4478,15 +4505,17 @@ fragt später) und `person <JSON>` in einer Zeile:
 
 `error`: leer, `missing`, `blocked`, `remote` (Ordner), `over` (hat sich erledigt),
 `invalid`, `disk_full`, `failed`, im Terminal auch `window` (das geht nur im Fenster der App). Ein Fenster öffnet sich bei `question`, bei `waiting`
-und, wenn `most` leer ist, einmal nach dem Update. Eine Rückfrage steht immer auch auf
+und, wenn `most` leer ist, einmal nach dem Update. Schließen setzt dann `own`
+mit `first: true`, solange dieselbe Verbindung noch keine Stufe hat. Eine Rückfrage steht immer auch auf
 der Seite. Schließt jemand ein Fenster zu `question` oder `waiting`, ist das `decline`.
 
 Koppelt jemand im Terminal, geht dasselbe Fenster auf, mit der Adresse des Kontos und
 leerem `browser`: Dabei wird kein Browser freigegeben. War der Computer schon verbunden, steht
 `pairing` neben dem gefüllten `account` der bisherigen Verbindung, und die endet erst mit dem Ja.
-Scheitert es (`failed`), räumt `decline` den Versuch weg und lässt sie, wie sie ist. Ließ sich nach
+Scheitert es (`failed`), räumt `decline <id>` den Versuch weg und lässt sie, wie sie ist. Ließ sich nach
 dem Ja die Stufe nicht eintragen, steht der Grund in `error`, und verbunden ist dann keiner. Wie es
-ausging, liest das Terminal aus `status` (`pairing: {attempt, state}`).
+ausging, liest das Terminal aus `status` (`pairing: {attempt, state}`). Bei Strg+C
+zieht es die eigene offene Frage über `connect {"cancel": "<attempt>"}` zurück.
 
 **Die Fenster der App** (`desktop/src/questions.rs`, `view.rs`), immer nur eines:
 

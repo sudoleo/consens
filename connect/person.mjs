@@ -18,7 +18,11 @@ const extrasOf = ({ extras, access, paths }) => extras || new Extras({ access, p
 const DO = {
   show: () => "",
   tools: () => "",
-  grant: ({ access }, { level }) => (access.grant(level) ? "" : "invalid"),
+  grant: ({ access }, { level, confirmed, device, first }) => {
+    if ((first && access.most) || (device && device !== access.device)) return "over";
+    if (level === "all" && confirmed !== true) return "invalid";
+    return access.grant(level) ? "" : "invalid";
+  },
   folder: ({ access }, { path }) => access.addFolder(text(path)),
   remove: ({ access }, { id }) => access.removeFolder(text(id)) || "",
   approve: ({ access }, { id }) => (access.approve(text(id)) ? "" : "over"),

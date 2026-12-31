@@ -27,6 +27,7 @@ pub struct Shown {
 
 impl Shown {
     pub fn new(kind: &'static str, about: &str, why: Why, state: &State) -> Self {
+        let about = if kind == ACCESS { state.person.as_ref().map_or("", |person| person.device.as_str()) } else { about };
         Self { kind, about: about.into(), why, count: state.count() }
     }
 
@@ -54,15 +55,16 @@ impl Shown {
     pub fn stays(&self, state: &State) -> bool {
         let Some(person) = &state.person else {
             return match self.kind {
-                PAIR => state.asks(),
+                PAIR => state.asks() && state.pairing.as_ref().is_some_and(|pair| pair.id == self.about),
                 LEAVE => !state.account.is_empty(),
                 _ => false,
             };
         };
         let problem = !self.problem(state).is_empty();
         match self.kind {
-            PAIR => state.asks(),
+            PAIR => state.asks() && state.pairing.as_ref().is_some_and(|pair| pair.id == self.about),
             LEAVE => !state.account.is_empty(),
+            ACCESS if person.device != self.about => false,
             ACCESS => {
                 problem
                     || match self.why {
@@ -83,10 +85,11 @@ impl Shown {
     /// What the program hears when the window is closed without an answer.
     pub fn closed(&self, state: &State) -> Option<String> {
         match (self.kind, self.why) {
-            (PAIR, _) => state.asks().then(|| "decline".into()),
+            (PAIR, _) => self.stays(state).then(|| format!("decline {}", self.about)),
+            (ACCESS, _) if !self.stays(state) => None,
             (FOLDER | COMMANDS, _) | (ACCESS, Why::Asked) => Some(person(json!({ "do": "decline" }))),
             // As it was before anybody asked, and nobody asks again.
-            (ACCESS, Why::First) => Some(person(json!({ "do": "grant", "level": "own" }))),
+            (ACCESS, Why::First) => Some(person(json!({ "do": "grant", "level": "own", "device": self.about, "first": true }))),
             // Another one may be asked about by now.
             (TOOL, _) => (state.tool() == self.about).then(|| person(json!({ "do": "decline" }))),
             (DEVICE, _) => Some(person(json!({ "do": "decline", "id": self.about }))),
@@ -110,7 +113,7 @@ pub fn anew(before: &State, now: &State) -> bool {
 pub fn due(state: &State, first: bool) -> Option<Shown> {
     if state.asks() {
         let why = if state.begun_here() { Why::Chosen } else { Why::Asked };
-        return Some(Shown::new(PAIR, "", why, state));
+        return Some(Shown::new(PAIR, &state.pairing.as_ref()?.id, why, state));
     }
     let person = state.person.as_ref()?;
     match person.question.as_str() {
@@ -194,11 +197,30 @@ mod tests {
     }
 
     #[test]
+    fn a_late_close_never_declines_the_next_pairing() {
+        let first = state(r#"{"pairing":{"id":"a","step":"confirm"}}"#);
+        let next = state(r#"{"pairing":{"id":"b","step":"confirm"}}"#);
+        let shown = due(&first, true).unwrap();
+        assert_eq!(shown.closed(&first).as_deref(), Some("decline a"));
+        assert!(!shown.stays(&next) && shown.closed(&next).is_none());
+    }
+
+    #[test]
+    fn closing_an_old_access_question_leaves_the_new_choice_alone() {
+        let first = state(r#"{"person":{"device":"d1","most":""}}"#);
+        let shown = due(&first, true).unwrap();
+        let other = state(r#"{"person":{"device":"d2","most":""}}"#);
+        let chosen = state(r#"{"person":{"device":"d1","most":"all"}}"#);
+        assert!(shown.closed(&other).is_none());
+        assert!(shown.closed(&chosen).is_none());
+    }
+
+    #[test]
     fn closing_is_a_no_and_never_more_than_before() {
         let asked = state(r#"{"person":{"most":"","question":"access","waiting":[{"id":"d1"}]}}"#);
         let closed = |kind, about: &str, why| Shown::new(kind, about, why, &asked).closed(&asked);
         assert_eq!(closed(ACCESS, "", Why::Asked).unwrap(), r#"person {"do":"decline"}"#);
-        assert_eq!(closed(ACCESS, "", Why::First).unwrap(), r#"person {"do":"grant","level":"own"}"#);
+        assert_eq!(closed(ACCESS, "", Why::First).unwrap(), r#"person {"device":"","do":"grant","first":true,"level":"own"}"#);
         assert_eq!(closed(DEVICE, "d1", Why::Asked).unwrap(), r#"person {"do":"decline","id":"d1"}"#);
         assert_eq!(closed(FOLDER, "", Why::Asked).unwrap(), r#"person {"do":"decline"}"#);
         assert_eq!((closed(ACCESS, "", Why::Chosen), closed(HOLD, "h1", Why::Chosen), closed(LEAVE, "", Why::Chosen)), (None, None, None));

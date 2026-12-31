@@ -721,7 +721,7 @@ Threadpool aus. `async def` bleibt nur für echte Await-Pfade (Mail, explizites
 | `auth.py` | `/register`, `POST /auth/email-link/account` und `POST /auth/email-link` (seit 2026-11-16: wessen Link, ohne ihn zu verbrauchen; dann Code aus der Anmeldemail → Firebase-Custom-Token; siehe „Anmelden per E-Mail-Link“ in §4), `/confirm-registration` (setzt nach verifiziertem Login zusätzlich eine kurzlebige HttpOnly-Session für private servergerenderte Seiten), `DELETE /auth/session` (lokales Logout-Cleanup). `/register` gibt für Neuanlage, Bestand und Create-Race exakt `{"status":"check_inbox"}` zurück, nie UID/E-Mail/Custom-Token. Das optionale Feld `password_setup` (nur gesetzt von einer auf dem iPhone-Home-Bildschirm abgelegten App, siehe „Anmelden per E-Mail-Link“ in §4) verlangt statt des Anmeldelinks die Passwort-Setup-Mail; Antwort und Grenzen bleiben gleich. Unbekannte Adressen erhalten ein serverseitig zufälliges, dem anonymen Aufrufer unbekanntes Übergangspasswort; neue und bestehende Adressen bekommen danach dieselbe Art Mail: seit 2026-11-16 einen Anmeldelink mit EINEM Knopf (`registration.deliver_sign_in_email` → `sign_in_links.issue` + `mailer.build_sign_in_message`; Wortlaut „Welcome …/Confirm and log in“ für Konten ohne ersten Login, `needs_password_setup`, sonst „Your login link …/Log in“). Sie verlangt eigenes SMTP und Firestore; fehlt eines oder scheitert der Versand, wird der Code verworfen und es geht der frühere Passwort-Setup-Weg raus: der Admin-SDK-Reset-Link (`continueUrl = {PUBLIC_SITE_URL}/app?setup=1`) in einer EIGENEN SMTP-Mail (`registration.send_own_setup_email` → `mailer.build_account_setup_message` „Finish setting up …“ bzw. `build_existing_account_message` „You already have an account“), sonst Firebases `PASSWORD_RESET`-Mail (lehnt Firebase die Continue-URL mit 400 ab, ohne sie). Grund für eigene Mails: Firebases Vorlage sagt „Reset your password“ und ist in diesem Projekt gesperrt. Die HTTP-Antwort bleibt in allen Fällen identisch. Neben dem IP-Limit (3/min) gehen pro Adresse höchstens 5 Setup-Mails je Stunde raus (prozesslokal über `api_uid_limiter`, Schlüssel = SHA-256 der Adresse); darüber antwortet `/register` gleich und versendet nichts, damit niemand über viele IPs ein fremdes Postfach flutet. Der Browser versucht keinen Login mit den eingesendeten Legacy-Credentials. Nur ein tatsächlich neues Konto löst den PII-freien Telegram-Admin-Alert aus. `/confirm-registration` prüft Revocation live und erkennt damit auch gerade neu angelegte Google-Konten serverseitig; es läuft bei jedem Login und Seitenaufruf und ist deshalb nur gegen Fluten begrenzt (30/min pro IP). |
 | `firebase_auth_proxy.py` | Same-Origin-Proxy für Firebases Sign-in-Helfer: `GET/HEAD/POST /__/auth/*` und `GET /__/firebase/init.json` werden transparent an `https://<FIREBASE_PROJECT_ID>.firebaseapp.com` (überschreibbar per `FIREBASE_AUTH_PROXY_UPSTREAM`) weitergereicht (Firebase „redirect best practices“, Proxy-Option). Weitergereicht werden nur Request-Zeile, Content-Negotiation-Header und der Handler-Body, nie Cookies/Authorization; zurück nur Inhalts-/Cache-Header, kein `Set-Cookie`. `CustomSecurityMiddleware` lässt auf diesen Pfaden die App-CSP weg und setzt `X-Frame-Options: SAMEORIGIN` (das `/__/auth/iframe` rahmt die App selbst). Wirksam erst, wenn `FIREBASE_AUTH_DOMAIN` den App-Host nennt (siehe §7). Ohne Projekt-ID 404, Upstream-Fehler neutral 502. Unter `/__/auth/` nur schlichte Helfernamen (Segmente aus `[A-Za-z0-9_.-]`, kein `.`/`..`), sonst 404: Der Server dekodiert `%2F`, httpx löst Punkt-Segmente auf, `..%2F` holte sonst jede Seite der Hosting-Site ohne CSP. |
 | `users.py` | `/user_status`, `/usage` (kann die Kontoprüfung nicht gelesen werden – `AuthenticationUnavailable` –, antworten beide 503 mit `Retry-After`, nie 401: der Browser fragt dann nach, statt Agent für die Sitzung abzuschalten), `/usage/run/release`, `GET`/`PUT /api/my/memory` sowie `POST /api/my/memory/edit|undo` (User-Memory; Remember/Correct memory als eine budgetierte Luna-Entscheidung über die gespeicherten Erinnerungen, siehe §3), `POST`/`DELETE /api/my/memory/items`, `GET /api/my/memory/changes` und `POST /api/my/memory/changes/{change_id}/undo` (gespeicherte Einzel-Erinnerungen mit Gruppe und ihr Verlauf, siehe §3 „Agent-Memory“ und „Gedächtnis als ein Profil“), `GET`/`PATCH /api/my/settings` (Kontoeinstellungen, siehe §4 „Kontoeinstellungen“), `GET /api/my/usage` (Seite Nutzung: Listenpreise aus `app/services/api_prices.json` und die Nutzung der consens-Modelle in Anfragen und Tokens, nie in Geld; `usage_overview.py`), `PUT /api/my/dictation-consent` und `POST /api/my/dictation` (siehe „Diktieren“), `POST /api/my/ai-consent` (Zustimmung zur Weitergabe an KI-Anbieter, siehe §4 „Auth / Usage / Tier“), `/delete_account`, `/track-interest`. `/delete_account` legt vor jeder Löschung einen persistenten, fail-closed Auftrag über `FirestoreAccountDeletion` an. Die idempotente Kaskade umfasst API-Zugang/Telegram, alle Nutzer-Subcollections, Chats, Waitlist/Feedback, Pending Results, Persistence-Guards/Votes, Watches/Briefs, Follow-Challenges/E-Mail-Follows, eigene Shares über deren bestehende Hard-Delete-Kaskade, Profil und Firebase Auth. Jeder Bereich wird separat quittiert und bei Fehlern vom fünfminütigen Maintenance-Loop erneut versucht; bis dahin lautet die Antwort ehrlich `202 cleanup_pending`, erst der vollständige Abschluss ergibt 200. Owner-gebundene Create/Update/Delete-Transaktionen lesen den Account-Tombstone als ersten Teil derselben Mutation; nur interne Cleanup-Kaskaden verwenden explizite Bypässe. Dadurch können bereits authentifizierte, verspätete Requests keinen zuvor quittierten Bereich neu befüllen. `/track-interest` ist der idempotente Pro-Beta-Zugangsrequest (ein Pending-Dokument pro UID, kein Billing); aktive Pro-Konten werden abgewiesen. **Seit 2026-07-25 ruft die App diesen Endpunkt nicht mehr auf** — es wird nichts mehr angeboten, das man anfragen könnte; der Endpunkt bleibt nur bestehen, damit vorhandene Waitlist-Dokumente nicht verwaisen. |
-| `connect.py` | Eigene Claude- und ChatGPT-Abos ([`docs/connect.md`](connect.md)): `/agent/connect` mit Kopplung, Umbenennen, Trennen, An-/Abmelden bei ChatGPT und Link per Mail (`setup-mail`), `/connect/pair` (samt `/inspect`), `/connect/profile`, `DELETE /connect/device` (der Computer trennt sich selbst), der WebSocket `/connect/ws` und das Durchreichen `/connect/d/{device_id}/{path}`. Nur `Authorization`, nie das Session-Cookie. Siehe §4 „Eigene Abos (connect)“. |
+| `connect.py` | Eigene Claude- und ChatGPT-Abos ([`docs/connect.md`](connect.md)): `/agent/connect` mit Kopplung, Umbenennen, Trennen, An-/Abmelden bei ChatGPT und Link per Mail (`setup-mail`), `/connect/pair` (samt `/inspect` und `/decline`), `POST /connect/device/pairing` (Zugriffsfrage und Abschluss), `/connect/profile`, `DELETE /connect/device` (der Computer trennt sich selbst), der WebSocket `/connect/ws` und das Durchreichen `/connect/d/{device_id}/{path}`. Nur `Authorization`, nie das Session-Cookie. Siehe §4 „Eigene Abos (connect)“. |
 | `connect_images.py` | `/connect/images`: Bilder, die ein verbundener Rechner für einen Chat machen lässt, mit dessen Token ([`docs/connect.md`](connect.md#bilder)). |
 | `connect_cloud.py` | `GET /connect/cloud/{helfer}/files/{datei}`: Dateien, die ein Auftrag vom Cloud-Rechner mitbringt, für den verbundenen Rechner, mit dessen Token ([`docs/connect.md`](connect.md#der-cloud-rechner-als-helfer)). |
 | `connect_chats.py` | `POST /connect/chats`: Die KI eines Chats auf einem verbundenen Rechner sucht und liest die Chats des Kontos, mit dessen Token und nur während einer erlaubten Antwort ([`docs/connect.md`](connect.md#chats-die-bei-consens-liegen)). |
@@ -15548,8 +15548,13 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   allein, fragt `_watch` ohne Thread. Messung: `docs/connect.md` „Obergrenze“.
 - Kopplung und Token (`connect_devices.py`): Code und Token nur als SHA-256, alles
   Anlegen und Löschen in einer Transaktion mit `connect_device_slots/{uid}` und dem
-  Lösch-Tombstone. Entfernen und Selbsttrennung löschen dabei den zugehörigen
-  Kopplungserfolg. `pairing_status` meldet auch bei älteren Einträgen ohne
+  Lösch-Tombstone. Der Server ordnet Codes beim Erstellen. Beim Einlösen
+  verfallen ältere offene Codes. `guided` reserviert erst einen Platz, das Terminal
+  meldet `awaiting: "access"` alle 20 s über `/connect/device/pairing` und die
+  Geräteliste zeigt es bis zur Entscheidung. Erst `{}` am selben Endpunkt aktiviert
+  den Token und löst die Mail aus. Nach 75 s ohne Meldung entfernen Status, Liste,
+  nächste Kopplung oder Wartung den Eintrag. Ältere Programme koppeln direkt.
+  Entfernen und Selbsttrennung löschen dabei den zugehörigen Kopplungserfolg. `pairing_status` meldet auch bei älteren Einträgen ohne
   Geräteslot `expired`. Kontolöschung: Bereich `connect_devices`, trennt auch offene
   Leitungen. `cns_dev_` steht in `agent_memory._SECRET_PATTERNS` und
   `telegram_notifier._SECRET_PATTERNS`. Neuer Rechner: Mail
@@ -17456,7 +17461,14 @@ Verteilung in [`docs/connect.md`](connect.md#einrichten-ohne-terminal-mac-und-wi
   `connect/arrival.mjs` (Rückweg aus dem Browser). Wer dort ein Feld oder einen Befehl
   ändert, ändert `state.rs` und `view.rs` mit.
 - `connect/pair.mjs` hält für parallele Terminalfenster die Kennung des aktuellen
-  Kopplungsversuchs in `pairing.json`. Unter dem Lock von `device.json` müssen
+  Kopplungsversuchs mit Serverreihenfolge und ggf. vorläufigem Token in
+  `pairing.json`. Der nächste Versuch räumt diesen nach Abbruch auf.
+  Desktop-Fragen binden `confirm` und `decline` an die Versuch-ID, der Stopp
+  aus `cli.mjs` gilt nur dem bisherigen Gerät. Die erste Auswahl ist `own`,
+  `all` verlangt eine zweite Bestätigung. Auch nachträgliche Freigaben prüft
+  `person.mjs` auf Bestätigung und passende Verbindung. `repair` im Terminal
+  ruft die Dienstreparatur ohne Kopplung auf. Der Desktopstatus enthält
+  `autostart` und `update.available`. Unter dem Lock von `device.json` müssen
   Versuch und bisherige Verbindung noch stimmen, sonst gibt das Programm den
   verspätet ausgestellten Token zurück. Trennen und Widerruf beenden auch eine
   noch laufende Bestätigung. Nach `bye revoked` bleibt der alte `Link` beendet.
@@ -18860,13 +18872,16 @@ lesen und die neuen Einträge daraufsetzen (nur hinzufügen):
   (§4 „Eigene Abos (connect)“): `schema_version`, `uid`, `device_id` (16 hex),
   `name`, `platform`, `arch`, `version`, `created_at`, `last_seen_at`,
   `providers` (Stand der Abos, nie ein Chat), `access` (kann das Programm an echten
-  Projekten arbeiten). Trennen und Kontolöschung löschen
-  das Dokument. `connect_pairings/{sha256(code)}` — `uid`, `pairing_id`,
-  `created_at`, `expires_at`, bei Codes für die App `challenge`, `key` (öffentlicher Schlüssel und Name des
-  Browsers, der verbindet; nur für den Rechner); weg nach Gebrauch, beim Abbruch, nach
-  Ablauf (wenn die Seite fragt, sonst stündlich in `retention_maintenance.py`) oder mit
-  einer der nächsten Kopplungen. `connect_device_slots/{uid}` — `devices {device_id: token_hash}`,
-  `pairings`, `updated_at`: hält die Grenzen bei parallelen Anlagen. Nur der
+  Projekten arbeiten), gegebenenfalls `pending` bis zur Entscheidung.
+  Trennen und Kontolöschung löschen das Dokument.
+  `connect_pairings/{sha256(code)}` — `uid`, `pairing_id`, `order`,
+  `created_at`, `expires_at`, optional `challenge` und `key` (öffentlicher Schlüssel
+  und Name des Browsers). Ablehnen löscht den offenen Code. Nach Gebrauch,
+  Verdrängung oder erkanntem Ablauf bleibt kurz der Grund `reason` ohne Browserdaten.
+  Die stündliche `retention_maintenance.py` entfernt abgelaufene Einträge.
+  `connect_device_slots/{uid}` — `devices {device_id: token_hash}`,
+  `pairings` (mit `order`, ggf. `pending`, `awaiting` und Frist), `updated_at`,
+  ggf. `pending_until` zur Bereinigung. Hält die Grenzen bei parallelen Anlagen. Nur der
   Server liest und schreibt (Test in `tests/rules/`).
 - `push_devices/{uid}` — `schema_version`, `devices {id: {transport, endpoint, p256dh, auth |
   token, environment, seen_at}}` (id = SHA-256 der Adresse), höchstens 10; gelesen nur, wenn etwas verschickt

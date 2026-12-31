@@ -164,11 +164,22 @@ class PairingRequest(BaseModel):
 class CodeRequest(BaseModel):
     model_config = ConfigDict(extra="ignore", strict=True)
 
+    guided: bool = False
     code: str = Field(max_length=40)
     verifier: str | None = Field(default=None, max_length=100)
 
 
+class DeclineRequest(CodeRequest):
+    pairing_id: str = Field(pattern=r"^[0-9a-f]{32}$")
+
+
+class PairingProgress(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    awaiting: str | None = Field(default=None, pattern=r"^access$")
+
+
 class PairRequest(CodeRequest):
+    awaiting: str | None = Field(default=None, pattern=r"^access$")
     name: str = Field(default="", max_length=200)
     platform: str = Field(max_length=20)
     arch: str = Field(default="", max_length=20)
@@ -477,7 +488,8 @@ def inspect_code(request: Request, payload: CodeRequest):
     """Whose account a code belongs to, in full: the person at the computer
     decides by it, and a shortened address can be imitated."""
     try:
-        uid, key = devices.look(payload.code, verifier=payload.verifier)
+        info = devices.details(payload.code, verifier=payload.verifier, guided=payload.guided)
+        uid, key = info["uid"], info.get("key")
         if not _may_pair(uid):
             raise ConnectDeviceError("invalid_code")
         account = str(auth.get_user(uid).email or "").strip()
@@ -487,18 +499,36 @@ def inspect_code(request: Request, payload: CodeRequest):
         raise _unavailable("inspect", exc) from None
     if not account:
         raise _refused("invalid_code")
-    return {"account": account, **({"key": key} if key else {})}
+    detail = {"pairing_id": info["pairing_id"], "order": info.get("order", 0)} if payload.guided else {}
+    return {"account": account, **({"key": key} if key else {}), **detail}
+
+
+@router.post("/connect/pair/decline", status_code=204)
+@limiter.shared_limit("10/minute", scope="connect_pair")
+def decline_code(request: Request, payload: DeclineRequest):
+    try:
+        info = devices.details(payload.code, verifier=payload.verifier)
+        if info["pairing_id"] != payload.pairing_id:
+            raise ConnectDeviceError("invalid_code")
+        devices.cancel_pairing(info["uid"], payload.pairing_id)
+    except ConnectDeviceError as exc:
+        raise _refused(exc.code) from None
+    except Exception as exc:
+        raise _unavailable("decline", exc) from None
+    return Response(status_code=204)
 
 
 @router.post("/connect/pair", status_code=201)
 @limiter.shared_limit("10/minute", scope="connect_pair")
 def pair_computer(request: Request, payload: PairRequest, background_tasks: BackgroundTasks):
     """The computer's token. Its plaintext is in this answer and nowhere else, ever."""
+    guided = payload.guided or payload.awaiting is not None
     try:
         uid, device, token = devices.pair(
             payload.code, verifier=payload.verifier, name=payload.name, platform=connect_state.platform_of(payload.platform),
             arch=payload.arch if re.fullmatch(r"[A-Za-z0-9_-]{1,20}", payload.arch) else "",
-            version=connect_state.version_of(payload.version), allowed=_may_pair)
+            version=connect_state.version_of(payload.version), allowed=_may_pair,
+            guided=guided, awaiting=payload.awaiting)
     except ConnectDeviceError as exc:
         raise _refused(exc.code) from None
     except persistence_guard.AccountDeletionInProgress:
@@ -506,8 +536,27 @@ def pair_computer(request: Request, payload: PairRequest, background_tasks: Back
     except Exception as exc:
         raise _unavailable("pair", exc) from None
     logging.info("Connect computer paired device=%s platform=%s", device["id"], device["platform"] or "-")
-    background_tasks.add_task(_mail_new_computer, uid, device["name"])
-    return {"device_id": device["id"], "token": token, "account_key": connect_state.account_key(uid)}
+    if not guided:
+        background_tasks.add_task(_mail_new_computer, uid, device["name"])
+    return {"device_id": device["id"], "token": token, "account_key": connect_state.account_key(uid),
+            **({"pending": True} if guided else {})}
+
+
+@router.post("/connect/device/pairing", status_code=204)
+@limiter.limit("30/minute")
+def pairing_progress(request: Request, payload: PairingProgress, background_tasks: BackgroundTasks):
+    try:
+        token_hash = hash_token(_bearer(request.headers.get("authorization")))
+        done = devices.progress(token_hash, payload.awaiting)
+    except (InvalidToken, persistence_guard.AccountDeletionInProgress):
+        raise _refused("revoked") from None
+    except Exception as exc:
+        raise _unavailable("pairing progress", exc) from None
+    if not done:
+        raise _refused("revoked")
+    if not payload.awaiting:
+        background_tasks.add_task(_mail_new_computer, *done)
+    return Response(status_code=204)
 
 
 def _mail_new_computer(uid: str, name: str) -> None:

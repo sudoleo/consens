@@ -24,12 +24,12 @@ const same = (given, wanted) => {
 };
 
 const WORDS = {
-  de: { wait: "Bestätige auf deinem Computer", over: "Du kannst dieses Fenster schließen", old: "Dieser Link gilt nicht mehr" },
-  en: { wait: "Confirm on your computer", over: "You can close this window", old: "This link is no longer valid" },
+  de: { wait: "Bestätige auf deinem Computer", over: "Du kannst dieses Fenster schließen. Zum erneuten Verbinden melde dich auf consens.io mit dem richtigen Konto an und wähle in der App „Verbinden“.", old: "Dieser Link gilt nicht mehr" },
+  en: { wait: "Confirm on your computer", over: "You can close this window. To try again, sign in to the right account on consens.io and choose Connect in the app.", old: "This link is no longer valid" },
 };
 
 const page = (text, nonce, waiting) => `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>consens</title>
-<style nonce="${nonce}">:root{color-scheme:light dark}body{margin:0;height:100vh;display:grid;place-items:center;font:600 20px/1.3 system-ui;letter-spacing:-.01em;color:light-dark(#1d1d1f,#f5f5f7);background:light-dark(#fff,#050505)}</style>
+<style nonce="${nonce}">:root{color-scheme:light dark}body{margin:0;height:100vh;display:grid;place-items:center;font:600 20px/1.3 system-ui;letter-spacing:-.01em;color:light-dark(#1d1d1f,#f5f5f7);background:light-dark(#fff,#050505)}p{max-width:34em;margin:1.5em}</style>
 <p id="text" role="status">${text.now}</p>${waiting ? `<script nonce="${nonce}">
 const over = () => { document.getElementById("text").textContent = ${JSON.stringify(text.over)}; };
 const wait = () => fetch("/settled").then((answer) => answer.json()).then((end) => { if (end.to) location.replace(end.to); else if (end.over) over(); else wait(); }).catch(over);
