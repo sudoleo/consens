@@ -471,7 +471,7 @@ html.native-app :is(h1, .passage-row, .settings-page-title, .native-history-head
   }
   html.native-tabs-ready #bookmarksContainer:empty + .native-history-empty { margin-top: 24svh; }
   /* Where a chat goes that is settled: at the end of the list it leaves. */
-  html.native-tabs-ready body:not(.is-guest) .sidebar-head:not(.is-searching) ~ .sidebar-content .native-history-archive {
+  html.native-tabs-ready.native-page-turns body:not(.is-guest) .sidebar-head:not(.is-searching) ~ .sidebar-content .native-history-archive {
     display: flex;
     align-items: center;
     gap: 12px;
@@ -490,8 +490,8 @@ html.native-app :is(h1, .passage-row, .settings-page-title, .native-history-head
     &:active { background: var(--hover); }
   }
   /* Under an empty list it means something only once a chat went there. */
-  html.native-tabs-ready #bookmarksContainer:empty ~ .native-history-archive { justify-content: center; }
-  html.native-tabs-ready #bookmarksContainer:empty ~ .native-history-archive:not(.has-count) { display: none !important; }
+  html.native-tabs-ready.native-page-turns #bookmarksContainer:empty ~ .native-history-archive { justify-content: center; }
+  html.native-tabs-ready.native-page-turns #bookmarksContainer:empty ~ .native-history-archive:not(.has-count) { display: none !important; }
 
   html.native-tabs-ready body.is-watch-view .app-mobile-header {
     height: env(safe-area-inset-top, 0px);
