@@ -199,7 +199,10 @@ const MESSAGES = {
   "state.installing": ["{name}: wird installiert.", "{name}: being installed."],
   "state.signing_in": ["{name}: Die Anmeldung im Browser läuft.", "{name}: the sign-in in the browser is open."],
   "state.error": ["{name}: antwortet gerade nicht richtig ({detail}).", "{name}: does not respond properly right now ({detail})."],
-  "state.update_required": ["Claude: Claude Code ist zu alt. Aktualisieren: claude update", "Claude: Claude Code is too old. Update it: claude update"],
+  "state.update_required": [
+    "Claude Code ist zu alt. Aktualisiere es auf diesem Computer über den Weg, auf dem du es installiert hast.",
+    "Claude Code is out of date. Update it on this computer using the same method you used to install it.",
+  ],
   "state.update_required.gemini": ["Gemini: Googles Programm agy ist zu alt. Aktualisieren: agy update", "Gemini: Google's program agy is too old. Update it: agy update"],
   "state.not_eligible": ["{name}: Dieses Abo lässt sich hier nicht nutzen.", "{name}: this plan cannot be used here."],
   "login.first": ["Das ChatGPT-Programm von OpenAI wird geladen, etwa 150 MB.", "Downloading OpenAI's ChatGPT program, about 150 MB."],

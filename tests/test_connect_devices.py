@@ -465,3 +465,25 @@ def test_a_setup_link_that_was_not_sent_is_no_success(setup_mail, monkeypatch):
     assert setup_mail.ask().status_code == 502
     monkeypatch.setattr(setup_mail.router.mailer, "is_configured", lambda: False)
     assert setup_mail.ask().status_code == 503
+
+
+def test_provider_setup_paths_and_reset_times_are_bounded_and_scoped():
+    def state(name="claude", **fields):
+        return connect_state.providers_of({name: fields})[name]
+
+    for plan, path in [("claude", "/Users/Büro O'Neil/claude"), ("gemini", r"C:\Program Files\Büro\agy.exe")]:
+        assert state(plan, state="signed_out", path=path)["path"] == path
+    for bad in ["claude", "/tmp/bad\nline", "/tmp/bad\x7f", "/tmp/\u202eexe", "/" + "a" * 2048, None]:
+        assert "path" not in state(state="ready", path=bad)
+    assert "path" not in state("chatgpt", state="ready", path="/private/claude")
+    assert "path" not in state(state="absent", path="/private/claude")
+    at = 1800000000000
+    assert state(state="limited", resets_at=at)["resets_at"] == at
+    assert "resets_at" not in state(state="ready", resets_at=at)
+    for bad in [True, -1, 1800000000, 10**80, "now"]:
+        assert "resets_at" not in state(state="limited", resets_at=bad)
+    assert state("chatgpt", state="installing", download_mb=150)["download_mb"] == 150
+    assert "download_mb" not in state("chatgpt", state="ready", download_mb=150)
+    assert state(state="signed_out", detail="claude_free")["detail"] == "claude_free"
+    assert not state("chatgpt", state="signed_out", detail="claude_free")["detail"]
+    assert state("gemini", state="ready", detail="models_empty")["detail"] == "models_empty"

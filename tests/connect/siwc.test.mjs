@@ -220,3 +220,26 @@ test("signing out during an exchange keeps its late reply from replacing the nex
   await assert.rejects(old, { code: "cancelled" });
   assert.equal(account.status().email, "second@example.org");
 });
+
+test("switching registrations discards the previous tokens only after the new sign-in succeeds", async t => {
+  const { openai, account } = setup(t);
+  account.save({ client_id: "previous", id_token: "hint", email: "old@example.org", access_token: "old",
+    refresh_token: "old-refresh", expires_at: Date.now() / 1000 + 3000, scopes: [PLAN_SCOPE] });
+  const old = account.file;
+  await assert.rejects(account.signIn(openai.browser({ error: "access_denied" }), { another: true }), { code: "cancelled" });
+  assert.equal(await account.accessToken(), "old");
+  await account.signIn(openai.browser(), { another: true });
+  assert.equal(openai.asked.client_id, "dynamic_agent_client");
+  assert.equal(await account.accessToken(), "access-0");
+  assert.ok(!fs.existsSync(old));
+  assert.ok(!fs.existsSync(account.renewed));
+});
+
+test("only an explicit expiration is reported as an expired login", async t => {
+  const { openai, account } = setup(t);
+  openai.expires = 10;
+  await account.signIn(openai.browser());
+  openai.refreshError = "refresh_token_expired";
+  await assert.rejects(account.accessToken());
+  assert.equal(account.status().detail, "login_expired");
+});

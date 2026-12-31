@@ -39,9 +39,14 @@ export async function readChatGPTModels(token, { request = globalThis.fetch, url
   const response = await request(url, {
     headers: { authorization: `Bearer ${token}` }, redirect: "error", signal: AbortSignal.timeout(20_000),
   });
-  if (!response.ok) throw Object.assign(new Error("models"), { status: response.status });
+  if (!response.ok) {
+    const body = response.status === 403 ? await response.json().catch(() => null) : null;
+    const code = body?.error?.code === "chatpass_v2_scope_not_authorized" ? "plan_permission" : undefined;
+    throw Object.assign(new Error("models"), { status: response.status, code });
+  }
   const { models } = await response.json();
-  return (Array.isArray(models) ? models : [])
+  if (!Array.isArray(models)) throw new Error("models");
+  return models
     .filter((model) => model?.visibility === "list" && validModel(model.slug))
     .slice(0, 30)
     .map((model, index) => {

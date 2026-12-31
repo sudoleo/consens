@@ -32,6 +32,10 @@ const UNUSABLE = new Set([
   "refresh_token_invalidated", "refresh_token_reused",
 ]);
 
+export function unreachable(error) {
+  return ["ENETUNREACH", "EHOSTUNREACH", "ENOTFOUND", "EAI_AGAIN", "ECONNREFUSED", "ENETDOWN"].includes(error?.cause?.code || error?.code);
+}
+
 /** `code` is one of our own words. Provider text never travels in it. */
 export class SignInError extends Error {
   constructor(code) {
@@ -112,9 +116,18 @@ export class ChatGPTAccount {
 
   save(record) {
     this.settle();
+    const previous = this.file;
     const account = createHash("sha256").update(record.client_id).digest("hex").slice(0, 16);
-    writeJson(path.join(this.dir, `${account}.json`), record);
-    writeJson(path.join(this.dir, "active.json"), { account });
+    const next = path.join(this.dir, `${account}.json`);
+    writeJson(next, record);
+    if (previous === next) return;
+    try {
+      writeJson(path.join(this.dir, "active.json"), { account });
+    } catch (error) {
+      fs.rmSync(next, { force: true });
+      throw error;
+    }
+    if (previous) fs.rmSync(previous, { force: true });
   }
 
   hostId() {
@@ -128,7 +141,7 @@ export class ChatGPTAccount {
 
   status() {
     const record = this.record();
-    if (!record?.refresh_token) return { state: "signed_out", detail: "signed_out", email: "" };
+    if (!record?.refresh_token) return { state: "signed_out", detail: record?.expired ? "login_expired" : "signed_out", email: "" };
     if (!record.scopes?.includes(PLAN_SCOPE)) return { state: "error", detail: "not_eligible", email: record.email };
     // A verified subject can identify an account even without an email. Subjects are case sensitive.
     const owner = !record.email && record.subject && createHash("sha256").update(JSON.stringify([record.issuer, record.subject])).digest("hex").slice(0, 16);
@@ -139,10 +152,10 @@ export class ChatGPTAccount {
    * Opens OpenAI's own page in the browser and waits for its answer on
    * 127.0.0.1. `open` gets the address; nothing else ever sees it.
    */
-  async signIn(open) {
+  async signIn(open, { another = false } = {}) {
     if (this.attempt) throw new SignInError("busy");
     // An account that may not be used here is not offered once more.
-    const known = this.status().detail === "not_eligible" ? null : this.record();
+    const known = another || this.status().detail === "not_eligible" ? null : this.record();
     const attempt = { state: random(), nonce: random(), verifier: random(), known };
     this.attempt = attempt;
     let server;
@@ -150,7 +163,7 @@ export class ChatGPTAccount {
     try {
       const callback = new Promise((resolve, reject) => {
         server = http.createServer((request, response) => this.answer(request, response, attempt, resolve));
-        timer = setTimeout(() => reject(new SignInError("cancelled")), ATTEMPT_TIMEOUT);
+        timer = setTimeout(() => reject(new SignInError("login_expired")), ATTEMPT_TIMEOUT);
         attempt.cancel = () => reject(new SignInError("cancelled"));
       });
       callback.catch(() => {});
@@ -161,13 +174,21 @@ export class ChatGPTAccount {
       if (attempt !== this.attempt) throw new SignInError("cancelled");
       attempt.redirect = `http://127.0.0.1:${server.address().port}${CALLBACK}`;
       attempt.address = this.authorizeUrl(attempt);
-      await open(attempt.address);
+      try {
+        await open(attempt.address);
+      } catch {
+        throw new SignInError("browser_failed");
+      }
       const query = await callback;
       if (query.get("error")) throw new SignInError(query.get("error") === "access_denied" ? "cancelled" : "provider_error");
       const record = await this.exchange(attempt, query);
       // Signing out may overtake the exchange after the browser has already answered.
-      if (attempt !== this.attempt) throw new SignInError("cancelled");
-      this.save(record);
+      if (!record.refresh_token) throw new SignInError("provider_error");
+      // The token helper may still be renewing the previous registration.
+      await locked(this.lockFile, () => {
+        if (attempt !== this.attempt) throw new SignInError("cancelled");
+        this.save(record);
+      });
       return this.status();
     } finally {
       clearTimeout(timer);
@@ -268,13 +289,13 @@ export class ChatGPTAccount {
         method: "POST", body: new URLSearchParams(fields), redirect: "error", signal: AbortSignal.timeout(30_000),
         headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
       });
-    } catch {
-      throw new SignInError("provider_busy");
+    } catch (error) {
+      throw new SignInError(unreachable(error) ? "network_unreachable" : "provider_busy");
     }
     const body = await response.json().catch(() => ({}));
     if (response.ok) return body;
     const code = typeof body.error === "string" ? body.error : body.error?.code;
-    if (UNUSABLE.has(code)) throw new SignInError("signed_out");
+    if (UNUSABLE.has(code)) throw new SignInError(code.endsWith("_expired") ? "login_expired" : "signed_out");
     throw new SignInError(response.status >= 500 || response.status === 429 ? "provider_busy" : "provider_error");
   }
 
@@ -282,7 +303,9 @@ export class ChatGPTAccount {
     try {
       const response = await this.request(url, { redirect: "error", signal: AbortSignal.timeout(30_000) });
       if (response.ok) return await response.json();
-    } catch { /* reported below */ }
+    } catch (error) {
+      if (unreachable(error)) throw new SignInError("network_unreachable");
+    }
     throw new SignInError("provider_busy");
   }
 
@@ -350,7 +373,7 @@ export class ChatGPTAccount {
       }));
     } catch (error) {
       room.drop();
-      if (error.code === "signed_out") this.forgetTokens();
+      if (["signed_out", "login_expired"].includes(error.code)) this.forgetTokens(error.code === "login_expired");
       throw error;
     }
     this.unsaved = next;
@@ -370,12 +393,12 @@ export class ChatGPTAccount {
   }
 
   /** The registration stays: signing in again reuses the issued client and this host's id. */
-  forgetTokens() {
+  forgetTokens(expired = false) {
     const record = this.record();
     if (!record) return;
     const { client_id, email, issuer, subject, ext_agent_host_id } = record;
     this.unsaved = null;
-    forgetIn(this.file, { client_id, email, issuer, subject, ext_agent_host_id });
+    forgetIn(this.file, { client_id, email, issuer, subject, ext_agent_host_id, expired });
     fs.rmSync(this.renewed, { force: true });
   }
 

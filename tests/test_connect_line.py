@@ -1734,3 +1734,17 @@ def test_nothing_that_passes_is_stored_or_logged(server, caplog):
         assert secret not in caplog.text, secret
     assert MARKER not in repr(server.db.documents) and CHAT not in repr(server.db.documents)
     assert {path[0] for path in server.db.documents if path not in before} <= {"connect_devices", "connect_device_slots"}
+
+
+def test_provider_path_only_reaches_the_owner_while_online(server, caplog):
+    path = f"/Users/{MARKER}/Büro/claude"
+    computer = server.connected(hello={"providers": {"claude": {"state": "signed_out", "path": path}}})
+    own = server.client.get("/agent/connect", headers=headers()).json()
+    assert own["devices"][0]["providers"]["claude"]["path"] == path
+    assert MARKER not in server.client.get("/agent/connect", headers=headers(OTHER)).text
+    until(lambda: server.repo.list(UID)[0]["providers"].get("claude"))
+    assert MARKER not in str(server.repo.list(UID))
+    assert MARKER not in caplog.text
+    computer.send(t="providers", providers={"claude": {"state": "limited", "path": path, "resets_at": 1800000000000}})
+    until(lambda: server.hub.get(UID, computer.id).providers["claude"]["state"] == "limited")
+    assert server.client.get("/agent/connect", headers=headers()).json()["devices"][0]["providers"]["claude"]["resets_at"] == 1800000000000

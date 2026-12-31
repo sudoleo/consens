@@ -26,12 +26,12 @@ In a chat that already exists, a message written meanwhile waits in this browser
 ## Signed out, or the wrong account {#plan-signed-out}
 words: signed out, abgemeldet, sign in again, login expired, falsches Konto, account not allowed, plan can't be used, work account, Firmenkonto, free account, Abo wird nicht erkannt, is signed out, falsches Konto angemeldet, mit dem falschen Konto, private statt Arbeit, wrong Claude account, privates Konto, Claude sagt abgemeldet, switch account, Schulkonto, nicht mehr eingeloggt, ausgeloggt
 needs: own_plans
-- ChatGPT: [[Settings]] → [[Connections]] → [[Sign in]]; the page opens on the computer. [[OpenAI hasn’t enabled this account for consens]] means the account or workspace did not grant plan usage. Try [[Other account]] if you have another eligible one.
-- Claude: open Claude Code on that computer and sign in there. A free Claude account or an API key is not enough.
-{% if has.gemini_plan %}- Gemini: [[Settings]] → [[Connections]] → Gemini. If [[Google needs verification]] appears, choose [[Continue]] and follow Google’s instructions on the connected computer. After verification, come back and choose [[Sign in again]] with the same account. If Google asks again, wait a little and try signing in again. [[Open verification]] is for an unfinished check. If Google keeps refusing access, check that you verified the same account you selected for Gemini.
+- For ChatGPT, choose [[Settings]] → [[Connections]] → [[Sign in]]. OpenAI's page opens on the connected computer. [[OpenAI hasn’t enabled this account for consens]] can reflect a restriction on the account or workspace. Check the selected workspace and permission to use your plan. [[Other account]] starts a fresh sign-in. Cancelling leaves a working account connected.
+- For Claude, run the sign-in line for the detected Claude Code installation on that computer. Choose a paid Claude plan. Claude Free, API keys and Console accounts do not qualify.
+{% if has.gemini_plan %}- For Gemini, open [[Settings]] → [[Connections]] → Gemini. At [[Google needs verification]], choose [[Continue]] and follow Google’s instructions on the connected computer. Return and choose [[Sign in again]] with the same account. If Google asks again, check the account and wait a little. [[Open verification]] resumes an unfinished check.
 {% endif %}
-- [[This {provider} plan can’t be used here]]: the provider does not allow this account in other apps. For an account from work or school ask the administrator, or use another account.
-- [[{provider} may be logged in with another account now]]: a planned message was held back so that it does not run on the wrong account. Check the account, then send again.
+- [[This {provider} plan can’t be used here]] means the provider does not allow this account in other apps. For a work or school account, ask the administrator or use another account.
+- [[{provider} may be logged in with another account now]] means a planned message was held back. Check the account, then send again.
 
 ## The limit of the plan is used up {#plan-limit-reached}
 words: usage limit reached, rate limit, Limit erreicht, aufgebraucht Abo, wann wieder frei, ChatGPT limit for each app, used up for now, weekly limit reached, Limit vom Abo erreicht, Claude sagt Limit, my Claude is maxed out, out of messages, Codex limit, wann geht Claude wieder
@@ -44,7 +44,7 @@ The message says when it is free again, if the provider names a time. Until then
 words: update, version, veraltet, needs a newer, aktualisieren, neue Version, update needed, claude update, outdated, consens app out of date, zu alte Version, says outdated, muss ich updaten, warum kommt das Update nicht, update waits, wartet, Programm aktualisieren, how do I update, update Claude Code
 needs: own_plans
 - consens program: icon in the menu bar or taskbar → get the new version, or [[Settings]] → [[Connections]] → [[Update]] on that computer. Chats and sign-ins stay. Open the menu next to a connected computer to see its running version. If a newer version is available, the menu shows it too. Connect waits for answers and running projects to finish; the menu names what it is waiting for. End that, or leave it: the update then comes by itself. Reloading the page only refreshes the display.
-- Claude Code: open a terminal on that computer and run `claude update`.
+- For Claude Code, use the update offered for the detected installation. If consens cannot identify its source, use the original installer or package manager on that computer. For the native installer run `claude update`. For Homebrew run `brew upgrade claude-code` or `brew upgrade claude-code@latest` for the latest channel. For WinGet use `winget upgrade Anthropic.ClaudeCode`. For a global npm installation use `npm install -g @anthropic-ai/claude-code@latest` with the original npm prefix.
 {% if has.gemini_plan %}- Antigravity CLI (Gemini): run `agy update` there.
 {% endif %}
 
@@ -82,7 +82,10 @@ needs: own_plans
 - Already {{ computers }} computers: disconnect one first.
 - The window or terminal shows the wrong account: cancel (terminal: n), sign in to the right account in the browser, start again.
 - No space left, or the folder “.consens” in the user folder cannot be written: free some up or correct the rights.
-- Claude Code is missing: [[Set up]] → [[Install]], or install it oneself.
+- If Claude Code is missing, choose [[Set up]] → [[Install]], even if you have the Claude app. Run the sign-in line in PowerShell or Terminal on the connected computer.
+- For ChatGPT the first download is about 150 MB. If it stops, check the network and free space, then try again.
+- If the sign-in window did not open, check the default browser on that computer. Start a fresh sign-in if the previous one expired.
+- If the model list could not load, check the connection there and reopen [[Connections]]. If a provider returned no usable models, check the account and plan. Starting a chat requires at least one available model.
 - consens is unreachable: a company network may block it; try another network.
 
 ## Copies and projects cause trouble {#plan-copy-trouble}

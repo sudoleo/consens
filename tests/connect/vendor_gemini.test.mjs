@@ -125,7 +125,7 @@ posix("Connect ends only after half a program is gone, and not by itself meanwhi
 posix("why it did not work has a code the page has words for", async (t) => {
   const words = (said) => `#!/bin/bash\necho '${said}' >&2\nexit 1\n`;
   const cases = [
-    ["nobody answers", place(t, INSTALLS, { curl: "exit 6" }), "provider_busy"],
+    ["nobody answers", place(t, INSTALLS, { curl: "exit 6" }), "network_unreachable"],
     ["a page instead of the installer", place(t, "<!DOCTYPE html><p>Not here</p>"), "provider_busy"],
     ["the installer gets no program", place(t, words("Fatal: Failed to download release package from https://example.org.")), "provider_busy"],
     ["no space", place(t, words("curl: (23) No space left on device")), "disk_full"],
@@ -203,7 +203,8 @@ posix("a click opens Google's own sign-in, and nothing of what it prints is kept
   const here = signing(t, { signedOut: true });
   await here.providers.look("gemini");
   await here.press();
-  assert.deepEqual(here.states.map(([state]) => state), ["signed_out", "signing_in", "signed_out", "ready"]);
+  assert.deepEqual(here.states.map(([state]) => state), ["signed_out", "signing_in", "ready"]);
+  assert.equal(here.providers.shown().gemini.path, here.command);
   const [{ args, env }] = here.started();
   assert.deepEqual(args, ["login"]);
   assert.ok(!("GEMINI_API_KEY" in env));
@@ -273,7 +274,7 @@ posix("a sign-in that did not work says so until the next one, and one nobody fi
   const late = signing(t, { signedOut: true, login: "open" }, { limit: 300 });
   await late.providers.look("gemini");
   await late.press();
-  assert.deepEqual(late.states.at(-1), ["signed_out", "cancelled"]);
+  assert.deepEqual(late.states.at(-1), ["signed_out", "login_expired"]);
 });
 
 posix("asked again, the page opens anew, and closed plans leave nothing waiting", async (t) => {
