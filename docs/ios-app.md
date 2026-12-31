@@ -448,12 +448,19 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
 - **Eine geplante Aufgabe** (`watch-dashboard.js`) öffnet im selben Tempo.
   Aufgabe, Ziel und Zeitplan kommen als eigene Seite von rechts
   (`turnDetail`). Ein Finger vom linken Rand nimmt die Aufgabe zurück
-  (`swipeBack`), aber nicht beim Bearbeiten: Dort ginge Getipptes verloren.
+  (`native-page-back.js`), aber nicht beim Bearbeiten (`data-turns-back`
+  fehlt dann): Dort ginge Getipptes verloren.
   Hinter der Tastatur steht beim Bearbeiten eine deckende Fläche, sonst
   scheint die Liste durch.
-- **Ein Chat aus dem Archiv:** Das Archiv gleitet hinunter, das Profil darunter
-  verschwindet sofort (`openChat` in `chat-archive.js`). Mit seinem Ausblenden
-  leuchtete die Kontoseite zwischen Archiv und Chat kurz auf.
+- **Hilfe, Geteilte Links und Archivierte Chats** kommen wie die Seiten im
+  Profil von rechts, mit Zurück links und dem Finger vom linken Rand. Es sind
+  eigene `<dialog>`; `native-page-back.js` setzt `html.native-page-turns`,
+  daran hängen Bewegung und Aussehen (`native-navigation.css`). Links und
+  Chats stehen in einer Karte.
+- **Ein Chat aus dem Archiv:** Das Archiv geht nach links (`goes-on`), wie der
+  Verlauf darunter, das Profil verschwindet sofort (`openChat` in
+  `chat-archive.js`). Mit seinem Ausblenden leuchtete die Kontoseite zwischen
+  Archiv und Chat kurz auf.
 - **Ein Bild, das man nach unten wegwischt,** läuft vom Finger aus weiter und
   bleibt durchsichtig, bis es weg ist (`pullToClose` in `image-zoom.js`).
 - **Der Chat lässt sich nicht seitlich schieben.** Tabellen, Code, Formeln und

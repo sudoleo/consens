@@ -815,13 +815,17 @@
       ]
     },
     {
-      "name": "native-pull",
-      "note": "The iPhone app's lists pulled down past their top. A list pulled before the group is there only springs back.",
+      "name": "native-gestures",
+      "note": "The iPhone app's fingers that nothing waits for: a list pulled before the group is there only springs back, a page has its button.",
       "when": "html.native-app",
       "files": [
         {
           "file": "static/js/native-pull.js",
           "note": "History, Tasks, Projects, All chats (App.accountLine.refresh) and Scheduled (App.watchDashboard.renew), asked again by a pull."
+        },
+        {
+          "file": "static/js/native-page-back.js",
+          "note": "A finger from the left edge takes back a Watch (watch-dashboard.js), Help, the shared links or the archive."
         }
       ]
     },

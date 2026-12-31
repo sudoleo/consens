@@ -860,6 +860,67 @@ html.native-voice #launchDictationDialog .dictation-button:not([hidden]) {
     border-radius: 50%;
     &:active { opacity: .68; }
   }
+  /* Opened by a row with a chevron, they come and go as the pages of Settings do:
+     from the right, Back at the left, a finger from the edge. native-page-back.js sets the class, these rules
+     load with it. */
+  html.native-tabs-ready.native-page-turns :is(#helpModal, #chatArchiveDialog, #shareModal)[data-presentation="page"] {
+    --wait: calc(var(--dur-press) / 2);
+    transition-duration: calc(var(--dur-page) + var(--wait));
+    &::before, & > .modal-content { transition-duration: var(--dur-page); transition-timing-function: var(--ease-slide); transition-delay: var(--wait); }
+    &:not([open]) > .modal-content { translate: 100% 0; }
+    &.goes-on {
+      --wait: var(--dur-press);
+      &::before { display: none; }
+      &:not([open]) > .modal-content { translate: -100% 0; }
+    }
+    &[style*="--away"]::before { opacity: calc(1 - var(--away)); transition: none; }
+    & :is(.modal-content, .faq-body, .chat-archive-body, #shareModalBody) { touch-action: pan-y; }
+    /* The line under the title comes with the first scroll, as in Settings. */
+    & > .modal-content { timeline-scope: --page-scroll; }
+    & :is(.faq-body, .chat-archive-body, #shareModalBody) { scroll-timeline: --page-scroll y; }
+    & > .modal-content > :is(.faq-header, h2) {
+      border-bottom-color: transparent;
+      animation: page-bar-line var(--ease-linear) both;
+      animation-timeline: --page-scroll;
+      animation-range: 0 8px;
+    }
+    & > .modal-content > .close-button {
+      right: auto;
+      left: calc(16px + env(safe-area-inset-left, 0px));
+      padding: 0 2px 0 0;
+      color: var(--ink);
+      & > .close-icon { display: none; }
+    }
+    & :is(.chat-archive-list, .share-list) {
+      margin: 12px 0 0;
+      border-radius: 20px;
+      background: var(--ground);
+      overflow: hidden;
+      &:empty { display: none; }
+      & > li {
+        padding: 0 4px 0 16px;
+        border-radius: 0;
+        &:not(:first-child) { background: linear-gradient(var(--line-soft), var(--line-soft)) 16px 0 / 100% 1px no-repeat; }
+        &:is(.has-menu, :has(> :is(.chat-archive-open, .share-list-question):active)) { background-color: var(--hover); }
+      }
+    }
+    & .share-list { margin-inline: 16px; }
+    & .chat-archive-open { padding-inline: 0; background: none; }
+    & .chat-archive-list .chat-archive-name { font-size: 17px; }
+  }
+  html.native-tabs-ready.native-page-turns :is(#helpModal, #chatArchiveDialog, #shareModal)[data-presentation="page"] > .modal-content > .close-button::before {
+    content: "";
+    width: 24px;
+    height: 24px;
+    rotate: 90deg;
+    background: currentColor;
+    -webkit-mask: var(--chevron-mask) center / contain no-repeat;
+    mask: var(--chevron-mask) center / contain no-repeat;
+  }
+  @keyframes page-bar-line { to { border-bottom-color: var(--line-soft); } }
+  @starting-style {
+    html.native-tabs-ready.native-page-turns :is(#helpModal, #chatArchiveDialog, #shareModal)[data-presentation="page"][open] > .modal-content { translate: 100% 0; }
+  }
   /* As every other page. Back, the list is painted first: without the wait 40% of the way is gone in the first picture. */
   html.native-tabs-ready dialog.wd-detail[data-presentation="page"] {
     --wait: calc(var(--dur-press) / 2);

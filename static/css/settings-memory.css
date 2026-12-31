@@ -2081,6 +2081,10 @@ p.memory-field-hint {
     --memory-inset: var(--settings-row-inset, 16px);
   }
 
+  #systemPromptModal[data-presentation="page"] .memory-skeleton-title {
+    margin: 34px calc(var(--settings-inset) + var(--settings-row-inset)) 11px;
+  }
+
   #systemPromptModal[data-presentation="page"] .memory-group.is-empty > .memory-card {
     border: 0;
     background: var(--ground);
