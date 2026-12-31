@@ -1028,9 +1028,13 @@ body .chat-input-container :is(.model-picker-menu, .attach-menu)[data-popover]:n
   padding-right: 4px;
 }
 
-.toast[data-tone="error"]::before {
+/* The dot stands before the first line, however many follow. */
+.toast[data-tone="error"] > .toast-text { position: relative; padding-left: 17px; }
+.toast[data-tone="error"] > .toast-text::before {
   content: "";
-  flex: none;
+  position: absolute;
+  top: calc(var(--toast-air, 0px) + .7em - 3.5px);
+  left: 0;
   width: 7px;
   height: 7px;
   border-radius: var(--radius-pill);
@@ -1132,7 +1136,7 @@ body .chat-input-container :is(.model-picker-menu, .attach-menu)[data-popover]:n
 
   .toast-text {
     flex: 1 1 auto;
-    padding-block: var(--toast-air, 0);
+    padding-block: var(--toast-air, 0px);
   }
 
   /* A long text would have too little width beside the button, which then
@@ -1140,21 +1144,15 @@ body .chat-input-container :is(.model-picker-menu, .attach-menu)[data-popover]:n
   .toast.has-action {
     flex-wrap: wrap;
     justify-content: flex-end;
-    column-gap: 2px;
+    gap: 0 2px;
     padding: 1px 4px 1px 18px;
-    --toast-air: 8px;
+    --toast-air: 11px;
   }
-
-  /* The dot (7px and the gap) stays on the text's line. */
-  .toast[data-tone="error"] > .toast-text {
-    max-width: calc(100% - 19px);
-  }
-
 }
 
 /* A short heading and its value stay together, even beside a phone keyboard. */
 .toast.has-heading.has-action {
-  --toast-air: 0;
+  --toast-air: 0px;
   position: relative;
   flex-wrap: nowrap;
   gap: 12px;
