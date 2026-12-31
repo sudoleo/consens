@@ -889,7 +889,7 @@
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => resolve(String(reader.result || ''));
-      reader.onerror = () => reject(new Error('Preview is not available in this browser.'));
+      reader.onerror = () => reject(new Error('This file can’t be previewed here.'));
       reader[how](blob);
     });
   }

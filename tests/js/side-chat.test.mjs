@@ -253,7 +253,7 @@ describe("side chat (side-chat.js)", () => {
     streams[0].resolve({ ok: false, status: 404, data: { error: "Chat not found" } });
     await settle();
     expect(streams).toHaveLength(1);
-    expect(document.querySelector(".side-chat-problem").textContent).toContain("Reload the page");
+    expect(document.querySelector(".side-chat-problem").textContent).toContain("Open it again");
     document.querySelector(".side-chat-problem .side-chat-again").click();
     await settle();
     expect(streams[1].body.chat_id).toBe("old");
@@ -544,6 +544,6 @@ it.each(["old", "middle", undefined])("checks the predecessor (%s) before sendin
   if (replaces === "old") expect(streams[0].body.chat_id).toBe("current");
   else {
     expect(streams).toHaveLength(0);
-    expect(document.querySelector(".side-chat-problem").textContent).toContain("Reload the page");
+    expect(document.querySelector(".side-chat-problem").textContent).toContain("Open it again");
   }
 });

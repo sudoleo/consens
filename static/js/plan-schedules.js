@@ -500,7 +500,7 @@
         if (own?.own.length || own?.tasks.some(task => task.where !== "cloud")) said.push({ key: `away:${device.id}`, words: t("{computer} isn’t reachable. You see its tasks as they were {when}", { ...vars, when: App.format.relative(Math.max(own.at, own.ownAt)) }) });
       } else if (!device.schedules) said.push({ key: `old:${device.id}`, words: t("The tasks of {computer} appear once the consens program there has updated itself.", vars) });
       else if (own?.status === "closed") {
-        said.push({ key: `closed:${device.id}`, words: t("Allow this browser on {computer} to see what Claude and ChatGPT do there on a schedule.", vars),
+        said.push({ key: `closed:${device.id}`, words: t("Allow this device on {computer} to see what Claude and ChatGPT do there on a schedule.", vars),
           action: { label: t("Allow"), run: async () => { if (await App.connectAccess?.ready(device.id)) load({ force: true }); } } });
       } else if (own?.status === "failed" || own?.ownFailed || own?.sources.some(source => source.state === "failed")) {
         said.push({ key: `failed:${device.id}`, words: t("Not all tasks of {computer} could be read.", vars), action: { label: t("Try again"), run: () => load({ force: true }) } });

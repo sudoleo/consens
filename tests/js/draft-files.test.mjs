@@ -495,7 +495,7 @@ describe("the files of a draft", () => {
     const page = boot({ open() { throw new Error("blocked"); } });
     const warn = page.window.App.showPopup = vi.fn();
     page.attach();
-    await vi.waitFor(() => expect(warn).toHaveBeenCalledWith(expect.stringMatching(/reload/i)));
+    await vi.waitFor(() => expect(warn).toHaveBeenCalledWith(expect.stringMatching(/before you close/)));
     expect(page.files()).toEqual(["plan.txt"]);
   });
 });

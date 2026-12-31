@@ -607,7 +607,7 @@
       return t("Allow this device on {computer} first.", where);
     }
     if (code === "proof_expired") return t("Set the time on this device and on {computer} to automatic, then try again.", where);
-    if (code === "hold_changed") return t("{computer} is asking something else than what stands here. Reload the page and look again.", where);
+    if (code === "hold_changed") return t("{computer} is asking something else than what stands here. Open this chat again and look.", where);
     return code === "device_offline" ? t("{computer} isn’t reachable. Your answer did not arrive.", where) : t("Your answer did not arrive. Try again.");
   }
 

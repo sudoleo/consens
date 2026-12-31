@@ -4777,7 +4777,8 @@
       if (window.auth?.currentUser !== user) return;
       if (response.status === 401 && !renew && !planComputer(chatId)) { renew = true; retry(); return; }
       if ([401, 403].includes(response.status)) {
-        App.showPopup?.("The stop wasn’t confirmed. Make sure you’re logged in and reload this tab.");
+        App.toast?.({ message: "The stop wasn’t confirmed. Make sure you’re logged in.", key: "stop", tone: "error",
+          action: { label: "Try again", onAction: () => { renew = true; attempt(); } } });
         return;
       }
       renew = false;
@@ -4954,7 +4955,8 @@
         // Followed meanwhile: the chat was opened while its turn runs (followRunning).
         if (followed()) continue;
         if (state === "deferred") {
-          App.showPopup?.("The response couldn’t be checked. Your message is saved in this tab. Reload to try again.");
+          App.toast?.({ message: "The response couldn’t be checked. Your message is saved.", key: "resume", tone: "error",
+            action: { label: "Try again", onAction: () => { if (!current()) return; resumedFor = null; resumePending(); } } });
           continue;
         }
         // A message that waited for the response was dropped with the record
@@ -6366,7 +6368,7 @@
       App.userSettings.chatReviewers?.remember(chatId, context.metadata.chatReviewers, temporary);
       // The entry can be another one by now (chat-handoff.js move, adoptRunId).
       context.metadata.asks.bookmark_id = context.bookmark.id;
-      if (context.attachments.length && !App.agentWorkspace) throw new Error("File uploads are unavailable. Reload and retry.");
+      if (context.attachments.length && !App.agentWorkspace) throw new Error("Files can’t be uploaded right now. Close consens.io, open it again and retry.");
       if (!retry) await App.agentWorkspace?.upload(context, headers, signal);
       // What a quote says names nobody.
       const typed = App.quote?.split?.(question).typed ?? question;

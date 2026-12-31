@@ -7648,8 +7648,12 @@ describe("agent turns that outlive their connection", () => {
     const pending = sentRecord({ queue: [{ text: "Und auf Deutsch", state: "queued" }] });
     const { window: w, dom } = bootFollow({ before: window => window.sessionStorage.setItem(key, JSON.stringify([pending])) });
     w.streamSSERequest.mockResolvedValue({ ok: false, status, data: status === 200 ? { unreadable: true } : {} });
+    w.App.toast = vi.fn();
     await selectAgent(w);
-    await vi.waitFor(() => expect(w.App.showPopup).toHaveBeenCalled());
+    await vi.waitFor(() => expect(w.App.toast).toHaveBeenCalled());
+    // Its button asks again on the spot, without a reload.
+    w.App.toast.mock.lastCall[0].action.onAction();
+    await vi.waitFor(() => expect(w.App.toast).toHaveBeenCalledTimes(2));
     expect(JSON.parse(w.sessionStorage.getItem(key))).toEqual([pending]);
     expect(w.document.querySelector("#questionInput").value).toBe("");
     expect(w.App.runRegistry.list()).toHaveLength(0);
@@ -7667,11 +7671,12 @@ describe("agent turns that outlive their connection", () => {
     await selectAgent(w);
     await vi.waitFor(() => expect(finish).toBeTypeOf("function"));
     w.auth.currentUser = { uid: "other", getIdToken: async () => "other" };
+    w.App.toast = vi.fn();
     finish("new");
     await new Promise(resolve => setTimeout(resolve, 0));
     expect(w.streamSSERequest).toHaveBeenCalledOnce();
     expect(JSON.parse(w.sessionStorage.getItem(key))).toEqual([pending]);
-    expect(w.App.showPopup).not.toHaveBeenCalled();
+    expect(w.App.toast).not.toHaveBeenCalled();
     dom.window.close();
   });
 
@@ -8274,6 +8279,7 @@ describe("agent turns that outlive their connection", () => {
     const fetch = w.fetch.getMockImplementation();
     const attempts = [];
     w.auth.currentUser.getIdToken = async renew => renew ? "new" : "old";
+    w.App.toast = vi.fn();
     w.fetch.mockImplementation(async (url, init) => {
       if (!String(url).endsWith("/stop")) return fetch(url, init);
       attempts.push(init.headers.Authorization);
@@ -8282,7 +8288,7 @@ describe("agent turns that outlive their connection", () => {
     await selectAgent(w);
     await vi.waitFor(() => expect(attempts).toHaveLength(1));
     w.dispatchEvent(new w.Event("online"));
-    await vi.waitFor(() => expect(w.App.showPopup).toHaveBeenCalledWith("The stop wasn’t confirmed. Make sure you’re logged in and reload this tab."));
+    await vi.waitFor(() => expect(w.App.toast).toHaveBeenCalledWith(expect.objectContaining({ message: "The stop wasn’t confirmed. Make sure you’re logged in." })));
     expect(attempts).toEqual(status === 401 ? ["Bearer old", "Bearer new"] : ["Bearer old"]);
     expect(JSON.parse(w.sessionStorage.getItem(key))).toEqual([pending]);
     expect(w.streamSSERequest).not.toHaveBeenCalled();

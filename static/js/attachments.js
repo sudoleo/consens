@@ -327,7 +327,7 @@
       return new Promise(function (resolve, reject) {
         const reader = new FileReader();
         reader.onload = function () { resolve(String(reader.result || "")); };
-        reader.onabort = reader.onerror = function () { reject(new Error("Preview is not available in this browser.")); };
+        reader.onabort = reader.onerror = function () { reject(new Error("This file can’t be previewed here.")); };
         reader.readAsDataURL(blob);
       });
     }

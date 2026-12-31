@@ -290,7 +290,7 @@
       state.saved = null;
       state.uid = null;
       writeSwitches(emptyProfile());
-      setStatus("Log in to set up your memory — it lives on your account, not in this browser.", "muted");
+      setStatus("Log in to set up your memory — it lives on your account, not on this device.", "muted");
       renderAll();
       return false;
     }
