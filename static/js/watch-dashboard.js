@@ -1352,6 +1352,7 @@
       list.append(entry);
     }
     box.append(list);
+    if (item.source === 'consens' && item.runs[0].code === 'model_unavailable') box.append(changePlan(item, 'wd-pill', 'Choose another model', { at: 'who', key: 'model' }));
     if (!all) {
       const more = button('wd-finds-more', App.t('Show all {count} runs', { count: item.runs.length }), () => {
         page.detail.allRuns = item.key;
@@ -1520,7 +1521,7 @@
     const now = schedules.running(item);
     const status = el('p', 'wd-detail-status');
     const paused = own && !item.enabled && !item.over && item.when?.every !== 'once';
-    const words = el('span', '', now ? App.t(paused ? 'Running now · schedule paused' : 'Running now') : item.over ? App.t(own ? item.runs[0]?.state === 'missed' ? 'Did not run' : 'Done' : 'Ended') : !item.enabled ? App.t('Paused')
+    const words = el('span', '', now ? App.t(paused ? 'Running now · schedule paused' : 'Running now') : item.over ? App.t(own ? App.planTasks.endText(item) : 'Ended') : !item.enabled ? App.t('Paused')
       : item.next ? App.t('Next run {when}', { when: App.format.upcoming(item.next) }) : App.t('Active'));
     words.setAttribute('data-i18n-skip', '');
     status.append(el('span', 'wd-status-dot ' + (now ? 'is-now' : item.enabled && !item.over ? 'is-on' : 'is-off')), words);

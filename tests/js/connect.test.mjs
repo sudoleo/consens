@@ -815,8 +815,22 @@ describe('what the provider did beside the answer', () => {
     expect([shown.agent_context, connect.room()]).toEqual([undefined, null]);
   });
 
+  it('the same evidence reaches a loaded answer and its live activity', async () => {
+    for (const answered_model of [undefined, 'claude-opus-5-7']) {
+      const settings = { model_id: 'plan:claude:opus', label: answered_model ? 'Claude Opus 5.7' : 'Claude Opus 5.6', answered_model,
+        rerouted: { from: 'Claude Opus 5.6', to: answered_model ? 'Claude Opus 5.7' : 'Claude Opus 5.4' } };
+      const { connect } = await boot([computer()], page({ agent_settings: settings, agent_activity: [{ kind: 'status', id: 'a', settings }] }));
+      const shown = await read(connect);
+      for (const item of [shown.agent_settings, shown.agent_activity[0].settings]) {
+        expect(item.answered_model).toBe(answered_model);
+        expect(item.label).toBe(answered_model ? 'Claude Opus 5.7' : 'Claude Opus');
+        expect(Boolean(item.rerouted)).toBe(Boolean(answered_model));
+      }
+    }
+  });
+
   it('takes over which model answered instead, and nothing else of it', async () => {
-    const settings = { model_id: 'plan:claude:m1', rerouted: { from: 'Claude Opus 5.6', to: 'Claude Opus 5.5', why: 'odd', more: 1 } };
+    const settings = { model_id: 'plan:claude:m1', answered_model: 'claude-opus-5-5', label: 'Claude Opus 5.5', rerouted: { from: 'Claude Opus 5.6', to: 'Claude Opus 5.5', why: 'odd', more: 1 } };
     const { connect } = await boot([computer()], page({ agent_settings: settings, agent_activity: [{ kind: 'status', id: 'a', settings }] }));
     const shown = await read(connect), wanted = { from: 'Claude Opus 5.6', to: 'Claude Opus 5.5', why: 'unavailable' };
     expect([shown.agent_settings.rerouted, shown.agent_activity[0].settings.rerouted]).toEqual([wanted, wanted]);

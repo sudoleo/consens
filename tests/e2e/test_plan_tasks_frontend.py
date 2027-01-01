@@ -368,6 +368,28 @@ def test_a_copied_task_shows_the_last_two_actual_models_and_stays_active(browser
         context.close()
 
 
+@pytest.mark.parametrize("view", [DESKTOP, NARROW], ids=["desktop", "phone"])
+def test_a_missed_one_time_model_leads_to_the_model_picker(browser, phase4_server, view):
+    once = own(1, "Abhängigkeiten prüfen", {"every": "once", "at": _iso(hours=-2)},
+               over=True, enabled=False, next=None, runs=[ran("failed", code="model_unavailable", hours=-2)])
+    doer = Doer(own=[once])
+    context, page = open_page(browser, phase4_server, doer, view, watches=[])
+    try:
+        plan_rows(page).locator(".aw-open").click()
+        panel = page.locator("dialog.wd-detail[open]")
+        expect(panel.locator(".wd-detail-status")).to_have_text("Nicht gelaufen")
+        expect(panel.locator(".wd-find")).to_contain_text("Das Modell war nicht verfügbar.")
+        button = panel.get_by_role("button", name="Anderes Modell wählen")
+        expect(button).to_be_visible()
+        assert panel.evaluate(FITS)
+        shot(page, f"modell-fehlt-{view[0]}")
+        button.click()
+        expect(page.locator('dialog.watch-sheet[open] select[id^="wcPlanModel"]')).to_be_visible()
+        assert not doer.asked_for
+    finally:
+        context.close()
+
+
 @ALL
 def test_a_task_of_the_claude_app_is_taken_over(browser, phase4_server, view):
     doer = Doer({**device(), "schedules": 3, "access": 1}, tasks=[THIRD], sources=[{"id": "claude_app", "state": "ready"}])

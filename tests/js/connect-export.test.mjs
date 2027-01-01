@@ -60,8 +60,17 @@ describe("a chat on the user's computer as a file", () => {
 });
 
 it("answer evidence: Markdown names the model that answered after a redirect", () => {
-  const agent_settings = { label: "Claude Opus 5.6", rerouted: { to: "Claude Opus 5.7" } };
+  const agent_settings = { model_id: "plan:claude:opus", label: "Claude Opus 5.7", answered_model: "claude-opus-5-7", rerouted: { to: "Claude Opus 5.7" } };
   const doc = boot().write("Trip", [{ question: "Go?", consensus: "Yes.", agent_settings }]);
   expect(doc).toContain("Claude Opus 5.7");
   expect(doc).not.toContain("Claude Opus 5.6");
+});
+
+it("old answers and columns keep only their Claude family", () => {
+  const one = { model_id: "plan:claude:opus", label: "Claude Opus 5.6" };
+  for (const agent_settings of [one, { ...one, rerouted: { to: "Claude Opus 5.4" } }, { several: [{ ...one, at: [0, 3] }, { label: "GPT", at: [4, 6] }] }]) {
+    const doc = boot().write("Trip", [{ question: "Go?", consensus: "Yes OK", agent_settings }]);
+    expect(doc).toContain("Claude Opus");
+    expect(doc).not.toMatch(/5\.[46]/);
+  }
 });

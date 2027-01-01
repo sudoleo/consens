@@ -168,7 +168,7 @@ def test_a_helper_is_read_and_written_to_in_the_panel(browser, phase4_server, vi
         top.get_by_role("button", name=re.compile("Oberfläche bauen")).click()
         opened = level(panel)
         expect(opened.locator("h2").first).to_have_text("Oberfläche bauen")
-        expect(opened.locator(".helper-label")).to_have_text("Claude Opus 5.6")
+        expect(opened.locator(".helper-label")).to_have_text("Claude Opus")
         expect(opened.locator(".helper-activity")).to_contain_text("Ich baue zuerst die Übersicht.")
         expect(page.locator("#helperDialog[open]")).to_have_count(0)
         # Its code came after the click, and the level only then.

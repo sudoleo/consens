@@ -14,10 +14,10 @@
   let serial = 0;
 
   // null where no single model answers: a comparison, several answers nobody chose from yet, or Automatic before it has chosen.
-  function modelIn(settings) {
+  function modelIn(settings, choosing) {
     const id = String(settings?.model_id || "");
     if (!id || id === "plan:auto" || (settings.several?.length && !settings.picked)) return null;
-    let label = String(settings.rerouted?.to || settings.label || App.agentChat?.modelLabel?.(id) || "").trim();
+    let label = String((choosing ? settings.label : App.answerModel(settings).label) || App.agentChat?.modelLabel?.(id) || "").trim();
     // The menu leaves out "Claude" (connect.js), a saved message has the whole name.
     if (label && App.connect?.planOf?.(id) === "claude" && !/^claude\b/i.test(label)) label = ["Claude", label].join(" ");
     return label ? { id, label } : null;
@@ -144,7 +144,7 @@
   // `turn`: once it is saved. `answers`: the words of its answer come in.
   function ranOn(head, settings, { live = false, turn = null, answers = false } = {}) {
     if (!head) return;
-    const now = modelIn(settings), was = ran.get(head), knew = about.get(head);
+    const now = modelIn(settings, live && !answers && !turn), was = ran.get(head), knew = about.get(head);
     if (was?.id === now?.id && was?.label === now?.label && (knew?.turn || null) === (turn || null) && Boolean(knew?.answers) === answers) return;
     about.set(head, { turn, answers });
     if (now) ran.set(head, now);

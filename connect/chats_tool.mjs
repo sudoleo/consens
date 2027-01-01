@@ -12,7 +12,7 @@
 import { publicProject } from "./access.mjs";
 import { REASON } from "./balance.mjs";
 import { Coordination, leads, MOST_STARTED, PAUSED, UPDATE_CHARS } from "./coordinate.mjs";
-import { FAILURES } from "./frames.mjs";
+import { FAILURES, answerLabel, answerText } from "./frames.mjs";
 import { titled } from "./letters.mjs";
 import { reviewAhead, reviewState, reviewTold } from "./reviewed.mjs";
 import { withoutSecrets } from "./secrets.mjs";
@@ -301,7 +301,7 @@ export class ChatTools {
     const turn = live?.turn || this.last(chat);
     const place = hit && this.store.shown(() => this.store.findTurn(chat.id, hit.turn_id));
     return [
-      `${titled(chat.title)} (chat_id ${chat.id}, ${chat.model_label || "unknown model"})`,
+      `${titled(chat.title)} (chat_id ${chat.id}, ${answerLabel(turn?.agent_settings) || chat.model_label || "unknown model"})`,
       `${live ? `State: ${this.state(chat, live, turn)}` : `Begun ${day(chat.created_at)}. Last used ${stamp(chat.updated_at)}.`} ${this.where(run, chat)}${chat.archived_at ? " The person put it away." : ""} Messages: ${chat.turn_count}.${live ? "" : this.reviewed(turn)}`,
       turn && heldBack(turn) ? `Last message: ${HELD}` : `Last message: ${line(chat.query, 200)}`,
       ...(place && !heldBack(place) ? [`Found in ${hit.place === "question" ? "message" : "the answer to message"} ${place.position}: ${line(`${hit.before}${hit.match}${hit.after}`, 300)}`] : []),
@@ -347,7 +347,7 @@ export class ChatTools {
     const turn = run?.turn || this.last(chat);
     const files = this.files(turn);
     return [
-      `${titled(chat.title)} (chat_id ${chat.id}, ${chat.model_label || "unknown model"})`,
+      `${titled(chat.title)} (chat_id ${chat.id}, ${answerLabel(turn?.agent_settings) || chat.model_label || "unknown model"})`,
       `State: ${this.state(chat, run, turn)}`,
       ...(chat.twin ? [run ? "Works in its own copy of the project." : Coordination.placeTold(chat)] : []),
       turn && heldBack(turn) ? `Last message: ${HELD}` : `Last message (${asker(turn)}): ${line(chat.query, 300)}`,
@@ -488,7 +488,7 @@ export class ChatTools {
       const text = work ? withoutSecrets(noteText(item)) : noteText(item);
       return [`${who}${chat?.info || chat?.state ? " (information only)" : ""}${reportSource(chat)}: ${heardWords(text, item.dictated)}${namedPictures(item.pictures)}`];
     }).join("\n\n");
-    const answer = turn.assistant_response || (turn.status === "pending" ? "(still being written)" : "(none)");
+    const answer = answerText(turn) || (turn.status === "pending" ? "(still being written)" : "(none)");
     const files = this.files(turn);
     const room = Math.max(500, most - asked.length - 400);
     // Of a long piece of work the last words matter most, and of the answer the first.
@@ -503,7 +503,7 @@ export class ChatTools {
     return [
       `Message ${position}, ${stamp(turn.created_at)}, ${asker(turn)}:\n${heardWords(full ? question : asked, turn.agent_settings?.dictated)}`,
       ...[source, timing, work, words && `While it was being answered:\n${words}`].filter(Boolean),
-      `Answer (${turn.agent_settings?.rerouted?.to || turn.agent_settings?.label || "unknown model"}${turn.status === "failed" ? ", ended early" : ""}):\n${shown}`,
+      `Answer (${answerLabel(turn.agent_settings) || "unknown model"}${turn.status === "failed" ? ", ended early" : ""}):\n${shown}`,
       ...(review ? [`Review of this answer: ${review}`] : []),
       ...(files.length ? [`Changed files: ${files.slice(0, full ? files.length : FILES * 2).join(", ")}`] : []),
     ].join("\n\n");

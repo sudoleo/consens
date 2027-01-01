@@ -30,7 +30,7 @@ import path from "node:path";
 import { Refusal, above, publicProject } from "./access.mjs";
 import { agree, copyTarget, departs, sameTarget } from "./agreed.mjs";
 import { GRACE, zoneNow } from "./clock.mjs";
-import { claudeName, turnId } from "./frames.mjs";
+import { answerLabel, claudeName, turnId } from "./frames.mjs";
 import { keeps, markOf } from "./guide.mjs";
 import { HOLD_SECONDS } from "./holds.mjs";
 import { SOURCES, ownWords } from "./checks.mjs";
@@ -58,7 +58,7 @@ const ALL_MONTHS = Array.from({ length: 12 }, (_, i) => i + 1);
 const EVERY = ["once", "hourly", "every_6_hours", "daily", "days", "weekdays", "weekly", "monthly"];
 const MOST_DAYS = 10;
 /** Of these the person has to hear and decide anew. The others may be over by the next time. */
-const RIGHTS = ["access_denied", "access_changed", "device_unknown", "folder_unknown", "folder_needed", "project_fixed", "chat_unsigned", "chat_gone", "chat_damaged", "account_changed", "account_unsure", "folder_changed", "model_unavailable"];
+const RIGHTS = ["access_denied", "access_changed", "device_unknown", "folder_unknown", "folder_needed", "project_fixed", "chat_unsigned", "chat_gone", "chat_damaged", "account_changed", "account_unsure", "folder_changed"];
 /** These may pass within the time a run has. */
 const PASSING = ["offline", "busy", "undecided", "goes_on", "signing_in", "account_unsure", "disk_full", "not_saved"];
 /** What the person has open in the chat (runs.mjs `open`): no later run begins either until they have seen to it, so they hear of it also where a missed one alone is no news. */
@@ -551,7 +551,6 @@ export class Planned {
     const revision = conditional ? this.compare(task) : "";
     if (conditional && !revision) return;
     const refused = this.refusal(order);
-    if (due && refused === "model_unavailable") refuse(refused);
     const run = this.claim(task, { due, request, revision });
     const reader = readerOf(order);
     // Whoever pressed "Run now" waits for it, and the first one has nothing to be compared with.
@@ -624,6 +623,12 @@ export class Planned {
     const mine = task?.runs.find(({ turn }) => turn === run.turn.id);
     if (!mine) return;
     this.settle(task, mine, run.turn);
+    // Keep this beyond the ten visible runs and across restarts. A success, even a manual one, ends the outage.
+    if (mine.state === "done") delete task.model_missing;
+    else if (mine.due && mine.code === "model_unavailable") {
+      run.planned.repeatFailure = task.model_missing;
+      task.model_missing = true;
+    }
     if (run.planned.early && mine.code === "clock_changed" && task.order === run.planned.order) {
       task.runs = task.runs.filter(item => item !== mine);
       task.enabled = true;
@@ -684,15 +689,18 @@ export class Planned {
   /** The same for a run or a helper of one, null for an answer nobody scheduled. */
   telling(run) {
     const task = run.planned && this.tasks.get(run.planned.task);
-    return task ? this.channels(task, run.turn.id, Boolean(run.planned.due)) : null;
+    if (!task) return null;
+    const channels = this.channels(task, run.turn.id, Boolean(run.planned.due));
+    const code = run.turn.error_code;
+    if (code === "model_unavailable" || (code === "signed_out" && run.provider === "claude")) channels.reason = code;
+    return channels;
   }
 
   /** Several at once, as after the computer was connected anew, are one message. */
   tellOff() {
     const tasks = this.off.splice(0);
     // Only who said no gets none: how often a task runs says nothing about this one message.
-    const reason = tasks.every(task => task.off === "model_unavailable") ? "model_unavailable" : undefined;
-    this.runs.news.tell("", "off", { run: randomBytes(16).toString("hex"), reason, mail: tasks.some(({ mail }) => mail !== false), telegram: tasks.some(({ telegram }) => telegram !== false) });
+    this.runs.news.tell("", "off", { run: randomBytes(16).toString("hex"), mail: tasks.some(({ mail }) => mail !== false), telegram: tasks.some(({ telegram }) => telegram !== false) });
   }
 
   /** `turn` is how it ended. A chat that was deleted meanwhile took it along. */
@@ -703,7 +711,7 @@ export class Planned {
       Object.assign(run, { state: "done", text: plainText(gistOf(turn.assistant_response), 400) });
       const settings = turn.agent_settings;
       if (turn.provider === "claude" && settings?.answered_model) {
-        run.model = settings.label;
+        run.model = answerLabel(settings);
         const requested = claudeName(settings.model);
         if (requested && requested !== run.model) run.requested = requested;
       }
@@ -803,6 +811,7 @@ export class Planned {
     if (there()) return there();
     if (taken && !/^[0-9a-f]{16}$/.test(taken)) throw new Refusal(422, "invalid_request");
     const read = this.read(given, asked);
+    if (taken && read.provider === "claude" && given.taken_model === undefined) refuse("task_changed");
     const original = taken && validModel(given.taken_model) ? given.taken_model : "";
     if (read.provider === "claude" && claudeName(original) && this.providers.entry("claude", original) === read.model) {
       read.model = original;

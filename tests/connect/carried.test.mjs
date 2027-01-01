@@ -230,3 +230,12 @@ test("a provider starting after a follow-up sees the imported report's end besid
     assert.ok(text.includes("Read only.") && text.includes("End of report") && text.includes("Continue?"));
   }
 });
+
+test("a carried reply keeps the proven model apart from the selection", async t => {
+  const { server } = await computer(t);
+  const choice = { model_id: "plan:claude:opus", label: "Claude Opus 5.7" };
+  const { json } = await carry(server, body([said("a", { ...choice, answered_model: "claude-opus-5-7" }), said("b", choice)]));
+  const [first, second] = await turns(server, json.chat_id);
+  assert.equal(first.agent_settings.answered_model, "claude-opus-5-7");
+  assert.equal(second.agent_settings.label, "Claude Opus");
+});

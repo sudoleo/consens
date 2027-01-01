@@ -549,11 +549,14 @@ test("Claude's actual response identifies only this turn, keeping the choice and
   turn.message({ type: "assistant", message: { model: "<synthetic>" } });
   assert.equal(settings.label, "Claude Opus");
   turn.message({ type: "stream_event", event: { type: "message_start", message: { model: "claude-opus-6-2" } } });
-  assert.equal(frames.at(-1)?.settings?.label, "Claude Opus 6.2");
+  assert.equal(frames.length, 0);
+  turn.stream({ type: "content_block_delta", delta: { type: "text_delta", text: "A" } });
+  assert.equal(frames.find(frame => frame.settings)?.settings.label, "Claude Opus 6.2");
   turn.message({ type: "assistant", message: { model: "claude-opus-6-2" } });
-  assert.equal(frames.length, 1);
+  assert.equal(frames.filter(frame => frame.settings).length, 1);
   turn.message({ type: "system", subtype: "model_fallback", original_model: "claude-opus-6-2", fallback_model: "claude-opus-6-1" });
-  turn.message({ type: "assistant", message: { model: "claude-opus-6-1" } });
+  turn.stream({ type: "message_start", message: { model: "claude-opus-6-1" } });
+  turn.stream({ type: "content_block_delta", delta: { type: "text_delta", text: "B" } });
   assert.deepEqual([settings.model_id, settings.label, settings.rerouted.to], ["plan:claude:opus", "Claude Opus 6.1", "Claude Opus 6.1"]);
 });
 
@@ -1195,7 +1198,10 @@ test("version evidence: a redirect is provisional and never changes the original
   const settings = { model: "opus", model_id: "plan:claude:opus", label: "Claude Opus 5.6", selection: { model_id: "plan:claude:opus" } };
   const writer = new Writer({ turn: { id: "t", agent_settings: settings, agent_activity: [] }, record() {} });
   const turn = new ClaudeTurn({ emit: event => writer.handle(event), finish() {} });
-  const reply = model => turn.message({ type: "assistant", message: { model } });
+  const reply = model => {
+    turn.stream({ type: "message_start", message: { model } });
+    turn.stream({ type: "content_block_delta", delta: { type: "text_delta", text: "OK" } });
+  };
   const redirect = () => turn.message({ type: "system", subtype: "model_fallback", original_model: "claude-opus-5-6", fallback_model: "claude-opus-5-4" });
   reply("claude-opus-5-5");
   redirect();
@@ -1270,13 +1276,13 @@ test("answer evidence: another message cannot borrow a tool's model, or init's",
   turn.message({ type: "system", subtype: "init", model: "claude-opus-5-6" });
   turn.stream({ type: "message_start", message: { id: "tool", model: "claude-opus-5-7" } });
   turn.message({ type: "assistant", message: { id: "tool", content: [] } });
-  assert.equal(settings.answered_model, "claude-opus-5-7");
+  assert.ok(!settings.answered_model);
   turn.message({ type: "assistant", message: { id: "last", content: [{ type: "text", text: "OK" }] } });
   turn.message({ type: "result", subtype: "success", result: "OK" });
   assert.equal(done.k, "done");
   assert.ok(!done.model);
   assert.ok(!settings.answered_model);
-  assert.match(settings.label, /unknown|unbekannt/i);
+  assert.equal(settings.label, "Claude Opus");
   assert.equal(settings.selection.label, "Claude Opus 5.6");
 });
 
@@ -1311,4 +1317,34 @@ test("answer evidence: init alone is not proof even if no message was streamed",
   turn.message({ type: "system", subtype: "init", model: "claude-opus-5-6" });
   turn.message({ type: "result", subtype: "success", result: "OK" });
   assert.equal(done.model, "");
+});
+
+test("a bare final result never credits a tool", posix, async t => {
+  const events = collect();
+  const result = await claude(t, program(t, "claude")).ask("recorded toolonly", events);
+  assert.deepEqual([result.k, result.text, result.model], ["done", "OK", ""]);
+});
+
+test("a redirect without an answer remains unconfirmed", () => {
+  const settings = { model: "opus", model_id: "plan:claude:opus", label: "Claude Opus 5.6", selection: {} };
+  const writer = new Writer({ turn: { id: "t", agent_settings: settings, agent_activity: [] }, record() {} });
+  writer.handle({ k: "rerouted", from: "claude-opus-5-6", to: "claude-opus-5-4", why: "unavailable" });
+  assert.deepEqual([settings.label, settings.rerouted?.to], ["Claude Opus", undefined]);
+});
+
+test("a missing account on initialize alone does not mean signed out", posix, async t => {
+  const fake = program(t, "claude", { account: {} });
+  const driver = new RealClaude({ paths: locate({ CONSENS_HOME: tempDir(t) }), find: async () => ({ command: fake.command }) });
+  driver.accounts.seal = async () => "one";
+  const found = await driver.look();
+  assert.notEqual(found.state, "signed_out");
+  assert.deepEqual(found.models, []);
+});
+
+test("a confirmed reply with the same name as the choice still reaches the page", () => {
+  const settings = { model: "opus", model_id: "plan:claude:opus", label: "Claude Opus 5.6", selection: {} };
+  const frames = [];
+  const writer = new Writer({ turn: { id: "t", agent_settings: settings, agent_activity: [] }, record: (_, frame) => frames.push(frame) });
+  writer.handle({ k: "model", model: "claude-opus-5-6" });
+  assert.equal(frames[0].settings.answered_model, "claude-opus-5-6");
 });

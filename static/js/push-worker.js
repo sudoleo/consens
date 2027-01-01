@@ -130,7 +130,7 @@
     const question = chat && ["waiting", "over"].includes(message.kind) ? questionOf(message.question) : "";
     const key = slot(chat, question);
     if (chat && message.kind === "over") return isOver(chat, true, message.question === "main" ? "main" : question);
-    if (message?.task === "off" && message.reason === "model_unavailable") return ofTask("model_unavailable");
+    if (message?.task === "missed" && ["model_unavailable", "signed_out"].includes(message.reason)) return ofTask(message.reason);
     if (TASKS.includes(message?.task)) return ofTask(message.task);
     const kind = KINDS.includes(message?.kind) ? message.kind : "done";
     if (chat && kind !== "waiting") await closeQuestions(chat);

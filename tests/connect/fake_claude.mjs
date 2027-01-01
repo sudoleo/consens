@@ -26,6 +26,7 @@ const good = (more = {}) => ({ type: "result", subtype: "success", is_error: fal
 const call = (id, name, input) => [{ type: "stream_event", event: { type: "content_block_start", index: 1, content_block: { type: "tool_use", id, name } } }, { type: "assistant", message: { id: "m", content: [{ type: "tool_use", id, name, input }] } }];
 const result = (id, words, value) => ({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: words }] }, tool_use_result: value });
 const RECORDED = {
+  toolonly: [request, { type: "assistant", message: { id: "tool", model: "claude-haiku-5-5", content: [{ type: "tool_use", id: "r", name: "Read", input: {} }] } }, result("r", "done"), good({ result: "OK" })],
   busy: [request, retry(1, 579, 529, "overloaded"), retry(2, 1153, 529, "overloaded"), synthetic("API Error: Repeated 529 Overloaded errors.", { error: "server_error", api_error_status: 529 }), broken({ api_error_status: 529 })],
   hiccup: [request, retry(1, 579, 529, "overloaded"), ...words("hello"), good()],
   back: [request, retry(1, 579, null, "unknown"), retry(2, 1153, null, "unknown"), ...words("hello"), good()],

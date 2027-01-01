@@ -91,7 +91,8 @@
   function read(settings) {
     const several = (Array.isArray(settings?.several) ? settings.several : []).slice(0, MOST)
       .filter(one => one && App.connect?.planOf?.(one.model_id)).map(one => ({
-        model_id: String(one.model_id), label: String(one.label || "").slice(0, 80), reasoning_effort: String(one.reasoning_effort || "default").slice(0, 20),
+        model_id: String(one.model_id), label: String(one.label || "").slice(0, 80),
+        ...(typeof one.answered_model === "string" && { answered_model: one.answered_model.slice(0, 80) }), reasoning_effort: String(one.reasoning_effort || "default").slice(0, 20),
         ...(Array.isArray(one.at) && one.at.length === 2 && one.at.every(Number.isInteger) ? { at: one.at } : {}) }));
     if (several.length < 2) return {};
     return { several, ...(HEX.test(settings.picked || "") ? { picked: settings.picked } : {}) };
@@ -120,8 +121,8 @@
     const one = turn.agent_settings.several[index];
     const text = one && finished(turn, helpers, index);
     if (!text) return null;
-    const { model_id, label, reasoning_effort } = one;
-    return { ...turn, status: "completed", consensus: text, agent_settings: { ...turn.agent_settings, model_id, label: helpers[index].label || label, reasoning_effort,
+    const { model_id, reasoning_effort, answered_model } = one;
+    return { ...turn, status: "completed", consensus: text, agent_settings: { ...turn.agent_settings, model_id, label: App.answerModel(one).label, answered_model, reasoning_effort,
       selection: { model_id, reasoning_effort, device_id: turn.agent_settings.device_id }, picked: id } };
   }
 
@@ -270,7 +271,8 @@
     Object.assign(own, { turn: view.turn || null, pick: view.pick || null, picking: view.picking || "" });
     own.columns.forEach((one, index) => {
       const helper = view.helpers[index];
-      const label = helper?.label || view.several[index].label;
+      const column = view.several[index];
+      const label = App.answerModel(helper?.label && !column.at ? { ...helper, model_id: column.model_id } : column).label;
       if (label !== one.label) {
         one.node.ariaLabel = one.heading.textContent = one.caption.textContent = one.label = label;
         one.take.ariaLabel = App.t("Go on with this: {model}", { model: label });

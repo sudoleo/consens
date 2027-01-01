@@ -5,6 +5,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { identityOf, sameFolder } from "../../connect/identity.mjs";
+import { ChatTools } from "../../connect/chats_tool.mjs";
 import { createWorkspace } from "../../connect/workspace.mjs";
 import { computer, frames, newChat, question, tempDir, until } from "./helpers.mjs";
 
@@ -530,5 +531,12 @@ test("version evidence: side by side the heading and saved column follow the ans
   assert.equal(app.store.turn(answer.id, 1).agent_settings.label, "Claude Opus 5.7");
   assert.match(turn.assistant_response, /^## Claude Opus 5\.7\n/);
   assert.equal(turn.agent_settings.several[0].label, "Claude Opus 5.7");
+  const tools = new ChatTools(app.runs);
+  const saved = app.store.turn(chat, 1);
+  assert.match(tools.told(saved, 1), /Answer \(Claude Opus 5\.7, GPT Test/);
+  assert.match(tools.about(app.store.get(chat)), /Claude Opus 5\.7, GPT Test/);
+  assert.equal(app.store.get(chat).model_label, "Claude Opus 5.7, GPT Test");
+  delete saved.agent_settings.several[0].answered_model;
+  assert.doesNotMatch(tools.told(saved, 1), /Opus 5\.7/);
   assert.equal(turn.assistant_response.slice(...turn.agent_settings.several[0].at), "Hello from the fake plan.");
 });

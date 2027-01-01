@@ -110,7 +110,6 @@
     const WHY = {
       access_denied: "{computer} no longer allows this access. Allow it there again, then resume the task.",
       folder_unknown: "This folder is no longer allowed on {computer}. Choose another one.",
-      model_unavailable: "This model is no longer available. Choose another model under “Change”.",
       access_changed: "Its chat has less access now. Choose the folder again.",
       device_unknown: "The browser it was planned with is no longer allowed on {computer}. Resume it here if it is to go on.",
       chat_gone: "Its chat was deleted. If you resume it, it starts a new one.",
@@ -150,7 +149,7 @@
     const WHY = {
       session_uncertain: "The answer broke off. Check what changed before you continue.",
       limit_reached: run.resets ? "Your plan was used up until {time}." : "Your plan was used up.", signed_out: "{provider} was signed out on {computer}.", folder_gone: "Its folder was not there.",
-      model_unavailable: "This model is no longer part of your plan.", interrupted: "consens on {computer} stopped while it was running.", disk_full: "{computer} has no space left.",
+      model_unavailable: "The model was unavailable.", interrupted: "consens on {computer} stopped while it was running.", disk_full: "{computer} has no space left.",
       not_eligible: "This plan can’t be used here.", hold_timeout: "Nobody decided whether the work goes on.",
       provider_busy: "{provider} wasn’t responding.", declined: "The safeguards of {provider} stopped the answer.", cut_short: "The answer got too long.",
       program_outdated: "This model needs a newer Claude Code on {computer}.",
@@ -173,7 +172,7 @@
       chat_gone: "Its chat was deleted.", chat_damaged: "A file of its chat is damaged on {computer}.", task_unknown: "This task no longer exists.", disk_full: "{computer} has no space left.",
       account_changed: "Another account may be signed in on {computer} now. Resume the task if it is to run with that one.", account_unsure: "It is unclear right now which account is signed in on {computer}. Try again in a moment.",
       signed_out: "Your plan is signed out on {computer}. Sign in there first.", folder_changed: "Another folder is in its place now. Choose the folder again.",
-      not_saved: "{computer} couldn’t save that yet. The task doesn’t run for now, and consens keeps trying to save it.", task_changed: "The task was changed just now. Try again.",
+      not_saved: "{computer} couldn’t save that yet. The task doesn’t run for now, and consens keeps trying to save it.", task_changed: "Reopen the task and try again.",
       source_unreadable: "Choose a project with a readable Git commit and its own .git folder.",
       run_unknown: "This run is no longer on {computer}.", run_unreadable: "consens can’t read this run on {computer}.",
     };
@@ -600,6 +599,8 @@
     return view;
   }
 
+  const endText = item => item.runs[0]?.state === "done" ? "Done" : "Did not run";
+
   function syncCard(view) {
     const { proposal, card } = view;
     view.item = App.planSchedules.items().find(item => item.device === proposal.device && item.id === proposal.id) || null;
@@ -607,9 +608,9 @@
     const plan = App.connect.planOf(proposal.model_id);
     const vars = { computer: App.connect.deviceName(proposal.device), plan: App.connect.PROVIDERS[plan].name };
     card.dataset.state = item ? item.over ? "ended" : item.enabled ? "watching" : "paused" : "proposal";
-    if (item?.over) card.dataset.ended = "ran";
+    if (item?.over) card.dataset.ended = item.runs[0]?.state === "done" ? "ran" : "unrun";
     else delete card.dataset.ended;
-    const words = item ? t(item.over ? "Done" : item.enabled ? "Planned" : "Paused") : t("New task");
+    const words = item ? t(item.over ? endText(item) : item.enabled ? "Planned" : "Paused") : t("New task");
     if (view.title.textContent !== words) view.title.textContent = words;
     view.text.textContent = item?.prompt || proposal.text;
     const reader = !item && App.planChecker?.source();
@@ -683,5 +684,5 @@
   }
   App.planSchedules.subscribe(draw);
 
-  App.planTasks = Object.freeze({ card, control, targets, offText, remedy, runText, repeats, scheduleOf, scheduleText, runNow, pause, resume, remove, set, openRun, takeable, takenText });
+  App.planTasks = Object.freeze({ card, control, endText, targets, offText, remedy, runText, repeats, scheduleOf, scheduleText, runNow, pause, resume, remove, set, openRun, takeable, takenText });
 })();

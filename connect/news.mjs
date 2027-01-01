@@ -87,7 +87,7 @@ export class News {
     if (run.parent) this.withdraw(run);
     // It goes on by itself, and is told of once that has ended.
     if (run.planned?.early && run.turn.error_code === "clock_changed") return;
-    if (run.resumes) return;
+    if (run.resumes || run.planned?.repeatFailure) return;
     const unseen = this.store.known(run.chat)?.unseen;
     // The list shows that there is something new, and only what is stuck is worth a message. An open page is told so as well.
     if (unseen?.state === "done" && unseen.request === run.request && !this.worth(run)) {

@@ -43,7 +43,7 @@ KINDS = frozenset({DONE, WAITING, FAILED})
 OVER = "over"
 # What a planned task has to tell without a chat to open: it turned itself off
 # (planned_news.py), or it did not run at its time (also agent_watches._tell_unrun).
-TASK_KINDS = frozenset({"off", "model_unavailable", "missed", "undecided", "goes_on"})
+TASK_KINDS = frozenset({"off", "model_unavailable", "signed_out", "missed", "undecided", "goes_on"})
 CHAT_RE = re.compile(r"^[\w-]{1,200}$", re.ASCII)
 # Whoever sent it is still there: an answer within this time is no news.
 SHORT_RUN_SECONDS = 10
@@ -51,7 +51,8 @@ SHORT_RUN_SECONDS = 10
 # (at most 40 minutes open) is over by then.
 TTL_SECONDS = {DONE: 86400, FAILED: 86400, WAITING: 1800, OVER: 86400, **dict.fromkeys(TASK_KINDS, 86400)}
 TASK_WORDS = {
-    "model_unavailable": "A planned task’s model is no longer available. Choose another model under Scheduled.",
+    "model_unavailable": "A planned task could not run because its model was unavailable. Choose another model under Scheduled.",
+    "signed_out": "A planned task could not run. Sign in to Claude on your computer.",
     "off": "A planned task was switched off.", "missed": "A planned task did not run.",
     "undecided": "A planned task did not run. First choose one of the answers in its chat.",
     "goes_on": "A planned task did not run. An answer in its chat is still to continue after a limit.",
@@ -284,8 +285,8 @@ def _send(transport, key: str, device: dict, chat: str, kind: str, uid: str = ""
     separate = question and question != "main" and transport == WEB and _wants(device, OVER)
     target = f"{key}:{chat}" + (f":{question}" if separate else "")
     topic = base64.urlsafe_b64encode(hashlib.sha256(target.encode()).digest())[:32].decode("ascii")
-    # Both older workers and the iPhone app use "off" to open Scheduled.
-    wire_kind = "off" if kind == "model_unavailable" else kind
+    # Older workers and the iPhone app can open Scheduled for a missed run.
+    wire_kind = "missed" if kind in ("model_unavailable", "signed_out") else kind
     if transport == WEB:
         # A worker that does not know `task` yet says that something was not finished.
         said = {"kind": FAILED, "chat": "", "task": wire_kind} if kind in TASK_KINDS else {"kind": kind, "chat": chat}

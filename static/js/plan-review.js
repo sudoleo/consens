@@ -79,6 +79,13 @@
       counts: Object.fromEntries(["delivered", "corrected", "disputed", "cut"].map(name => [name, count(counts[name]) || 0])) };
   }
 
+  function reviewerModel(reviewer, source) {
+    const { model, label, answered_model } = record(reviewer.model);
+    const actual = source === "plan" && reviewer.provider === "anthropic" && reviewer.status !== "running"
+      ? App.answerModel({ model_id: "plan:claude:" + text(model), label: text(label), answered_model }) : null;
+    return { model: text(model), label: actual?.label || text(label), ...(actual?.answered_model && { answered_model }) };
+  }
+
   function read(raw, answer) {
     const review = record(raw);
     if (review.mode !== "audit" || !(review.status === "running" || ENDS.includes(review.status)) || !text(review.request_id)) return null;
@@ -91,7 +98,7 @@
       // consens never sends the text back; it is the one on screen.
       versions: versions.length ? versions : [{ id: 1, text: text(answer), hash: text(review.answer_hash) }],
       audit: { reviewers: list(audit.reviewers).map(reviewer => ({ provider: text(reviewer.provider), provider_label: text(reviewer.provider_label),
-          model: { model: text(record(reviewer.model).model), label: text(record(reviewer.model).label) }, status: text(reviewer.status), ...filled({ summary: text(reviewer.summary) }),
+          model: reviewerModel(reviewer, review.source), status: text(reviewer.status), ...filled({ summary: text(reviewer.summary) }),
           ...(reviewer.failure ? { failure: filled({ code: text(record(reviewer.failure).code), resets_at: text(record(reviewer.failure).resets_at) }) } : {}) })),
         claims: list(audit.claims).map(claim => ({ anchor: text(claim.anchor), audit: true, kind: kind(claim.kind), agree: [],
           dissent: list(claim.dissent).map(readMark), ...filled({ sentence_id: count(claim.sentence_id), anchor_occurrence: count(claim.anchor_occurrence) }) })),

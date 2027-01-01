@@ -61,13 +61,13 @@
   function answers(turn, sources) {
     const settings = turn.agent_settings || {};
     if (App.connectSeveral?.undecided(turn)) {
-      return settings.several.map((one, index) => [`## ${line(one.label)}`, note(time(turn.completed_at)), answer(App.connectSeveral.wordsOf(turn, index), sources)])
+      return settings.several.map((one, index) => [`## ${line(App.answerModel(one).label)}`, note(time(turn.completed_at)), answer(App.connectSeveral.wordsOf(turn, index), sources)])
         .filter(([, , text]) => text).flat();
     }
     const made = Number(turn.made_images) || 0;
     const missing = made ? note(words(App.t(made === 1 ? "A picture made with AI belongs here. It is in the chat." : "Pictures made with AI belong here. They are in the chat."))) : "";
     const text = [missing, answer(turn.consensus, sources)].filter(Boolean).join("\n\n");
-    return text ? [`## ${App.t("Answer")}`, note(line(settings.rerouted?.to || settings.label), time(turn.completed_at)), text] : [];
+    return text ? [`## ${App.t("Answer")}`, note(line(App.answerModel(settings).label), time(turn.completed_at)), text] : [];
   }
 
   function write(title, turns) {

@@ -34,6 +34,23 @@
   "use strict";
   const App = window.App = window.App || {};
 
+  // Older computers sent the choice and a proposed redirect without identifying the reply.
+  function response({ model_id, answered_model, label = "", rerouted }) {
+    if (!/^plan:claude:/.test(model_id)) return { label: rerouted?.to || label, rerouted };
+    if (typeof answered_model === "string" && /^claude-/.test(answered_model)) return { label, rerouted, answered_model };
+    const family = /^(?:Claude )?(?:\d+(?:\.\d+)? )?([a-z]+)\b/i.exec(label)?.[1];
+    const large = /\[1m\]/i.test(model_id) || /\b1M\b/.test(label);
+    return { label: family && !/^claude$/i.test(family) ? ["Claude", family, large && "1M"].filter(Boolean).join(" ") : "Claude" };
+  }
+  App.answerModel = (settings = {}, text) => {
+    const { model_id, several, picked } = settings;
+    if (picked || !Array.isArray(several) || !several.length) return { ...response(settings), text, model_id };
+    // Only the bodies are part of the answers. Stored headings can name the choice.
+    const columns = several.filter(one => one.at);
+    return { label: columns.map(one => response(one).label).join(", "), model_id: "",
+      text: text && columns.map(one => "## " + response(one).label + "\n\n" + text.slice(...one.at)).join("\n\n") || text };
+  };
+
   // ------------------------------------------------------------------
   // App.format
   // ------------------------------------------------------------------

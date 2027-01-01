@@ -65,7 +65,7 @@ test("consens as the reviewer stands in the turn for the page that opens the cha
 test("a task taken over from another app keeps where it came from, also once it is changed", async (t) => {
   const { plan, change } = await planner(t);
   const taken = "0123456789abcdef";
-  const { json: { task } } = await plan({ taken });
+  const { json: { task } } = await plan({ taken, taken_model: "opus" });
   assert.equal(task.model, "Claude Opus");
   assert.equal(task.taken, taken);
   assert.equal((await change(task.id, { text: "something else" })).json.task.taken, taken);
@@ -213,7 +213,7 @@ test("why a task was turned off stands until it is resumed, whatever else is cha
   assert.equal((await only()).off, "");
 });
 
-async function imported(t, original) {
+async function imported(t, original, extra = {}) {
   const setup = await told_(t);
   const { app, plan, drivers: { claude } } = setup;
   const look = claude.look.bind(claude);
@@ -233,7 +233,7 @@ async function imported(t, original) {
     return session;
   };
   await app.providers.refresh("claude");
-  const { json: { task } } = await plan({ taken: "a".repeat(16), taken_model: original });
+  const { json: { task } } = await plan({ taken: "a".repeat(16), taken_model: original ?? "opus", ...extra });
   const saved = app.planned.tasks.get(task.id);
   const due = async (when = MORNING) => {
     setup.go(when);
@@ -283,7 +283,7 @@ for (const [reason, original, code] of [
   else next.version = reason === "alias moved" ? "5.7" : "";
   const task = await due();
   assert.equal(task.runs[0]?.code, code);
-  assert.equal(task.off, code === "signed_out" ? "" : "model_unavailable");
+  assert.equal(task.off, "");
   assert.equal(claude.log.length, 0);
   await until(() => told(server).length);
   assert.equal(told(server).length, 1);
@@ -296,7 +296,7 @@ test("task models: an empty confirmed offer is not an invitation to dispatch an 
   claude.look = async () => ({ ...await look(), models: [], detail: "models_empty" });
   const task = await due();
   assert.equal(claude.log.length, 0);
-  assert.equal(task.off, "model_unavailable");
+  assert.equal(task.enabled, true);
   await until(() => told(server).length);
 });
 
@@ -311,4 +311,57 @@ for (const [detail, model] of [
   assert.equal(task.runs[0]?.code, "provider_busy");
   assert.equal(task.enabled, true);
   await until(() => told(server).length);
+});
+
+for (const reason of ["bare name", "missing", "program refusal", "during limit"]) test("a missed model recovers after " + reason, async t => {
+  const { claude, next, due, server, app } = await imported(t, "claude-opus-5-6");
+  let down = true;
+  const look = claude.look.bind(claude);
+  claude.look = async () => {
+    const state = await look();
+    if (down && reason === "bare name") return { ...state, models: [{ id: "opus", label: "Claude Opus", efforts: [] }] };
+    if (down && reason === "during limit") return { ...state, state: "limited", models: [], detail: "limit_reached" };
+    return state;
+  };
+  if (reason === "missing") next.version = "";
+  const open = claude.open.bind(claude);
+  claude.open = async options => {
+    const session = await open(options);
+    if (down && reason === "program refusal") session.ask = async () => ({ k: "failed", code: "model_unavailable" });
+    return session;
+  };
+  const failed = await due();
+  await until(() => told(server).length);
+  assert.deepEqual([failed.enabled, failed.off, failed.runs[0].code, told(server)[0].task.reason], [true, "", "model_unavailable", "model_unavailable"]);
+  assert.equal(claude.log.length, 0);
+  await due(MORNING + DAY);
+  down = false;
+  next.version = "5.6";
+  const back = await due(MORNING + 2 * DAY);
+  assert.equal(back.runs[0].state, "done");
+  assert.equal(claude.log[0].model, "claude-opus-5-6");
+  await until(() => told(server).some(n => n.kind === "done"));
+  assert.equal(told(server).length, 2);
+  app.runs.closeWarm(back.chat);
+  next.version = "";
+  await due(MORNING + 3 * DAY);
+  await until(() => told(server).length >= 3);
+  assert.equal(told(server)[2].task.reason, "model_unavailable");
+});
+
+test("a one-time refusal stays visible with one actionable notice", async t => {
+  const { next, due, server } = await imported(t, "claude-opus-5-6", { when: { every: "once", at: new Date(MORNING).toISOString() } });
+  next.version = "";
+  const task = await due();
+  await until(() => told(server).length);
+  assert.deepEqual([task.over, task.off, task.runs[0].state, task.runs[0].code], [true, "", "failed", "model_unavailable"]);
+  assert.deepEqual(told(server).map(one => one.task.reason), ["model_unavailable"]);
+});
+
+test("the sign-in notice identifies Claude, without task or account data", async t => {
+  const { claude, due, server } = await imported(t, "opus");
+  claude.signedIn = false;
+  await due();
+  await until(() => told(server).length);
+  assert.deepEqual(told(server).map(one => one.task.reason), ["signed_out"]);
 });

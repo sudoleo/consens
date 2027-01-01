@@ -202,3 +202,19 @@ test("a prompt that does not fit says that it was cut, and the answer stays with
   assert.equal(found.tasks[0].cut, undefined);
   assert.equal(found.tasks.at(-1).cut, true);
 });
+
+test("an older tab must reopen an import after the original is lost", async t => {
+  const { app, server, browser, user } = await granted(t);
+  app.providers.states.claude.models = claudeModels([{ value: "opus", displayName: "Opus", resolvedModel: "claude-opus-5-6" }]);
+  const source = APP + "/claude-code-sessions/a/o/scheduled-tasks.json";
+  write(user, { [source]: { scheduledTasks: [{ id: "fixed", cronExpression: "0 9 * * *", enabled: true, model: "claude-opus-5-6" }] } });
+  const read = () => browser.send(server, "POST /schedules", {});
+  const [first] = (await read()).json.tasks;
+  assert.equal(first.model_id, "plan:claude:opus");
+  for (const scheduledTasks of [[], [{ id: "fixed", cronExpression: "0 9 * * *", enabled: true }]]) {
+    write(user, { [source]: { scheduledTasks } });
+    await read();
+    const reply = await browser.send(server, "POST /planned", { id: "c".repeat(32), taken: first.id, text: "Read.", when: first.when, project: { id: "", access: "own" }, model_id: first.model_id });
+    assert.deepEqual([reply.status, reply.json.code, app.planned.tasks.size], [409, "task_changed", 0]);
+  }
+});

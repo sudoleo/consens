@@ -290,7 +290,10 @@ export class ClaudeTurn {
     this.replyDue = false;
     this.imageReads = new Map();
     this.awaited = new Awaited();
-    this.answer = new Answer(emit);
+    this.answer = new Answer(event => {
+      if (event.k === "aside") this.answeredBy("");
+      emit(event);
+    });
     // Reviews run without partial messages. The last text block alone can be just the sources.
     this.report = review ? { text: "" } : null;
     this.behind = new Behind({
@@ -391,26 +394,27 @@ export class ClaudeTurn {
     else if (event.subtype === "api_retry") this.retries.again({ attempt: event.attempt, pause: event.retry_delay_ms });
     else if (["model_fallback", "model_refusal_fallback"].includes(event.subtype)) {
       this.reported = undefined;
-      this.messageId = "";
+      this.source();
       this.emit({ k: "rerouted", from: String(event.original_model || ""), to: String(event.fallback_model || ""), why: event.subtype === "model_fallback" ? "unavailable" : "declined" });
     } else if (!QUIET.has(`system ${event.subtype}`)) this.unknown.heard("system", event.subtype);
   }
 
-  // One message can arrive as a stream start and several completed blocks.
-  // Only blocks with the same id can share evidence, including in an imported log.
-  answeredBy({ id, model } = {}, start = false) {
-    if (this.reported === undefined && typeof model === "string" && model.startsWith("<")) return;
-    const same = !start && id && id === this.messageId;
+  // A stream start can name a whole message. A completed tool block cannot name its successor.
+  source({ id, model } = {}) {
     this.messageId = id;
-    const actual = claudeName(model) ? model : same && this.reported || "";
-    if (actual === this.reported) return;
-    this.reported = actual;
-    if (!this.report) this.emit({ k: "model", model: actual });
+    this.messageModel = claudeName(model) ? model : "";
+    this.lastText = "";
+  }
+
+  answeredBy(model = "") {
+    if (model === this.reported) return;
+    this.reported = model;
+    if (!this.report) this.emit({ k: "model", model });
   }
 
   stream(event) {
     if (event.type === "message_start") {
-      this.answeredBy(event.message, true);
+      this.source(event.message);
       this.retries.over();
       this.behind.writes(event.message?.id || "message");
       this.thought = false;
@@ -443,7 +447,10 @@ export class ClaudeTurn {
       }
     } else if (event.type === "content_block_delta") {
       if (event.delta?.type === "text_delta") {
-        if (event.delta.text?.trim()) this.replyDue = false;
+        if (event.delta.text?.trim()) {
+          this.replyDue = false;
+          this.answeredBy(this.messageModel);
+        }
         this.answer.add(event.delta.text);
       }
       if (event.delta?.type === "thinking_delta" && event.delta.thinking) {
@@ -462,12 +469,19 @@ export class ClaudeTurn {
   }
 
   assistant(event) {
-    this.answeredBy(event.message);
+    const message = event.message;
+    const streamed = message?.id && message.id === this.messageId;
+    if (!streamed) this.source();
     this.retries.over();
     // A plan that Claude Code itself called used up is that, whatever words the end comes in.
     if (event.error && this.error !== "limit_reached") this.error = claudeFault(event);
     if (this.report && this.report.id !== event.message?.id) this.report = { id: event.message?.id, text: "" };
-    for (const block of event.message?.content || []) {
+    for (const block of message?.content || []) {
+      if (block.type === "text" && block.text?.trim() && !event.error && !event.is_api_error_message) {
+        this.lastText = block.text;
+        if (claudeName(message.model)) this.messageModel = message.model;
+        if (streamed && this.answer.text.endsWith(block.text)) this.answeredBy(this.messageModel);
+      } else if (block.type === "tool_use") this.lastText = "";
       if (this.report) {
         // A draft before a search, a tool result or a thinking block cannot stand in for the final verdict.
         if (block.type === "tool_use" || block.type === "server_tool_use" || block.type === "web_search_tool_result") this.report.text = "";
@@ -570,8 +584,10 @@ export class ClaudeTurn {
     const result = clip(event.result, TEXT_LIMIT);
     // Use the full message only when it agrees with the end Claude Code returned.
     const report = this.report?.text.trimEnd();
-    const text = report && report.endsWith(result.trim()) ? report : this.answer.text || result;
-    if (this.reported === undefined) this.answeredBy();
+    const matched = report && report.endsWith(result.trim());
+    const text = matched ? report : this.answer.text || result;
+    if (!this.answer.text) this.answeredBy(matched || (result.trim() && this.lastText?.trim() === result.trim()) ? this.messageModel : "");
+    else if (this.reported === undefined) this.answeredBy();
     this.finish({ k: "done", text, model: this.reported, session: this.session });
   }
 

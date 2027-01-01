@@ -180,7 +180,7 @@ test("answer evidence: a tool and an unlabelled final message within the same im
   const last = text("Done.");
   delete last.message.model;
   const lines = () => read(record(trigger("One"), call("t", "Read", { file_path: "/a" }), result("t", "x"), last));
-  assert.equal((await lines())[0].agent_settings.label, "Claude Opus 5.6");
+  assert.ok(!(await lines())[0].agent_settings.answered_model);
   last.message.id = "another";
   const [turn] = await lines();
   assert.match(turn.agent_settings.label, /unknown|unbekannt/i);

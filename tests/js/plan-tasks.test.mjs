@@ -811,3 +811,12 @@ it("task models: a pinned run names a different answer even on its first run", a
   await it.opened(ID);
   expect(text(it.$(".wd-find"))).toContain("Claude Opus 5.7 answered instead of Claude Opus 5.6.");
 });
+
+it.each([true, false])("a missed model has one next step even if over=%s", async over => {
+  const one = boot({ tasks: [task({ chat: CHAT, over, enabled: !over, runs: [{ ...done, state: "failed", text: "", code: "model_unavailable" }] })] });
+  await one.page();
+  await one.opened(ID);
+  expect(one.window.openBookmark).not.toHaveBeenCalled();
+  expect(text(one.$(".wd-find"))).toContain("The model was unavailable");
+  expect(text(one.$(".wd-detail"))).toContain("Choose another model");
+});

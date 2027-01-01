@@ -17,7 +17,7 @@ import { randomBytes } from "node:crypto";
 
 import { REASON, levelOf } from "./balance.mjs";
 import { reasonOf } from "./consens_helpers.mjs";
-import { FAILURES, turnId } from "./frames.mjs";
+import { FAILURES, answerLabel, turnId } from "./frames.mjs";
 import { HelperReviews } from "./helper_review.mjs";
 import { noSpace } from "./paths.mjs";
 import { passedOn, validModel } from "./policy.mjs";
@@ -620,8 +620,11 @@ export class Helpers {
   }
 
   answeredBy({ parent: { one }, turn }) {
-    const label = turn.agent_settings.rerouted?.to || turn.agent_settings.label;
-    if (!label || label === one.helper.label || !unfinished(one.helper)) return;
+    const label = answerLabel(turn.agent_settings);
+    const { answered_model } = turn.agent_settings;
+    if (!label || !unfinished(one.helper) || (label === one.helper.label && answered_model === one.helper.answered_model)) return;
+    if (answered_model) one.helper.answered_model = answered_model;
+    else delete one.helper.answered_model;
     one.label = one.helper.label = label;
     // A side-by-side answer uses its model as the title in the activity and the reader.
     if (one.own) one.helper.title = label;

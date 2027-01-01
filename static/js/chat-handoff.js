@@ -92,17 +92,17 @@
 
   function wire(turn, shortened) {
     const settings = turn.agent_settings || {};
-    const label = settings.several && !settings.picked ? settings.several.map(one => one.label).join(", ") : settings.rerouted?.to || settings.label || App.agentChat.modelLabel(settings.model_id);
+    const { label, model_id, answered_model, text: answer } = App.answerModel(settings, String(turn.consensus || ""));
     // What the user added while it was being answered is no step of the work.
     const added = additions(turn);
     const names = turn.plan_chat || turn.answer_origin === "plan" ? App.planShare?.names(turn) : null;
     // The quote marker must come after all of the user's own words.
     const question = added.length ? joined(turn, added) : String(turn.question);
-    const answer = String(turn.consensus || "");
     const completed = turn.status === "completed" || (turn.status === "pending" && turn.agent_answer_fixed === true);
     if (Math.max(question.length, answer.length) > TEXT_CHARS - 10 || turn.sources?.length > 50) shortened.add(idOf(turn));
     return { id: idOf(turn), question: excerpt(question, TEXT_CHARS - 10), answer: tail(answer, TEXT_CHARS - 10),
-      status: completed ? "completed" : "failed", label: String(label || "").slice(0, 80), model_id: String(settings.model_id || "").slice(0, 160),
+      status: completed ? "completed" : "failed", label: String(label || App.agentChat.modelLabel(model_id) || "").slice(0, 80), model_id: String(model_id || "").slice(0, 160),
+      ...(answered_model && { answered_model }),
       ...(turn.created_at ? { created_at: String(turn.created_at) } : {}), ...(turn.completed_at ? { completed_at: String(turn.completed_at) } : {}),
       attachments: (turn.attachments || []).filter(file => HEX.test(file?.id)).slice(0, COMPUTER_FILES).map(metadata),
       sources: (Array.isArray(turn.sources) ? turn.sources : []).filter(source => /^https?:/.test(source?.url)).slice(0, 50)

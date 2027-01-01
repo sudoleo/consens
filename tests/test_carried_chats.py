@@ -312,3 +312,11 @@ def test_a_summary_covering_the_import_does_not_turn_local_answers_into_imports(
     summary = HISTORY_SUMMARY_OPEN + "\nSaved overview."
     answered(store, chat_id, "Later.", "x" * 190_000, agent_history_summary={"through": 1, "content": summary})
     assert read(store, chat_id) == [summary]
+
+
+def test_a_carried_reply_keeps_the_proven_model(client):
+    http, store = client
+    made = carry(http, body(turn("a", label="Claude Opus 5.7", answered_model="claude-opus-5-7")))
+    assert made.status_code == 201
+    first, = store.list_turn_details(UID, made.json()["chat_id"])["turns"]
+    assert first["agent_settings"]["answered_model"] == "claude-opus-5-7"

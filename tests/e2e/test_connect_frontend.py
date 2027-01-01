@@ -2517,7 +2517,7 @@ def test_a_line_says_where_another_model_goes_on(browser, phase4_server, view):
         pick(page, SOL)
         expect(line).to_have_count(0)
         ask(page, "Bitte weitermachen")
-        expect(page.locator("#threadAsk > .thread-switch .thread-switch-models")).to_have_text("Claude Opus 5.6→GPT-5.6 Sol")
+        expect(page.locator("#threadAsk > .thread-switch .thread-switch-models")).to_have_text("Claude Opus→GPT-5.6 Sol")
         expect(line.locator("img")).to_have_count(2)
         frame(page, "accepted", chat_id=chat, turn_id="d" * 32)
         frame(page, "delta", text="Bei Eigenbedarf gelten dieselben Fristen.")

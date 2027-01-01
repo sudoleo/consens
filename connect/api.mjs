@@ -1607,7 +1607,7 @@ export class Api {
     if (!ID.test(id || "") || !(chat === "" || ID.test(chat))) return refuse(422, "invalid_request");
     const key = this.access.admit(asked, { always: true });
     const original = this.schedules.originals?.get(given.taken);
-    if (original && given.taken_model === undefined) {
+    if (original && validModel(original.model) && given.taken_model === undefined) {
       given.taken_model = original.model;
       if (original.model_id === given.model_id && claudeName(original.model)) given.model_id = "plan:claude:" + original.model;
     }

@@ -17146,15 +17146,20 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `Providers.entry` ordnet übernommene Läufe und Aufgaben nur mit aktueller Liste zu.
   `plan-tasks.js` übernimmt bei `exact_models` eine feste Claude-Kennung als
   `model_id`. `taken_model` hält die Quelle fest. Für ältere Seiten merkt sich
-  `Schedules.read` das Original zur Aufgaben-ID. Aliase bleiben beweglich.
+  `Schedules.read` das Original zur Aufgaben-ID. Fehlt die Kennung bei einer
+  Claude-Übernahme aus einem alten Tab, folgt `task_changed`. Aliase bleiben beweglich.
   `Planned.refusal` prüft die Verfügbarkeit auch nach der Warteschlange.
   Bei `claude_models_unconfirmed` scheitert der Lauf mit `provider_busy`, die Aufgabe bleibt aktiv.
-  `Planned.settle` merkt sich das antwortende Modell am Lauf. `plan-schedules.js`
+  `Planned.ended` lässt bei `model_unavailable` den nächsten Termin stehen und merkt sich
+  `model_missing` bis zum nächsten Erfolg. `News` überspringt weitere Meldungen
+  desselben Ausfalls. `Planned.settle` merkt sich das antwortende Modell am Lauf. `plan-schedules.js`
   und `watch-dashboard.js` zeigen Wechsel und Abweichungen zur festen Auswahl.
-  `ClaudeTurn.answeredBy` führt die Kennung pro Nachricht, auch für `opened.mjs`.
-  `Writer` trennt `agent_settings.selection` und `answered_model`. Die Kennung
-  bestimmt `label` und bei Umleitung `rerouted.to`. Verlauf, Spalten, Helferrunden,
-  Prüfungen, Export und Chatübergabe nutzen den Antwortnamen. `model-switch.js`
+  `ClaudeTurn.answeredBy` bindet die Kennung an den Antworttext, auch für `opened.mjs`.
+  `Writer` trennt `agent_settings.selection` und `answered_model`. Erst eine
+  bestätigte Umleitung setzt `rerouted.to`. `answerLabel` und `answerText` in
+  `frames.mjs` sowie `App.answerModel` in `app-text.js` liefern die Namen für Verlauf,
+  Spalten, Helfer, Export und Chatübergabe. Ohne Nachweis bleibt die Version offen.
+  `CarriedTurn`, `carried_chats.py` und `carried.mjs` erhalten die optionale Kennung. `model-switch.js`
   unterscheidet einen Versionswechsel von einer
   nachgereichten Angabe. Tests in `tests/connect/providers.test.mjs`,
   `tests/js/model-switch.test.mjs` und `tests/e2e/test_claude_model_names.py`.
@@ -17815,7 +17820,8 @@ Messaging; ohne Schlüssel in der Umgebung ist alles aus und unsichtbar.
 - **Service Worker** (`static/js/push-worker.js`, Scope `/app`, in keinem Bundle): nur Push, **kein
   `fetch`-Handler und kein Zwischenspeicher**. Seine Sätze setzt `web_app.push_worker()` aus den
   Wörterbüchern ein. Bei geplanten Aufgaben ergänzt `task.reason` den Grund
-  `model_unavailable`. Web-Push behält für ältere Worker `task: "off"`, der Klick führt zu „Geplant“.
+  `model_unavailable` oder `signed_out` bei `failed`. Web-Push nutzt für ältere Worker
+  `task: "missed"`. Der Klick führt zu „Geplant“.
   Eine Mitteilung je Chat oder Helferfrage (`tag`), keine, solange ein Fenster von `/app` sichtbar
   ist; Safari verlangt immer eine, dort erscheint sie stumm und geht sofort. Ein verborgener Tab,
   der dasselbe sah, wartet 6 s auf die Meldung des Servers: So wird jedes Ende einmal gesagt.

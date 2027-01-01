@@ -9,7 +9,7 @@ import { indexedDb } from "./helpers/pushDb.mjs";
 // keeps quiet and where a click leads.
 const WORDS = {
   en: { done: "Your answer is ready.", waiting: "This chat is waiting for you.", failed: "The run failed.", off: "Switched off.", missed: "Did not run.", undecided: "Choose first.", goes_on: "Continues first." },
-  de: { done: "Fertig.", waiting: "Wartet.", failed: "Ging schief.", off: "Abgeschaltet.", model_unavailable: "Anderes Modell wählen.", missed: "Lief nicht." },
+  de: { done: "Fertig.", waiting: "Wartet.", failed: "Ging schief.", off: "Abgeschaltet.", model_unavailable: "Anderes Modell wählen.", signed_out: "Bei Claude anmelden.", missed: "Lief nicht." },
 };
 const CHROME = "Mozilla/5.0 (Macintosh) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0 Safari/537.36";
 const SAFARI = "Mozilla/5.0 (iPhone; CPU iPhone OS 26_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.2 Mobile/15E148 Safari/604.1";
@@ -305,7 +305,9 @@ describe("a planned task without a chat", () => {
     expect(it.shown).toMatchObject([{ title: "consens.io", body: "Abgeschaltet.", data: { scheduled: true } }]);
     await it.click(it.shown[0]);
     expect(window.postMessage).toHaveBeenCalledWith({ type: "consens-open-scheduled" });
-    await it.push({ kind: "failed", chat: "", task: "off", reason: "model_unavailable" });
+    await it.push({ kind: "failed", chat: "", task: "missed", reason: "signed_out" });
+    expect(it.shown.at(-1)).toMatchObject({ body: "Bei Claude anmelden.", data: { scheduled: true } });
+    await it.push({ kind: "failed", chat: "", task: "missed", reason: "model_unavailable" });
     expect(it.shown.at(-1)).toMatchObject({ body: "Anderes Modell wählen.", data: { scheduled: true } });
     for (const [task, body] of [["undecided", "Choose first."], ["goes_on", "Continues first."]]) {
       const other = worker();

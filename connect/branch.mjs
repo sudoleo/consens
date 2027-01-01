@@ -21,9 +21,9 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { OWN, keyed } from "./access.mjs";
+import { answerLabel, answerText } from "./frames.mjs";
 import { identityOf, sameFolder } from "./identity.mjs";
 import { privateDir } from "./paths.mjs";
-import { undecided } from "./several.mjs";
 import { TITLE_CHARS, deriveTitle } from "./store.mjs";
 import { gistOf } from "./tasks.mjs";
 import { copyWorkspace, createWorkspace, removeWorkspace } from "./workspace.mjs";
@@ -46,10 +46,13 @@ function copied(turn, chat, position) {
   const copy = { ...structuredClone(Object.fromEntries(COPIED.filter((name) => name in turn).map((name) => [name, turn[name]]))), chat_id: chat, position };
   // The quotation survives a branch, the right to supply missing files (brings) does not.
   if (turn.brings || turn.imported_history) copy.imported_history = true;
-  const { side: _side, temporary: _temporary, several, picked: _picked, ...settings } = copy.agent_settings;
+  const { side: _side, temporary: _temporary, several, picked, ...settings } = copy.agent_settings;
   // The others' answers belong to the chat they were given in. Nobody chose: then all of them stand in the text.
-  if (undecided(turn)) settings.label = several.map(({ label }) => label).join(", ");
-  if (settings.rerouted) settings.label = settings.rerouted.to;
+  if (several && !picked) {
+    settings.model_id = "";
+    copy.assistant_response = answerText(turn);
+  }
+  settings.label = answerLabel(turn.agent_settings);
   copy.agent_settings = settings;
   // What still runs belongs to the other chat, and only there somebody writes down how it ended.
   if (copy.agent_activity) copy.agent_activity = copy.agent_activity.filter(({ status }) => status !== "running");

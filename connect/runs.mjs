@@ -12,7 +12,7 @@ import { noSpace, privateDir, sessionDir, sweep } from "./paths.mjs";
 import { realFolder } from "./places.mjs";
 import { mayStayWarm } from "./resources.mjs";
 import { gitOf } from "./folder.mjs";
-import { FAILURES, TOOLS, Writer, errorFrame, finalFrame, iso, turnId } from "./frames.mjs";
+import { FAILURES, TOOLS, Writer, answerLabel, errorFrame, finalFrame, iso, turnId } from "./frames.mjs";
 import { OWN, above, keyed, publicProject } from "./access.mjs";
 import { departs, sameTarget } from "./agreed.mjs";
 import { Beside } from "./beside.mjs";
@@ -2115,7 +2115,7 @@ export class Runs {
     const unseen = failure?.code === "cancelled" ? stillUnread(chat, turn) : chat.parent ? null
       : { state: failure ? "failed" : "done", provider: turn.provider, turn: turn.id, request: turn.client_request_id, ...helping(turn), ...(failure ? { code: turn.agent_failure.code, resets_at: turn.agent_failure.resets_at, ...(turn.agent_failure.resumable ? { resumable: true } : {}), ...(turn.agent_failure.lapsed ? { lapsed: turn.agent_failure.lapsed } : {}), ...(turn.agent_failure.planned ? { planned: true } : {}) } : {}) };
     const closed = { state: !failure ? "done" : failure.code === "cancelled" ? "stopped" : "failed", ...(failure && failure.code !== "cancelled" ? { code: failure.code } : {}) };
-    return { ...rest, ...lent, model_label: turn.agent_settings?.rerouted?.to || turn.agent_settings?.label || chat.model_label, updated_at: turn.updated_at, archived_at: null, running: 0, closed, unseen, gist: failure ? "" : undecided(turn) ? this.several.gist(turn) : gistOf(turn.assistant_response), ...(turn.assistant_response ? { answered: true, provider: turn.provider } : {}) };
+    return { ...rest, ...lent, model_label: answerLabel(turn.agent_settings) || chat.model_label, updated_at: turn.updated_at, archived_at: null, running: 0, closed, unseen, gist: failure ? "" : undecided(turn) ? this.several.gist(turn) : gistOf(turn.assistant_response), ...(turn.assistant_response ? { answered: true, provider: turn.provider } : {}) };
   }
 
   /** The programs of the last chats stay ready for the next question. After a Stop one goes, and with it what its commands left running. */

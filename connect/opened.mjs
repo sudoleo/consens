@@ -89,7 +89,7 @@ class Replay {
     }
     // It was tried again, and that worked.
     this.claude.error = "";
-    this.claude.answeredBy(message);
+    this.claude.source(message);
     // One message of the model is several lines of the record.
     if (message.id !== this.message) this.claude.thought = false;
     this.message = message.id;

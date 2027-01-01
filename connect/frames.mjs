@@ -122,8 +122,31 @@ export function claudeName(id, choice = "", chosenLabel = "") {
 
 /** An alias, the selected version and a redirect alone cannot identify an answer. */
 export function claudeAnswer(id, choice, label) {
-  if (id && id === choice && /^Claude [a-z]+$/i.test(label)) return label;
-  return claudeName(id, choice, label) || say("model.unknown", undefined, { name: "Claude" });
+  const known = claudeName(id, choice, label);
+  if (known) return known;
+  // A custom name without a version can stand on its own.
+  if (label && /^[a-z]+$/i.test(label) && label.toLowerCase() !== choice) return label;
+  const family = /^(?:Claude )?(?:\d+(?:\.\d+)? )?([a-z]+)\b/i.exec(label || modelName(choice))?.[1];
+  if (!family || family.toLowerCase() === "claude") return say("model.unknown", undefined, { name: "Claude" });
+  return "Claude " + capital(family.toLowerCase()) + (/\[1m\]$/i.test(choice) ? " 1M" : "");
+}
+
+/** One name for the saved chat, other readers and the text handed to the next model. */
+export function answerLabel(settings = {}) {
+  const { model_id: id, label, several, picked, answered_model: actual } = settings;
+  if (several?.length && !picked) return several.filter(one => one.at).map(answerLabel).join(", ");
+  if (id?.startsWith("plan:claude:")) {
+    // Columns and carried answers only retain the suffix if the original answer earned it.
+    const choice = settings.model || (/ 1M$/.test(label) ? id.slice(12) : "");
+    return claudeAnswer(actual, choice, settings.selection?.label || label);
+  }
+  return settings.rerouted?.to || label || "";
+}
+
+// Only the column bodies are the model's words. Old comparisons stored the choice in their headings.
+export function answerText({ agent_settings: settings, assistant_response: text }) {
+  if (!settings?.several || settings.picked || !text) return text;
+  return settings.several.filter(one => one.at).map(one => `## ${answerLabel(one)}\n\n${text.slice(...one.at)}`).join("\n\n") || text;
 }
 
 const capital = (word) => word.slice(0, 1).toUpperCase() + word.slice(1);
@@ -276,12 +299,14 @@ export class Writer {
       if (!settings) return;
       if (settings.selection) settings.selection.label ??= settings.label;
       const label = claudeAnswer(event.model, settings.model, settings.selection?.label ?? settings.label);
+      const unchanged = settings.answered_model === (event.model || undefined);
       if (event.model) settings.answered_model = event.model;
       else delete settings.answered_model;
-      const redirected = settings.rerouted;
-      if (label === settings.label && (!redirected || redirected.to === label)) return;
+      const redirected = event.model && this.redirect;
+      if (unchanged && label === settings.label && settings.rerouted?.to === (redirected ? label : undefined)) return;
       settings.label = label;
       if (redirected) settings.rerouted = { ...redirected, to: label };
+      else delete settings.rerouted;
       this.status(redirected ? "rerouted" : "started", { status: "working", settings: this.settings, clear_response: false });
     } else if (event.k === "rerouted") this.rerouted(event);
     else if (event.k === "usage") this.usage(event);
@@ -493,10 +518,13 @@ export class Writer {
   rerouted({ from, to, why }) {
     if (!to || to === from) return;
     const settings = this.turn.agent_settings;
-    const first = settings.rerouted?.from || modelName(from) || settings.label;
-    // A redirect names a destination, not a reply from it.
-    if (settings.answered_model && settings.selection?.label) settings.label = settings.selection.label;
-    delete settings.answered_model;
+    const first = this.redirect?.from || settings.rerouted?.from || modelName(from) || settings.label;
+    // Old pages treat a published destination as proof of a reply.
+    if (settings.model_id?.startsWith("plan:claude:") || this.turn.provider === "claude") {
+      this.redirect = { from: first, why };
+      this.handle({ k: "model", model: "" });
+      return;
+    }
     settings.rerouted = { from: first, to: modelName(to), why };
     this.status("rerouted", { status: "working", settings: this.settings, clear_response: false });
   }

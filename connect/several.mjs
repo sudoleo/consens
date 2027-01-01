@@ -7,6 +7,7 @@
  * a project of the person's the chat stays there, and its agent brings over what
  * the answer changed (projects.mjs). The others stay readable.
  */
+import { answerLabel } from "./frames.mjs";
 import { gistOf } from "./tasks.mjs";
 import { identityOf, sameFolder } from "./identity.mjs";
 import { noSpace } from "./paths.mjs";
@@ -185,13 +186,14 @@ export class Several {
       const words = answer?.assistant_response;
       if (!words) return one;
       const settings = answer.agent_settings;
-      const label = settings.rerouted?.to || settings.label || one.label;
+      const label = answerLabel(settings);
       // Recovery can read a finished child before its final activity reached the parent.
-      Object.assign(answers[index], { label, title: label });
+      const evidence = settings.answered_model ? { answered_model: settings.answered_model } : {};
+      Object.assign(answers[index], { label, title: label, ...evidence });
       text += `${text && "\n\n"}## ${label}\n\n`;
       const from = text.length;
       text += words;
-      return { ...one, label, at: [from, text.length] };
+      return { ...one, label, ...evidence, at: [from, text.length] };
     });
     turn.assistant_response = text;
   }
@@ -285,7 +287,7 @@ export class Several {
     this.clear(chatId, turn.id, id);
     const open = folder && chat.folder && folder !== chat.folder ? runs.undo.moved(chatId, chat.folder, folder, position) : [];
     store.keep({
-      ...chat, folder, folder_at, proves, sessions, past: sessionsOf(chat), answered: true, provider: turn.provider, model_label: turn.agent_settings.rerouted?.to || turn.agent_settings.label, gist: gistOf(turn.assistant_response), unseen: null,
+      ...chat, folder, folder_at, proves, sessions, past: sessionsOf(chat), answered: true, provider: turn.provider, model_label: answerLabel(turn.agent_settings), gist: gistOf(turn.assistant_response), unseen: null,
     });
     void runs.undo.again(chatId, open);
     runs.tasks.changed(chatId);

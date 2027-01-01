@@ -21,7 +21,7 @@ TEXTS = {ONE: "**Reparieren.** Rahmen und Bremsen sind laut deiner Beschreibung 
 def answering(id, state="running", **more):
     ended = state in ("done", "failed")
     plan, label = ("claude", "Opus 5.6") if id == ONE else ("chatgpt", "GPT-5.6 Sol")
-    return {"id": id, "request": f"ask-{id[-2:]}" if state != "queued" else "", "title": label, "label": label, "provider": plan, "state": state,
+    return {"id": id, "request": f"ask-{id[-2:]}" if state != "queued" else "", "title": label, "label": label, **({"answered_model": "claude-opus-5-6"} if ended and id == ONE else {}), "provider": plan, "state": state,
             "since": _iso(seconds=-14), "ended_at": _iso(seconds=-2) if ended else None, "step": None, "gist": "", "code": None, **more}
 
 
@@ -81,7 +81,7 @@ def both(picked=None, helpers=None):
     text, several = "", []
     for id, model, label in ((ONE, CLAUDE, "Opus 5.6"), (TWO, GPT, "GPT-5.6 Sol")):
         text += ("\n\n" if text else "") + f"## {label}\n\n"
-        several.append({"model_id": model, "label": label, "reasoning_effort": "default", **({} if picked else {"at": [len(text), len(text) + len(TEXTS[id])]})})
+        several.append({"model_id": model, "label": label, **({"answered_model": "claude-opus-5-6"} if id == ONE else {}), "reasoning_effort": "default", **({} if picked else {"at": [len(text), len(text) + len(TEXTS[id])]})})
         text += TEXTS[id]
     saved = turn(ASKED, QUESTION, TEXTS[picked] if picked else text, "chatgpt" if picked == TWO else "claude", agent_activity=[
         {"version": 1, "id": "several/tool", "kind": "tool", "name": "ask_several", "status": "succeeded", "helpers": helpers}])
@@ -160,7 +160,7 @@ def test_the_answers_stand_side_by_side_until_one_is_taken(browser, phase4_serve
         expect(columns.nth(0).locator(".several-body")).to_contain_text("Rahmen und Bremsen")
         if not phone:
             expect(columns.nth(1).locator(".several-line")).to_contain_text("Startet, sobald ein Platz frei ist")
-        told(page, answering(ONE, label="Claude Opus 5.7"), answering(TWO, step={"kind": "tool", "name": "web_search", "status": "running", "queries": ["Fahrrad Reparatur Preise"]}))
+        told(page, answering(ONE, label="Claude Opus 5.7", answered_model="claude-opus-5-7"), answering(TWO, step={"kind": "tool", "name": "web_search", "status": "running", "queries": ["Fahrrad Reparatur Preise"]}))
         expect(columns.first.locator(".several-name")).to_have_text("Claude Opus 5.7")
         expect(page.locator(".several-tab").first).to_contain_text("Claude Opus 5.7")
         expect(columns.first.locator(".several-take")).to_have_attribute("aria-label", "Damit weiter: Claude Opus 5.7")

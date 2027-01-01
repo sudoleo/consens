@@ -8,7 +8,7 @@ import path from "node:path";
 
 import { gistOf } from "./tasks.mjs";
 import { groundOf } from "./gate.mjs";
-import { FAILURES, claudeAnswer, hashOf, iso, publicReview } from "./frames.mjs";
+import { FAILURES, claudeAnswer, claudeName, hashOf, iso, publicReview } from "./frames.mjs";
 import { placeMarks, readMarks, readSummary } from "./marks.mjs";
 import { REVIEW_STATES, foreignReview, readableReview } from "./foreign_review.mjs";
 import { takenBack } from "./instructions.mjs";
@@ -406,7 +406,7 @@ export class Reviews {
     const marks = result.k === "done" ? readMarks(result.text, (entry) => Boolean(work?.(entry)), log, turn?.assistant_response) : null;
     const [chosen] = review.audit.reviewers;
     const label = result.k === "done" && chosen.provider === "anthropic" && claudeAnswer(result.model, chosen.model.model, chosen.model.label);
-    const reviewer = label ? { ...chosen, model: { ...chosen.model, label } } : chosen;
+    const reviewer = label ? { ...chosen, model: { ...chosen.model, label, ...(claudeName(result.model) && { answered_model: result.model }) } } : chosen;
     const over = { ...review, completed_at: new Date().toISOString() };
     if (marks) {
       const summary = readSummary(result.text);

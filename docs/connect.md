@@ -348,20 +348,24 @@ providers: {claude: Provider, chatgpt: Provider, gemini: Provider}}`
     offene Seiten über die gewöhnliche Statusmeldung.
   - Die Auswahl kann mit der Zeit auf eine [andere Version](https://code.claude.com/docs/en/model-config)
     zeigen. Bei der Übernahme eines Laufs oder einer Aufgabe muss die Version passen.
-    Für eine Antwort zählt die Modellkennung ihrer eigenen Nachricht. Sie ändert
-    weder das Menü noch alte Antworten. Bei einer Umleitung bleiben die gewählte
-    und die tatsächlich verwendete Version am Antwortkopf sichtbar. Die zuletzt gemeldete
-    Kennung dieser Antwort hat Vorrang vor dem zunächst angekündigten Ziel. Das gilt
-    auch pro Spalte, Helferrunde und Gegenprüfung. Beim Einlesen aus der Claude-App
-    zählt jede Antwort für sich. Fehlt ihr die Angabe, bleibt die Version unbekannt.
+    Die Kennung zählt erst mit dem Text der Antwort. Ein Werkzeugaufruf oder
+    ein angekündigtes Umleitungsziel reicht dafür nicht. Bei einer bestätigten
+    Umleitung zeigt der Kopf das ursprüngliche und das antwortende Modell.
+    Die Auswahl im Menü bleibt bestehen. Jede Spalte, Helferrunde, Gegenprüfung
+    und eingelesene Antwort braucht ihren eigenen Nachweis. Ohne ihn zeigt
+    die Seite nur die bekannte Familie, auch bei älteren Connect-Antworten.
   - Bei der Übernahme bleibt die Quellkennung in `taken_model` erhalten. Ein Alias wie
     `opus` läuft mit der aktuellen Version weiter. Auch ältere Aufgaben behalten
     ihre gespeicherte Wahl. Ist die Version festgelegt, sendet Connect diese Kennung
     unverändert an Claude Code. Vor dem Versand prüft es das Angebot. Eine veraltete
-    Liste belegt keine Verfügbarkeit. Bestätigt die Modellabfrage die Anmeldung
-    nicht, wird der Ausfall gemeldet und der nächste Termin bleibt bestehen.
-    Fehlt das Modell im bestätigten Angebot, meldet Connect beim ersten
-    Ausfall `model_unavailable` und pausiert die Aufgabe. Abmeldung bleibt `signed_out`.
+    Liste belegt keine Verfügbarkeit. Sendet ein alter Tab nur die Zuordnung zum
+    Menü, braucht Connect die gespeicherte Originalkennung. Fehlt sie, scheitert
+    die Übernahme mit `task_changed`. Die Aufgabe muss erneut geöffnet werden.
+    Bei `model_unavailable` fällt dieser Lauf aus, auch bei Ablehnung durch das
+    Programm. Der nächste Termin bleibt bestehen. Die Nachricht kommt beim
+    ersten Ausfall und erst nach einem erfolgreichen Lauf wieder. Bei einem
+    einmaligen Termin bleibt der Ausfall unter „Geplant“ sichtbar.
+    Eine Abmeldung meldet Connect separat als `signed_out`.
     Unter „Geplant“ zeigt jeder belegte Lauf sein tatsächliches Modell. Bei einer
     Änderung gegenüber dem vorherigen Ergebnis oder Abweichung vom festen Modell
     erscheint ein Hinweis. Ohne Unterstützung für feste Versionen weist die
@@ -6552,10 +6556,11 @@ im Log. Unlesbares übergeht er, mehr als 120 je Minute auch.
 abgeschaltet, mehrere zugleich sind eine Meldung), `missed` (eine einmalige lief nicht), `undecided` und `goes_on`
 (sie lief nicht, weil in ihrem Chat [etwas offen ist](#was-von-selbst-beginnt)). Trägt `welcome` `planned_news: true`, kommt `task: {run, mail, telegram}` mit: `run` macht
 aus einer wiederholten Meldung keine zweite, die beiden Schalter sagen, ob sie auch als E-Mail und
-bei Telegram ankommen soll. Bei `off` mit `task.reason = "model_unavailable"` nennt die
-Mitteilung den Ausfallgrund und verweist zur Modellwahl unter „Geplant“. Modellname,
-Aufgabentext und Antwort bleiben auf dem Rechner. Ältere Server und Browser verstehen
-weiterhin `off`. `app/services/planned_news.py` legt dafür Versandaufträge in die Outbox,
+bei Telegram ankommen soll. Bei `failed` kann `task.reason` den Grund ergänzen.
+`model_unavailable` verweist zur Modellwahl unter „Geplant“, `signed_out` zur
+Claude-Anmeldung am Computer. Modellname, Aufgabentext und Antwort bleiben auf dem
+Rechner. Ältere Server erkennen den fehlgeschlagenen Lauf. Ältere Web-Push-Worker
+erhalten dafür `missed`. `app/services/planned_news.py` legt dafür Versandaufträge in die Outbox,
 höchstens 100 am Tag je Konto. Die Nachricht nennt den Computer, was geschah, und den Link zum
 Chat, nicht den Auftrag und nicht die Antwort: Beide bleiben auf dem Computer. Hat das Konto alle Mails
 abgeschaltet (`watch_emails`), verwirft der Server die Mail vor dem Versand; der Computer weiß davon nichts und

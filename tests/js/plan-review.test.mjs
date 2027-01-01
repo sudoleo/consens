@@ -769,3 +769,11 @@ it('offers no check of what a project chat says while its tasks work', async () 
   it.draw();
   expect(it.button()).toBeNull();
 });
+
+it("a completed plan review cannot borrow the version chosen on an older computer", async () => {
+  const { w } = await boot();
+  const read = answered_model => w.App.planReview.read(review({ status: "succeeded", source: "plan",
+    audit: { reviewers: [{ provider: "anthropic", status: "completed", model: { model: "opus", label: "Claude Opus 5.7", answered_model } }] } }), ANSWER);
+  expect(read().audit.reviewers[0].model.label).toBe("Claude Opus");
+  expect(read("claude-opus-5-7").audit.reviewers[0].model.label).toBe("Claude Opus 5.7");
+});

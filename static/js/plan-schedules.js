@@ -356,7 +356,7 @@
     // A question in a chat waits until it is answered, looked at or not.
     if (last?.state === "needs" && item.source === "consens") return "needs";
     if (seen[item.key] === newest(item)) return "";
-    if (item.off || last?.state === "missed") return "unrun";
+    if (item.off || last?.state === "missed" || last?.code === "model_unavailable") return "unrun";
     if (["needs", "failed"].includes(last?.state)) return last.state;
     return item.unread && last?.state === "done" ? "ran" : "";
   };

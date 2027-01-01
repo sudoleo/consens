@@ -59,7 +59,7 @@ const WORDS = {
   too_many: "There are as many tasks as this computer keeps.",
   tasks_full: "All the tasks together are too long.",
   time_over: "This time is over.",
-  task_changed: "This task was changed meanwhile.",
+  task_changed: "Reopen the task and try again.",
   not_saved: "This could not be written down on the computer yet.",
   chat_gone: "The chat of this task was deleted.",
   chat_damaged: "A file of this task’s chat is damaged.",

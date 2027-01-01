@@ -288,6 +288,7 @@ for (const automatic of [true, false]) test("version evidence: a helper review s
   const { turn } = last(await server.ask("POST", "/agent", question(chat, use(...calls))));
   const [helped] = await turnsOf(server, helperOf(turn).id);
   assert.equal(helped.agent_review.audit.reviewers[0].model.label, "Claude Haiku 5.5");
+  assert.equal(helped.agent_review.audit.reviewers[0].model.answered_model, "claude-haiku-5-5");
   assert.equal(steps(turn).at(-1).label, "Claude Haiku 5.5");
 });
 

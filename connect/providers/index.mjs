@@ -110,8 +110,8 @@ export class RealClaude {
     let found;
     try {
       const models = await readClaudeModels({ command, owner: status.owner, plan: status.plan });
-      if (!models) return { ...EMPTY, path: command, state: "signed_out", detail: "signed_out" };
-      found = withModels(status, models);
+      // initialize alone cannot revoke a sign-in confirmed by auth status.
+      found = models ? withModels(status, models) : { ...status, state: "error", detail: "provider_busy" };
     } catch (error) {
       if (error.code === "account_changed") return uncertain;
       found = withoutModels(status, error);
