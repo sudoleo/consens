@@ -443,3 +443,26 @@ test("guard: the project can lose its matching file after the discard check", as
   assert.equal(read(folder, ".env"), "mine");
   assert.equal(read(project, ".env"), "next");
 });
+
+test("guard: retiring a worktree keeps the original bytes from a merge into it", async t => {
+  const { project, copies, id, folder, trees } = await setup(t, "a text eol=crlf\n");
+  const other = await copies.make(project, "another");
+  const before = read(folder), area = copies.get(id).tree.git;
+  assert.ok(before.includes("\r\n"));
+  write(other.folder, "changed\n");
+  git(other.folder, "commit", "-qam", "answer");
+  await trees.merge(folder, {
+    branch: other.tree.branch, commit: git(other.folder, "rev-parse", "HEAD"),
+    head: git(folder, "rev-parse", "HEAD"), into: git(folder, "branch", "--show-current"),
+  });
+  const dir = fs.readdirSync(area).find(name => name.startsWith("consens-saved-"));
+  assert.ok(dir);
+  const old = path.join(area, dir, "old", "0");
+  assert.equal(fs.readFileSync(old, "utf8"), before);
+  const warning = await copies.unsaved(id);
+  fs.renameSync(folder, path.join(path.dirname(project), "moved"));
+  const released = await copies.release(id);
+  assert.equal(fs.readFileSync(old, "utf8"), before);
+  assert.equal(released, false);
+  assert.equal(warning.git, true);
+});

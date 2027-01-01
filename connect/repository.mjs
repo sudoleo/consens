@@ -157,6 +157,9 @@ export function selfContained(common) {
 // AUTO_MERGE are no sign of one: Git leaves both behind when it is over.
 const PENDING = /^(?:CHERRY_PICK_HEAD|REVERT_HEAD|MERGE_HEAD|BISECT_LOG|BISECT_START|rebase-apply|rebase-merge|sequencer|.*\.lock)$/i;
 export const pending = (git) => fs.readdirSync(git).some(name => PENDING.test(name));
+// Removing a worktree also removes its private Git directory. A merge into
+// that worktree can have left the sole copy of a converted file there.
+export const hasRecovery = git => fs.readdirSync(git).some(name => /^consens-(?:merge$|saved-)/i.test(name));
 // gitOf resolves the native spelling of a local Git directory on Windows.
 // Never resolve a link in place of that directory.
 function localGit(place) {
@@ -682,7 +685,7 @@ export class Repository {
       const git = localGit(place);
       if (other?.root !== path.join(original, repository) || !git) return null;
       const source = new Names(other);
-      if (pending(git) || !source.resolved() || !sameWorktrees(git, source.common)) return null;
+      if (pending(git) || hasRecovery(git) || !source.resolved() || !sameWorktrees(git, source.common)) return null;
       const index = indexOf(git);
       const inside = repository ? `${repository}/` : "";
       const kept = await this.inside(place, async (ask, { names: refs }) => {
@@ -729,7 +732,7 @@ export class Repository {
       const git = localGit(path.join(folder, repository)), root = path.join(original, repository), other = gitOf(root, this.home);
       if (other?.root !== root || !git) return false;
       const source = new Names(other);
-      if (pending(git) || !source.resolved() || !sameWorktrees(git, source.common)) return false;
+      if (pending(git) || hasRecovery(git) || !source.resolved() || !sameWorktrees(git, source.common)) return false;
       const index = indexOf(git), inside = repository ? `${repository}/` : "";
       const mine = await this.inside(path.join(folder, repository), async (ask, { names: refs }) => {
         if (refs.git !== git || !refs.resolved()) return null;

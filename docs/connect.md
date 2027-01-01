@@ -2850,6 +2850,8 @@ unter freien Namen retten. Den Index mit der Sicherung vergleichen und im Zweife
 Erst nach Prüfung den Wiederherstellungsordner separat aufbewahren und die Arbeit fortsetzen.
 Ist die Übernahme fertig und der ursprüngliche Dateiinhalt nicht bytegleich in Git, bleibt er unter
 `consens-saved-…` im Git-Verzeichnis erhalten. Die Kopie braucht entsprechend zusätzlichen Platz.
+Ist das Ziel selbst ein Worktree, bleibt sein Git-Verzeichnis mit diesen Sicherungen auch beim
+Aufräumen und nach einem Verschieben erhalten.
 Die Erlaubnis für `merge_chat` gilt für genau diesen Stand und nie auf Dauer.
 - 409 `merge_moved`: Es ist nicht mehr der Stand, der gezeigt wurde. `merge_open {files}`: Im Projekt gibt es an denselben
   Stellen Dateien oder Änderungen, die niemand committet hat, auch von Git ignorierte; sie bleiben, wie sie sind. `merge_checks`: Das Projekt prüft Commits mit eigenen Hooks. Die führt

@@ -18,7 +18,7 @@ import { BRANCH, gitOf } from "./folder.mjs";
 import { MergeFiles, records } from "./merge_files.mjs";
 import { childEnv } from "./policy.mjs";
 import { endTree } from "./process.mjs";
-import { COMMIT, Names, output, parts, pending, QUIET, recheck, selfContained } from "./repository.mjs";
+import { COMMIT, hasRecovery, Names, output, parts, pending, QUIET, recheck, selfContained } from "./repository.mjs";
 import { contentOf, readPlain } from "./workspace.mjs";
 
 /** Branches of this program's begin like this, so that everybody sees whose they are. */
@@ -428,6 +428,7 @@ export class Trees {
   /** Whether what Git wrote down of a worktree that is missing in `folder` holds something of its own: a lock somebody put there, a rebase that is not over, or a version that was only staged. The folder can have been moved, and then it goes on with that. */
   async holds({ git, common }, folder) {
     if (!fs.existsSync(git)) return false;
+    if (hasRecovery(git)) return true;
     if (fs.existsSync(path.join(git, "locked"))) return said(path.join(git, "locked")) !== "initializing";
     // It only has another name now, and `git worktree repair` finds it again as long as this is here.
     const beside = path.dirname(folder), real = (place) => { try { return fs.realpathSync.native(place); } catch { return ""; } };
@@ -458,9 +459,9 @@ export class Trees {
    * which would also forget one whose drive is not connected right now, and
    * nothing that is there again by now: Git itself refuses that.
    */
-  forget({ common, branch, base, made, keep }, folder, id = "") {
+  forget({ common, git, branch, base, made, keep }, folder, id = "") {
     return this.alone(common, async () => {
-      if (fs.existsSync(folder)) throw problem("worktree");
+      if (fs.existsSync(folder) || (git && fs.existsSync(git) && hasRecovery(git))) throw problem("worktree");
       const place = this.known(common, folder);
       if (place) await this.git(common, ["-c", "status.showUntrackedFiles=refuse", "worktree", "remove", ...(this.halfway(common, place) ? ["--force", "--force"] : []), "--", place]);
       const unused = () => !this.busy(common, branch) && this.created(common, branch, made ? "" : id) && this.log(common, branch).only;
@@ -500,7 +501,7 @@ export class Trees {
   async state(folder, { git, common, branch: first }, { compared = () => true, edits = true, pins = false } = {}) {
     const { repository } = this;
     const found = gitOf(folder, repository.home);
-    if (found?.root !== folder || found.git !== git || found.common !== common || pending(git)) return null;
+    if (found?.root !== folder || found.git !== git || found.common !== common || pending(git) || hasRecovery(git)) return null;
     // Somebody told Git that it must not go.
     if (fs.existsSync(path.join(git, "locked"))) return null;
     const { head } = new Names(found);

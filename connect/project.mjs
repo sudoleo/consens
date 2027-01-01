@@ -28,6 +28,7 @@ import { identityOf, sameFolder } from "./identity.mjs";
 import { ignoring } from "./ignored.mjs";
 import { keptBack } from "./places.mjs";
 import { noSpace, privateDir, readJson, sweepUnfinished, writeJson } from "./paths.mjs";
+import { hasRecovery } from "./repository.mjs";
 import { slug, Trees } from "./tree.mjs";
 import { contentOf, copyPlain, createTree, createWorkspace, folded, lodges, markOf, openNoLinks, openPlain, openWorkspace, readPlain, removeWorkspace, written } from "./workspace.mjs";
 
@@ -1351,7 +1352,7 @@ export class Copies {
     const { git } = copy.tree;
     if (fs.lstatSync(path.join(git, "index.lock"), { throwIfNoEntry: false }) || fs.lstatSync(path.join(git, "consens-merge"), { throwIfNoEntry: false })) throw problem("changed");
     const { branch, commit } = this.trees.head(copy.tree);
-    return createHash("sha256").update(JSON.stringify([tree, branch, commit, contentOf(git, "index")])).digest("hex");
+    return createHash("sha256").update(JSON.stringify([tree, branch, commit, contentOf(git, "index"), hasRecovery(git)])).digest("hex");
   }
 
   /**
