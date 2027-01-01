@@ -77,6 +77,68 @@ describe("attachment import generation", () => {
     expect(attachments.isImporting()).toBe(false);
   });
 
+  function photos() {
+    const reply = Promise.withResolvers();
+    let say;
+    const ctx = boot({ can: () => true, pickFiles: ({ onPicked }) => { say = onPicked; return reply.promise; } }, false, 3);
+    const { attachments } = ctx.window.App;
+    const file = name => new ctx.window.File([name], name, { type: "image/jpeg" });
+    ctx.document.getElementById("attachUploadOption").click();
+    const chips = () => [...ctx.document.querySelectorAll("#attachmentBar .attachment-chip")].map(chip => chip.classList.contains("is-loading"));
+    return { ...ctx, attachments, reply, file, chips, say: (...names) => say(names.map(name => ({ name, type: "image/jpeg" }))) };
+  }
+
+  it("shows the places of picked photos at once, and the photos take exactly those", async () => {
+    const ctx = photos();
+    ctx.say("one.jpeg", "two.jpeg");
+    expect(ctx.chips()).toEqual([true, true]);
+    const shown = names(ctx), words = ctx.document.getElementById("questionInput").value;
+    ctx.reply.resolve([ctx.file("one.jpeg"), ctx.file("two.jpeg")]);
+    await settle();
+    expect(ctx.chips()).toEqual([true, true]);
+    await finish(ctx, ctx.readers[1]);
+    expect(ctx.chips()).toEqual([true, false]);
+    await finish(ctx, ctx.readers[0]);
+    expect([names(ctx), ctx.chips(), ctx.document.getElementById("questionInput").value]).toEqual([shown, [false, false], words]);
+  });
+
+  it("leaves out a photo whose place was removed while the app still read it", async () => {
+    const ctx = photos();
+    ctx.say("one.jpeg", "two.jpeg");
+    ctx.document.querySelector("#attachmentBar .attachment-chip-remove").click();
+    ctx.reply.resolve([ctx.file("one.jpeg"), ctx.file("two.jpeg")]);
+    await settle();
+    expect(ctx.readers).toHaveLength(1);
+    await finish(ctx, ctx.readers[0]);
+    expect([names(ctx).length, names(ctx)[0].includes("two")]).toEqual([1, true]);
+  });
+
+  it("gives the places back when the app cannot read the photos", async () => {
+    const ctx = photos();
+    ctx.say("one.jpeg");
+    const ready = ctx.attachments.imported();
+    ctx.reply.reject(new Error("The files couldn’t be opened. Try again."));
+    await settle();
+    expect([names(ctx), ctx.chips(), ctx.attachments.isImporting()]).toEqual([[], [], false]);
+    // A message waiting for them does not go out without them.
+    await expect(ready).resolves.toBe(false);
+  });
+
+  it.each(["read", "more words", "another draft"])("says when a waiting message may go (%s)", async what => {
+    const ctx = photos(), input = ctx.document.getElementById("questionInput");
+    ctx.say("one.jpeg");
+    let may;
+    ctx.attachments.imported().then(value => { may = value; });
+    await settle();
+    expect(may).toBeUndefined();
+    if (what === "more words") input.dispatchEvent(new ctx.window.Event("input"));
+    if (what === "another draft") ctx.attachments.exchange(null);
+    ctx.reply.resolve([ctx.file("one.jpeg")]);
+    await settle();
+    await finish(ctx, ctx.readers[0]);
+    expect(may).toBe(what !== "another draft");
+  });
+
   it("forgets a native picker on logout even if its owner logs in again before it closes", async () => {
     const picked = Promise.withResolvers();
     const ctx = boot({ can: () => true, pickFiles: () => picked.promise });

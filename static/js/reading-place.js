@@ -8,8 +8,9 @@
 //
 // A place is the turn at the top of the window and how far it stands from
 // there: a pixel offset alone would miss once an answer above folds or a
-// picture loads. Kept per tab, for the account that was reading. Only the
-// ids of chats and turns are stored, never their text.
+// picture loads. Kept per tab, for the account that was reading; in the iPhone
+// app, whose one page ends with the process, beyond it. Only the ids of chats
+// and turns are stored, never their text.
 //
 // Exports: window.App.readingPlace
 //   leaving(id)   another chat (id) is about to be drawn over this one
@@ -33,10 +34,11 @@
   const registry = () => App.runRegistry;
   const uid = () => App.authState?.uid || window.__consensioAuthState?.uid || "";
 
+  const store = () => App.native ? localStorage : sessionStorage;
   let places = new Map();
   try {
-    places = new Map(JSON.parse(sessionStorage.getItem(KEY) || "[]"));
-    sessionStorage.removeItem(KEY);
+    places = new Map(JSON.parse(store().getItem(KEY) || "[]"));
+    store().removeItem(KEY);
   } catch (_) { /* no storage: the places of this page alone */ }
   // The chat that is drawn, its run, and whether another page covers it.
   let current = "", run = "", covered = false;
@@ -162,11 +164,21 @@
     }
     run = registry()?.visible?.()?.runId || "";
   });
-  window.addEventListener("pagehide", () => {
+  function keep() {
     save();
-    if (!places.size) return;
-    if (places.has(current)) places.get(current).reloaded = Date.now();
-    try { sessionStorage.setItem(KEY, JSON.stringify([...places])); } catch (_) { /* as above */ }
+    try {
+      if (!places.size) { store().removeItem(KEY); return; }
+      store().setItem(KEY, JSON.stringify([...places].map(([id, place]) => [id, id === current ? { ...place, reloaded: Date.now() } : place])));
+    } catch (_) { /* as above */ }
+  }
+  window.addEventListener("pagehide", keep);
+  // iOS ends an app in the background without a word to its page. The page
+  // may also go on: the chat on screen then has no place it was left at.
+  document.addEventListener("visibilitychange", () => {
+    if (!App.native || !document.hidden) return;
+    const before = places.get(current);
+    keep();
+    if (before) places.set(current, before); else places.delete(current);
   });
   window.addEventListener("consensio:auth-state", () => {
     for (const [id, place] of places) if (!place.uid || place.uid !== uid()) places.delete(id);

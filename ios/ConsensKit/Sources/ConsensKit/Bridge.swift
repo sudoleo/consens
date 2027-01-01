@@ -240,17 +240,39 @@ public struct PickedFile: Codable, Equatable, Sendable {
     /// extension, as a browser's file input reports it.
     public static func read(_ url: URL, maxBytes: Int) throws -> PickedFile {
         let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
-        let mime = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
         let name = FileName.safe(url.lastPathComponent)
+        let mime = mime(of: name)
         guard size <= maxBytes else { return PickedFile(name: name, mime: mime, size: size, data: nil) }
         let bytes = try Data(contentsOf: url)
         return PickedFile(name: name, mime: mime, size: bytes.count, data: bytes.base64EncodedString())
+    }
+
+    static func mime(of name: String) -> String {
+        UTType(filenameExtension: (name as NSString).pathExtension)?.preferredMIMEType ?? "application/octet-stream"
     }
 
     var webObject: [String: Any] {
         var item: [String: Any] = ["name": name, "mime": mime, "size": size]
         if let data { item["data"] = data }
         return item
+    }
+}
+
+/// What was picked, as the page hears it the moment the picker closes. The
+/// files follow with the reply: converting photos takes a while longer, and
+/// until then the page already shows their places.
+public struct PickedNames: Equatable, Sendable {
+    public static let eventName = "consens-native:picked"
+
+    public let names: [String]
+
+    /// The names the files will have in the reply, in its order.
+    public init(_ names: [String]) {
+        self.names = names.map(FileName.safe)
+    }
+
+    public var detail: [String: Any] {
+        ["files": names.map { ["name": $0, "mime": PickedFile.mime(of: $0)] }]
     }
 }
 

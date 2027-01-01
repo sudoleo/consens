@@ -542,13 +542,25 @@ describe("a message that waits for the end", () => {
     expect(field.value).toBe("Screen.png\n\nSecond.png");
   });
 
-  it("does not interpret sending a photo during import as Stop", async () => {
+  it.each([true, false])("waits for a photo still being read instead of stopping the answer (it came: %s)", async came => {
     const { w, words, calls } = await boot();
-    w.App.attachments = { isImporting: () => true };
+    const photo = { name: "Screen.png", data: "QUJD", mime: "image/png" }, read = Promise.withResolvers();
+    let importing = true;
+    w.App.attachments = { ...w.App.attachments, isImporting: () => importing };
+    w.App.filesRead = () => read.promise;
+    w.App.wordsBack = vi.fn();
     expect(w.App.agentChat.steering("")).toBeTruthy();
-    await w.App.agentChat.steer();
-    expect(w.App.showPopup).toHaveBeenCalledWith(expect.stringContaining("being added"));
+    const sent = w.App.agentChat.steer();
     expect([words(), calls]).toEqual([[], []]);
+    importing = false;
+    w.pendingAttachments = came ? [photo] : [];
+    w.getAttachmentsPayload = () => w.pendingAttachments.map(item => ({ ...item }));
+    read.resolve(came);
+    await sent;
+    expect([words(), calls]).toEqual([came ? ["Screen.png"] : [], []]);
+    // What was written behind the message meanwhile.
+    await new Promise(resolve => setTimeout(resolve));
+    expect(w.App.wordsBack).toHaveBeenCalledTimes(came ? 1 : 0);
   });
 
   it("keeps the original attachment references on an edit and waits for the tray before sending", async () => {

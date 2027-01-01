@@ -17,13 +17,16 @@ enum FilePicker {
         return await pick(from: source, limit: multiple ? nil : 1) ?? []
     }
 
-    /// The picker the page named, its files read for the page. The
-    /// simulator has no camera: that is refused, not an empty pick.
-    static func pick(_ request: FilePick) async -> BridgeReply {
+    /// The picker the page named, its files read for the page, which hears in
+    /// `picked` what they are before that. The simulator has no camera: that
+    /// is refused, not an empty pick.
+    static func pick(_ request: FilePick, picked: @escaping (PickedNames) -> Void) async -> BridgeReply {
         if request.source == .camera, !UIImagePickerController.isSourceTypeAvailable(.camera) {
             return .refused(.unsupported)
         }
-        guard let urls = await pick(from: request.source, limit: request.count) else { return .refused(.failed) }
+        guard let urls = await pick(from: request.source, limit: request.count, picked: picked) else {
+            return .refused(.failed)
+        }
         return await readSelection(urls, maxBytes: request.maxBytes)
     }
 
@@ -60,11 +63,13 @@ enum FilePicker {
         }
     }
 
-    private static func pick(from source: FileSource, limit: Int?) async -> [URL]? {
+    private static func pick(
+        from source: FileSource, limit: Int?, picked: @escaping (PickedNames) -> Void = { _ in }
+    ) async -> [URL]? {
         switch source {
-        case .photos: await library(limit: limit)
-        case .camera: await camera()
-        case .files: await files(multiple: limit != 1)
+        case .photos: await library(limit: limit, picked: picked)
+        case .camera: await camera(picked: picked)
+        case .files: await files(multiple: limit != 1, picked: picked)
         }
     }
 
@@ -97,7 +102,7 @@ enum FilePicker {
         return configuration
     }
 
-    private static func library(limit: Int?) async -> [URL]? {
+    private static func library(limit: Int?, picked: (PickedNames) -> Void) async -> [URL]? {
         guard let host = Presenter.frontmost() else { return [] }
         let configuration = photoConfiguration(limit: limit)
         let providers = await withCheckedContinuation { continuation in
@@ -108,6 +113,7 @@ enum FilePicker {
             objc_setAssociatedObject(picker, &LibraryDelegate.key, delegate, .OBJC_ASSOCIATION_RETAIN)
             host.present(picker, animated: true)
         }
+        if !providers.isEmpty { picked(PickedNames(providers.map(\.name))) }
         let folder = newFolder()
         var urls: [URL] = []
         for (index, provider) in providers.enumerated() {
@@ -139,16 +145,18 @@ enum FilePicker {
         init(_ provider: NSItemProvider) {
             self.provider = provider
         }
+
+        var type: UTType {
+            [UTType.jpeg, .png].first { provider.hasItemConformingToTypeIdentifier($0.identifier) } ?? .jpeg
+        }
+        var name: String { FileName.picked(suggested: provider.suggestedName, as: type) }
     }
 
     private static func copy(_ item: ItemProvider, into folder: URL) async -> URL? {
-        let provider = item.provider
-        let type = [UTType.jpeg, .png].first { provider.hasItemConformingToTypeIdentifier($0.identifier) } ?? .jpeg
-        let name = FileName.picked(suggested: provider.suggestedName, as: type)
-        let target = folder.appending(path: name, directoryHint: .notDirectory)
+        let target = folder.appending(path: item.name, directoryHint: .notDirectory)
         return await withCheckedContinuation { continuation in
             // The file WebKit hands over is deleted when the handler returns.
-            _ = provider.loadFileRepresentation(for: type) { url, _, _ in
+            _ = item.provider.loadFileRepresentation(for: item.type) { url, _, _ in
                 guard let url else { return continuation.resume(returning: nil) }
                 do {
                     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -163,7 +171,7 @@ enum FilePicker {
 
     // MARK: Camera
 
-    private static func camera() async -> [URL]? {
+    private static func camera(picked: (PickedNames) -> Void) async -> [URL]? {
         guard let host = Presenter.frontmost() else { return [] }
         let image = await withCheckedContinuation { continuation in
             let picker = UIImagePickerController()
@@ -176,6 +184,7 @@ enum FilePicker {
         }
         guard let image else { return [] }
         let url = newFolder().appending(path: "photo.jpg", directoryHint: .notDirectory)
+        picked(PickedNames([url.lastPathComponent]))
         return await savePhoto(image, at: url)
     }
 
@@ -225,9 +234,9 @@ enum FilePicker {
 
     // MARK: Files
 
-    private static func files(multiple: Bool) async -> [URL] {
+    private static func files(multiple: Bool, picked: (PickedNames) -> Void) async -> [URL] {
         guard let host = Presenter.frontmost() else { return [] }
-        return await withCheckedContinuation { continuation in
+        let urls = await withCheckedContinuation { continuation in
             // As copies: the page reads them later, outside any
             // security-scoped access to the original.
             let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.item], asCopy: true)
@@ -237,6 +246,8 @@ enum FilePicker {
             objc_setAssociatedObject(picker, &FilesDelegate.key, delegate, .OBJC_ASSOCIATION_RETAIN)
             host.present(picker, animated: true)
         }
+        if !urls.isEmpty { picked(PickedNames(urls.map(\.lastPathComponent))) }
+        return urls
     }
 
     private final class FilesDelegate: NSObject, UIDocumentPickerDelegate {
