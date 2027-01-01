@@ -1076,8 +1076,10 @@ Für das gemeinsame Mac-Paket allein dient `gh workflow run desktop.yml --ref <b
 Der erste Mac baut die App, prüft die Rechte beider Prozessoren und startet sie aus dem
 fertigen Test-DMG. Der zweite Mac mit dem anderen Prozessor lädt dasselbe DMG. Mit zusätzlichem `-f mac=macos-15-intel` baut Intel zuerst. Beide prüfen den Umzug nach Programme,
 Update und Rückfall. Die Texterkennung von macOS prüft in der Aufnahme, dass Finder den Doppelklick und das Ziel in beiden Sprachen anzeigt. Die Finder-Aufnahmen liegen in `mac-pictures` und `mac-other-pictures`.
-Der einzelne Schalter `mac_release` auf `main` prüft zusätzlich den Verbrauch in Ruhe
-und erlaubt danach die Signatur in der geschützten Umgebung (`docs/connect.md`, „Verteilung“).
+`desktop/tests/mac-package.test.mjs` prüft das Bauprotokoll, die Dateiliste, Apple-Antworten
+mit Attrappen und auf dem zweiten Mac auch das erneute Verpacken mit Testsignaturen.
+Nur der lokale Befehl in `docs/connect.md` („Verteilung“) braucht persönliche
+Zugangsdaten. Sein GitHub-Lauf prüft `--check --release` und bleibt ein Testbau.
 
 Für die Ersteinrichtung unter Windows läuft in diesem Workflow jede Nacht der Job
 `windows-plans` auf Windows Server 2025 x64 und Windows 11 ARM64. Einzeln starten

@@ -1,0 +1,157 @@
+// Shared by the hosted test build and the local signer. Only Node built-ins and system tools.
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+export const mac = import.meta.dirname;
+export const root = path.resolve(mac, "../..");
+export const hash = data => createHash("sha256").update(data).digest("hex");
+export const digest = file => hash(fs.readFileSync(file));
+export const team = () => fs.readFileSync(path.join(mac, "team.txt"), "utf8").trim();
+const g2 = "f16cd3c54c7f83cea4bf1a3e6a0819c8aaa8e4a1528fd144715f350643d2df3a";
+const mach = { arm64: "arm64", x64: "x86_64" };
+export const processors = arch => arch === "universal" ? ["arm64", "x64"] : [arch];
+const binaries = ["MacOS/consens", "MacOS/consens-connect"];
+const resources = ["Info.plist", "Resources/consens.icns", "Resources/connect.mjs", "Resources/node-license.txt"];
+const layout = [".DS_Store", ".background.tiff"];
+const id = "io.consens.desktop";
+
+export function run(tool, args, options = {}) {
+  return execFileSync("/usr/bin/" + tool, args, { stdio: "pipe", encoding: "utf8", ...options }).trim();
+}
+
+export function combine(parts, file) {
+  if (parts.length === 1) fs.copyFileSync(parts[0], file);
+  else run("lipo", ["-create", ...parts, "-output", file]);
+}
+
+export function image(args) {
+  for (let tries = 3; ; tries--) {
+    try {
+      return run("hdiutil", args);
+    } catch (error) {
+      if (tries === 1 || !/resource busy/i.test(String(error.stderr))) throw error;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5000);
+    }
+  }
+}
+
+export function mounted(dmg, readonly, work) {
+  const volume = fs.mkdtempSync(path.join(os.tmpdir(), "consens-pack-"));
+  image(["attach", "-nobrowse", "-noautoopen", readonly ? "-readonly" : "-readwrite", "-mountpoint", volume, dmg]);
+  try {
+    return work(volume);
+  } finally {
+    image(["detach", "-quiet", "-force", volume]);
+    if (fs.existsSync(volume)) fs.rmdirSync(volume);
+  }
+}
+
+// No links, devices, additional files, empty directories or aliases of a program.
+export function contents(volume, version, stapled = false) {
+  const files = {};
+  const allowed = new Set([...layout, ...[...binaries, ...resources, "_CodeSignature/CodeResources", ...(stapled ? ["CodeResources"] : [])].map(f => "consens.app/Contents/" + f)]);
+  function visit(folder) {
+    for (const name of fs.readdirSync(path.join(volume, folder))) {
+      const file = path.join(folder, name);
+      const full = path.join(volume, file);
+      const info = fs.lstatSync(full);
+      if (info.isDirectory()) {
+        // The filesystem manages these at mount time, independent of the app.
+        if (!folder && [".fseventsd", ".Trashes", ".Spotlight-V100", ".TemporaryItems"].includes(name)) continue;
+        assert([...allowed].some(p => p.startsWith(file + "/")), file);
+        visit(file);
+      } else {
+        assert(allowed.has(file) && info.isFile() && info.nlink === 1 && info.size > 0, file);
+        assert.equal(Boolean(info.mode & 0o111), binaries.some(p => file === "consens.app/Contents/" + p), file);
+        files[file] = digest(full);
+      }
+    }
+  }
+  visit("");
+  for (const file of allowed) if (!stapled || file !== "consens.app/Contents/CodeResources") assert(files[file], file);
+  const plist = fs.readFileSync(path.join(mac, "Info.plist"), "utf8").replaceAll("VERSION", version);
+  assert.equal(files["consens.app/Contents/Info.plist"], hash(plist));
+  return files;
+}
+
+export function unchanged(files, original) {
+  for (const key of [...layout, ...resources.map(f => "consens.app/Contents/" + f)]) assert.equal(files[key], original[key], key);
+}
+
+export function sign(app, arch, temp, identity = "-") {
+  const one = (file, ...args) => run("codesign", ["--force", "--options", "runtime", ...(identity === "-" ? [] : ["--timestamp"]), "--sign", identity, ...args, file]);
+  // Sign each slice before joining so the Intel exception stays on Intel.
+  const runtime = path.join(app, "Contents", binaries[1]);
+  const parts = processors(arch).map(cpu => {
+    const part = path.join(temp, "sign-" + cpu);
+    if (arch === "universal") run("lipo", [runtime, "-thin", mach[cpu], "-output", part]);
+    else fs.copyFileSync(runtime, part);
+    one(part, "--identifier", id + ".connect", "--entitlements", path.join(mac, "node-" + cpu + ".entitlements"));
+    return part;
+  });
+  combine(parts, runtime);
+  one(app);
+  signed(app, arch, identity);
+}
+
+export function rights(value, runtime, cpu) {
+  const expected = runtime ? { "com.apple.security.cs.allow-jit": true } : {};
+  if (runtime && cpu === "x64") expected["com.apple.security.cs.allow-unsigned-executable-memory"] = true;
+  assert.deepEqual(value, expected);
+}
+
+// codesign prints its description on stderr, the plist alone on stdout.
+export function describe(file, slice = [], identity = "-") {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "consens-chain-"));
+  try {
+    const prefix = path.join(dir, "cert");
+    const result = spawnSync("/usr/bin/codesign", ["-dvvv", ...slice, ...(identity === "-" ? [] : ["--extract-certificates", prefix]), file], { encoding: "utf8" });
+    assert.equal(result.status, 0, result.stderr);
+    const text = result.stdout + result.stderr;
+    if (identity === "-") assert.match(text, /^Signature=adhoc$/m);
+    else {
+      assert.match(text, /^Timestamp=.+$/m);
+      assert.match(text, /^Authority=Developer ID Application: /m);
+      assert(text.split("\n").includes("TeamIdentifier=" + team()));
+      assert.equal(createHash("sha1").update(fs.readFileSync(prefix + "0")).digest("hex"), identity.toLowerCase());
+      assert.equal(digest(prefix + "1"), g2, "Developer ID G2");
+    }
+    return text;
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+export function signed(app, arch, identity = "-") {
+  run("codesign", ["--verify", "--all-architectures", "--deep", "--strict", app]);
+  for (const [i, name] of binaries.entries()) {
+    const file = path.join(app, "Contents", name);
+    const cpus = processors(arch);
+    assert.deepEqual(run("lipo", ["-archs", file]).split(/\s+/).sort(), cpus.map(cpu => mach[cpu]).sort());
+    for (const cpu of cpus) {
+      const slice = ["--architecture", mach[cpu]];
+      const text = describe(file, slice, identity);
+      assert.match(text, /flags=\S*\bruntime\b/);
+      assert(text.split("\n").includes("Identifier=" + id + (i ? ".connect" : "")), name);
+      const plist = run("codesign", ["-d", ...slice, "--entitlements", "-", "--xml", file]);
+      rights(plist ? JSON.parse(run("plutil", ["-convert", "json", "-o", "-", "-"], { input: plist })) : {}, i === 1, cpu);
+      console.log("ok   " + name + " " + cpu);
+    }
+  }
+}
+
+export function manifest(dmg, version, source) {
+  const files = mounted(dmg, true, volume => {
+    signed(path.join(volume, "consens.app"), "universal");
+    return contents(volume, version);
+  });
+  return { ...source, version, image: digest(dmg), files };
+}
+
+export function source(commit, runId, attempt, ref, candidate) {
+  return { commit, runId, attempt, ref, candidate, release: digest(path.join(root, "static/connect/manifest.json")) };
+}

@@ -503,28 +503,32 @@ nur zum Probieren.
   `desktop/mac/window.swift` und `window.py` gestalten das Finder-Fenster. Darin
   gibt es nur die App und den Hinweis zum Doppelklick in beiden Sprachen.
 
-  `desktop.yml` baut zuerst `mac-test-only`. Nur der manuelle Lauf mit
-  `mac_release` allein auf `main` kann anschließend die geprüfte App auf einem
-  eigenen Mac unterschreiben. Die GitHub-Umgebung `mac-release` vor dem
-  Hinterlegen der vier Geheimnisse auf **ausschließlich den Branch main**
-  beschränken, keine Tags zulassen und einen Prüfer für die Freigabe eintragen.
-  Nur dort als Environment secrets hinterlegen, nie für das ganze Repository:
-  `MAC_CERTIFICATE` (Developer ID Application mit privatem Schlüssel als
-  Base64-kodierte p12-Datei aus dem in `desktop/mac/team.txt` genannten Team), `MAC_CERTIFICATE_PASSWORD` (Exportpasswort),
-  `MAC_APPLE_ID` (E-Mail) und `MAC_APP_PASSWORD` (anwendungsspezifisches
-  Passwort). Fehlt etwas, bleibt es beim Testpaket. Ungültige Angaben führen
-  zum Fehler. Ein kurzlebiger Schlüsselbund auf dem GitHub-Rechner hält
-  Zertifikat und Anmeldeprofil für die Dauer der Prüfung.
-  Beim Anlegen **G2 Sub-CA (Xcode 11.4.1 or later)** wählen. Die
+  GitHub stellt nur das Testpaket `mac-test-only` und sein Bauprotokoll bereit.
+  Diese Laufartefakte sind für angemeldete Leser des öffentlichen Repositorys abrufbar.
+  Der private Schlüssel bleibt im Schlüsselbund des Macs, der die Freigabe erstellt.
+  Für den lokalen Schlüssel „Developer ID Application“ im Schlüsselbund „Anmeldung“
+  unter „Zugriff“ die Rückfrage mit Passwort einstellen und keine dauerhaft erlaubten
+  Programme eintragen. Nur eigene Signieranforderungen einmal erlauben. Bei der
+  Ausstellung **G2 Sub-CA (Xcode 11.4.1 or later)** wählen. Die
   [Apple-Anleitung](https://developer.apple.com/help/account/certificates/replace-developer-id-certificates/)
-  nennt eine jährliche Erneuerung. Der Job prüft den Aussteller und ergänzt
-  das öffentliche G2-Zwischenzertifikat bei Bedarf nach Prüfung seiner SHA-256-Summe.
+  nennt eine jährliche Erneuerung. Einmal selbst im Terminal mit
+  `xcrun notarytool store-credentials consens-mac` das Profil anlegen.
+  Die Angaben einschließlich des anwendungsspezifischen Passworts nur auf die
+  interaktiven Fragen von Apple eingeben.
 
-  Das Skript unterschreibt Hülle und Node mit Hardened Runtime und Zeitstempel,
-  reicht die App in einem temporären ZIP und danach das DMG bei Apple ein,
-  heftet beide Nachweise an und prüft das fertige DMG samt Inhalt nochmals
-  mit codesign, Gatekeeper und stapler. Nur `mac-notarized` ist für die
-  Verteilung bestimmt. Der Lauf veröffentlicht nichts.
+  Auf einem Mac mit Xcode, Node ab 24 und angemeldetem GitHub CLI in einem
+  geprüften, sauberen Checkout der Spitze von `main`:
+  `node scripts/sign_mac.mjs <vollständiger Commit>`. Das startet für diesen
+  Stand einen frischen GitHub-Bau ohne wiederverwendete Build-Caches.
+  Beide Macs prüfen dieselbe Datei, der zweite erzeugt die eingebettete Fassung
+  von Connect zum Vergleich erneut. Vor der Signatur müssen eine freigegebene
+  Connect-Fassung über 1.17.17 und `node scripts/build_connect.mjs --check --release`
+  vorliegen. Das Skript vergleicht Herkunft, beide Prüfungen, Archiv, DMG und
+  alle App-Dateien mit dem Bauprotokoll. Es übernimmt die Finder-Anordnung.
+  Nach persönlicher Bestätigung übermittelt es die signierte App in einem ZIP und
+  das DMG an Apple, heftet beide Nachweise an und prüft das fertige Paket
+  einschließlich G2, Gatekeeper und der Rechte je Prozessor. Die fertige Datei
+  bleibt lokal unter `desktop/target/pack`. Eine Veröffentlichung ist ein eigener Schritt.
   Mehr Rechte als `allow-jit` bekommt nur Node für Intel (`allow-unsigned-executable-memory`);
   ohne das startet es nicht. Aus Downloads oder dem DMG gestartet
   kopiert sich die App nach Programme und startet dort neu; so ersetzt auch eine neue

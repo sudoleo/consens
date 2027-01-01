@@ -47,6 +47,7 @@ if ($Command -eq 'help') {
     Write-Host '          GitHub Actions waits for the simulator to finish booting before starting the app tests.'
     Write-Host 'CI: pushes run backend/frontend and the dependency audit, and ios when a change reaches the app;'
     Write-Host '    browser-and-rules and Windows run nightly or by manual selection.'
+    Write-Host 'Mac packages: desktop.yml checks the universal test DMG on both processors. See docs/connect.md for local signing.'
     Write-Host 'Setup and maintenance: docs/testing.md'
     exit 0
 }

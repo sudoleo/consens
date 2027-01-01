@@ -6,17 +6,16 @@
  *   node scripts/build_desktop.mjs --arch universal   for both Mac processors
  *   node scripts/build_desktop.mjs --pack          also what people download, into desktop/target/pack
  *
- * Without the variables under SIGNING the packages are for trying only. The last
- * line says whether they may be handed out.
+ * Mac downloads from this build are always test copies.
  */
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { createHash } from "node:crypto";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 
+import { combine, image, manifest, mounted, processors, sign, signed, source } from "../desktop/mac/package.mjs";
 import { VERSION } from "../connect/version.mjs";
 
 // A release signs the app from the tested image. It needs no compiler or npm packages.
@@ -102,167 +101,13 @@ async function mac(arch) {
   fs.writeFileSync(at("Resources", "connect.mjs"), await desktopProgram());
   icns(path.join(DESKTOP, "icons", "mac.png"), at("Resources", "consens.icns"));
   fs.writeFileSync(at("Info.plist"), fs.readFileSync(path.join(DESKTOP, "mac", "Info.plist"), "utf8").replaceAll("VERSION", VERSION));
-  sign(app, arch);
+  sign(app, arch, OUT);
   return app;
-}
-
-/**
- * SIGNING, by the environment alone; without it the packages are for trying.
- *   macOS    CONSENS_SIGN_IDENTITY   "Developer ID Application" of our team, in the keychain
- *            CONSENS_NOTARY_PROFILE  the keychain profile of `xcrun notarytool store-credentials`
- *   Windows  CONSENS_MSIX_NAME, CONSENS_MSIX_PUBLISHER, CONSENS_MSIX_PUBLISHER_NAME, CONSENS_MSIX_TITLE
- *            as the Partner Center names them. The Store signs; CONSENS_MSIX_CERT (.pfx) and
- *            CONSENS_MSIX_CERT_PASSWORD are only for trying a package.
- */
-const TEAM = fs.readFileSync(path.join(DESKTOP, "mac", "team.txt"), "utf8").trim();
-const processors = (arch) => arch === "universal" ? ["arm64", "x64"] : [arch];
-const mach = { arm64: "arm64", x64: "x86_64" };
-function combine(parts, file) {
-  if (parts.length === 1) fs.copyFileSync(parts[0], file);
-  else run("/usr/bin/lipo", ["-create", ...parts, "-output", file]);
-}
-const { CONSENS_SIGN_IDENTITY: IDENTITY = "", CONSENS_NOTARY_PROFILE: NOTARY = "" } = process.env;
-/** What Node needs under the hardened runtime, measured by leaving each one out: V8 for Intel does not start without the second. */
-const ENTITLED = { arm64: ["com.apple.security.cs.allow-jit"], x64: ["com.apple.security.cs.allow-jit", "com.apple.security.cs.allow-unsigned-executable-memory"] };
-
-/** Both streams: codesign, spctl and stapler say what they found on the one for errors. */
-function ask(program, args) {
-  const { status, stdout, stderr } = spawnSync(program, args, { encoding: "utf8", maxBuffer: 64 * MB });
-  return { good: status === 0, said: `${stdout}${stderr}`.trim() };
-}
-
-function must(program, args, ...parts) {
-  const { good, said } = ask(program, args);
-  const missing = parts.find((part) => !said.includes(part));
-  if (!good || missing) throw new Error(`${path.basename(program)} ${args.join(" ")}${missing ? `: no "${missing}"` : ""}\n${said}`);
-  return said;
-}
-
-/** Before the long build: Apple takes nothing signed with another kind of certificate. */
-function ready() {
-  if (NOTARY && !IDENTITY.startsWith("Developer ID Application")) throw new Error("CONSENS_NOTARY_PROFILE needs CONSENS_SIGN_IDENTITY=\"Developer ID Application\".");
-  if (IDENTITY && !ask("/usr/bin/security", ["find-identity", "-v", "-p", "codesigning"]).said.includes(IDENTITY)) throw new Error(`No certificate "${IDENTITY}" in the keychain.`);
-}
-
-const files = (dir) => fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => path.join(entry.parentPath, entry.name));
-/** Everything the system would run as machine code, wherever it lies. */
-function programs(app) {
-  const starts = ["cffaedfe", "cefaedfe", "cafebabe", "cafebabf"];
-  return files(app).filter((file) => {
-    const handle = fs.openSync(file);
-    const start = Buffer.alloc(4);
-    fs.readSync(handle, start, 0, 4, 0);
-    fs.closeSync(handle);
-    return starts.includes(start.toString("hex"));
-  }).map((file) => path.relative(path.join(app, "Contents"), file)).sort();
-}
-
-function sign(app, arch) {
-  const one = (file, ...args) => run("/usr/bin/codesign", ["--force", "--options", "runtime", ...(IDENTITY ? ["--timestamp"] : []), "--sign", IDENTITY || "-", ...args, file], { stdio: ["ignore", "ignore", "inherit"] });
-  // codesign applies one entitlement file to every slice. Sign before joining so
-  // the extra Intel permission never reaches the Apple silicon runtime.
-  const runtime = path.join(app, "Contents", "MacOS", "consens-connect");
-  const parts = processors(arch).map((cpu) => {
-    const part = path.join(OUT, `sign-${cpu}`);
-    if (arch === "universal") run("/usr/bin/lipo", [runtime, "-thin", mach[cpu], "-output", part]);
-    else fs.copyFileSync(runtime, part);
-    one(part, "--identifier", "io.consens.desktop.connect", "--entitlements", path.join(DESKTOP, "mac", `node-${cpu}.entitlements`));
-    return part;
-  });
-  combine(parts, runtime);
-  one(app);
-  signed(app, arch);
-}
-
-/** Nothing unsigned, nothing without the hardened runtime and nothing allowed that is not needed. */
-function signed(app, arch) {
-  must("/usr/bin/codesign", ["--verify", "--all-architectures", "--deep", "--strict", "--verbose=2", app]);
-  const found = programs(app);
-  if (found.join() !== "MacOS/consens,MacOS/consens-connect") throw new Error(`Other programs in the app than known: ${found.join(", ")}`);
-  for (const name of found) {
-    const file = path.join(app, "Contents", name);
-    const cpus = processors(arch);
-    const actual = must("/usr/bin/lipo", ["-archs", file]).split(/\s+/).sort();
-    if (actual.join() !== cpus.map(cpu => mach[cpu]).sort().join()) throw new Error(`Wrong architectures for ${name}: ${actual}`);
-    for (const cpu of cpus) {
-      const slice = ["--architecture", mach[cpu]];
-      const how = must("/usr/bin/codesign", ["-dvvv", ...slice, file], ...(IDENTITY ? ["Timestamp=", `TeamIdentifier=${TEAM}`, "Authority=Developer ID Application:"] : []));
-      if (!/flags=\S*\bruntime\b/.test(how)) throw new Error(`${name} has no hardened runtime.`);
-      const entitlements = must("/usr/bin/codesign", ["-d", ...slice, "--entitlements", "-", "--xml", file]);
-      const allowed = [...entitlements.matchAll(/<key>([^<]+)<\/key>/g)].map(([, key]) => key).sort();
-      const wanted = name.endsWith("consens-connect") ? ENTITLED[cpu] : [];
-      if (allowed.join() !== wanted.join() || /<false\s*\/>/.test(entitlements)) throw new Error(`Unexpected rights for ${name} (${cpu}): ${allowed}`);
-      console.log(`ok   ${name} ${cpu}: ${allowed.join(", ") || "no entitlements"}`);
-    }
-  }
-}
-
-/** A zero exit status alone is not acceptance. Keep the private submission log off the public runner log. */
-function notarize(file) {
-  const tool = (...args) => spawnSync("/usr/bin/xcrun", ["notarytool", ...args, "--keychain-profile", NOTARY, ...(process.env.CONSENS_KEYCHAIN ? ["--keychain", process.env.CONSENS_KEYCHAIN] : [])], { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] }).stdout;
-  const { id, status } = JSON.parse(tool("submit", file, "--wait", "--output-format", "json") || "{}");
-  if (status !== "Accepted") throw new Error(`Apple says ${status || "nothing"}: ${path.basename(file)}\n${id || "no submission ID"}`);
-  console.log(`ok   Apple has accepted ${path.basename(file)} (${id})`);
-}
-
-const staple = (file) => run("/usr/bin/xcrun", ["stapler", "staple", "-q", file]);
-
-/** As a stranger's Mac looks at it, without asking Apple. `more` tells spctl what a disk image is. */
-function trusted(file, ...more) {
-  must("/usr/sbin/spctl", ["-a", "-vv", ...more, file], "accepted", "source=Notarized Developer ID", TEAM);
-  must("/usr/bin/xcrun", ["stapler", "validate", file]);
-}
-
-function image(args) {
-  // The Mac's own indexing may hold the image that was just mounted for this: "Resource busy", and gone a moment later.
-  for (let tries = 3; ; tries -= 1) {
-    try {
-      return run("/usr/bin/hdiutil", args);
-    } catch (error) {
-      if (tries === 1) throw error;
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10_000);
-    }
-  }
-}
-
-function mounted(dmg, readonly, work) {
-  const volume = fs.mkdtempSync(path.join(os.tmpdir(), "consens-pack-"));
-  image(["attach", "-nobrowse", readonly ? "-readonly" : "-readwrite", "-mountpoint", volume, dmg]);
-  try {
-    work(volume);
-  } finally {
-    run("/usr/bin/hdiutil", ["detach", "-quiet", "-force", volume]);
-  }
-}
-
-/** What people get, taken out of the final image. */
-function unpacked(dmg, arch) {
-  mounted(dmg, true, (volume) => {
-    const visible = fs.readdirSync(volume).filter(name => !name.startsWith("."));
-    if (visible.join() !== "consens.app" || !fs.existsSync(path.join(volume, ".DS_Store")) || !fs.existsSync(path.join(volume, ".background.tiff"))) {
-      throw new Error("Expected the Finder window and only consens.app.");
-    }
-    const app = path.join(volume, "consens.app");
-    signed(app, arch);
-    if (NOTARY) trusted(app);
-    if (IDENTITY) must("/usr/bin/codesign", ["--verify", "--strict", "--verbose=2", dmg]);
-    if (IDENTITY) must("/usr/bin/codesign", ["-dvvv", dmg], "Timestamp=", `TeamIdentifier=${TEAM}`);
-    if (NOTARY) trusted(dmg, "-t", "open", "--context", "context:primary-signature");
-  });
-  console.log(NOTARY ? `ok   signed, notarized and stapled, to be handed out: ${arch}` : `ok   ${IDENTITY ? "signed, but not notarized" : "ad hoc, no Developer ID"}, for trying only: ${arch}`);
 }
 
 function packMac(app, arch) {
   const pack = path.join(OUT, "pack");
   fs.mkdirSync(pack, { recursive: true });
-  if (NOTARY) {
-    const zip = path.join(OUT, "notarize.zip");
-    fs.rmSync(zip, { force: true });
-    run("/usr/bin/ditto", ["-c", "-k", "--keepParent", app, zip]);
-    notarize(zip);
-    fs.rmSync(zip);
-    staple(app);
-  }
   // The Finder alias needs the final volume's identity. Converting preserves it.
   const draft = path.join(OUT, "window.dmg");
   const dmg = path.join(pack, `consens-${VERSION}-mac-${arch}.dmg`);
@@ -276,12 +121,12 @@ function packMac(app, arch) {
   });
   image(["convert", "-ov", draft, "-format", "ULMO", "-o", dmg]);
   fs.rmSync(draft);
-  if (IDENTITY) run("/usr/bin/codesign", ["--sign", IDENTITY, "--timestamp", dmg]);
-  if (NOTARY) {
-    notarize(dmg);
-    staple(dmg);
-  }
-  unpacked(dmg, arch);
+  if (arch === "universal") {
+    const { GITHUB_SHA, GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT, GITHUB_REF, MAC_SOURCE } = process.env;
+    const record = manifest(dmg, VERSION, source(GITHUB_SHA, GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT, GITHUB_REF, MAC_SOURCE || ""));
+    fs.writeFileSync(path.join(pack, "build.json"), JSON.stringify(record, null, 2));
+  } else mounted(dmg, true, volume => signed(path.join(volume, "consens.app"), arch));
+  console.log("Test only. No Developer ID or notarization.");
   return [dmg];
 }
 
@@ -349,17 +194,6 @@ const arch = args.includes("--arch") ? args[args.indexOf("--arch") + 1] : macOS 
 if (!["arm64", "x64"].includes(arch) && !(macOS && arch === "universal")) throw new Error("--arch arm64, x64 or universal (Mac)");
 if (!["darwin", "win32"].includes(process.platform)) throw new Error("The app is built on macOS or Windows.");
 const [build, pack] = macOS ? [mac, packMac] : [windows, packWindows];
-if (macOS) ready();
-let app;
-if (args.includes("--from-dmg")) {
-  if (!macOS || arch !== "universal" || !IDENTITY || !NOTARY) throw new Error("Signing a test image needs Developer ID and notarization.");
-  app = path.join(OUT, "app", arch, "consens.app");
-  fs.rmSync(app, { recursive: true, force: true });
-  fs.mkdirSync(path.dirname(app), { recursive: true });
-  mounted(args[args.indexOf("--from-dmg") + 1], true, volume => run("/usr/bin/ditto", [path.join(volume, "consens.app"), app]));
-  sign(app, arch);
-} else {
-  app = await build(arch);
-}
+const app = await build(arch);
 const packs = args.includes("--pack") ? pack(app, arch) : [];
 if (!budget(app, packs, arch === "universal")) process.exitCode = 1;
