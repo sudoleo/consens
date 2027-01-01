@@ -140,7 +140,7 @@ Skills and tools (MCP servers) set up for Claude Code or ChatGPT on the computer
 ## Have an answer checked {#plan-reviewers}
 words: reviewer, prüfen lassen, check this, second opinion, Prüfer beim eigenen Abo, Quick Normal Thorough, Claude checks ChatGPT, consens checks, gegenprüfen, review depth, feedback, soll jemand gegenlesen, GPT soll drüberschauen, let GPT look over it, code review, vor dem Merge prüfen, before I merge, kontrollieren lassen, let the other one check, Zweitmeinung, reviewed by another AI
 needs: own_plans
-Below a saved answer, choose [[Have consens check this]] or another plan. The selected model checks it. If confirmation expires, click again. Reviewers cannot open the project or run commands. For Git history, ask the answering agent to run git log.
+Below a saved answer, choose [[Have {provider} check this]]: consens or another plan. The selected model checks it. If confirmation expires, click again. Reviewers cannot open the project or run commands. For Git history, ask the answering agent to run git log.
 
 A failure stays below the answer even with project activity closed. Retry names the reviewer and prefers the previous one if available. It rechecks the saved chat and answer without repeating the task, rerunning commands or changing the answer automatically. Usual limits apply.
 

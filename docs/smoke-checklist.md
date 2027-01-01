@@ -980,20 +980,18 @@ Emulator-E2E zuletzt 2026-08-09 mit 39 passed. Sichere Befehle:
       Inline-Marker halten ihre Karte fest, deren „Contradictions“ öffnet die
       richtige Karte im Leser. Automatisiert: `tests/e2e/test_agent_comparison_frontend.py`
       (`test_differences_reader_stays_calm_with_missing_models`).
-- [ ] Auf `/` und `/de/` steht das silberne Zeichen vor der Galaxie.
-      Auch auf großen Monitoren beginnt die Demo unter dem ersten Bildschirm.
-      „Frage stellen“ öffnet den echten Composer mit Fokus. „Demo ansehen“
-      springt zum Player. Der Laptop steht mittig unter den Kapiteln.
-      Auch im Querformat am Handy ist die Steuerung sofort erreichbar.
-      Erst bei der Wiedergabe lädt das passende Video.
-      Prüfen, Watch, Quellen und Daten schalten Bild und Beschriftung
-      gemeinsam um. `/#watch` und `/de/#sources` direkt öffnen und drehen.
-      Eine manuelle Pause übersteht Wegscrollen und Zurückkehren.
+- [ ] Auf `/` und `/de/` zeigt schon das erste Fenster den roten Einwand, am
+      Rechner und am Handy. „Frage stellen“ öffnet den echten Composer mit
+      Fokus, in der Sprache und den Farben der Startseite und ohne Aufblitzen.
+      „Film ansehen“ springt zum Player. Erst bei der Wiedergabe lädt das
+      passende Video. Die drei Schritte springen im Film und füllen ihre Linie.
+      `/#notes` und `/de/#watch` direkt öffnen, drehen und die Farbe wechseln:
+      Bilder und Film wechseln mit, die Stelle im Film bleibt. Eine manuelle
+      Pause übersteht Wegscrollen und Zurückkehren.
 - [ ] Bei reduzierter Bewegung und im Datensparmodus bleibt die Vorschau
-      bis zum Start stehen. Ohne JavaScript sind alle vier Texte, der direkte
-      Videolink, beide Anmerkungen zur Korrektur und alle Modellfamilien erreichbar.
-      Den Links zu ESA und NASA und zurück ins Quellenkapitel folgen.
-      Am Seitenende startet „Beispielchat starten“ die Demo in der App.
+      bis zum Start stehen. Ohne JavaScript sind die drei Schritte, der direkte
+      Videolink, alle Bilder und alle Modellfamilien erreichbar.
+      Am Seitenende startet „Demo ausprobieren“ die Demo in der App.
 - [ ] Die Modellübersicht, Über-Seite und Rechtstexte bleiben bei 320 px
       ohne horizontalen Überlauf lesbar. Auf breiten Bildschirmen stehen
       Abschnittstitel und Text nebeneinander. Das Menü schließt bei Escape

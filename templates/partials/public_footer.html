@@ -17,8 +17,11 @@
       </div>
       <div>
         <strong>Explore</strong>
+        {#- Both lead to English content. #}
+        {%- if request.state.language is not defined or request.state.language != 'de' %}
         <a href="/topics">Topics</a>
         <a href="/questions">Questions</a>
+        {%- endif %}
         <a href="/ai-model-comparison">Model guide</a>
       </div>
       <div>
@@ -37,7 +40,7 @@
       </div>
     </nav>
     <div class="footer-meta">
-      <span>{{ public_footer_note | default('&copy; 2026 consens.io') | safe }}</span>
+      <span>{{ public_footer_note | default('&copy; consens.io') | safe }}</span>
       {#- The other language, named in itself (docs/i18n.md). The link keeps
           the page's query (an unsubscribe token, ?version=), the middleware
           takes only lang off it. A page kept in a server cache passes the
