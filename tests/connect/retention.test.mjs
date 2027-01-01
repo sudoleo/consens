@@ -264,3 +264,33 @@ test("retention: a process exit at each merge file operation leaves the original
     t.diagnostic(action + " stops: " + count);
   }
 });
+
+for (const plain of [false, true]) test("retention: restart after moving a " + (plain ? "folder" : "worktree") + " before the chat was saved", async t => {
+  const { project, id, folder, copies } = await setup(t, plain);
+  const lost = await copies.unsaved(id, () => true, true);
+  copies.prepareDiscard(id, lost.snapshot);
+  copies.park(id, lost);
+  assert.ok(!fs.existsSync(folder));
+  const { removing } = JSON.parse(read(copies.path(id, "copy.json")));
+  write(path.join(removing.slot, "files"), "late");
+  const next = new Copies(copies);
+  await next.tidy(new Set([id]));
+  assert.equal(next.get(id).folder, folder);
+  assert.equal(read(path.join(folder, "a")), "late");
+  assert.equal(read(path.join(project, "a")), "base");
+  if (!plain) assert.equal(git(folder, "rev-parse", "HEAD"), git(project, "rev-parse", "HEAD"));
+});
+
+test("retention: the deadline alone cannot release a file from this boot", async t => {
+  const { copies, id, folder } = await setup(t, true);
+  const flush = await editor(t, path.join(folder, "a"));
+  const lost = await copies.unsaved(id, () => true, true);
+  copies.prepareDiscard(id, lost.snapshot);
+  await copies.drop(id, { checked: true });
+  await new Copies(copies).collect(Date.now() + 2 * 86400000);
+  await flush();
+  if (fs.existsSync(folder)) {
+    assert.equal(process.platform, "win32");
+    assert.equal(read(path.join(folder, "a")), "late");
+  } else assert.ok(has(copies.recovery(), "late"));
+});

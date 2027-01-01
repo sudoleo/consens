@@ -566,7 +566,30 @@ test("what a task made in a worktree stays on its branch: the project gets it by
   const { state, files, commits, open, branch } = one.named("Pushed").brought;
   assert.deepEqual([state, files, commits, open, branch], ["branch", 0, 0, 1, "consens/pushed"]);
   assert.match(Coordination.placeTold(one.named("Committed")), /on the branch consens\/committed \(1 commit\) and not in the project folder/);
-  const { id } = one.named("Committed"), look = async () => (await one.server.ask("GET", `/agent/chats/${id}/changes`)).json;
+  const { id } = one.named("Committed");
+  const get = async () => {
+    const { json, status } = await one.server.ask("GET", `/agent/chats/${id}/changes`);
+    assert.equal(status, 200);
+    return json;
+  };
+  // Slow comparisons can show names first. A preview must not authorize
+  // a merge or provide an approval for a particular file.
+  const projects = one.app.runs.projects, changes = projects.changes.bind(projects);
+  const gate = Promise.withResolvers();
+  const hold = t.mock.method(projects, "changes", async (...args) => {
+    await gate.promise;
+    return changes(...args);
+  });
+  const preview = await get();
+  assert.equal(preview.checking, true);
+  assert.equal(preview.tree, undefined);
+  assert.ok(preview.files.every(file => !file.seen));
+  hold.mock.restore();
+  gate.resolve();
+  const look = () => until(async () => {
+    const listed = await get();
+    return !listed.checking && listed;
+  });
   const { files: shown, tree: { seen, ...tree } } = await look();
   assert.match(seen, /^[0-9a-f]{64}$/);
   assert.deepEqual([shown.map((file) => file.path), tree], [["b.txt"], { branch: "consens/committed", commit: git(only, "rev-parse", "HEAD"), commits: 1, open: 0, into: "main", to: "main", head: git(one.project, "rev-parse", "HEAD"), remote: true }]);
