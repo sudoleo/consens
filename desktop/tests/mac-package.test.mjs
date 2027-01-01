@@ -393,3 +393,24 @@ test("a local release resumes the DMG without signing or submitting the app agai
     syncBuiltinESMExports();
   }
 });
+
+test("an empty Apple history permits a fresh attempt only with explicit confirmation", t => {
+  const dir = scratch(t);
+  const file = path.join(dir, "checked.zip");
+  fs.writeFileSync(file, "checked");
+  const calls = [];
+  const id = "8ced9704-fa95-4bfc-a0d8-c29dee23fbd1";
+  const fake = (exe, args) => {
+    calls.push(args[1]);
+    if (calls.length === 1) return { status: 69, stderr: "offline" };
+    return { status: 0, stdout: JSON.stringify(args[1] === "history" ? { history: [] } : { id, status: "Accepted" }) };
+  };
+  assert.throws(() => notarize(file, fake, dir), /offline/);
+  assert.throws(() => notarize(file, fake, dir, () => false), /Abgebrochen/);
+  notarize(file, fake, dir, message => {
+    assert.match(message, /checked\.zip/);
+    return true;
+  });
+  assert.equal(calls.filter(s => s === "submit").length, 2);
+  assert.equal(calls.at(-1), "wait");
+});

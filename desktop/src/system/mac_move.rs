@@ -668,6 +668,38 @@ mod tests {
     }
 
     #[test]
+    fn the_installed_copy_can_start_without_removing_a_finished_plan() {
+        for marker in ["started", "reverting"] {
+            let place = Place::new(marker);
+            let target = place.app(NAME, "1.0.0");
+            let source = place.app("from.app", "2.0.0");
+            let stage = place.0.join(STAGE);
+            let (_, lock) = publish(&source, &place.0, Some(inspect(&target).unwrap()), &inspect(&source).unwrap()).unwrap();
+            if marker == "started" {
+                exchange(&stage.join(NAME), &target, true).unwrap();
+            }
+            mark(&stage, marker).unwrap();
+            drop(lock);
+            fs::remove_dir_all(&source).unwrap();
+            fs::set_permissions(&place.0, fs::Permissions::from_mode(0o500)).unwrap();
+            let result = install(&target, &place.0, &place.0.join("connect.sock"));
+            fs::set_permissions(&place.0, fs::Permissions::from_mode(0o700)).unwrap();
+            assert!(result.is_ok(), "{marker}: {result:?}");
+            assert!(stage.exists());
+            assert!(install(&target, &place.0, &place.0.join("connect.sock")).is_ok());
+            assert!(!stage.exists());
+        }
+    }
+
+    #[test]
+    fn the_service_window_allows_another_check_and_names_no_unknown_state() {
+        assert_eq!(Issue::Service.message(true).2, "Erneut prüfen");
+        assert_eq!(Issue::Service.message(false).2, "Check again");
+        assert_eq!(Issue::Unknown.message(true).0, "Status von consens nicht verfügbar");
+        assert_eq!(Issue::Unknown.message(false).0, "consens status unavailable");
+    }
+
+    #[test]
     fn interruption_worker() {
         let Some(dir) = std::env::var_os("CONSENS_TEST_FOLDER").map(PathBuf::from) else { return };
         let result = install(&dir.join("from.app"), &dir, &dir.join("connect.sock"));
