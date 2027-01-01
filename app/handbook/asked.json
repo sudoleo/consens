@@ -3090,6 +3090,15 @@
   "it worked at home, now it says offline",
   "wake up my PC remotely"
  ],
+ "claude-window": [
+  "Claude zeigt einen Code, wo füge ich ihn ein?",
+  "Bei der Anmeldung bei Claude passiert nichts",
+  "Claude hat keinen Tab geöffnet",
+  "Was mache ich mit Paste code here?",
+  "Schlüsselbund gesperrt bei Claude",
+  "Can I close the Claude sign-in window?",
+  "Claude Code could not save my login"
+ ],
  "plan-signed-out": [
   "Plötzlich bei ChatGPT ausgeloggt",
   "Claude verlangt eine neue Anmeldung",

@@ -280,6 +280,10 @@ def providers_of(value: object) -> dict:
             result[name]["host"] = raw["host"]
         if raw.get("models_stale") is True and result[name]["models"]:
             result[name]["models_stale"] = True
+        if name == "claude" and state == "signed_out" and isinstance(raw.get("attempt"), dict):
+            when = raw["attempt"].get("at")
+            if type(when) is int and 10**12 <= when < 10**13:
+                result[name]["attempt"] = {"at": when}
         if name == "chatgpt":
             if raw.get("busy") is True:
                 result[name]["busy"] = True

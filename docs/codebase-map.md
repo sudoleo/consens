@@ -15602,7 +15602,16 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   `connect-archive.js` lädt die asynchronen Archivzugriffe mit `connect-archive-work` bei Bedarf.
   Benutzer und Sitzung stehen vor dem Nachladen fest.
   Bei Abbruch entwertet `Providers.cancelLogin` den Versuch auch im lokalen Listener.
-  `POST /providers/claude/check` aktualisiert den lokalen Stand ohne Anmeldeauftrag. `siwc.mjs` prüft Berechtigung und
+  `POST /providers/claude/check` aktualisiert den lokalen Stand ohne Anmeldeauftrag.
+  `connect/link.mjs` meldet `installs: 5`, wenn das Programm ein Terminal öffnen kann.
+  `connect-setup.js` sendet auf Klick ein signiertes `POST /providers/claude/login` ohne Argumente.
+  `connect/api.mjs` prüft Freigabe und Signatur. `ClaudeSignIn` in `connect/claude_window.mjs`
+  prüft den vom lokalen `RealClaude` ermittelten Pfad und den abgemeldeten Zustand erneut.
+  Das unveränderte `claude auth login` läuft mit eigenen Terminalkanälen. Kein Fensterinhalt
+  wird an Connect geleitet. Der Helfer überwacht das Programmende. Der Dienst fragt danach
+  den Anmeldestatus frisch ab. Bei ausbleibender Bestätigung trägt der Claude-Status auf der
+  offenen Leitung nur den Endzeitpunkt `attempt.at`. Ältere Programme behalten die Terminalzeile.
+  `siwc.mjs` prüft Berechtigung und
   Modellzugriff vor dem atomaren Wechsel der Registrierung. Tokenhilfe und Websuche bleiben an die
   Registrierung der Sitzung gebunden. `refresh.lock` nennt Prozessnummer,
   Zugriffskennung und, soweit lesbar, Prozessstart und Systemsitzung.

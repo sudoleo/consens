@@ -142,7 +142,7 @@
   // `decide`: takes the answer to "Connect this Mac to consens?".
   // `doing`: per plan {device, what, at, seen, done}, what a computer was asked to do
   // for it ("install", "login"), and whether it has been at it. It is only ever replaced, FRESH shares it.
-  const FRESH = { claudeCheck: null, minimized: false, view: "invite", from: "", plan: "", device: "", known: null, asked: {}, doing: {}, error: "", update: "", updateAt: 0, chooseDevice: false, scope: "", full: false,
+  const FRESH = { claudeWindow: null, claudeCheck: null, minimized: false, view: "invite", from: "", plan: "", device: "", known: null, asked: {}, doing: {}, error: "", update: "", updateAt: 0, chooseDevice: false, scope: "", full: false,
     recheck: false, started: false, arrived: 0, loadedAt: 0, handing: null, decide: null, mail: "", wishedAt: 0 };
   // `build`: the program that was downloaded last, a key of connect.app().
   const flow = { ...FRESH, platform: platformHere(), build: "", pairing: null, making: false };
@@ -827,7 +827,7 @@
       },
     },
     claude: {
-      key: () => [flow.device, system(), computer().name, planState("claude").path, planState("claude").detail, flow.claudeCheck, usable("chatgpt")],
+      key: () => [flow.device, system(), computer().name, computer().installs, planState("claude").path, planState("claude").detail, planState("claude").attempt, flow.claudeWindow, flow.claudeCheck, usable("chatgpt")],
       draw: drawClaude,
     },
     google: {
@@ -913,7 +913,7 @@
     }
     if (detail === "update_required") return null;
     if (state === "absent") return device.installs >= installs ? ["install", "Install"] : null;
-    // Signing in to Claude happens on the computer. No login request goes to Connect.
+    // Opening these instructions must never launch Claude Code. Only the button inside can do that.
     if (plan === "claude" && state === "signed_out" && (!detail || ["signed_out", "claude_api", "claude_free", "claude_plan_unknown", "login_expired", "browser_failed", "network_unreachable"].includes(detail))) return ["instructions", "Sign in"];
     if (!(device.installs >= signsIn)) return null;
     if (state === "signing_in") return ["login", "Open again"];
@@ -1016,30 +1016,89 @@
     if (!waits) doing.done = true;
     return waits ? { ...now, state: during, detail: "" } : now;
   }
+  function canOpenClaude() {
+    return computer()?.online && computer().installs >= 5 && ["mac", "windows"].includes(system())
+      && planState("claude").state === "signed_out" && ["", "signed_out", "login_expired"].includes(planState("claude").detail);
+  }
+
+  async function openClaude() {
+    if (!canOpenClaude() || flow.claudeWindow?.status === "opening") return;
+    const run = setupRun, device = flow.device;
+    const request = flow.claudeWindow = { device, status: "opening", previous: planState("claude").attempt?.at };
+    const here = () => run === setupRun && device === flow.device && ui.dialog.open && ui.name === "claude" && flow.claudeWindow === request;
+    flow.claudeCheck = null;
+    draw();
+    try {
+      if (!await App.connectAccess?.ready(device)) {
+        if (here()) { flow.claudeWindow = null; draw(); }
+        return;
+      }
+      if (!here() || !canOpenClaude()) return;
+      const reply = await connect.ask(device, "POST", "/providers/claude/login", {}, { sign: true });
+      if (!here()) return;
+      request.status = reply?.window || "unknown";
+    } catch (error) {
+      if (!here()) return;
+      request.status = "unknown";
+      request.error = App.connectAccess?.unproven?.(device, error?.code);
+    }
+    draw();
+    connect.load({ force: true, afterPairing: true });
+    poll(POLL_MS);
+  }
+
   function drawClaude() {
-    const detail = detailText(planState("claude").detail);
+    const provider = planState("claude");
+    const detail = detailText(provider.detail);
+    const direct = canOpenClaude();
+    const asked = direct && flow.claudeWindow?.device === flow.device && flow.claudeWindow;
     const stage = scene.stage({ platform: system(), plans: ["claude"], low: true });
     const automatic = foot(node("span", "", "After you sign in, this window updates automatically."), link("connect-link", "Show how", PROVIDERS.claude.signIn));
     const status = flow.claudeCheck?.device === flow.device && flow.claudeCheck.status;
+    const ended = direct && provider.attempt?.at && provider.attempt.at !== asked?.previous;
     const result = node("div", "connect-signin-result");
     result.setAttribute("role", "status");
-    result.hidden = !status || status === "checking";
+    result.hidden = !status && !ended || status === "checking";
     const check = quiet(status === "checking" ? "Checking…" : "Check again", checkClaude, "check-claude");
     check.disabled = status === "checking";
+    const manual = !direct || asked?.status === "unavailable";
     if (status === "error") result.append(lead("The connection couldn’t be checked. Try again."));
     else if (!result.hidden) {
-      if (!detail) result.append(lead(status === "direct" ? "Claude isn’t signed in on this computer yet." : "Connect hasn’t reported a Claude sign-in yet."));
+      if (!detail && !ended) result.append(lead(status === "direct" ? "Claude isn’t signed in on this computer yet." : "Connect hasn’t reported a Claude sign-in yet."));
       const help = node("ul", "connect-signin-tips");
       const tip = words => help.append(node("li", "", words));
-      tip(system() === "windows" ? "Check PowerShell for an error. If you closed it, open it and paste the line again."
-        : "Check Terminal for an error. If you closed it, open it and paste the line again.");
-      if (system() === "mac") tip("If the keychain is locked, unlock it in Keychain Access and paste the line again.");
-      tip("Wrong account? Paste the line again and choose the account with your Claude plan.");
+      if (manual) {
+        tip(system() === "windows" ? "Check PowerShell for an error. If you closed it, open it and paste the line again."
+          : "Check Terminal for an error. If you closed it, open it and paste the line again.");
+        if (system() === "mac") tip("If the keychain is locked, unlock it in Keychain Access and paste the line again.");
+        tip("Wrong account? Paste the line again and choose the account with your Claude plan.");
+      } else {
+        tip("Check the terminal window for an error. If you closed it, open it again here.");
+        if (system() === "mac") tip("If the keychain is locked, unlock it in Keychain Access and open the window again.");
+        tip("Wrong account? Choose the account with your Claude plan in Claude Code.");
+      }
       result.append(help);
     }
-    return [result.hidden && stage, body(headline("Sign in to Claude"), detail && lead(detail), terminalSignIn("claude"),
-        end(flow.scope === "both" && usable("chatgpt") && usePlan("chatgpt"), result.hidden && automatic,
-          foot(node("span", "", "Signed in, but nothing’s happening?"), check), result))].filter(Boolean);
+    const other = flow.scope === "both" && usable("chatgpt") && usePlan("chatgpt");
+    const again = foot(node("span", "", "Signed in, but nothing’s happening?"), check);
+    if (!direct) return [result.hidden && stage, body(headline("Sign in to Claude"), detail && lead(detail), terminalSignIn("claude"),
+      end(other, result.hidden && automatic, again, result))].filter(Boolean);
+
+    const where = { computer: computer().name };
+    if (asked?.status === "opening") return [stage, body(headline("Sign in to Claude"), waiting("Opening…"))];
+    const waitingForClaude = !ended && ["opened", "busy", "unknown"].includes(asked?.status);
+    const help = node("details", "connect-signin-help");
+    if (waitingForClaude) help.append(node("summary", "connect-link", "No tab or just a code?"),
+      lead("If no tab opened, use the link in the terminal window."), node("strong", "", "Did Claude give you a code?"), lead("Copy the code in your browser, paste it into the open terminal window and press Enter."));
+    const words = ended ? "Claude Code finished. No sign-in was confirmed."
+      : manual ? "The window couldn’t open. Use the line below or try again."
+      : asked?.status === "opened" ? t("The terminal window is open on {computer} and your browser will open the sign-in page for you. This window updates automatically after you sign in.", where)
+      : asked?.status === "busy" ? "Claude Code is already running a sign-in. Close its terminal window before opening a new one."
+      : asked ? asked.error || t("Check {computer} for a terminal window before trying again.", where)
+      : t("consens will open a terminal window on {computer} so you can sign in directly with Anthropic in your browser using Claude Code.", where);
+    const start = big(asked || ended ? "Open again" : "Sign in to Claude", openClaude, { focus: "login-claude" });
+    return [result.hidden && !manual && stage, body(headline("Sign in to Claude"), lead(words), manual && terminalSignIn("claude"),
+      end(start, other, waitingForClaude && help, again, result))].filter(Boolean);
   }
 
   async function checkClaude() {
@@ -1821,6 +1880,7 @@
   }
 
   function closed() {
+    if (flow.claudeWindow?.status === "opening") flow.claudeWindow = null;
     if (!flow.minimized) abandonLogin();
     else {
       delete flow.asked.chatgpt;

@@ -35,11 +35,20 @@ The computer must be on, awake and online; a closed laptop usually sleeps. Then:
 
 In a chat that already exists, a message written meanwhile waits in this browser and goes out when the computer is back and consens is open; after a day it no longer goes by itself. A new chat cannot be started there until then. In a hurry: ask a consens model. To keep it reachable while away, set the computer's energy settings so that it does not sleep.
 
+## Claude sign-in is waiting or shows a code {#claude-window}
+words: Claude Anmeldung hängt, Claude öffnet sich nicht, kein Tab, Authentifizierungscode, Paste code here, Schlüsselbund, terminal window, Claude Code sign in, code to paste, keychain locked, Claude is waiting, nichts passiert
+needs: own_plans
+Use the browser tab that Claude Code opens automatically. Choose [[No tab or just a code?]] if it did not open. In that case use the link in the terminal. If Anthropic shows a code, copy it in your browser, paste it only in the open Claude Code terminal and press Enter. Never send it in chat.
+
+Choose [[Check again]] in consens. If Claude is still signed out, check the terminal for an error. Unlock a locked Mac keychain in Keychain Access. For the wrong account, select the one with your plan in Claude Code. Close the previous terminal window before choosing [[Open again]]. You can close it after success if it stays open.
+
+With an older Connect, over SSH or if the window did not open, paste the line shown in Terminal or PowerShell on the named computer and press Enter. Repeat the line to try again.
+
 ## Signed out, or the wrong account {#plan-signed-out}
 words: signed out, abgemeldet, sign in again, login expired, falsches Konto, account not allowed, plan can't be used, work account, Firmenkonto, free account, Abo wird nicht erkannt, is signed out, falsches Konto angemeldet, mit dem falschen Konto, private statt Arbeit, wrong Claude account, privates Konto, Claude sagt abgemeldet, switch account, Schulkonto, nicht mehr eingeloggt, ausgeloggt
 needs: own_plans
 - For ChatGPT, choose [[Settings]] → [[Connections]] → [[Sign in]] → [[Continue with ChatGPT]]. OpenAI's page opens on the connected computer. [[OpenAI hasn’t enabled this account for consens]] can reflect a restriction on the account or workspace. Check the workspace. Wait until ChatGPT is idle before switching. If the switch fails, check the account shown before choosing [[Retry]] or [[Keep using this account]].
-- Claude still waiting? Choose [[Check again]]. Look in Terminal or PowerShell for errors. Unlock a locked Mac keychain in Keychain Access. Reopen the terminal if needed. Paste the line again and choose the paid plan. Already signed in? Check that your plan includes Claude Code. Free, API keys and Console accounts do not qualify.
+- For Claude, choose [[Check again]] and look for errors in the terminal. Check that the signed-in account has a paid plan with Claude Code. Free, API keys and Console accounts do not qualify.
 {% if has.gemini_plan %}- For Gemini, open [[Settings]] → [[Connections]] → Gemini. At [[Google needs verification]], choose [[Continue]] and follow Google’s instructions on the connected computer. Return and choose [[Sign in again]] with the same account. If Google asks again, check the account and wait a little. [[Open verification]] resumes an unfinished check.
 {% endif %}
 - [[This {provider} plan can’t be used here]] means the provider does not allow this account in other apps. For a work or school account, ask the administrator or use another account.
@@ -96,7 +105,7 @@ needs: own_plans
 - Use PowerShell, not cmd. Ask IT about downloads, policy blocks, firewall or proxy.
 - For locked files wait for antivirus. For invalid signatures or checksums download again from consens.io. Rerun interrupted setup. Pairing, settings and chats stay.
 - Check Windows Startup Apps or Mac Login Items and retry repair. For terminal installs leave `consens-connect run` open. {% if downloads().mac is defined %}If Mac takeover fails keep the service, move the app to Applications, allow Login Items and retry in its menu.{% endif %}
-- Even with the Claude app, missing Claude Code needs [[Set up]] → [[Install]]. Run the sign-in line there in PowerShell or Terminal. If ChatGPT’s first download stops, check network and space (150 MB).
+- Even with the Claude app, missing Claude Code needs [[Set up]] → [[Install]]. Choose [[Sign in to Claude]] or run the line shown. If ChatGPT’s first download stops, check network and space (150 MB).
 - Check the default browser there if sign-in did not open. Restart expired sign-ins.
 - If models failed to load, check the connection there and reopen [[Connections]]. If none are available, check the account and plan. A chat needs a model.
 

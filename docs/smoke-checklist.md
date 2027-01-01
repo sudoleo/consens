@@ -2769,6 +2769,20 @@ gelten nur noch für gespeicherte Turns des früheren Vergleichsmodus.
 - [ ] Chat löschen: Das Bild ist mit weg. Geteilte Seite und Export sagen, dass dort ein
       Bild war.
 
+### Anmeldung mit Claude Code
+- [ ] Auf Mac und Windows als angemeldeter Nutzer, auch beim Hintergrundstart, mit leerem
+      Testprofil öffnen. Erst der Klick auf „Bei Claude anmelden“ öffnet ein sichtbares
+      Terminal. Doppelklick und zweiter Tab erzeugen keinen zweiten Vorgang.
+- [ ] Im automatisch geöffneten Tab bei Anthropic anmelden. Erst die bestätigte Anmeldung
+      mit passendem Abo führt zur Modellauswahl. Andere Fenster und Profile bleiben unberührt.
+- [ ] Ohne Rückleitung die Hilfe öffnen. Den Code ausschließlich im Terminal einfügen und
+      Enter drücken. In consens gibt es dafür kein Eingabefeld.
+- [ ] Fenster schließen, Vorgang abbrechen, Speicherfehler und Zeitablauf prüfen.
+      „Erneut prüfen“ nennt das Ergebnis. „Erneut öffnen“ startet bei Bedarf neu.
+      Unter Windows gibt es keinen Schlüsselbundhinweis. Nach Ende keine Startdateien.
+- [ ] Auf einem Rechner ohne Bildschirm, per SSH oder mit älterem Connect erscheint die
+      Zeile zum Kopieren. Bestehende Anmeldungen bleiben unangetastet.
+
 ### Cloud-Rechner im Abo-Chat
 Nur mit einem Konto, das den Arbeitsplatz hat. Automatisiert: `test_connect_cloud.py`, `cloud.test.mjs`,
 `connect-cloud.test.mjs`, `test_connect_cloud_frontend.py`. Am echten Cloud-Rechner bleibt:

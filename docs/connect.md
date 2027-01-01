@@ -35,9 +35,13 @@ Nichts hier darf ein Konto des Nutzers bei Anthropic, OpenAI oder Google gefähr
   gewöhnlicher Chat bei consens ([„Ein Gespräch wechselt die Seite“](#ein-gespräch-wechselt-die-seite)).
 - **Zugänge verlassen den Rechner nie.** Weder Token noch Anmeldecode noch
   Anmeldeadresse laufen über consens.io, stehen in Logs oder im Protokoll
-  unten. „Continue with ChatGPT“ öffnet OpenAIs Seite auf dem Rechner. **Für Claude
-  bietet consens keine Anmeldung an**: Der Nutzer meldet sich selbst in Claude Code
-  an, consens stößt das weder an noch nimmt es einen Code entgegen. Für Gemini startet das Programm auf dem
+  unten. „Continue with ChatGPT“ öffnet OpenAIs Seite auf dem Rechner. **Für Claude öffnet Connect auf ausdrücklichen Klick ein Terminalfenster** mit dem
+  unveränderten `claude auth login`. Der Nutzer meldet sich bei Anthropic in Claude Code mit
+  seinem eigenen Abo an. Claude Code öffnet selbst den Browser, nimmt die Antwort entgegen
+  und verwahrt den Zugang. consens liest weder die Ausgabe noch die Eingaben dieser Anmeldung.
+  Grundlage sind Anthropics [Nutzungsregeln](https://code.claude.com/docs/en/legal-and-compliance)
+  und [Anmeldehilfe](https://code.claude.com/docs/en/authentication), gelesen am 01.01.2027.
+  Für Gemini startet das Programm auf dem
   Rechner nach einem Klick Googles eigenes, unverändertes `agy login`: Es öffnet Googles Seite selbst, nimmt die
   Antwort selbst entgegen und behält den Zugang ([Gemini einrichten](#gemini-einrichten)).
 - **Nichts wird umgangen:** keine fremde Client-ID, kein nachgebauter Client,
@@ -733,6 +737,11 @@ Oberfläche sie zeichnet. Ein Chat hat genau einen Listeneintrag; `{chat}` und
 - `POST /agent/chats/{chat}/shorten {client_request_id, model_id}` → SSE: siehe [Lange Chats](#lange-chats).
   `model_id` ist das Modell der letzten Antwort: Der Server prüft daran, ob dieses Abo freigegeben ist
 - `POST /providers/claude/install` → 202: [Claude Code einrichten](#claude-code-einrichten)
+- Ab `installs: 5` nimmt `POST /providers/claude/login` nur einen signierten leeren Auftrag
+  an. Antwort ist `{window: "opened" | "busy" | "unavailable"}`. Der Server prüft Eigentümer und
+  Freigabe und lässt zehn Versuche pro Minute zu. Der Rechner prüft zusätzlich die Signatur.
+  Bei einer beendeten Anmeldung ohne Bestätigung kann Claude auf der Leitung `attempt: {at}`
+  melden. Ein geöffnetes Fenster ist kein Nachweis einer Anmeldung.
 - Ab `installs: 4` gibt `POST /providers/claude/check` nach einer lokalen Prüfung `{state}` zurück.
   `POST /providers/chatgpt/login` → 202 nimmt `{action, id}` an. `start` startet einen Versuch mit
   einer zufälligen Kennung. `reopen` und `cancel` gelten nur für diesen Versuch. Der Stand kommt
@@ -6116,8 +6125,25 @@ Fehlt es, holt „Installieren“ es auf den Rechner (`connect/vendor.mjs`):
   gemerkten Ort, die native Installation, PATH, beide [Homebrew-Pfade](https://docs.brew.sh/FAQ),
   [globale npm-Installationen](https://docs.npmjs.com/cli/v11/configuring-npm/folders/) und unter Windows
   auch die Links und [Paketordner von WinGet](https://learn.microsoft.com/en-us/windows/package-manager/winget/settings).
-  Die erste geeignete Fassung liefert `path` für die Zeile mit
-  [`auth login`](https://code.claude.com/docs/en/cli-reference). Nur der Nutzer führt sie aus.
+  Die erste geeignete Fassung liefert den Pfad für
+  [`auth login`](https://code.claude.com/docs/en/cli-reference) und die Statusprüfung.
+  Auf Mac und Windows startet `ClaudeSignIn` in `connect/claude_window.mjs` erst nach einem
+  Klick und nur bei ausdrücklich abgemeldetem Claude Code. Es prüft Ort, Version und
+  `auth status --json` nochmals. Ein unbekanntes Abo berechtigt zu keinem Start.
+  Es läuft nur ein Versuch je Programm. Die Seite bestimmt weder Pfad noch Argumente.
+  Eine private Startdatei öffnet mit `/usr/bin/open` auf dem Mac Terminal und startet dort
+  den lokalen Befehl. Windows nutzt [Start-Process](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.management/start-process?view=powershell-5.1)
+  für eine eigene Konsole. Ein kurzlebiger Helfer gibt alle drei Terminalkanäle direkt an
+  Claude Code weiter. Er löscht seine Startdatei. Nur Prozessbeginn und Ende werden lokal
+  markiert. Ist Connect beendet, der Zugriff entzogen oder sind zehn Minuten um, beendet
+  der Helfer seinen Kindprozess. Bei Ende folgt eine frische Statusprüfung.
+  Ein Code gehört ausschließlich in Claude Codes eigenes Terminalfenster. Er kann nötig sein,
+  wenn der automatische Tab ausbleibt oder die Rückkehr nicht klappt. Nur dann den Link im
+  Terminal verwenden. Ohne Oberfläche, über SSH, auf älteren Rechnern und bei fehlgeschlagenem
+  Fensterstart bleibt die Zeile zum Kopieren. Das Schließen nach dem Ende bestimmt das Profil von
+  [Terminal auf dem Mac](https://support.apple.com/de-de/guide/terminal/trmlshll/mac)
+  bzw. [Windows Terminal](https://learn.microsoft.com/en-us/windows/terminal/customize-settings/profile-advanced).
+  Connect verändert keine Profile und steuert keine fremden Fenster.
   Kehrt die Seite in den Vordergrund zurück oder wählt jemand „Erneut prüfen“, fragt sie ab
   `installs: 4` unmittelbar nach dem Stand von Claude Code. `claude_plan_unknown` bedeutet,
   dass Claude Code eine Anmeldung meldet, das passende Abo aber offen ist. Auch bei unveränderten Dateien prüft
@@ -6836,7 +6862,7 @@ Versionsnummer gebildet. Keine Protokolle, Namen, IDs des Rechners, Pfade oder O
 - Einstellungen › Verbindungen hat je Computer die Zeile „Skills und Werkzeuge“, sobald dort etwas
   eingerichtet ist und der ganze Computer erlaubt ist (`connect-approve.js`, Daten aus `connect-tools.js`). Ausschalten wirkt
   sofort, Einschalten fragt am Computer. Im Eingabefeld ruft `/name` einen eingeschalteten Skill auf.
-- Bei der Claude-Anmeldung nutzt die Anleitung den vom Computer gemeldeten
+- Für die Claude-Anmeldung per Klick wählt der Rechner den Befehl selbst. Die Ersatzzeile nutzt den gemeldeten
   absoluten Programmpfad aus `path` in einfachen Anführungszeichen. Ohne Pfad zeigt sie unter Windows `& "$HOME/.local/bin/claude.exe" auth login`,
   sonst `~/.local/bin/claude auth login`. Nach der Anmeldung aktualisiert sich der Stand von selbst.
 - Suche, Archiv, Mehrfachauswahl, Download, „In neuem Chat weitermachen“, der Stift an einer

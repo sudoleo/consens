@@ -5,7 +5,7 @@ import { test } from "node:test";
 
 import { locate, writeJson } from "../../connect/paths.mjs";
 import { Providers, RealChatGPT, RealClaude } from "../../connect/providers/index.mjs";
-import { claudePrograms, claudeStatus } from "../../connect/providers/claude.mjs";
+import { claudePrograms, claudeSignedOut, claudeStatus } from "../../connect/providers/claude.mjs";
 import { PLAN_SCOPE } from "../../connect/providers/siwc.mjs";
 import { ClaudeInstaller, GeminiSignIn } from "../../connect/vendor.mjs";
 import { program, tempDir } from "./helpers.mjs";
@@ -54,6 +54,8 @@ test("Claude is checked and signed into at the path saved by the terminal", posi
   driver.accounts.seal = async () => "";
   const status = await driver.look();
   assert.equal(status.path, command);
+  driver.signIn.ended = Date.now();
+  assert.deepEqual((await driver.look()).attempt, { at: driver.signIn.ended });
 });
 
 test("missing Claude Code, Free, API billing and a signed-out user have distinct reasons", posix, async t => {
@@ -70,6 +72,7 @@ test("missing Claude Code, Free, API billing and a signed-out user have distinct
   ]) {
     fake.set({ auth });
     assert.equal((await claudeStatus(fake.command)).detail, detail);
+    assert.equal(await claudeSignedOut(fake.command), auth.loggedIn === false);
   }
   const driver = new RealClaude({ paths: temporary(t), find: async () => null });
   assert.equal((await driver.look()).detail, "claude_missing");

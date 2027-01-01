@@ -5,6 +5,7 @@ import { spawn } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { childEnv } from "./policy.mjs";
+import { language } from "./text.mjs";
 import { lives, POWERSHELL } from "./process.mjs";
 import { claudeLaunch, claudeSignedOut } from "./providers/claude.mjs";
 
@@ -22,13 +23,16 @@ const fs = require("node:fs"), path = require("node:path");
 const file = name => path.join(__dirname, name);
 fs.unlinkSync(__filename);
 if (!process.stdin.isTTY || !process.stdout.isTTY || !process.stderr.isTTY) process.exit(1);
-const [command, args, parent] = job;
+const [command, args, parent, title, words] = job;
 const alive = () => {
   try { process.kill(parent, 0); return fs.existsSync(__dirname); } catch { return false; }
 };
 if (!alive()) process.exit(1);
+if (process.platform === "win32") process.title = title;
+else process.stdout.write("\x1b[2J\x1b[H\x1b]0;" + title + "\x07");
+console.log(words);
 const child = require("node:child_process").spawn(command, args, { stdio: "inherit", cwd: require("node:os").tmpdir() });
-function stop() { child.kill("SIGKILL"); }
+function stop() { if (child.exitCode === null && !child.killed) child.kill("SIGKILL"); }
 for (const name of ["SIGHUP", "SIGINT", "SIGTERM"]) process.on(name, stop);
 const watch = setInterval(() => { if (!alive()) stop(); }, 250);
 child.once("spawn", () => {
@@ -39,7 +43,7 @@ child.once("error", () => process.exit(1));
 child.once("exit", code => {
   clearInterval(watch);
   try { fs.writeFileSync(file("done"), "", { flag: "wx", mode: 0o600 }); } catch {}
-  process.exitCode = code || 0;
+  process.exitCode = code ?? 1;
 });
 `;
 
@@ -72,7 +76,10 @@ export async function openClaudeWindow(command, { signal, platform = process.pla
   };
   let opened = false;
   try {
-    const job = [...claudeLaunch(command, ["auth", "login"]), process.pid];
+    const german = language(env) === "de";
+    const job = [...claudeLaunch(command, ["auth", "login"]), process.pid,
+      german ? "Bei Claude anmelden" : "Sign in to Claude",
+      german ? "consens · Die Anmeldeseite öffnet sich von selbst im Browser." : "consens · The sign-in page opens automatically in your browser."];
     fs.writeFileSync(file("login.cjs"), "const job = " + JSON.stringify(job) + ";\n" + runner, { flag: "wx", mode: 0o600 });
     const launcher = launch(folder, file("login.cjs"), platform, env, start);
     let failed = false;
@@ -117,13 +124,20 @@ export class ClaudeSignIn {
       if (!active() || current?.command !== command || current.outdated || !await this.unsigned(command)
           || !active() || claude.program?.command !== command || providers.states.claude.state !== "signed_out") return "unavailable";
       window = await this.open(command, { signal: ending.signal });
+      if (window) this.ended = 0;
       return window ? "opened" : "unavailable";
     } catch {
       return "unavailable";
     } finally {
       const finish = async () => {
-        if (this.ending === ending) this.ending = null;
-        if (active()) await providers.refresh("claude");
+        try {
+          if (window) this.ended = Date.now();
+          // A status request already in flight can predate the final keychain write.
+          if (providers.looking?.claude) await providers.looking.claude;
+          if (!providers.stopped && providers.allowed.includes("claude")) await providers.refresh("claude", { afterSetup: true });
+        } finally {
+          if (this.ending === ending) this.ending = null;
+        }
       };
       if (window) {
         const timer = setTimeout(() => ending.abort(), 10 * 60_000);

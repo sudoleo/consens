@@ -5361,6 +5361,21 @@
    "This model isn’t available right now",
    "Your own plans aren’t available for this account yet.",
    "{name}: does not respond properly right now ({detail})."
+  ],
+  "claude-window": [
+   "Check the terminal window for an error. If you closed it, open it again here.",
+   "Check {computer} for a terminal window before trying again.",
+   "Claude Code finished. No sign-in was confirmed.",
+   "Claude Code is already running a sign-in. Close its terminal window before opening a new one.",
+   "Copy the code in your browser, paste it into the open terminal window and press Enter.",
+   "Did Claude give you a code?",
+   "If no tab opened, use the link in the terminal window.",
+   "If the keychain is locked, unlock it in Keychain Access and open the window again.",
+   "No tab or just a code?",
+   "The terminal window is open on {computer} and your browser will open the sign-in page for you. This window updates automatically after you sign in.",
+   "The window couldn’t open. Use the line below or try again.",
+   "Wrong account? Choose the account with your Claude plan in Claude Code.",
+   "consens will open a terminal window on {computer} so you can sign in directly with Anthropic in your browser using Claude Code."
   ]
  },
  "sources": {

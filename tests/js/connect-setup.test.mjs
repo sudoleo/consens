@@ -1326,6 +1326,7 @@ it("only a click in the current dialog can start Claude Code, with no path or ar
     return Response.json({ window: "opened" });
   }};
   open({ plan: "claude" });
+  expect(dialog().textContent).toContain("directly with Anthropic");
   expect(button("Sign in to Claude")).toBeTruthy();
   expect(sent).toEqual([]);
   button("Sign in to Claude").click();
@@ -1337,9 +1338,17 @@ it("only a click in the current dialog can start Claude Code, with no path or ar
   button("Sign in to Claude").click();
   await vi.waitFor(() => expect(button("Open again")).toBeTruthy());
   expect(sent).toEqual([{ body: {}, sign: true, line: "POST /providers/claude/login" }]);
+  expect(dialog().querySelector("code, textarea, input")).toBeNull();
+  const help = dialog().querySelector("details");
+  expect(help.querySelector("summary").textContent).toContain("code");
+  expect(dialog().textContent).toContain("updates automatically");
+  expect(help.open).toBe(false);
+  help.querySelector("summary").click();
+  expect(help.open).toBe(true);
+  expect(help.textContent).toContain("press Enter");
 });
 
-it.each(["claude_free", "claude_api"])("leaves a signed-in %s account to its owner", async detail => {
+it.each(["claude_free", "claude_api", "claude_plan_unknown"])("leaves a signed-in %s account to its owner", async detail => {
   const mac = machine({ installs: 5 });
   mac.providers.claude = { state: "signed_out", detail };
   const { open, button } = await wizard([mac]);

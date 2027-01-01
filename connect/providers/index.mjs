@@ -105,7 +105,11 @@ export class RealClaude {
     }
     this.missed = "";
     const status = { ...EMPTY, path: command, ...await this.accounts.status(command, { anew: true }) };
-    if (status.state !== "ready") return status;
+    if (status.state !== "ready") {
+      if (this.signIn.ended && status.state === "signed_out") status.attempt = { at: this.signIn.ended };
+      return status;
+    }
+    this.signIn.ended = 0;
     try {
       const models = await readClaudeModels({ command });
       if (!models) return { ...EMPTY, path: command, state: "signed_out", detail: "signed_out" };
@@ -801,7 +805,7 @@ export class Providers {
 
   set(id, change) {
     const next = { ...this.states[id], ...change };
-    if (!next.attempt) delete next.attempt;
+    if (!next.attempt || id === "claude" && change.state && !change.attempt) delete next.attempt;
     if (id === "chatgpt" && !this.signing) delete next.pending;
     if (!next.pending || !next.downloading) delete next.downloading;
     if (!next.sign_in || next.state === "signed_out") delete next.sign_in;

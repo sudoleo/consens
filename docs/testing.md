@@ -1077,7 +1077,9 @@ gezielt die Konsolen auf Windows Server 2025 x64 und Windows 11 ARM64. Der Platz
 `tests/connect/claude_console.mjs` läuft im echten Terminal, auch bei einem Start aus einem Prozess
 ohne Terminal. Er prüft die Argumente, alle drei Terminalanschlüsse, das Benutzerprofil und das
 Aufräumen. Auf einem Mac öffnet `node tests/connect/claude_console.mjs` dafür zweimal kurz Terminal.
-Es wird kein Abo benötigt. Die Sichtbarkeit auf einem Windows-Desktop prüft man weiterhin von Hand.
+Mit `manual` als Argument prüft eine Eingabetaste im Testfenster den manuellen Weg, `error` zeigt
+einen Speicherfehler und `cancel` bricht einen laufenden Versuch ab. Es wird kein Abo benötigt.
+Die Sichtbarkeit auf einem Windows-Desktop prüft man weiterhin von Hand.
 
 Für die Ersteinrichtung unter Windows läuft in diesem Workflow jede Nacht der Job
 `windows-plans` auf Windows Server 2025 x64 und Windows 11 ARM64. Einzeln starten

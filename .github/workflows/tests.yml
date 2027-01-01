@@ -349,7 +349,11 @@ jobs:
         with:
           node-version: "24"
           architecture: ${{ matrix.arch }}
+      - run: npm ci
+      - run: node --test tests/connect/claude_terminal.test.mjs tests/connect/claude_window.test.mjs
       - run: node tests/connect/claude_console.mjs
+      - run: node tests/connect/claude_console.mjs error
+      - run: node tests/connect/claude_console.mjs cancel
 
   windows-entry-points:
     if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && (inputs.suite == 'windows-entry-points' || inputs.suite == 'full'))

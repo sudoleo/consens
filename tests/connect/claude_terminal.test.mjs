@@ -50,9 +50,10 @@ test("a second tab cannot start another login, even during the fresh status chec
   assert.equal(await press(), "opened");
 });
 
-for (const why of ["signed in", "free", "different installation", "revoked", "stopped"]) test("no login if " + why, async t => {
+for (const why of ["signed in", "free", "unknown", "different installation", "revoked", "stopped"]) test("no login if " + why, async t => {
   const { started, check, signIn, press, plans } = computer(t);
   if (why === "free") plans.states.claude.detail = "claude_free";
+  if (why === "unknown") plans.states.claude.detail = "claude_plan_unknown";
   if (why === "different installation") plans.drivers.claude.find = async () => ({ command: "/other" });
   const pending = press();
   if (why === "revoked") plans.allowed = [];
@@ -101,4 +102,33 @@ test("a refused or delayed launcher leaves no script, and its paths stay local",
     await sleep(20);
     assert.deepEqual(fs.readdirSync(dir), []);
   }
+});
+
+test("the visible terminal has its own title, an automatic browser hint and no redirected streams", async () => {
+  for (const platform of ["darwin", "win32"]) {
+    const dir = tempDir();
+    const start = (_, args, options) => {
+      const file = platform === "win32" ? options.env.CONSENS_SCRIPT : path.join(path.dirname(args.at(-1)), "login.cjs");
+      const code = fs.readFileSync(file, "utf8");
+      assert.match(code, /Bei Claude anmelden/);
+      assert.match(code, /öffnet sich von selbst/);
+      assert.match(code, /stdio: "inherit"/);
+      assert.doesNotMatch(code, /https?:|\.stdout\.on|\.stderr\.on|\.stdin\.on/);
+      return spawn(process.execPath, ["-e", ""], { stdio: "ignore" });
+    };
+    assert.equal(await openClaudeWindow("local", { platform, dir, start, env: { LANG: "de_DE.UTF-8" }, timeout: 100 }), null);
+  }
+});
+
+test("after a window ends the status is checked, even if a stale check was in flight", async t => {
+  const { check, finished, press, plans, refreshes } = computer(t);
+  const old = Promise.withResolvers();
+  plans.looking = { claude: old.promise };
+  check.resolve(true);
+  assert.equal(await press(), "opened");
+  finished.resolve();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(refreshes(), 0);
+  old.resolve();
+  await until(() => refreshes() === 1);
 });

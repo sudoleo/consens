@@ -1192,7 +1192,8 @@ def _note_seen(device, fields: dict) -> None:
     if "providers" in fields:
         fields = {**fields, "providers": {
             name: {key: ({k: v for k, v in value.items() if k != "id"} if key == "attempt" else value)
-                   for key, value in status.items() if key not in ("path", "target", "sign_in", "pending", "downloading")}
+                   for key, value in status.items() if key not in ("path", "target", "sign_in", "pending", "downloading")
+                   and not (key == "attempt" and name == "claude")}
             for name, status in fields["providers"].items()
         }}
     try:
