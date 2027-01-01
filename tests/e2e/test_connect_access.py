@@ -1712,6 +1712,12 @@ def test_the_backups_of_the_approved_computer_open_there_or_say_where(browser, p
         settled(page.locator("#ownPlansSettings"))
         expect(shown.get_by_role("button", name="Pfad kopieren")).to_be_in_viewport()
         assert fits(page)
+        # The dialog cuts what runs over its edge, so the page's own width says nothing about it.
+        assert row.evaluate("""button => {
+            const all = button.closest('.connect-backups'), edge = all.getBoundingClientRect(), words = all.querySelector('.connect-plan-words');
+            const inside = [...all.querySelectorAll('*')].every(node => node.getBoundingClientRect().right <= edge.right + .5);
+            return inside && Math.abs(all.querySelector('.connect-backups-place').getBoundingClientRect().left - words.getBoundingClientRect().left) < 1;
+        }""")
         page.screenshot(path=f"storage-{suffix(view)}.png", animations="disabled")
         expect(settings.get_by_role("button", name="löschen")).to_have_count(0)
     finally:

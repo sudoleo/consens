@@ -411,15 +411,17 @@
       note(t(info.partial ? "File size at least {size} in total" : "File size about {size} in total", { size: size(info.bytes) }));
       if (info.low) note(t("Your computer is low on space."));
     }
+    const acts = node("div", "connect-backups-acts");
     const press = (key, label, go) => {
       const button = action(device, key, label, go, "connect-btn is-quiet is-small");
       button.disabled = Boolean(state.busy);
-      row.append(button);
+      acts.append(button);
     };
     if (info?.count) for (const place of info.places) {
       press(`recovery-${place.id}`, place.project ? t("Show backups of {project}", { project: place.project }) : "Show backups", () => run(place.id));
     }
     else if (!state.busy && (state.error || info || !window.IntersectionObserver)) press("recovery", "Check again", () => run());
+    if (acts.childElementCount) row.append(acts);
     if (shown) {
       const where = node("div", "connect-backups-place"), path = data("code", "", shown.path);
       path.translate = false;

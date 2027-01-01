@@ -216,11 +216,17 @@ dialog.modal.connect-dialog.approve-dialog.is-terminal > .modal-content.connect-
 .connect-access-note { margin: 0; padding: 2px 0 6px; color: var(--ink-3); font-size: 13px; line-height: 18px; }
 .connect-access-entry > .connect-link { flex: none; color: var(--ink-3); }
 .connect-settings .connect-link { text-decoration: none; }
+/* Where the backups of a computer are, to copy. */
+.connect-settings .connect-backups { display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; }
+.connect-backups-acts { display: grid; gap: 8px; justify-items: end; }
+.connect-backups > .connect-backups-place { grid-column: 2 / -1; }
+.connect-backups-place { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; justify-items: start; min-width: 0; margin: 4px 0 6px; color: var(--ink-3); font-size: 13px; line-height: 1.45; }
+.connect-backups-place p { margin: 0; text-wrap: pretty; }
+.connect-backups-place code { box-sizing: border-box; max-width: 100%; padding: 8px 10px; border-radius: 10px; background: var(--hover); color: var(--ink); font: 13px/1.5 var(--font-mono); overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
 /* Two buttons beside it would leave a sentence a few words a line. */
 @media (max-width: 640px) {
-  .connect-settings .connect-backups { display: grid; grid-template-columns: 38px minmax(0, 1fr); align-items: start; padding-block: 14px; }
-  .connect-backups > .connect-btn { grid-column: 2; justify-self: start; }
-  .connect-backups-place { grid-column: 2; }
+  .connect-settings .connect-backups { grid-template-columns: 38px minmax(0, 1fr); align-items: start; padding-block: 14px; }
+  .connect-backups > .connect-backups-acts { grid-column: 2; justify-items: start; }
   .connect-backups .connect-plan-words small { text-wrap: pretty; margin-top: 4px; }
   .connect-access-entry:has(> .connect-link + .connect-link) { flex-wrap: wrap; gap: 0 24px; }
   .connect-access-entry:has(> .connect-link + .connect-link) > .connect-access-words { flex-basis: 100%; }
@@ -250,9 +256,3 @@ dialog.modal.connect-dialog.approve-dialog.is-terminal > .modal-content.connect-
 .access-wanted { margin: 14px 0 10px; }
 .access-wanted[hidden] { display: none; }
 .access-wanted-note { color: var(--ink-3); }
-
-/* Where the backups of a computer are, to copy. */
-.connect-backups { flex-wrap: wrap; }
-.connect-backups-place { flex: 1 0 100%; display: grid; gap: 8px; justify-items: start; min-width: 0; margin: 4px 0 6px; color: var(--ink-3); font-size: 13px; line-height: 1.45; }
-.connect-backups-place p { margin: 0; text-wrap: pretty; }
-.connect-backups-place code { box-sizing: border-box; max-width: 100%; padding: 8px 10px; border-radius: 10px; background: var(--hover); color: var(--ink); font: 13px/1.5 var(--font-mono); overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
