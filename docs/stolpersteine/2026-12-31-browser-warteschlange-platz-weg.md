@@ -16,4 +16,7 @@ Sperren hielt ein anderer Lauf die alte Datei für verwaist und löschte sie.
 
 Am 01.01.2027 endete das Warten nach rund 32 Minuten mit derselben Meldung. Zuletzt waren vier weitere Läufe vor diesem eingereiht. Diesmal gab es vorher weder einen Portkonflikt noch einen gestarteten Browsertest.
 
+2027-01-01, macOS, Last zwischen 17 und 30: gleiche Meldung nach rund 30 Minuten Warten, drei Läufe vor dem Ziel, ohne dass der Port vorher
+frei wurde. `Get-RunsAhead` löscht eine fremde Wartedatei, deren Zeitstempel älter als 10 s ist und die sich öffnen lässt.
+
 **Vorschlag:** Fehlt die eigene Datei, legt der Lauf sie unter demselben Namen neu an.

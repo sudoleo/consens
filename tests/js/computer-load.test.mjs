@@ -1,5 +1,5 @@
 // How busy the user's own computer is (static/js/computer-load.js), in the
-// window Limits (sidebar-quota.js) and pinned in the sidebar.
+// page Limits (sidebar-quota.js) and pinned in the sidebar.
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadScripts } from './helpers/appWindow.mjs';
@@ -21,8 +21,8 @@ async function boot(devices, { answer = () => free(), pin = '', bookmarks = [], 
   const page = { devices, answer, front, narrow, hidden: false, press: on => ({ easy: { on, times: 0, ms: 0 } }) };
   const pressed = [];
   const asked = [];
-  ctx = loadScripts(['static/js/connect.js', 'static/js/token-budget.js', 'static/js/sidebar-quota.js', 'static/js/quota-panel.js', 'static/js/computer-load.js'], {
-    body: `<nav id="appSidebar"><div class="sidebar-settings"><button id="computerLoadLine">${LINE}</button><button id="quotaTrigger" hidden><svg><circle id="quotaRingArc"/></svg></button></div></nav>
+  ctx = loadScripts(['static/js/connect.js', 'static/js/limits.js', 'static/js/token-budget.js', 'static/js/sidebar-quota.js', 'static/js/quota-panel.js', 'static/js/computer-load.js'], {
+    body: `<nav id="appSidebar"><div class="sidebar-settings"><button id="computerLoadLine">${LINE}</button><button id="quotaTrigger" hidden><span id="quotaLeft"></span></button></div></nav>
       <section id="sidebarQuota" tabindex="-1"><div id="quotaSources"></div><div id="quotaComputer"></div></section><button id="computerLoadGlyph">${GLYPH}</button>`,
     before(w) {
       Object.assign(w, { Date, setTimeout, clearTimeout, bookmarksData: bookmarks });
@@ -65,7 +65,7 @@ async function boot(devices, { answer = () => free(), pin = '', bookmarks = [], 
     states: root => [...d.querySelectorAll(`${root} :is(.computer-load-part, .computer-value)`)].map(row => row.dataset.state) };
 }
 
-describe('the block in the window Limits', () => {
+describe('the block in the page Limits', () => {
   it('says how much is in use, each bar as long as its share', async () => {
     const page = await boot([computer('mac')]);
     await page.open();
@@ -145,7 +145,7 @@ describe('the block in the window Limits', () => {
   it('is only a name until somebody unfolds it, measures nothing until then, and stays as it was left', async () => {
     const page = await boot([computer('mac'), computer('mini')], { unfolded: [] });
     const fold = id => page.d.querySelector(`[data-device="${id}"] .computer-load-fold`);
-    const seen = id => [fold(id).getAttribute('aria-expanded'), ...['.computer-load-body', '.sidebar-quota-caption', '.computer-load-pin'].map(part => !page.d.querySelector(`[data-device="${id}"] ${part}`).hidden)];
+    const seen = id => [fold(id).getAttribute('aria-expanded'), ...['.computer-load-body', '.computer-load-caption', '.computer-load-pin'].map(part => !page.d.querySelector(`[data-device="${id}"] ${part}`).hidden)];
     await page.open();
     await page.settle(6000);
     expect(page.blocks()).toEqual(['mac', 'mini']);

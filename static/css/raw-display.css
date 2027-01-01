@@ -260,7 +260,6 @@ html.raw-display .dark-mode {
     #loginContainer,
     #emailIcon,
     #accountIdentity,
-    .sidebar-footer-row .quota-trigger,
     #editSystemPromptBtn,
     #feedbackButton
   ) {
@@ -281,7 +280,7 @@ html.raw-display .dark-mode {
     height: 36px !important;
   }
 
-  html.raw-display .sidebar-footer-row :is(.quota-trigger, #editSystemPromptBtn) {
+  html.raw-display .sidebar-footer-row #editSystemPromptBtn {
     width: 32px !important;
     height: 32px !important;
   }
@@ -410,7 +409,7 @@ html.raw-display .dark-mode {
     #emailPopup,
     .email-popup,
     .attachment-viewer,
-    .sidebar-quota,
+    .limits-page,
     .source-teaser,
     .source-sheet,
     .auth-modal,
