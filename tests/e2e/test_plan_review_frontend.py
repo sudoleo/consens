@@ -14,7 +14,7 @@ import pytest
 from playwright.sync_api import expect
 from test_phase4_frontend import phase4_server, _json  # noqa: F401 - pytest finds the server here
 from test_connect_frontend import (
-    BUDGET, DESKTOP, MAC, MODELS, PHONE_DARK, VIEWS, Computer, _iso, chat_row, device, leaks, open_app, provider, shot, suffix, turn,
+    BUDGET, DESKTOP, MAC, MODELS, PHONE, PHONE_DARK, VIEWS, Computer, _iso, chat_row, device, leaks, open_app, provider, shot, suffix, turn,
 )
 from test_touch_targets import assert_tappable
 
@@ -966,9 +966,10 @@ def planned_answer():
     return computer
 
 
-def test_older_scheduled_check_waits_for_the_notice(browser, phase4_server):
+@pytest.mark.parametrize("view", [DESKTOP, PHONE], ids=suffix)
+def test_older_scheduled_check_waits_for_the_notice(browser, phase4_server, view):
     computer = planned_answer()
-    context, page = open_app(browser, phase4_server, computer, (390, 844, "light"),
+    context, page = open_app(browser, phase4_server, computer, view,
                              before="localStorage.setItem('consensio.planCheckExplained.v1','true');")
     try:
         open_chat(page)
@@ -989,7 +990,7 @@ def test_older_scheduled_check_waits_for_the_notice(browser, phase4_server):
             expect(hint).to_be_visible()
         expect(tasks).to_have_attribute("data-folded", "")
         assert not computer.asked
-        shot(page, "geplant-hinweis")
+        shot(page, f"geplant-hinweis-{suffix(view)}")
         with page.expect_request(lambda request: request.method == "PATCH" and request.url.endswith("/review")) as mark:
             with page.expect_response(lambda response: response.url.endswith("/agent/connect/reviews")):
                 enable.click()
@@ -1000,15 +1001,17 @@ def test_older_scheduled_check_waits_for_the_notice(browser, phase4_server):
         context.close()
 
 
+@pytest.mark.parametrize("width, height", [DESKTOP[:2], PHONE[:2]], ids=["desktop", "phone"])
 @pytest.mark.parametrize("known", [True, False], ids=["before", "at-start"])
-def test_scheduled_check_explains_a_busy_reviewer_after_folding(browser, phase4_server, known):
+def test_scheduled_check_explains_a_busy_reviewer_after_folding(browser, phase4_server, known, width, height):
     computer = planned_answer()
     state = computer.state
     status = {"chatgpt": "busy" if known else "ready"}
     computer.state = lambda: {**state(), "review_status": status}
     if not known:
         computer.refuse = ({"error": "x", "code": "busy"}, 429)
-    context, page = open_app(browser, phase4_server, computer, (390, 844, "light" if known else "dark"),
+    view = (width, height, "light" if known else "dark")
+    context, page = open_app(browser, phase4_server, computer, view,
                              before="localStorage.setItem('consensio.planCheckConfirmed.v1','true');")
     try:
         page.clock.install()
@@ -1024,7 +1027,7 @@ def test_scheduled_check_explains_a_busy_reviewer_after_folding(browser, phase4_
             expect(press(page, CLAUDE)).to_be_visible()
             expect(page.locator(".plan-check-hint, .review-message")).to_have_count(0)
         expect(tasks).to_have_attribute("data-folded", "")
-        shot(page, "geplant-wartet" if known else "geplant-absage")
+        shot(page, f"{'geplant-wartet' if known else 'geplant-absage'}-{suffix(view)}")
         assert len(computer.asked) == (0 if known else 1)
         computer.refuse = None
         status["chatgpt"] = "ready"
@@ -1036,7 +1039,7 @@ def test_scheduled_check_explains_a_busy_reviewer_after_folding(browser, phase4_
             page.clock.fast_forward(31000)
             expect(retry).to_be_visible()
             expect(reason).to_contain_text("waren ausgelastet")
-            shot(page, "geplant-erneut")
+            shot(page, f"geplant-erneut-{suffix(view)}")
             with page.expect_response(lambda response: response.url.endswith("/agent/connect/reviews")):
                 retry.click()
         page.evaluate("App.connect.load({force:true})")
