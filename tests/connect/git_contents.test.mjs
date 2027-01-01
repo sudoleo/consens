@@ -93,7 +93,7 @@ test("contents: a mixed commit retains the version that exists only in the index
   git(folder, "add", "a");
   write(folder, "base");
   write(folder, "another", "b");
-  await trees.commit(folder, "work").catch(error => assert.equal(error.code, "merge_open"));
+  await assert.rejects(trees.commit(folder, "work"), { code: "merge_staged", files: ["a"] });
   assert.equal(git(folder, "show", ":a"), "only staged");
   assert.equal(read(folder), "base");
 });
@@ -187,4 +187,31 @@ test("boundary: unpublished merge work remains recoverable if updating the branc
   assert.equal(head(), was);
   assert.equal(read(project), "base");
   assert.equal(git(project, "show", ":a"), "base");
+});
+
+test("boundary: a hard stop between index and branch leaves the previous bytes and a recovery plan", async t => {
+  const { project, save, head } = await setup(t);
+  save("branch");
+  const was = head();
+  const program = `
+    import { Trees } from "${new URL("../../connect/tree.mjs", import.meta.url)}";
+    import { Repository } from "${new URL("../../connect/repository.mjs", import.meta.url)}";
+    const trees = new Trees(new Repository({ tmp: () => ${JSON.stringify(path.dirname(project))} }));
+    trees.moving = async (_to, _spec, work) => { await work(); process.exit(83); };
+    await trees.merge(${JSON.stringify(project)}, ${JSON.stringify({ branch: "consens/work", commit: git(project, "rev-parse", "consens/work"), into: "main", head: was })});
+  `;
+  assert.throws(() => execFileSync(process.execPath, ["--input-type=module", "-e", program], { stdio: "pipe" }), error => error.status === 83);
+  const dir = path.join(project, ".git", "consens-merge"), plan = JSON.parse(read(dir, "plan.json"));
+  assert.deepEqual([head(), plan.head, read(dir, "old/" + plan.files[0].slot), read(project)], [was, was, "base", "branch"]);
+  assert.equal(execFileSync("git", ["show", ":a"], { cwd: project, env: { ...process.env, GIT_INDEX_FILE: path.join(dir, "index.before") } }).toString(), "base");
+});
+
+test("boundary: a staged version after the discard preview keeps the worktree", async t => {
+  const { copies, folder, id } = await setup(t);
+  const lost = await copies.unsaved(id, () => true, true, true);
+  copies.prepareDiscard(id, lost.snapshot);
+  const blob = git(folder, "rev-parse", "HEAD:.gitignore");
+  git(folder, "update-index", "--cacheinfo", "100644", blob, "a");
+  await copies.drop(id, { checked: true });
+  assert.equal(git(folder, "show", ":a"), ".env");
 });

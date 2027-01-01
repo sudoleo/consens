@@ -401,7 +401,7 @@ test("a removal cut off in between is finished by the next start, and a folder t
   assert.deepEqual([trees(), branches()], [1, ["main"]]);
 });
 
-test("an answer nobody chose goes with its edits, and its commits stay", withGit, async (t) => {
+test("an answer nobody chose keeps open edits and its commits stay", withGit, async (t) => {
   const { project, copies, branches } = place(t);
   const [edits, commits] = [await copies.make(project, "edits"), await copies.make(project, "commits")];
   put(edits.folder, { "a.txt": "changed\n" });
@@ -410,9 +410,10 @@ test("an answer nobody chose goes with its edits, and its commits stay", withGit
   git(commits.folder, "commit", "-qam", "two");
   for (const { id, folder } of [edits, commits]) {
     await copies.drop(id);
-    assert.equal(fs.existsSync(folder), false);
+    assert.equal(fs.existsSync(folder), id === edits.id);
   }
-  assert.deepEqual(branches(), ["consens/commits", "main"]);
+  assert.equal(read(edits.folder, "a.txt"), "changed\n");
+  assert.deepEqual(branches(), ["consens/commits", "consens/edits", "main"]);
 });
 
 test("a branch of the person's own is gone on with, and neither moved nor deleted", withGit, async (t) => {
@@ -758,10 +759,12 @@ test("a merge that cannot end leaves the project as it was, also what is staged 
   };
   await assert.rejects(merge(), { code: "merge_unable" });
   assert.deepEqual(now(), before);
-  // What it had only begun to write goes as well, and what somebody saved meanwhile stays.
+  // Even an empty save or a prefix of the expected text can be someone else’s work.
   halfway = { "a.txt": "aga", "neu.txt": "" };
   await assert.rejects(merge(), { code: "merge_unable" });
-  assert.deepEqual(now(), before);
+  assert.deepEqual([head(), read(project, "a.txt"), read(project, "neu.txt")], [before[0], "aga", ""]);
+  git(project, "checkout", "--", "a.txt");
+  fs.unlinkSync(path.join(project, "neu.txt"));
   halfway = { "neu.txt": "somebody's" };
   await assert.rejects(merge(), { code: "merge_unable" });
   assert.deepEqual([read(project, "a.txt"), read(project, "neu.txt")], [checkoutText(project, "changed\n"), "somebody's"]);
@@ -831,7 +834,10 @@ test("what is staged in a worktree goes along, and stays staged where the commit
   await assert.rejects(copies.trees.commit(folder, "x", { seen }), { code: "merge_moved" });
   put(folder, { "a.txt": "later\n" });
   assert.deepEqual([status(), git(folder, "show", ":a.txt"), git(folder, "rev-parse", "HEAD")], was);
-  await copies.trees.commit(folder, "x", { seen });
+  await assert.rejects(copies.trees.commit(folder, "x", { seen }), { code: "merge_staged" });
+  assert.deepEqual([status(), git(folder, "show", ":a.txt"), read(folder, "a.txt")], [was[0], "staged", "later\n"]);
+  git(folder, "add", "a.txt");
+  await copies.trees.commit(folder, "x");
   assert.deepEqual([status(), git(folder, "show", "HEAD:a.txt"), git(folder, "ls-tree", "--name-only", "HEAD").split("\n").filter((name) => /gone|old|new/.test(name))], ["", "later", ["new.txt"]]);
 });
 
@@ -881,7 +887,7 @@ test("what is only staged is no commit and stays, and nothing saved meanwhile go
   put(folder, { "a.txt": "staged\n" });
   git(folder, "add", "a.txt");
   put(folder, { "a.txt": "a\n" });
-  assert.equal(await trees.commit(folder, "x"), was);
+  await assert.rejects(trees.commit(folder, "x"), { code: "merge_staged" });
   assert.deepEqual([tip(), git(folder, "show", ":a.txt")], [was, "staged"]);
   git(folder, "reset", "-q", "--hard");
   put(folder, { "a.txt": "seen\n" });
@@ -993,6 +999,9 @@ test("a commit takes what the files are, not what the index says of them, and no
   put(folder, { "a.txt": "SHOW\n" });
   fs.utimesSync(file, then, then);
   const save = async () => trees.commit(folder, "saved", { seen: trees.stamp(folder, await trees.changes(folder)), at: git(folder, "rev-parse", "HEAD"), on: "consens/work" });
+  await assert.rejects(save(), { code: "merge_staged" });
+  assert.deepEqual([git(folder, "show", ":a.txt"), read(folder, "a.txt")], ["HIDE", "SHOW\n"]);
+  git(folder, "add", "--renormalize", "a.txt");
   await save();
   assert.equal(git(folder, "show", "HEAD:a.txt"), "SHOW");
   // A folder in the place of a file.

@@ -94,6 +94,8 @@
     const taken = listOf(list.found?.taken).length > 0;
     const said = { merge_conflict: conflict, merge_checks: t("Your project requires extra checks"),
       merge_moved: t("The changes have moved on. Review them again before applying."),
+      merge_staged: t("A file has a different version staged in Git. Both versions are still in the chat’s folder. Check the file and save the version you want in Git before trying again."),
+      merge_recover: t("A merge was interrupted. Stop editing and keep the project and its copy. Check the files and the backup in the Git folder under consens-merge before continuing."),
       merge_pending: t("Another update is in progress in your project. Finish it first, then try again."),
       merge_open: t("You have changes of your own in {files}. Nothing was overwritten. Save them in the project history or move them aside, then try again.", { files: some }) + (taken ? ` ${t("Some came from this worktree before: open the list and choose “Take the files out of the project again”.")}` : ""),
       merge_unable: t("consens couldn’t apply these changes. Open the changes and check the Git details.") }[done.code === "merge_open" && !some ? "merge_unable" : done.code] || done.said;
@@ -388,7 +390,7 @@
       if (previous) lines.push(previous === copy ? t("The copy or project has changed. Check again before discarding.") : t("This chat now has a different copy."));
       if (files) lines.push(tree ? counted(files, "1 file is only in this worktree and not committed.", "{count} files are only in this worktree and not committed.") : counted(files, "1 file is only in this copy.", "{count} files are only in this copy."));
       if (git) lines.push(t("Commits or unfinished Git operations may exist only in this copy."));
-      lines.push(files || git ? t("They would be gone for good.") : tree ? t("The folder of the worktree goes. The chat will continue in the project.") : t("This will delete the copy. The chat will continue in the project."));
+      lines.push(tree && (files || git) ? t("Before removing the worktree, Connect saves uncommitted files in a separate folder. If it cannot do that, the worktree stays.") : files || git ? t("They would be gone for good.") : tree ? t("The folder of the worktree goes. The chat will continue in the project.") : t("This will delete the copy. The chat will continue in the project."));
       if (tree) lines.push(t("What is committed stays on its branch."));
       if (!await App.confirm({ title: t(tree ? "Discard the worktree?" : "Discard the copy?"), body: lines.join(" "), danger: true, confirmLabel: t("Discard") })) return;
       previous = copy;
@@ -396,7 +398,7 @@
     }
     if (!done) return;
     if (done.said) {
-      const message = done.code === "folder_gone" ? t("Connect can’t compare the folders. Check that the project and its copy are available, then try again.") : done.said;
+      const message = done.code === "copy_uncertain" ? t("Connect kept the worktree because it could not verify every version. Review the files and staged changes in the chat’s folder first.") : done.code === "folder_gone" ? t("Connect can’t compare the folders. Check that the project and its copy are available, then try again.") : done.said;
       if (list) tell(list, [message]);
       else App.toast?.({ message });
       return;

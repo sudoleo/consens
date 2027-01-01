@@ -15,10 +15,11 @@ import os from "node:os";
 import path from "node:path";
 
 import { BRANCH, gitOf } from "./folder.mjs";
+import { MergeFiles, records } from "./merge_files.mjs";
 import { childEnv } from "./policy.mjs";
 import { endTree } from "./process.mjs";
-import { COMMIT, Names, output, parts, pending, QUIET, selfContained } from "./repository.mjs";
-import { readPlain } from "./workspace.mjs";
+import { COMMIT, Names, output, parts, pending, QUIET, recheck, selfContained } from "./repository.mjs";
+import { contentOf, readPlain } from "./workspace.mjs";
 
 /** Branches of this program's begin like this, so that everybody sees whose they are. */
 const OWN = "consens";
@@ -43,8 +44,7 @@ const WRITES = /^(?:gpg\.(?:.*\.)?(?:program|defaultkeycommand)$|merge\..*\.driv
 const HOOKS = ["pre-commit", "prepare-commit-msg", "commit-msg"];
 /** How `git status` calls a file two sides changed. */
 const UNMERGED = /^(?:DD|AU|UD|UA|DU|AA|UU)$/;
-/** Larger files count by size and time. */
-const STAMPED_BYTES = 8 * 1024 * 1024;
+
 const MOST_NAMED = 50;
 const FOLDED = { ä: "ae", ö: "oe", ü: "ue", ß: "ss" };
 
@@ -68,34 +68,6 @@ const statAt = (file) => {
 };
 /** Where Git writes over files it has to look at them closely: size and time alone can be those of another version. */
 const CLOSELY = ["-c", "core.checkStat=default", "-c", "core.trustctime=true"];
-// On Windows even ctime can stay the same after a save. Re-enter only the
-// affected blobs in the private index so Git checks the bytes, keeping staged
-// content and never changing the person's index if a check fails.
-async function recheck(ask, names, listed) {
-  if (process.platform !== "win32" || !names.size) return;
-  const entries = listed || parts(await ask("ls-files", "-v", "--stage", "-z"));
-  let args = [], size = 0;
-  for (const line of entries) {
-    const tab = line.indexOf("\t"), name = line.slice(tab + 1);
-    if (!names.has(name)) continue;
-    const match = /^H (100644|100755|120000) ([0-9a-f]+) 0$/.exec(line.slice(0, tab));
-    if (!match) throw Object.assign(problem("merge_open"), { files: [name] });
-    const spec = [match[1], match[2], name].join(",");
-    // Stay below the Windows command line limit, including quotes.
-    if (args.length && size + spec.length > 16000) {
-      await ask("update-index", ...args);
-      args = [];
-      size = 0;
-    }
-    args.push("--cacheinfo", spec);
-    size += spec.length + 20;
-  }
-  if (args.length) await ask("update-index", ...args);
-}
-
-/** Git looked at everything first, and wrote nothing. */
-const DECLINED = /cannot merge|cannot bind|not uptodate|would be (?:overwritten|removed)|would lose/i;
-const AT_ONCE = 500;
 const NOTHING_NEW = Symbol("nothing new");
 const said = (file) => {
   try {
@@ -525,7 +497,7 @@ export class Trees {
    * looked at there at all. Without `edits` only commits count. With `pins`
    * commits no branch has are named instead: `{loose}`.
    */
-  async state(folder, { git, common, branch: first }, { compared = () => true, changed = new Set(), edits = true, pins = false } = {}) {
+  async state(folder, { git, common, branch: first }, { compared = () => true, edits = true, pins = false } = {}) {
     const { repository } = this;
     const found = gitOf(folder, repository.home);
     if (found?.root !== folder || found.git !== git || found.common !== common || pending(git)) return null;
@@ -535,9 +507,8 @@ export class Trees {
     if (!head.commit) return null;
     const read = await repository.inside(folder, async (ask) => {
       const listed = parts(await ask("ls-files", "-v", "--stage", "-z"));
-      await recheck(ask, changed, listed);
       const open = parts(await ask("status", "--porcelain", "-z", "--untracked-files=all", "--no-renames", "--ignore-submodules=dirty"));
-      if (listed.some((line) => line.startsWith("160000", 2))) return null;
+      if (listed.some((line) => !line.startsWith("H ") || line.startsWith("160000", 2))) return null;
       if (edits && open.some((line) => /^[^ ?][^ ?]/.test(line) || (!compared(line.slice(3)) && !filled(line)))) return null;
       // Only these are compared by Git: the others somebody told it to overlook.
       const kept = new Set(listed.filter((line) => line.startsWith("H ")).map((line) => line.slice(line.indexOf("\t") + 1).normalize("NFC")));
@@ -600,6 +571,18 @@ export class Trees {
     }).catch(() => null);
   }
 
+  async converts(folder, project, name) {
+    for (const root of [folder, project]) {
+      const auto = await this.repository.inside(root, async (ask) => {
+        const attrs = parts(await ask("check-attr", "-z", "text", "eol", "working-tree-encoding", "filter", "--", name));
+        return attrs.length === 12 && attrs.every((value, i) => i % 3 !== 2 || value === "unspecified")
+          && (await ask("config", "--type=bool", "--get", "core.autocrlf")).trim() === "true";
+      }).catch(() => false);
+      if (!auto) return false;
+    }
+    return true;
+  }
+
   /** The files of a worktree with changes nobody has committed, as `git status` says it: `[["??", name], …]`. What an install fills does not count. */
   async changes(folder) {
     const listed = parts(await this.repository.inside(folder, (ask) => ask("status", "--porcelain", "-z", "--untracked-files=all", "--no-renames", "--ignore-submodules=dirty")) || "");
@@ -614,7 +597,7 @@ export class Trees {
     const hash = createHash("sha256");
     for (const [how, name] of changes) {
       const file = path.join(folder, ...name.split("/")), stat = statAt(file);
-      const what = !stat ? "" : stat.isSymbolicLink() ? fs.readlinkSync(file) : stat.isFile() && stat.size <= STAMPED_BYTES ? createHash("sha256").update(fs.readFileSync(file)).digest("hex") : `${stat.size}:${stat.mtimeMs}:${stat.ctimeMs}:${stat.ino}`;
+      const what = !stat ? "" : stat.isSymbolicLink() ? fs.readlinkSync(file) : stat.isFile() ? contentOf(folder, name.split("/").join(path.sep)) : "folder";
       hash.update(JSON.stringify([how, name, stat ? stat.mode : 0, what]));
     }
     return hash.digest("hex");
@@ -679,7 +662,7 @@ export class Trees {
     child.stdin.on("error", () => {});
     child.on("error", () => { ended = true; look(); });
     child.on("close", () => { ended = true; look(); });
-    const timer = setTimeout(() => child.kill("SIGKILL"), 2 * WRITE_PATIENCE);
+    const timer = setTimeout(() => child.kill("SIGKILL"), PATIENCE * 3);
     const until = (word) => new Promise((resolve, reject) => {
       const wait = () => {
         if (!heard.includes(`${word}: ok`) && !ended) return;
@@ -710,6 +693,7 @@ export class Trees {
     const to = await this.writer(folder);
     if (!to) throw problem("merge_unable");
     return this.alone(to.common, async () => {
+      if (fs.lstatSync(path.join(to.git, "consens-merge"), { throwIfNoEntry: false })) throw problem("merge_recover");
       if (pending(to.git)) throw problem("merge_pending");
       const { commit, branch } = new Names(to).head;
       if (!commit || !branch) throw problem("merge_unable");
@@ -732,7 +716,10 @@ export class Trees {
             fs.rmSync(paths, { force: true });
           }
         };
-        await recheck(ask, new Set(open.filter(([how]) => how[0] !== " " && how !== "??").map(([, name]) => name)));
+        await recheck(ask, new Set(open.map(([, name]) => name)));
+        // A commit of the working files cannot stand in for a different version
+        // that is only staged. Keep both versions for the person to decide.
+        const staged = open.filter(([how]) => how !== "??" && how[0] !== " " && how[1] !== " ").map(([, name]) => name);
         // Where a folder took the place of a file, `add` would take all that lies in it. What is gone in the index already neither of the two would find.
         const gone = open.filter(([how, name]) => how[1] !== " " && how !== "??" && (!lies(name) || lies(name).isDirectory())).map(([, name]) => name);
         await given([...new Set(gone)], "rm", "--cached", "--force", "--quiet");
@@ -742,6 +729,7 @@ export class Trees {
         if (this.stamp(folder, await this.changes(folder)) !== stands) throw problem("merge_moved");
         const tree = (await ask("write-tree")).trim();
         // Only what is staged differs. It would be gone with the index, and a commit without a change is none.
+        if (staged.length) throw Object.assign(problem("merge_staged"), { files: staged.slice(0, MOST_NAMED) });
         if (tree === (await ask("rev-parse", `${commit}^{tree}`)).trim()) throw NOTHING_NEW;
         const made = (await ask("commit-tree", ...await this.signs(ask), "-p", commit, "-m", message, tree)).trim();
         const stood = new Names(to).head;
@@ -803,6 +791,7 @@ export class Trees {
     return this.alone(to.common, async () => {
       const stands = () => { const names = new Names(to); return names.head.branch === into && names.head.commit === head && names.commit(`refs/heads/${branch}`) === commit; };
       if (!stands()) throw problem("merge_moved");
+      if (fs.lstatSync(path.join(to.git, "consens-merge"), { throwIfNoEntry: false })) throw problem("merge_recover");
       if (pending(to.git)) throw problem("merge_pending");
       const is = (one, two) => to.ask("merge-base", "--is-ancestor", one, two).then(() => true, () => false);
       if (await is(commit, head)) return { commit: head, files: 0 };
@@ -814,69 +803,35 @@ export class Trees {
         if (!made.tree) throw Object.assign(problem("merge_unable"), { said: made.said });
         next = (await to.ask("commit-tree", ...await this.signs(to.ask), "-p", head, "-p", commit, "-m", `Merge branch '${branch}' into ${into}`, made.tree)).trim();
       }
-      const files = parts(await to.ask("diff", "--no-ext-diff", "--no-renames", "--name-only", "-z", head, next, "--"));
+      const rows = records(await to.ask("diff", "--no-ext-diff", "--no-renames", "--raw", "--no-abbrev", "-z", head, next, "--"));
+      const files = rows.map(row => row.name), batch = new MergeFiles(project, to.git, rows);
       const refuse = (names) => { if (names.length) throw Object.assign(problem("merge_open"), { files: names.slice(0, MOST_NAMED) }); };
-      await this.moving(to, { branch: into, from: head, commit: next, why: `merge ${branch}: ${straight ? "Fast-forward" : "Merge made by consens."}` }, () => this.holding(to, async (ask) => {
-        if (!stands()) throw problem("merge_moved");
-        const open = new Set(await this.open(project));
-        refuse(files.filter((name) => open.has(name)));
-        await recheck(ask, new Set(files));
-        // One saved again without a change is no change. Git sees that only once it has looked into it.
-        await ask("update-index", "-q", "--refresh").catch(() => {});
-        if (process.platform === "win32") {
+      try {
+        await this.moving(to, { branch: into, from: head, commit: next, why: `merge ${branch}: ${straight ? "Fast-forward" : "Merge made by consens."}` }, () => this.holding(to, async (ask) => {
+          if (!stands()) throw problem("merge_moved");
+          const open = new Set(await this.open(project));
+          refuse(files.filter(name => open.has(name)));
+          await batch.capture();
+          await recheck(ask, new Set(files));
+          await ask("update-index", "-q", "--refresh").catch(error => { if (error.exit !== 1) throw error; });
           const dirty = new Set(parts(await ask("diff-files", "--no-ext-diff", "--no-renames", "--name-only", "-z")));
-          refuse(files.filter((name) => dirty.has(name)));
+          refuse(files.filter(name => dirty.has(name)));
+          refuse(await this.covered(project, ask, rows.filter(row => !row.blob).map(row => row.name)));
+          await batch.prepare(ask, head, next);
+          if (!stands()) throw problem("merge_moved");
+          await batch.install();
+        }));
+      } catch (error) {
+        if (batch.owned) {
+          if (!stands()) throw problem("merge_recover");
+          try { batch.finish(false); } catch { throw problem("merge_recover"); }
         }
-        const news = parts(await ask("diff", "--no-ext-diff", "--no-renames", "--name-only", "--diff-filter=AT", "-z", head, next, "--"));
-        refuse(await this.covered(project, ask, news));
-        try {
-          await ask("read-tree", "-m", "-u", head, next);
-        } catch (error) {
-          const declined = DECLINED.test(error.said || "");
-          if (!declined) await this.unwritten(to, project, { head, next, files });
-          throw Object.assign(problem(declined ? "merge_open" : "merge_unable"), { files: [], said: error.said });
-        }
-      }));
+        if (error.code?.startsWith("merge_")) throw error;
+        throw Object.assign(problem("merge_unable"), { files: [], said: error.said });
+      }
+      try { batch.finish(true); } catch { throw problem("merge_recover"); }
       return { commit: next, files: files.length };
     });
-  }
-
-  /**
-   * A full disk stopped Git halfway. Only what stands there just as the merge
-   * would have it was written by it and is taken back, and what is missing
-   * comes again. Any other file is somebody's, saved meanwhile, and stays.
-   */
-  async unwritten(to, project, { head, next, files }) {
-    const spare = path.join(this.repository.tmp(), `index-${process.pid}-${Date.now()}`), ask = to.at({ GIT_INDEX_FILE: spare });
-    const between = async (kind) => new Set(parts(await ask("diff", "--no-ext-diff", "--no-renames", "--name-only", `--diff-filter=${kind}`, "-z", head, next, "--")));
-    try {
-      const news = await between("A"), gone = await between("D");
-      await ask("read-tree", next);
-      await ask("update-index", "-q", "--refresh").catch(() => {});
-      const others = new Set(parts(await ask("diff-files", "--name-only", "-z")));
-      // Of the one it was writing only the beginning is there. Whoever's that is, nothing is in it that the branch has not.
-      for (const name of others) if (files.includes(name) && await this.begun(ask, `${next}:${name}`, path.join(project, ...name.split("/")))) others.delete(name);
-      for (const name of files) if (!gone.has(name) && !others.has(name)) fs.rmSync(path.join(project, ...name.split("/")), { force: true });
-      // The folders it made for them, where a file stood before for example.
-      for (const name of news) {
-        for (let steps = name.split("/").slice(0, -1); steps.length && !others.has(name); steps = steps.slice(0, -1)) try { fs.rmdirSync(path.join(project, ...steps)); } catch { break; }
-      }
-      await ask("read-tree", head);
-      const missing = files.filter((name) => !news.has(name) && !statAt(path.join(project, ...name.split("/"))));
-      for (let at = 0; at < missing.length; at += AT_ONCE) await ask("checkout-index", "-q", "--", ...missing.slice(at, at + AT_ONCE));
-    } catch (error) {
-      this.repository.log(`git: ${error.exit ?? error.code ?? error.name}`);
-    } finally {
-      fs.rmSync(spare, { force: true });
-    }
-  }
-
-  /** Whether `file` is the beginning of what Git has as `blob`, whichever way its lines end. */
-  async begun(ask, blob, file) {
-    if (!fs.lstatSync(file, { throwIfNoEntry: false })?.isFile()) return false;
-    const plain = (text) => text.replaceAll("\r\n", "\n"), whole = plain(await ask("cat-file", "blob", blob).catch(() => ""));
-    // Cut in the middle of a character or of a line's end.
-    return whole.startsWith(plain(fs.readFileSync(file, "utf8")).replace(/(?:\uFFFD+|\r)$/, ""));
   }
 
   /** The commit and the branch it is on now, "" for none. */

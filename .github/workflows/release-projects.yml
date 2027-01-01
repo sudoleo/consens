@@ -9,9 +9,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest, ubuntu-24.04]
+        os: [windows-latest, macos-15-intel, ubuntu-24.04]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 55
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
         with:
@@ -21,6 +21,37 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci --ignore-scripts
-      - run: node --import ./tests/connect/no_fsync.mjs --test --test-force-exit --test-name-pattern="boundary:" tests/connect/git_contents.test.mjs tests/connect/folder_tool.test.mjs
-      - if: always()
-        run: node tests/connect/measure_projects.mjs 10000 100000
+      - if: runner.os == 'Linux'
+        run: |
+          npm run build
+          git add -- static/dist app/services/workspace_vm/changes/bundle.mjs
+          git diff --binary --cached HEAD > ../generated.patch
+      - if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v7
+        with:
+          name: generated
+          path: ../generated.patch
+          retention-days: 1
+      - run: node --import ./tests/connect/no_fsync.mjs --test --test-force-exit tests/connect/git_contents.test.mjs tests/connect/folder_tool.test.mjs tests/connect/tree.test.mjs tests/connect/parting.test.mjs tests/connect/windows_worktrees.test.mjs
+      - if: always() && runner.os == 'Linux'
+        run: node --import ./tests/connect/no_fsync.mjs --test --test-force-exit tests/connect/{brought,project,projects,twin,repository,undo}.test.mjs
+      - if: always() && runner.os == 'Linux'
+        run: npm test -- tests/js/connect-copy.test.mjs tests/js/connect-git.test.mjs
+  measure:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-15-intel, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            connect
+            tests/connect
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: node tests/connect/measure_projects.mjs 10000 100000

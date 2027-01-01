@@ -29,7 +29,7 @@ import { ignoring } from "./ignored.mjs";
 import { keptBack } from "./places.mjs";
 import { noSpace, privateDir, readJson, sweepUnfinished, writeJson } from "./paths.mjs";
 import { slug, Trees } from "./tree.mjs";
-import { copyPlain, createTree, createWorkspace, folded, lodges, markOf, openNoLinks, openPlain, openWorkspace, readPlain, removeWorkspace, written } from "./workspace.mjs";
+import { contentOf, copyPlain, createTree, createWorkspace, folded, lodges, markOf, openNoLinks, openPlain, openWorkspace, readPlain, removeWorkspace, written } from "./workspace.mjs";
 
 /** Of the project's own files. A folder with more is no project but a whole disk, and copying it would take minutes. */
 const MAX_FILES = 100_000;
@@ -69,19 +69,18 @@ const sameRights = (a, b) => process.platform === "win32" || runs(a) === runs(b)
 /** Whether both are the same file, or both none. A large one that nobody has looked into is only the same as itself. */
 function same(a, b) {
   if (a?.mode === undefined || b?.mode === undefined) return a === null && b === null;
-  if (a.mark && a.mark === b.mark) return true;
   return Boolean(a.bytes ? b.bytes?.equals(a.bytes) : a.print && a.print === b.print) && sameRights(a, b);
 }
 
 // Git for Windows can check out CRLF even when the project still has LF.
 // Compare only uniform text in the project's line endings. Mixed endings,
 // binary data and the originals used for a rollback must remain byte-exact.
-function joinedText(texts, worktree) {
+function joinedText(texts, checkout) {
   if (texts.includes(null)) return null;
-  if (process.platform === "win32" && worktree) {
+  if (checkout) {
     const [base, mine, there] = texts;
     const uniform = (text) => !/\r(?!\n)/.test(text) && !(text.includes("\r\n") && /(?<!\r)\n/.test(text));
-    if (there.includes("\n") && texts.every(uniform)) {
+    if (there.includes("\n") && base.includes("\r\n") && mine.includes("\r\n") && texts.every(uniform)) {
       const ending = there.includes("\r\n") ? "\r\n" : "\n";
       const match = (text) => text.replace(/\r?\n/g, ending);
       return join(match(base), match(mine), there);
@@ -383,10 +382,10 @@ const digest = record => createHash("sha256").update(record).digest("base64");
  * journal may use this alternative, even for the last name after a crash.
  * The tree that authorizes removal and each individual read still check ctime.
  */
-function removalEntry(name, stat, record, target, expected) {
+function removalEntry(name, stat, record, target, expected, bytes) {
   const kind = stat.isFile() ? "h:" : stat.isSymbolicLink() ? "s:" : null;
   const linked = kind && (expected === undefined ? stat.nlink > 1n : expected.startsWith(kind));
-  if (!linked) return { name, mark: digest(record) };
+  if (!linked) return { name, mark: digest(record) + bytes };
   const identity = digest(JSON.stringify([name, stat.ino, stat.birthtimeNs, stat.mode, stat.size, stat.mtimeNs].map(String)));
   const prefix = kind + identity + ":";
   if (expected && !expected.startsWith(prefix)) return { name, mark: null };
@@ -421,8 +420,7 @@ async function linkedMark(folder, entry) {
 
 /**
  * A discard includes even what the file comparison omits. Keep only a digest
- * of the names and disk identities, including the times a writer cannot set
- * back. A link counts in its own right. Never accept a partial traversal.
+ * of the names, disk identities and contents. A link counts in its own right. Never accept a partial traversal.
  */
 function* scan(folder, roots = [""], indexes = new Set(), repositories = null, removal = null) {
   const hash = createHash("sha256");
@@ -440,10 +438,12 @@ function* scan(folder, roots = [""], indexes = new Set(), repositories = null, r
       const record = fingerprint(name, stat, link);
       const target = indexes.has(name) && stat.isFile() ? index : hash;
       target.update(record);
+      const bytes = stat.isFile() ? contentOf(folder, name) : "";
+      if (bytes) target.update(bytes);
       if (removal) {
         const { entries, marks } = removal;
         const expected = marks ? marks[entries.length] ?? "" : undefined;
-        entries.push(removalEntry(name, stat, record, link, expected));
+        entries.push(removalEntry(name, stat, record, link, expected, bytes));
       }
     } else if (!stat.isDirectory()) throw problem("folder_gone");
     if (stat.isDirectory()) {
@@ -515,7 +515,7 @@ const stateOf = (file) => (file && typeof file === "object" ? `${runs(file)} ${f
 const restOf = ({ folder }, files) => files.map(({ name, mine }) => ({ name, gone: mine === null, bytes: mine === null ? 0 : statOf(folder, name)?.size ?? 0 }));
 const markAt = (folder, name) => {
   const stat = statOf(folder, name);
-  return stat ? markOf(stat) : "";
+  return stat?.isFile() ? contentOf(folder, native(name)) : stat ? markOf(stat) : "";
 };
 
 /** The name of the list beside files that are kept, which none of them may have. */
@@ -704,14 +704,6 @@ export class Copies {
         copy.behind = {};
       }
       const compared = await this.begin(copy, new Map(), both);
-      for (const [name, large] of Object.entries(copy.large)) {
-        both();
-        const [own, there] = [folder, source].map((root) => statOf(root, name));
-        large.print = await this.print(folder, name, markOf(own));
-        // Only one that is just the same can be told by its mark. Any other has changes no commit has.
-        if (there?.isFile() && there.nlink === 1 && there.size === own.size && await this.print(source, name, markOf(there)) === large.print) large.mark = markOf(there);
-      }
-      both();
       // From here on somebody can work in it, so it only goes when this program is told to (`leaving`).
       const { keep: _keep, ...tree } = copy.tree;
       this.save({ ...copy, tree, ready: true, fresh: true, initial: { known: compared }, git: standing(folder, compared), logs: {} });
@@ -796,9 +788,12 @@ export class Copies {
       return entry.isDirectory() ? !heavy(entry.name) && !worktrees(name) && !aside.has(posix(name)) : entry.isFile() && small(own.get(posix(name)) || {});
     }, { check, base: own });
     for (const [name, file] of own) {
-      copy.marks[name] = file.mark;
-      // Looking into them would take longer than all the rest. The project's own is the same as long as nobody has touched it.
-      if (file.plain && !small(file)) copy.large[name] = { mode: file.mode, mark: files.get(name)?.mark || "" };
+      copy.marks[name] = file.plain && small(file) ? contentOf(this.path(id, "base"), native(name)) + ":" + runs(file) : file.mark;
+      if (file.plain && !small(file)) {
+        const print = contentOf(folder, native(name));
+        copy.marks[name] = print + ":" + runs(file);
+        copy.large[name] = { mode: file.mode, print, mark: files.get(name)?.mark || "" };
+      }
     }
     return repositories;
   }
@@ -836,7 +831,10 @@ export class Copies {
     const { initial, folder } = copy;
     if (!initial || !copy.answer) return false;
     // What was committed stays on its branch.
-    if (copy.tree) return Boolean(await this.trees.state(folder, copy.tree, { edits: false }).catch(() => null)) && copy.answer === currentTree(folder, initial.known);
+    if (copy.tree) {
+      const safe = await this.trees.state(folder, copy.tree).catch(() => null);
+      return safe?.open.length === 0 && copy.answer === currentTree(folder, initial.known);
+    }
     const { known } = initial;
     const extra = await this.moduleState(copy, known, initial.modules, !initial.entries);
     if (extra !== initial.extra) return false;
@@ -903,7 +901,13 @@ export class Copies {
   /** The files of the copy as they are now, without the folders that were left out when it was made. */
   async look(copy, repositories = []) {
     const marks = marksOf(copy);
-    return look(copy.folder, { repositories, aside: new Set([...copy.aside || [], ...await this.generated(copy, marks)]), marks });
+    const files = await look(copy.folder, { repositories, aside: new Set([...copy.aside || [], ...await this.generated(copy, marks)]), marks });
+    for (const [name, file] of files) {
+      if (!file.plain) continue;
+      try { file.mark = contentOf(copy.folder, native(name)) + ":" + runs(file); }
+      catch { file.shut = true; file.mark = "shut"; }
+    }
+    return files;
   }
 
   /** Folders in a worktree that Git ignores and that a build or an install fills again: no worktree begins with one, and nobody misses it. Any other ignored one counts, for it can hold what took somebody hours. */
@@ -941,10 +945,6 @@ export class Copies {
       const file = this.base(copy, name);
       return file?.bytes ? textOf(file.bytes) || "" : "";
     });
-    // A copy's marks describe its own inodes. Cache only verified matches in
-    // the original, bounded to one copy and never across a change of layer.
-    const known = this.matches?.id === copy.id ? this.matches.files : new Map();
-    this.matches = { id: copy.id, files: known };
     let count = 0, uncertain = false;
     for (const name of apart ? apart.keys() : new Set([...Object.keys(marks), ...files.keys()])) {
       if (count++ % LOOK_EVERY === 0) {
@@ -954,21 +954,16 @@ export class Copies {
       const entry = files.get(name);
       if (keptBack(name) || (!Object.hasOwn(marks, name) && ignored(name))) continue;
       if (entry?.shut) { uncertain = true; continue; }
-      const cacheable = entry?.plain && !layerOf(copy, name);
-      if (cacheable && known.get(name) === entry.mark) continue;
       const base = this.base(copy, name);
       if (base === "other") continue;
       if (entry && !entry.plain) {
         if (base) uncertain = true;
         continue;
       }
-      const there = entry ? readPlain(copy.project, native(name), MAX_TEXT) : null;
+      const there = entry ? await this.version(copy.project, name) : null;
       if (entry && (!there?.mark || there.mark !== entry.mark)) { uncertain = true; continue; }
-      if (same(base, there)) {
-        if (cacheable) known.set(name, entry.mark);
-        continue;
-      }
-      const mine = readPlain(copy.folder, native(name), MAX_TEXT);
+      if (same(base, there)) continue;
+      const mine = await this.version(copy.folder, name);
       if (same(mine, there)) continue;
       if ((mine !== null && !mine.mark) || (mine?.large && there?.large)) { uncertain = true; continue; }
       check();
@@ -1012,8 +1007,6 @@ export class Copies {
   }
 
   async print(folder, name, mark) {
-    const key = `${folder}/${name}`;
-    if (this.prints.get(key)?.mark === mark) return this.prints.get(key).print;
     const hash = createHash("sha256");
     let handle;
     try {
@@ -1027,9 +1020,7 @@ export class Copies {
     } finally {
       if (handle !== undefined) fs.closeSync(handle);
     }
-    const print = hash.digest("hex");
-    this.prints.set(key, { mark, print });
-    return print;
+    return hash.digest("hex");
   }
 
   /**
@@ -1099,7 +1090,11 @@ export class Copies {
       else if (same(base, there)) one.how = "take";
       else {
         const texts = [base, mine, there].map((side) => (side?.bytes ? textOf(side.bytes) : null));
-        const joined = joinedText(texts, copy.tree);
+        // Only a CRLF checkout of LF text may account for the difference.
+        // An explicit attribute or a deliberate change in the answer wins.
+        const checkout = copy.tree && texts[0]?.includes("\r\n") && texts[1]?.includes("\r\n") && texts[2]?.includes("\n") && !texts[2].includes("\r")
+          && await this.trees.converts(copy.folder, copy.project, name);
+        const joined = joinedText(texts, checkout);
         one.how = joined?.text != null ? "join" : "clash";
         one.joined = joined?.text ?? null;
         // Somebody brought this change over and left what else the project had.
@@ -1319,6 +1314,16 @@ export class Copies {
     }, 0);
   }
 
+  // The index and branch of a linked worktree live outside its folder.
+  // A new staging operation must invalidate even an otherwise identical tree.
+  discardMark(copy, tree) {
+    if (!copy.tree) return tree;
+    const { git } = copy.tree;
+    if (fs.lstatSync(path.join(git, "index.lock"), { throwIfNoEntry: false }) || fs.lstatSync(path.join(git, "consens-merge"), { throwIfNoEntry: false })) throw problem("changed");
+    const { branch, commit } = this.trees.head(copy.tree);
+    return createHash("sha256").update(JSON.stringify([tree, branch, commit, contentOf(git, "index")])).digest("hex");
+  }
+
   /**
    * What would be gone with the copy because the project does not have it right
    * now: how many files, the `names` of those that are known, and whether its
@@ -1332,6 +1337,7 @@ export class Copies {
    */
   async unsaved(id, may = always, final = false, automatic = false) {
     const { layers: _layers, ...copy } = this.get(id);
+    const start = this.discardMark(copy, (await treeState(copy.folder)).tree);
     const { found, past, both, aside, left, closed, now } = await this.changed(copy, may);
     if (closed) throw problem("folder_gone");
     const names = [...found, ...past].map(({ name }) => name);
@@ -1341,12 +1347,13 @@ export class Copies {
     // Those that are open in a folder nobody compares can change as well.
     for (const name of safe?.open || []) hash.update(JSON.stringify([name, markAt(copy.folder, name)]));
     const comparison = hash.digest("hex");
-    const snapshot = final ? currentTree(copy.folder) : (await treeState(copy.folder)).tree;
+    const snapshot = this.discardMark(copy, final ? currentTree(copy.folder) : (await treeState(copy.folder)).tree);
+    if (start !== snapshot) throw problem("changed");
     if (!this.ours(copy) || !may() || !this.here(copy)) throw problem("folder_gone");
     if (copy.tree) {
       const loose = (one) => !safe?.committed(one.name, one.mine === null), known = new Set([...found, ...past, ...both, ...aside].map(({ name }) => name.normalize("NFC")));
       // Just like the project, and still a change to what is committed on its branch: one taken back there for example.
-      if (process.platform === "win32") {
+      {
         // Undoing a commit can reproduce the project exactly, but differ from
         // the worktree's starting file just by Git's checkout line endings.
         for (const { name, base, mine } of both) {
@@ -1362,7 +1369,7 @@ export class Copies {
       // No file shows what was committed and taken back or changed since. What the project has of it by now, as one commit for example, needs no going on.
       const there = safe && this.trees.place(copy.project)?.commit, own = safe ? (await this.trees.own(copy.tree, copy.project)).commits : 0;
       const goes = grown.length > 0 || Boolean(own && !(there && (await this.trees.brings(copy.tree.common, safe.commit, there)).same));
-      return { files: missing.length + more.length, names: missing.map(({ name }) => name), git: !safe, snapshot, comparison, ...(automatic ? { rest: restOf(copy, [...missing, ...more]) } : {}),
+      return { files: missing.length + more.length, names: missing.map(({ name }) => name), git: !safe, snapshot, comparison, rest: restOf(copy, [...missing, ...more]),
         ...(goes ? { grown: { branch: safe.branch, commit: safe.commit, name: path.basename(copy.folder), made: copy.tree.made && safe.branch === copy.tree.branch, ...this.trees.owner(copy.tree, safe.branch), ...this.roots(copy.tree), open } } : own ? { stands: safe.branch } : {}) };
     }
     if (safe?.left) return { files: safe.left.length + left, names: safe.left, git: false, pushed: safe.branch, snapshot, comparison };
@@ -1491,16 +1498,12 @@ export class Copies {
     const unchanged = copy.git === before;
     // It stays out of every copy, so what is there came later, and `look` does not see it.
     if (!names && statOf(folder, posix(WORKTREES)) && fs.readdirSync(path.join(folder, WORKTREES)).some((name) => name !== ".DS_Store")) return null;
-    if (copy.tree && (!unchanged || repositories.length !== 1)) return null;
+    if ([...again.values()].some(file => file.shut) || (copy.tree && (!unchanged || repositories.length !== 1))) return null;
     if (!repositories.length) return unchanged ? {} : null;
     if ((!unchanged && !names && !held) || !this.repository) return null;
     const aside = new Set(copy.aside);
     const compared = (name) => name.split("/").every((part, at, parts) => !heavy(part) && !aside.has(parts.slice(0, at + 1).join("/")));
-    const changed = new Set();
-    if (process.platform === "win32" && copy.tree) {
-      for (const [name, file] of again) if (copy.marks[name] !== file.mark) changed.add(name);
-    }
-    const safe = await (copy.tree ? this.trees.state(folder, copy.tree, { compared, changed }) : held
+    const safe = await (copy.tree ? this.trees.state(folder, copy.tree, { compared }) : held
       ? this.repository.held(folder, project, repositories, { logs, compared }).then((all) => (all ? {} : null))
       : this.repository.alone(folder, names || [], project, repositories, { unchanged, logs })).catch(() => null);
     if (!safe) return null;
@@ -1646,7 +1649,7 @@ export class Copies {
 
   /** Leave a durable reminder for doctor and the next start, even after the chat is gone. */
   defer(copy, reason) {
-    if (reason === "other") this.keptOther = true;
+    if (["other", "changed", "unreadable"].includes(reason)) this.keptOther = true;
     if (copy.pending === reason) return;
     if (reason === "other") this.log("copy_folder_changed", { copy: copy.id });
     else this.log("copy_kept", { copy: copy.id, error: reason });
@@ -1677,7 +1680,7 @@ export class Copies {
     } else {
       // Keep the full tree stable across the asynchronous Git check and the rename.
       const before = currentTree(current.folder);
-      const safe = copy.snapshot ? before === copy.snapshot : checked || await this.inherited(current);
+      const safe = copy.snapshot ? this.discardMark(copy, before) === copy.snapshot : checked || await this.inherited(current);
       if (!safe) return "changed";
       if (!this.ours(current) || !this.stands(copy)) return "folder_gone";
       if (current === copy) {
@@ -1689,7 +1692,7 @@ export class Copies {
         }
       }
       tree = currentTree(aside, null, { entries });
-      if (tree !== before) return "changed";
+      if (tree !== before || (copy.snapshot && this.discardMark(copy, tree) !== copy.snapshot)) return "changed";
     }
 
     // Reading a large link gives other writers time to change even an earlier
@@ -1708,6 +1711,7 @@ export class Copies {
     if (read && currentTree(aside) !== tree) return "changed";
     if (!valid()) return "folder_gone";
     if (!copy.removing) {
+      if (copy.snapshot && this.discardMark(copy, tree) !== copy.snapshot) return "changed";
       const removing = { made: copy.made, marks: entries.map(entry => entry.mark) };
       this.save({ ...copy, removing });
       copy.removing = removing;
@@ -1722,7 +1726,7 @@ export class Copies {
       const stat = fs.lstatSync(file, { bigint: true });
       const link = linkTarget(file, stat);
       const record = fingerprint(name, stat, link);
-      const entry = removalEntry(name, stat, record, link, mark);
+      const entry = removalEntry(name, stat, record, link, mark, stat.isFile() ? contentOf(aside, name) : "");
       if (entry.stat) {
         if (mark !== await linkedMark(aside, entry)) return "changed";
         if (!valid() || !straight(aside, name)) return "folder_gone";

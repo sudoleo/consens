@@ -64,11 +64,18 @@ export function workable(folder) {
 }
 
 /** Works in the open folder `dir` below `folder`: `at(name)` is a path in it. Missing ones are made with `make`. */
-function inside(folder, dir, work, make = false) {
+export function inside(folder, dir, work, make = false) {
   const { O_RDONLY, O_DIRECTORY } = fs.constants;
   if (process.platform === "win32") {
     const full = path.join(folder, dir);
-    if (make) fs.mkdirSync(full, { recursive: true });
+    if (make && dir !== ".") {
+      let current = folder;
+      for (const part of dir.split(path.sep)) {
+        if (fs.realpathSync(current) !== current) throw problem("link");
+        current = path.join(current, part);
+        try { fs.mkdirSync(current); } catch (error) { if (error.code !== "EEXIST") throw error; }
+      }
+    }
     if (fs.realpathSync(full) !== full) throw problem("link");
     return work((name) => path.join(full, name), () => {});
   }

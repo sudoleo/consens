@@ -16546,10 +16546,14 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   ignorierten Ausgabeordnern sowie ignorierte Firebase-Debugprotokolle als `left` zurück.
   Sie fehlen bei Anzeige und Übernahme, bleiben aber beim Löschen der Kopie geschützt.
   Eine Umbenennung aus dem Projekt in einen ignorierten Ordner bleibt sichtbar.
-  Unter Windows vergleicht `gitOf` (`folder.mjs`) native, aufgelöste Git-Verzeichnisse. `Trees` lässt Git vor
-  Commit, Merge und beim Prüfen geänderter Dateien vor dem Aufräumen die betroffenen Indexeinträge neu prüfen
-  (`recheck`). `joinedText` in `project.mjs` berücksichtigt unterschiedliche einheitliche Zeilenenden beim
-  Zusammenführen. Bei einer Ordnerkopie im Git-Projekt geben `Runs.parted` und `Several.drive` über
+  Unter Windows vergleicht `gitOf` (`folder.mjs`) native, aufgelöste Git-Verzeichnisse. Auf allen Systemen
+  prüft `recheck` (`repository.mjs`) den Inhalt im privaten Index in einem Sammelaufruf. Das gilt für Status,
+  Übernahme offener Dateien, Commit und Merge. `Trees.merge` bereitet nur den Index mit Git vor.
+  `MergeFiles` (`merge_files.mjs`) führt den Austausch über offene Ordner, einen Wiederherstellungsplan im
+  Git-Verzeichnis und exklusive Dateinamen aus. `merge_staged` und `merge_recover` halten die Übernahme an.
+  `Copies.discardMark` prüft neben dem Inhalt der Arbeitskopie auch den externen Index und Branch.
+  `joinedText` in `project.mjs` berücksichtigt Git-Zeilenenden nur bei bestätigter automatischer Konvertierung.
+  Bei einer Ordnerkopie im Git-Projekt geben `Runs.parted`, `FolderTool.call` und `Several.drive` über
   `Runs.copyNotice` einen bleibenden Hinweis in der Antwort (`text.mjs`). Bestehende Kopien bleiben unverändert.
   In Projekten mit Git ist die Kopie nach Möglichkeit ein Worktree auf einem eigenen Branch (`tree.mjs`: `fit`, `add`, `state`, `forget`;
   `Copies.plant`, `copy.tree`). Er wird unter `~/consens/worktrees/<Projekt>/` angelegt, seine Commits stehen im Git des

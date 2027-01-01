@@ -344,8 +344,11 @@ export class Projects {
       if (!final || consent?.copy !== copy || consent.seen !== seen) return { files: lost.files, git: lost.git, copy, seen };
     }
     if (consent?.spare && (!consent.idle() || (lost.files && !consent.keep) || lost.git || lost.pushed)) return { unavailable: true };
-    const kept = consent?.spare && lost.files ? await this.putAside(id, lost, consent) : null;
-    if (consent?.spare && lost.files && !kept) return { unavailable: true };
+    const worktree = lost && this.planted(this.store.get(id)?.twin?.id);
+    if (worktree && lost.git) return { unavailable: true, reason: "copy_uncertain" };
+    const save = (worktree || consent?.spare) && lost.files;
+    const kept = save ? await this.putAside(id, lost, { idle: () => true, ...consent }) : null;
+    if (save && !kept) return { unavailable: true, reason: "copy_uncertain" };
     const files = kept ? lost.rest.map(({ name }) => name) : lost?.names || [];
     const { twin, apart, takes: _takes, taking: _taking, by_hand: _byHand, resume: waits, ...chat } = this.store.get(id);
     const pinned = twin && this.copies.pinned(twin.id);

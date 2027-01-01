@@ -188,7 +188,7 @@ test("a worktree the person chose is cleared away as well once it rested, and th
   assert.deepEqual([git(last.folder, "branch", "--show-current"), fs.readFileSync(path.join(last.folder, "a.txt"), "utf8"), fs.readFileSync(path.join(project, "a.txt"), "utf8")], [branch, checkoutText(project, "two\n"), "one\n"]);
 });
 
-test("Windows explains a Git copy without a branch once and keeps the edits there", { skip: process.platform !== "win32" }, async (t) => {
+test("Connect explains a Git copy once and keeps the edits there", async (t) => {
   const { app, project, say, server } = await planted(t);
   app.runs.known.value.language = "de";
   app.runs.projects.copies.trees.add = async () => { throw new Error("unavailable"); };
@@ -200,7 +200,7 @@ test("Windows explains a Git copy without a branch once and keeps the edits ther
   const first = await notes('save {"a.txt":"new"}', { own_copy: true });
   assert.equal(first.length, 1);
   assert.deepEqual(app.store.turn(chat, 1).agent_activity.filter(item => item.told).map(item => item.text), first);
-  assert.match(first[0], /Ordnerkopie ohne eigenen Branch.*„Details zum Chat“.*noch nicht im Projekt.*„Ins Projekt übernehmen“/s);
+  assert.match(first[0], /eigenen Kopie.*„Details zum Chat“.*„Ins Projekt übernehmen“.*Git-Commits/s);
   const { twin } = app.store.get(chat);
   assert.equal(twin.tree, undefined);
   assert.deepEqual(await notes("next"), []);

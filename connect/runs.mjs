@@ -731,7 +731,7 @@ export class Runs {
 
   /** Keep this with the answer even after the intermediate steps are folded away. */
   copyNotice(run, project, answers = false) {
-    if (process.platform !== "win32" || !this.projects.gitted(project)) return;
+    if (!this.projects.gitted(project)) return;
     run.writer.activity("project-copy", "note", "progress", {
       told: true, noted_at: new Date().toISOString(), text: say(answers ? "copy.answers" : "copy.branch", this.known.value.language),
     });

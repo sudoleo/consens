@@ -2828,9 +2828,21 @@ Ein Commit in einer Kopie bleibt in der Kopie, dort zählt sie `commits`; übern
 (`Projects.merge`, `Trees.commit`, `Trees.merge`). Beide Ordner sind solange reserviert. Offene Dateien des Worktrees werden zuerst committet, dann
 kommt der Branch in den Branch, auf dem das Projekt steht. Gepusht wird nichts. `git merge` selbst läuft nicht: Es ersetzt ignorierte Dateien und schreibt,
 bevor es weiß, ob es fertig wird. Das Programm berechnet das Ergebnis mit `merge-tree`, hält Index und Branch des Projekts fest und schreibt erst dann. Geht etwas schief, steht das Projekt da wie zuvor.
-Unter Windows lässt Connect Git die betroffenen Dateien im vorläufigen Index nochmals am Inhalt prüfen
-(`recheck`). Bei der Übernahme einer gewählten Antwort vergleicht `joinedText` Texte mit durchgehend
-anderen Zeilenenden in der Schreibweise des Projekts. Gemischte Zeilenenden werden nicht umgewandelt.
+Auf allen Systemen prüft Git im vorläufigen Index die Dateien am Inhalt (`recheck`, ein Sammelaufruf).
+Weichen die vorgemerkte und die gespeicherte Fassung voneinander ab, hält `merge_staged` den Commit an.
+Bei der Übernahme einer gewählten Antwort berücksichtigt `joinedText` durchgehend andere Zeilenenden nur
+für eine automatische CRLF-Ausgabe ohne entgegenstehende Git-Attribute. Gemischte Zeilenenden bleiben erhalten.
+
+Vor dem Austausch legt Connect im Git-Verzeichnis `consens-merge/plan.json` und `index.before` an.
+Die Nummer `slot` in der Dateiliste nennt die Originaldatei unter `old/`. Die neuen Dateien liegen zuerst
+in `new/`. Connect setzt sie nur an einen freien Platz. Ist die Übernahme unterbrochen (`merge_recover`),
+alle Bearbeitungen anhalten und zuerst das Projekt einschließlich Git-Verzeichnis und die Arbeitskopie
+separat sichern. Branch mit `head` und `next` aus dem Plan vergleichen. Die Dateien in `old/`, `undo/`
+und im Projekt anhand der im Plan genannten Namen einzeln vergleichen. Fehlende Fassungen zunächst
+unter freien Namen retten. Den Index mit der Sicherung vergleichen und im Zweifel Git-Hilfe hinzuziehen.
+Erst nach Prüfung den Wiederherstellungsordner separat aufbewahren und die Arbeit fortsetzen.
+Ist die Übernahme fertig und der ursprüngliche Dateiinhalt nicht bytegleich in Git, bleibt er unter
+`consens-saved-…` im Git-Verzeichnis erhalten. Die Kopie braucht entsprechend zusätzlichen Platz.
 Die Erlaubnis für `merge_chat` gilt für genau diesen Stand und nie auf Dauer.
 - 409 `merge_moved`: Es ist nicht mehr der Stand, der gezeigt wurde. `merge_open {files}`: Im Projekt gibt es an denselben
   Stellen Dateien oder Änderungen, die niemand committet hat, auch von Git ignorierte; sie bleiben, wie sie sind. `merge_checks`: Das Projekt prüft Commits mit eigenen Hooks. Die führt

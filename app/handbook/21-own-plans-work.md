@@ -48,7 +48,9 @@ Without a choice it starts from the main branch, as the server has it, with [[Ch
 
 Open [[Chat details]] → [[Review changes]]. [[Bring into the project]] checks and applies changes locally. Nothing is published. If changes from elsewhere could be included, confirm first. Expand [[Git details]] there to see the branch or use [[Push and open a pull request into {branch}]] with a server. Where both sides changed the same lines, [[Have the AI combine them]] prepares a result in the chat for you to review. Overlapping open files in your project stay untouched.
 
-[[Discard the worktree]] removes the folder; commits stay on their branch.
+If a file and its staged version differ, both stay in the chat folder. Check both versions in Git and save the one you want before trying again. After an interrupted merge, keep both folders and the recovery files under `consens-merge` in the Git directory. Ask for help recovering the files before editing them.
+
+[[Discard the worktree]] keeps commits on their branch. Connect first saves outstanding files in a separate folder. If it cannot verify the files, the worktree stays.
 
 At most {{ copies }} chats can have a worktree or copy you asked for.
 
@@ -57,7 +59,7 @@ words: Kopie, ohne Git, no git, bring into the project, in Projekt übernehmen, 
 needs: own_plans
 Without Git a chat works in a copy ([[{folder} · copy]]) while another one uses the folder. So does one in a repository without a commit, with submodules or only partly checked out, and in a project that is a folder inside a repository.
 
-On Windows, if Connect cannot create a worktree in a Git project, a message in the chat explains that it is using a folder copy. This copy has no branch in your project to merge. After the reply, open [[Chat details]], select the files not in your project yet and choose [[Bring into the project]]. Only files come over. Keep the copy until you have saved any commits you need. Existing copies stay as they are.
+If Connect cannot create a worktree in a Git project, a message in the chat explains that it is using a folder copy. This copy has no branch in your project to merge. After the reply, open [[Chat details]], select the files not in your project yet and choose [[Bring into the project]]. Only files come over. Keep the copy until you have saved any commits you need. Existing copies stay as they are.
 
 Without Git, Connect brings compatible changes of a copy it made itself into the project once the answer is over and the folder is free. A copy of a repository waits for your click. Open [[Chat details]] and select the files still waiting. [[Bring into the project]] applies available files, [[Have the AI combine them]] is for conflicts, [[Take the files out of the project again]] undoes a transfer. [[Bring into the copy]] applies a chosen answer to this copy. Only you can change protected files. [[Discard the copy]] deletes unique work after confirmation.
 

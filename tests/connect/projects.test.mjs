@@ -614,7 +614,7 @@ test("selecting a different answer spares a copy whose project disappeared or wh
   }
 });
 
-test("Windows warns once for several answers in Git copies and stays quiet without Git", { skip: process.platform !== "win32" }, async (t) => {
+test("Connect warns once for several answers in Git copies and stays quiet without Git", async (t) => {
   const made = await place(t);
   const notices = async () => (await answered(made, { "a.txt": "new" })).turn.agent_activity.filter(item => item.told).map(item => item.text);
   assert.deepEqual(await notices(), []);
@@ -624,5 +624,5 @@ test("Windows warns once for several answers in Git copies and stays quiet witho
   const { turn } = last(await made.server.ask("POST", "/agent", question(await newChat(made.server), "hello", both)));
   const notes = turn.agent_activity.filter(item => item.told);
   assert.equal(notes.length, 1);
-  assert.match(notes[0].text, /Git branch for every answer.*folder copy/);
+  assert.match(notes[0].text, /folder copy.*Chat details.*Bring into the project/);
 });

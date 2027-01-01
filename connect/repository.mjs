@@ -71,11 +71,13 @@ export function installed(name, env = process.env) {
 /** Resolves to the program's output, and rejects where it fails, takes too long or says too much. */
 export function output(program, args, { cwd, env, patience = PATIENCE, begun = () => {} } = {}) {
   return new Promise((resolve, reject) => {
+    const input = Buffer.isBuffer(args.at(-1)) ? args.pop() : undefined;
     const child = execFile(program, args, { cwd, env, encoding: "buffer", timeout: patience, killSignal: "SIGKILL", maxBuffer: MOST_BYTES, windowsHide: true }, (error, stdout, stderr) => {
       if (error) reject(Object.assign(new Error("git"), { code: "git", exit: error.code, said: String(stderr || "").slice(0, 400), out: stdout?.toString("utf8") || "" }));
       else resolve(stdout.toString("utf8"));
     });
-    child.stdin?.end();
+    child.stdin?.on("error", reject);
+    child.stdin?.end(input);
     stepBack(child);
     begun(child);
   });
@@ -92,6 +94,25 @@ const small = (file, most = 64 * 1024) => {
 /** On a Mac Git says every name composed, and the disk as it was once written. Both name the same file there. */
 const spelled = (name) => (process.platform === "darwin" ? name.normalize("NFC") : name);
 export const parts = (text) => text.split("\0").slice(0, -1);
+
+// A copied index can still describe a different file of the same size and
+// time. Drop the stat cache in one batch, without changing the staged blobs.
+// Preserve unusual flags for inspection. Never write through them.
+export async function recheck(ask, selected = null, listed = null) {
+  const lines = listed || parts(await ask("ls-files", "-v", "--stage", "-z"));
+  const records = [];
+  for (const line of lines) {
+    const name = line.slice(line.indexOf("\t") + 1);
+    if (selected && !selected.has(name)) continue;
+    if (name.includes("\ufffd")) throw new Error("unreadable");
+    if (!/^H (100644|100755|120000) [0-9a-f]+ 0\t/.test(line)) {
+      if (selected) throw Object.assign(new Error("merge_open"), { code: "merge_open", files: [name] });
+      continue;
+    }
+    records.push(line.slice(2));
+  }
+  if (records.length) await ask("update-index", "-z", "--index-info", Buffer.from(records.join("\0") + "\0"));
+}
 
 /** A tracked directory can become a separate repository. Cache only for one listing. */
 function boundary(folder, behindLink) {
@@ -425,7 +446,11 @@ export class Repository {
       }
       // The person's own settings can name filters as well, and the repository would choose which file goes through one. This place has the last word.
       fs.appendFileSync(path.join(own, "info", "attributes"), "\n* -filter\n");
-      const ask = (...args) => output(this.program, ["-C", folder, ...QUIET, ...args], { cwd: own, env });
+      const run = (place, args) => output(this.program, ["-C", place, ...QUIET, ...args], { cwd: own, env, patience: 120_000 });
+      const ask = async (...args) => {
+        if (args[0] === "status") await recheck((...batch) => run(root, batch));
+        return run(folder, args);
+      };
       return await work(ask, { root, prefix: path.relative(root, folder).split(path.sep).join("/"), names, settings, branch, commit, nothing: NOTHING[settings.get("extensions.objectformat")] || NOTHING.sha1 });
     } finally {
       fs.rmSync(own, { recursive: true, force: true, maxRetries: 3 });

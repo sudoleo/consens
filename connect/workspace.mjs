@@ -9,7 +9,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 
 import { copier } from "./clone.mjs";
 import { made } from "./engines.mjs";
@@ -272,7 +272,26 @@ const plain = (stat) => stat.isFile() && stat.nlink === 1;
 /** `name` as it stands below the folder it belongs to, or null for one that leads anywhere else. */
 const within = (name) => (typeof name === "string" && name && !path.isAbsolute(name) && path.normalize(name) === name && !name.endsWith(path.sep) && ![".", ".."].includes(name.split(path.sep)[0]) ? name : null);
 
-/** Tells one version of a file from the next. The last part, which nobody can set back, also changes when the file gets another name. */
+// A size and timestamp can be restored by a copy or by an editor.
+export function contentOf(folder, name) {
+  const file = openNoLinks(folder, name, fs.constants.O_RDONLY);
+  try {
+    const stat = fs.fstatSync(file);
+    if (!stat.isFile() || !(stat.mode & 0o444)) throw new Error("unreadable");
+    const hash = createHash("sha256"), buffer = Buffer.allocUnsafe(Math.min(stat.size || 1, 128 * 1024));
+    let total = 0;
+    for (let got; (got = fs.readSync(file, buffer)) > 0;) {
+      hash.update(buffer.subarray(0, got));
+      total += got;
+      if (total > stat.size) throw new Error("changed");
+    }
+    if (total !== stat.size || markOf(stat) !== markOf(fs.fstatSync(file))) throw new Error("changed");
+    return hash.digest("hex");
+  } finally {
+    fs.closeSync(file);
+  }
+}
+
 export const markOf = ({ size, mtimeMs, ino, mode, ctimeMs }) => `${size} ${mtimeMs} ${ino} ${mode} ${ctimeMs}`;
 
 /**
