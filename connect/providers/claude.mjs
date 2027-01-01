@@ -430,7 +430,7 @@ export class ClaudeTurn {
   }
 
   publish(origin) {
-    const { model = "", family } = origin || {};
+    const { model = "", family = "" } = origin || {};
     const changed = model !== this.origin?.model || family !== this.origin?.family;
     this.origin = origin;
     if (changed && !this.report) this.emit({ k: "model", model, ...(!model && family && { family }) });
