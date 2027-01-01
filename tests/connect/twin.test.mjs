@@ -1865,3 +1865,71 @@ test("storage: discard with a staged draft in a self-contained repository", asyn
   assert.equal(git(saved, "show", ":a.txt"), "staged");
   assert.equal(fs.readFileSync(path.join(saved, "a.txt"), "utf8"), "working");
 });
+
+test("repeat: the same request after a completed merge reports the outcome without another write", async t => {
+  const { project, post, changes, write, read } = await twin(t, {}, save({ "a.txt": "next\n" }), { prepare: at => {
+    committed(at("."));
+    git(at("."), "config", "user.name", "Test");
+    git(at("."), "config", "user.email", "t@example.org");
+  } });
+  let list;
+  await until(async () => !(list = await changes()).checking);
+  const old = () => post("merge", { shown: list.tree });
+  const result = await old();
+  assert.equal(result.status, 200);
+  const head = git(project, "rev-parse", "HEAD");
+  write("a.txt", "later");
+  const reply = await old();
+  assert.equal(reply.status, 200);
+  assert.deepEqual(reply.json, result.json);
+  assert.equal(read("a.txt"), "later");
+  assert.equal(git(project, "rev-parse", "HEAD"), head);
+  git(project, "commit", "-qam", "another");
+  assert.equal((await old()).json.code, "merge_moved");
+});
+
+test("repeat: discard keeps the repository inside an ignored folder intact", async t => {
+  const { post, app, copy } = await twin(t, {}, "hello", { prepare: at => committed(at(".")) });
+  const nested = path.join(copy(), "dist", "demo");
+  fs.mkdirSync(nested, { recursive: true });
+  fs.writeFileSync(path.join(nested, "file"), "nested");
+  committed(nested);
+  await discard(post);
+  assert.equal(git(path.join(archived(app), "dist", "demo"), "show", "HEAD:file"), "nested");
+});
+
+for (const state of ["merge", "staged"]) test("repeat: keep external working data intact during " + state, async t => {
+  const { post, copy } = await twin(t, {}, "hello", { prepare: at => committed(at(".")) });
+  const folder = copy(), dir = git(folder, "rev-parse", "--absolute-git-dir").trim();
+  if (state === "merge") fs.writeFileSync(path.join(dir, "MERGE_HEAD"), git(folder, "rev-parse", "HEAD"));
+  else {
+    fs.writeFileSync(path.join(folder, "a.txt"), "staged");
+    git(folder, "add", "a.txt");
+    fs.writeFileSync(path.join(folder, "a.txt"), "saved");
+  }
+  const offer = await warning(post);
+  assert.equal(offer.git, true);
+  assert.equal((await post("drop", consent(offer))).json.code, "copy_uncertain");
+  assert.equal(copy(), folder);
+  if (state === "staged") {
+    assert.equal(git(folder, "show", ":a.txt"), "staged");
+    assert.equal(fs.readFileSync(path.join(folder, "a.txt"), "utf8"), "saved");
+  } else assert.ok(fs.existsSync(path.join(dir, "MERGE_HEAD")));
+});
+
+test("repeat: a different browser and a new process need a separate review", async t => {
+  const { server, plain, app, post } = await twin(t);
+  await discard(post);
+  const shown = (await recovery(server)).json;
+  const other = await (await Browser.make()).approved(app);
+  assert.equal((await recovery(other.at(plain, {}), { release: shown.ticket })).status, 409);
+  const { Recovery } = await import("../../connect/recovery.mjs");
+  const copies = app.runs.projects.copies;
+  assert.equal(await new Recovery().review(copies, app.access.state.devices[0].id, shown.ticket), null);
+  const later = fs.mkdtempSync(path.join(copies.recovery(), "unfinished-"));
+  fs.mkdirSync(path.join(later, "files"));
+  fs.writeFileSync(path.join(later, "files", "other"), "new");
+  assert.equal((await recovery(server, { release: shown.ticket })).status, 409);
+  assert.ok(fs.existsSync(archived(app)));
+  assert.equal(fs.readFileSync(path.join(later, "files", "other"), "utf8"), "new");
+});
