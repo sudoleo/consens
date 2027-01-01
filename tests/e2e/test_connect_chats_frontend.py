@@ -171,6 +171,7 @@ def test_long_phone_title_stays_between_the_menu_and_the_computers_tools(browser
                 expect(page.locator("#browserButton")).to_be_hidden()
                 page.locator("#connectPanelButton").click()
                 panel = page.locator("#connectPanel")
+                panel.locator(".connect-panel-tools > summary").click()
                 panel.get_by_role("button", name="Browser", exact=True).click(trial=True)
                 if simulator:
                     panel.get_by_role("button", name="Simulator", exact=True).click(trial=True)
