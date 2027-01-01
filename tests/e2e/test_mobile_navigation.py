@@ -545,7 +545,7 @@ DRAWER_EDGES = """() => {
 
 @pytest.mark.parametrize('width,theme', [(320, 'light'), (390, 'dark')])
 def test_phone_drawer_ends_with_settings_and_settings_holds_the_account(browser, phase4_server, width, theme):
-    """Settings, Watches and New chat share a single bottom row.
+    """Settings, Watches and New chat share a single bottom row, Limits stands over it.
     Settings opens on one-line rows, the
     account first; Account holds the plan, the allowance, the archive and
     Log out. The legal line stays in a browser's drawer, not in the app's."""
@@ -561,8 +561,11 @@ def test_phone_drawer_ends_with_settings_and_settings_holds_the_account(browser,
         # Measured at rest, once the drawer has slid in.
         page.wait_for_function("() => Math.abs(document.getElementById('appSidebar').getBoundingClientRect().left) < .01")
         expect(page.locator('#bookmarksContainer .bookmark > p').first).to_be_visible()
-        for hidden in ('#accountIdentity', '#emailIcon', '#quotaTrigger', '#drawerLoginButton'):
+        for hidden in ('#accountIdentity', '#emailIcon', '#drawerLoginButton'):
             expect(page.locator(hidden)).to_be_hidden()
+        # What is left stands over the last row, a tap away from everywhere.
+        limits = page.locator('#quotaTrigger').bounding_box()
+        assert limits['height'] >= 44 and limits['y'] + limits['height'] <= page.locator('#newRunButton').bounding_box()['y']
         settings = page.locator('#editSystemPromptBtn')
         expect(settings).to_have_accessible_name('Settings')
         expect(page.locator('#viewSwitchWatches')).to_have_accessible_name('Scheduled')
@@ -630,7 +633,7 @@ def test_phone_drawer_ends_with_settings_and_settings_holds_the_account(browser,
         expect(quota).to_contain_text('62%')
         quota.click()
         expect(dialog).to_have_attribute('data-settings-level', '2')
-        expect(page.locator('#settingsQuota .limit-left')).to_have_text('62% left')
+        expect(page.locator('#settingsQuota .limit-left')).to_have_text('62%left')
         bar_width = page.locator('#settingsQuota .limit-bar').evaluate('el => el.clientWidth')
         assert 0 < bar_width <= width - 32
         page.locator('#settingsBackButton').click()
@@ -1188,7 +1191,7 @@ def test_blocked_comparison_opens_the_allowance_and_keeps_the_question(browser, 
         page.click("#sendButton")
         expect(page.locator("#runBlocked")).to_be_visible()
         page.locator("#runBlockedActions button").last.click()
-        expect(page.locator("#settingsQuota .limit-left")).to_have_text("<1% left")
+        expect(page.locator("#settingsQuota .limit-left")).to_have_text("<1%left")
         expect(page.locator("#settingsQuota .limits-notes")).to_contain_text("5%")
         for _ in range(2):
             page.locator("#settingsBackButton").click()

@@ -361,7 +361,13 @@
     </div>
     <!-- In the phone drawer the account lives in Settings. -->
     <div class="sidebar-settings">
-      <!-- How busy the user's computer is, for who pinned it in the window Limits (computer-load.js). -->
+      <!-- What is left, in one row: a click opens the page Limits, the next one leads back (sidebar-quota.js). -->
+      <button type="button" id="quotaTrigger" class="sidebar-limits" aria-expanded="false" aria-controls="sidebarQuota">
+        <svg class="sidebar-limits-glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.3 18.2a9 9 0 1 1 13.4 0"/><path d="m12 13 3.6-4.2"/><circle cx="12" cy="13" r="1.1" fill="currentColor" stroke="none"/></svg>
+        <span>Limits</span>
+        <span id="quotaLeft" class="sidebar-limits-left" aria-hidden="true" translate="no" data-i18n-skip></span>
+      </button>
+      <!-- How busy the user's computer is, for who pinned it on the page Limits (computer-load.js). -->
       <button type="button" id="computerLoadLine" class="computer-load-line" aria-haspopup="dialog" data-i18n-skip translate="no">
         <span class="computer-value" data-load="cpu"><svg class="computer-sign" viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1.6"/><path d="M6.3 4V1.8M9.7 4V1.8M6.3 14.2V12M9.7 14.2V12M4 6.3H1.8M4 9.7H1.8M14.2 6.3H12M14.2 9.7H12"/></svg><span>–</span></span>
         <span class="computer-value" data-load="memory"><svg class="computer-sign" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 4.2h13v3.1a1 1 0 0 0 0 1.6v2.6h-13V8.9a1 1 0 0 0 0-1.6z"/><path d="M4.7 11.5v2M8 11.5v2M11.3 11.5v2M5 6.6v2.2M8 6.6v2.2M11 6.6v2.2"/></svg><span>–</span></span>
@@ -385,21 +391,6 @@
             </span>
           </div>
         </div>
-        <!-- Kontingent: ein 20-px-Glyph ohne Zahl. Ein Kuchen (Rest des
-             Tages) in einem feinen Ring; ein offener Bogen saehe wie ein
-             Ladekreisel aus. Der genaue Wert
-             steht im Tooltip/aria-label und im Fenster Limits (#sidebarQuota),
-             das ein Klick oeffnet. pathLength=100: der Offset ist direkt der
-             verbrauchte Anteil in Prozent. -->
-        <button type="button" id="quotaTrigger" class="quota-trigger" aria-expanded="false"
-          aria-haspopup="dialog" aria-controls="sidebarQuota" title="Limits" aria-label="Limits" hidden>
-          <svg class="quota-ring" viewBox="0 0 20 20" aria-hidden="true">
-            <circle class="quota-ring-track" cx="10" cy="10" r="8.6" fill="none" stroke-width="1.2"></circle>
-            <circle id="quotaRingArc" class="quota-ring-arc" cx="10" cy="10" r="3.5" fill="none" stroke="var(--ink-2)"
-              stroke-width="7" pathLength="100" stroke-dasharray="100"
-              stroke-dashoffset="100" transform="rotate(-90 10 10)"></circle>
-          </svg>
-        </button>
         <button id="editSystemPromptBtn" title="Settings" aria-label="Settings">
           <span class="settings-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
@@ -437,18 +428,24 @@
       </div>
     </div>
   </nav>
-  <!-- Limits: what is left at consens and of the user's own plans, opened by
-       the ring in the account footer or from the model menu
-       (sidebar-quota.js). Beside the sidebar, which would cut it off. -->
-  <section id="sidebarQuota" class="sidebar-quota" role="dialog" aria-labelledby="quotaHeading" tabindex="-1">
-    <header class="sidebar-quota-head">
-      <h2 id="quotaHeading"><button type="button" id="quotaDetails" class="sidebar-quota-details" title="Open in Settings">Limits<svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M5 2.5L9.5 7 5 11.5"/></svg></button></h2>
-      <span class="sidebar-quota-caption" aria-hidden="true">left</span>
-    </header>
-    <div id="quotaSources" class="limits"></div>
-    <button type="button" id="quotaUsage" class="limits-join">View usage<span class="limits-icon" aria-hidden="true"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 2.5L9.5 7 5 11.5"/></svg></span></button>
-    <!-- The user's computer (computer-load.js), apart from the limits: its numbers move while the window is open. -->
-    <div id="quotaComputer" class="limits"></div>
+  <!-- Limits: what is left at consens and of the user's own plans. A page over the one that was open, which stays as it
+       is underneath, and on a phone a sheet (sidebar-quota.js, quota-panel.js). -->
+  <section id="sidebarQuota" class="limits-page" role="dialog" aria-labelledby="quotaHeading" tabindex="-1">
+    <div class="limits-page-inner">
+      <h2 id="quotaHeading" class="limits-title">Limits</h2>
+      <div class="limits-state">
+        <span id="quotaState" role="status" translate="no" data-i18n-skip></span>
+        <button type="button" id="quotaRefresh" class="limits-refresh" aria-label="Refresh" title="Refresh"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3L19.5 9"/><path d="M19.5 4.5V9H15"/></svg></button>
+      </div>
+      <div id="quotaSources" class="limits" translate="no" data-i18n-skip></div>
+      <button type="button" id="quotaUsage" class="limits-join">View usage<span class="limits-icon" aria-hidden="true"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 2.5L9.5 7 5 11.5"/></svg></span></button>
+      <!-- The user's computer (computer-load.js), apart from the limits: its numbers move while the page is open. -->
+      <div id="quotaComputer" class="limits-computers"></div>
+    </div>
+    <button type="button" id="limitsBack" class="app-back limits-back">
+      {% include "partials/back_arrow.html" %}
+      <span>Back to chat</span>
+    </button>
   </section>
   <!-- The pinned line of a folded sidebar, without its numbers. -->
   <button type="button" id="computerLoadGlyph" class="computer-load-glyph" aria-haspopup="dialog" data-i18n-skip translate="no"><span class="computer-gauge" data-load="cpu"><b><i></i></b></span><span class="computer-gauge" data-load="memory"><b><i></i></b></span><span class="computer-gauge" data-load="disk"><b><i></i></b></span></button>
@@ -2003,7 +2000,12 @@
               </div>
               <section id="settingsQuota" class="settings-section settings-quota-page" data-settings-page data-label="Limits"
                 data-settings-keywords="tageskontingent tägliches limit limits verbrauch budget allowance daily quota usage tokens guthaben abo wochenlimit fünf stunden claude chatgpt">
-                <div id="settingsQuotaSources" class="limits"></div>
+                <!-- On a computer the page Limits says all of this: here is the way to it. -->
+                <button type="button" id="settingsQuotaOpen" class="settings-row settings-account-action settings-quota-open">
+                  <span class="settings-row-text"><span class="settings-row-name">Limits</span></span>
+                  <span class="settings-row-value settings-quota-left" translate="no" data-i18n-skip></span>
+                </button>
+                <div id="settingsQuotaSources" class="limits" translate="no" data-i18n-skip></div>
                 <button type="button" id="settingsQuotaUsage" class="limits-join">View usage<span class="limits-icon" aria-hidden="true"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 2.5L9.5 7 5 11.5"/></svg></span></button>
               </section>
             </div>

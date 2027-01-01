@@ -1,0 +1,305 @@
+/* ==========================================================================
+   Limits (sidebar-quota.js, quota-panel.js): the row in the sidebar, the page
+   it opens over any other, the sheet on a phone, and the cards in Settings.
+
+   One picture everywhere: a name, a big number, a thick bar, and two quiet
+   lines (when it is full again, whether it lasts). Ink is the rule. Amber
+   stands for "little is left" and "it ends too early", red for "nothing is
+   left", grey for a number that is not of now. Nothing else has a colour.
+   ========================================================================== */
+
+/* --- The row ---------------------------------------------------------------- */
+.sidebar-limits {
+  display: flex;
+  align-items: center;
+  gap: var(--row-gap, 10px);
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 36px;
+  margin: 6px 0 2px;
+  padding: 0 10px 0 var(--row-pad);
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.sidebar-limits[hidden], body.is-guest .sidebar-limits { display: none; }
+.sidebar-limits-glyph { flex: none; width: var(--row-glyph); height: var(--row-glyph); }
+.sidebar-limits-left, .settings-quota-left { display: flex; gap: 10px; min-width: 0; margin-left: auto; overflow: hidden; color: var(--ink-2); font-size: var(--font-size-xs); font-variant-numeric: tabular-nums; }
+:is(.sidebar-limits-left, .settings-quota-left) {
+  & > span { display: flex; align-items: center; gap: 4px; flex: none; }
+  & :is(.limits-mark, .limits-mark :is(img, svg, .model-mark)) { width: 13px; height: 13px; }
+  & > [data-state="low"] { color: var(--partial); }
+  & > [data-state="out"] { color: var(--dispute); }
+  & > [data-state="old"] { color: var(--ink-3); }
+}
+.sidebar-limits:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
+.sidebar-limits[aria-expanded="true"] { background: var(--selected); }
+@media (hover: hover) and (pointer: fine) {
+  .sidebar-limits:hover { background: var(--hover); }
+  .sidebar-limits[aria-expanded="true"]:hover { background: var(--selected); }
+}
+@media (max-width: 640px) {
+  /* A row of the drawer like those above the list. */
+  .sidebar-limits { min-height: 44px; margin: 0 0 4px; font-size: var(--font-size-base); }
+  .sidebar-limits-left { font-size: var(--font-size-sm); }
+  .sidebar-limits-left :is(.limits-mark, .limits-mark :is(img, svg, .model-mark)) { width: 15px; height: 15px; }
+}
+
+/* --- The page --------------------------------------------------------------- */
+body.dark-mode .limits-page { --limits-card: color-mix(in srgb, var(--ink) 7%, var(--ground)); }
+.limits-page {
+  --limits-card: color-mix(in srgb, var(--ink) 4%, var(--ground));
+  --limit-line: 24px;
+  display: none;
+  box-sizing: border-box;
+  color: var(--ink);
+  text-align: left;
+  outline: none;
+}
+.limits-page.is-open { display: block; }
+.limits-title { margin: 0; text-align: left; font-size: 30px; font-weight: 600; line-height: 38px; letter-spacing: -0.03em; }
+/* One line in every state, so that none of them moves what is below. */
+.limits-state { display: flex; align-items: center; gap: 4px; min-height: 28px; color: var(--ink-3); font-size: 14px; line-height: 20px; }
+.limits-state.is-lost { color: var(--ink); }
+.limits-refresh { position: relative; flex: none; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; cursor: pointer; }
+.limits-refresh::after { content: ""; position: absolute; inset: -8px; }
+.limits-refresh > svg { width: 15px; height: 15px; }
+.limits-refresh.is-busy { cursor: default; }
+.limits-refresh.is-busy > svg { animation: limits-turn var(--dur-spin) var(--ease-linear) infinite; }
+.limits-refresh:focus-visible { outline: var(--focus-ring); outline-offset: -1px; }
+@keyframes limits-turn { to { rotate: 1turn; } }
+
+@media (min-width: 641px) {
+  .limits-page.is-open {
+    position: fixed;
+    inset: 0 0 0 var(--app-sidebar-offset);
+    z-index: calc(var(--z-header) + 1);
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    background: var(--ground);
+  }
+  .limits-page-inner {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    box-sizing: border-box;
+    width: min(920px, 100% - 2 * clamp(16px, 3.4vw, 40px));
+    margin: 0 auto;
+    padding: clamp(28px, 9vh, 88px) 0 calc(var(--limits-back-middle, 34px) + 44px);
+    animation: limits-in var(--dur-state) var(--ease-out);
+    & > * { grid-column: 1 / 3; }
+    & > .limits-title { grid-area: 1 / 1; }
+    & > .limits-state { grid-area: 2 / 1; }
+    & > #quotaUsage { grid-area: 1 / 2 / 3; margin-right: -12px; }
+  }
+  /* As soon as the cards reach down to the way back (sidebar-quota.js): beside
+     it where both have room, else they pass under a strip of ground. */
+  .limits-page[data-long="beside"] > .limits-page-inner {
+    width: min(920px, 100% - 232px);
+    margin-inline-start: max(196px, (100% - 920px) / 2);
+    padding-bottom: 32px;
+  }
+  .limits-page[data-long="below"] > .limits-back::before {
+    content: ""; position: fixed; z-index: -1; inset: auto 0 0 var(--app-sidebar-offset); height: calc(var(--limits-back-middle, 34px) + 26px);
+    background: var(--ground);
+  }
+  @keyframes limits-in { from { opacity: 0; } }
+  .limits-page .limits { margin-top: 22px; }
+  /* What belongs to the covered page goes with it. */
+  body.is-limits-open .app-mobile-header > :not(.app-nav-float),
+  body.is-limits-open .app-nav-float > :not(#toggleSidebarButton, #topNewRunButton),
+  body.is-limits-open :is(.app-bottom-edge, .computer-load-glyph) { visibility: hidden; }
+  body.is-limits-open :is(.app-mobile-header, .app-nav-float) { z-index: calc(var(--z-header) + 2); }
+  body.is-limits-open .app-mobile-header { pointer-events: none; }
+  body.is-limits-open .app-nav-float { pointer-events: auto; }
+
+  /* The link of the other pages, here at the height of the sidebar's row. */
+  .limits-back {
+    position: fixed;
+    bottom: calc(var(--limits-back-middle, 34px) - 18px);
+    left: calc(var(--app-sidebar-offset) + 14px);
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: 36px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: var(--radius-xs);
+    background: var(--ground);
+    color: var(--ink-2);
+    font: inherit;
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-medium);
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .limits-back::after { content: ""; position: absolute; inset: -12px -14px; }
+  .limits-back > svg { width: 18px; height: 18px; }
+  .limits-back:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+  @media (hover: hover) and (pointer: fine) {
+    .limits-back:hover { background: color-mix(in srgb, var(--ink) 6%, var(--ground)); color: var(--ink); }
+  }
+}
+
+/* --- The cards -------------------------------------------------------------- */
+.limits { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr)); gap: 16px; color: var(--ink); letter-spacing: -0.006em; }
+.limits-source { display: grid; grid-template: auto 1fr / minmax(0, 1fr); align-content: start; box-sizing: border-box; min-width: 0; padding: 18px 20px 16px; border-radius: 20px; background: var(--limits-card); container-type: inline-size; }
+.limits-head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; line-height: 20px; }
+.limits-who { display: flex; align-items: center; gap: 8px; min-width: 0; margin: 0; font-size: 15px; font-weight: 400; }
+.limits-who > b { flex: none; font-weight: 600; letter-spacing: -0.011em; }
+.limits-mark { flex: none; display: grid; place-items: center; width: 17px; height: 17px; }
+.limits-mark :is(img, svg, .model-mark) { width: 17px; height: 17px; }
+.limits-mark.is-consens { background: currentColor; -webkit-mask: url("/static/brand/mark.svg") center / contain no-repeat; mask: url("/static/brand/mark.svg") center / contain no-repeat; }
+.limits-about { min-width: 0; overflow: hidden; color: var(--ink-3); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.limits-manage { position: relative; flex: none; display: flex; align-items: center; min-height: 20px; gap: 5px; margin-left: auto; border-radius: var(--radius-2xs); color: var(--ink-3); font-size: 13px; text-decoration: none; }
+.limits-manage::after { content: ""; position: absolute; inset: -12px -10px; }
+.limits-manage:focus-visible { outline: var(--focus-ring); outline-offset: 3px; }
+.limits-source.is-dense .limits-manage > span:first-child { display: none; }
+.limits-icon, .limits-icon > svg { display: block; width: 12px; height: 12px; }
+.limits-cells { grid-area: 2 / 1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+
+.limit { min-width: 0; font-size: 13px; line-height: 18px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.limit-name, .limit-sub, .limit-pace { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.limit-left { color: var(--ink-3); white-space: nowrap; }
+.limit-left > b { color: var(--ink); }
+.limit-bar { height: 10px; overflow: hidden; border-radius: 5px; background: color-mix(in srgb, var(--ink) 9%, transparent); }
+.limit-bar > i { display: block; width: var(--p, 0%); height: 100%; border-radius: inherit; background: var(--ink); transition: width var(--dur-light) var(--ease-out), background-color var(--dur-layer) var(--ease-standard); }
+.limit[data-state="low"] { & .limit-left > b { color: var(--partial); } & .limit-bar > i { background: var(--partial); } }
+.limit[data-state="out"] .limit-left > b { color: var(--dispute); }
+.limit:is([data-state="old"], [data-state="none"]) .limit-left > b { color: var(--ink-3); }
+.limit:is([data-state="old"], [data-state="over"]) .limit-bar > i { background: color-mix(in srgb, var(--ink) 30%, transparent); }
+/* One sign per limit: where the number is amber already, the words stay quiet. */
+.limit:not([data-state="low"]) > .limit-pace.is-short { color: var(--partial); }
+
+.limits-cells > .limit {
+  & .limit-left { display: flex; align-items: baseline; gap: 6px; height: 48px; font-size: 14px; line-height: 48px; }
+  & .limit-value { font-size: 40px; font-weight: 600; letter-spacing: -0.04em; transition: color var(--dur-layer) var(--ease-standard); }
+  & .limit-value > small { font-size: 22px; font-weight: 500; letter-spacing: 0; }
+  & .limit-bar { margin: 6px 0 10px; }
+  & .limit-sub { min-height: 18px; }
+  & .limit-pace { min-height: 18px; }
+}
+.limit[data-state="over"] .limit-word { color: var(--ink); font-size: 20px; font-weight: 600; letter-spacing: -0.02em; }
+/* The bars fill up as the page opens, one after the other. */
+.limits-cells .limit-bar > i { animation: limits-fill var(--dur-light) var(--ease-out) calc(var(--i, 0) * var(--dur-press) / 2) backwards; }
+@keyframes limits-fill { from { width: 0; } }
+
+/* Why a number is old or missing: where the pace would stand, which such a
+   number does not have. */
+.limits-reason { grid-area: 2 / 1; align-self: end; min-height: 18px; margin: 0; overflow: hidden; color: var(--ink-3); font-size: 13px; line-height: 18px; text-wrap: pretty; }
+/* Both lines are free where there is no number at all. */
+.limits-source.is-empty .limits-reason { min-height: 36px; }
+.limits-source.is-waiting .limit-bar { background: linear-gradient(90deg, color-mix(in srgb, var(--ink) 7%, transparent) 30%, color-mix(in srgb, var(--ink) 15%, transparent) 50%, color-mix(in srgb, var(--ink) 7%, transparent) 70%) 0 / 300% 100%; animation: limits-wait var(--dur-beat) var(--ease-linear) infinite; }
+@keyframes limits-wait { from { background-position: 100% 0; } to { background-position: 0 0; } }
+
+/* consens has one limit: what else there is to say stands beside it. */
+.limits-source[data-source="consens"] {
+  & .limits-cells { grid-template-columns: minmax(0, 1fr); width: calc(50% - 10px); }
+  & .limits-notes { grid-area: 2 / 1; align-self: start; justify-self: end; width: calc(50% - 10px); }
+}
+.limits-notes { display: grid; gap: 4px; color: var(--ink-3); font-size: 13px; line-height: 18px; text-wrap: pretty; }
+body:not(.viewer-is-admin) .limits-notes > .admin-only { display: none; }
+
+.limits-join {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: -0.008em;
+  text-align: left;
+  cursor: pointer;
+}
+.limits > .limits-join { min-height: 52px; padding: 0 20px; border-radius: 16px; box-shadow: inset 0 0 0 1px var(--line-soft); }
+.limits > .limits-join > .limits-icon { margin-left: auto; }
+.limits-join > .limits-icon { color: var(--ink-3); }
+.limits-join:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
+@media (hover: hover) and (pointer: fine) {
+  .limits-manage:hover, .limits-refresh:not(.is-busy):hover { color: var(--ink); }
+  .limits-join:hover { background: var(--hover); }
+}
+
+.limits-computers { max-width: 560px; }
+
+/* --- In Settings ------------------------------------------------------------ */
+@media (min-width: 641px) {
+  .settings-section.settings-quota-page { padding: 0; }
+  .settings-quota-page > :is(.limits, .limits-join) { display: none; }
+}
+@media (max-width: 640px) { .settings-row.settings-quota-open { display: none; } }
+
+/* The card of the overview: a small one of these per plan. */
+.limits-rings { display: grid; grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)); gap: 16px 14px; }
+.limits-mini {
+  display: flex;
+  flex-direction: column;
+  padding-left: 4px;
+  & .limit-name { order: 1; margin-top: 7px; font-size: 13px; line-height: 18px; }
+  & .limits-mark { width: 18px; height: 18px; margin-bottom: 4px; color: var(--ink); & :is(img, svg, .model-mark) { width: 18px; height: 18px; } }
+  & .limit-left { height: 32px; line-height: 32px; }
+  & .limit-value { font-size: 24px; font-weight: 600; letter-spacing: -0.03em; }
+  & .limit-value > small { font-size: 14px; font-weight: 500; letter-spacing: 0; }
+  & .limit-bar { height: 8px; }
+  & :is(.limit-sub, .limit-pace) { display: none; }
+  &:not([data-state="over"]) .limit-word { display: none; }
+  &[data-state="over"] .limit-word { font-size: 15px; }
+}
+
+/* --- On a phone ------------------------------------------------------------- */
+#systemPromptModal[data-presentation="page"] .settings-quota-page { --limits-card: var(--ground); }
+[data-popover][data-sheet].limits-page { --limits-card: color-mix(in srgb, var(--ink) 5%, transparent); }
+@media (max-width: 640px) {
+  .limits { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .limits-source { padding: 16px 16px 14px; }
+  .limits-cells { gap: 14px; }
+  .limits-who { font-size: 16px; }
+  .limits-about, .limits-manage, .limits-reason, .limits-notes, .limit { font-size: 14px; line-height: 20px; }
+  .limits-cells > .limit :is(.limit-sub, .limit-pace) { min-height: 20px; font-size: 13px; letter-spacing: -0.012em; }
+  .limits-source.is-empty .limits-reason { min-height: 40px; }
+  .limits-manage::after { inset: -14px -12px; }
+  .limits-refresh { width: 32px; height: 32px; }
+  .limits-refresh::after { inset: -6px; }
+  .limits-join { width: 100%; min-height: 50px; font-size: 16px; }
+  .limits-join > .limits-icon { margin-left: auto; }
+  .limits-back { display: none; }
+  .limits-title { font-size: 24px; line-height: 32px; }
+  .limits-page .limits { margin: 10px 0 8px; }
+  .limits-page { --limit-line: 32px; }
+  #systemPromptModal[data-presentation="page"] .settings-quota-page {
+    & .limits-join { border-radius: 20px; background: var(--ground); box-shadow: none; font-weight: var(--font-weight-regular); }
+    & .limits + .limits-join { margin-top: 12px; }
+    & .limits-join:active { background: var(--selected); }
+  }
+}
+/* Large letters or a very narrow phone: one limit under the other. */
+@container (max-width: 18em) {
+  .limits-cells { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .limits-source[data-source="consens"] {
+    & .limits-cells { width: auto; }
+    & .limits-notes { grid-area: auto; width: auto; margin-top: 8px; }
+  }
+  .limits-manage > span:first-child { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .limits-cells .limit-bar > i, .limits-page-inner { animation: none; }
+  .limit-bar > i, .limits-cells > .limit .limit-value { transition: none; }
+}
+@media (forced-colors: active) {
+  .limit-bar { border: 1px solid CanvasText; }
+  .limit .limit-bar > i, .limits-mark.is-consens { background: CanvasText; forced-color-adjust: none; }
+}

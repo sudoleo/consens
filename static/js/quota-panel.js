@@ -1,5 +1,12 @@
-// The rows of the Limits window and the page in Settings. The ring and
-// the low-allowance notice are independent of this part (sidebar-quota.js).
+// What stands on the page Limits, on the phone's sheet and page in Settings
+// and on its card there: one card per plan, one number and one bar per limit,
+// the same in all four places. The row in the sidebar and the way in and out
+// are sidebar-quota.js, the numbers limits.js.
+//
+// Also how fresh numbers come: a computer takes the question and answers with
+// its ordinary state some seconds later, and nobody tells the page when
+// (`read` below). What is known stands all the while. Nothing is drawn anew
+// for a new number: the card stays, its bar and its number move.
 (function () {
   "use strict";
   var App = window.App = window.App || {};
@@ -71,221 +78,347 @@
     var source = { id: "consens", plan: "consens", name: "consens", about: planName(), rows: [],
       watches: !watches ? "" : watches.unlimited ? window.App.t("Unlimited")
         : window.App.t("{count} of {limit}", { count: watches.value, limit: watches.limit }) };
-    if (!view) return Object.assign(source, { notes: ["Loading your allowance…"], admin: "" });
+    if (!view) return Object.assign(source, { waiting: true, notes: [], admin: "" });
     var full = window.App.t("Full again at {time}", { time: view.reset.clock });
     source.rows.push({ id: "today", name: "Today", share: view.share, left: view.percent, state: view.stale ? "old" : view.state,
       full: full, brief: full, pace: "" });
-    return Object.assign(source, { old: view.stale ? window.App.t("Not up to date") : "" }, notesOf(view));
+    return Object.assign(source, { at: view.stale ? 0 : heardAt, old: view.stale ? window.App.t("Not up to date") : "" }, notesOf(view));
   }
 
+  // Everything here is in the reader's language already (data-i18n-skip).
+  var t = function (text, vars) { return App.t(text, vars); };
   function node(tag, className, text) {
     var element = document.createElement(tag);
     if (className) element.className = className;
     if (text) element.textContent = text;
     return element;
   }
-  // Names, numbers and times arrive in the reader's language already.
-  function data(tag, className, text) {
-    var element = node(tag, className, text);
-    element.translate = false;
-    element.setAttribute("data-i18n-skip", "");
-    return element;
-  }
   function icon(paths) {
-    var holder = document.createElement("span");
-    holder.className = "limits-icon";
+    var holder = node("span", "limits-icon");
     holder.setAttribute("aria-hidden", "true");
     holder.innerHTML = '<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' + paths + "</svg>";
     return holder;
   }
   var OUT = '<path d="M4.5 3H11v6.5M11 3l-7.5 7.5"/>';
-  // Name, bar and share: the same line in both places. In the window the
-  // word "left" stands once, over the numbers.
-  function drawLimit(row, alone) {
-    var line = node("div", "limit");
-    line.dataset.state = row.over ? "over" : row.state;
-    line.append(node("span", "limit-name", row.name));
-    if (row.over) {
-      line.append(node("span", "limit-left", "Full again"));
-      return line;
-    }
+  var ON = '<path d="M5 2.5L9.5 7 5 11.5"/>';
+  // Only what changed is written: a card that is drawn again must not move.
+  function say(target, text) { if (target.textContent !== text) target.textContent = text; }
+  function put(target, name, value) { if (target.getAttribute(name) !== value) target.setAttribute(name, value); }
+  function length(target, name, value) { if (target.style.getPropertyValue(name) !== value) target.style.setProperty(name, value); }
+  function hide(target, hidden) { if (target.hidden !== hidden) target.hidden = hidden; }
+
+  // --- One limit -------------------------------------------------------------
+
+  // "61 %" as a big number with a small sign, in the reader's order.
+  function writeShare(holder, words) {
+    var found = /[\d.,]+/.exec(words);
+    var parts = found ? [words.slice(0, found.index), found[0], words.slice(found.index + found[0].length)] : ["", words, ""];
+    ["before", "number", "after"].forEach(function (name, index) { say(holder.querySelector("." + name), parts[index]); });
+  }
+  var GLIDE_MS = 520;
+  function still() { return Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches); }
+  // A new number runs there together with its bar; the first one stands at once.
+  function glide(cell, row) {
+    var value = cell.querySelector(".limit-value");
+    var before = cell.__share;
+    cell.__share = row.share;
+    cancelAnimationFrame(cell.__glide || 0);
+    var from = Math.floor((before || 0) * 100), to = Math.floor(row.share * 100);
+    if (before === undefined || from === to || still() || !cell.getClientRects().length) { writeShare(value, row.left); return; }
+    var started = performance.now();
+    (function step(now) {
+      var done = Math.min(1, Math.max(0, now - started) / GLIDE_MS);
+      if (done === 1) { writeShare(value, row.left); return; }
+      writeShare(value, tokens().percentWords(Math.round(from + (to - from) * (1 - Math.pow(1 - done, 3)))));
+      cell.__glide = requestAnimationFrame(step);
+    })(started);
+  }
+
+  function newCell() {
+    var cell = node("div", "limit");
+    var value = node("div", "limit-left");
+    var number = node("b", "limit-value");
+    number.append(node("small", "before"), node("span", "number"), node("small", "after"));
+    value.append(number, node("span", "limit-word"));
     var bar = node("div", "limit-bar");
-    bar.setAttribute("role", "meter");
-    bar.setAttribute("aria-label", window.App.t(row.name));
-    bar.setAttribute("aria-valuemin", "0");
-    bar.setAttribute("aria-valuemax", "100");
-    bar.setAttribute("aria-valuenow", String(Math.round(row.share * 100)));
-    var left = window.App.t("{share} left", { share: row.left });
-    bar.setAttribute("aria-valuetext", left);
-    var fill = node("i");
-    fill.style.setProperty("--p", (row.share * 100).toFixed(1) + "%");
-    bar.append(fill);
-    var value = data("span", "limit-left");
-    var at = left.indexOf(row.left);
-    if (alone) value.append(node("b", "", row.left));
-    else value.append(left.slice(0, at), node("b", "", row.left), left.slice(at + row.left.length));
-    line.append(bar, value);
-    return line;
+    bar.append(node("i"));
+    value.setAttribute("aria-hidden", "true");
+    cell.append(node("span", "limit-name"), value, bar, node("span", "limit-sub"), node("span", "limit-pace"));
+    return cell;
   }
-  function drawSub(full, pace) {
-    var sub = data("span", "limit-sub");
-    if (full) sub.append(node("span", "", full));
-    if (pace) sub.append(node("span", "limit-pace", pace));
-    return sub;
-  }
-  function drawRow(row) {
-    var line = drawLimit(row);
-    if (row.full || row.pace) line.append(drawSub(row.full, row.pace));
-    return line;
-  }
-
-  // The window's group: whose it is on the left, its limits beside it.
-  function drawGlance(source) {
-    var group = node("section", "limits-source");
-    group.dataset.source = source.id;
-    var who = node(source.manage ? "a" : "span", "limits-who");
-    if (source.manage) {
-      Object.assign(who, { href: source.manage, target: "_blank", rel: "noopener", title: window.App.t("Manage usage") });
-      who.dataset.key = "manage:" + source.id;
-      who.setAttribute("aria-label", source.name + ": " + window.App.t("Manage usage"));
-    }
-    var name = node("span", "limits-names");
-    name.append(data("b", "", source.name));
-    if (source.where) name.append(data("span", "limits-where", source.where));
-    who.append(mark(source.plan), name);
-    var rows = node("div", "limits-rows");
-    source.rows.forEach(function (row) {
-      var line = drawLimit(row, true);
-      var hint = [row.full, row.pace].filter(Boolean).join(" · ");
-      if (hint) line.title = hint;
-      // One short line: that it ends too early, else when it is full again.
-      if (row.pace) line.append(drawSub("", row.pace));
-      else if (row.brief && /^(?:low|out)$/.test(row.state)) line.append(drawSub(row.brief, ""));
-      rows.append(line);
+  function patchCell(cell, row) {
+    put(cell, "data-state", row.over ? "over" : row.state);
+    say(cell.querySelector(".limit-name"), t(row.name));
+    var number = cell.querySelector(".limit-value"), word = cell.querySelector(".limit-word"), bar = cell.querySelector(".limit-bar");
+    var known = typeof row.share === "number";
+    hide(number, Boolean(row.over));
+    if (known) glide(cell, row);
+    else { cell.__share = undefined; writeShare(number, "–"); }
+    say(word, row.over ? t("Full again") : known ? t("left") : "");
+    length(bar.firstChild, "--p", (row.over ? 100 : known ? row.share * 100 : 0).toFixed(1) + "%");
+    // Without a number there is nothing to measure: the card says why.
+    var said = known || row.over ? { role: "meter", "aria-label": t(row.name), "aria-valuemin": "0", "aria-valuemax": "100",
+      "aria-valuenow": String(row.over ? 100 : Math.round(row.share * 100)), "aria-valuetext": row.over ? t("Full again") : t("{share} left", { share: row.left }) } : {};
+    ["role", "aria-label", "aria-valuemin", "aria-valuemax", "aria-valuenow", "aria-valuetext"].forEach(function (name) {
+      if (said[name]) put(bar, name, said[name]);
+      else bar.removeAttribute(name);
     });
-    if (source.old) rows.append(data("span", "limits-old", source.old));
-    if (!source.rows.length) rows.append(emptyWords(source));
-    group.append(who, rows);
-    return group;
-  }
-  function emptyWords(source) {
-    if (source.plan === "consens") return node("span", "limits-notes", source.notes[0]);
-    if (source.limited) return node("span", "limits-notes", "Usage limit reached");
-    if (source.plan !== "chatgpt") return node("span", "limits-notes", "No details yet");
-    var usage = node("a", "limits-manage");
-    Object.assign(usage, { href: source.manage, target: "_blank", rel: "noopener" });
-    usage.dataset.key = "usage:" + source.id;
-    usage.setAttribute("aria-label", source.name + ": " + window.App.t("View usage"));
-    usage.append(node("span", "", "View usage"), icon(OUT));
-    var notes = node("span", "limits-notes", "Usage unknown");
-    notes.append(" ", usage);
-    return notes;
+    var sub = cell.querySelector(".limit-sub"), pace = cell.querySelector(".limit-pace");
+    say(sub, row.share === 1 && !row.old ? t("Nothing used yet") : row.brief || row.full || "");
+    put(sub, "title", row.full || "");
+    say(pace, row.pace || (row.lasts ? t("Lasts until then") : ""));
+    pace.classList.toggle("is-short", Boolean(row.pace));
   }
 
-  function drawSource(source) {
-    var group = node("section", "limits-source");
-    group.dataset.source = source.id;
-    var head = node("div", "limits-head");
-    head.append(mark(source.plan), data("b", "", source.name), data("span", "limits-about", source.about));
-    var externalUsage = source.plan === "chatgpt" && !source.rows.length;
+  // The children of `host`, one per item and kept over every change.
+  function keyed(host, items, make, patch) {
+    var there = new Map(Array.from(host.children, function (child) { return [child.dataset.key, child]; }));
+    items.forEach(function (item, index) {
+      var child = there.get(item.id);
+      if (child) there.delete(item.id);
+      else {
+        child = make(item);
+        child.dataset.key = item.id;
+      }
+      length(child, "--i", String(index));
+      patch(child, item);
+      if (host.children[index] !== child) host.insertBefore(child, host.children[index] || null);
+    });
+    there.forEach(function (child) { child.remove(); });
+  }
+
+  // --- One plan --------------------------------------------------------------
+
+  // Two limits side by side also before their numbers are here, so that these
+  // move nothing when they come.
+  var EMPTY = { five_hour: "5 hours", seven_day: "Week" };
+  function rowsOf(source) {
+    if (source.plan === "consens") return source.rows.length ? source.rows : [{ id: "today", name: "Today", state: "none" }];
+    if (source.rows.length) return source.rows;
+    return Object.keys(EMPTY).map(function (id) { return { id: id, name: EMPTY[id], state: "none" }; });
+  }
+
+  // Why the numbers are old or missing, in the line the pace would have:
+  // old numbers have none.
+  function reasonOf(source) {
+    if (source.plan === "consens") return source.waiting ? t("Loading your allowance…") : "";
+    var empty = !source.rows.length;
+    if (source.away) return t("{computer} isn’t reachable.", { computer: source.computer });
+    if (empty && source.limited) return t("Usage limit reached");
+    if (!empty && !source.stale) return "";
+    if (asking(source)) return empty ? t("Asking {computer}…", { computer: source.computer }) : "";
+    var failed = reading.failed.get(source.device);
+    if (failed === 404) return t("{computer} needs a newer version of consens for this.", { computer: source.computer });
+    if (failed !== undefined) return t("{computer} didn’t answer. Try again.", { computer: source.computer });
+    if (source.silent) return (empty ? t("Usage unknown") + ". " : "") + t("ChatGPT sends new numbers with its next answer.");
+    return reading.silent.has(source.device + ":" + source.plan) ? t("{provider} sent no numbers. Try again later.", { provider: source.name })
+      : empty ? t("No details yet") : "";
+  }
+
+  function newCard(source) {
+    var card = node("section", "limits-source");
+    card.dataset.source = source.id;
+    var head = node("header", "limits-head");
+    // No <h3>: Settings dresses its own.
+    var who = node("div", "limits-who");
+    who.setAttribute("role", "heading");
+    who.setAttribute("aria-level", "3");
+    who.append(mark(source.plan), node("b"), node("span", "limits-about"));
+    head.append(who);
     if (source.manage) {
       var manage = node("a", "limits-manage");
       Object.assign(manage, { href: source.manage, target: "_blank", rel: "noopener" });
-      manage.dataset.key = "manage:" + source.id;
-      manage.setAttribute("aria-label", source.name + ": " + (externalUsage ? window.App.t("View usage") : window.App.t("Manage usage")));
-      manage.append(node("span", "", externalUsage ? "View usage" : "Manage"), icon(OUT));
+      manage.append(node("span"), icon(OUT));
       head.append(manage);
     }
-    group.append(head);
-    source.rows.forEach(function (row) { group.append(drawRow(row)); });
-    if (source.plan !== "consens" && !source.rows.length) {
-      var message = source.limited ? "Usage limit reached"
-        : externalUsage ? "Check your remaining allowance in ChatGPT settings." : "No details yet";
-      var note = node("span", "limits-notes", message);
-      if (externalUsage && !source.limited) note.prepend(window.App.t("Usage unknown"), ". ");
-      group.append(note);
+    card.append(head, node("div", "limits-cells"), node("p", "limits-reason"));
+    if (source.plan === "consens") card.append(node("div", "limits-notes"));
+    return card;
+  }
+  function patchCard(card, source) {
+    say(card.querySelector(".limits-who > b"), source.name);
+    var about = card.querySelector(".limits-about");
+    say(about, source.about || "");
+    put(about, "title", source.about || "");
+    // Computer and time both: "Manage" gives its place to them and keeps its arrow.
+    card.classList.toggle("is-dense", Boolean(source.where && source.dated));
+    var manage = card.querySelector(".limits-manage");
+    if (manage) {
+      // Where consens knows nothing, the provider's page does.
+      var label = source.silent && !source.rows.length ? t("View usage") : t("Manage");
+      say(manage.firstChild, label);
+      put(manage, "aria-label", source.name + ": " + (label === t("Manage") ? t("Manage usage") : label));
     }
-    if (source.watches) {
-      var watches = node("div", "limits-watches");
-      watches.append(node("span", "", "Watches"), data("span", "limits-watches-value", source.watches));
-      group.append(watches);
-    }
-    if (source.admin || (source.notes && source.notes.length)) {
-      var notes = node("div", "limits-notes");
-      if (source.admin) notes.append(data("span", "admin-only", source.admin));
-      source.notes.forEach(function (note) { notes.append(node("span", "", note)); });
-      // Without words of its own the line is the admin's figures alone.
-      notes.classList.toggle("admin-only", !source.notes.length);
-      group.append(notes);
-    }
-    return group;
+    keyed(card.querySelector(".limits-cells"), rowsOf(source).map(function (row) { return source.stale ? Object.assign({}, row, { old: true }) : row; }), newCell, patchCell);
+    card.classList.toggle("is-empty", !source.rows.length);
+    card.classList.toggle("is-waiting", !source.rows.length && (source.plan === "consens" ? Boolean(source.waiting) : asking(source)));
+    var reason = reasonOf(source), line = card.querySelector(".limits-reason");
+    say(line, reason);
+    hide(line, !reason);
+    if (source.plan === "consens") patchNotes(card.querySelector(".limits-notes"), source);
+  }
+  // The small print of today's allowance: Watches, what a run costs, and the
+  // operator's figures, which only an admin sees.
+  function patchNotes(host, source) {
+    var items = [];
+    if (source.watches) items.push({ id: "watches", text: t("Watches: {count}", { count: source.watches }) });
+    (source.notes || []).forEach(function (note, index) { items.push({ id: "note" + index, text: t(note) }); });
+    if (source.admin) items.push({ id: "admin", text: source.admin, admin: true });
+    keyed(host, items, function (item) { return node("span", item.admin ? "admin-only" : ""); }, function (line, item) { say(line, item.text); });
   }
 
-  function drawJoin(join) {
+  function newJoin(join) {
     var row = node("button", "limits-join");
     row.type = "button";
-    row.dataset.key = "join:" + join.plan;
-    row.append(mark(join.plan), node("span", "", join.label), icon('<path d="M5 2.5L9.5 7 5 11.5"/>'));
+    row.append(mark(join.plan), node("span", "", t(join.label)), icon(ON));
     row.addEventListener("click", function () {
-      var back = App.sidebarQuota.setOpen(false);
+      // The guide is a window: over the page, which stands there again after it.
+      var sheet = el("sidebarQuota")?.hasAttribute("data-sheet");
+      var back = sheet ? App.sidebarQuota.setOpen(false) : row;
       window.App.connectSetup.open({ plan: join.plan, opener: back });
     });
     return row;
   }
 
-  // The phone's overview: one ring per plan, for the limit that ends first.
-  var AROUND = 2 * Math.PI * 25;
-  function drawRing(source) {
-    var open = source.rows.filter(function (row) { return !row.over; });
-    var row = open.sort(function (a, b) { return a.share - b.share; })[0]
-      || (source.rows.length ? { share: 1, state: "ok", left: tokens().percentWords(100) } : null);
-    var share = row ? row.share : source.limited ? 0 : null;
-    var ring = node("span", "limits-ring");
-    ring.dataset.state = row ? row.state : source.limited ? "out" : "old";
-    ring.dataset.source = source.id;
-    var dial = node("span", "limits-ring-dial");
-    dial.innerHTML = '<svg viewBox="0 0 56 56" focusable="false"><circle cx="28" cy="28" r="25"/><circle class="limits-ring-arc" cx="28" cy="28" r="25"/></svg>';
-    var arc = dial.querySelector(".limits-ring-arc");
-    if (share > 0) arc.setAttribute("stroke-dasharray", (share * AROUND).toFixed(1) + " " + AROUND.toFixed(1));
-    else arc.remove();
-    dial.append(mark(source.plan));
-    ring.append(dial, node("b", "", row ? row.left : share === 0 ? tokens().percentWords(0) : "–"), node("span", "limits-ring-name", source.name));
-    ring.said = source.name + ": " + (row ? window.App.t("{share} left", { share: row.left })
-      : window.App.t(source.limited ? "Usage limit reached" : source.plan === "chatgpt" ? "Usage unknown" : "No details yet"));
-    return ring;
-  }
-  function drawCard(model, key) {
-    var card = el("settingsLimitsCard"), host = el("settingsLimitsRings");
-    if (!card || !host) return;
-    card.hidden = !model.sources.length;
-    if (host.dataset.limits === key) return;
-    host.dataset.limits = key;
-    var rings = model.sources.map(drawRing);
-    host.replaceChildren.apply(host, rings);
-    card.setAttribute("aria-label", ["Limits"].concat(rings.map(function (ring) { return ring.said; })).join(", "));
+  function render(host, model) {
+    if (!host) return;
+    var items = model.sources.concat(model.joins.map(function (join) { return Object.assign({ id: "join:" + join.plan, join: true }, join); }));
+    keyed(host, items, function (item) { return item.join ? newJoin(item) : newCard(item); }, function (child, item) { if (!item.join) patchCard(child, item); });
   }
 
-  // Drawn anew only when something in it changed, and with the focus kept.
-  function render(host, model, key, draw) {
-    if (!host || host.dataset.limits === key) return;
-    host.dataset.limits = key;
-    var focused = host.contains(document.activeElement) ? document.activeElement.dataset.key : "";
-    host.replaceChildren.apply(host, model.sources.map(draw).concat(model.joins.map(drawJoin)));
-    if (focused) {
-      var again = Array.from(host.querySelectorAll("[data-key]")).find(function (item) { return item.dataset.key === focused; });
-      if (again) again.focus({ preventScroll: true });
+  // The phone's overview in Settings: of each plan the limit that ends first.
+  function drawCard(model) {
+    var card = el("settingsLimitsCard"), host = el("settingsLimitsRings");
+    if (!card || !host) return;
+    hide(card, !model.sources.length);
+    var said = [];
+    keyed(host, model.sources, function (source) {
+      var cell = newCell();
+      cell.classList.add("limits-mini");
+      cell.dataset.source = source.id;
+      cell.prepend(mark(source.plan));
+      return cell;
+    }, function (cell, source) {
+      var row = App.limits.tightest(source.rows) || (source.rows.length ? { over: true } : { state: source.limited ? "out" : "none", ...(source.limited && { share: 0, left: tokens().percentWords(0) }) });
+      patchCell(cell, Object.assign({}, row, { name: source.name, brief: "", full: "", pace: "", lasts: false, old: true }));
+      var words = row.over ? t("Full again") : row.share === undefined ? t(source.silent ? "Usage unknown" : "No details yet") : t("{share} left", { share: row.left });
+      said.push(source.name + ": " + words);
+    });
+    put(card, "aria-label", [t("Limits")].concat(said).join(", "));
+  }
+
+  // --- Fresh numbers -----------------------------------------------------------
+
+  // When the last look at the server's list should find an answer: most come
+  // after one to five seconds, a program that is started for it takes ten.
+  var LOOKS = [600, 600, 800, 1000, 1500, 2000, 2500, 3000];
+  // Gemini's program is the slowest to start.
+  var SLOW_LOOKS = [3000, 3500, 4000];
+  // A moment nobody notices needs no sign, and a sign must not flash.
+  var SIGN_AFTER = 200, SIGN_FOR = 600;
+  var heardAt = 0;
+  var reading = { run: 0, busy: false, sign: false, lost: false, waits: new Map(), failed: new Map(), silent: new Set() };
+  var asking = function (source) { return reading.busy && (!reading.waits.size ? !reading.asked : reading.waits.has(source.device + ":" + source.plan)); };
+  var pause = function (ms) { return new Promise(function (done) { setTimeout(done, ms); }); };
+
+  function stillWaiting() {
+    reading.waits.forEach(function (before, key) {
+      var parts = key.split(":");
+      var device = App.connect.devices().find(function (item) { return item.id === parts[0]; });
+      if (device && device.online && (device.providers[parts[1]]?.usageAt || "") === before) return;
+      reading.waits.delete(key);
+      reading.silent.delete(key);
+    });
+    return reading.waits.size > 0;
+  }
+
+  // Asks for fresh numbers and watches for them as long as `looked()` says
+  // that somebody reads. Ends with the last answer, not with a fixed time.
+  async function read(looked, options) {
+    var manual = Boolean(options && options.manual);
+    var connect = window.App.connect;
+    var plans = Boolean(connect && connect.allowed && connect.allowed().length);
+    var run = ++reading.run;
+    var mine = function () { return run === reading.run; };
+    var began = performance.now();
+    Object.assign(reading, { busy: true, asked: false, sign: manual, waits: new Map() });
+    setTimeout(function () { if (mine() && reading.busy) { reading.sign = true; drawState(); } }, SIGN_AFTER);
+    drawAll();
+    try {
+      var view = tokens()?.view();
+      var own = (manual || !view || view.stale) && window.refreshUsageData ? window.refreshUsageData() : Promise.resolve(true);
+      var listed = plans ? await connect.load({ force: manual || connect.status() !== "ready" }) : true;
+      if (!mine()) return;
+      reading.lost = !listed || (await own) === false;
+      if (!mine() || !plans || !listed) return;
+      var answers = await connect.askUsage();
+      if (!mine()) return;
+      reading.asked = true;
+      (answers || []).forEach(function (answer) {
+        if (!answer.ok) { reading.failed.set(answer.id, answer.status); return; }
+        reading.failed.delete(answer.id);
+        Object.keys(answer.before).forEach(function (plan) { reading.waits.set(answer.id + ":" + plan, answer.before[plan] || ""); });
+      });
+      drawAll();
+      var looks = LOOKS.slice(), slow = SLOW_LOOKS.slice();
+      while (looks.length && Array.from(reading.waits.keys()).some(function (key) { return !reading.silent.has(key); })) {
+        await pause(looks.shift());
+        if (!mine() || !looked()) return;
+        reading.lost = !(await connect.load({ force: true }));
+        if (!mine()) return;
+        if (!stillWaiting()) break;
+        drawState();
+        if (!looks.length && Array.from(reading.waits.keys()).some(function (key) { return /:gemini$/.test(key); })) looks = slow.splice(0);
+      }
+      // Silent once, it holds nobody up the next time.
+      reading.waits.forEach(function (_, key) { reading.silent.add(key); });
+    } finally {
+      if (mine()) {
+        if (reading.sign) await pause(Math.max(0, SIGN_FOR - (performance.now() - began)));
+        if (mine()) {
+          Object.assign(reading, { busy: false, sign: false, waits: new Map() });
+          drawAll();
+        }
+      }
     }
   }
 
-  function draw(view) {
+  var last = { view: null, plans: { sources: [], joins: [] } };
+  function drawState() {
+    var host = el("quotaState"), button = el("quotaRefresh");
+    if (!host || !button) return;
+    var sources = last.model ? last.model.sources : [];
+    // Each old or dated number says its own time: here stands that of the rest.
+    var times = sources.filter(function (source) { return source.at && !source.stale && !source.dated; }).map(function (source) { return source.at; });
+    var as = times.length ? App.limits.asOf(Math.min.apply(null, times), Date.now()) : "";
+    say(host, reading.sign ? t("Updating…") : reading.lost ? t("No connection. These are the last known numbers.") : as.charAt(0).toUpperCase() + as.slice(1));
+    button.classList.toggle("is-busy", reading.sign);
+    put(button, "aria-busy", String(reading.sign));
+    host.parentElement.classList.toggle("is-lost", reading.lost && !reading.sign);
+  }
+  function drawAll() { draw(last.view); }
+
+  function draw(view, plans) {
+    last.view = view;
     var signedIn = !!(window.auth && window.auth.currentUser);
-    var plans = signedIn && window.App.limits && window.App.connect ? window.App.limits.plans() : { sources: [], joins: [] };
-    var model = { sources: signedIn || view ? [consensSource(view)].concat(plans.sources) : [], joins: plans.joins };
-    var key = JSON.stringify(model);
-    render(el("quotaSources"), model, key, drawGlance);
-    render(el("settingsQuotaSources"), model, key, drawSource);
-    drawCard(model, key);
+    last.plans = plans || (signedIn && App.connect?.allowed ? App.limits.plans() : { sources: [], joins: [] });
+    last.model = { sources: signedIn || view ? [consensSource(view)].concat(last.plans.sources) : [], joins: last.plans.joins };
+    render(el("quotaSources"), last.model);
+    render(el("settingsQuotaSources"), last.model);
+    drawCard(last.model);
+    drawState();
   }
 
-  App.quotaPanel = { draw: draw };
+  window.addEventListener("consensio:token-budget", function () { heardAt = Date.now(); }, true);
+  if (tokens()?.view()) heardAt = Date.now();
+  el("quotaRefresh")?.addEventListener("click", function () {
+    if (!reading.sign) read(App.sidebarQuota.isOpen, { manual: true });
+  });
+  // While the page is open its numbers stay those of now, without asking on
+  // and on: whoever comes back to the window wants to know them again.
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden && !reading.busy && App.sidebarQuota.isOpen()) read(App.sidebarQuota.isOpen);
+  });
+
+  App.quotaPanel = { draw: draw, read: read };
 })();

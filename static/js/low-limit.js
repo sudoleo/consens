@@ -1,7 +1,7 @@
 // App.lowLimit: says once that what answers the next message is nearly used
 // up: today's allowance at consens or a window of the user's own plan, the
-// same way for both. sidebar-quota.js calls it with what the ring shows, on
-// every change. Once per window: until it is full again the ring says it.
+// same way for both. sidebar-quota.js calls it with what the next message uses, on
+// every change. Once per window: until it is full again the page Limits says it.
 (function () {
   "use strict";
   const App = window.App;
