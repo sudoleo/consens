@@ -415,3 +415,35 @@ test("archive: a file opened in the saved folder is unaffected by startup", asyn
   await flush();
   assert.ok(has(dir, "late"));
 });
+
+test("storage: ignored packages shared with the project leave only private files", async t => {
+  const { project, copies } = await setup(t);
+  write(project, "node_modules/\n.env\n", ".gitignore");
+  git(project, "add", ".gitignore");
+  git(project, "commit", "-qm", "ignore");
+  const { id, folder } = await copies.make(project, "packages");
+  const at = root => path.join(root, "node_modules", "pkg");
+  for (const root of [project, folder]) fs.mkdirSync(at(root), { recursive: true });
+  write(at(project), "installed", "index.js");
+  fs.linkSync(path.join(at(project), "index.js"), path.join(at(folder), "index.js"));
+  write(at(folder), "personal", ".env");
+  write(at(folder), "authored", "extra.js");
+  const lost = await copies.unsaved(id, () => true, true, true);
+  assert.equal(lost.git, false);
+  copies.prepareDiscard(id, lost.snapshot);
+  await copies.drop(id, { checked: true });
+  const saved = copies.recovery();
+  assert.ok(has(saved, "personal") && has(saved, "authored"));
+  assert.ok(!has(saved, "installed"));
+  assert.equal(read(path.join(at(project), "index.js")), "installed");
+});
+
+for (const [kind, diff] of [
+  ["link", ":120000 120000 a b M\0link\0"],
+  ["submodule", ":160000 160000 a b M\0lib\0"],
+  ["case", ":100644 000000 a b D\0name\0:000000 100644 a b A\0Name\0"],
+  ["directory", ":100644 000000 a b D\0a/b\0:000000 100644 a b A\0a\0"],
+]) test("storage: explain a change of " + kind, async () => {
+  const { records } = await import("../../connect/merge_files.mjs");
+  assert.throws(() => records(diff), { code: "merge_structure" });
+});

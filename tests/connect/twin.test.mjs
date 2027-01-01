@@ -1779,3 +1779,74 @@ test("compatibility: a preview never promises automatic delivery", async t => {
   assert.equal(pending.tree, undefined);
   assert.deepEqual(pending.files, []);
 });
+
+async function recovery(server, body = {}) {
+  const post = data => server.ask("POST", "/recovery", data);
+  let reply = await post({ wait: true, ...body });
+  while (reply.status === 202) reply = await post({ check: reply.json.check });
+  return reply;
+}
+
+test("storage: review the copy and separate drafts, then release exactly once", async t => {
+  const { server, plain, app, chat, post, project, read } = await twin(t, {}, save({ "a.txt": "my draft" }));
+  await discard(post);
+  const rest = app.store.get(chat).moved.kept;
+  assert.equal(read("a.txt", rest), "my draft");
+  const shown = (await recovery(server)).json;
+  assert.equal(shown.copies, 1);
+  assert.equal(shown.rests, 1);
+  assert.ok(shown.bytes >= 16 && shown.first > 0 && shown.last >= shown.first);
+  assert.ok(!JSON.stringify(shown).includes(project));
+  const body = { release: shown.ticket };
+  assert.notEqual((await recovery(plain, body)).status, 200);
+  assert.notEqual((await recovery(server, { release: true })).status, 200);
+  assert.equal((await recovery(server, body)).json.released, shown.bytes);
+  assert.equal((await recovery(server, body)).status, 409);
+  assert.equal((await recovery(server)).json.bytes, 0);
+  assert.ok(!fs.existsSync(rest));
+  assert.equal(read("a.txt"), lines());
+});
+
+for (const how of ["edit", "additional", "link"]) test("storage: a new review is needed after " + how, async t => {
+  const { server, app, post, project, read } = await twin(t);
+  await discard(post);
+  const base = app.runs.projects.copies.recovery();
+  const slot = path.join(base, fs.readdirSync(base).find(n => n.startsWith("copy-")), "files");
+  const shown = (await recovery(server)).json;
+  const file = path.join(slot, "a.txt"), was = fs.statSync(file);
+  if (how === "edit") {
+    fs.writeFileSync(file, lines().replace("line", "note"));
+    fs.utimesSync(file, was.atime, was.mtime);
+  } else if (how === "additional") fs.writeFileSync(path.join(slot, "extra"), "new");
+  else fs.symlinkSync(project, path.join(slot, "elsewhere"), process.platform === "win32" ? "junction" : "dir");
+  assert.equal((await recovery(server, { release: shown.ticket })).status, 409);
+  assert.ok(fs.existsSync(file));
+  assert.equal(read("a.txt"), lines());
+  const again = (await recovery(server)).json;
+  assert.ok(again.bytes > 0);
+  assert.equal((await recovery(server, { release: again.ticket })).status, 200);
+  assert.equal(read("a.txt"), lines());
+});
+
+test("storage: a merged Git backup is included and releasing it leaves Git usable", async t => {
+  const { server, post, changes, project } = await twin(t, {}, save({ "a.txt": "next\n" }), { prepare: at => committed(at(".")) });
+  const shown = (await changes()).tree;
+  assert.equal((await post("merge", { shown })).status, 200);
+  const saved = (await recovery(server)).json;
+  assert.equal(saved.merges, 1);
+  assert.ok(saved.bytes >= lines().length);
+  assert.equal((await recovery(server, { release: saved.ticket })).status, 200);
+  assert.equal(git(project, "show", "HEAD:a.txt").trim(), "next");
+});
+
+test("storage: discard with a staged draft in a self-contained repository", async t => {
+  const { post, copy, app } = await twin(t, {}, "hello", { copied: true, prepare: at => committed(at(".")) });
+  fs.writeFileSync(path.join(copy(), "a.txt"), "staged");
+  git(copy(), "add", "a.txt");
+  fs.writeFileSync(path.join(copy(), "a.txt"), "working");
+  await discard(post);
+  const root = app.runs.projects.copies.recovery();
+  const saved = path.join(root, fs.readdirSync(root).find(n => n.startsWith("copy-")), "files");
+  assert.equal(git(saved, "show", ":a.txt"), "staged");
+  assert.equal(fs.readFileSync(path.join(saved, "a.txt"), "utf8"), "working");
+});
