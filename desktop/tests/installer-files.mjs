@@ -40,7 +40,7 @@ for (const shell of windows ? ["powershell.exe", "pwsh.exe"] : ["/bin/sh", "pwsh
     const server = await FakeServer.open(t, { pages: { "/static/connect/manifest.json": manifest, ["/static/connect/" + manifest.file]: bytes } });
     const name = ps ? "install.ps1" : "install.sh";
     const file = path.join(dir, name);
-    let source = fs.readFileSync("static/connect/" + name, "utf8").replace(RELEASE_KEY, key).replace("26.15.1", process.versions.node);
+    let source = fs.readFileSync("connect/" + name, "utf8").replace(RELEASE_KEY, key).replace("26.15.1", process.versions.node);
     if (ps && !windows) {
       // Only OS detection and Windows ACLs are unavailable in PowerShell on a Mac.
       source = source.replace(/if \(\[Environment\]::OSVersion[\s\S]*?\$root = \[IO.Path\]/, "$processor = '" + process.arch + "'\n    $root = [IO.Path]")

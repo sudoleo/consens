@@ -60,12 +60,17 @@
       if (event.detail) button?.blur();
       if (stop) go(stop);
     });
-    // Many questions: the list opens at the one being read.
-    list.addEventListener("pointerenter", () => {
-      const here = list.querySelector("[aria-current]");
-      if (here) list.scrollTop = here.offsetTop - (list.clientHeight - here.offsetHeight) / 2;
-      earlier();
+    list.addEventListener("pointerenter", enter);
+    list.addEventListener("pointerleave", leave);
+    list.addEventListener("pointercancel", leave);
+    // Expanding on mouse focus would move the button between press and click.
+    list.addEventListener("mousedown", event => {
+      if (event.button === 0 && !list.matches(".is-open, :focus-within")) {
+        clearTimeout(delay);
+        event.preventDefault();
+      }
     });
+    list.addEventListener("focusin", event => { if (event.target.matches(":focus-visible")) reset(); });
     list.addEventListener("scroll", earlier, { passive: true });
     page.prepend(nav);
     if (!window.ResizeObserver) return;
@@ -77,10 +82,44 @@
     }).observe(document.body);
   }
 
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+  let delay, motion;
+  function reset() {
+    clearTimeout(delay);
+    motion?.cancel();
+    motion = null;
+    list.classList.remove("is-open");
+  }
+  function enter(event) {
+    if (event.pointerType === "touch") return;
+    if (motion) {
+      // Return along the same curve if the pointer grazes the edge.
+      if (motion.playbackRate < 0) motion.reverse();
+      return;
+    }
+    clearTimeout(delay);
+    delay = setTimeout(() => {
+      if (nav.hidden || list.matches(":focus-within")) return;
+      list.classList.add("is-open");
+      const here = list.querySelector("[aria-current]");
+      if (here) list.scrollTop = here.offsetTop - (list.clientHeight - here.offsetHeight) / 2;
+      if (!reduced.matches && list.animate) {
+        motion = list.animate({ opacity: [0, 1], scale: [".99", "1"] }, { duration: 140, easing: "ease-out" });
+        motion.onfinish = () => { if (motion?.playbackRate < 0) reset(); };
+      }
+      earlier();
+    }, 160);
+  }
+  function leave() {
+    clearTimeout(delay);
+    if (!motion || reduced.matches) reset();
+    else if (motion.playbackRate > 0) motion.reverse();
+  }
+
   // The page holds the newest messages; those before them come as the reader gets to the top of the list.
   let asking = false;
   async function earlier() {
-    if (asking || list.scrollTop > 40 || !list.matches(":hover")) return;
+    if (asking || list.scrollTop > 40 || !list.matches(":hover:is(.is-open, :focus-within)")) return;
     asking = true;
     const more = await App.followup?.further?.();
     asking = false;
@@ -113,7 +152,7 @@
     if (!nav && !shown) return;
     if (!nav) build();
     if (nav.hidden !== !shown) nav.hidden = !shown;
-    if (!shown) return;
+    if (!shown) { reset(); return; }
     if (!same || list.children.length !== stops.length) {
       const below = list.scrollHeight - list.scrollTop;
       list.replaceChildren(...stops.map(({ text }) => {
@@ -128,7 +167,7 @@
         button.append(label);
         return button;
       }));
-      if (list.matches(":hover")) list.scrollTop = list.scrollHeight - below;
+      if (list.classList.contains("is-open")) list.scrollTop = list.scrollHeight - below;
     }
     mark();
   }
