@@ -19,4 +19,7 @@ Sperren hielt ein anderer Lauf die alte Datei für verwaist und löschte sie.
 `Remove-Item` auf ein verwaistes Ticket, das ein zweiter Lauf im selben Moment schon gelöscht hat;
 `-ErrorAction SilentlyContinue` fängt das nicht ab.
 
+2027-01-01, macOS, Last zwischen 17 und 30: gleiche Meldung nach rund 30 Minuten Warten, drei Läufe vor dem Ziel, ohne dass der Port vorher
+frei wurde. `Get-RunsAhead` löscht eine fremde Wartedatei, deren Zeitstempel älter als 10 s ist und die sich öffnen lässt.
+
 **Vorschlag:** In `Get-RunsAhead` mit `[IO.File]::Delete` löschen, das eine fehlende Datei hinnimmt. Fehlt die eigene Datei, legt der Lauf sie unter demselben Namen neu an.

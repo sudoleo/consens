@@ -1,5 +1,5 @@
-// The Limits window's arithmetic and words (static/js/limits.js) over the
-// computers as connect.js reads them, and the window itself (sidebar-quota.js).
+// The arithmetic of the page Limits and words (static/js/limits.js) over the
+// computers as connect.js reads them, and its cards (quota-panel.js).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadScripts } from './helpers/appWindow.mjs';
 
@@ -22,7 +22,7 @@ afterEach(() => { ctx?.dom.window.close(); ctx = null; vi.useRealTimers(); });
 async function boot(devices = [], { plans = { claude: true, chatgpt: true }, answer = () => 200 } = {}) {
   const calls = [];
   ctx = loadScripts(['static/js/connect.js', 'static/js/limits.js', 'static/js/token-budget.js', 'static/js/sidebar-quota.js', 'static/js/quota-panel.js'], {
-    body: `<button id="settingsLimitsCard"><span id="settingsLimitsRings"></span></button><div id="settingsQuotaSources"></div><div class="sidebar-settings"><button id="quotaTrigger" hidden><svg><circle id="quotaRingArc"/></svg></button></div>
+    body: `<button id="settingsLimitsCard"><span id="settingsLimitsRings"></span></button><div id="settingsQuotaSources"></div><div class="sidebar-settings"><button id="quotaTrigger" hidden><span id="quotaLeft"></span></button></div>
       <section id="sidebarQuota" tabindex="-1"><div id="quotaSources"></div></section>`,
     before(w) {
       w.Date = Date;
@@ -156,7 +156,7 @@ describe('the sources', () => {
       chatgpt: plan({ account: id, usage: at([5 * HOUR, DAY, 3 * DAY, 6.5 * DAY][n]) }) })), { plans: { chatgpt: true } });
     const rows = limits.plans().sources.map(source => source.rows[0]);
     expect(rows.map(row => row.brief === row.full)).toEqual([true, true, false, true]);
-    expect(rows[2].brief).toBe('Full again Friday');
+    expect(rows[2].brief).toBe('Full again on Friday');
   });
 
   it('keeps two accounts apart by their computers', async () => {
@@ -192,7 +192,7 @@ describe('the sources', () => {
   });
 });
 
-describe('the window', () => {
+describe('the cards', () => {
   const budget = { limit: 1000, used: 220, remaining: 780, revision: 1, day: '2026-12-22' };
 
   it('shows unknown ChatGPT usage after the last window ends, including the phone and its spoken label', async () => {
@@ -236,31 +236,52 @@ describe('the window', () => {
       const group = d.querySelector(`#${host} [data-source="chatgpt:a"]`);
       expect(group.textContent).toContain('Usage limit reached');
       expect(group.textContent).not.toContain('Usage unknown');
-      expect(group.querySelector('.limit-bar')).toBeNull();
+      expect(group.querySelector('[role="meter"]')).toBeNull();
     }
   });
 
   it('links to ChatGPT usage when no percentage was reported', async () => {
     const { w, d } = await boot([computer('a', 'MacBook', { chatgpt: plan({ usage: [] }), claude: plan() })]);
     w.App.tokenBudget.apply(budget);
-    expect([...d.querySelectorAll('.limits-names > b')].map(item => item.textContent)).toEqual(['consens', 'ChatGPT', 'Claude']);
+    expect([...d.querySelectorAll('#quotaSources .limits-who > b')].map(item => item.textContent)).toEqual(['consens', 'ChatGPT', 'Claude']);
     const group = host => d.querySelector(`#${host} [data-source="chatgpt:a"]`);
     for (const host of ['quotaSources', 'settingsQuotaSources']) {
       expect(group(host).querySelector('.limits-manage').href).toBe('https://chatgpt.com/settings/usage');
       expect(group(host).querySelector('.limits-manage').getAttribute('aria-label')).toBe('ChatGPT: View usage');
-      expect(group(host).querySelector('.limit-bar')).toBeNull();
+      expect(group(host).querySelector('[role="meter"]')).toBeNull();
+      expect([...group(host).querySelectorAll('.limit-value')].map(value => value.textContent)).toEqual(['–', '–']);
       expect(group(host).textContent).toContain('Usage unknown');
     }
-    expect(group('settingsQuotaSources').querySelector('.limits-notes').textContent).toContain('Check your remaining allowance in ChatGPT settings.');
+    expect(group('quotaSources').querySelector('.limits-reason').textContent).toBe('Usage unknown. ChatGPT sends new numbers with its next answer.');
   });
 
-  it('says one short thing under a limit that gets tight, and nothing under the others', async () => {
-    const { w, d } = await boot([computer('a', 'MacBook', { chatgpt: plan({ usage: windows(0.1, 0.8) }), claude: plan({ usage: windows(1, 0.1) }) })]);
+  it('says under every limit when it is full again and whether it lasts until then', async () => {
+    const { w, d } = await boot([computer('a', 'MacBook', { chatgpt: plan({ usage: windows(0.1, 0.8) }), claude: plan({ usage: windows(1, 0.5) }) })]);
     w.App.tokenBudget.apply(budget);
-    const said = [...d.querySelectorAll('#quotaSources .limit')].map(line => line.querySelector('.limit-sub')?.textContent || '');
-    expect(said).toEqual(['', '', 'Runs out around Wednesday', 'Full again at 15:00', '']);
-    expect(d.querySelectorAll('#quotaSources .limit')[2].title).toBe('Full again Friday, 12:00 · Runs out around Wednesday');
-    expect(d.querySelector('#quotaSources a.limits-who').getAttribute('aria-label')).toBe('ChatGPT: Manage usage');
+    const cells = [...d.querySelectorAll('#quotaSources .limits-source:not([data-source="consens"]) .limit')];
+    expect(cells.map(cell => ['.limit-sub', '.limit-pace'].map(part => cell.querySelector(part).textContent))).toEqual([
+      ['Full again at 15:00', ''], ['Full again on Friday', 'Runs out around Wednesday'], ['Full again at 15:00', ''], ['Full again on Friday', 'Lasts until then']]);
+    // Amber is for the one that ends too early.
+    expect(cells.map(cell => cell.querySelector('.limit-pace').classList.contains('is-short'))).toEqual([false, true, false, false]);
+    expect(cells[1].querySelector('.limit-sub').title).toBe('Full again Friday, 12:00');
+    expect(d.querySelector('#quotaSources .limits-manage').getAttribute('aria-label')).toBe('ChatGPT: Manage usage');
+  });
+
+  it('keeps every card and bar for a new number, and says where an old one comes from', async () => {
+    const list = [computer('a', 'MacBook', { claude: plan({ plan: 'max' }) })];
+    const { w, d } = await boot(list, { plans: { claude: true } });
+    w.App.tokenBudget.apply(budget);
+    const card = () => d.querySelector('#quotaSources [data-source="claude:a"]');
+    const before = [card(), card().querySelector('.limit-bar > i')];
+    expect(before[1].style.getPropertyValue('--p')).toBe('62.0%');
+    list[0] = computer('a', 'MacBook', { claude: plan({ plan: 'max', usage: windows(0.9, 0.61) }) }, { online: false });
+    await w.App.connect.load({ force: true });
+    await vi.waitFor(() => expect(card().querySelector('.limit-value').textContent).toBe('10%'));
+    expect([card(), card().querySelector('.limit-bar > i')]).toEqual(before);
+    expect(before[1].style.getPropertyValue('--p')).toBe('10.0%');
+    expect(card().querySelector('.limit').dataset.state).toBe('old');
+    expect(card().querySelector('.limits-about').textContent).toBe('Max · as of 11:59');
+    expect(card().querySelector('.limits-reason').textContent).toBe('MacBook isn’t reachable.');
   });
 
   it('shows an account without an open provider its consens limit alone', async () => {
@@ -272,16 +293,17 @@ describe('the window', () => {
     expect(calls).toEqual([]);
   });
 
-  it('lets the ring follow the source of the next message', async () => {
-    const { w, d } = await boot([computer('a', 'MacBook', { chatgpt: plan({ usage: windows(0.1, 0.9) }) })], { plans: { chatgpt: true } });
+  it('shows the tightest limit of each source in the row of the sidebar, two at most', async () => {
+    const list = [computer('a', 'MacBook', { chatgpt: plan({ usage: windows(0.1, 0.9) }), claude: plan({ usage: [] }) })];
+    const { w, d } = await boot(list);
     w.App.tokenBudget.apply(budget);
-    const ring = d.getElementById('quotaTrigger');
-    expect(ring.title).toMatch(/^78% of today’s allowance left/);
-    w.App.agentChat = { pick: () => ({ model_id: 'plan:chatgpt:m' }) };
-    w.App.sidebarQuota.sync();
-    expect(ring.getAttribute('aria-label')).toBe('Your ChatGPT plan has 10% of its weekly limit left.');
-    expect(ring.dataset.state).toBe('low');
-    expect(d.getElementById('quotaRingArc').getAttribute('stroke-dashoffset')).toBe('90.00');
+    const row = d.getElementById('quotaTrigger'), parts = () => [...d.querySelectorAll('#quotaLeft > span')].map(part => [part.textContent, part.dataset.state]);
+    expect(parts()).toEqual([['78%', 'ok'], ['10%', 'low']]);
+    // Nothing is known of Claude: it is left out, never shown as empty or full.
+    expect(row.getAttribute('aria-label')).toBe('Limits, consens: 78% left, ChatGPT: 10% left');
+    list[0].providers.claude = plan({ usage: windows(1, 0.5) });
+    await w.App.connect.load({ force: true });
+    await vi.waitFor(() => expect(parts()).toEqual([['10%', 'low'], ['0%', 'out']]));
   });
 
   it('asks each reachable computer for a fresh state at most once a minute', async () => {
@@ -299,7 +321,7 @@ describe('the window', () => {
 
   it('keeps the last state when the program does not know the question', async () => {
     const { w } = await boot([computer('a', 'MacBook', { chatgpt: plan() })], { answer: () => 404 });
-    expect(await w.App.connect.askUsage()).toBe(false);
+    expect(await w.App.connect.askUsage()).toEqual([{ id: 'a', ok: false, status: 404, before: { chatgpt: iso(NOW - 60e3) } }]);
     expect(w.App.limits.plans().sources[0].rows).toHaveLength(2);
   });
 });

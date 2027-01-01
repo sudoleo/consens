@@ -84,9 +84,7 @@ def test_limits_says_what_is_in_use_and_pins_it(browser, phase4_server, view):
         page.wait_for_timeout(500)  # the window has opened
         before = height(page)
         edges = page.evaluate("""() => { const at = (selector, side, all = document.querySelectorAll(`#sidebarQuota ${selector}`)) => [...all].map(part => Math.round(part.getBoundingClientRect()[side]));
-          return { names: [...at('.limits-names', 'left'), ...at('.computer-load-fold > b', 'left')],
-            left: at(':is(.computer-load-head, .computer-load-parts, .computer-easy-name, .computer-easy-note)', 'left'),
-            right: [...at('.limit-left', 'right'), ...at('.sidebar-quota-caption', 'right'), at('.computer-load-parts', 'right')[0]],
+          return { left: [...at('#quotaSources', 'left'), ...at(':is(.computer-load-head, .computer-load-parts, .computer-easy-name, .computer-easy-note)', 'left')],
             wide: at('.computer-load-part', 'width'), high: at('.limit-bar', 'height') }; }""")
         assert all(len(set(edge)) == 1 for edge in edges.values()), edges
         assert not any(page.locator(f"{LIMITS} :is(.computer-load-name, .computer-load-share, .computer-load-fold > b)").evaluate_all("parts => parts.map(part => part.scrollWidth > part.clientWidth)"))
@@ -112,8 +110,7 @@ def test_limits_says_what_is_in_use_and_pins_it(browser, phase4_server, view):
         pin.click()
         expect(page.get_by_role("button", name="Nicht mehr anheften")).to_be_visible()
         if view[0] > 700:
-            line, window = page.locator(LINE).bounding_box(), page.locator(LIMITS).bounding_box()
-            assert window["y"] + window["height"] <= line["y"], "the window makes room for the line"
+            line = page.locator(LINE).bounding_box()
             assert line["y"] + line["height"] <= page.locator(".sidebar-footer-row").bounding_box()["y"] + 1
             page.keyboard.press("Escape")
         else:
@@ -183,7 +180,7 @@ def test_the_pinned_line_fits_the_least_sidebar_and_its_folded_corner(browser, p
         glyph.click()
         expect(page.locator(BLOCK)).to_have_count(3)
         name = page.locator(f"{LIMITS} .computer-load-fold > b")
-        assert name.evaluate("name => name.scrollWidth > name.clientWidth") and name.bounding_box()["height"] < 30
+        assert name.evaluate("name => name.scrollWidth <= name.clientWidth") and name.bounding_box()["height"] < 30, "the page has room for a long name"
         shot(page, f"eingeklappt-offen-{language}")
     finally:
         context.close()

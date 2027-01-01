@@ -481,7 +481,7 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
 - **Unter dem Finger schrumpft nichts.** Zeilen, Bilder und Knöpfe bekommen
   beim Drücken nur einen Ton (`--press-scale: 1` in `foundation.css`). Nur die
   Glasknöpfe von iOS antworten auf ihre eigene Art.
-- **Limits** stehen im Profil direkt unter dem Konto: ein Ring je Abo und für
+- **Limits** stehen im Profil direkt unter dem Konto: Zahl und Balken je Abo und für
   consens. Ein Tipp öffnet die Seite, Zurück führt wieder ins Profil. Im
   Modellmenü steht unter jedem Modell, wie viel übrig ist.
 - **Projekte und Aufgaben** gehören zum Tab Verlauf: Die Leiste bleibt dort stehen, und ein

@@ -486,7 +486,7 @@ body.dark-mode {
   }
 }
 body :is(.model-picker-menu, .attach-menu, .bookmark-menu, .email-popup, .consensus-actions-menu,
-  .agent-files-menu, .file-viewer-menu, .answer-reader-picker-menu, .wc-popover, .mention-menu, .sidebar-quota)[data-popover]:not([data-sheet]),
+  .agent-files-menu, .file-viewer-menu, .answer-reader-picker-menu, .wc-popover, .mention-menu)[data-popover]:not([data-sheet]),
 body #memorySelectionMenu,
 .confirm-dialog > .confirm-modal-content {
   background: var(--menu-fill, var(--menu-panel));
@@ -531,7 +531,7 @@ body .chat-input-container :is(.model-picker-menu, .attach-menu)[data-popover]:n
   #systemPromptModal :is(.close-button, .help-button) { border-radius: 50%; }
 }
 
-:is(.attach-menu, .email-popup, .model-picker-menu, .sidebar-quota,
+:is(.attach-menu, .email-popup, .model-picker-menu,
   .consensus-actions-menu, .claim-popover, .insight-preview, .bookmark-menu, .agent-files-menu,
   .memory-selection-menu, .file-viewer-menu, .answer-reader-picker-menu, .wc-popover, .mention-menu, .source-sheet) {
   transform-origin: var(--popover-origin-x, 50%) var(--popover-origin-y, 0%);
@@ -542,7 +542,7 @@ body .chat-input-container :is(.model-picker-menu, .attach-menu)[data-popover]:n
 }
 
 :is(.attach-menu[hidden], .email-popup[hidden], .model-picker-menu:not(.is-open),
-  .sidebar-quota:not(.is-open), .consensus-actions-menu:not(.open),
+  .consensus-actions-menu:not(.open),
   .claim-popover[hidden], .insight-preview[hidden], .agent-files-menu[hidden], .memory-selection-menu[hidden],
   .file-viewer-menu[hidden], .answer-reader-picker-menu[hidden], .wc-popover[hidden], .mention-menu[hidden],
   .source-sheet[hidden], [data-popover].is-leaving) {
@@ -556,7 +556,7 @@ body .chat-input-container :is(.model-picker-menu, .attach-menu)[data-popover]:n
 
 @starting-style {
   :is(.attach-menu:not([hidden]), .email-popup:not([hidden]), .model-picker-menu.is-open,
-    .sidebar-quota.is-open, .consensus-actions-menu.open, .claim-popover:not([hidden]),
+    .consensus-actions-menu.open, .claim-popover:not([hidden]),
     .insight-preview:not([hidden]), .bookmark-menu, .agent-files-menu:not([hidden]), .memory-selection-menu:not([hidden]),
     .file-viewer-menu:not([hidden]), .answer-reader-picker-menu:not([hidden]), .wc-popover:not([hidden]),
     .mention-menu:not([hidden]), .source-sheet:not([hidden])) {
@@ -909,11 +909,11 @@ body .chat-input-container :is(.model-picker-menu, .attach-menu)[data-popover]:n
 
 /* A panel, not a list of rows (the allowance, a watch's schedule): its
    words keep the 20px edge, the grip still spans the sheet. */
-[data-popover][data-sheet]:is(.sidebar-quota, .wc-popover) {
+[data-popover][data-sheet]:is(.limits-page, .wc-popover) {
   padding-inline: 20px !important;
 }
 
-[data-popover][data-sheet]:is(.sidebar-quota, .wc-popover) > .sheet-grip {
+[data-popover][data-sheet]:is(.limits-page, .wc-popover) > .sheet-grip {
   width: auto;
   margin-inline: -20px;
 }
@@ -1356,7 +1356,7 @@ body dialog.confirm-dialog .confirm-modal-actions button { border-radius: var(--
   .agent-google-overlay > .agent-google-sheet,
   .answer-reader-dialog,
   .toast,
-  :is(.attach-menu, .email-popup, .model-picker-menu, .sidebar-quota,
+  :is(.attach-menu, .email-popup, .model-picker-menu,
     .consensus-actions-menu, .claim-popover, .insight-preview, .bookmark-menu, .agent-files-menu,
     .memory-selection-menu, .file-viewer-menu, .answer-reader-picker-menu, .wc-popover, .mention-menu, .source-sheet) {
     translate: none !important;

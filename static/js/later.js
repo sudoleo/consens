@@ -64,11 +64,12 @@
     window.requestAnimationFrame?.(() => setTimeout(resolve));
     setTimeout(resolve, 1000);
   });
-  function add(tag, attributes, place) {
+  function add(tag, attributes, place, timeout = 0) {
     return new Promise((resolve, reject) => {
       const node = Object.assign(document.createElement(tag), attributes);
-      node.onload = resolve;
-      node.onerror = () => { node.remove(); reject(new Error("not loaded")); };
+      const timer = timeout && setTimeout(() => node.onerror(), timeout);
+      node.onload = () => { clearTimeout(timer); resolve(); };
+      node.onerror = () => { clearTimeout(timer); node.remove(); reject(new Error("not loaded")); };
       place(node);
     });
   }
@@ -86,13 +87,17 @@
   // One after the other. What has arrived leaves the list: after a failure
   // nothing runs twice.
   async function fetchGroup(group) {
+    const helper = group.name === "helper-window";
+    const timeout = helper ? 7000 : 0;
     group.styles = group.styles.filter(href => !document.querySelector(`link[data-later][href="${href}"]`));
     while (group.styles.length) {
-      await add("link", { rel: "stylesheet", href: group.styles[0] }, placeSheet);
+      await add("link", { rel: "stylesheet", href: group.styles[0] }, placeSheet, timeout);
       group.styles.shift();
     }
     while (group.scripts.length) {
-      await add("script", { src: group.scripts[0], async: false }, node => document.head.append(node));
+      // A stalled ordered script would also block its replacement. This group
+      // has a single, idempotent module and owns an inline retry action.
+      await add("script", { src: group.scripts[0], async: helper }, node => document.head.append(node), timeout);
       group.scripts.shift();
     }
   }
