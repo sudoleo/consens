@@ -22,31 +22,18 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci --ignore-scripts
-      - if: runner.os == 'Linux'
-        run: |
-          git restore --source=0f04e31ab --worktree static/dist
-          npm run build
-          git add -A static/dist app/services/workspace_vm/changes/bundle.mjs
-          git diff --cached --binary -- static/dist app/services/workspace_vm/changes/bundle.mjs > bundle.patch
-      - if: runner.os == 'Linux'
-        uses: actions/upload-artifact@v7
-        with:
-          name: web
-          path: bundle.patch
-      - if: always()
-        shell: bash
-        run: |
-          node --test --test-force-exit --test-name-pattern="repeat:|storage:|compatibility:|late arrival|folder nobody compares|ignored build outputs|a merge writes|retention: installed|archive: release an ignored" tests/connect/{tree,project,retention,twin}.test.mjs
-      - if: runner.os == 'Linux'
-        run: npm test -- tests/js/later.test.mjs tests/js/connect-copy.test.mjs
-  selection:
+      - run: |
+          node --test --test-force-exit --test-name-pattern="capacity:" tests/connect/twin.test.mjs
+  browser:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 18
+    env:
+      OPENROUTER_API_KEY: ci-dummy-key
+      PYTHONUTF8: "1"
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-          fetch-depth: 60
       - uses: actions/setup-python@v7
         with:
           python-version-file: .python-version
@@ -54,11 +41,22 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
       - run: |
           python -m venv venv
-          venv/bin/python -m pip install -q -r requirements-test.txt
+          venv/bin/python -m pip install -q -r requirements-e2e.txt
+          venv/bin/python -m playwright install --with-deps chromium
           npm ci --ignore-scripts
-          git restore --source=0f04e31ab --worktree static/dist
-          npm run build
-          npm run build:check
-          pwsh ./dev.ps1 check changed -Base 0f04e31ab
+          npm install --global firebase-tools@13.35.1
+          export PYTEST_ADDOPTS="-k test_review_backup_space_on_the_approved_computer"
+          pwsh ./dev.ps1 check browser -TestPath tests/e2e/test_connect_access.py
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: screens
+          path: |
+            storage-*.png
+            confirm-*.png

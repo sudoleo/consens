@@ -1691,8 +1691,10 @@ def test_review_backup_space_on_the_approved_computer(browser, phase4_server, vi
             page.locator('[data-settings-open-page="ownPlansSettings"]').click()
         settings = page.locator("#ownPlansSettings .connect-settings")
         row = settings.locator('[data-focus^="recovery-"]')
-        row.scroll_into_view_if_needed()
+        # The first time the row comes into view its size check replaces the button.
+        settings.locator(".connect-plan-item").last.evaluate("item => item.scrollIntoView({block: 'center'})")
         expect(row).to_have_text("Platz freigeben")
+        row.evaluate("button => button.scrollIntoView({block: 'center'})")
         expect(settings).to_contain_text("Git-Sicherungen 3")
         expect(settings).to_contain_text("Restordner 2")
         page.screenshot(path=f"storage-{suffix(view)}.png")

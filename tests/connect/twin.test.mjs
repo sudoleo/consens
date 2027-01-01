@@ -1933,3 +1933,22 @@ test("repeat: a different browser and a new process need a separate review", asy
   assert.ok(fs.existsSync(archived(app)));
   assert.equal(fs.readFileSync(path.join(later, "files", "other"), "utf8"), "new");
 });
+
+for (const why of ["discard", "capacity", "age"]) test("capacity: an ignored file can move at the chat limit, " + why, async t => {
+  const { app, chat, post, copy } = await twin(t, { ".gitignore": "__pycache__/\n" }, "hello", { prepare: at => committed(at(".")) });
+  const { projects } = app.runs;
+  const dir = path.join(copy(), "__pycache__");
+  fs.mkdirSync(dir);
+  fs.writeFileSync(path.join(dir, "draft.pyc"), "personal");
+  for (let i = 0; i < MOST_TWINS - 1; i++) {
+    app.store.save({ ...app.store.get(chat), id: i.toString(16).padStart(32, "f"), twin: { id: "0".repeat(16), folder: "/none", at: "" } });
+  }
+  assert.equal(projects.full, "copies_full");
+  const idle = id => id === chat;
+  if (why === "discard") await discard(post);
+  if (why === "capacity") await projects.spare(idle, async () => {});
+  if (why === "age") await projects.outdated(idle, async () => {}, Date.now() + 4 * 86400000);
+  assert.equal(app.store.get(chat).twin, undefined);
+  assert.notEqual(projects.full, "copies_full");
+  assert.equal(fs.readFileSync(path.join(archived(app), "__pycache__", "draft.pyc"), "utf8"), "personal");
+});
