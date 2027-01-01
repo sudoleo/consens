@@ -1074,8 +1074,8 @@ Push oder PR. Die Tests aus `tests/connect/` laufen auf Linux trotzdem bei jedem
 
 Für das gemeinsame Mac-Paket allein dient `gh workflow run desktop.yml --ref <branch> -f mac_packages=true`.
 Der erste Mac baut die App, prüft die Rechte beider Prozessoren und startet sie aus dem
-fertigen Test-DMG. Der Intel-Job lädt dasselbe DMG. Beide prüfen den Umzug nach Programme,
-Update und Rückfall. Die Finder-Aufnahmen liegen in `mac-pictures` und `intel-pictures`.
+fertigen Test-DMG. Der zweite Mac mit dem anderen Prozessor lädt dasselbe DMG. Mit zusätzlichem `-f mac=macos-15-intel` baut Intel zuerst. Beide prüfen den Umzug nach Programme,
+Update und Rückfall. Die Finder-Aufnahmen liegen in `mac-pictures` und `mac-other-pictures`.
 Der einzelne Schalter `mac_release` auf `main` prüft zusätzlich den Verbrauch in Ruhe
 und erlaubt danach die Signatur in der geschützten Umgebung (`docs/connect.md`, „Verteilung“).
 

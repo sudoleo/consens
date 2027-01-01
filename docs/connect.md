@@ -510,11 +510,15 @@ nur zum Probieren.
   beschränken, keine Tags zulassen und einen Prüfer für die Freigabe eintragen.
   Nur dort als Environment secrets hinterlegen, nie für das ganze Repository:
   `MAC_CERTIFICATE` (Developer ID Application mit privatem Schlüssel als
-  Base64-kodierte p12-Datei), `MAC_CERTIFICATE_PASSWORD` (Exportpasswort),
+  Base64-kodierte p12-Datei aus dem in `desktop/mac/team.txt` genannten Team), `MAC_CERTIFICATE_PASSWORD` (Exportpasswort),
   `MAC_APPLE_ID` (E-Mail) und `MAC_APP_PASSWORD` (anwendungsspezifisches
   Passwort). Fehlt etwas, bleibt es beim Testpaket. Ungültige Angaben führen
   zum Fehler. Ein kurzlebiger Schlüsselbund auf dem GitHub-Rechner hält
   Zertifikat und Anmeldeprofil für die Dauer der Prüfung.
+  Beim Anlegen **G2 Sub-CA (Xcode 11.4.1 or later)** wählen. Die
+  [Apple-Anleitung](https://developer.apple.com/help/account/certificates/replace-developer-id-certificates/)
+  nennt eine jährliche Erneuerung. Der Job prüft den Aussteller und ergänzt
+  das öffentliche G2-Zwischenzertifikat bei Bedarf nach Prüfung seiner SHA-256-Summe.
 
   Das Skript unterschreibt Hülle und Node mit Hardened Runtime und Zeitstempel,
   reicht die App in einem temporären ZIP und danach das DMG bei Apple ein,

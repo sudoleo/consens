@@ -114,7 +114,7 @@ async function mac(arch) {
  *            as the Partner Center names them. The Store signs; CONSENS_MSIX_CERT (.pfx) and
  *            CONSENS_MSIX_CERT_PASSWORD are only for trying a package.
  */
-const TEAM = "LGQH8TJ4BQ";
+const TEAM = fs.readFileSync(path.join(DESKTOP, "mac", "team.txt"), "utf8").trim();
 const processors = (arch) => arch === "universal" ? ["arm64", "x64"] : [arch];
 const mach = { arm64: "arm64", x64: "x86_64" };
 function combine(parts, file) {

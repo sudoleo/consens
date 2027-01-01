@@ -396,9 +396,9 @@ if (what === "budget" && target) await budget(path.resolve(target));
 else if (what === "pair" && pictures) await pairProgram(path.resolve(target), path.resolve(pictures));
 else if (what === "ask" && pictures) await asks(path.resolve(target), path.resolve(pictures), how === "look");
 else if (what === "package" && pictures) await pairPackage(target, path.resolve(pictures));
-else if (what === "move" && target) await move(path.resolve(target), process.argv[4]);
+else if (what === "move" && target) await move(path.resolve(target), pictures);
 else {
-  console.error("budget <program> | pair <program> <pictures> | ask <program> <pictures> [look] | package <id> <pictures> | move <consens.app>");
+  console.error("budget <program> | pair <program> <pictures> | ask <program> <pictures> [look] | package <id> <pictures> | move <consens.app> [DMG]");
   process.exit(2);
 }
 finish();

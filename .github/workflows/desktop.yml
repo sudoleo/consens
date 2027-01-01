@@ -125,7 +125,11 @@ jobs:
           node desktop/tests/programs.mjs --claude
       - name: Build one Mac test DMG for both processors
         if: ${{ !cancelled() }}
+        env:
+          EXPECTED: ${{ endsWith(inputs.mac, '-intel') && 'x86_64' || 'arm64' }}
         run: |
+          test "$(uname -m)" = "$EXPECTED"
+          bash -n desktop/mac/sign.sh
           echo "### Test only — no Developer ID, no notarization. Do not distribute this DMG." >> "$GITHUB_STEP_SUMMARY"
           python3 -m venv "$RUNNER_TEMP/layout"
           source "$RUNNER_TEMP/layout/bin/activate"
@@ -160,10 +164,10 @@ jobs:
           path: desktop/target/pictures
           if-no-files-found: ignore
 
-  mac-intel:
+  mac-other:
     needs: mac
-    if: ${{ !inputs.mac && (inputs.mac_packages || inputs.mac_release) }}
-    runs-on: macos-15-intel
+    if: ${{ inputs.mac_packages || inputs.mac_release }}
+    runs-on: ${{ endsWith(inputs.mac, '-intel') && 'macos-15' || 'macos-15-intel' }}
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@v7
@@ -177,9 +181,11 @@ jobs:
         with:
           name: mac-test-only
           path: test-image
-      - name: Start the same DMG on Intel, update and recover from a broken update
+      - name: Start the same DMG on the other processor, update and recover from a broken update
+        env:
+          EXPECTED: ${{ endsWith(inputs.mac, '-intel') && 'arm64' || 'x86_64' }}
         run: |
-          test "$(uname -m)" = x86_64
+          test "$(uname -m)" = "$EXPECTED"
           hdiutil attach -nobrowse -readonly test-image/*.dmg
           ditto /Volumes/consens/consens.app "$RUNNER_TEMP/consens.app"
           hdiutil detach /Volumes/consens
@@ -187,12 +193,12 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: intel-pictures
+          name: mac-other-pictures
           path: desktop/target/pictures
           if-no-files-found: error
 
   mac-release:
-    needs: [mac, mac-intel]
+    needs: [mac, mac-other]
     if: >-
       github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
       inputs.mac_release && !inputs.mac_packages && !inputs.mac &&

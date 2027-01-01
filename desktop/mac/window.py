@@ -8,7 +8,7 @@ from mac_alias import Alias
 volume = Path(sys.argv[1])
 with DSStore.open(str(volume / ".DS_Store"), "w+") as store:
     store["."]["vSrn"] = ("long", 1)
-    store["."]["icvl"] = ("type", "icnv")
+    store["."]["icvl"] = (b"type", "icnv")
     store["."]["bwsp"] = {
         "WindowBounds": "{{220, 150}, {560, 368}}",
         "ShowStatusBar": False, "ShowToolbar": False, "ShowPathbar": False,
