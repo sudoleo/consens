@@ -208,6 +208,7 @@
   // The account's choice may have changed since this answer. Prefer the
   // reviewer that failed, on this computer, if it is still available.
   function offer(check) {
+    if (check.pendingNotice && !explained()) return ways(check, "consens");
     if (!failed(check)) return ways(check);
     if (check.review.source === "consens") return wayOf(check, "consens") || ways(check);
     const [reviewer] = check.review.audit.reviewers;
@@ -659,6 +660,10 @@
       || !text(turn.consensus).trim() || !(chosen || planned || since < FRESH_MS) || !App.connect.checks(check.writer).includes("consens")
       || !(planned || (lineup === undefined ? App.planChecker?.source?.() === "consens" : lineup))
       || App.aiConsent.needed() || !ways(check, "consens", lineup).consens) return;
+    if (!explained()) {
+      check.pendingNotice = true;
+      return;
+    }
     check.starting = check.tried = true;
     open(check, null, true);
     const selected = lineup || reviewers();
@@ -937,5 +942,5 @@
   // `toggle` does not bubble.
   document.addEventListener("toggle", event => { if (event.target.matches?.(".agent-activity")) each(view => { if (App.chatProjects?.handsOut?.(view.turn.plan_chat)) place(view); }); }, true);
 
-  App.planReview = { read, sync, attach, finished, lineup, get held() { return views.size; } };
+  App.planReview = { notice: HINT, read, sync, attach, finished, lineup, get held() { return views.size; } };
 })();

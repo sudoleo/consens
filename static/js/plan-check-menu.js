@@ -49,6 +49,13 @@
     return item.why?.words || App.t("The consens app on {computer} is out of date.", { computer: device.name });
   }
 
+  function disclosure(parent, control) {
+    const hint = given(el("p", "reviewer-out", App.t(App.planReview.notice)));
+    hint.id = `reviewTerms-${crypto.randomUUID()}`;
+    control.setAttribute("aria-describedby", hint.id);
+    parent.append(hint);
+  }
+
   function marksOf(families) {
     const marks = el("span", "model-picker-preset-marks");
     marks.setAttribute("aria-hidden", "true");
@@ -95,6 +102,7 @@
   function apart(item, asked) {
     const part = el("div", "reviewer-apart"), press = row(item, asked);
     part.append(press);
+    if (!press.hasAttribute("aria-disabled")) disclosure(part, press);
     if (item.families?.length || item.state === "gone") {
       const more = el("button", "reviewer-set");
       more.type = "button";
@@ -167,6 +175,7 @@
       go.tabIndex = -1;
       go.setAttribute("role", "menuitem");
       go.disabled = !able;
+      if (able) disclosure(foot, go);
       go.addEventListener("click", () => {
         close({ focus: true });
         asked.run("consens");
