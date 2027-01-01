@@ -346,7 +346,7 @@ describe('a worktree', () => {
     const env = await panel({}, { answer: refuse('copy_unsaved', { copy: 'k', seen: 's', files: 1, git: false, savesFiles: true }), confirm: false });
     env.link('Discard the worktree').click();
     await vi.waitFor(() => expect(env.App.confirm).toHaveBeenCalled());
-    expect(env.App.confirm.mock.calls[0][0].body).toContain('saves uncommitted files in a separate folder');
+    expect(env.App.confirm.mock.calls[0][0].body).toContain('saves files that exist only here in a separate folder');
   });
 
   it('is discarded with a word on what is lost and what stays', async () => {

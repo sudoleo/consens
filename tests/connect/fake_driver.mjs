@@ -156,7 +156,9 @@ export class FakeSession {
     // A reviewer goes by the question alone: the log of the work has words like these as well.
     const given = this.options.review && !this.options.side && text.startsWith("{") ? JSON.parse(text) : null;
     const about = given ? given.question ?? (given.answers || []).map(({ asked }) => asked).join(" ") : question.split(/\n\n\[(?:Named with @: the person|You are helper |What the person asked for)/)[0];
-    const wants = (word) => !hands && about.includes(word);
+    // App reports quote the other chat's notices. Words in those notices
+    // ("choose", "file") are never commands for this test driver.
+    const wants = (word) => !hands && !about.startsWith("[Written by the app") && about.includes(word);
     if (wants("lost") && this.options.session) {
       this.log.push({ ...this.options, text, attachments, there, id: this.id });
       return { k: "failed", code: "session_lost" };

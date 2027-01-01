@@ -154,7 +154,8 @@ test("a repository in a folder nobody compares keeps a worktree, whatever it is"
   const { project, copies, lost, clear } = place(t, { ".gitignore": "dist/\n.build/\nnode_modules/\n" });
   const { id, folder } = await copies.make(project, "work");
   put(folder, many("dist"));
-  assert.equal((await lost(id)).git, false);
+  assert.equal((await lost(id)).git, true);
+  fs.rmSync(path.join(folder, "dist"), { recursive: true });
   for (const [dir, ...how] of [["node_modules/lib", "clone", "-q", project], [".build/repositories/Lib-1a2b", "clone", "-q", "--mirror", project], ["dist/store.git", "init", "-q", "--bare"]]) {
     git(folder, ...how, path.join(folder, dir));
     assert.equal((await lost(id)).git, true, dir);
@@ -251,10 +252,13 @@ test("a worktree goes also when the project it was made from was one itself and 
   assert.deepEqual([fs.existsSync(folder), trees(), branches()], [false, 1, ["beside", "main"]]);
 });
 
-test("what was built there holds no worktree, any other ignored file does", withGit, async (t) => {
+test("unverified build outputs and other ignored files keep the worktree", withGit, async (t) => {
   const { project, copies, clear, lost } = place(t, { ".gitignore": "dist/\n.env\nnode_modules/\nrenders/\nclones/\n" });
   const { id, folder } = await copies.make(project, "work");
   put(folder, { ...many("node_modules/x"), ...many("dist"), ".env": "TOKEN=1" });
+  assert.equal((await clear(id)).only, true);
+  assert.equal(read(folder, ".env"), "TOKEN=1");
+  for (const dir of ["node_modules", "dist"]) fs.rmSync(path.join(folder, dir), { recursive: true });
   assert.deepEqual((await lost(id)).rest, [{ name: ".env", gone: false, bytes: 7 }]);
   put(folder, many("renders"));
   assert.equal((await lost(id)).files, 251, "it can have taken hours");

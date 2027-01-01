@@ -21,6 +21,35 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci --ignore-scripts
-      - run: node --test --test-force-exit --test-name-pattern="guard:" tests/connect/git_contents.test.mjs
+      - if: runner.os == 'Linux'
+        run: |
+          npm run build
+          git add -- static/dist app/services/workspace_vm/changes/bundle.mjs
+          git diff --binary --cached HEAD > generated.patch
+      - if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v7
+        with:
+          name: generated
+          path: generated.patch
+          retention-days: 1
+      - if: always()
+        run: node --test --test-force-exit tests/connect/git_contents.test.mjs
+      - if: always()
+        run: node --import ./tests/connect/no_fsync.mjs --test --test-force-exit tests/connect/tree.test.mjs tests/connect/folder_tool.test.mjs tests/connect/parting.test.mjs tests/connect/windows_worktrees.test.mjs
       - if: always() && runner.os == 'Linux'
-        run: node --import ./tests/connect/no_fsync.mjs --test --test-force-exit --test-name-pattern="in a project with Git nothing|discarding a folder copy|a restart finishes exactly" tests/connect/{brought,twin,project}.test.mjs
+        run: node --import ./tests/connect/no_fsync.mjs --test --test-force-exit tests/connect/{brought,project,projects,twin,repository,undo}.test.mjs
+      - if: always() && runner.os == 'Linux'
+        run: npm test -- tests/js/connect-copy.test.mjs tests/js/connect-git.test.mjs
+      - if: always() && runner.os == 'macOS'
+        uses: actions/checkout@v7
+        with:
+          ref: 81bee12cd0b173bd01eb535716e33bf55d49968f
+          persist-credentials: false
+          path: comparison
+          sparse-checkout: connect
+      - if: always() && runner.os == 'macOS'
+        run: |
+          mkdir -p comparison/tests/connect
+          cp tests/connect/git_contents.test.mjs comparison/tests/connect/
+          node --test --test-name-pattern='boundary:' comparison/tests/connect/git_contents.test.mjs > comparison.log 2>&1 || cat comparison.log
+          grep -E 'pass |fail ' comparison.log

@@ -121,16 +121,9 @@ const versionAt = (file) => {
 };
 const gone = (file) => { try { fs.unlinkSync(file); } catch (error) { if (error.code !== "ENOENT") throw error; } };
 
-/** Gives a file a name that has to be free. Not every disk knows second names; there it is looked at first. */
+/** A check followed by a rename could replace a new save. Stop on disks without exclusive publication. */
 function settle(from, to) {
-  try {
-    fs.linkSync(from, to);
-  } catch (error) {
-    if (error.code === "EEXIST" || error.code === "ENOENT") throw error;
-    if (fs.lstatSync(to, { throwIfNoEntry: false })) throw problem("EEXIST");
-    fs.renameSync(from, to);
-    return;
-  }
+  fs.linkSync(from, to);
   gone(from);
 }
 

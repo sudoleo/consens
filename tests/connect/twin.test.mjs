@@ -56,7 +56,7 @@ async function warning(post, body = {}) {
   assert.deepEqual([status, json.code], [409, "copy_unsaved"]);
   assert.match(json.copy, /^[0-9a-f]{16}$/);
   assert.match(json.seen, /^[0-9a-f]{64}$/);
-  assert.deepEqual(Object.keys(json).sort(), ["code", "copy", "error", "files", "git", "seen"]);
+  assert.deepEqual(Object.keys(json).sort(), ["code", "copy", "error", "files", "git", "savesFiles", "seen"]);
   return json;
 }
 async function discard(post) {
@@ -205,14 +205,10 @@ test("a commit stays in the copy and is counted, and giving the copy up asks fir
   refused = await post("drop", {});
   assert.deepEqual([refused.json.files, refused.json.git, copies().length], [1, true, 1]);
   const { status, json } = await post("drop", consent(refused.json));
-  assert.deepEqual([status, json.project.copy, copies(), app.store.get(chat).twin], [200, undefined, [], undefined]);
+  assert.deepEqual([status, json.code, copies().length], [409, "copy_uncertain", 1]);
   assert.equal(read("a.txt"), lines({ 2: "two" }), "what was taken over stays");
-  await ask("and now?");
-  assert.equal(last().workspace, project);
-  assert.match(last().text, /copy_discarded_.*\n.*You work in the project itself now\.\n.*\n- b\.txt\n/);
-  await ask("once more");
-  assert.ok(!last().text.includes("copy_discarded_"));
-  assert.equal((await post("drop", {})).status, 200, "a second click finds it done");
+  assert.equal(git(copy(), "show", "HEAD:a.txt"), lines({ 2: "two" }));
+  assert.equal(read("b.txt", copy()), "b");
 });
 
 test("the warning discounts work pushed from the copy but counts what Git leaves out", async (t) => {
@@ -413,7 +409,7 @@ test("a different index or a new commit needs another yes even while the Git war
   const committedHere = await warning(post, consent(staged));
   for (const one of [shown, staged, committedHere]) assert.deepEqual([one.files, one.git], [0, true]);
   assert.equal(new Set([shown.seen, staged.seen, committedHere.seen]).size, 3);
-  assert.equal((await post("drop", consent(committedHere))).status, 200);
+  assert.equal((await post("drop", consent(committedHere))).json.code, "copy_uncertain");
 });
 
 test("a preview writing between warning and confirmation stops before the final comparison", async t => {
@@ -456,7 +452,7 @@ test("shutdown itself can invalidate consent through Git or the last file writte
   const fileChanged = await projects.rejoin(chat, consent(gitChanged), before);
   assert.deepEqual([fileChanged.files, fileChanged.git, closed], [1, true, 2]);
   assert.ok(fs.existsSync(path.join(copy(), "final.txt")));
-  assert.equal((await post("drop", consent(fileChanged))).status, 200);
+  assert.equal((await post("drop", consent(fileChanged))).json.code, "copy_uncertain");
 });
 
 test("even a replacement during shutdown gets its own warning", async t => {
@@ -506,7 +502,7 @@ test("work outside the normal comparison invalidates a clean warning", async t =
   fs.mkdirSync(dependencies);
   fs.writeFileSync(path.join(dependencies, "only-here.txt"), "keep");
   const next = await warning(post, consent(shown));
-  assert.deepEqual([next.files, next.git], [0, false]);
+  assert.deepEqual([next.files, next.git], [0, true]);
   assert.notEqual(next.seen, shown.seen);
   assert.equal(fs.readFileSync(path.join(dependencies, "only-here.txt"), "utf8"), "keep");
 });
@@ -524,8 +520,8 @@ test("a repository within the project is never asked how it stands, and its copy
   git(path.join(copy(), "inner"), "status");
   assert.ok(fs.existsSync(mark), "Git itself would have run it");
   fs.rmSync(mark);
-  await discard(post);
-  assert.deepEqual([copies(), fs.existsSync(mark)], [[], false]);
+  assert.equal((await post("drop", consent(json))).json.code, "copy_uncertain");
+  assert.deepEqual([copies().length, fs.existsSync(mark)], [1, false]);
 });
 
 test("the same for a submodule whose state is another one in the copy", posix, async (t) => {
@@ -622,12 +618,14 @@ test("what was brought over and is gone from the project again is only in the co
   assert.deepEqual([status, json.code, json.files, json.git, "names" in json], [409, "copy_unsaved", 2, false, false]);
   assert.deepEqual([copies().length, mine("a.txt"), mine("new.txt")], [1, lines({ 2: "two" }), "n\n"]);
   assert.equal((await post("drop", consent(json))).status, 200);
-  assert.deepEqual([copies(), app.store.get(chat).twin, read("stays.txt")], [[], undefined, "s\n"]);
+  const kept = app.store.get(chat).moved.kept;
+  assert.deepEqual([copies(), app.store.get(chat).twin, read("stays.txt")], [[path.basename(kept)], undefined, "s\n"]);
+  assert.deepEqual([read("a.txt", kept), read("new.txt", kept)], [lines({ 2: "two" }), "n\n"]);
   // Another window still offers it.
   const { json: late } = await post("take", {});
   assert.deepEqual([late.code, late.project.access, "copy" in late.project], ["access_denied", "folder", false]);
   await ask("and now?");
-  assert.match(last().text, /copy_discarded_.*\n.*\n.*\n- a\.txt\n- new\.txt\n<\//);
+  assert.match(last().text, /copy_discarded_.*\n.*\nThe files that only the copy had were kept in this folder: .*\n.*\n- a\.txt\n- new\.txt\n<\//);
 });
 
 test("the copy may never do more than the project: withdrawn, exchanged or gone, and only an approved browser", async (t) => {

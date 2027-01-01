@@ -80,7 +80,7 @@ function joinedText(texts, checkout) {
   if (checkout) {
     const [base, mine, there] = texts;
     const uniform = (text) => !/\r(?!\n)/.test(text) && !(text.includes("\r\n") && /(?<!\r)\n/.test(text));
-    if (there.includes("\n") && base.includes("\r\n") && mine.includes("\r\n") && texts.every(uniform)) {
+    if (there.includes("\n") && base.includes("\r\n") && mine.includes("\n") && texts.every(uniform)) {
       const ending = there.includes("\r\n") ? "\r\n" : "\n";
       const match = (text) => text.replace(/\r?\n/g, ending);
       return join(match(base), match(mine), there);
@@ -222,13 +222,14 @@ async function bulky(folder) {
   return false;
 }
 
-/** Whether a repository lies in this folder, however deep. Nobody can tell for sure that nothing in it is only there, so it keeps a worktree, as in T3 Code. */
-async function nests(folder) {
+/** A folder name alone cannot prove that everything inside is reproducible. */
+async function hasFiles(folder) {
   for (const dirs = [folder]; dirs.length;) {
-    const dir = dirs.pop(), entries = await fs.promises.readdir(dir, { withFileTypes: true });
-    const has = (name, kind) => entries.some((entry) => entry.name === name && entry[kind]());
-    if (entries.some((entry) => GIT.test(entry.name)) || (has("HEAD", "isFile") && has("objects", "isDirectory") && has("refs", "isDirectory"))) return true;
-    for (const entry of entries) if (entry.isDirectory()) dirs.push(path.join(dir, entry.name));
+    const dir = dirs.pop();
+    for (const entry of await fs.promises.readdir(dir, { withFileTypes: true })) {
+      if (!entry.isDirectory()) return true;
+      dirs.push(path.join(dir, entry.name));
+    }
   }
   return false;
 }
@@ -1092,7 +1093,7 @@ export class Copies {
         const texts = [base, mine, there].map((side) => (side?.bytes ? textOf(side.bytes) : null));
         // Only a CRLF checkout of LF text may account for the difference.
         // An explicit attribute or a deliberate change in the answer wins.
-        const checkout = copy.tree && texts[0]?.includes("\r\n") && texts[1]?.includes("\r\n") && texts[2]?.includes("\n") && !texts[2].includes("\r")
+        const checkout = copy.tree && texts[0]?.includes("\r\n") && texts[1]?.includes("\n") && texts[2]?.includes("\n") && !texts[2].includes("\r")
           && await this.trees.converts(copy.folder, copy.project, name);
         const joined = joinedText(texts, checkout);
         one.how = joined?.text != null ? "join" : "clash";
@@ -1343,7 +1344,7 @@ export class Copies {
     const names = [...found, ...past].map(({ name }) => name);
     const safe = await this.checked(copy, now, automatic ? null : names, automatic);
     const hash = createHash("sha256");
-    for (const one of [...found, ...past, ...both, ...(automatic ? aside : [])]) hash.update(JSON.stringify([one.name, this.stamp(copy, one)]));
+    for (const one of [...found, ...past, ...both, ...aside]) hash.update(JSON.stringify([one.name, this.stamp(copy, one)]));
     // Those that are open in a folder nobody compares can change as well.
     for (const name of safe?.open || []) hash.update(JSON.stringify([name, markAt(copy.folder, name)]));
     const comparison = hash.digest("hex");
@@ -1372,8 +1373,11 @@ export class Copies {
       return { files: missing.length + more.length, names: missing.map(({ name }) => name), git: !safe, snapshot, comparison, rest: restOf(copy, [...missing, ...more]),
         ...(goes ? { grown: { branch: safe.branch, commit: safe.commit, name: path.basename(copy.folder), made: copy.tree.made && safe.branch === copy.tree.branch, ...this.trees.owner(copy.tree, safe.branch), ...this.roots(copy.tree), open } } : own ? { stands: safe.branch } : {}) };
     }
-    if (safe?.left) return { files: safe.left.length + left, names: safe.left, git: false, pushed: safe.branch, snapshot, comparison };
-    return { files: names.length + left, names, git: !safe, snapshot, comparison, ...(automatic ? { rest: restOf(copy, [...found, ...past, ...aside]) } : {}) };
+    if (safe?.left) {
+      const remaining = new Set(safe.left);
+      return { files: safe.left.length + left, names: safe.left, git: false, pushed: safe.branch, snapshot, comparison, rest: restOf(copy, [...found, ...past].filter(one => remaining.has(one.name)).concat(aside)) };
+    }
+    return { files: names.length + left, names, git: !safe, snapshot, comparison, rest: restOf(copy, [...found, ...past, ...aside]) };
   }
 
   /** What the next worktree has to know of where this one began. */
@@ -1499,6 +1503,7 @@ export class Copies {
     // It stays out of every copy, so what is there came later, and `look` does not see it.
     if (!names && statOf(folder, posix(WORKTREES)) && fs.readdirSync(path.join(folder, WORKTREES)).some((name) => name !== ".DS_Store")) return null;
     if ([...again.values()].some(file => file.shut) || (copy.tree && (!unchanged || repositories.length !== 1))) return null;
+    for (const name of await this.skipped(copy)) if (await hasFiles(path.join(folder, native(name)))) return null;
     if (!repositories.length) return unchanged ? {} : null;
     if ((!unchanged && !names && !held) || !this.repository) return null;
     const aside = new Set(copy.aside);
@@ -1512,8 +1517,6 @@ export class Copies {
     const latest = [];
     const files = await this.look(copy, latest);
     if (!this.ours(copy) || !this.here(copy) || !sameFiles(files, again) || standing(folder, latest) !== before) return null;
-    // Last, because nothing before it looks in there: somebody can have cloned something into such a folder and gone on with it.
-    if (copy.tree) for (const name of await this.skipped(copy)) if (await nests(path.join(folder, native(name)))) return null;
     return unchanged && !copy.tree ? {} : safe;
   }
 

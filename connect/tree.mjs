@@ -721,7 +721,8 @@ export class Trees {
         await recheck(ask, new Set(open.map(([, name]) => name)));
         // A commit of the working files cannot stand in for a different version
         // that is only staged. Keep both versions for the person to decide.
-        const staged = open.filter(([how]) => how !== "??" && how[0] !== " " && how[1] !== " ").map(([, name]) => name);
+        const staged = open.filter(([how, name]) => how !== "??" && how[0] !== " " && (how[1] !== " " || (how[0] === "D" && lies(name)))).map(([, name]) => name);
+        if (staged.length) throw Object.assign(problem("merge_staged"), { files: staged.slice(0, MOST_NAMED) });
         // Where a folder took the place of a file, `add` would take all that lies in it. What is gone in the index already neither of the two would find.
         const gone = open.filter(([how, name]) => how[1] !== " " && how !== "??" && (!lies(name) || lies(name).isDirectory())).map(([, name]) => name);
         await given([...new Set(gone)], "rm", "--cached", "--force", "--quiet");
@@ -730,8 +731,6 @@ export class Trees {
         // Somebody can have saved a file between that look and this one.
         if (this.stamp(folder, await this.changes(folder)) !== stands) throw problem("merge_moved");
         const tree = (await ask("write-tree")).trim();
-        // Only what is staged differs. It would be gone with the index, and a commit without a change is none.
-        if (staged.length) throw Object.assign(problem("merge_staged"), { files: staged.slice(0, MOST_NAMED) });
         if (tree === (await ask("rev-parse", `${commit}^{tree}`)).trim()) throw NOTHING_NEW;
         const made = (await ask("commit-tree", ...await this.signs(ask), "-p", commit, "-m", message, tree)).trim();
         const stood = new Names(to).head;
