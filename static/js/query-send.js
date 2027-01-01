@@ -686,10 +686,11 @@
     const edited = () => { if (!input.value.startsWith(pressed)) changed.resolve(false); };
     input?.addEventListener("input", edited);
     // Only a wait somebody notices says what it is for.
+    const notice = window.App.composerNotice;
     let said = "";
     const timer = setTimeout(() => {
-      window.App.composerNotice?.show("Goes out as soon as the files are ready.", { tone: "info", for: document.getElementById("sendButton") });
-      said = window.App.composerNotice?.current?.();
+      notice?.show("Goes out as soon as the files are ready.", { tone: "info", for: document.getElementById("sendButton") });
+      said = notice?.current?.();
     }, 400);
     window.updateQuestionInputAccess?.();
     try {
@@ -701,7 +702,7 @@
       return false;
     } finally {
       clearTimeout(timer);
-      if (said && said === window.App.composerNotice.current()) window.App.composerNotice.clear();
+      if (said && said === notice.current()) notice.clear();
       input?.removeEventListener("input", edited);
       readingFiles = false;
       window.updateQuestionInputAccess?.();
