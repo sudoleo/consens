@@ -178,3 +178,28 @@ test("retention: first worktree preview can run without reading every tracked fi
   copies.look = look;
   assert.equal((await copies.changes(id)).files.length, 1);
 });
+
+test("retention: installed packages can be put aside with the entire worktree", async t => {
+  const { dir, id, folder, copies } = await setup(t);
+  const pkg = path.join(folder, "node_modules", "pkg");
+  fs.mkdirSync(pkg, { recursive: true });
+  write(pkg, "only here", "index.js");
+  fs.symlinkSync(pkg, path.join(folder, "node_modules", ".bin"), process.platform === "win32" ? "junction" : "dir");
+  const lost = await copies.unsaved(id, () => true, true, true);
+  assert.equal(lost.git, false);
+  assert.ok(lost.dependencies);
+  copies.prepareDiscard(id, lost.snapshot);
+  await copies.drop(id, { checked: true });
+  assert.equal(fs.existsSync(folder), false);
+  assert.ok(has(dir, "only here"));
+});
+
+test("retention: a volume that refuses links is explained before adding a new file", async t => {
+  const { project, folder, merge } = await setup(t);
+  write(folder, "answer", "b");
+  git(folder, "add", "b");
+  git(folder, "commit", "-qm", "add");
+  t.mock.method(fs, "linkSync", noLinks);
+  await assert.rejects(merge(), { code: "merge_volume" });
+  assert.ok(!fs.existsSync(path.join(project, "b")));
+});

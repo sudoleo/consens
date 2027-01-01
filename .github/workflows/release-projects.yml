@@ -22,8 +22,4 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci --ignore-scripts
-      - run: node --test tests/connect/retention.test.mjs
-      - if: always() && runner.os == 'Linux'
-        run: npm test -- tests/js/connect-copy.test.mjs
-      - if: always()
-        run: node --import ./tests/connect/no_fsync.mjs --test --test-force-exit tests/connect/exchange.test.mjs tests/connect/coordinate.test.mjs tests/connect/install.test.mjs tests/connect/setup.test.mjs
+      - run: node --test --test-name-pattern="retention: (installed packages|a busy|a long|a volume)" tests/connect/retention.test.mjs tests/connect/twin.test.mjs

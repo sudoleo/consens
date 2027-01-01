@@ -1641,3 +1641,33 @@ test("discarding a folder copy keeps its only version separately and stops on un
   assert.equal((await second.post("drop", consent(warning))).json.code, "copy_uncertain");
   assert.equal(git(second.copy(), "log", "-1", "--format=%s").trim(), "only here");
 });
+
+test("retention: a busy worktree remains attached and the person can retry", async t => {
+  const { post, copy, app, chat } = await twin(t, {}, "hello", { prepare: at => committed(at(".")) });
+  const shown = await warning(post), folder = copy(), rename = fs.renameSync;
+  const stop = t.mock.method(fs, "renameSync", (from, to) => {
+    if (from === folder) throw Object.assign(new Error("busy"), { code: "EBUSY" });
+    return rename(from, to);
+  });
+  const response = await post("drop", consent(shown));
+  assert.deepEqual([response.status, response.json.code], [409, "copy_busy"]);
+  assert.equal(app.store.get(chat).twin.folder, folder);
+  assert.ok(fs.existsSync(folder));
+  stop.mock.restore();
+  await discard(post);
+});
+
+test("retention: a long discard yields a receipt, polling it never repeats the work", async t => {
+  const { post, app } = await twin(t);
+  const projects = app.runs.projects, rejoin = projects.rejoin.bind(projects);
+  const calls = t.mock.method(projects, "rejoin", async (...args) => {
+    await new Promise(resolve => setTimeout(resolve, 2300));
+    return rejoin(...args);
+  });
+  const start = await post("drop", { wait: true });
+  assert.equal(start.status, 202);
+  assert.match(start.json.check, /^[0-9a-f]{32}$/);
+  const done = await post("drop", { check: start.json.check });
+  assert.equal(done.json.code, "copy_unsaved");
+  assert.equal(calls.mock.callCount(), 1);
+});
