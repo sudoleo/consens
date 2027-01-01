@@ -1,0 +1,39 @@
+name: Git project checks for Connect 1.17.20
+on:
+  push:
+    branches: [check/windows-git-1.17.20]
+permissions:
+  contents: read
+jobs:
+  projects:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: 81bee12cd0b173bd01eb535716e33bf55d49968f
+          persist-credentials: false
+      - name: Verify the release commit
+        id: pinned
+        shell: bash
+        run: |
+          git rev-parse HEAD
+          test "$(git rev-parse HEAD)" = "81bee12cd0b173bd01eb535716e33bf55d49968f"
+          test -z "$(git status --porcelain)"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Worktrees and Windows paths
+        run: |
+          git --version
+          node --import ./tests/connect/no_fsync.mjs --test --test-force-exit tests/connect/tree.test.mjs tests/connect/windows_worktrees.test.mjs
+      - name: Project chats
+        if: ${{ !cancelled() && steps.pinned.outcome == 'success' }}
+        run: |
+          node --import ./tests/connect/no_fsync.mjs --test --test-force-exit --test-name-pattern="Windows warns|Windows explains|a worktree that rested|a worktree that went missing|a task whose worktree|what a task made in a worktree|in a project with Git nothing|the coordinating chat merges|a worktree the person chose|a model that begins in a copy|the worktree of a chosen answer|an answer of plan:.* uses the page" tests/connect/brought.test.mjs tests/connect/parting.test.mjs tests/connect/project.test.mjs tests/connect/projects.test.mjs tests/connect/browser_end.test.mjs
