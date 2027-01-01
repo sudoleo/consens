@@ -18,7 +18,7 @@ afterEach(() => { ctx?.dom.window.close(); ctx = null; });
 async function boot({ providers = {}, plans = { claude: true, chatgpt: true }, check = 3, checks = { claude: [], chatgpt: [] }, budget = { state: 'ok' }, settings: own = {}, reviewers = ['anthropic', 'gemini'], lineup, saved, answer } = {}) {
   const calls = [], settings = new Map(Object.entries(own));
   ctx = loadScripts(['static/js/connect.js', 'static/js/connect-key.js', 'static/js/limits.js', 'static/js/plan-checker.js', 'static/js/popover.js', 'static/js/agent-corrections.js', 'static/js/agent-review.js', 'static/js/review-message.js', 'static/js/plan-review.js', 'static/js/plan-check-menu.js'], {
-    body: '<p id="answerStatus"></p><div class="agent-answer"><div id="body"></div><div class="agent-watch-pill-row"><button class="agent-copy-pill"></button></div></div>',
+    body: '<select id="agentModelDropdown"></select><p id="answerStatus"></p><div class="agent-answer"><div id="body"></div><div class="agent-watch-pill-row"><button class="agent-copy-pill"></button></div></div>',
     before(w) {
       w.auth = { currentUser: { uid: 'u1', getIdToken: async () => 'token' } };
       w.crypto.randomUUID ??= () => 'r1';
@@ -27,7 +27,7 @@ async function boot({ providers = {}, plans = { claude: true, chatgpt: true }, c
       w.renderMarkdownFragment = text => w.document.createTextNode(text);
       w.ResizeObserver = class { observe() {} };
       w.App = {
-        withRequestDeadline: run => run(new AbortController().signal), activeConsensusPresetId: () => (lineup ? 'custom' : 'fast'), modelPrefs: (lineup || []).map(provider => ({ provider, checkId: `use-${provider}`, label: provider })),
+        withRequestDeadline: run => run(new AbortController().signal), activeConsensusPresetId: () => (lineup ? 'custom' : 'fast'), modelPrefs: (lineup || []).map(provider => ({ provider, checkId: `use-${provider}`, selectId: `model-${provider}`, label: provider })),
         aiConsent: { ensure: async () => true, refused: () => false, needed: () => false }, createModelMark: () => w.document.createElement('img'),
         userSettings: { get: name => settings.get(name), set: (name, value) => { settings.set(name, value); }, onChange() {} },
         tokenBudget: { view: () => budget, resetInfo: () => ({ clock: '01:00', ms: 60e3 }), fromResponse() {} },
@@ -46,7 +46,11 @@ async function boot({ providers = {}, plans = { claude: true, chatgpt: true }, c
     },
   });
   const { window: w, document: d } = ctx;
-  for (const provider of lineup || []) d.body.append(Object.assign(d.createElement('input'), { type: 'checkbox', id: `use-${provider}`, checked: true }));
+  for (const provider of lineup || []) {
+    const select = Object.assign(d.createElement('select'), { id: `model-${provider}` });
+    select.append(new w.Option(provider, provider));
+    d.body.append(Object.assign(d.createElement('input'), { type: 'checkbox', id: `use-${provider}`, checked: true }), select);
+  }
   w.App.agentReview.render = vi.fn();
   w.App.connect.setAccess('u1', plans);
   await vi.waitFor(() => expect(w.App.connect.status()).toBe('ready'));
@@ -133,7 +137,7 @@ it('names the one that was asked when it could not check either', async () => {
   const { more, press, main, d } = await boot({ answer: () => [409, { code: 'limit_reached', resets_at: LATER }] });
   more().click();
   press('ChatGPT');
-  await vi.waitFor(() => expect(d.querySelector('.review-message-body[data-state="words"]')?.textContent).toMatch(/^ChatGPT can check again from /));
+  await vi.waitFor(() => expect(d.querySelector('.plan-check-words')?.textContent).toMatch(/^ChatGPT can check again from /));
   expect(main().textContent).toBe('Have Claude check this');
 });
 
@@ -224,4 +228,33 @@ it('says what is left of a plan, of ChatGPT only while that is known', async () 
     expect(rows().slice(0, 2).map(row => row[1])).toEqual(['60% left', words]);
     ctx.dom.window.close();
   }
+});
+
+it('opens the lineup directly for an unusable choice and discloses the transfer before a check', async () => {
+  const { w, d, main, more, calls } = await boot({ plans: { chatgpt: true }, lineup: ['openai', 'gemini'] });
+  w.App.getModelOptionLabel = option => option?.textContent || '';
+  w.App.setModelSelectionState = (pref, on) => { d.getElementById(pref.checkId).checked = on; };
+  w.App.markConsensusPresetCustom = () => {};
+  d.getElementById('use-gemini').checked = false;
+  w.App.connect.changed();
+  expect(main()).toBeNull();
+  expect(more().textContent).toBe('Choose a reviewer');
+  more().click();
+  expect(d.querySelector('.reviewer-go')).toBeNull();
+  d.querySelector('[data-family="gemini"]').click();
+  expect(d.querySelector('.reviewer-foot').textContent).toContain('consens receives the chat');
+  expect(calls).toEqual([]);
+  d.querySelector('.reviewer-go').click();
+  await vi.waitFor(() => expect(calls[0].slice(0, 2)).toEqual(['PATCH', REVIEW]));
+});
+
+it('opens the plan’s model choice when its selected reviewer has disappeared', async () => {
+  const { w, main, more, calls } = await boot({ settings: { plan_checker: 'other', plan_checker_claude: 'retired' } });
+  w.App.openModelPicker = vi.fn();
+  expect(main()).toBeNull();
+  more().click();
+  expect(w.App.openModelPicker).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ level: 'checker:other' }));
+  expect(calls).toEqual([]);
+  w.App.planChecker.pickModel('claude', 'opus');
+  expect(main().textContent).toBe('Have Claude check this');
 });

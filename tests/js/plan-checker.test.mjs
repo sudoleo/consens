@@ -172,11 +172,9 @@ describe('a lineup of nobody', () => {
       draw();
       await rest();
       expect(calls).toEqual([]);
-      button().click();
-      await rest();
-      expect(calls).toEqual([]);
-      expect(ctx.dom.window.document.body.textContent).toContain('Choose at least one AI to check the answer.');
-      expect(button()).not.toBe(null);
+      expect(button()).toBeNull();
+      expect(w.document.querySelector('.plan-check-more').textContent).toBe('Choose a reviewer');
+      expect(w.document.querySelector('.plan-check-words').textContent).toContain('selected models');
     });
   }
 });

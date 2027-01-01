@@ -15761,7 +15761,11 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Inhalts. `reviewer_ids` lässt die Modellfamilie der Antwort weg und füllt ohne eigene
   Auswahl auf `DEFAULT_REVIEWERS` (zwei Hersteller, Gemini zuerst, nie Premium) auf; das
   Standard-Preset gilt nicht als Auswahl, `plan-review.js` lässt `comparison_models` dann
-  weg. Kontolöschung: `drop_account`. Tests: `tests/test_connect_review.py`, ohne Modellaufruf.
+  weg. `GET /agent/connect` liefert mit den Standardfamilien `review_status` je antwortendem
+  Abo (`review_options`). `disabled` gilt für jede Auswahl, `busy` und `unavailable` für die
+  Standardauswahl. Der Start prüft den Zugang, die konkrete Besetzung und die bereits
+  bekannten Wartezeiten erneut vor der Buchung. Kontolöschung über `drop_account`.
+  Tests in `tests/test_connect_review.py` ohne Modellaufruf.
 - Modelle von consens als Helfer (`connect_helpers.py`, eine Instanz `connect_helpers`):
   `routers/connect.py _allow_helpers` liest `consens_models` aus `POST /agent`, prüft
   Zustimmung und Stufe und legt mit `allow` die Erlaubnis für diese eine Antwort an; ohne sie
@@ -15836,7 +15840,10 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   zu zeigen gibt. Der Pfeil am Knopf (`chooser`, nur wenn `wayOf` mindestens zwei Wege findet) öffnet
   `App.planCheckMenu` (`static/js/plan-check-menu.js`, eigene `later`-Gruppe): Die Zeilen kommen aus
   `App.planChecker.byHand`, gestartet wird in `plan-review.js` (`start`), die Kontowahl bleibt unberührt.
-  Der Knopf liest beim Klick das aktuell gewählte Modell des angezeigten Anbieters.
+  Bei ungeeigneter eigener Auswahl öffnet „Prüfer wählen“ direkt die Aufstellung
+  (`lineup` und `chooseFamily` in `plan-check-menu.js`). `ways` beachtet auch
+  `App.connect.reviewStatus` und das Tageskontingent. Der Knopf liest beim Klick das
+  aktuell gewählte Modell des angezeigten Anbieters.
   Bei `failed` bevorzugt `offer` den bisherigen Prüfer und sein Modell, sofern verfügbar.
   Erst ein Klick fragt mit neuer Anfragekennung am selben Turn erneut an.
   Der Weg über `…/turns/{turn}/review` prüft die gespeicherte Antwort samt Chat.
@@ -15846,15 +15853,17 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   `tell_agent`. In Connect prüft `api.mjs reviewOptions` beide Wünsche derselben Anfrage
   mit einer gemeinsamen Freigabe. Die Bestätigung gilt nur für diese Anfrage.
   Unter der Zeile steht die Nachricht des Prüfers: `App.reviewMessage`
-  (`static/js/review-message.js`, `static/css/review-message.css`) zeichnet Grund oder
+  (`static/js/review-message.js`, `static/css/review-message.css`) zeichnet das
   Urteil (den Lauf zeigt der Knopf, `progress` in `plan-review.js`) und liefert den Text zum Übergeben, Zitieren und Kopieren; wann sie steht, entscheidet
   `messageOf` in `plan-review.js`. Ihr Platz ist direkt nach der Zeile der Antwort, Karten anderer
   Module (`plan-tasks.js`, `agent-memory.js`) stehen dahinter. Nur eine ausdrückliche Ablehnung (`refused`) nimmt eine Prüfung
   zurück, jeder Stand von consens läuft durch `arrived` (ein fertiger wird abgelegt),
   `startConsens` hält die Auswahl vor dem Warten fest, und
-  ein Nachsehen beim Rechner liest nur (`saved`). Der einmalige Hinweis zur
-  Gegenprüfung endet oberhalb des Verlaufs am Eingabefeld. Wenn
-  der Hinweis verschwindet, behält die Antwort seinen Platz unsichtbar und
+  ein Nachsehen beim Rechner liest nur (`saved`). Ein einziger Absatz direkt unter der Zeile
+  nennt entweder die Weitergabe (`.plan-check-hint`) oder den Grund einer Absage
+  (`.plan-check-words`). Eine Absage gibt den Platz für das Prüfergebnis frei.
+  Wenn die erste erfolgreiche Prüfung an einer anderen Antwort den Hinweis
+  ausblendet, behält die aktuelle Antwort seinen Platz unsichtbar und
   inaktiv (`.plan-check-space`), damit das Seitenende stehen bleibt. Für das
   Neuladen im selben Tab merkt sich `sessionStorage["plan-check-hint-turn"]`
   nur die betroffene Turn-ID. Im Verlauf entfällt dieser Platz. Tests:

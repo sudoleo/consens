@@ -29,15 +29,6 @@
   const known = () => String(get(KNOWN) || "").split(",").filter(id => SOURCES.includes(id));
   const active = () => (SOURCES.includes(get(SETTING)) ? get(SETTING) : "");
 
-  const limits = (device, plan) => App.connect.usage(device, plan).filter(item => !item.over);
-
-  function freeAt(device, plan) {
-    const times = limits(device, plan).filter(item => item.share <= 0.001).map(item => Date.parse(item.resetsAt)).filter(Number.isFinite);
-    return times.length ? Math.max(...times) : 0;
-  }
-
-  const clock = at => (new Date(at).toDateString() === new Date().toDateString() ? App.format.time(at) : App.format.upcoming(at));
-
   function modelsOf(device, plan, choice) {
     const part = App.connect.groups().find(item => item.plan === plan && item.models[0].device_id === device.id);
     const models = part?.models || [];
@@ -63,7 +54,7 @@
   // before that, or the operator closed it. The button below an answer stays.
   function closed(id, device, plan) {
     if (device.online && !device.check) return { kind: "update", words: t("The consens app on {computer} is out of date.", { computer: device.name }) };
-    return App.connect.checks(plan).includes(id) ? null : { kind: "shut", words: t("Automatic checking is off right now.") };
+    return App.connect.checks(plan).includes(id) && !(id === "consens" && App.connect.reviewStatus(plan) === "disabled") ? null : { kind: "shut", words: t("Automatic checking is off right now.") };
   }
 
   // One of the user's plans as a reviewer.
@@ -81,7 +72,7 @@
     const base = { id, plan, family: provider.family, name: provider.name, models, model, why, left, depths: depthsOf(device), depth: depthOf(device) };
     const say = (state, words, short, hint, title = words) => ({ ...base, state, words, short, hint, title });
     if (why?.kind === "limited") {
-      const at = freeAt(device, plan), time = at && clock(at);
+      const at = connect.resetOf(device.providers[plan]), time = at && connect.until(at);
       // Beside the model the day is enough; its hour stands in the menu.
       const day = time && time.split(",")[0];
       return at ? say("limited", t("{provider} checks from {time}", { ...names, time: day }), t("Checks from {time}", { time: day }), t("Used up until {time}", { time }), t("{provider} checks from {time}", { ...names, time }))
@@ -118,30 +109,6 @@
     const lineup = preset ? Object.keys(preset.models || {}).filter(id => preset.models[id]) : (App.modelPrefs || []).filter(pref => document.getElementById(pref.checkId)?.checked).map(pref => pref.provider);
     // Nobody stands in for a choice that leaves nobody: then nobody checks.
     return lineup.filter(family => family !== App.connect.PROVIDERS[plan].family);
-  }
-
-  // The same lineup to choose from, beside one answer of `plan` (plan-check-menu.js).
-  // The maker that answered stands there and cannot be chosen: nobody checks themselves.
-  function lineup(plan) {
-    const on = consensFamilies(plan), wrote = App.connect.PROVIDERS[plan].family;
-    return (App.modelPrefs || []).map(pref => {
-      const select = document.getElementById(pref.selectId), mine = pref.provider === wrote, chosen = !mine && on.includes(pref.provider);
-      return { family: pref.provider, label: pref.label, model: App.getModelOptionLabel?.(select?.options[select.selectedIndex]) || "", on: chosen,
-        why: mine ? t("Wrote this answer") : !chosen && on.length >= (App.runFamilyCap?.() ?? Infinity) ? t("No more than {count} at once", { count: on.length }) : "" };
-    });
-  }
-
-  // From the preset a choice of one's own begins with who would have checked. In
-  // it the maker of the answer keeps its place: it may check others' answers.
-  function chooseFamily(plan, family, on) {
-    const first = byDefault(), wanted = new Set(consensFamilies(plan));
-    if (on) wanted.add(family); else wanted.delete(family);
-    const moved = (App.modelPrefs || []).filter(pref => (first ? pref.provider !== App.connect.PROVIDERS[plan].family : pref.provider === family));
-    // Whoever goes makes room for whoever comes.
-    for (const state of [false, true]) {
-      for (const pref of moved) if (wanted.has(pref.provider) === state) App.setModelSelectionState(pref, state, { persist: true, animate: false });
-    }
-    App.markConsensusPresetCustom();
   }
 
   // consens' own reviewers: the same choice as for consens' own models.
@@ -181,7 +148,7 @@
 
   // Who could check one answer on a click (plan-check-menu.js): what the operator
   // closed is only the checking by itself. A plan never connected is nobody's.
-  const byHand = from => possible(from.plan).map(id => reviewer(id, from))
+  const byHand = from => possible(from.plan).filter(id => id !== "consens" || App.connect.reviewStatus(from.plan) !== "disabled").map(id => reviewer(id, from))
     .filter(item => item.state !== "away" || App.connect.side(item.plan).parts.length);
 
   // null where no own plan answers. `from`, `chosen`: a scheduled task has a
@@ -222,7 +189,10 @@
     change({ [KNOWN]: [id, ...known().filter(item => item !== id)].join(","), [SETTING]: id });
   }
 
-  const pickModel = (plan, id) => change({ [modelSetting(plan)]: id });
+  function pickModel(plan, id) {
+    change({ [modelSetting(plan)]: id });
+    App.planReview?.refresh();
+  }
 
   const pickDepth = id => change({ [DEPTH]: id });
 
@@ -266,5 +236,5 @@
   App.connect?.subscribe?.(redraw);
   for (const name of [SETTING, KNOWN]) App.userSettings?.onChange?.(name, redraw);
 
-  App.planChecker = { view, consensFamilies: preset => consensFamilies(App.connect.composer().plan, preset), nobody, lineup, chooseFamily, source: active, sources, byHand, start, turn, refines, pickModel, pickDepth, wish, wishes, modelOf, agreed: id => known().includes(id) };
+  App.planChecker = { view, consensFamilies: (preset, plan = App.connect.composer().plan) => consensFamilies(plan, preset), byDefault, nobody, source: active, sources, byHand, start, turn, refines, pickModel, pickDepth, wish, wishes, modelOf, agreed: id => known().includes(id) };
 })();

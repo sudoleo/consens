@@ -52,7 +52,7 @@ from app.services.connect_hub import (
     DEAD_SECONDS, HEARTBEAT_SECONDS, PROTOCOL, SEND_SECONDS, Line, LineError, Pace, hub, most_lines, parse,
 )
 from app.services.connect_relay import REFUSALS, RelayResponse, collected, failure, refusal, refusal_headers, until_gone
-from app.services.connect_review import reviewer_ids
+from app.services.connect_review import review_options
 from app.services.llm.agent_client import default_agent_model_id
 from app.services.llm.credentials import openrouter_api_key, resolve_developer_api_keys
 from app.services.llm.mock_llm import mock_llm_enabled
@@ -331,7 +331,7 @@ def list_computers(request: Request):
     return {"enabled": bool(providers), "providers": list(providers), "devices": rows,
             "checks": connect_access.automatic_checks(providers), "check_depths": connect_access.check_depths(),
             # Who of consens' models reads an answer where the user has no lineup of their own.
-            "reviewers": {provider: list(reviewer_ids(provider)) for provider in providers},
+            **review_options(providers, openrouter_api_key(resolve_developer_api_keys()), mock=mock_llm_enabled()),
             "apps": connect_access.app_downloads(), "mail": mailer.is_configured(),
             # Whoever may use a plan may read its guide /help/connect, also before it is public (pages.py).
             # It has one for the plans with sentences of their own.

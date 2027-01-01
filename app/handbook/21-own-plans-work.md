@@ -140,17 +140,15 @@ Skills and tools (MCP servers) set up for Claude Code or ChatGPT on the computer
 ## Have an answer checked {#plan-reviewers}
 words: reviewer, prüfen lassen, check this, second opinion, Prüfer beim eigenen Abo, Quick Normal Thorough, Claude checks ChatGPT, consens checks, gegenprüfen, review depth, feedback, soll jemand gegenlesen, GPT soll drüberschauen, let GPT look over it, code review, vor dem Merge prüfen, before I merge, kontrollieren lassen, let the other one check, Zweitmeinung, reviewed by another AI
 needs: own_plans
-Below a saved answer, choose [[Have consens check this]] or another plan. The selected model checks it. If confirmation expires, click again. Reviewers cannot open the project or run commands. For Git history, ask the answering agent to run git log.
+One plan is enough for [[Have consens check this]]. If consens checking is off, the button is hidden. Another connected plan can still check. If the selection cannot check an answer, use [[Choose a reviewer]]. Try later if busy, or at the time shown if your daily allowance is spent.
 
-A failure stays below the answer even with project activity closed. Retry names the reviewer and prefers the previous one if available. It rechecks the saved chat and answer without repeating the task, rerunning commands or changing the answer automatically. Usual limits apply.
+Failures stay below the answer even with project activity closed. If confirmation expires, click again. Retry prefers the previous reviewer and checks the saved chat without repeating the task or changing the answer. Reviewers cannot open the project or run commands. For Git history, ask the answering agent to run git log.
 
-To check each new answer automatically, open [[Reviewers]] in the (+) menu or in the model’s menu and choose one; it then stands beside the model. You can use the other plan, the same plan or consens.
+For automatic checks, open [[Reviewers]] in (+) or the model menu. Choose the same plan, another plan or consens. A plan uses its own limit. With the chat open, consens reads the chat without files and uses your daily allowance.
 
-[[Quick]] reads the chat and the answer, [[Normal]] also commands and changed files at the end, [[Thorough]] reads along during the work and can pause it when a step looks risky. The provider can improve its answer once from the feedback{% if has.gemini_plan %} (not Gemini){% endif %}.
+[[Quick]] reads the chat and answer. [[Normal]] also reads commands and file changes at the end. [[Thorough]] follows the work and can pause risky steps. The provider can improve its answer once from feedback{% if has.gemini_plan %} (except Gemini){% endif %}.
 
-In the iPhone app the reviewers are in the menu of the model’s name; once one is chosen, the line above the message field on the start screen opens them too. [[Model and depth]] there sets which model checks and how thoroughly.
-
-A plan that checks uses its own limit; consens uses the daily allowance, reads the chat but not the files, and checks once the chat is open.
+On iPhone, tap the model name or, once a reviewer is chosen, the line above the message field on the start screen. [[Model and depth]] sets the model and how thoroughly it checks.
 
 ## Several models answer the same task {#plan-several}
 words: ask several at once, compare answers, mehrere antworten, parallel models, Varianten, best of, two models, go on with this, vergleichen Claude ChatGPT, beide gleichzeitig machen lassen, let both try, Claude und ChatGPT gegeneinander, wer macht es besser, zwei Lösungen, several versions, run it with both

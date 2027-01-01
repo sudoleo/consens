@@ -265,6 +265,7 @@
       state.help = data?.help === true;
       state.checks = record(data?.checks) ? data.checks : {};
       state.depths = Array.isArray(data?.check_depths) ? data.check_depths : [];
+      state.reviewStatus = data?.review_status;
       state.reviewers = record(data?.reviewers) ? data.reviewers : {};
       state.status = "ready";
       state.loadedAt = Date.now();
@@ -319,7 +320,8 @@
     retryMs = offline && offline === offlineDevice ? Math.min(20000, retryMs * 2) : 2000;
     offlineDevice = offline;
     const failed = state.status === "failed";
-    if (!(picked?.reason || failed) || !state.allowed.length) return;
+    // A single refresh serves every answer waiting for a provider cooldown.
+    if (!(picked?.reason || failed || state.allowed.some(plan => state.reviewStatus?.[plan] === "busy")) || !state.allowed.length) return;
     timer = setTimeout(() => {
       timer = 0;
       if (document.visibilityState === "hidden") return;
@@ -1753,6 +1755,7 @@
     // How far a plan may look at the work of an answer, as the operator says.
     depths: () => state.depths || [],
     // The families that read its answers at consens, without a lineup of the user's.
+    reviewStatus: plan => state.reviewStatus?.[plan],
     reviewers: plan => (Array.isArray(state.reviewers?.[plan]) ? state.reviewers[plan] : []),
     // The state of the access moved on: every surface draws again.
     changed: emit, user: () => state.uid,
@@ -1781,7 +1784,7 @@
     },
     allowed: () => state.allowed.slice(), status: () => state.status, devices: () => state.devices.slice(),
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
-    planOf: id => parse(id)?.plan || "", planOfFamily, otherPlan, owns, entry, remember, lastPick: side => remembered().last[side] || null, groups, rows, help, blocked, resetOf, usage, usageLines, pickedLeft, askUsage, composer, card, freeAgain, sendBlocker, connectLabel, ofSeveral, requirements,
+    planOf: id => parse(id)?.plan || "", planOfFamily, otherPlan, owns, entry, remember, lastPick: side => remembered().last[side] || null, groups, rows, help, blocked, resetOf, until, usage, usageLines, pickedLeft, askUsage, composer, card, freeAgain, sendBlocker, connectLabel, ofSeveral, requirements,
     firstReady,
   };
 })();

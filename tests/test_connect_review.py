@@ -91,6 +91,7 @@ def server(monkeypatch):
     app.state.limiter = limiter
     app.add_exception_handler(HTTPException, main.handle_http_exception)
     app.include_router(router_module.router)
+    app.include_router(connect.router)
     with TestClient(app) as client:
         yield SimpleNamespace(client=client, models=models, reviews=reviews, consent=consent, clock=clock, db=db)
         models.gate.set()
@@ -313,7 +314,8 @@ def test_what_has_to_be_true_before_anything_goes_out(server, monkeypatch):
         refused = post(server, **wrong)
         assert (refused.status_code, refused.json()["code"]) == (422, "invalid_request") and MARKER not in refused.text
     premium = next(model for model in cfg.PREMIUM_MODELS if model in cfg.PROVIDERS["gemini"].models)
-    assert post(server, comparison_models={"gemini": premium}).status_code == 403
+    refused = post(server, comparison_models={"gemini": premium})
+    assert (refused.status_code, refused.json()["code"]) == (403, "model_unavailable")
     monkeypatch.setenv("CONNECT_CHECK_OFF", "chatgpt:consens")
     assert post(server, automatic=True).json()["code"] == "disabled"
     monkeypatch.setenv("CONNECT_CHATGPT", "off")
@@ -447,3 +449,63 @@ def test_the_mock_reviews_without_a_model_or_a_cost(server, monkeypatch):
     post(server, "r2", request={"question": "no objections please"})
     assert ended(server, "r2")["audit"]["claims"] == []
     assert server.models.asked == [] and agent_quota.spent_amount(ledger(server)) == 0
+
+
+def test_review_availability_is_known_before_sending_the_chat(server, monkeypatch, caplog):
+    monkeypatch.setattr(connect.devices, "list", lambda uid: [])
+    monkeypatch.setenv("CONNECT_CHATGPT", "off")
+    monkeypatch.setenv("CONNECT_CHECK_OFF", "claude:consens")
+    monkeypatch.setattr(connect, "openrouter_api_key", lambda keys: "key")
+    monkeypatch.setattr(connect, "mock_llm_enabled", lambda: False)
+
+    def state():
+        return server.client.get("/agent/connect", headers={"Authorization": f"Bearer {UID}"}).json()
+
+    assert server.client.get("/agent/connect").status_code == 401
+    ready = state()
+    assert ready["providers"] == ["claude"] and "consens" not in ready["checks"]["claude"]
+    assert ready["reviewers"]["claude"] and ready["review_status"] == {"claude": "ready"}
+    monkeypatch.setattr(connect, "openrouter_api_key", lambda keys: None)
+    monkeypatch.setattr(router_module, "openrouter_api_key", lambda keys: None)
+    monkeypatch.setattr(router_module, "mock_llm_enabled", lambda: False)
+    assert state()["review_status"] == {"claude": "disabled"}
+    refused = post(server, written_by="claude", comparison_models=None)
+    assert refused.json()["code"] == "review_disabled"
+    assert "no provider key" in caplog.text and MARKER not in caplog.text + refused.text
+    assert not server.models.asked and not ledger(server)
+    monkeypatch.setattr(connect, "mock_llm_enabled", lambda: True)
+    assert state()["review_status"] == {"claude": "ready"}
+
+
+def test_missing_default_and_chosen_reviewers_have_distinct_refusals(server, monkeypatch, caplog):
+    monkeypatch.setattr(router_module, "review_models", lambda ids: {})
+    assert post(server, comparison_models=None).json()["code"] == "review_unavailable"
+    assert post(server).json()["code"] == "model_unavailable"
+    assert "review_unavailable" in caplog.text and "model_unavailable" in caplog.text
+    assert MARKER not in caplog.text
+    assert not server.models.asked and not ledger(server)
+
+
+def test_only_a_wholly_busy_lineup_blocks_the_check(server, monkeypatch):
+    from app.services.agent_provider_limits import ProviderCooldowns
+
+    busy = ProviderCooldowns()
+    monkeypatch.setattr(connect_review, "provider_cooldowns", busy)
+    models = connect_review.review_models({"gemini": GEMINI, "qwen": QWEN})
+    busy.record(models["gemini"], "key", SimpleNamespace(status_code=429))
+    assert post(server, comparison_models={"gemini": GEMINI}).json()["code"] == "provider_busy"
+    assert not server.models.asked and not ledger(server)
+    assert post(server, "r2").status_code == 202
+    assert ended(server, "r2")["status"] == "partial"
+    assert len(server.models.asked) == 1
+
+
+def test_the_device_list_distinguishes_a_missing_default_from_a_cooldown(monkeypatch):
+    from app.services.agent_provider_limits import ProviderCooldowns
+
+    busy = ProviderCooldowns()
+    monkeypatch.setattr(connect_review, "provider_cooldowns", busy)
+    monkeypatch.setattr(connect_review, "reviewer_ids", lambda plan: {"gemini": GEMINI} if plan == "claude" else {})
+    busy.record(connect_review.review_models({"gemini": GEMINI})["gemini"], "key", SimpleNamespace(status_code=429))
+    assert connect_review.review_options(("claude", "chatgpt"), "key", mock=False)["review_status"] == {
+        "claude": "busy", "chatgpt": "unavailable"}

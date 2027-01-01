@@ -1,10 +1,10 @@
 /* What a reviewer says about an answer (review-message.js): a message of its
    own below it, on the page like an answer and under its maker's logo and name,
-   which say that somebody else speaks. Failed it is one line at the same place. */
+   which say that somebody else speaks. */
 .review-message { margin-top: var(--space-4); }
 /* Under the newest answer a press makes room for what the reviewer will say
    and brings it into view (plan-review.js start): the words arrive in it, and
-   nothing the user reads moves then. The room stays, also after a Stop. An
+   nothing the user reads moves then. A refusal or stop releases the room. An
    older answer keeps the same room, so that the ones below it hold still. */
 #agentAnswer > .review-message.has-room, .review-message.keeps-room { min-height: 176px; }
 .review-message.keeps-room.is-several { min-height: 280px; }
@@ -21,7 +21,6 @@
 .review-message-mark { width: 18px; height: 18px; }
 .review-message-mark :is(img, svg) { width: 16px; height: 16px; }
 .review-message-name { font-weight: var(--font-weight-medium); }
-.review-message-body:not([data-state="said"]) .review-message-name { color: var(--ink-2); font-weight: var(--font-weight-regular); }
 .review-message-text { margin-top: 4px; overflow-wrap: anywhere; }
 .review-message-text > :first-child { margin-top: 0; }
 .review-message-text > :last-child { margin-bottom: 0; }

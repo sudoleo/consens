@@ -3424,7 +3424,7 @@ das antwortende Abo noch einmal und, abgesetzt, consens.
   (`consensFamilies`, höchstens vier), und darunter ihre Zahl („2 unabhängige KIs verschiedener Anbieter“, bei einer
   „Eine KI eines anderen Anbieters“). Ein Klick auf die Zeichen (`.reviewer-set`, am Handy eine eigene Zeile „KIs wählen“) öffnet die Aufstellung: jede KI zum
   An- und Abwählen, die der Antwort grau mit „Schrieb diese Antwort“, unten „Mit 3 KIs prüfen“. Es ist dieselbe Auswahl
-  wie neben dem Modell (`planChecker.lineup`, `chooseFamily`), keine zweite; aus dem Standard beginnt sie mit denen, die
+  wie neben dem Modell (`lineup` und `chooseFamily` in `plan-check-menu.js`); aus dem Standard beginnt sie mit denen, die
   sonst geprüft hätten. Das genaue Modell je KI wählt man weiter neben dem Modell. Das Tageskontingent steht rechts, sobald höchstens ein Viertel übrig ist. Keine
   Empfehlung, kein Abzeichen.
 - **Wer gerade nicht kann, steht grau mit seinem Grund da** (`planChecker.byHand`), eine Uhrzeit rechts, alles andere als
@@ -3433,7 +3433,7 @@ das antwortende Abo noch einmal und, abgesetzt, consens.
 - **Dasselbe Abo** geht über denselben Weg wie das andere (`POST …/review` mit dessen `model_id`). Programme
   ohne `check` in der Begrüßung lehnen das ab; dort steht die Zeile grau.
 - Während der Prüfung gibt es keinen Pfeil, sein Platz bleibt. Die Zeile am Knopf nennt den, der
-  gefragt wurde, auch nach dem Neuladen; konnte er nicht, sagt es die Nachricht darunter (`checkerOf`).
+  gefragt wurde. Bei einer Absage nennt der Hinweis direkt darunter den Grund.
 
 ### Die Nachricht des Prüfers
 
@@ -3447,10 +3447,8 @@ des Prüfers, auf jedem Gerät und nach jedem Neuladen gleich, denn sie wird aus
 gezeichnet.
 
 - **Solange geprüft wird, sagt es der Knopf selbst:** „ChatGPT prüft…“ mit „Stoppen“ steht an seiner Stelle, so breit
-  wie er, und sonst nirgends. Darunter kommen dann die Worte des Prüfers oder der Grund, warum es keine gibt,
-  ohne eigene Fläche: Logo und Name sagen, wer spricht. Nach einem Klick hält die Seite den Platz dafür frei
-  (`has-room`) und bringt ihn einmal ins Bild; danach bewegt sich nichts mehr, und von selbst
-  öffnet sich nichts. Mit [Verfeinern](#verfeinern) spricht bis zum Ende die Zeile der Antwort,
+  wie er, und sonst nirgends. Die Seite hält Platz für die Worte des Prüfers frei
+  (`has-room`). Eine Absage oder ein Abbruch gibt diesen Platz wieder frei. Mit [Verfeinern](#verfeinern) spricht bis zum Ende die Zeile der Antwort,
   die Nachricht kommt danach und nennt darunter, wie viele Sätze verbessert wurden.
 - **Fehlt `summary`** (ältere Programme, ein Modell, das das Feld auslässt), zählt die Seite die
   Marken: „2 Anmerkungen zu dieser Antwort.“ Eine Prüfung scheitert nie an diesem Feld.
@@ -3530,16 +3528,30 @@ ist leer), 409 `busy`, `cancelled`, `signed_out`, `not_eligible` …, 413 `too_l
 
 ### Durch die Modelle von consens
 
-Vor dem ersten Mal muss die Zustimmung zu den KI-Anbietern vorliegen (`ai-consent`).
-Nur beim ersten Mal steht unter dem Knopf „Der Chat bis zu dieser Antwort geht dafür
-an consens. Die Prüfung nutzt dein Tageskontingent.“ („The chat up to this answer goes
-to consens for this. The check uses your daily allowance.“). Er steht immer da, bevor
-etwas hinausgeht: unter der neuesten Antwort von selbst, an einer älteren mit dem ersten
-Klick, der noch nichts sendet; erst der zweite startet. Während der Prüfung steht dort die
-Nachricht des Prüfers, und nach der ersten fertigen kommt der Satz nie wieder; gemerkt wird das am
-Konto (`plan_check_explained`). Ist das
-Kontingent leer, steht statt des Knopfs „Ab {time} kannst du diese Antwort von anderen
-KIs prüfen lassen.“ („From {time} you can have other AIs check this answer.“).
+Ein verbundenes Abo genügt. Die Liste der Rechner (`GET /agent/connect`) liefert für
+jedes zugelassene Abo die üblichen Prüfer und `review_status`. Diese Auskunft braucht
+weder eine Frage aus dem Chat noch einen Aufruf beim Anbieter.
+
+- `disabled` bedeutet, dass der Server keinen Zugang zu Prüfmodellen hat. Der Knopf
+  für consens entfällt. Ein anderes bereites Abo kann weiterhin prüfen.
+- `ready`, `busy` und `unavailable` beschreiben die Standardauswahl. Bei `busy` läuft
+  für alle eine Wartezeit beim Anbieter, bei `unavailable` fehlt ein passendes Modell.
+  Eine eigene Auswahl wird getrennt beurteilt. Bleibt dabei niemand übrig, öffnet
+  „Prüfer wählen“ direkt die Aufstellung. Bei leerem Tageskontingent steht die
+  nächste Uhrzeit am Platz der Prüfung.
+- Der Start prüft erneut. Ein fehlender Serverzugang ergibt `review_disabled`,
+  ein fehlendes Standardmodell `review_unavailable`, eine ungeeignete eigene Auswahl
+  `model_unavailable` und eine laufende Wartezeit aller Prüfer `provider_busy`.
+  `disabled` betrifft die Freigabe des Abos oder der automatischen Prüfung.
+  `CONNECT_CHECK_OFF` allein sperrt den manuellen Klick nicht. Im Protokoll stehen
+  Fehlercodes und technische Gründe ohne den Inhalt des Chats.
+
+Vor der ersten Prüfung muss die Zustimmung zu den KI-Anbietern vorliegen. Der Hinweis
+„consens erhält den Chat bis hierher und nutzt dein Tageskontingent.“ steht direkt
+unter der Zeile. An einer älteren Antwort oder wenn dort ein anderer Hinweis steht,
+zeigt ihn der erste Klick, der nächste startet. Ein Fehler ersetzt den Hinweis und
+lässt keinen Platz für ein Ergebnis frei. Eine erfolgreiche Prüfung merkt sich das
+Konto mit `plan_check_explained`.
 
 1. **Beim Chat vormerken:** `PATCH /agent/chats/{chat}/turns/{turn}/review {request_id,
    automatic, findings_to_agent?, tell_agent?}` → `{chat_id, turn_id, review, request}`. `automatic` sagt,

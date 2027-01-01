@@ -1,6 +1,6 @@
 """The check of a plan's answer by consens' models (docs/connect.md
-"Durch die Modelle von consens"). The browser sends question and answer after
-its user clicked; nothing of them is stored or logged, also not in an error."""
+"Durch die Modelle von consens"). The browser sends the chat only for a requested
+check. Neither storage nor logs get any of its content, including on failure."""
 
 from __future__ import annotations
 
@@ -20,7 +20,9 @@ from app.services import connect_access
 from app.services.agent_background import AgentRunStopped, AgentShuttingDown
 from app.services.agent_runtime import AgentCapacityExceeded
 from app.services.connect_relay import HEADERS
-from app.services.connect_review import ReviewedAnswer, ReviewLost, connect_reviews, review_models, reviewer_ids
+from app.services.connect_review import (
+    ReviewedAnswer, ReviewLost, connect_reviews, review_models, reviewer_ids, reviewers_busy,
+)
 from app.services.llm.credentials import openrouter_api_key, resolve_developer_api_keys
 from app.services.llm.mock_llm import mock_llm_enabled
 from app.services.user_settings import MAX_REVIEWER_INSTRUCTIONS_CHARS, reviewer_instructions
@@ -30,7 +32,10 @@ router = APIRouter()
 REVIEW_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}")
 REFUSALS = {
     "invalid_request": (422, "This answer cannot be checked."),
-    "model_unavailable": (422, "No reviewer is available for this answer right now."),
+    "model_unavailable": (422, "Choose another reviewer for this answer."),
+    "review_disabled": (403, "Checking by consens is off."),
+    "review_unavailable": (503, "No reviewer is available right now. Try again later."),
+    "provider_busy": (429, "The reviewers are busy. Try again later."),
     "interrupted": (404, "This check was interrupted. Start it again."),
     "cancelled": (409, "This check was stopped."),
     "busy": (429, "Too many checks are running right now. Try again in a moment."),
@@ -38,6 +43,8 @@ REFUSALS = {
 
 
 def _no(code: str) -> HTTPException:
+    if code in {"review_unavailable", "model_unavailable", "provider_busy", "busy"}:
+        logging.warning("Connect review refused code=%s", code)
     status, error = REFUSALS[code]
     return HTTPException(status_code=status, detail={"error": error, "code": code},
                          headers={"Retry-After": "5"} if code == "busy" else None)
@@ -93,6 +100,7 @@ def _start(request: Request, body: bytes) -> dict:
         raise _no("invalid_request") from None
     if payload.written_by not in providers or (
             payload.automatic and "consens" not in connect_access.automatic_checks(providers)[payload.written_by]):
+        logging.warning("Connect review refused code=disabled automatic=%s", payload.automatic)
         raise _refused("disabled")
     require_ai_consent(uid)
     try:
@@ -100,14 +108,23 @@ def _start(request: Request, body: bytes) -> dict:
     except TierStatusUnavailable:
         raise HTTPException(status_code=503, detail="Our database isn’t responding right now. Try again in a moment.") from None
     ids = reviewer_ids(payload.written_by, payload.comparison_models)
-    require_model_access(uid, ids.values())
+    try:
+        require_model_access(uid, ids.values())
+    except HTTPException as exc:
+        if exc.status_code != 403:
+            raise
+        logging.warning("Connect review refused code=model_unavailable reason=premium")
+        raise HTTPException(403, detail={"code": "model_unavailable", "error": exc.detail}) from None
+    key = openrouter_api_key(resolve_developer_api_keys())
+    mock = mock_llm_enabled()
+    if not key and not mock:
+        logging.error("Connect review has no provider key")
+        raise _no("review_disabled")
     models = review_models(ids)
     if not models:
-        raise _no("model_unavailable")
-    key = openrouter_api_key(resolve_developer_api_keys())
-    if not key and not mock_llm_enabled():
-        logging.error("Connect review has no provider key")
-        raise _no("model_unavailable")
+        raise _no("review_unavailable" if payload.comparison_models is None else "model_unavailable")
+    if not mock and reviewers_busy(models, key):
+        raise _no("provider_busy")
     usage_key = f"connect-review:{payload.review_id}"
 
     def reserve() -> bool:

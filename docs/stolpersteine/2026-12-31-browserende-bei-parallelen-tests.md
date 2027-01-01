@@ -10,4 +10,6 @@
 
 Am selben Tag blieben bei einem weiteren Lauf Projektantwort und Adresse leer. `tests/connect/hosting.test.mjs:197` meldete `Received type undefined (undefined)`, `tests/connect/running.test.mjs:57` meldete `Cannot destructure property 'host' of 'object null' as it is null.` und `tests/connect/safety.test.mjs:65` meldete `Error: waited in vain: () => !session.alive`. Alle drei bestanden im vorherigen Lauf und unmittelbar darauf einzeln hintereinander.
 
+Am 01.01.2027 in einem parallelen Browserlauf meldeten `tests/e2e/test_connect_projects_real.py:106` und `tests/e2e/test_connect_browser_real.py:72` beim Start des lokalen Testprojekts „Wartet auf MacBook Pro“. Beide Testverbindungen schlossen nach rund 40 Sekunden. Danach meldete der Server `503:device_offline`. Ein Zusammenhang mit der Last wird vermutet.
+
 **Vorschlag:** Die Zahl der gleichzeitigen Connect-Tests bei paralleler Arbeit begrenzen und die Wartezeiten für Prozessabfragen separat messen.
