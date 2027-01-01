@@ -857,9 +857,10 @@ immer zu sehen:
 - Die Helfer einer laufenden Antwort stehen an einem festen Platz: in einer Zeile oben im
   Eingabefeld („1 von 2 fertig“, Zeichen der Anbieter, Zeit), ob ein Aufruf sie brachte oder
   mehrere. Zwischen den Zeilen im Chat rückten sie mit jeder Nachricht hoch und wieder herunter;
-  dort steht nur noch, worauf die Antwort wartet („Wartet auf 2 Helfer…“), was sie sich schreiben und wer berichtet hat. Ein Klick klappt die
-  Zeilen je Helfer nach oben auf, viele scrollen darin. Von selbst öffnet sich nichts, und auf
-  oder zu gilt, solange der Tab lebt. Der Text im Chat bewegt sich dabei nicht. Ist der Rechner nicht erreichbar,
+  dort steht nur noch, worauf die Antwort wartet („Wartet auf 2 Helfer…“), was sie sich schreiben und wer berichtet hat. Ein Klick auf die Zeile öffnet direkt
+  einen Helfer. Rückfragen haben Vorrang, dann laufende Arbeiten, dann das zuletzt beendete
+  Ergebnis. Die Namen im Fenster wechseln den Helfer. Der Pfeil öffnet die Übersicht darüber,
+  viele Zeilen scrollen darin. Die App mit eigener Leiste behält ihre Liste. Der Text im Chat bewegt sich dabei nicht. Ist der Rechner nicht erreichbar,
   steht das da, ohne Uhr. Die Zeile geht mit dem Ende des Laufs; danach stehen die Helfer
   im Verlauf der Antwort. Ein Klick auf einen Helfer öffnet ihn [neben dem Chat](#die-leiste-am-chat), wo dafür kein Platz ist in einem Fenster: Auftrag, laufende Arbeit, Antwort, ein Feld „Dem Helfer schreiben“, dessen
   Knopf ohne Text den Helfer stoppt. Es öffnet sich nie von selbst, ändert seine Größe nicht, wenn Text
@@ -1875,7 +1876,7 @@ Tests: `tests/connect/easy.test.mjs`, `tests/js/{computer-load,connect-strain}.t
 
 ## Auslastung
 
-Wie ausgelastet der Rechner ist: Prozessor, Speicher und Festplatte, als eigener Abschnitt am Ende des Fensters „Limits“ und, wer das
+Wie ausgelastet der Rechner ist: Prozessor, Speicher und Festplatte, als eigener Abschnitt am Ende der Seite „Limits“ und, wer das
 will, als feine Zeile in der Seitenleiste (`connect/gauges.mjs`, `static/js/computer-load.js`). `GET /load` liefert nur
 Zahlen, keine Namen; lesen darf sie, wer die Aufgabenliste des Rechners lesen darf (dasselbe Konto).
 
@@ -1888,16 +1889,16 @@ Zahlen, keine Namen; lesen darf sie, wer die Aufgabenliste des Rechners lesen da
   Gigabytes kämpfen und mit wenigen nicht. Die Zahl steht im Hinweis der Zeile. Die Festplatte färbt sich unter 10 GB
   (bei kleinen unter 10 %). Der Prozessor färbt sich, wenn 8 s lang höchstens 5 % frei waren, und bleibt es, bis mehr als
   15 % frei sind; das entscheidet die Seite (`FULL`), denn kurz voll macht ihn jedes Programm, das startet.
-- **Zugeklappt:** Im Fenster steht vom Rechner zuerst nur der Name, denn wer „Limits“ öffnet, meint meist die Abos. Ein Klick
+- **Zugeklappt:** Auf der Seite steht vom Rechner zuerst nur der Name, denn wer „Limits“ öffnet, meint meist die Abos. Ein Klick
   klappt Werte und Schalter auf; das merkt sich der Browser je Rechner (`consensio.computerLoad.unfolded.v1`). Wer über die
   angeheftete Zeile kommt, sieht ihren Rechner gleich aufgeklappt.
-- **Welche Rechner:** im Fenster alle, die da sind und `load` melden, zuerst der des offenen Chats, sonst der zuletzt
+- **Welche Rechner:** auf der Seite alle, die da sind und `load` melden, zuerst der des offenen Chats, sonst der zuletzt
   benutzte. Nur dieser hat die Nadel, seine Werte zeigt die Zeile. Antwortet einer nicht, stehen Striche statt Zahlen da.
-- **Gemessen wird nur, wenn jemand hinsieht:** alle 2 s bei aufgeklapptem Rechner im offenen Fenster, alle 5 s bei angehefteter Zeile, nie in einem
+- **Gemessen wird nur, wenn jemand hinsieht:** alle 2 s bei aufgeklapptem Rechner auf der offenen Seite, alle 5 s bei angehefteter Zeile, nie in einem
   verdeckten Tab. Fragen innerhalb von 1,5 s bekommen dieselbe Antwort, aus wie vielen Tabs und Geräten sie auch kommen.
   Prozessor und Platte liest Node selbst; der Speicher fragt höchstens alle 5 s das System (auf dem Mac `sysctl`).
   Auf einem M-Mac kostet beides unter 0,1 % eines Kerns.
-- **„Im Blick behalten“** heftet Zeichen und Wert über die Kontozeile; was sie heißen, sagt der Hinweis. Bei eingeklappter
+- **„Im Blick behalten“** heftet Zeichen und Wert unter die Zeile „Limits“; was sie heißen, sagt der Hinweis. Bei eingeklappter
   Seitenleiste bleiben unten links drei Striche, so voll wie belegt ist, am Handy steht es nur in der Seitenleiste. Ein Klick öffnet „Limits“. Gemerkt je Browser und Konto
   (`consensio.computerLoad.v1`). Ist der Rechner weg, bleibt die Zeile ohne Zahlen stehen. In der iPhone-App mit Tableiste gibt
   es das Anheften nicht: Dort fehlt der Fuß der Seitenleiste.
@@ -6487,25 +6488,25 @@ Rechner verbunden ist. Tests: `tests/connect/carried.test.mjs`, `tests/test_carr
   öffnet die Modelle. In der iPhone-App steht das Modell in der Kopfzeile, die Zeile nennt dort,
   wer prüft, und den Ordner. Beide Menüs kommen aus `nativeModelMenu`, samt der Zeile zur
   Einrichtung unter „Alle Modelle“; die App selbst kennt nichts davon.
-- **Limits**: ein Fenster für alle, am Ring der Seitenleiste, aus der Modellauswahl und
-  am Handy in den Einstellungen. Erst consens, dann ChatGPT und Claude. Das Fenster
-  beantwortet auf einen Blick, wo wie viel übrig ist: je Limit eine Zeile mit Balken und
-  Prozent. Worte stehen nur unter einem knappen Limit, und zwar eine Angabe: „Reicht so
-  bis Samstag“, sonst wann es wieder voll ist. Farbe trägt nur dieser eine Wert. Der Name
-  des Abos ist der Link zur Verbrauchsseite des Anbieters. Alles Weitere steht unter
-  Einstellungen › Konto, ein Klick auf den Titel „Limits“ führt hin: Tarif, Stand,
-  „Wieder voll“ für jedes Limit, „Verwalten“ (Vorgabe von OpenAI), Watches, Kosten eines
-  Laufs. Bei gleicher `subscription` desselben Anbieters zeigen Ring, Limits und Nutzung
+- **Limits**: eine Seite für alle, aus der Zeile „Limits“ der Seitenleiste, der Modellauswahl, dem Hinweis bei
+  knappem Rest und den Einstellungen; am Handy ein Blatt. Erst consens, dann ChatGPT und Claude. Je Abo eine Karte mit Tarif und
+  „Verwalten“ (Vorgabe von OpenAI), je Limit eine große Zahl, ein Balken und wann es wieder voll ist. Darunter
+  steht, ob es bis dahin reicht oder wann es leer ist. Amber heißt „wenig übrig“, Rot „nichts
+  übrig“, Grau „nicht von jetzt“; mehr Farben gibt es nicht.
+  Bei gleicher `subscription` desselben Anbieters zeigen Zeile, Limits und Nutzung
   den jüngsten Messwert beider Rechner. Eine Meldung ohne Verbrauch verdrängt ihn nicht.
   Fehlt die Kennung, bleibt jeder Rechner einzeln sichtbar, selbst bei gleicher gekürzter Adresse.
   Ist die Messung älter als 15 Minuten oder der Rechner aus, erscheint der Wert grau mit
-  Uhrzeit. Bei ChatGPT steht sie in den Einstellungen immer da, weil nur eine
-  Antwort ihn erneuert. Öffnen fragt je Rechner höchstens alle 60 s
-  (`POST /usage`). Fehlt ein Zeitfenster, fehlt seine Zeile. „Reicht so bis Mittwoch“
-  steht nur da, wenn mindestens 15 % der Zeit und des Limits verbraucht sind und es
+  Uhrzeit. Bei ChatGPT steht sie immer da, weil nur eine
+  Antwort ihn erneuert. Hat ChatGPT noch nichts gemeldet, steht „Verbrauch unbekannt“ mit einem Strich statt einer Zahl.
+  Öffnen fragt je Rechner höchstens alle 60 s
+  (`POST /usage`), „Aktualisieren“ sieht jederzeit nach. Solange gefragt wird, stehen die letzten Werte da und oben „Wird aktualisiert…“.
+  Kommt nichts, nennt die Karte den Grund: Rechner nicht erreichbar, keine Antwort, consens dort zu alt, oder der
+  Anbieter hat keine Zahlen geschickt. Ob es reicht, steht
+  nur da, wenn mindestens 15 % der Zeit und des Limits verbraucht sind; „Leer gegen 16:30“ oder „Leer etwa am Mittwoch“, wenn es
   mindestens ein Zehntel der Dauer vor dem Auffüllen endet. „Nutzung ansehen“ führt zur Seite [Nutzung](#nutzung).
-  Darunter steht, was auf dem Rechner frei ist
-  ([Auslastung](#auslastung)), nur in diesem Fenster und nicht in den Einstellungen.
+  Darunter steht, wie ausgelastet der Rechner ist
+  ([Auslastung](#auslastung)), nur hier und nicht in den Einstellungen.
 - Vor der ersten Abo-Nachricht fragt die Oberfläche dieselbe Einwilligung ab wie bei
   jeder anderen Nachricht; `/connect/d/…` prüft sie nicht.
 - Links zur Anleitung (`/help/connect#<Code>`) stehen nur da, wenn der Server `help`
@@ -6779,10 +6780,10 @@ das Feld. Ausgeblendete fertige Helfer rücken hier zu den früheren.
 
 ## Nutzung
 
-Die Seite `/app/usage` zeigt oben die Limits (dieselben Zahlen wie das Fenster, `App.limits.plans()`
+Die Seite `/app/usage` zeigt oben die Limits (dieselben Zahlen wie die Seite „Limits“, `App.limits.plans()`
 und `App.tokenBudget.view()`) und darunter, was die eigenen Abos in 24 Stunden, 7, 30 oder 90 Tagen
-verbraucht haben: nach Tag, Modell, Art der Tokens und danach, ob es in consens war. Wege dorthin: „Nutzung ansehen“ im
-Fenster Limits und in Einstellungen › Konto › Limits, und die Befehlspalette.
+verbraucht haben: nach Tag, Modell, Art der Tokens und danach, ob es in consens war. Wege dorthin: „Nutzung ansehen“ auf der
+Seite Limits und in Einstellungen › Konto › Limits, und die Befehlspalette.
 
 **Geld steht nur bei den eigenen Abos**, als „API-Wert, geschätzt“ in US-Dollar: was dieselben
 Anfragen zu den Listenpreisen der Anbieter kosten würden. Für alles, was auf das Tageskontingent

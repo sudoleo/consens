@@ -43,8 +43,7 @@ def test_a_plan_that_runs_low_is_said_once(browser, phase4_server, view):
         shot(page, f"knapp-abo-{named(view)}")
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         toast.get_by_role("button", name="Limits").click()
-        # A phone has them as a page of its settings.
-        expect(page.locator("#settingsQuotaSources" if view[0] < 700 else LIMITS).locator(".limit").first).to_be_visible()
+        expect(page.locator(LIMITS).locator(".limit").first).to_be_visible()
         # The same page once more: it has been said.
         page.reload()
         page.wait_for_function("() => App.connect?.fresh() === true")

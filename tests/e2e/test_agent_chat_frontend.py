@@ -1009,7 +1009,7 @@ def test_quota_stream_and_failure_update_existing_percentage(browser, phase4_ser
         page.route('**/chats', lambda r: _json(r, {'chat': {'id': 'a' * 32}}))
         page.evaluate("async () => { await window.__switchE2EUser('account-a'); }")
         _choose_mode(page, 'agent')
-        expect(page.locator('#quotaTrigger')).to_have_attribute('aria-label', re.compile(r'^75% of today'))
+        expect(page.locator('#quotaTrigger')).to_have_attribute('aria-label', 'Limits, consens: 75% left')
         page.evaluate("""() => {
           const original = window.fetch;
           window.fetch = async (url, options) => {
@@ -1025,7 +1025,7 @@ def test_quota_stream_and_failure_update_existing_percentage(browser, phase4_ser
         page.locator('#sendButton').click()
         # The send creates the chat before it opens the stream.
         page.wait_for_function("() => typeof window.__quotaEvent === 'function'")
-        expect(page.locator('#quotaTrigger')).to_have_attribute('aria-label', re.compile(r'^75% of today'))
+        expect(page.locator('#quotaTrigger')).to_have_attribute('aria-label', 'Limits, consens: 75% left')
         page.evaluate("""() => window.__quotaEvent('error', {
           error:'The next model call needed a reservation of 50,000 tokens; 40,000 were available at that point. Completed calls release their reservations.',
           code:'agent_token_reservation', required_tokens:50000, available_tokens:40000, recoverable:false,
@@ -1036,7 +1036,7 @@ def test_quota_stream_and_failure_update_existing_percentage(browser, phase4_ser
         expect(page.locator('#agentAnswerErrorActions button')).to_have_text(['Try a smaller model', 'Choose models'])
         # Nothing was answered, so the question returns to the composer.
         expect(page.locator('#questionInput')).to_have_value('Compare the options')
-        expect(page.locator('#quotaTrigger')).to_have_attribute('aria-label', re.compile(r'^75% of today'))
+        expect(page.locator('#quotaTrigger')).to_have_attribute('aria-label', 'Limits, consens: 75% left')
         expect(page.locator('#agentRecover')).to_be_hidden()
         # Nothing broke: a used-up allowance is no failed run (plan-offer.js `spent`).
         expect(page.locator('.run-status-failed')).to_have_count(0)

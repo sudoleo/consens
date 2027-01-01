@@ -94,7 +94,7 @@ def calls_for_help(page, helpers):
 
 def fits(page):
     return page.evaluate("""() => { const panel = document.querySelector('#connectPanel'), box = panel.getBoundingClientRect();
-        return document.documentElement.scrollWidth <= document.documentElement.clientWidth && [...panel.querySelectorAll('.connect-panel-level:not([inert]) *')].filter(node => node.getClientRects().length && !node.closest('.file-diff, svg'))
+        return document.documentElement.scrollWidth <= document.documentElement.clientWidth && [...panel.querySelectorAll('.connect-panel-level:not([inert]) *')].filter(node => node.getClientRects().length && !node.closest('.file-diff, svg, .helper-switch[aria-pressed=false]'))
           .every(node => { const at = node.getBoundingClientRect(); return at.left >= box.left - 1 && at.right <= box.right + 1; }); }""")
 
 
@@ -171,7 +171,8 @@ def test_a_helper_is_read_and_written_to_in_the_panel(browser, phase4_server, vi
         expect(opened.locator(".helper-label")).to_have_text("Claude Opus 5.6")
         expect(opened.locator(".helper-activity")).to_contain_text("Ich baue zuerst die Übersicht.")
         expect(page.locator("#helperDialog[open]")).to_have_count(0)
-        # Its code came after the click, and the level only then.
+        # Only the other helpers may scroll out of sight within the strip.
+        expect(opened.locator('.helper-switch[aria-pressed=true]')).to_be_in_viewport(ratio=1)
         level(panel)
         assert fits(page)
         shot(page, f"leiste-helfer-offen-{suffix(view)}")
