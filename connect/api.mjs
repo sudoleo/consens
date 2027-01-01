@@ -214,6 +214,18 @@ export class Api {
     return null;
   }
 
+  // This is the public, device-scoped label of a registration. The program
+  // also checks the active pointer: it can change before the new models arrive.
+  changedSignIn(body) {
+    const current = this.providers.states.chatgpt;
+    const expected = this.providers.allowed.includes("chatgpt") && current?.sign_in || "";
+    return (body.sign_in ?? "") !== expected || Boolean(expected && !this.providers.currentRegistration());
+  }
+
+  wrongSignIn() {
+    return refuse(409, "sign_in_changed", "Reload the page and check the ChatGPT account before sending again.", { recoverable: false });
+  }
+
   async handle({ route, query = {}, body = Buffer.alloc(0) }) {
     const [chat, ...rest] = route.named ? [] : route.params;
     const request = { action: route.action, ...route.named, query: new URLSearchParams(query && typeof query === "object" ? query : {}), body };
@@ -232,6 +244,8 @@ export class Api {
       if (chat && !this.store.get(chat)) return missing();
       if (chat && this.closed.has(route.handler) && this.store.get(chat).parent) return belongs();
       if (chat && this.store.get(chat).side_of && !this.aside.has(route.handler)) return belongs();
+      if ([this.warm, this.note, this.goOnLater, this.pick, this.review, this.reviewWhole, this.shorten, this.plan, this.runPlanned].includes(route.handler)
+          && this.changedSignIn(request.json)) return this.wrongSignIn();
       if (chat) this.runs.taken(chat);
       return await route.handler.call(this, request, ...(chat ? [chat, ...rest] : []));
     } catch (error) {
@@ -528,6 +542,7 @@ export class Api {
       return refuse(404, "answer_unavailable", "No saved answer is available for this request.", { recoverable: false });
     }
 
+    if (!right && this.changedSignIn(body)) return this.wrongSignIn();
     // One model, or the same question to several of them (several.mjs).
     const open = !right && this.balancer.takes(body);
     let models = open ? [] : (Array.isArray(body.models) ? body.models : [body]).map((one) => this.asked(one || {}));
@@ -589,6 +604,7 @@ export class Api {
     // The same question may have come a second time and begun while this one asked.
     const meanwhile = this.store.findTurn(id, turnId(id, request));
     if (meanwhile) return this.repeat(chat, meanwhile, question, body);
+    if (!right && this.changedSignIn(body)) return this.wrongSignIn();
     const refusal = this.runs.refusal(id, request) || (right && [...this.arriving.values()].includes(id) && "busy") || models.map(({ provider, model }) => this.providers.refusal(provider, model)).find(Boolean);
     if (refusal) return refuse(409, refusal, "", { recoverable: false });
     // Another page let it go on already, perhaps while this one asked: never twice.
@@ -792,6 +808,7 @@ export class Api {
     await this.runs.several.settled(id);
     const turn = this.store.get(id) && !this.runs.running.has(id) && this.store.findTurn(id, turnId);
     if (!turn || !several.offers(id, turn, body.answer)) return gone();
+    if (this.changedSignIn(body)) return this.wrongSignIn();
     several.pick(id, turn, body.answer);
     this.checks.picked(this.store.findTurn(id, turnId), body.answer, body.checks, from);
     return json(200, finalFrame(this.store.get(id), this.reviews.shown(this.store.findTurn(id, turnId))));
@@ -989,7 +1006,7 @@ export class Api {
     const { selection } = last.agent_settings;
     const { id: folder, access } = publicProject(this.store.get(id));
     const answer = await this.ask(asked, {
-      chat_id: id, client_request_id: body.client_request_id, question: body.question, timezone: body.timezone, resume: true, turn: body.turn, ...selection, project: { id: folder, access }, check: body.check,
+      chat_id: id, sign_in: body.sign_in, client_request_id: body.client_request_id, question: body.question, timezone: body.timezone, resume: true, turn: body.turn, ...selection, project: { id: folder, access }, check: body.check,
     });
     return answer.stream || this.store.findTurn(id, turnId(id, body.client_request_id)) ? success({}) : answer;
   }
@@ -1069,6 +1086,7 @@ export class Api {
     if (this.reviews.stands(turn, request)) return reviewed(turn);
     const closed = this.unreviewable(turn);
     if (closed) return closed;
+    if (this.changedSignIn(body)) return this.wrongSignIn();
     const refusal = this.reviews.refusal(turn, request) || this.providers.unready(turn.provider) || this.providers.refusal(provider, model);
     if (refusal) return refuse(409, refusal);
     const live = this.reviews.start(turn, {
@@ -1090,6 +1108,7 @@ export class Api {
     if (!found) return refuse(409, "nothing_to_shorten", "There is nothing to summarize in this chat right now.");
     const { provider } = found.turn;
     if (this.providers.unready(provider) === "signed_out") await this.providers.seen(provider);
+    if (this.changedSignIn(body)) return this.wrongSignIn();
     const refusal = this.shortening.refusal(id, request) || this.providers.refusal(provider, found.turn.agent_settings.model);
     if (refusal) return refuse(409, refusal);
     // Looked at anew: an answer may have begun and ended meanwhile.
@@ -1455,6 +1474,7 @@ export class Api {
     // It is the work that is read, and the operator can close that.
     if (!this.checks.depths.includes("work")) return refuse(409, "not_possible", "This cannot be checked right now.");
     if (this.providers.refusal(provider, model) === "signed_out") await this.providers.seen(provider);
+    if (this.changedSignIn(body)) return this.wrongSignIn();
     const refusal = this.providers.refusal(provider, model) || await this.whole.ask(id, repository, {
       request, provider, model, label: this.providers.label(provider, model), effort: effort === "default" ? "" : effort, own: ownWords(body.reviewer_instructions),
       whose: this.runs.gate.chosen(provider, signedIn), into: this.goal(id),
@@ -1605,16 +1625,18 @@ export class Api {
 
   /** Each of these begins work nobody watches, so an approved browser has to sign for it, on every level. */
   async plan(asked) {
-    const { json: { id, chat = "", proof: _proof, ...given } } = asked;
+    const { json: { id, chat = "", proof: _proof, sign_in: _signIn, ...given } } = asked;
     if (!ID.test(id || "") || !(chat === "" || ID.test(chat))) return refuse(422, "invalid_request");
     const key = this.access.admit(asked, { always: true });
     return json(201, { task: this.planned.shown(await this.planned.create({ ...given, id, chat }, key, (one) => this.asked(one))) });
   }
 
   async replan(asked) {
-    const { task, json: { proof: _proof, ...given } } = asked;
+    const { task, json: { proof: _proof, sign_in: _signIn, ...given } } = asked;
     // It only ends something.
     if (given.enabled === false && Object.keys(given).length === 1) return json(200, { task: this.planned.shown(this.planned.pause(task)) });
+    if (!(typeof given.project_instructions === "string" && Object.keys(given).length === 1)
+        && this.changedSignIn(asked.json)) return this.wrongSignIn();
     const key = this.access.admit(asked, { always: true });
     if (typeof given.project_instructions === "string" && Object.keys(given).length === 1) {
       const { ok, guide } = said(given);
@@ -1660,7 +1682,7 @@ export class Api {
       if (this.cancelledLogins.size > 64) this.cancelledLogins.delete(this.cancelledLogins.values().next().value);
       plans.cancelLogin(id);
     } else if (action === "reopen") {
-      if (plans.signing?.id !== id) return refuse(409, "program_changed");
+      if (plans.signing?.id !== id || plans.states.chatgpt.downloading) return refuse(409, "program_changed");
       plans.login(id);
     } else if (action === "start") {
       if (this.cancelledLogins?.has(id)) return refuse(409, "cancelled");

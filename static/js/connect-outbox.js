@@ -164,7 +164,7 @@
       body.replaces, body.timezone, servers && [...servers].sort()
     ]);
     return options(one) === options(two)
-      && ["model_id", "device", "project_id"].every(key => (one[key] || "") === (two[key] || ""))
+      && ["model_id", "device", "sign_in", "project_id"].every(key => (one[key] || "") === (two[key] || ""))
       && (one.reasoning_effort || "default") === (two.reasoning_effort || "default")
       && level(one) === level(two)
       // A chat that is to work in a copy does so with every message.
@@ -292,7 +292,7 @@
     return { id: has.id, access: lower ? written.access : has.access, ...(!first || has.auto ? { auto: has.auto === true } : {}) };
   }
 
-  const words = (code, item, device) => App.connectAccess?.unproven(device, code)
+  const words = (code, item, device) => code === "sign_in_changed" ? connect.card({ code }, { device }).body : App.connectAccess?.unproven(device, code)
     || connect.card({ code, plan: connect.planOf(item.model_id), device_name: connect.deviceName(device) }, { retry: false, device })?.title || "";
 
   // To the chat, wherever it lives. `said`: a refusal of consens in its own words.
@@ -444,7 +444,7 @@
         // A message queued without a reviewer must still go out without one.
         const check = item.check;
         body = project => {
-          return { ...message, model_id: item.model_id, reasoning_effort: item.reasoning_effort || "default", file_ids: fileIds, timezone: item.timezone || "", ...App.nextMessage?.asked(),
+          return { ...message, sign_in: item.sign_in, model_id: item.model_id, reasoning_effort: item.reasoning_effort || "default", file_ids: fileIds, timezone: item.timezone || "", ...App.nextMessage?.asked(),
             ...(project ? { project, ...(item.own_copy ? { own_copy: true, ...(item.base ? { base: item.base } : {}) } : item.auto_workspace ? { auto_workspace: true } : {}) } : {}), ...(named.length ? { consens_models: named } : {}), ...(images ? { consens_images: true } : {}), ...(cloud ? { consens_cloud: "named" } : {}), ...(check ? { check } : {}) };
         };
       }

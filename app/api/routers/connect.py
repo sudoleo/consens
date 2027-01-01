@@ -11,6 +11,7 @@ import asyncio
 import json
 import logging
 import re
+import secrets
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -127,6 +128,26 @@ _placing: set[asyncio.Future] = set()
 _CHAT = re.compile(r"[0-9a-f]{32}")
 # Where the user answers what an answer on their computer asks them.
 HOLD = "agent/chats/{chat}/requests/{request}/hold"
+_STARTS = {"agent", "chats/warm", "planned", "planned/{task}", "planned/{task}/run",
+           "agent/chats/{chat}/resume", "agent/chats/{chat}/shorten", "agent/chats/{chat}/later",
+           "agent/chats/{chat}/turns/{turn}/pick", "agent/chats/{chat}/turns/{turn}/review",
+           "agent/chats/{chat}/requests/{request}/notes", "agent/chats/{chat}/git/review"}
+
+
+def _legacy_registration(line, said, previous):
+    # A connection-local label also changes on reconnect. Even signing back in
+    # to the same subscription must not release an old outbox message.
+    current = said.get("chatgpt", {})
+    if line.installs not in (2, 3):
+        return
+    line.changing = current.get("state") in ("installing", "signing_in")
+    if current.get("sign_in") or current.get("state") not in ("ready", "limited"):
+        return
+    old = previous.get("chatgpt", {})
+    if old.get("subscription") == current.get("subscription") and old.get("account") == current.get("account"):
+        current["sign_in"] = old.get("sign_in")
+    current["sign_in"] = current.get("sign_in") or secrets.token_hex(12)
+
 # The computer balances the user's own plans (connect/balancer.mjs).
 _PLAN_AUTO = "plan:auto"
 _PLAN_MODEL = re.compile(rf"plan:{connect_access.ONE_OF_THEM}:[^\s]{{1,140}}")
@@ -477,6 +498,13 @@ def _sign_in_order(request: Request, device_id: str, provider: str, order: str):
     if provider not in providers:
         raise _refused("disabled")
     _known_device(device_id)
+    line = hub.get(uid, device_id)
+    if line and order == "login" and line.providers.get("chatgpt", {}).get("state") in ("ready", "limited"):
+        if line.installs >= 4:
+            raise _refused("sign_in_changed")
+        if line.placing:
+            raise _refused("busy")
+        line.changing = True
     if not hub.tell(uid, device_id, {"t": order, "provider": provider}):
         raise _refused("device_offline" if _owns(uid, device_id) else "not_found")
     return {"status": "sent"}
@@ -793,6 +821,7 @@ async def computer_line(websocket: WebSocket):
     line.coordinates = connect_state.coordinates_of(hello.get("coordinates"))
     line.note_images = hello.get("note_images") is True
     line.installs = connect_state.installs_of(hello.get("installs"))
+    _legacy_registration(line, line.providers, {})
     line.git = connect_state.git_of(hello.get("git"))
     line.carried = connect_state.carried_of(hello.get("carried"))
     line.browser = connect_state.browser_of(hello.get("browser"))
@@ -1009,6 +1038,7 @@ async def _listen(line: Line) -> None:
         kind = message["t"]
         if kind == "providers":
             said = connect_state.providers_of(message.get("providers"))
+            _legacy_registration(line, said, line.providers)
             if not connect_state.same_news(line.providers, said):
                 line.unsaved["providers"] = said
             before, line.providers = line.providers, said
@@ -1161,7 +1191,8 @@ def _note_seen(device, fields: dict) -> None:
     # Local paths and setup identifiers belong only on the owner's live connection.
     if "providers" in fields:
         fields = {**fields, "providers": {
-            name: {key: value for key, value in status.items() if key not in ("path", "target", "sign_in", "pending")}
+            name: {key: ({k: v for k, v in value.items() if k != "id"} if key == "attempt" else value)
+                   for key, value in status.items() if key not in ("path", "target", "sign_in", "pending", "downloading")}
             for name, status in fields["providers"].items()
         }}
     try:
@@ -1436,6 +1467,25 @@ async def pass_through(request: Request, device_id: str, path: str):
     if line is None:
         return refuse("device_offline")
 
+    # Recheck after the last await. From here through admission a legacy
+    # account switch cannot overtake the request on its way to the computer.
+    placing = route.pattern in _STARTS and request.method in ("POST", "PATCH")
+    if placing:
+        fields = _fields(body)
+        if request.method == "PATCH":
+            changes = fields.keys() - {"proof", "sign_in"}
+            placing = route.pattern == "planned/{task}" and not (
+                changes == {"enabled"} and fields.get("enabled") is False
+                or changes == {"project_instructions"} and isinstance(fields.get("project_instructions"), str))
+        elif route.pattern == "agent" and fields.get("recover_only") is True:
+            placing = False
+    if placing:
+        tag = line.providers.get("chatgpt", {}).get("sign_in") if "chatgpt" in providers else None
+        if line.changing or fields.get("sign_in") != tag:
+            if allowed:
+                _withdraw(uid, device_id, allowed, over=False)
+            return refuse("sign_in_changed")
+        line.placing += 1
     exchange = None
     gone = asyncio.ensure_future(until_gone(request.receive))
     try:
@@ -1459,6 +1509,8 @@ async def pass_through(request: Request, device_id: str, path: str):
             await exchange.close()
         raise
     finally:
+        if placing:
+            line.placing -= 1
         gone.cancel()
         await asyncio.gather(gone, return_exceptions=True)
     if allowed and not isinstance(response, RelayResponse) and not (route.pattern == HOLD and response.status_code < 400):

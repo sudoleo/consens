@@ -259,7 +259,10 @@ export class App {
         welcome: (message) => this.welcome(message),
         down: () => { this.downSince = Date.now(); this.unreached = 0; this.note(this.farewell); },
         bye: (reason) => this.bye(reason),
-        login: () => this.providers.login(),
+        // A legacy tab cannot identify or withdraw a second sign-in.
+        login: () => {
+          if (!this.providers.signing && this.providers.states.chatgpt.state === "signed_out") this.providers.login();
+        },
         logout: () => this.logout(),
         refresh: () => {
           // A title or suggestion can finish after the answer's last status change.

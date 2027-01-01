@@ -25,6 +25,12 @@ const device = await pair({
 if (!device || !beginAccess(paths, device, device.level, device.browser)) throw new Error("pairing failed");
 const drivers = { claude: new ScriptedDriver("claude", home), chatgpt: new ScriptedDriver("chatgpt", home) };
 drivers.chatgpt.signedIn = false;
+// A completed registration is identified even if the page missed the intermediate status.
+const look = drivers.chatgpt.look.bind(drivers.chatgpt);
+drivers.chatgpt.look = async () => {
+  const found = await look();
+  return found.state === "ready" ? { ...found, owner: "test workspace", registration: "1".repeat(16) } : found;
+};
 // A second OpenAI sign-in fails while the working account remains connected.
 const login = drivers.chatgpt.login.bind(drivers.chatgpt);
 drivers.chatgpt.login = async progress => {

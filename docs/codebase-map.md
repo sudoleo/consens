@@ -15594,7 +15594,13 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   `App.chatGPTBusy` sperrt den Kontowechsel beim Start und direkt vor dem Speichern bei laufender Arbeit.
   Ab `installs: 4` leitet `connect_paths` die Aufträge unter `/connect/d/{device}` an `connect/api.mjs` weiter.
   `POST /providers/chatgpt/login` steuert mit `start`, `reopen` und `cancel` einen einzelnen Versuch
-  (`pending`), während der aktive Zugang weiter für Nachrichten und Limits gilt.
+  (`pending` mit optionalem `downloading`), während der aktive Zugang weiter für Nachrichten und Limits gilt.
+  `query-send.js` hält die Geräteliste beim Klick fest. `agent-chat.js` und `connect-outbox.js`
+  behalten die ChatGPT-Kennung `sign_in` auch bei verzögertem Versand. `connect.js` sendet sie im
+  Nachrichtenkörper vor der Signatur. Relay und `connect/api.mjs` weisen Abweichungen vor Beginn mit
+  `sign_in_changed` zurück. Die Seite lädt den Stand neu und stellt den Entwurf wieder her.
+  `connect-archive.js` lädt die asynchronen Archivzugriffe mit `connect-archive-work` bei Bedarf.
+  Benutzer und Sitzung stehen vor dem Nachladen fest.
   Bei Abbruch entwertet `Providers.cancelLogin` den Versuch auch im lokalen Listener.
   `POST /providers/claude/check` aktualisiert den lokalen Stand ohne Anmeldeauftrag. `siwc.mjs` prüft Berechtigung und
   Modellzugriff vor dem atomaren Wechsel der Registrierung. Tokenhilfe und Websuche bleiben an die
@@ -15609,7 +15615,7 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Die erste Statusabfrage und die Abmeldung entfernen unter der Sperre inaktive
   eigene Registrierungsdateien. `profile` hält die Identität neuer Anmeldungen
   getrennt von Altfreigaben. Der lokale Kontoschlüssel trennt Benutzer und Workspaces auch
-  für `agreed.mjs`, `balancer.mjs` und den Verbrauch. Ohne eindeutige Zuordnung zählt die einzelne
+  für `agreed.mjs`, `balancer.mjs` und den Verbrauch. `Providers.remember` sichert Zeitfenster und lokale Sperrfrist je Workspace in `usage.json`. Ohne eindeutige Zuordnung zählt die einzelne
   Registrierung. Bei alten ChatGPT-Anmeldungen ohne `subscription` trennt `limits.js`
   die Rechner. Codex 0.179.0 meldet bei `account/read` keine Workspace-ID.
   Der zusätzliche Abruf liefert dann keinen Messwert. Schritt 4, Modellwähler
@@ -16007,7 +16013,10 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   fragt der Dialog Connect nach dem Stand. Ältere Programme liefern nur die letzte Meldung.
   Bei `pending` lädt `connect.js` den Dialogcode auch für den Kontohinweis im Chat nach.
   Der startende Tab meldet seinen Abbruch beim Schließen und mit `pagehide`. Nach einem Neuladen
-  kann er denselben Wechsel anhand der gemerkten Kennung beenden. Ein einzelner bekannter
+  gleicht er bei der ersten Geräteliste auch einen verzögerten Start und die erste Anmeldung ab.
+  „Im Chat weiterschreiben“ lässt den Versuch offen. Der Hinweis am Chat bietet den Abbruch an.
+  `flow.claudeCheck` übersteht einen neu gezeichneten Dialog. `claude_plan_unknown` bezeichnet einen
+  angemeldeten Nutzer, dessen Abo Connect nicht bestätigen kann. Ein einzelner bekannter
   Rechner bleibt beim Aufruf für ein Abo auch offline das Ziel, bis jemand einen anderen wählt.
   Rückmeldungen gelten nur für den laufenden Dialog und den gewählten Rechner.
   Bei `#connect` mit bekannten Computern, mehreren möglichen Zielen und neu

@@ -476,7 +476,7 @@
     }
     let status = 0, code = "";
     try {
-      const response = await post(own, "notes", { text: item.text, note_id: item.noteId });
+      const response = await post(own, "notes", { text: item.text, note_id: item.noteId, sign_in: App.connect.signIn?.(own.device) });
       status = response.status;
       if (!response.ok) code = (await response.json().catch(() => null))?.code || "";
     } catch (_) { /* it says so and can be sent again */ }
@@ -487,7 +487,8 @@
       own.mail.unread.set(item.noteId, item);
     } else {
       item.state = status === 200 ? "waiting" : "failed";
-      if (code === "too_many_notes") item.why = App.t("Too many messages waiting.");
+      if (code === "sign_in_changed") item.why = App.connect.card({ code }, { device: own.device }).body;
+      else if (code === "too_many_notes") item.why = App.t("Too many messages waiting.");
       else if (code === "not_possible") item.why = App.t("This helper cannot take messages.");
       else if (status === 409 && !item.why) item.why = App.t("Not sent. Try again.");
     }

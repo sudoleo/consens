@@ -1917,7 +1917,7 @@ def test_another_chatgpt_account_is_one_way(browser, phase4_server, view):
         page.wait_for_timeout(400)
         shot(page, f"anderes-konto-{suffix(view)}")
         assert not [path for _, path in computer.calls if path.endswith("/logout")]
-        confirm.get_by_role("button", name="Weiter").click()
+        confirm.get_by_role("button", name="Bei OpenAI anmelden").click()
         dialog = page.locator("#connectDialog")
         expect(dialog).to_contain_text("Anmeldung am Mac offen")
         ways = [path.rsplit("/", 1)[1] for _, path in computer.calls if "/providers/chatgpt/" in path]

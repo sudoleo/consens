@@ -212,6 +212,17 @@ describe('a conversation that goes on with a model of the other side', () => {
     expect(App.chatHandoff.carry).not.toHaveBeenCalled();
   });
 
+  it('keeps the registration from Retry even when refreshing the plans changes it', async () => {
+    const { w } = await opened({}, { status: 'failed', agent_failure: { code: 'provider_error' } });
+    const { App } = w;
+    let shown = ['first'];
+    App.connect = { ...App.connect, fresh: () => shown[0] === 'second', devices: () => shown,
+      load: async () => { shown = ['second']; return true; }, signIn: (_, list = shown) => list[0] };
+    App.agentChat.act('retry');
+    await vi.waitFor(() => expect(w.streamSSERequest).toHaveBeenCalledOnce());
+    expect(w.streamSSERequest.mock.calls[0][1].sign_in).toBe('first');
+  });
+
   it('stops after one attempt when the plan refresh fails and lets the person retry', async () => {
     const { w } = await opened({}, { status: 'failed', agent_failure: { code: 'provider_error' } });
     const { App } = w;

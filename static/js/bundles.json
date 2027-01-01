@@ -1137,6 +1137,12 @@
       ]
     },
     {
+      "name": "connect-archive-work",
+      "note": "The requests behind connect-archive.js. The caller captures the user and auth generation before loading.",
+      "provides": { "connectArchiveWork": { "waits": ["send", "load"] } },
+      "files": ["static/js/connect-archive-work.js"]
+    },
+    {
       "name": "connect-more",
       "note": "App.connectMoreCard: the request for access to the whole computer. Needs App.connect and App.connectAccess at load, App.agentChat on a click.",
       "provides": { "connectMoreCard": { "until": { "under": null } } },

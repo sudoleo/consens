@@ -83,7 +83,7 @@
     return { state: STATES.has(raw?.state) ? raw.state : "absent", detail: text(raw?.detail, 60),
       ...(Number.isSafeInteger(attempt?.at) && { attempt }),
       ...(/^[a-f0-9]{32}$/.test(raw?.target) && { target: raw.target }),
-      pending: text(raw?.pending, 32), signIn: tag(raw?.sign_in),
+      downloading: raw?.downloading === true, pending: text(raw?.pending, 32), signIn: tag(raw?.sign_in),
       busy: raw?.busy === true, modelsStale: raw?.models_stale === true,
       ...(typeof raw?.path === "string" && raw.path.length <= 4096 ? { path: raw.path } : {}),
       ...(Number.isSafeInteger(raw?.resets_at) && raw.resets_at > 0 && raw.resets_at < 4102444800000 ? { resetsAt: raw.resets_at } : {}),
@@ -230,6 +230,7 @@
       };
       const response = await (sign ? App.connectKey.sent({ uid: current.uid, ...sign, body, sign: true }, send) : send(JSON.stringify(body)));
       const data = await App.readJson(response);
+      if (data?.code === "sign_in_changed") await load({ force: true, afterPairing: true });
       check();
       if (!response.ok) throw App.httpError(response, data);
       return data;
@@ -247,7 +248,10 @@
 
   // This page's own questions to one computer; `path` as it stands behind
   // /connect/d/{device}.
-  const ask = (device, method, path, body, { sign = false, timeoutMs } = {}) => request(method, `/connect/d/${encodeURIComponent(device)}${path}`, body,
+  const deviceById = (id, list = state.devices) => list.find(device => device.id === id);
+  const signIn = (id, shown) => deviceById(id, shown)?.providers.chatgpt?.signIn || undefined;
+  const ask = (device, method, path, body, { sign = false, timeoutMs } = {}) => request(method, `/connect/d/${encodeURIComponent(device)}${path}`,
+    body && (/^\/planned(?:\/|$)/.test(path) || /\/(?:warm|resume|later|review)$/.test(path)) ? { sign_in: signIn(device), ...body } : body,
     sign ? { device, line: `${method} ${path}` } : null, timeoutMs);
 
   function load({ force = false, afterPairing = false } = {}) {
@@ -474,7 +478,7 @@
   }
 
   const automatic = { pending, devices: automaticDevices, state: automaticState, set: setBalance, read: readBalance,
-    labels, explanation, providers: id => automaticState(state.devices.find(device => device.id === id))?.plans || [] };
+    labels, explanation, providers: id => automaticState(deviceById(id))?.plans || [] };
 
   function decision(raw) {
     if (!record(raw) || !["started", "stays", "moved", "refilled", "waits"].includes(raw.kind)) return {};
@@ -550,7 +554,7 @@
   // is gone: another computer may be signed in with another account.
   function deviceFor(plan, wanted) {
     const having = state.devices.filter(device => known(device, plan));
-    if (wanted) return state.devices.find(device => device.id === wanted) || null;
+    if (wanted) return deviceById(wanted) || null;
     const last = remembered().device[plan];
     const rank = device => (device.id === last ? 4 : 0) + (device.online ? 2 : 0) + (device.providers[plan].state === "ready" ? 1 : 0);
     return having.sort((a, b) => rank(b) - rank(a) || String(b.lastSeen).localeCompare(String(a.lastSeen)))[0] || null;
@@ -838,7 +842,7 @@
   function freeAgain(resetsAt, plan, device) {
     const reset = Date.parse(resetsAt || "");
     if (Number.isFinite(reset)) return reset <= Date.now();
-    return state.devices.find(item => item.id === device)?.providers[plan]?.state === "ready";
+    return deviceById(device)?.providers[plan]?.state === "ready";
   }
 
   function cardOf(failure, { retry, answered, device }) {
@@ -846,6 +850,12 @@
     if (failure?.plan === CONSENS) return helperCard(code, device, failure.cloud);
     const plan = PROVIDERS[failure?.plan] ? failure.plan : "";
     if (!code || (!plan && !device)) return null;
+    if (code === "sign_in_changed") {
+      const account = deviceById(device)?.providers.chatgpt?.account;
+      return { title: t("ChatGPT sign-in changed"), actions: [],
+        body: account ? t("ChatGPT is using {account}. Check the account and send again.", { account })
+          : t("Nothing was sent. Check the ChatGPT account and send again.") };
+    }
     // An automatic request can be refused before a provider has been chosen.
     const provider = PROVIDERS[plan];
     const computer = text(failure.device_name) || t("Your computer");
@@ -863,7 +873,7 @@
       // OpenAI says no time for what other apps use, and an app can have a cap of its own. Whose plan it is
       // stands here as well: with two accounts the other one can have plenty left.
       if (plan === "chatgpt" && !Number.isFinite(reset)) {
-        const computer = state.devices.find(item => item.id === device);
+        const computer = deviceById(device);
         const account = text(computer?.providers[plan]?.account);
         const change = computer?.online && computer.installs >= 3 && !computer.providers[plan]?.busy;
         const cap = t("Your plan can still have room: ChatGPT lets you set a limit for each app.");
@@ -988,7 +998,7 @@
   // The computer has no room left. What was written stays readable, and the
   // program saves it as soon as there is room again.
   function diskFull(id) {
-    const device = state.devices.find(item => item.id === id);
+    const device = deviceById(id);
     return { mac: "There is no storage space left on your Mac", windows: "There is no storage space left on your PC" }[device && systemOf(device.platform)]
       || "There is no storage space left on your computer";
   }
@@ -1092,7 +1102,7 @@
 
   // What goes to the computer: named fields alone, so nothing of the consens
   // account (a token in a body, another chat's settings) travels along.
-  const ASK = ["question", "client_request_id", "model_id", "reasoning_effort", "file_ids", "recover_only", "stream", "timezone", "resume", "turn", "models", "consens_models", "consens_images", "consens_cloud", "project", "own_copy", "base", "auto_workspace", "coordinates", "check", "schedules", "raises", "suggest_next", "dictated", "project_page"];
+  const ASK = ["sign_in", "question", "client_request_id", "model_id", "reasoning_effort", "file_ids", "recover_only", "stream", "timezone", "resume", "turn", "models", "consens_models", "consens_images", "consens_cloud", "project", "own_copy", "base", "auto_workspace", "coordinates", "check", "schedules", "raises", "suggest_next", "dictated", "project_page"];
   // What this browser attached itself: file id -> {name, sum}, the sum still being worked out.
   const attachments = new Map();
   // Carried ids are reused on other computers and in other chats.
@@ -1111,7 +1121,7 @@
     { method: "POST", path: /^\/agent\/chats\/([^/]+)\/turns\/([^/]+)\/pick$/, to: (id, turn) => `/agent/chats/${id}/turns/${turn}/pick`, body: ["answer", "checks"] },
     { method: "POST", path: /^\/agent\/chats\/([^/]+)\/requests\/([^/]+)\/stop$/, to: (id, run) => `/agent/chats/${id}/requests/${run}/stop` },
     { method: "POST", path: /^\/agent\/chats\/([^/]+)\/requests\/([^/]+)\/notes$/,
-      to: (id, run) => `/agent/chats/${id}/requests/${run}/notes`, body: ["text", "image_text", "file_ids", "now", "note_id", "dictated"] },
+      to: (id, run) => `/agent/chats/${id}/requests/${run}/notes`, body: ["sign_in", "text", "image_text", "file_ids", "now", "note_id", "dictated"] },
     { method: "POST", path: /^\/agent\/chats\/([^/]+)\/requests\/([^/]+)\/notes\/([^/]+)\/now$/,
       to: (id, run, note) => `/agent/chats/${id}/requests/${run}/notes/${note}/now` },
     { method: "DELETE", path: /^\/agent\/chats\/([^/]+)\/requests\/([^/]+)\/notes\/([^/]+)$/,
@@ -1158,7 +1168,7 @@
       if (sent.recover_only) { delete sent.project; delete sent.own_copy; delete sent.base; delete sent.auto_workspace; delete sent.consens_cloud; }
       // Only this page knows a temporary chat and one on the side; the server decides about the rest.
       else if (!temporaryChats.has(body.chat_id)) {
-        const device = state.devices.find(item => item.id === own.device);
+        const device = deviceById(own.device);
         if (device?.consensMemory) sent.consens_memory = true;
         if (device?.consensChats) sent.consens_chats = true;
         if (device?.plans) sent.schedules = true;
@@ -1166,7 +1176,7 @@
       }
       // The yes on the card, or Full auto, holds for the chat: consens hears it with every message.
       const now = { ...projects.get(body.chat_id), ...sent.project };
-      if (!sent.recover_only && !sent.consens_cloud && !sent.models && (now.cloud || (sent.project || now).auto) && state.devices.find(item => item.id === own.device)?.consensCloud) sent.consens_cloud = true;
+      if (!sent.recover_only && !sent.consens_cloud && !sent.models && (now.cloud || (sent.project || now).auto) && deviceById(own.device)?.consensCloud) sent.consens_cloud = true;
       return { device: own.device, chat: body.chat_id, url: `${base(own.device)}/agent`, line: "POST /agent", body: sent, sign: !sent.recover_only && signs(own.device, now),
         options: { ...options, body: JSON.stringify(sent) } };
     }
@@ -1183,6 +1193,7 @@
       const parts = match.slice(1);
       parts[0] = own.chat;
       const body = entry.body && only(bodyOf(options), entry.body);
+      if (body && /\/(?:shorten|pick)$/.test(path)) body.sign_in = signIn(own.device);
       return { device: own.device, chat: segment, files: entry.files === true, url: base(own.device) + entry.to(...parts) + (entry.query && query ? `?${query}` : ""),
         ...(method === "POST" && /\/(?:notes|hold|pick|shorten)$/.test(path) ? { line: `${method} ${entry.to(...parts)}`, body, sign: options.sign ?? signs(own.device, projects.get(segment)) } : {}),
         options: { ...options, ...(body ? { body: JSON.stringify(body) } : {}) } };
@@ -1260,7 +1271,7 @@
   const record = value => Boolean(value) && typeof value === "object" && !Array.isArray(value);
 
   function readFailure(value, device, plan) {
-    return { ...only(value, FAILURE), ...(["moves", "waits"].includes(value.balance) ? { balance: value.balance } : {}), plan, device_name: state.devices.find(item => item.id === device)?.name || "" };
+    return { ...only(value, FAILURE), ...(["moves", "waits"].includes(value.balance) ? { balance: value.balance } : {}), plan, device_name: deviceById(device)?.name || "" };
   }
 
   const planOfTurn = id => parse(id)?.plan || (String(id || "").startsWith(`${CONSENS}:`) ? CONSENS : "");
@@ -1566,6 +1577,7 @@
   function readResponse(response, device, chat = "") {
     const json = async () => {
       const data = await App.readJson(response);
+      if (data?.code === "sign_in_changed") await load({ force: true, afterPairing: true });
       // Another window has changed the level: from here on it is this one.
       if (chat && ["access_changed", "project_fixed"].includes(data?.code) && learn(chat, data.project)) App.connectAccess?.settle(chat);
       return readData(data, device);
@@ -1600,7 +1612,7 @@
   // this page does not know the projects.
   async function guided({ device, chat: id, line, body }) {
     if (line !== "POST /agent" || body.recover_only || temporaryChats.has(id) || !App.chatProjects?.heard()
-      || !state.devices.find(item => item.id === device)?.guides) return body;
+      || !deviceById(device)?.guides) return body;
     const project = App.chatProjects.guiding(id);
     const words = project ? await App.planProject.words(project, { files: inFiles({ ...projects.get(id), ...body.project }) }) : "";
     return { ...body, project_instructions: words ?? null };
@@ -1679,7 +1691,7 @@
   }
 
   function deviceName(id) {
-    return state.devices.find(device => device.id === id)?.name || t("your computer");
+    return deviceById(id)?.name || t("your computer");
   }
 
   function chatComputer(id) {
@@ -1750,7 +1762,7 @@
     isDamaged: id => damaged.has(id),
     isTemporary: id => temporaryChats.has(id), isAside: id => asides.has(id),
     reset() { setAccess("", null); App.connectChats?.clear(); },
-    load, request, ask, inUse, disconnected,
+    load, request, ask, inUse, disconnected, signIn,
     // Who may check the answers of this plan by itself, as the operator says.
     checks: plan => (Array.isArray(state.checks?.[plan]) ? state.checks[plan] : []),
     // How far a plan may look at the work of an answer, as the operator says.
@@ -1778,7 +1790,7 @@
     // Any model of a computer, whether it can answer now or not: what a chat
     // that lives there goes on with.
     firstKnown(id) {
-      const device = state.devices.find(item => item.id === id);
+      const device = deviceById(id);
       const plan = device && state.allowed.find(name => firstModel(device, name));
       return plan ? entryOf(device, plan, firstModel(device, plan)) : null;
     },

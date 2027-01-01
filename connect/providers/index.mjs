@@ -215,7 +215,7 @@ export class RealChatGPT {
     const account = maskAccount(email);
     if (state === "signed_out" && this.unsigned) return { ...EMPTY, state, detail: this.unsigned };
     if (state !== "ready") return { ...EMPTY, state, detail: detail === "not_eligible" ? "plan_permission" : detail, account, owner };
-    const status = { ...EMPTY, state, account, owner, registration: record.registration, local: !record.registration };
+    const status = { ...EMPTY, state, account, owner, registration: this.account.registration, local: !record.registration };
     try {
       const confirmed = this.confirmed;
       this.confirmed = null;
@@ -546,12 +546,21 @@ export class Providers {
     const subscription = !local && this.scope && owner && found.state === "ready"
       ? createHmac("sha256", this.scope).update(`${id}:${owner}`).digest("hex").slice(0, 24) : "";
     // A successful sign-in can keep the same workspace. The tab may have missed signing_in.
-    if (id === "chatgpt") status.sign_in = subscription && registration
-      ? createHmac("sha256", this.scope).update(`chatgpt.login:${registration}`).digest("hex").slice(0, 24) : undefined;
+    if (id === "chatgpt") status.sign_in = this.registrationTag(registration);
     // Not by its state before: an answer may have used the plan up during the look, and one look that failed knows nothing of the limit.
+    const saved = id === "chatgpt" && found.state === "ready" && owner && !local && this.known.workspaces?.[owner];
+    const restoring = saved && (reset || this.workspaceOwner !== owner);
+    if (restoring && saved.freeAt > Date.now()) {
+      this.freeAt[id] = saved.freeAt;
+      this.resetAt[id] = saved.resetAt;
+      this.usedUpAt[id] = saved.usedUpAt;
+      this.freeLater(id);
+    }
+    if (id === "chatgpt") this.workspaceOwner = found.state === "ready" && !local ? owner : "";
+    const usage = restoring || reset ? saved : this.states[id];
     const limited = found.state === "ready" && (this.freeAt[id] || 0) > Date.now();
     this.set(id, {
-      ...EMPTY, ...status, subscription, path: found.path, usage: reset ? [] : this.states[id].usage, usage_at: reset ? "" : this.states[id].usage_at,
+      ...EMPTY, ...status, subscription, path: found.path, usage: usage?.usage || [], usage_at: usage?.usage_at || "",
       models: stale ? before.models : found.models || [], models_stale: stale || undefined,
       ...(limited ? { state: "limited", detail: "limit_reached" } : {}),
     });
@@ -570,6 +579,13 @@ export class Providers {
   remember(id, entry) {
     if (this.stopped) return;
     this.known[id] = entry;
+    // The local owner includes the workspace, or the individual registration
+    // when the issuer did not identify one. A masked address is never a key.
+    if (id === "chatgpt" && entry?.owner && this.workspaceOwner === entry.owner) {
+      this.known.workspaces ||= {};
+      this.known.workspaces[entry.owner] = { usage: entry.usage, usage_at: entry.usage_at,
+        freeAt: this.freeAt[id], resetAt: this.resetAt[id], usedUpAt: this.usedUpAt[id] };
+    }
     try {
       writeJson(this.paths.usage, this.known);
     } catch (error) {
@@ -601,6 +617,16 @@ export class Providers {
     }
     // A failed handoff check must not fall back to a cached identity.
     if (open() || unconfirmed()) this.unsure[id] = true;
+  }
+
+  registrationTag(registration) {
+    return this.scope && registration
+      ? createHmac("sha256", this.scope).update(`chatgpt.login:${registration}`).digest("hex").slice(0, 24) : undefined;
+  }
+
+  currentRegistration() {
+    const active = this.drivers.chatgpt.account?.registration;
+    return !this.drivers.chatgpt.account || Boolean(active && this.states.chatgpt.sign_in === this.registrationTag(active));
   }
 
   /**
@@ -695,6 +721,7 @@ export class Providers {
     this.freeAt[id] = 0;
     this.resetAt[id] = 0;
     delete this.acceptedSince[id];
+    delete this.usedUpAt[id];
     if (known) this.remember(id, undefined);
     return true;
   }
@@ -775,6 +802,7 @@ export class Providers {
     const next = { ...this.states[id], ...change };
     if (!next.attempt) delete next.attempt;
     if (id === "chatgpt" && !this.signing) delete next.pending;
+    if (!next.pending || !next.downloading) delete next.downloading;
     if (!next.sign_in || next.state === "signed_out") delete next.sign_in;
     if (!next.path || next.state === "absent") delete next.path;
     if (!["update_required", "update_failed"].includes(next.detail)) delete next.target;
@@ -810,6 +838,10 @@ export class Providers {
       this.freeLater(id);
     } else if (["signed_out", "not_eligible"].includes(result.code)) this.refresh(id);
     else if (result.code === "program_outdated") this.drivers[id].keeper?.hurry();
+    if (id === "chatgpt" && this.who[id] && (result.code === "limit_reached" || result.k === "done" && this.known.workspaces?.[this.who[id]]?.freeAt)) {
+      const { usage, usage_at, account } = this.states[id];
+      this.remember(id, { usage, usage_at, account, owner: this.who[id] });
+    }
   }
 
   /** When the full windows end, in ms. */
@@ -894,10 +926,10 @@ export class Providers {
     return commandMode({ provider: id, access, sandbox: this.sandbox, allowed: readJson(this.paths.settings, {})?.commands?.[id] });
   }
 
-  failedLogin(keeping, detail) {
+  failedLogin(keeping, detail, id) {
     this.log("login_failed", { code: detail });
     const result = detail === "cancelled" ? "canceled" : ["plan_permission", "not_eligible", "provider_busy"].includes(detail) ? "rejected" : "failed";
-    const outcome = { result, detail, at: Date.now() };
+    const outcome = { result, detail, id, at: Date.now() };
     if (keeping) {
       // Work on this account may have used it up or signed it out in the meantime.
       this.set("chatgpt", { pending: undefined, attempt: outcome });
@@ -912,7 +944,7 @@ export class Providers {
     const { keeping } = this.signing;
     this.signing = null;
     this.drivers.chatgpt.cancelLogin?.();
-    this.failedLogin(keeping, "cancelled");
+    this.failedLogin(keeping, "cancelled", id);
   }
 
   async login(id = randomBytes(16).toString("hex")) {
@@ -939,14 +971,14 @@ export class Providers {
         if (this.signing !== attempt) return false;
         // A switch is a second, tentative sign-in alongside the active registration.
         if (!keeping) this.inspected.chatgpt = this.from("chatgpt").look;
-        this.set("chatgpt", { ...(!keeping && { state, detail: "" }), pending: id, attempt: undefined });
+        this.set("chatgpt", { ...(!keeping && { state, detail: "" }), pending: id, downloading: state === "installing", attempt: undefined });
         return true;
       }, check);
       if (this.signing !== attempt) return;
     } catch (error) {
       if (this.signing !== attempt) return;
       this.signing = null;
-      this.failedLogin(keeping, loginFailure(error));
+      this.failedLogin(keeping, loginFailure(error), id);
       return;
     }
     this.signing = null;
@@ -993,7 +1025,7 @@ export class Providers {
       const current = id === "chatgpt" && this.busy() ? { ...this.states[id], busy: true } : this.states[id];
       if (SETTING_UP.includes(current.state)) {
         const download = id === "chatgpt" && current.state === "installing";
-        return [id, { ...EMPTY, state: current.state, ...(current.pending && { pending: current.pending }), ...(current.path ? { path: current.path } : {}), ...(download ? { download_mb: 150 } : {}) }];
+        return [id, { ...EMPTY, state: current.state, ...(current.pending && { pending: current.pending, ...(current.downloading && { downloading: true }) }), ...(current.path ? { path: current.path } : {}), ...(download ? { download_mb: 150 } : {}) }];
       }
       return [id, ["ready", "limited"].includes(current.state) ? current : { ...current, subscription: "", usage: [], usage_at: "" }];
     }));
