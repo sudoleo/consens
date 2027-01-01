@@ -509,6 +509,10 @@ def test_who_reads_at_consens_is_chosen_in_the_menu(browser, phase4_server, view
         press(page, CHOOSE).click()
         page.wait_for_timeout(400)
         assert_one_grid(page)
+        hint = menu.locator(".reviewer-apart .reviewer-out")
+        expect(hint).to_have_text(HINT)
+        expect(hint).to_be_in_viewport(ratio=1)
+        assert not computer.asked
         shot(page, f"19-kis-{suffix(view)}")
         if view[0] < 700:
             assert_tappable(page, ".reviewer-set")
@@ -516,6 +520,10 @@ def test_who_reads_at_consens_is_chosen_in_the_menu(browser, phase4_server, view
         rows = page.locator(".reviewer-family")
         expect(rows.first).to_be_visible()
         page.wait_for_timeout(500)
+        hint = menu.locator(".reviewer-foot .reviewer-out")
+        expect(hint).to_have_text(HINT)
+        expect(hint).to_be_in_viewport(ratio=1)
+        assert not computer.asked
         shot(page, f"20-kis-wahl-{suffix(view)}")
         before = page.evaluate(chosen)
         assert before and "openai" not in before, "nobody checks an answer of their own"
@@ -846,7 +854,7 @@ def test_a_long_verdict_stands_folded_and_goes_on_whole(browser, phase4_server, 
 
 @pytest.mark.parametrize("view", [DESKTOP, (390, 844, "light")], ids=suffix)
 def test_review_availability_before_and_after_click(browser, phase4_server, view):
-    computer = Checks(device(), access=("claude",))
+    computer = Checks(device(check=0), access=("claude",))
     computer.chats[0].update(provider="claude", title="Was kann ich mit dir machen?")
     computer.turn.update(turn(1, computer.chats[0]["title"],
                               "Ich kann dir zum Beispiel helfen, einen Text zu schreiben, Fragen zu klären oder ein Projekt zu planen.", "claude"))
@@ -898,5 +906,45 @@ def test_review_availability_before_and_after_click(browser, phase4_server, view
         shot(page, f"pruefzeile-warte-{suffix(view)}")
         expect(open_button).to_have_count(0)
         assert len(computer.asked) == 1
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("view", [DESKTOP, (390, 844, "light")], ids=suffix)
+def test_one_answer_can_choose_its_own_model_without_automatic_checks(browser, phase4_server, view):
+    computer = Checks(device())
+    original = computer.state
+    computer.state = lambda: {**original(), "review_status": {"chatgpt": "disabled"}}
+    consent = """localStorage.setItem('consensio.planChecker.v2','consens');
+        localStorage.setItem('consensio.planCheckerKnown.v1','consens');"""
+    context, page = open_app(browser, phase4_server, computer, view, before=consent)
+    try:
+        open_chat(page)
+        expect(press(page, CLAUDE)).to_be_visible()
+        expect(press(page, OTHERS)).to_have_count(0)
+        assert not computer.asked
+        shot(page, f"alternative-{suffix(view)}")
+        page.evaluate("App.planChecker.turn(false)")
+        computer.refuse = ({"error": "x", "code": "model_unavailable"}, 422)
+        position = places(page)
+        press(page, CLAUDE).click()
+        expect(page.locator("#agentAnswer .plan-check-words")).to_be_visible()
+        assert_still(position, places(page))
+        expect(page.locator(".review-message")).to_have_count(0)
+        press(page, CHOOSE).click()
+        menu = page.locator(".reviewer-menu")
+        expect(menu.locator('[data-model="opus"]')).to_have_attribute("aria-disabled", "true")
+        expect(menu.locator('[data-model="sonnet"]')).to_be_visible()
+        page.mouse.move(2, 2)
+        shot(page, f"modellwahl-{suffix(view)}")
+        menu.locator('[data-model="sonnet"]').click()
+        expect(press(page, CLAUDE)).to_be_visible()
+        assert len(computer.asked) == 1
+        assert page.evaluate("App.planChecker.source()") == ""
+        computer.refuse = None
+        with page.expect_response(lambda response: response.url.endswith("/review")):
+            press(page, CLAUDE).click()
+        assert [request["model_id"] for request in computer.asked] == ["plan:claude:opus", "plan:claude:sonnet"]
+        assert not [path for _, path in computer.calls if "/reviews" in path]
     finally:
         context.close()

@@ -305,7 +305,7 @@ def test_consens_checks_and_the_answer_is_refined(browser, served, view):
     asked = []
     page.on("request", lambda request: asked.append(request.post_data_json) if request.method == "POST" and request.url.endswith("/agent/connect/reviews") else None)
     answer, body = page.locator("#agentAnswer"), page.locator("#agentAnswerBody")
-    choose(page, view, "consens", "consens liest den Chat, nicht deine Dateien, und prüft die Antwort. ChatGPT verbessert sie danach einmal. "
+    choose(page, view, "consens", "consens erhält den Chat bis zur jeweiligen Antwort und prüft sie ohne deine Dateien. ChatGPT verbessert sie danach einmal. "
            "Zählt auf Tageskontingent und ChatGPT-Limit.", f"consens-1-wahl-{tag}")
 
     ask(page, QUESTION)

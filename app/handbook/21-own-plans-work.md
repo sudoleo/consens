@@ -140,11 +140,11 @@ Skills and tools (MCP servers) set up for Claude Code or ChatGPT on the computer
 ## Have an answer checked {#plan-reviewers}
 words: reviewer, prüfen lassen, check this, second opinion, Prüfer beim eigenen Abo, Quick Normal Thorough, Claude checks ChatGPT, consens checks, gegenprüfen, review depth, feedback, soll jemand gegenlesen, GPT soll drüberschauen, let GPT look over it, code review, vor dem Merge prüfen, before I merge, kontrollieren lassen, let the other one check, Zweitmeinung, reviewed by another AI
 needs: own_plans
-One plan is enough for [[Have consens check this]]. If consens checking is off, the button is hidden. Another connected plan can still check. If the selection cannot check an answer, use [[Choose a reviewer]]. Try later if busy, or at the time shown if your daily allowance is spent.
+One plan is enough for [[Have consens check this]]. Before you start, the button or its menu tells you that consens receives the chat up to that answer and uses your daily allowance. [[Choose a reviewer]] changes only this answer’s reviewer.
 
-Failures stay below the answer even with project activity closed. If confirmation expires, click again. Retry prefers the previous reviewer and checks the saved chat without repeating the task or changing the answer. Reviewers cannot open the project or run commands. For Git history, ask the answering agent to run git log.
+If consens is unavailable, you can choose a ready plan. Otherwise try later or at the time shown. Retry checks the saved chat without repeating the task. Reviewers cannot open the project or run commands. For Git history, ask the answering agent to run git log.
 
-For automatic checks, open [[Reviewers]] in (+) or the model menu. Choose the same plan, another plan or consens. A plan uses its own limit. With the chat open, consens reads the chat without files and uses your daily allowance.
+For automatic checks, open [[Reviewers]] in (+) or the model menu. Choose the same plan, another plan or consens. A plan uses its own limit. consens reads no files. Scheduled checks by consens start when you open the chat, after you have seen the notice.
 
 [[Quick]] reads the chat and answer. [[Normal]] also reads commands and file changes at the end. [[Thorough]] follows the work and can pause risky steps. The provider can improve its answer once from feedback{% if has.gemini_plan %} (except Gemini){% endif %}.
 

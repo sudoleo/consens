@@ -3365,7 +3365,7 @@ unter der Antwort.
 |---|---|---|
 | Knopf | „Von Claude prüfen lassen“ / „Von ChatGPT prüfen lassen“, mit dem Logo | „Von consens prüfen lassen“, mit dem Zeichen von consens |
 | Englisch | „Have Claude check this“ / „Have ChatGPT check this“ | „Have consens check this“ |
-| Wann | beide Abos auf diesem Rechner angemeldet, beide Anbieter offen; bei Prüfer „dasselbe Abo“ dieses | sonst |
+| Wann | prüfendes Abo auf diesem Rechner bereit, für das antwortende Abo braucht das Programm die Fähigkeit `check` | Serverzugang, geeignete Modelle und Tageskontingent vorhanden |
 | Wer rechnet | das Programm des Anbieters auf dem Rechner | die Prüfer von consens |
 | Wer zahlt | das Limit des prüfenden Abos | das Tageskontingent bei consens |
 | Inhalt | geht durch die Leitung wie jede Nachricht | der Chat bis zu dieser Antwort (Gespräch bis 60.000 Zeichen, Seitenadressen, Dateinamen) geht an consens und von dort an die Prüfer |
@@ -3382,9 +3382,9 @@ Für beide gilt:
 - **Abbruch und Fehler** lassen die Antwort, wie sie ist: Der Knopf steht wieder da, und
   wo die Nachricht des Prüfers stünde, höchstens ein ruhiger Satz mit dem Grund. Kann gerade niemand prüfen
   (Rechner aus), gibt es keinen Knopf.
-- **Ist der gewählte Prüfer leer, steht „Nicht geprüft.“ davor** (`plan-review.js`
-  `wordsFor`), dahinter die Uhrzeit: Wer einen Prüfer gewählt hat, hält eine Antwort ohne
-  Marken sonst für geprüft.
+- Bei einem aufgebrauchten Kontingent nennt die Seite die nächste Uhrzeit.
+  Ist consens nicht verfügbar, bleibt ein bereites Abo als ausdrückliche Wahl am Knopf.
+  Diese Wahl löst keine automatische Prüfung aus.
 - **Jede Seite, die den Chat zeigt, folgt der laufenden Prüfung selbst**, auch nach
   Neuladen, Abriss oder am anderen Gerät (`plan-review.js` `follow`): beim eigenen Abo
   über `/live`, sonst über den Turn; bei consens über `GET …/reviews/{id}`, und fehlt sie
@@ -3413,7 +3413,7 @@ answer_version, versions, comparisons, created_at, completed_at?, audit}`, dazu 
 
 Können gerade mindestens zwei prüfen, steht am Knopf ein Pfeil („Prüfer wählen“, „Choose a
 reviewer“), mit ihm auf einer gemeinsamen Fläche. Er öffnet ein Menü, am Handy das übliche Blatt
-(`static/js/plan-check-menu.js`), mit der Kopfzeile „Diesmal prüft“ und einer Zeile je Prüfer: das andere Abo,
+(`static/js/plan-check-menu.js`), mit der Kopfzeile „Diesmal prüft“ und einer Zeile je Prüfer. Dort stehen die anderen Abos,
 das antwortende Abo noch einmal und, abgesetzt, consens.
 
 - **Ein Klick auf eine Zeile startet diese eine Prüfung** mit genau diesem Prüfer. Die Kontoeinstellung für neue
@@ -3423,9 +3423,11 @@ das antwortende Abo noch einmal und, abgesetzt, consens.
 - **consens sagt als Tatsache, wer dort liest**: die Zeichen der KIs, die mit der Einstellung des Kontos wirklich prüfen
   (`consensFamilies`, höchstens vier), und darunter ihre Zahl („2 unabhängige KIs verschiedener Anbieter“, bei einer
   „Eine KI eines anderen Anbieters“). Ein Klick auf die Zeichen (`.reviewer-set`, am Handy eine eigene Zeile „KIs wählen“) öffnet die Aufstellung: jede KI zum
-  An- und Abwählen, die der Antwort grau mit „Schrieb diese Antwort“, unten „Mit 3 KIs prüfen“. Es ist dieselbe Auswahl
-  wie neben dem Modell (`lineup` und `chooseFamily` in `plan-check-menu.js`); aus dem Standard beginnt sie mit denen, die
-  sonst geprüft hätten. Das genaue Modell je KI wählt man weiter neben dem Modell. Das Tageskontingent steht rechts, sobald höchstens ein Viertel übrig ist. Keine
+  An- und Abwählen, die der Antwort grau mit „Schrieb diese Antwort“, unten „Mit 3 KIs prüfen“. Die Auswahl beginnt mit den Prüfern
+  aus den Einstellungen. Änderungen über `chooseFamily` gelten nur für diese Antwort.
+  Bei leerer Auswahl stehen auch die bereiten eigenen Abos zur Wahl.
+  Fehlt das Modell eines eigenen Abos, zeigt `drawModels` die Modelle des Rechners und Anbieters
+  dieser Antwort. Ein Klick ändert nur `check.pick`. Erst der Startknopf beauftragt das Modell. Das Tageskontingent steht rechts, sobald höchstens ein Viertel übrig ist. Keine
   Empfehlung, kein Abzeichen.
 - **Wer gerade nicht kann, steht grau mit seinem Grund da** (`planChecker.byHand`), eine Uhrzeit rechts, alles andere als
   zweite Zeile. Ein Abo, das nie verbunden war, und eines, das der Betreiber geschlossen hat, fehlen.
@@ -3448,7 +3450,8 @@ gezeichnet.
 
 - **Solange geprüft wird, sagt es der Knopf selbst:** „ChatGPT prüft…“ mit „Stoppen“ steht an seiner Stelle, so breit
   wie er, und sonst nirgends. Die Seite hält Platz für die Worte des Prüfers frei
-  (`has-room`). Eine Absage oder ein Abbruch gibt diesen Platz wieder frei. Mit [Verfeinern](#verfeinern) spricht bis zum Ende die Zeile der Antwort,
+  (`has-room`) und scrollt erst nach Annahme durch das eigene Abo oder consens zum Bericht.
+  Bei einer Absage bleibt die Zeile stehen, ein Abbruch gibt den Platz wieder frei. Mit [Verfeinern](#verfeinern) spricht bis zum Ende die Zeile der Antwort,
   die Nachricht kommt danach und nennt darunter, wie viele Sätze verbessert wurden.
 - **Fehlt `summary`** (ältere Programme, ein Modell, das das Feld auslässt), zählt die Seite die
   Marken: „2 Anmerkungen zu dieser Antwort.“ Eine Prüfung scheitert nie an diesem Feld.
@@ -3539,19 +3542,27 @@ weder eine Frage aus dem Chat noch einen Aufruf beim Anbieter.
   Eine eigene Auswahl wird getrennt beurteilt. Bleibt dabei niemand übrig, öffnet
   „Prüfer wählen“ direkt die Aufstellung. Bei leerem Tageskontingent steht die
   nächste Uhrzeit am Platz der Prüfung.
-- Der Start prüft erneut. Ein fehlender Serverzugang ergibt `review_disabled`,
-  ein fehlendes Standardmodell `review_unavailable`, eine ungeeignete eigene Auswahl
-  `model_unavailable` und eine laufende Wartezeit aller Prüfer `provider_busy`.
-  `disabled` betrifft die Freigabe des Abos oder der automatischen Prüfung.
+- Ein sichtbarer Tab ruft bei `busy` die gemeinsame Rechnerliste nach 20 Sekunden,
+  bei `unavailable` oder `disabled` nach zwei Minuten erneut ab. Alle Antworten
+  teilen sich diese Aktualisierung. Es geht dabei kein Chat an einen Prüfer.
+- Der Start prüft erneut. Für offene ältere Tabs bleibt `code` verständlich.
+  Ein fehlender Serverzugang liefert `disabled` und zusätzlich `review_code=review_disabled`,
+  ein fehlendes Standardmodell `model_unavailable` und `review_code=review_unavailable`.
+  Eine ungeeignete eigene Auswahl ergibt `model_unavailable`, eine Wartezeit aller
+  Prüfer `provider_busy`. Ohne `review_status` kann `model_unavailable` auch den
+  Zugang betreffen. Die Seite rät dann zu einem späteren Versuch.
   `CONNECT_CHECK_OFF` allein sperrt den manuellen Klick nicht. Im Protokoll stehen
   Fehlercodes und technische Gründe ohne den Inhalt des Chats.
 
 Vor der ersten Prüfung muss die Zustimmung zu den KI-Anbietern vorliegen. Der Hinweis
 „consens erhält den Chat bis hierher und nutzt dein Tageskontingent.“ steht direkt
 unter der Zeile. An einer älteren Antwort oder wenn dort ein anderer Hinweis steht,
-zeigt ihn der erste Klick, der nächste startet. Ein Fehler ersetzt den Hinweis und
-lässt keinen Platz für ein Ergebnis frei. Eine erfolgreiche Prüfung merkt sich das
-Konto mit `plan_check_explained`.
+zeigt ihn der erste Klick, der nächste startet. Das Pfeilmenü nennt ihn sowohl am
+Eintrag „consens“ als auch vor „Mit … KIs prüfen“. Ein Fehler ersetzt den Hinweis.
+Eine erfolgreiche Prüfung oder die bestätigte Wahl von consens im Prüfermenü einer
+geplanten Aufgabe merkt sich das Konto mit `plan_check_explained`. Bei der Automatik
+steht der Hinweis vor dem Einschalten (`plan_checker_known`). Fehlt beides, beginnt
+auch beim Öffnen einer geplanten Antwort keine Prüfung von selbst.
 
 1. **Beim Chat vormerken:** `PATCH /agent/chats/{chat}/turns/{turn}/review {request_id,
    automatic, findings_to_agent?, tell_agent?}` → `{chat_id, turn_id, review, request}`. `automatic` sagt,

@@ -1,5 +1,5 @@
 {
-  "sources": "31f9b0b19a4a",
+  "sources": "6bc733fa353f",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -856,7 +856,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.9676beffcbec.js",
+      "src": "/static/dist/app.c00c150d0587.js",
       "module": false,
       "defer": true
     }
@@ -1019,7 +1019,7 @@
     },
     {
       "name": "watches",
-      "src": "/static/dist/later-watches.57b7e721a583.js",
+      "src": "/static/dist/later-watches.20cdf28ac0d8.js",
       "style": "/static/dist/later-watches.50a5c8eddf39.css"
     },
     {
@@ -1061,7 +1061,7 @@
     },
     {
       "name": "plan-check-menu",
-      "src": "/static/dist/later-plan-check-menu.abce5d70f7e7.js",
+      "src": "/static/dist/later-plan-check-menu.5338e2c2bdf9.js",
       "style": "/static/dist/later-plan-check-menu.2a931ecee03f.css"
     },
     {
@@ -1291,8 +1291,8 @@
   "previous_assets": [
     "app.ea31fc97769d.css",
     "app.b2e8ba0670e4.css",
+    "app.9676beffcbec.js",
     "app.e04d077bf7b8.js",
-    "app.d31caca6c5a1.js",
     "auth.57aa7a91e112.js",
     "auth.3c2fb4d46f34.js",
     "demo.61fd576c8eaf.js",
@@ -1391,8 +1391,8 @@
     "later-picture-viewer.cad32db2bd56.js",
     "later-picture-viewer.1b271e023cb1.js",
     "later-plan-check-menu.2cf5457a48fa.css",
+    "later-plan-check-menu.abce5d70f7e7.js",
     "later-plan-check-menu.e0772b39dd90.js",
-    "later-plan-check-menu.6fc5838e074d.js",
     "later-plan-hint.11b47f6eaff0.js",
     "later-plan-hint.20d054085a33.js",
     "later-plan-later.9491f6bbf39d.js",
@@ -1442,8 +1442,8 @@
     "later-usage.9b728a9a5405.js",
     "later-usage.547d18a85c69.js",
     "later-watches.e19847ecb679.css",
+    "later-watches.57b7e721a583.js",
     "later-watches.ef20dd84e00d.js",
-    "later-watches.8f2a36db7de1.js",
     "later-work-log.e22232a0e7c5.js",
     "later-workspace-view.13ac1e09e4b0.css",
     "later-workspace-view.ea18344064ac.css",

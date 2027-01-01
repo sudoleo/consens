@@ -446,7 +446,7 @@
       }
       const now = all.find(one => one.id === state.reader);
       const provider = now?.name;
-      const words = !now ? "" : now.id === "consens" ? t("consens reads the chat, not your files, once you open it.")
+      const words = !now ? "" : now.id === "consens" ? t("When you open the chat, consens receives it up to that answer and uses your daily allowance.")
         : now.id === "same" ? t("{provider} reads the chat once more and checks the answer.", { provider }) : t("{provider} reads the chat and checks the answer.", { provider });
       const hint = given(el("p", "wc-level-hint", words ? `${words} ${t("The task also runs without the check.")}` : ""));
       hint.setAttribute("role", "status");
@@ -544,7 +544,9 @@
         // Sent once more after a lost answer it is the same task, and a changed one is another.
         const same = JSON.stringify(body);
         if (state.last?.same !== same) state.last = { same, id: item?.id || proposal?.id || newId() };
-        return save({ device: now.device, plan: now.plan, id: state.last.id, change: Boolean(item), body });
+        const task = await save({ device: now.device, plan: now.plan, id: state.last.id, change: Boolean(item), body });
+        if (task && state.picked && body.check?.source === "consens") App.userSettings.set("plan_check_explained", true);
+        return task;
       },
       error: error => errorText(error, target()?.device || (fixed || taken)?.device),
     };
@@ -596,10 +598,10 @@
     if (view.title.textContent !== words) view.title.textContent = words;
     view.text.textContent = item?.prompt || proposal.text;
     const reader = !item && App.planChecker?.source();
-    const checks = reader && readers(plan, proposal.device, reader).find(one => one.id === reader && ["on", "limited"].includes(one.state));
+    const checks = reader && readers(plan, proposal.device, reader).find(one => one.id === reader && one.state === "on");
     view.where.textContent = [t("Runs in this chat with your {plan} plan while {computer} is on.", vars),
       checks ? checks.plan ? t("{model} checks each answer with your {plan} plan.", { model: checks.model.label, plan: checks.name })
-        : t("consens checks an answer once you open the chat, with your daily allowance.") : ""].filter(Boolean).join(" ");
+        : t("When you open the chat, consens receives it up to that answer and uses your daily allowance.") : ""].filter(Boolean).join(" ");
     view.where.hidden = Boolean(item?.over);
     // Said before somebody relies on it, and gone as soon as the switch is on.
     const { access } = proposal.project;

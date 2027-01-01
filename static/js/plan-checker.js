@@ -27,7 +27,10 @@
   const modelSetting = plan => `plan_checker_${plan}`;
   // What was agreed to, the latest first: switched on again, that one is back.
   const known = () => String(get(KNOWN) || "").split(",").filter(id => SOURCES.includes(id));
-  const active = () => (SOURCES.includes(get(SETTING)) ? get(SETTING) : "");
+  function active() {
+    const id = get(SETTING);
+    return SOURCES.includes(id) && !(id === "consens" && App.planReview.hint) ? id : "";
+  }
 
   function modelsOf(device, plan, choice) {
     const part = App.connect.groups().find(item => item.plan === plan && item.models[0].device_id === device.id);
@@ -50,20 +53,25 @@
     return depthsOf(device).findLast(id => DEPTHS.indexOf(id) <= DEPTHS.indexOf(wanted));
   }
 
-  // Why nothing checks by itself here, whoever is chosen: the program is from
-  // before that, or the operator closed it. The button below an answer stays.
+  // The account switch only affects automatic checks.
   function closed(id, device, plan) {
-    if (device.online && !device.check) return { kind: "update", words: t("The consens app on {computer} is out of date.", { computer: device.name }) };
-    return App.connect.checks(plan).includes(id) && !(id === "consens" && App.connect.reviewStatus(plan) === "disabled") ? null : { kind: "shut", words: t("Automatic checking is off right now.") };
+    if (!device.online || device.updateRequired) return App.connect.blocked(device, plan);
+    if (!device.check) return { kind: "update", words: t("The consens app on {computer} is out of date.", { computer: device.name }) };
+    return App.connect.checks(plan).includes(id) ? null : { kind: "shut", words: t("Automatic checking is off right now.") };
   }
 
   // One of the user's plans as a reviewer.
-  function ofPlan(id, device, plan, shut) {
+  function ofPlan(id, device, plan, shut, choice, check) {
     const { connect } = App;
     const provider = connect.PROVIDERS[plan];
     const why = shut || connect.blocked(device, plan);
-    const models = modelsOf(device, plan);
-    const model = models.find(item => item.chosen);
+    const models = modelsOf(device, plan, choice);
+    const previous = check?.review?.status === "failed" && check.review.source === "plan" && check.review.audit.reviewers[0];
+    const retry = previous && connect.planOfFamily(previous.provider) === plan && previous.model.model;
+    const picked = check?.pick?.id === plan && check.pick.model;
+    const selected = picked || (models.some(item => item.id === retry) && retry);
+    for (const item of models) item.rejected = `plan:${plan}:${item.id}` === check?.problem?.rejected;
+    const model = models.find(item => !item.rejected && (selected ? item.id === selected : item.chosen));
     const names = { provider: provider.name, model: model?.label || provider.name };
     const left = connect.leftOf(device, plan);
     // Whose limit it uses, before anything else. ChatGPT tells only with an
@@ -73,12 +81,13 @@
     const say = (state, words, short, hint, title = words) => ({ ...base, state, words, short, hint, title });
     if (why?.kind === "limited") {
       const at = connect.resetOf(device.providers[plan]), time = at && connect.until(at);
+      base.at = at;
       // Beside the model the day is enough; its hour stands in the menu.
       const day = time && time.split(",")[0];
       return at ? say("limited", t("{provider} checks from {time}", { ...names, time: day }), t("Checks from {time}", { time: day }), t("Used up until {time}", { time }), t("{provider} checks from {time}", { ...names, time }))
         : say("limited", t("{provider} is used up for now", names), t("{provider} used up", names), t("Used up for now"));
     }
-    if (!models.length || (why && why.kind !== "offline")) {
+    if (!models.length || why) {
       // Never connected is the way there; anything else says what is wrong.
       const link = connect.side(plan)?.connect;
       return say("away", t("{provider} isn’t checking", names), t("Without {provider}", names),
@@ -96,42 +105,48 @@
     return Boolean(active) && active === window.DEFAULT_CONSENSUS_PRESET;
   }
 
-  // The person's own lineup has nobody who may check an answer of `plan`.
-  const nobody = plan => !byDefault() && !consensFamilies(plan).length;
+  // Keep the choices with the request even if another chat is opened meanwhile.
+  function reviewers() {
+    if (byDefault()) return {};
+    return { comparison_models: Object.fromEntries((App.modelPrefs || []).filter(pref => document.getElementById(pref.checkId)?.checked)
+      .map(pref => [pref.provider, document.getElementById(pref.selectId)?.value]).filter(([, model]) => model)) };
+  }
 
-  // Who of consens' models would read an answer of `plan`, by family, as the
-  // server picks them (connect_review.py reviewer_ids): never one of the maker
-  // that answered, so the lineup of consens' own chats can have others.
-  // `preset`: as if that one were chosen.
-  function consensFamilies(plan, preset = null) {
-    const standIns = App.connect.reviewers(plan);
-    if (byDefault(preset)) return standIns;
-    const lineup = preset ? Object.keys(preset.models || {}).filter(id => preset.models[id]) : (App.modelPrefs || []).filter(pref => document.getElementById(pref.checkId)?.checked).map(pref => pref.provider);
-    // Nobody stands in for a choice that leaves nobody: then nobody checks.
-    return lineup.filter(family => family !== App.connect.PROVIDERS[plan].family);
+  function familiesOf(plan, { comparison_models: models }) {
+    return models ? Object.keys(models).filter(id => id !== App.connect.PROVIDERS[plan].family && models[id]) : App.connect.reviewers(plan);
+  }
+
+  function consensFamilies(preset, plan = App.connect.composer().plan) {
+    return familiesOf(plan, preset ? byDefault(preset) ? {} : { comparison_models: preset.models || {} } : reviewers());
   }
 
   // consens' own reviewers: the same choice as for consens' own models.
-  function ofConsens(shut, plan) {
+  function ofConsens(shut, plan, check, lineup = reviewers()) {
+    const known = App.connect.reviewStatus(plan);
+    const status = check?.problem?.block || (known === "disabled" || !lineup.comparison_models ? known : "");
+    if (!shut && status && status !== "ready") {
+      shut = { kind: status, words: status === "disabled" ? t("Checking by consens is off.")
+        : status === "busy" ? t("The reviewers are busy. Try again later.") : t("No reviewer is available right now. Try again later.") };
+    }
     if (shut) {
       return { id: "consens", plan: "", family: "consens", name: "consens", models: [], model: null, why: shut, left: null, state: "away",
         words: t("{provider} isn’t checking", { provider: "consens" }), short: t("Without {provider}", { provider: "consens" }), hint: shut.words, title: shut.words };
     }
-    const families = consensFamilies(plan), count = families.length;
-    if (!count) {
+    const families = familiesOf(plan, lineup), count = families.length;
+    if ((!count && lineup.comparison_models) || (check?.problem?.rejected && check.problem.rejected === JSON.stringify(lineup))) {
       const words = t("Choose a new reviewer");
       return { id: "consens", plan: "", family: "consens", name: "consens", models: [], model: null, why: null, left: null, state: "gone",
         words, short: t("Reviewer"), hint: t("Your daily allowance"), title: t("No reviewer chosen") };
     }
-    const out = App.tokenBudget?.view?.()?.state === "out";
+    const out = App.tokenBudget?.view?.()?.state === "out" || check?.emptyUntil > Date.now();
     const names = count === 1 ? t("1 AI") : t("{count} AIs", { count });
-    const base = { id: "consens", plan: "", family: "consens", families, name: "consens", models: [], model: { label: names }, why: null, left: null };
+    const base = { id: "consens", plan: "", family: "consens", lineup, families, name: "consens", models: [], model: { label: names }, why: null, left: null };
     if (out) {
       const { clock: time } = App.tokenBudget.resetInfo();
       return { ...base, state: "limited", words: t("consens checks from {time}", { time }), short: t("Checks from {time}", { time }),
         hint: t("Daily allowance used up until {time}", { time }), title: t("Daily allowance used up until {time}", { time }) };
     }
-    const words = count === 1 ? t("1 AI checks the answer") : t("{count} AIs check the answer", { count });
+    const words = !count ? t("AIs from other providers") : count === 1 ? t("1 AI checks the answer") : t("{count} AIs check the answer", { count });
     return { ...base, state: "on", words, short: count === 1 ? t("1 AI checks") : t("{count} AIs check", { count }), hint: t("Your daily allowance"), title: words };
   }
 
@@ -144,21 +159,29 @@
   }
 
   const possible = plan => SOURCES.filter(id => id !== "other" || App.connect.allowed().some(other => other !== plan));
-  const reviewer = (id, { plan, device }, shut = null) => (id === "consens" ? ofConsens(shut, plan) : ofPlan(id, device, id === "other" ? App.connect.otherPlan(plan) : plan, shut));
+  // A manual check names its answer. Only automatic checks depend on the
+  // account switch. Older programs cannot check their own answer either way.
+  function reviewer(id, { plan, device }, { check, choice, lineup } = {}) {
+    const shut = !check || (id === plan && !device.check) ? closed(id, device, plan) : null;
+    if (id === "consens") return ofConsens(shut, plan, check, lineup);
+    const target = check ? id : id === "other" ? App.connect.otherPlan(plan) : plan;
+    return ofPlan(id, device, target, shut, choice, check);
+  }
 
-  // Who could check one answer on a click (plan-check-menu.js): what the operator
-  // closed is only the checking by itself. A plan never connected is nobody's.
-  const byHand = from => possible(from.plan).filter(id => id !== "consens" || App.connect.reviewStatus(from.plan) !== "disabled").map(id => reviewer(id, from))
-    .filter(item => item.state !== "away" || App.connect.side(item.plan).parts.length);
+  function byHand(check, lineup = check.pick?.lineup) {
+    const { connect } = App, plan = check.writer, device = connect.devices().find(item => item.id === check.device);
+    if (connect.status() !== "ready" || !device?.online || device.updateRequired || !connect.allowed().includes(plan)
+      || connect.isDamaged?.(check.key.split(" ")[0])) return [];
+    // Keep the actual plan in the menu even when the account’s “other” changes.
+    const ids = [...connect.allowed().filter(id => id !== plan), plan, "consens"];
+    return ids.map(id => reviewer(id, { plan, device }, { check, lineup }))
+      .filter(item => item.state !== "away" || (item.plan ? connect.side(item.plan).parts.length : item.why.kind !== "disabled"));
+  }
 
-  // null where no own plan answers. `from`, `chosen`: a scheduled task has a
-  // writer and a reviewer of its own (plan-tasks.js).
   function sources(from = writer(), chosen = active()) {
     if (!from) return null;
-    const all = possible(from.plan).map(id => [id, closed(id, from.device, from.plan)])
-      // What is closed stands there only for whoever chose it.
-      .filter(([id, shut]) => !shut || id === chosen)
-      .map(([id, shut]) => reviewer(id, from, shut));
+    const all = possible(from.plan).map(id => reviewer(id, from))
+      .filter(item => item.id === chosen || !["shut", "update", "disabled"].includes(item.why?.kind));
     return all.length ? all : null;
   }
 
@@ -211,13 +234,15 @@
     const choice = chat && App.userSettings?.chatReviewers?.forChat(chat, true);
     if (choice) source = choice[SETTING];
     const device = App.connect.devices().find(item => item.id === id);
-    if (!source || !device?.check || closed(source, device, plan)) return null;
+    if (!source || !device?.check || (choice && source === "consens" && App.planReview.hint)) return null;
+    const selected = reviewer(source, { plan, device }, { choice });
+    if (selected.state !== "on") return null;
     const words = get("reviewer_instructions");
     const more = { ...(refines(plan) ? { findings_to_agent: true } : {}), ...(words ? { reviewer_instructions: words } : {}) };
-    if (source === "consens") return nobody(plan) ? null : { source, ...more };
-    const model = modelOf(device, source === "other" ? App.connect.otherPlan(plan) : plan, choice);
+    if (source === "consens") return { source, ...more };
+    const model = `plan:${selected.plan}:${selected.model.id}`;
     const depth = depthOf(device, choice);
-    return model ? { source, model_id: model, ...(depth === "answer" ? {} : { depth }), ...more } : null;
+    return { source, model_id: model, ...(depth === "answer" ? {} : { depth }), ...more };
   }
 
   // What goes along when one of several answers is taken: who wrote it says
@@ -236,5 +261,5 @@
   App.connect?.subscribe?.(redraw);
   for (const name of [SETTING, KNOWN]) App.userSettings?.onChange?.(name, redraw);
 
-  App.planChecker = { view, consensFamilies: (preset, plan = App.connect.composer().plan) => consensFamilies(plan, preset), byDefault, nobody, source: active, sources, byHand, start, turn, refines, pickModel, pickDepth, wish, wishes, modelOf, agreed: id => known().includes(id) };
+  App.planChecker = { view, consensFamilies, reviewers, reviewer, source: active, sources, byHand, start, turn, refines, pickModel, pickDepth, wish, wishes, modelOf, agreed: id => known().includes(id) };
 })();

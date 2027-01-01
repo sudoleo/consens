@@ -19,7 +19,7 @@ const finding = (state, more = {}) => ({ id: 's1', kind: 'wrong', voices: 1, sta
 let ctx;
 afterEach(() => { ctx?.dom.window.close(); ctx = null; });
 
-async function boot({ choice = 'consens', check = 1, checks = OPEN, depths = ['work', 'along'], consent = false, refine = true, lineup = ['anthropic', 'openai'], preset = 'fast',
+async function boot({ status, choice = 'consens', check = 1, checks = OPEN, depths = ['work', 'along'], consent = false, refine = true, lineup = ['anthropic', 'openai'], preset = 'fast',
   answer = () => new Promise(() => {}), online = true, saved, seen = true, budget = 'ok', settings: more = {}, access = { claude: true, chatgpt: true }, writer = 'plan:chatgpt:gpt-big' } = {}) {
   const calls = [], state = { answer, checks, check };
   const settings = new Map(Object.entries({ plan_checker: choice, plan_checker_known: choice, findings_to_agent: refine, ...more }));
@@ -45,7 +45,7 @@ async function boot({ choice = 'consens', check = 1, checks = OPEN, depths = ['w
       w.fetch = async (url, options = {}) => {
         const method = options.method || 'GET', path = String(url), body = options.body ? JSON.parse(options.body) : undefined;
         if (path === '/agent/connect') {
-          return new Response(JSON.stringify({ checks: state.checks, check_depths: depths, reviewers: { claude: ['openai', 'gemini'], chatgpt: ['anthropic', 'gemini'], gemini: ['anthropic', 'openai'] },
+          return new Response(JSON.stringify({ review_status: { chatgpt: status }, checks: state.checks, check_depths: depths, reviewers: { claude: ['openai', 'gemini'], chatgpt: ['anthropic', 'gemini'], gemini: ['anthropic', 'openai'] },
             devices: [{ id: DEVICE, name: 'MacBook', platform: 'macos', online, ...(state.check ? { check: state.check } : {}), providers: { claude: plan('claude'), chatgpt: plan('gpt'), ...(access.gemini ? { gemini: plan('gemini') } : {}) } }] }));
         }
         calls.push([method, path, body]);
@@ -126,7 +126,7 @@ it('asks of a plan only what its program can, and says of two that they turn onl
     const { planChecker, planReview } = w.App, plan = writer.split(':')[0];
     expect([planChecker.refines(), planChecker.view().turns]).toEqual([plan !== 'gemini', turns]);
     expect(planChecker.wish(plan, DEVICE)).toEqual({ source: 'other', model_id: 'plan:claude:claude-big', ...carries });
-    settings.set('plan_checker', 'consens');
+    planChecker.start('consens');
     planReview.finished(turn);
     await vi.waitFor(() => expect(calls[0]?.slice(0, 2)).toEqual(['PATCH', REVIEW]));
     expect(calls[0][2].findings_to_agent).toBe(carries.findings_to_agent);
@@ -235,7 +235,7 @@ describe('consens as the chosen reviewer', () => {
     const answer = (method, path, body) => (method === 'PATCH' ? [200, { review: review({ request_id: body.request_id }), request: { question: 'When?', answer: ANSWER } }]
       : method === 'POST' ? [202, { review: review({ request_id: body.review_id }) }] : new Promise(() => {}));
     const planned = async (options, id = 'agentAnswerBody') => {
-      const it = await boot({ seen: false, choice: 'other', answer, ...options });
+      const it = await boot({ seen: false, choice: 'other', settings: { plan_check_explained: true }, answer, ...options });
       it.d.getElementById('body').id = id;
       it.turn.agent_settings.watch_run = { once: true, plan: true };
       it.draw();
@@ -362,4 +362,42 @@ it('uses the reviewers of the question that ended in the background', async () =
   await vi.waitFor(() => expect(starts()).toHaveLength(1));
   expect(calls[0][2].findings_to_agent).toBe(true);
   expect(starts()[0][2].comparison_models).toEqual({ gemini: 'm-gemini' });
+});
+
+it.each(['busy', 'unavailable', 'disabled'])('does not announce or request a %s automatic check', async status => {
+  const { w, turn, calls, draw } = await boot({ status });
+  const { planChecker, planReview } = w.App;
+  expect(planChecker.view().state).toBe('away');
+  expect(planChecker.wish('chatgpt', DEVICE)).toBeNull();
+  planReview.finished(turn);
+  draw();
+  await rest();
+  expect(calls).toEqual([]);
+});
+
+it('does not ask for automatic checks when the daily allowance is empty', async () => {
+  const { w } = await boot({ budget: 'out' });
+  expect(w.App.planChecker.wish('chatgpt', DEVICE)).toBeNull();
+});
+
+it('does not send an automatic check without prior disclosure', async () => {
+  const { w, turn, calls, draw } = await boot({ settings: { plan_checker_known: '' } });
+  w.App.planReview.finished(turn);
+  draw();
+  await rest();
+  expect(calls).toEqual([]);
+});
+
+it('does not send the chat for an older scheduled choice with no recorded disclosure', async () => {
+  const { w, turn, calls } = await boot({ choice: 'other' });
+  turn.agent_settings.watch_run = { plan: true };
+  w.App.planReview.finished(turn);
+  await rest();
+  expect(calls).toEqual([]);
+});
+
+it('makes no automatic promise for an offline computer', async () => {
+  const { w } = await boot({ online: false });
+  expect(w.App.planChecker.view().state).toBe('away');
+  expect(w.App.planChecker.wish('chatgpt', DEVICE)).toBeNull();
 });

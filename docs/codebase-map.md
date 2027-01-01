@@ -15764,7 +15764,10 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   weg. `GET /agent/connect` liefert mit den Standardfamilien `review_status` je antwortendem
   Abo (`review_options`). `disabled` gilt für jede Auswahl, `busy` und `unavailable` für die
   Standardauswahl. Der Start prüft den Zugang, die konkrete Besetzung und die bereits
-  bekannten Wartezeiten erneut vor der Buchung. Kontolöschung über `drop_account`.
+  bekannten Wartezeiten erneut vor der Buchung. Offene Tabs erhalten weiterhin
+  bekannte Fehlercodes. `review_code` unterscheidet zusätzlich fehlenden Zugang
+  und fehlende Standardmodelle. `connect.js` aktualisiert die gemeinsame
+  Rechnerliste bei Auslastung und fehlender Verfügbarkeit. Kontolöschung über `drop_account`.
   Tests in `tests/test_connect_review.py` ohne Modellaufruf.
 - Modelle von consens als Helfer (`connect_helpers.py`, eine Instanz `connect_helpers`):
   `routers/connect.py _allow_helpers` liest `consens_models` aus `POST /agent`, prüft
@@ -15837,13 +15840,16 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   `read` (nur bekannte Felder) und gibt ihm `plan_chat` mit; `agent-chat.js` und
   `thread-history.js` rufen vor dem Zeichnen `sync(turn)` und nach „Kopieren“
   `attach(body, turn, {eligible})`. `sync` setzt `turn.agent_review` nur, wenn es etwas
-  zu zeigen gibt. Der Pfeil am Knopf (`chooser`, nur wenn `wayOf` mindestens zwei Wege findet) öffnet
-  `App.planCheckMenu` (`static/js/plan-check-menu.js`, eigene `later`-Gruppe): Die Zeilen kommen aus
-  `App.planChecker.byHand`, gestartet wird in `plan-review.js` (`start`), die Kontowahl bleibt unberührt.
-  Bei ungeeigneter eigener Auswahl öffnet „Prüfer wählen“ direkt die Aufstellung
-  (`lineup` und `chooseFamily` in `plan-check-menu.js`). `ways` beachtet auch
-  `App.connect.reviewStatus` und das Tageskontingent. Der Knopf liest beim Klick das
-  aktuell gewählte Modell des angezeigten Anbieters.
+  zu zeigen gibt. Bei mindestens zwei verfügbaren Prüfern öffnet der Pfeil
+  `App.planCheckMenu` (`static/js/plan-check-menu.js`, eigene `later`-Gruppe).
+  `App.planChecker.reviewer` entscheidet für die manuelle Wahl (`byHand`), die
+  Anzeige der Automatik (`sources`), die Nachricht (`wish`) und den automatischen
+  Start (`finished`) anhand von Rechner, Anbieter, Modellen und Kontingent.
+  `offer` wählt daraus die beschriftete Aktion, auch wenn nur ein eigenes Abo
+  bereit ist. Das Menü nennt vor der ersten Weitergabe Inhalt und Kontingent
+  auf beiden Ebenen. `check.pick` bleibt bei dieser Antwort auf ihrem Rechner.
+  `drawModels` und `drawLineup` ändern weder die Automatik noch die Kontowahl.
+  Der Platz für den Bericht und das Scrollen folgen erst nach Annahme der Anfrage.
   Bei `failed` bevorzugt `offer` den bisherigen Prüfer und sein Modell, sofern verfügbar.
   Erst ein Klick fragt mit neuer Anfragekennung am selben Turn erneut an.
   Der Weg über `…/turns/{turn}/review` prüft die gespeicherte Antwort samt Chat.
@@ -15858,7 +15864,7 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   `messageOf` in `plan-review.js`. Ihr Platz ist direkt nach der Zeile der Antwort, Karten anderer
   Module (`plan-tasks.js`, `agent-memory.js`) stehen dahinter. Nur eine ausdrückliche Ablehnung (`refused`) nimmt eine Prüfung
   zurück, jeder Stand von consens läuft durch `arrived` (ein fertiger wird abgelegt),
-  `startConsens` hält die Auswahl vor dem Warten fest, und
+  `start` hält die Auswahl vor dem Warten fest, und
   ein Nachsehen beim Rechner liest nur (`saved`). Ein einziger Absatz direkt unter der Zeile
   nennt entweder die Weitergabe (`.plan-check-hint`) oder den Grund einer Absage
   (`.plan-check-words`). Eine Absage gibt den Platz für das Prüfergebnis frei.

@@ -175,53 +175,24 @@
 
   // --- Who can check ----------------------------------------------------------
 
-  // A retry can name a plan directly. The usual "other" may now name a different one.
-  function ways(check, choice = App.planChecker?.source?.(), lineup) {
-    const { connect } = App;
-    const device = connect.devices().find(item => item.id === check.device);
-    const allowed = connect.allowed();
-    if (connect.status() !== "ready" || !device?.online || device.updateRequired || !allowed.includes(check.writer)
-      || connect.isDamaged?.(check.key.split(" ")[0])) return {};
-    const other = choice === "same" ? check.writer : allowed.includes(choice) ? choice : otherOf(check);
-    const usable = allowed.includes(other) && [null, "limited"].includes(connect.blocked(device, check.writer)?.kind ?? null);
-    const own = usable && choice !== "consens" ? connect.firstReady([other], device.id) : null;
-    // Whoever chose a reviewer chose its model as well.
-    if (own) {
-      const model = choice ? App.planChecker?.modelOf?.(device, other) ?? own.model_id : own.model_id;
-      if (!model || model === check.problem?.rejected) return { choose: other === check.writer ? "same" : "other" };
-      return { own: { ...own, model_id: model } };
-    }
-    const limited = usable && choice !== "consens" && connect.blocked(device, other)?.kind === "limited" ? { plan: other, at: connect.resetOf(device.providers[other]) } : null;
-    const status = connect.reviewStatus(check.writer);
-    if (status === "disabled") return { limited };
-    if (App.tokenBudget?.view?.()?.state === "out" || check.emptyUntil > Date.now()) return { full: App.tokenBudget.resetInfo().clock };
-    const asked = lineup || reviewers();
-    if (!asked.comparison_models && status && status !== "ready") return { limited, reason: status };
-    if (check.problem?.block) return { limited, reason: check.problem.code };
-    if (!somebody(asked, check.writer) || (check.problem?.rejected && check.problem.rejected === JSON.stringify(asked))) return { choose: "consens" };
-    return { limited, consens: true };
-  }
-
-  // The way to one reviewer, whoever is chosen: "other", "same" or "consens"; null
-  // where it cannot check now. A program from before the reviewers refuses the plan that answered.
-  function wayOf(check, id) {
-    const way = (id !== "same" || App.connect.devices().find(item => item.id === check.device)?.check) && ways(check, id);
-    return way && (id === "consens" ? way.consens : way.own) ? way : null;
-  }
-
-  // The account's choice may have changed since this answer. Prefer the
-  // reviewer that failed, on this computer, if it is still available.
+  // Prefer a choice for this answer, then the previous reviewer, then the
+  // account choice. A fallback is always a named button, never an automatic start.
   function offer(check) {
-    if (!failed(check)) return ways(check);
-    if (check.review.source === "consens") return wayOf(check, "consens") || ways(check);
-    const [reviewer] = check.review.audit.reviewers;
-    const plan = App.connect.planOfFamily(reviewer?.provider);
-    if (!plan) return ways(check);
-    const way = plan === check.writer ? wayOf(check, "same") : ways(check, plan);
-    if (way?.own?.plan !== plan) return ways(check);
-    const model = reviewer.model.model;
-    if (way.own.device.providers[plan].models.some(item => item.id === model)) way.own.model_id = `plan:${plan}:${model}`;
-    return way;
+    const all = App.planChecker.byHand(check);
+    const ready = all.filter(item => item.state === "on");
+    const prior = failed(check) && (check.review.source === "consens" ? "consens" : checkerOf(check));
+    const source = App.planChecker.source();
+    const id = check.pick?.id || prior || (source === "same" ? check.writer : source === "consens" ? source : otherOf(check));
+    const wanted = all.find(item => item.id === id);
+    const consens = all.find(item => item.id === "consens");
+    const usable = item => item?.state === "on" || item?.state === "gone";
+    const item = usable(wanted) ? wanted : usable(consens) ? consens : ready[0];
+    let reason;
+    if (item?.state === "gone") reason = item;
+    else if (!usable(wanted) && consens?.state === "limited") reason = consens;
+    else if (!item?.plan) reason = consens?.why ? consens : wanted;
+    if (item?.plan && item.state === "gone" && !ready.length && item.models.every(model => model.rejected)) return { reason };
+    return { item, more: ready.length > 1, reason };
   }
 
   const nameOf = plan => App.connect.PROVIDERS[plan].name;
@@ -259,14 +230,11 @@
   }
 
   // Why it stopped, and when a way is open again.
-  function wordsFor(check, way = offer(check)) {
-    const { limited, full, reason, choose } = way;
-    if (choose) return choose === "consens" ? t("The selected models can’t check this answer.") : t("The model you chose is no longer there.");
-    if (reason === "busy" || reason === "provider_busy") return t("The reviewers are busy. Try again later.");
-    if (reason === "unavailable" || reason === "review_unavailable") return t("No reviewer is available right now. Try again later.");
-    if (full) return t("Daily allowance used up. Try again at {time}.", { time: full });
-    if (limited) return limitWords(limited.plan, limited.at);
-    return problemWords(check);
+  function wordsFor(check, { reason } = offer(check)) {
+    if (reason?.state === "gone") return reason.plan ? reason.title : t("The selected models can’t check this answer.");
+    if (reason?.state === "limited") return reason.plan ? limitWords(reason.plan, reason.at)
+      : t("Daily allowance used up. Try again at {time}.", { time: App.tokenBudget.resetInfo().clock });
+    return (!reason?.plan && reason?.why?.words) || problemWords(check);
   }
 
   // --- The row ----------------------------------------------------------------
@@ -289,21 +257,20 @@
     press.addEventListener("click", event => {
       // The label can stay the same while the chosen model changes. Never
       // send to a different provider than the one the person clicked.
-      const way = offer(check);
-      if (way.own?.plan !== plan || !(way.own || way.consens)) { each(place); return; }
-      const unread = !way.own && check.asked !== "consens" && !explained();
+      const { item } = offer(check);
+      if (item?.state !== "on" || item.plan !== plan) { each(place); return; }
+      const unread = !plan && check.asked !== "consens" && !explained();
       if (unread && !hintStands(check)) {
         check.told = true;
         each(place);
         announce(HINT);
-      } else if (!(unread && check.told && event.detail > 1)) start(check, way);
+      } else if (!(unread && check.told && event.detail > 1)) start(check, item);
     });
     return press;
   }
 
   // The way to another reviewer, where there is a choice.
-  function chooser(check, choose = false) {
-    if (!App.planChecker || (!choose && ["other", "same", "consens"].filter(id => wayOf(check, id)).length < 2)) return null;
+  function chooser(check, choose) {
     const press = node("button", "plan-check-more");
     press.type = "button";
     press.title = t("Choose a reviewer");
@@ -312,14 +279,14 @@
     press.setAttribute("aria-expanded", "false");
     if (choose) press.textContent = press.title;
     else press.append(node("span", "chevron"));
-    press.addEventListener("click", () => App.planCheckMenu.toggle(press, { choose, plan: check.writer, device: check.device,
-      way: id => wayOf(check, id), start: way => start(check, way) }));
+    press.addEventListener("click", () => App.planCheckMenu.toggle(press, { choose, check, start: item => start(check, item) }));
     return press;
   }
 
-  function choice(press, check) {
+  function choice(press, check, more) {
     const both = node("span", "plan-check-ask");
-    both.append(...[press, chooser(check)].filter(Boolean));
+    both.append(press);
+    if (more) both.append(chooser(check));
     return both;
   }
 
@@ -344,7 +311,7 @@
   // Its own words keep the width: what stands after it holds still.
   function progress(check) {
     const plan = checkedByPlan(check) ? checkerOf(check) : "";
-    const line = node("span", "plan-check-ask is-running"), room = choice(button(plan, check), check), now = node("span", "plan-check-now");
+    const line = node("span", "plan-check-ask is-running"), room = choice(button(plan, check), check, check.more), now = node("span", "plan-check-now");
     room.className = "plan-check-room";
     room.inert = true;
     room.setAttribute("aria-hidden", "true");
@@ -361,11 +328,12 @@
     if (check.review?.going) return { cells: [stopButton(check)] };
     if (running(check)) return { cells: [progress(check)] };
     if (["succeeded", "partial"].includes(check.review?.status) || turn.interim || (!failed(check) && gaveOut(turn))) return { cells: [] };
-    const way = offer(check);
-    const press = way.choose ? chooser(check, way.choose) : way.own || way.consens ? choice(button(way.own?.plan, check), check) : null;
-    // A disclosure displaces any other notice, and must precede the first transfer.
-    const words = check.told && way.consens && !explained() ? "" : wordsFor(check, way);
-    const hint = !words && way.consens && !explained() && (check.told || !view.body.classList.contains("thread-history-answer-body"));
+    const { item, reason, more } = offer(check);
+    check.more = more;
+    const press = item?.state === "gone" ? chooser(check, item.id) : item && choice(button(item.plan, check), check, more);
+    const disclose = item?.id === "consens" && item.state === "on" && !explained();
+    const words = check.told && disclose ? "" : wordsFor(check, { reason });
+    const hint = !words && disclose && (check.told || !view.body.classList.contains("thread-history-answer-body"));
     return { cells: press ? [press] : [], words, hint };
   }
 
@@ -568,12 +536,16 @@
   // Nothing was asked and nothing is paid: the page goes back to the button.
   function refuse(check, error, own) {
     const data = record(error?.data);
-    const code = error?.code || "";
+    // A server without review_status also used model_unavailable for missing
+    // credentials. Changing the selection there may not help.
+    const code = data.review_code || (!own && error?.code === "model_unavailable" && !App.connect.reviewStatus(check.writer)
+      ? "review_unavailable" : error?.code || "");
     check.review = check.retry;
+    if (own && code === "model_unavailable") check.pick = { id: own.plan };
     check.problem = { code, at: data.resets_at || "", rejected: code === "model_unavailable" ? own?.model_id || error.rejected : null };
     if (check.asked === "consens" && ["busy", "provider_busy", "disabled", "review_disabled", "review_unavailable"].includes(code)) {
       const problem = check.problem;
-      problem.block = true;
+      problem.block = code.endsWith("busy") ? "busy" : code.endsWith("disabled") ? "disabled" : "unavailable";
       setTimeout(() => {
         if (check.problem !== problem) return;
         check.problem = null;
@@ -612,7 +584,8 @@
       audit: refines ? { feedback: { status: "live" } } : {} }, check.answer);
   }
 
-  async function start(check, { own }) {
+  async function start(check, item) {
+    const own = item.plan && { plan: item.plan, model_id: `plan:${item.plan}:${item.model.id}` };
     if (check.starting || going(check) || ["succeeded", "partial"].includes(check.review?.status)) return;
     const asked = generation;
     check.starting = true;
@@ -627,12 +600,11 @@
     const under = [...views.values()].find(view => view.check === check && view.body.isConnected);
     // A refused start must not scroll the answer to an empty verdict.
     const room = under?.body.id === "agentAnswerBody" ? "latest" : "older";
-    check.room = own && room;
+    check.room = null;
     redraw(check);
-    if (check.room === "latest") App.chatScroll?.latest?.();
     announce("Reviewing the answer…");
-    await begin(check, own);
-    if (!own && under?.body.isConnected && under.check === check && (running(check) || shown(check.review))) {
+    const accepted = await begin(check, own, false, item.lineup);
+    if (accepted && under?.body.isConnected && under.check === check && (running(check) || shown(check.review))) {
       check.room = room;
       place(under);
       if (room === "latest") App.chatScroll?.latest?.();
@@ -651,12 +623,15 @@
     const check = checkOf(turn);
     const since = Date.now() + (App.connectAccess?.ahead?.(check?.device) || 0) - Date.parse(turn?.completed_at || "");
     if (!check || turn.interim || check.review || check.starting || (planned && check.tried) || turn.agent_review || turn.status !== "completed" || (!chosen && turn.agent_settings?.check !== "consens")
-      || !text(turn.consensus).trim() || !(chosen || planned || since < FRESH_MS) || !App.connect.checks(check.writer).includes("consens")
+      || !text(turn.consensus).trim() || !(chosen || planned || since < FRESH_MS)
       || !(planned || (lineup === undefined ? App.planChecker?.source?.() === "consens" : lineup))
-      || App.aiConsent.needed() || !ways(check, "consens", lineup).consens) return;
+      || App.aiConsent.needed() || !explained()) return;
+    const device = App.connect.devices().find(item => item.id === check.device);
+    if (!device || !App.connect.allowed().includes(check.writer)
+      || App.connect.isDamaged?.(turn.plan_chat) || App.planChecker.reviewer("consens", { plan: check.writer, device }, { lineup: lineup || undefined }).state !== "on") return;
     check.starting = check.tried = true;
     open(check, null, true);
-    const selected = lineup || reviewers();
+    const selected = lineup || App.planChecker.reviewers();
     setTimeout(() => begin(check, null, true, selected), 0);
   }
 
@@ -669,6 +644,7 @@
       try {
         check.begun = own ? startOwn(check, id, own) : startConsens(check, id, automatic, lineup);
         first = await check.begun;
+        return current();
       } catch (error) {
         // Anything else may have begun: following it under its own id finds out.
         if (!current() || !refused(error)) return;
@@ -713,23 +689,11 @@
     return words ? { reviewer_instructions: words } : {};
   };
 
-  // The default preset is nobody's choice: it is left out, and consens puts two
-  // reviewers of other families together (connect_review.py reviewer_ids).
-  function reviewers() {
-    if (window.DEFAULT_CONSENSUS_PRESET && App.activeConsensusPresetId?.() === window.DEFAULT_CONSENSUS_PRESET) return {};
-    return { comparison_models: Object.fromEntries((App.modelPrefs || []).filter(pref => document.getElementById(pref.checkId)?.checked)
-      .map(pref => [pref.provider, document.getElementById(pref.selectId)?.value]).filter(([, model]) => model)) };
-  }
-
-  // Whether one of them may check it: never the maker of the answer.
-  const somebody = ({ comparison_models: models }, writer) => !models || Object.keys(models).some(family => family !== App.connect.PROVIDERS[writer].family);
-
   // An answer can finish in the background. The active picker can then
   // belong to an entirely different chat, including a different set of labs.
-  const lineup = () => App.planChecker?.source?.() === "consens" ? reviewers() : null;
+  const lineup = () => App.planChecker.source() === "consens" ? App.planChecker.reviewers() : null;
 
-  async function startConsens(check, id, automatic, asked = reviewers()) {
-    if (!somebody(asked, check.writer)) throw Object.assign(new Error("Nobody to ask"), { refused: true, code: "nobody" });
+  async function startConsens(check, id, automatic, asked) {
     let kept;
     try {
       kept = await mark(check, id, { ...wishes(check, automatic), automatic });

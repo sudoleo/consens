@@ -28,7 +28,7 @@ async function boot({ providers = { claude: plan(), chatgpt: plan() }, online = 
   const calls = [];
   const state = { answer, providers, online, status: 'ready' };
   const settings = new Map([['plan_check_explained', explained], ['findings_to_agent', pass]]);
-  ctx = loadScripts(['static/js/connect.js', 'static/js/connect-key.js', 'static/js/composer-quote.js', 'static/js/agent-corrections.js', 'static/js/agent-review.js', 'static/js/review-message.js', 'static/js/plan-review.js'], {
+  ctx = loadScripts(['static/js/connect.js', 'static/js/connect-key.js', 'static/js/composer-quote.js', 'static/js/agent-corrections.js', 'static/js/agent-review.js', 'static/js/review-message.js', 'static/js/plan-review.js', 'static/js/plan-checker.js'], {
     body: `<p id="answerStatus"></p><div class="agent-answer"><div id="body" class="${history ? 'thread-history-answer-body' : ''}"></div><div class="agent-watch-pill-row"><button class="agent-copy-pill"></button></div></div>`,
     before(w) {
       w.auth = { currentUser: { uid: 'u1', getIdToken: async () => 'token' } };
@@ -114,7 +114,7 @@ it.each([
   ['consens', 'consens', { budget: 'out' }, 'Daily allowance used up. Try again at 01:00.'],
 ])('says that nobody checked where %s had nothing left for it', async (_, source, options, words) => {
   const { w, draw, words: said } = await boot(options);
-  Object.assign(w.App, { planChecker: { source: () => source, nobody: () => false, modelOf: () => '', wish: () => null } });
+  w.App.planChecker.source = () => source;
   draw();
   w.App.connect.changed();
   await vi.waitFor(() => expect(said()).toMatch(words));
@@ -271,7 +271,7 @@ it('keeps a failed check visible in a folded project and retries only that revie
   body.id = 'agentAnswerBody';
   turn.tasks = [{ id: 'one' }];
   w.App.chatProjects = { handsOut: () => true };
-  w.App.planChecker = { source: () => 'same', modelOf: () => 'plan:chatgpt:m' };
+  w.App.planChecker.source = () => 'same';
   draw();
   w.App.planReview.finished(turn);
   expect(words()).toBe('The review from Claude couldn’t be read. The answer is unchanged.');
@@ -405,8 +405,8 @@ it('asks whom the lineup had when the check began, whatever is chosen while the 
 });
 
 it('says to the computer whether somebody clicked', async () => {
-  const { w, turn, calls } = await boot({ plans: { chatgpt: true }, answer: () => [409, { code: 'cancelled' }] });
-  Object.assign(w.App, { planChecker: { source: () => 'consens', nobody: () => false } });
+  const { w, turn, calls } = await boot({ plans: { chatgpt: true }, check: 1, explained: true, answer: () => [409, { code: 'cancelled' }] });
+  w.App.planChecker.source = () => 'consens';
   w.App.connect.checks = () => ['consens'];
   w.App.aiConsent.needed = () => false;
   w.App.planReview.finished(turn, { chosen: true });
@@ -723,11 +723,11 @@ it('tells the AI of the chat nothing where the notes stay with the user', async 
   }
 });
 
-it('brings the place of the message into view with the click, and never by itself', async () => {
+it('brings the place of the message into view after the program accepts the check', async () => {
   const { w, body, draw, button, state, running, d } = await boot();
   body.id = 'agentAnswerBody';
   draw();
-  state.answer = () => new Promise(() => {});
+  state.answer = method => method === 'POST' ? new Response('', { headers: { 'Content-Type': 'text/event-stream' } }) : new Promise(() => {});
   expect(w.App.chatScroll.latest).not.toHaveBeenCalled();
   button().click();
   await vi.waitFor(() => expect(running()).toBe(true));
@@ -739,7 +739,7 @@ it('brings the place of the message into view with the click, and never by itsel
 
 it('keeps the room of an older answer as well, and leaves the page where it is', async () => {
   const { w, d, button, state, running } = await boot({ history: true, explained: true });
-  state.answer = () => new Promise(() => {});
+  state.answer = method => method === 'POST' ? new Response('', { headers: { 'Content-Type': 'text/event-stream' } }) : new Promise(() => {});
   button().click();
   await vi.waitFor(() => expect(running()).toBe(true));
   expect(d.querySelector('.review-message').className).toBe('review-message keeps-room');
@@ -830,4 +830,44 @@ it('a rejected model of the other plan cannot be retried under the same name', a
   await vi.waitFor(() => expect(words()).toContain('no longer there'));
   expect(button()).toBeNull();
   expect(calls).toHaveLength(1);
+});
+
+it('an older server may lack credentials: its ambiguous refusal never recommends changing model', async () => {
+  const { w, state, button, words } = await boot({ plans: { chatgpt: true } });
+  state.status = undefined;
+  await w.App.connect.load({ force: true });
+  state.answer = (method, path, body) => method === 'POST' ? [422, { code: 'model_unavailable' }]
+    : [200, body.code ? { review: null } : { review: review({ request_id: body.request_id }), request: { answer: ANSWER } }];
+  button().click();
+  await vi.waitFor(() => expect(words()).toContain('Try again later'));
+  expect(button()).toBeNull();
+});
+
+it.each(['unavailable', 'disabled'])('refreshes shared availability without another click when %s', async status => {
+  const { w, state, button } = await boot({ plans: { chatgpt: true } });
+  const timer = vi.spyOn(w, 'setTimeout');
+  state.status = status;
+  await w.App.connect.load({ force: true });
+  expect(button()).toBeNull();
+  const next = timer.mock.calls.filter(([, ms]) => ms >= 20000);
+  expect(next.length).toBe(1);
+  state.status = 'ready';
+  next[0][0]();
+  await vi.waitFor(() => expect(button()).toBeTruthy());
+});
+
+it('does not scroll or reserve the verdict until the own plan accepts', async () => {
+  const { w, body, draw, state, button, running, d } = await boot();
+  body.id = 'agentAnswerBody';
+  draw();
+  let refuse;
+  state.answer = () => new Promise(resolve => { refuse = resolve; });
+  button().click();
+  await vi.waitFor(() => expect(running()).toBe(true));
+  expect(w.App.chatScroll.latest).not.toHaveBeenCalled();
+  expect(d.querySelector('.review-message')).toBeNull();
+  refuse([409, { code: 'busy' }]);
+  await vi.waitFor(() => expect(running()).toBe(false));
+  expect(w.App.chatScroll.latest).not.toHaveBeenCalled();
+  expect(d.querySelector('.review-message')).toBeNull();
 });

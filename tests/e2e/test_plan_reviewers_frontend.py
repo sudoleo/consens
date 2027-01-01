@@ -155,11 +155,11 @@ def menu_level(page, *levels):
 TERMS = {
     "de": {"other": "Claude liest den Chat und prüft die Antwort. ChatGPT verbessert sie danach einmal. Beides zählt auf dein jeweiliges Limit.",
            "same": "ChatGPT liest den Chat noch einmal, prüft die Antwort und verbessert sie einmal. Das zählt auf dasselbe Limit wie die Antwort.",
-           "consens": "consens liest den Chat, nicht deine Dateien, und prüft die Antwort. ChatGPT verbessert sie danach einmal. "
+           "consens": "consens erhält den Chat bis zur jeweiligen Antwort und prüft sie ohne deine Dateien. ChatGPT verbessert sie danach einmal. "
                       "Zählt auf Tageskontingent und ChatGPT-Limit."},
     "en": {"other": "Claude reads the chat and checks the answer. ChatGPT then improves it once. Each uses its own limit.",
            "same": "ChatGPT reads the chat once more, checks the answer and improves it once. This uses the same limit as the answer.",
-           "consens": "consens reads the chat, not your files, and checks the answer. ChatGPT then improves it once. "
+           "consens": "consens receives the chat up to each answer and checks it without your files. ChatGPT then improves it once. "
                       "Uses your daily allowance and ChatGPT limit."},
 }
 
@@ -481,9 +481,12 @@ def test_a_computer_that_is_off_keeps_the_choice(browser, phase4_server, view): 
     try:
         computer.devices[0]["online"] = False
         page.evaluate("() => App.connect.load({ force: true })")
-        page.wait_for_timeout(800)
-        expect(page.locator(CHIP)).to_have_accessible_name("Opus 5.6 prüft die Antwort")
+        expect(page.locator(CHIP)).to_have_accessible_name("Claude prüft gerade nicht")
+        assert page.evaluate("App.planChecker.source()") == "other"
         snap(page, f"34-computer-aus-{suffix(view)}")
+        computer.devices[0]["online"] = True
+        page.evaluate("() => App.connect.load({ force: true })")
+        expect(page.locator(CHIP)).to_have_accessible_name("Opus 5.6 prüft die Antwort")
     finally:
         context.close()
 

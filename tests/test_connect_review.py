@@ -470,7 +470,7 @@ def test_review_availability_is_known_before_sending_the_chat(server, monkeypatc
     monkeypatch.setattr(router_module, "mock_llm_enabled", lambda: False)
     assert state()["review_status"] == {"claude": "disabled"}
     refused = post(server, written_by="claude", comparison_models=None)
-    assert refused.json()["code"] == "review_disabled"
+    assert refused.json()["review_code"] == "review_disabled"
     assert "no provider key" in caplog.text and MARKER not in caplog.text + refused.text
     assert not server.models.asked and not ledger(server)
     monkeypatch.setattr(connect, "mock_llm_enabled", lambda: True)
@@ -479,7 +479,7 @@ def test_review_availability_is_known_before_sending_the_chat(server, monkeypatc
 
 def test_missing_default_and_chosen_reviewers_have_distinct_refusals(server, monkeypatch, caplog):
     monkeypatch.setattr(router_module, "review_models", lambda ids: {})
-    assert post(server, comparison_models=None).json()["code"] == "review_unavailable"
+    assert post(server, comparison_models=None).json()["review_code"] == "review_unavailable"
     assert post(server).json()["code"] == "model_unavailable"
     assert "review_unavailable" in caplog.text and "model_unavailable" in caplog.text
     assert MARKER not in caplog.text
@@ -509,3 +509,15 @@ def test_the_device_list_distinguishes_a_missing_default_from_a_cooldown(monkeyp
     busy.record(connect_review.review_models({"gemini": GEMINI})["gemini"], "key", SimpleNamespace(status_code=429))
     assert connect_review.review_options(("claude", "chatgpt"), "key", mock=False)["review_status"] == {
         "claude": "busy", "chatgpt": "unavailable"}
+
+
+def test_older_pages_still_recognise_review_refusals(server, monkeypatch):
+    monkeypatch.setattr(router_module, "review_models", lambda ids: {})
+    unavailable = post(server, comparison_models=None).json()
+    assert unavailable["code"] == "model_unavailable"
+    assert unavailable["review_code"] == "review_unavailable"
+    monkeypatch.setattr(router_module, "openrouter_api_key", lambda keys: None)
+    monkeypatch.setattr(router_module, "mock_llm_enabled", lambda: False)
+    disabled = post(server, comparison_models=None).json()
+    assert disabled["code"] == "disabled"
+    assert disabled["review_code"] == "review_disabled"

@@ -1503,7 +1503,7 @@
         : t('{provider} reads the chat once more and checks the answer.', { provider }), t('This uses the same limit as the answer.')];
     }
     const consens = source.id === 'consens';
-    const reads = consens ? t('consens reads the chat, not your files, and checks the answer.') : t('{provider} reads the chat and checks the answer.', { provider });
+    const reads = consens ? t('consens receives the chat up to each answer and checks it without your files.') : t('{provider} reads the chat and checks the answer.', { provider });
     if (!refines) return [reads, consens ? t('It uses your daily allowance.') : t('This uses your {provider} limit.', { provider })];
     return [reads, t('{provider} then improves it once.', { provider: writer }),
       consens ? t('Uses your daily allowance and {provider} limit.', { provider: writer }) : t('Each uses its own limit.')];

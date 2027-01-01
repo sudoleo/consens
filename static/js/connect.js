@@ -320,13 +320,15 @@
     retryMs = offline && offline === offlineDevice ? Math.min(20000, retryMs * 2) : 2000;
     offlineDevice = offline;
     const failed = state.status === "failed";
-    // A single refresh serves every answer waiting for a provider cooldown.
-    if (!(picked?.reason || failed || state.allowed.some(plan => state.reviewStatus?.[plan] === "busy")) || !state.allowed.length) return;
+    // One refresh for all answers. A server setting changes less often than a cooldown.
+    const reviews = state.allowed.map(plan => state.reviewStatus?.[plan]);
+    const waiting = reviews.some(status => status && status !== "ready");
+    if (!(picked?.reason || failed || waiting) || !state.allowed.length) return;
     timer = setTimeout(() => {
       timer = 0;
       if (document.visibilityState === "hidden") return;
       load({ force: true });
-    }, offline ? retryMs : failed ? Math.min(20000, 1000 * 2 ** failures) : 20000);
+    }, offline ? retryMs : failed ? Math.min(20000, 1000 * 2 ** failures) : picked?.reason || reviews.includes("busy") ? 20000 : 120000);
   }
 
   function comeBack() {

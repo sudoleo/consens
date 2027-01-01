@@ -46,7 +46,13 @@ def _no(code: str) -> HTTPException:
     if code in {"review_unavailable", "model_unavailable", "provider_busy", "busy"}:
         logging.warning("Connect review refused code=%s", code)
     status, error = REFUSALS[code]
-    return HTTPException(status_code=status, detail={"error": error, "code": code},
+    # Open tabs recognise only the original codes. The specific reason is
+    # additive so a staggered release never turns an outage into an unknown error.
+    legacy = {"review_disabled": "disabled", "review_unavailable": "model_unavailable"}.get(code)
+    detail = {"error": error, "code": legacy or code}
+    if legacy:
+        detail["review_code"] = code
+    return HTTPException(status_code=status, detail=detail,
                          headers={"Retry-After": "5"} if code == "busy" else None)
 
 

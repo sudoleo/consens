@@ -375,7 +375,7 @@ describe("tasks of the user's own plan", () => {
     row.click();
     expect([...sheet.querySelectorAll(".wc-choice")].map(one => [text(one), one.disabled])).toEqual([["Off", false], ["TerraYour ChatGPT plan", false], ["ClaudeNot connected yet", true], ["consensYour daily allowance", false]]);
     sheet.querySelector('[data-key="consens"]').click();
-    expect(text(sheet.querySelector(".wc-level-hint"))).toBe("consens reads the chat, not your files, once you open it. The task also runs without the check.");
+    expect(text(sheet.querySelector(".wc-level-hint"))).toBe("When you open the chat, consens receives it up to that answer and uses your daily allowance. The task also runs without the check.");
     sheet.querySelector('[data-key="other"]').click();
     expect(text(sheet.querySelector(".wc-level-hint"))).toBe("ChatGPT reads the chat and checks the answer. The task also runs without the check.");
     sheet.querySelector(".wc-done").click();
