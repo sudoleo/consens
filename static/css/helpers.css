@@ -319,6 +319,8 @@
    over the card. */
 @media (max-width: 1099px) and (max-height: 600px) {
   dialog#helperDialog > .helper-window { height: calc(100dvh - 24px); max-height: none; }
+  .helper-window .helper-switches { margin-block: 0; padding-block: 0; }
+  .helper-window .helper-head { padding-bottom: 4px; }
   .helper-window:has(> .helper-foot > .agent-hold:not([hidden])) > .helper-body { padding-block: 0; overflow: hidden; visibility: hidden; }
   .helper-window > .helper-foot > .agent-hold:not([hidden]) { max-height: none; }
   .helper-foot > .agent-hold .agent-hold-body > .agent-hold-evidence { min-height: 40px; }
