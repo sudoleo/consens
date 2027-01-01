@@ -123,6 +123,7 @@ if (![LocalSeat]::Active($session)) { [Console]::WriteLine('away'); exit }
 # on that same desktop before asking Explorer to start a modal loop.
 $owner = [Windows.Window]::new()
 $owner.Title = 'consens'
+$owner.Icon = [Windows.Media.Imaging.BitmapFrame]::Create([IO.MemoryStream]::new([Convert]::FromBase64String($q.icon)))
 $owner.ShowInTaskbar = $false
 $owner.WindowStyle = 'None'
 $owner.WindowStartupLocation = 'CenterScreen'
