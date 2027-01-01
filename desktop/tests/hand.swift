@@ -34,6 +34,11 @@ case "click":
     usleep(80_000)
   }
 case "picture": try photograph(["-l\(args[2])", args[3]])
+case "finder":
+  // Sample the title bar away from the title, buttons and transparent window shadow.
+  let bitmap = NSBitmapImageRep(data: try Data(contentsOf: URL(fileURLWithPath: args[2])))!
+  let title = bitmap.colorAt(x: bitmap.pixelsWide / 3, y: bitmap.pixelsHigh * 52 / 480)!.usingColorSpace(.sRGB)!
+  print(title.brightnessComponent < 0.55 ? "dark" : "light")
 case "text":
   // A valid image and a saved Finder window do not prove that Finder drew the instructions.
   let words = VNRecognizeTextRequest()

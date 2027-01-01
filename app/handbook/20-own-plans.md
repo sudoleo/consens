@@ -15,12 +15,12 @@ words: install, set up, einrichten, verbinden, installieren, download app, Termi
 needs: own_plans
 Open /app#connect, the model menu or [[Settings]] → [[Connections]]. From a phone send or copy the link. Check the email and [[Switch account]] if needed. Choose a plan or [[Both plans]], then a computer. If another computer appears, select it or choose [[Connect this PC]] or [[Connect this Mac]] to stay here.
 {% set apps = downloads() %}
-{% if apps.mac is defined %}- Open the Mac download (.dmg, macOS 13.5+). Double-click consens to install it in Applications. If a reply or project is running, open the download again when it has finished. If installation stops, follow the step shown in the window.
+{% if apps.mac is defined %}- On macOS 13.5+, open the .dmg and double-click consens. If busy, reopen the download after replies and projects finish.
 {% endif %}{% if apps.windows is defined %}- On Windows open consens from the Microsoft Store.
 {% endif %}{% if apps %}- Or choose [[Rather in the terminal]].
 {% endif %}- For terminal setup (including Linux), paste the line in Terminal or PowerShell and press Enter. Avoid root and sudo. It works once for {{ pairing_minutes }} minutes. [[Code already used?]] replaces it.
 
-Check the full email and any number against the browser. Confirm only a match (y or German j). Enter cancels or keeps the connection if two addresses appear. After an interruption choose [[Get a new line]].{% if apps %} When the app asks to stop running answers or projects, cancel to keep the terminal installation.{% endif %}
+Check the full email and any number against the browser. Confirm only a match (y or German j). Enter cancels or keeps the connection if two addresses appear. After an interruption choose [[Get a new line]].{% if apps.windows is defined %} On Windows, cancel the switch to keep the terminal installation running.{% endif %}
 
 Type 3 for [[New folder]] and confirm. [[Whole computer]] needs separate confirmation. If Connect starts in Terminal or PowerShell, keep it open. Wait for the connection before signing in to your plan. See /help/connect#setup.
 

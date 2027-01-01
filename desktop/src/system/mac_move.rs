@@ -50,7 +50,7 @@ impl From<std::io::Error> for Issue {
 impl Issue {
     fn message(&self, de: bool) -> (&'static str, &'static str, &'static str) {
         match (self, de) {
-            (Self::Busy, true) => ("Download schließen?", "consens arbeitet noch. Öffne den Download erneut, wenn alle Antworten und Projekte fertig sind.", "Download schließen"),
+            (Self::Busy, true) => ("Download schließen?", "consens arbeitet noch. Öffne den Download erneut, sobald die Arbeit abgeschlossen ist.", "Download schließen"),
             (Self::Busy, false) => ("Close the download?", "consens is still working. Open the download again when all replies and projects have finished.", "Close download"),
             (Self::Unknown, true) => ("Download schließen?", "consens läuft noch. Beende die App nach der letzten Antwort und öffne den Download erneut.", "Download schließen"),
             (Self::Unknown, false) => ("Close the download?", "consens is still running. Quit the app after the last reply and open the download again.", "Close download"),
@@ -62,8 +62,8 @@ impl Issue {
             (Self::Space, false) => ("Check available storage?", "There’s too little space on your Mac for consens. Open the download again after freeing up some space.", "Open Storage"),
             (Self::Different, true) => ("App im Finder zeigen?", "Diese Kopie von consens lässt sich nicht überprüfen. Sie bleibt unverändert.", "App zeigen"),
             (Self::Different, false) => ("Show the app in Finder?", "This copy of consens couldn’t be verified. It will stay as it is.", "Show app"),
-            (Self::Backup, true) => ("Sicherung im Finder zeigen?", "consens konnte die Installation nicht abschließen. Bewahre die Sicherung auf und wende dich an den Support.", "Sicherung zeigen"),
-            (Self::Backup, false) => ("Show the backup in Finder?", "consens couldn’t finish the installation. Keep the backup and contact support.", "Show backup"),
+            (Self::Backup, true) => ("Sicherung im Finder zeigen?", "consens konnte die Installation nicht abschließen. Der Finder zeigt dir, wo die Sicherung liegt.", "Sicherung zeigen"),
+            (Self::Backup, false) => ("Show the backup in Finder?", "consens couldn’t finish the installation. Finder can show you where the backup is.", "Show backup"),
             (Self::Start, true) => ("Programme im Finder zeigen?", "consens konnte nicht starten. Öffne die App im Ordner „Programme“ erneut.", "Ordner zeigen"),
             (Self::Start, false) => ("Show Applications in Finder?", "consens couldn’t start. Try opening the app again in Applications.", "Show folder"),
         }
@@ -252,11 +252,7 @@ fn exchange(from: &Path, to: &Path, existing: bool) -> Result<()> {
     const RENAME_SWAP: u32 = 2;
     const RENAME_EXCL: u32 = 4;
     let flags = if existing { RENAME_SWAP } else { RENAME_EXCL };
-    if unsafe { renamex_np(from.as_ptr(), to.as_ptr(), flags) } == 0 {
-        Ok(())
-    } else {
-        Err(std::io::Error::last_os_error().into())
-    }
+    if unsafe { renamex_np(from.as_ptr(), to.as_ptr(), flags) } == 0 { Ok(()) } else { Err(std::io::Error::last_os_error().into()) }
 }
 
 fn open(app: &Path, trial: bool) -> bool {
@@ -409,7 +405,7 @@ pub fn proven() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::os::unix::fs::symlink;
+    use std::os::unix::fs::{PermissionsExt, symlink};
     use std::os::unix::net::UnixListener;
 
     struct Place(PathBuf);
@@ -429,7 +425,7 @@ mod tests {
             fs::write(contents.join("Info.plist"), plist).unwrap();
             fs::copy("/usr/bin/true", contents.join("MacOS/consens")).unwrap();
             fs::copy("/usr/bin/true", contents.join("MacOS/consens-connect")).unwrap();
-        assert!(Command::new("/usr/bin/codesign").args(["--force", "-s", "-"]).arg(contents.join("MacOS/consens-connect")).status().unwrap().success());
+            assert!(Command::new("/usr/bin/codesign").args(["--force", "-s", "-"]).arg(contents.join("MacOS/consens-connect")).status().unwrap().success());
             assert!(Command::new("/usr/bin/codesign").args(["--force", "-s", "-"]).arg(&app).status().unwrap().success());
             app
         }
@@ -473,6 +469,29 @@ mod tests {
         assert!(same(&first, &old) && same(&fresh, &next));
         fs::write(fresh.join("Contents/Info.plist"), "broken").unwrap();
         assert!(!same(&fresh, &next));
+    }
+
+    #[test]
+    fn an_unwritable_destination_leaves_the_service_and_the_installed_app_alone() {
+        let place = Place::new("denied");
+        let target = place.app(NAME, "1.0.0");
+        let before = inspect(&target).unwrap();
+        let source = place.app("from.app", "2.0.0");
+        let socket = place.0.join("connect.sock");
+        let listener = UnixListener::bind(&socket).unwrap();
+        let other = std::thread::spawn(move || {
+            let (mut client, _) = listener.accept().unwrap();
+            let mut line = String::new();
+            BufReader::new(&client).read_line(&mut line).unwrap();
+            assert_eq!(line, "status\n");
+            writeln!(client, "{}", json!({"busy":false})).unwrap();
+        });
+        fs::set_permissions(&place.0, fs::Permissions::from_mode(0o500)).unwrap();
+        let result = install(&source, &place.0, &socket);
+        fs::set_permissions(&place.0, fs::Permissions::from_mode(0o700)).unwrap();
+        assert_eq!(result, Err(Issue::Permission));
+        assert!(same(&target, &before));
+        other.join().unwrap();
     }
 
     #[test]

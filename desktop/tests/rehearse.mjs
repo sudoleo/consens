@@ -364,12 +364,12 @@ async function move(app, dmg) {
       volumes.push(volume);
       const pictures = path.join(HERE, "..", "target", "pictures");
       fs.mkdirSync(pictures, { recursive: true });
+      const mode = () => run("/usr/bin/osascript", ["-e", 'tell application "System Events" to tell appearance preferences to get dark mode']);
+      const original = mode();
+      const appearance = dark => run("/usr/bin/osascript", ["-e", 'tell application "System Events" to tell appearance preferences to set dark mode to ' + dark]);
       for (const dark of [false, true]) {
-        if (dark) {
-          run("/usr/bin/defaults", ["write", "-g", "AppleInterfaceStyle", "-string", "Dark"]);
-          run("/usr/bin/killall", ["Finder"]);
-          await sleep(3500);
-        }
+        appearance(dark);
+        await until(() => mode() === String(dark), 10000);
         run("/usr/bin/open", [volume]);
         const window = () => {
           const finder = run("/usr/bin/pgrep", ["-x", "Finder"]).split("\n")[0];
@@ -380,9 +380,14 @@ async function move(app, dmg) {
         const picture = path.join(pictures, "download-" + process.arch + (dark ? "-dark" : "") + ".png");
         hand("picture", window().split(" ")[0], picture);
         const words = hand("text", picture);
+        const expected = dark ? "dark" : "light";
+        check("Finder title bar is " + expected, hand("finder", picture) === expected);
+        check("Finder draws the icon label in " + expected, /Double[\s‑–-]*click consens\s+consens\s+/i.test(words), words);
         check("Finder shows the double-click and the destination in both languages",
           /Doppelklick/i.test(words) && /Double[\s‑–-]*click/i.test(words) && /Programme/i.test(words) && /Applications/i.test(words), words);
       }
+      appearance(original);
+      await sleep(1800);
       const downloaded = path.join(volume, "consens.app");
       const runtime = run(path.join(downloaded, "Contents", "MacOS", "consens-connect"), ["-p", "process.arch"]);
       check("the downloaded runtime runs natively", runtime === process.arch, runtime);
