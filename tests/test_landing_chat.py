@@ -34,7 +34,7 @@ def test_three_steps_share_the_only_player_before_the_examples():
     assert LANDING.count('id="demo-video"') == LANDING.count('class="lc-device"') == LANDING.count("<video ") == 1
     # The steps are the places in the film where each one begins.
     assert re.findall(r'data-chapter="(\w+)" data-at="([\d.]+)" aria-controls="demo-video" disabled', LANDING) == [
-        ("harness", "0"), ("notes", "7.8"), ("refinement", "15.9")]
+        ("harness", "0"), ("notes", "6.7"), ("refinement", "11.7")]
     assert '<details class="lc-credits">' in LANDING
     assert "sample account. Questions and answers are re-enacted" in LANDING
 
@@ -86,7 +86,7 @@ def test_the_words_of_a_picture_are_translated(home):
 
 @pytest.mark.parametrize("theme", ["light", "dark"])
 def test_each_localized_film_has_a_matching_poster_and_can_stream(theme):
-    for kind, size, budget in [("demo", (1920, 1200), 2_500_000), ("demo-tall", (1080, 2140), 1_500_000)]:
+    for kind, size, budget in [("demo", (2400, 1500), 7_000_000), ("demo-tall", (1080, 2140), 2_500_000)]:
         name = f"{kind}-{theme}"
         for lang in ("de", "en"):
             poster = FILMS / lang / f"{name}.webp"

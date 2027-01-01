@@ -130,7 +130,7 @@ def test_landing_tells_the_one_mode(browser, phase4_server, width, dark):
         expect(page.locator('footer a[href="/benchmark"]')).to_have_count(1)
         expect(page.locator('.lc-chapters button')).to_have_count(3)
         expect(page.locator('.lc-credits')).to_contain_text('re-enacted')
-        expect(page.locator('.lc-credits a')).to_have_count(4)
+        expect(page.locator('.lc-credits a')).to_have_count(12)
         device = page.locator('.lc-device')
         device.scroll_into_view_if_needed()
         poster = device.locator('.lc-screen picture img')

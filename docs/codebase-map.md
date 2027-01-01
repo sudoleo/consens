@@ -865,20 +865,24 @@ Gezeichnetes. Laptop und Handy sind gerenderte eigene Modelle ohne Herstellerzei
   Schriftstärke und am Rechner `--tracking-hero` aus `typography.css`. `#landingField`
   öffnet den Composer über `/app?focus=1`. Beide Frage-Links teilen sich den Pfeil
   (`partials/send_icon.html`) und die Füllfarbe mit der App.
-- **Film** (`#harness`): 25 Sekunden ohne Ton in drei Schritten: Antwort, Einwand,
-  Korrektur. Die Schritte sind Knöpfe, ihre Startzeit steht in `data-at`, und
+- **Film** (`#harness`): knapp 20 Sekunden ohne Ton in drei Schritten: Antwort, Einwand,
+  Korrektur. Er zeigt die echte App samt dem Grau, auf dem ein geänderter Satz kurz steht
+  (`rewrite()` in `stream-reveal.js`), hier länger als in der App, damit man es sieht.
+  Die Schritte sind Knöpfe, ihre Startzeit steht in `data-at`, und
   `#notes` und `#refinement` springen zu ihnen. Die Linie eines Schritts folgt den
   gezeigten Videobildern (`requestVideoFrameCallback`), ohne diese API `timeupdate`.
   `request.state.language` wählt `static/landing/films/{de,en}/demo` mit `-light` und
-  `-dark` als MP4 mit vorangestellten Metadaten und WebP-Vorschaubild; Handys bekommen
+  `-dark` als MP4 (2400 × 1500, gut das Doppelte der größten Breite auf der Seite) mit
+  vorangestellten Metadaten und WebP-Vorschaubild; Handys bekommen
   `demo-tall-*` (1080 × 2140, ohne Statusleiste). Alle Fassungen haben denselben Schnitt,
   deshalb bleibt die Stelle beim Farbwechsel und beim Drehen erhalten.
   Der Player setzt die Quelle erst beim Start. Ein IntersectionObserver pausiert den
   unsichtbaren Film. Bei reduzierter Bewegung oder im Datensparmodus startet er nur auf
   Wunsch. Ohne JavaScript bleiben Vorschau, direkter Film-Link und alle Schritte lesbar.
   Die Filme sind der größte Posten im ausgehenden Verkehr, also klein kodieren:
-  `libx264 -preset veryslow -tune animation -crf 26 -g 240`, dunkle zusätzlich mit
-  `-aq-mode 3`, sonst zeigen die dunklen Verläufe Kästchen.
+  `libx264 -preset slower -crf 30 -g 240` (hochkant `-crf 29`), dunkle zusätzlich mit
+  `-aq-mode 3`, sonst zeigen die dunklen Verläufe Kästchen. Die Fotos im Film sind unter
+  „Zu den Bildern“ am Ende der Seite nachgewiesen.
 - **Eigenes Abo** (`#own-plan`, `partials/landing_own_plan.html`, `landing-plan.css`)
   steht nur im HTML, wenn `connect_access.public_plans()` (in Vorlagen `own_plans()`)
   etwas nennt: `both`, `claude` oder `chatgpt` (nur Umgebungsvariablen, kein
