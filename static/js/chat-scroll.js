@@ -36,8 +36,9 @@
   // "head": the current question to the top; "end": the end of the thread;
   // "message": the end too, no further than a message sent into the running
   // answer stays in view; "latest": the end of the content as it was when
-  // "Latest message" was pressed.
-  let jump = null, destination = null, message = null;
+  // "Latest message" was pressed; "read": on to what was missed, no further
+  // than the last line that was read (missed).
+  let jump = null, destination = null, message = null, lastRead = null;
   // A place to return to instead of the newest question (a search hit, or
   // where the chat was read, reading-place.js): read again in each frame of
   // the settle.
@@ -353,7 +354,7 @@
     document.body.classList.toggle("chat-scroll-following", !!jump && !!valid());
   }
   function pause() {
-    jump = message = null;
+    jump = message = lastRead = null;
     place = null; toEnd = false;
     cancelFrame();
     detach();
@@ -718,7 +719,7 @@
   }
   function finish() {
     const kind = followKind(jump);
-    jump = message = null; started = null; place = null; toEnd = false;
+    jump = message = lastRead = null; started = null; place = null; toEnd = false;
     if (kind) attach(kind);
     syncButton();
     App.chatHold?.accept();
@@ -748,7 +749,8 @@
     // "Latest message" keeps the content end it was pressed for in view: text
     // streaming in meanwhile must not stretch the jump into following, while
     // a composer that grows (focus on narrow screens) still moves the end.
-    let goal = (jump === "head" ? questionTop : jump === "message" ? topOf(message) : null) ?? limit;
+    let goal = (jump === "head" ? questionTop : jump === "message" ? topOf(message)
+      : jump === "read" ? Math.max(window.scrollY, lastRead?.() ?? 0) : null) ?? limit;
     if (jump === "latest") {
       const end = contentEnd();
       if (destination === null) destination = end;
@@ -788,7 +790,7 @@
       if (Math.abs(target - y) > .5) write(target);
       finish(); return;
     }
-    if (native && (jump === "latest" || ((jump === "head" || jump === "message")
+    if (native && (jump === "latest" || ((jump === "head" || jump === "message" || jump === "read")
         && App.native?.can?.("chat-scroll")))) {
       onTap = false;
       if (glideStep(target, y, now)) frame = window.requestAnimationFrame(step);
@@ -929,7 +931,7 @@
     frameMs = 0;
     destination = null;
     onTap = false;
-    const sending = kind !== "latest", layer = App.motion?.ms("layer") ?? 320;
+    const sending = kind !== "latest" && kind !== "read", layer = App.motion?.ms("layer") ?? 320;
     syncButton();
     if (desktop.matches || nativeChat()) {
       // Neither editor needs the mobile browser's keyboard layout pass.
@@ -948,7 +950,10 @@
   }
   let awaitingReply = false;
   function hasReply() { return Boolean(context?.consensus?.streamText || context?.consensus?.text); }
+  // Where the page stood as the last message was sent.
+  let sentFrom = null;
   function sent() {
+    sentFrom = { context, top: window.scrollY };
     const live = valid() && working();
     awaitingReply = live && !hasReply();
     start(live ? "end" : "head");
@@ -960,6 +965,48 @@
     message = element;
     start("message");
     return true;
+  }
+  // The message left the thread again, it waits over the field for the network:
+  // the ride to it was for nothing. Called before the saved chat is shown;
+  // what it returns, once that stands. Whoever scrolled away from the message
+  // meanwhile stays where they are.
+  function unsent() {
+    if (sentFrom?.context !== context) return null;
+    const chat = chatOf(context), top = following() || jump ? sentFrom.top : window.scrollY;
+    return () => { if (valid() && !occupied() && chatOf(context) === chat) settleAt(() => top, false); };
+  }
+  // Where the page stands with the last lines read so far under the header.
+  // Counted from their block: what stands above the answer can change with
+  // the same delivery, and its last block is drawn anew. An answer that has
+  // not begun is read from its question on.
+  const READ_LINES = 2;
+  function readSoFar() {
+    const body = document.getElementById("agentAnswerBody"), index = (body?.children.length || 0) - 1;
+    if (index < 0) return headTop;
+    const rest = body.getBoundingClientRect().bottom - body.children[index].getBoundingClientRect().top;
+    return () => {
+      const block = body.isConnected && body.children[index];
+      if (!block?.getClientRects().length) return null;
+      const lines = READ_LINES * (parseFloat(window.getComputedStyle(body).lineHeight) || 0);
+      return Math.max(0, Math.round(block.getBoundingClientRect().top + window.scrollY + rest - lines - landing(body)));
+    };
+  }
+  // A stretch of the answer comes in one go, for nobody could be reached while
+  // it was written. To the end with it, the page would rush past lines nobody
+  // has read. It goes on like a turned page instead, and "Latest message" leads
+  // to the end. Called before the delivery; what it returns, after it. What
+  // leaves the last lines in view is followed like any other.
+  function missed() {
+    if (!following() || !valid() || occupied()) return null;
+    const owner = context, read = readSoFar();
+    return () => {
+      if (context !== owner || !following() || !valid() || occupied()) return;
+      updateReserve();
+      const top = read();
+      if (top === null || maxTop() - top <= 1) return;
+      start("read");
+      lastRead = read;
+    };
   }
   // The phone menu goes with the tap that chose a chat, not once it loaded.
   function closeMenu() {
@@ -1195,6 +1242,6 @@
   function returnTo(where, id) { pendingPlace = typeof where === "function" ? { where, id } : null; }
   // Whether the reader is at the end, or on the way there.
   function atEnd() { return following() || (valid() && maxTop() - window.scrollY <= BACK_AT_END); }
-  App.chatScroll = { project, changed, sent, reach, opened, closeMenu, latest: () => start("latest"), preserveTurn, preserveAbove, carry, settled, holds, preserveReadingPlace, letGo, makeRoom, foldAbove, toEndNow, holdLine, returnTo, atEnd, fitFloor, syncButton: () => syncButton(),
+  App.chatScroll = { project, changed, sent, unsent, reach, missed, opened, closeMenu, latest: () => start("latest"), preserveTurn, preserveAbove, carry, settled, holds, preserveReadingPlace, letGo, makeRoom, foldAbove, toEndNow, holdLine, returnTo, atEnd, fitFloor, syncButton: () => syncButton(),
     stopNative, writing: () => { if (jump && !following()) pause(); } };
 })(window, document);

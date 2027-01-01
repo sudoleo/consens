@@ -31,7 +31,9 @@
 //   watch({ chatId, requestId, headers (object | async () => object), signal,
 //           deliver(type, data, seq), cursor() -> number,
 //           recover() -> Promise<result with data.turn | 'running' | 'offline' | 'deferred' | null>,
-//           onEngage(), onState({ reconnecting, offline }),
+//           onEngage(), onState({ reconnecting, offline, unreachable }),
+//           catchUp(apply) (what was written while nobody could be reached
+//           comes in one go: `apply` delivers it; without it, it is just delivered),
 //           paused() -> boolean (a pause waits for the user: no follow limit),
 //           unsent() -> boolean (the request may never have arrived: the first
 //           "no such turn" ends the wait) })
@@ -40,6 +42,8 @@
 // (same shape as streamSSERequest's result) or recover()'s saved answer. After
 // reconnect() it also resolves with null when the turn is gone for good, the
 // follow limit passed or the watch was stopped, so the caller can fall back.
+// `offline`: nobody answers for the turn. `unreachable`: this device gets no
+// answer at all, so it is the connection here and not the user's computer.
 // A buffering-mode watch that gave up stays able to reconnect(); only stop()
 // (or the signal) ends it. `finished` never rejects.
 (function () {
@@ -102,6 +106,7 @@
 
   function watch(options) {
     const { chatId, requestId, signal, deliver, recover, onEngage, onState } = options;
+    const catchUp = typeof options.catchUp === 'function' ? options.catchUp : apply => apply();
     const headersOf = typeof options.headers === 'function' ? options.headers : async () => options.headers || {};
     const cursorOf = typeof options.cursor === 'function' ? options.cursor : () => 0;
     const pausedOf = typeof options.paused === 'function' ? options.paused : () => false;
@@ -114,7 +119,9 @@
     const finished = new Promise(resolve => { resolveFinished = resolve; });
     let stopped = false, polling = false, engaged = false, bytesSeen = false, persistent = false, answered = false;
     let silenceTimer = null, pollTimer = null, controller = null;
-    let unknown = 0, gone = 0, goneSince = 0, failures = 0, cursor = 0, inFlight = false, offline = false, woken = false;
+    let unknown = 0, gone = 0, goneSince = 0, failures = 0, cursor = 0, inFlight = false, offline = false, unreachable = false, woken = false;
+    // The next frames were written while this page could not hear them.
+    let behind = false;
     let elsewhereDelay = elsewhereMs, followSince = 0, lastByte = 0;
 
     function clearTimers() {
@@ -130,13 +137,15 @@
       if (offline) followSince = Date.now();
       setOffline(false);
     }
-    function setOffline(value) {
-      if (offline === value) return;
+    function setOffline(value, network = false) {
+      if (value) behind = true;
+      if (offline === value && unreachable === network) return;
       offline = value;
+      unreachable = network;
       if (persistent) report();
     }
     function report() {
-      try { onState?.({ reconnecting: persistent && !stopped, offline: offline && !stopped }); } catch (_) { /* display only */ }
+      try { onState?.({ reconnecting: persistent && !stopped, offline: offline && !stopped, unreachable: unreachable && !stopped }); } catch (_) { /* display only */ }
     }
     function stop() {
       if (stopped) return;
@@ -249,10 +258,17 @@
     let missedSince = 0;
     function deliverMissed() {
       missedSince = 0;
-      for (const frame of missed.splice(0)) {
-        if (stopped) return;
-        deliver(...frame);
-      }
+      const frames = missed.splice(0);
+      if (!frames.length) return;
+      const apply = () => {
+        for (const frame of frames) {
+          if (stopped) return;
+          deliver(...frame);
+        }
+      };
+      if (!behind) { apply(); return; }
+      behind = false;
+      catchUp(apply);
     }
     async function pollOnce() {
       let data = null, busy = false, network = false;
@@ -274,7 +290,7 @@
       if (network) {
         // Offline, asleep or a broken connection: no verdict on the turn.
         failures += 1;
-        setOffline(true);
+        setOffline(true, true);
         schedule(backoff());
         return;
       }
@@ -373,7 +389,7 @@
           if (!inFlight) { clearTimeout(pollTimer); pollTimer = null; lastByte = 0; poll(); }
           return;
         }
-        persistent = true;
+        persistent = behind = true;
         polling = true;
         unknown = 0;
         followSince = Date.now();

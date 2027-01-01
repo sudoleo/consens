@@ -280,6 +280,7 @@
   "Resets in: {formattedHours}:{formattedMinutes}": "Wird zurückgesetzt in: {formattedHours}:{formattedMinutes}",
   "Retry-After": "Retry-After",
   "You’re offline.": "Du bist offline.",
+  "No connection. This chat opens by itself as soon as it’s back.": "Keine Verbindung. Der Chat öffnet sich von selbst, sobald sie wieder da ist.",
   "You’re offline. {0}": "Du bist offline. {0}",
   "consens.io can’t be reached right now.": "consens.io ist gerade nicht erreichbar.",
   "consens.io can’t be reached right now. {0}": "consens.io ist gerade nicht erreichbar. {0}",

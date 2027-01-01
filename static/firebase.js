@@ -481,22 +481,23 @@ function clearStatusRetry() {
   if (window.App) window.App.agentAccessCheck = null;
 }
 
-function scheduleStatusRetry(user, generation, attempt) {
+// `error`: why the check got no answer, so that the notice names the connection when it is that.
+function scheduleStatusRetry(user, generation, attempt, error = null) {
   if (statusRetry) window.clearTimeout(statusRetry.timer);
   const delay = STATUS_RETRY_MS[Math.min(attempt, STATUS_RETRY_MS.length - 1)];
   const run = async () => {
     if (statusRetry?.run !== run) return;
     window.clearTimeout(statusRetry.timer);
     if (!isCurrentAuthenticatedUser(user.uid, generation)) { clearStatusRetry(); return; }
-    let token = null;
-    try { token = await user.getIdToken(); } catch (_) { /* counted as a failed check below */ }
+    let token = null, refused = null;
+    try { token = await user.getIdToken(); } catch (error) { refused = error; }
     if (statusRetry?.run !== run) return;
     if (!isCurrentAuthenticatedUser(user.uid, generation)) { clearStatusRetry(); return; }
-    if (!token) { scheduleStatusRetry(user, generation, attempt + 1); return; }
+    if (!token) { scheduleStatusRetry(user, generation, attempt + 1, refused); return; }
     await checkUserStatusOnLoad(user, token, generation, attempt + 1);
   };
   statusRetry = { uid: user.uid, run, timer: window.setTimeout(run, delay) };
-  window.App.agentAccessCheck = { uid: user.uid, failed: true, attempt };
+  window.App.agentAccessCheck = { uid: user.uid, failed: true, attempt, network: ["offline", "unreachable"].includes(window.App.userError?.kind?.(error)) };
   window.App.agentChat?.render?.();
   window.updateQuestionInputAccess?.();
 }
@@ -560,6 +561,7 @@ async function checkUserStatusOnLoad(user, token, generation, attempt = 0) {
   if (!user || !token) return false;
   let loaded = false;
   let refused = false;
+  let trouble = null;
 
   try {
     const ask = signal => fetch("/user_status", {
@@ -649,6 +651,7 @@ async function checkUserStatusOnLoad(user, token, generation, attempt = 0) {
       }
     }
   } catch (error) {
+    trouble = error;
     console.error("Fehler beim User-Status Check:", error);
   }
   // Not answered: asked again (see STATUS_RETRY_MS). Refused: no Agent for
@@ -656,7 +659,7 @@ async function checkUserStatusOnLoad(user, token, generation, attempt = 0) {
   // differently unseen.
   if (isCurrentAuthenticatedUser(user.uid, generation) && window.App?.agentAccess?.uid !== user.uid) {
     if (!loaded && !refused) {
-      scheduleStatusRetry(user, generation, attempt);
+      scheduleStatusRetry(user, generation, attempt, trouble);
     } else {
       clearStatusRetry();
       window.App.agentAccess = { uid: user.uid, allowed: false };
@@ -4188,6 +4191,9 @@ function giveViewBack() {
   if (loading && !registry.visible?.() && !registry.getSelectedConversationIdentity?.()) {
     document.body.classList.add("is-hero");
     window.syncHeroResponseAccess?.();
+  } else if (loading) {
+    // The loading lines stood at the top. Who was reading goes on where they were.
+    window.App.chatScroll?.opened?.({ unasked: true });
   }
 }
 
@@ -4500,6 +4506,57 @@ let pendingRow = null;
 window.openBookmark = (bookmarkId, options = {}) => window.App.runRegistry.choose(bookmarkId,
   wanted => openChosenBookmark(bookmarkId, wanted, options), options);
 let openingTrouble = null;
+// A chat that only the missing network kept closed opens once there is one
+// again: who tapped it has said what they want. Until then it is asked for
+// unseen, and the chat on screen stays as it is. Whoever chooses something
+// else, begins to write or closes the line has moved on.
+const ONCE_BACK_MS = [1000, 2000, ...Array(40).fill(3000), 10000];
+function openOnceBack(bookmarkId, options) {
+  const App = window.App, registry = App.runRegistry;
+  const uid = sessionUid(), generation = authState.generation, intent = registry.intent();
+  let timer = 0, tries = 0, asking = false, over = false;
+  const field = document.getElementById("questionInput");
+  const moved = () => registry.intent() !== intent || !isCurrentAuthenticatedUser(uid, generation);
+  const stop = () => {
+    if (over) return;
+    over = true;
+    clearTimeout(timer);
+    window.removeEventListener("online", ask);
+    document.removeEventListener("visibilitychange", ask);
+    field?.removeEventListener("input", stop);
+    line?.dismiss?.();
+  };
+  const wait = () => {
+    clearTimeout(timer);
+    timer = setTimeout(ask, ONCE_BACK_MS[Math.min(tries++, ONCE_BACK_MS.length - 1)]);
+  };
+  async function ask() {
+    if (over || asking) return;
+    if (moved()) { stop(); return; }
+    // Shown again, it asks at once.
+    if (document.hidden) return;
+    asking = true;
+    let cut = false;
+    try {
+      const view = await takeBookmarkView(bookmarkId);
+      if (!over && !moved()) rememberBookmarkView(bookmarkId, view, { opened: false });
+    } catch (error) { cut = noNetwork(error); } finally { asking = false; }
+    if (over) return;
+    if (moved()) { stop(); return; }
+    if (cut) { wait(); return; }
+    // There, or refused for another reason: opening it shows the chat or says why.
+    stop();
+    window.openBookmark(bookmarkId, options);
+  }
+  const line = App.showPopup?.("No connection. This chat opens by itself as soon as it’s back.", { duration: Infinity, onExpire: stop,
+    action: { label: "Try again", onAction: () => window.openBookmark(bookmarkId, options) } });
+  window.addEventListener("online", ask);
+  document.addEventListener("visibilitychange", ask);
+  field?.addEventListener("input", stop);
+  wait();
+  return { dismiss: stop };
+}
+const noNetwork = error => ["offline", "unreachable"].includes(window.App.userError?.kind?.(error));
 async function openChosenBookmark(bookmarkId, wanted, { quiet = false, unasked = false, turnId = "", fromProject = null }) {
   const registry = window.App.runRegistry;
   if (!unasked) openingTrouble?.dismiss?.();
@@ -4528,7 +4585,10 @@ async function openChosenBookmark(bookmarkId, wanted, { quiet = false, unasked =
   const underMenu = window.innerWidth < 1100 && Boolean(document.querySelector(".sidebar.active"));
   const fromWatches = document.body.classList.contains("is-watch-view");
   const addressed = unasked && registry.opening?.() === bookmarkId;
-  const nativeOpening = !fromProject && (!unasked || addressed) && inNativeChat()
+  // The device knows that nothing can be loaded: no loading lines that would
+  // be gone in the next moment. What this browser has still opens.
+  const cutOff = window.navigator?.onLine === false && !own;
+  const nativeOpening = !cutOff && !fromProject && (!unasked || addressed) && inNativeChat()
     && activeBookmarkId() !== bookmarkId && !window.App.connectChats?.isAway?.(bookmarkId);
   const fromHistory = nativeOpening && !unasked && underMenu;
   const closeMenu = () => { if (!unasked && !fromHistory) window.App.chatScroll?.closeMenu?.(); };
@@ -4572,6 +4632,13 @@ async function openChosenBookmark(bookmarkId, wanted, { quiet = false, unasked =
     const reached = await window.App.connectChats.reach(bookmarkId, wanted);
     if (!wanted()) return undefined;
     if (!reached) return false;
+  }
+  if (cutOff && !unasked && !known()) {
+    registry.failOpening();
+    syncActiveBookmark();
+    closeMenu();
+    openingTrouble = openOnceBack(bookmarkId, { turnId, fromProject });
+    return false;
   }
   if (firstFrame) {
     await firstFrame;
@@ -4730,6 +4797,7 @@ async function openChosenBookmark(bookmarkId, wanted, { quiet = false, unasked =
     }
     const fallback = "This chat couldn’t be opened. Try again.";
     if (error.gone && !window.App?.connect?.chat?.(bookmarkId)) window.App?.showPopup?.("This chat no longer exists.");
+    else if (!unasked && noNetwork(error)) openingTrouble = openOnceBack(bookmarkId, { turnId, fromProject });
     // The chat is one click away again, while the start screen stands where it was to be.
     else openingTrouble = window.App?.showPopup?.(window.App?.userError?.(error, { fallback }) || fallback, { tone: "error", duration: 12000,
       action: { label: "Try again", onAction: () => window.openBookmark(bookmarkId, { turnId, fromProject }) } });

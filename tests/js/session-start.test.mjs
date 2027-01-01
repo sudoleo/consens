@@ -201,6 +201,15 @@ describe("a signed-in start", () => {
     } finally { vi.useRealTimers(); }
   });
 
+  it("says whether the account or the connection kept it from starting", async () => {
+    const app = await page();
+    await app.startApp();
+    app.window.App.userError = { kind: error => (error?.message === "Failed to fetch" ? "unreachable" : "unknown") };
+    await app.become("a");
+    app.sent("/user_status")[0].fail(new TypeError("Failed to fetch"));
+    await vi.waitFor(() => expect(app.window.App.agentAccessCheck).toMatchObject({ uid: "a", failed: true, network: true }));
+  });
+
   it("does not wait for a connection that went quiet", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     try {
@@ -210,7 +219,7 @@ describe("a signed-in start", () => {
       await vi.advanceTimersByTimeAsync(29000);
       expect(app.sent("/user_status")).toHaveLength(1);
       await vi.advanceTimersByTimeAsync(4000);
-      expect(app.window.App.agentAccessCheck).toMatchObject({ uid: "a", failed: true });
+      expect(app.window.App.agentAccessCheck).toMatchObject({ uid: "a", failed: true, network: false });
       expect(app.calls.errors).toBe(1);
       expect(app.sent("/user_status")).toHaveLength(2);
       expect(app.sent(LIST)).toHaveLength(2);

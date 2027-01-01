@@ -741,8 +741,9 @@ Prüfungen bleiben historisch und sind keine Freigabe des aktuellen Stands.
       `test_agent_live.py`, `test_agent_chat_frontend.py::test_buffering_proxy_*`.
 - [ ] Lauf ohne Verbindung (2026-10-08, Prod, am besten am Handy): Agent-Frage
       mit Vergleich senden, sobald die Statuszeile steht 1) WLAN/Mobilfunk für
-      ~20 s aus → Aktivität zeigt „Reconnecting…“, nach dem Einschalten läuft
-      der Fortschritt weiter und die Antwort kommt genau einmal; 2) App
+      ~20 s aus → unter den letzten Wörtern steht „Keine Verbindung. Geht von
+      selbst weiter…“, nach dem Einschalten bleibt die zuletzt gelesene Zeile
+      im Bild, der Fortschritt läuft weiter und die Antwort kommt genau einmal; 2) App
       wechseln oder Bildschirm sperren, nach 1–2 min zurück → Fortschritt bzw.
       fertige Antwort ohne Fehler; 3) Seite neu laden → der Lauf erscheint
       wieder mit Fortschritt und endet mit der Antwort, kein zweiter

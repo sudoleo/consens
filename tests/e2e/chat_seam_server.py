@@ -3,6 +3,7 @@ agent answers here too, over the shipped client and a provider on this computer,
 words of the question deciding how, as tests/connect/fake_driver.mjs does for the plans
 of a computer. Never imported by production; the E2E profile rejects live projects.
 
+    reel   a paragraph every 150 ms, 40 of them
     slow   a word every 200 ms, 60 words      busy   the provider fails
     hush   the same words at once, then nothing more      mute   no answer at all
     recall says which messages it was told of
@@ -49,9 +50,9 @@ class Provider(BaseHTTPRequestHandler):
         self.end_headers()
         if re.search(r"\bbusy\b", asked):
             return
-        slow, hush = re.search(r"\bslow\b", asked), re.search(r"\bhush\b", asked)
+        slow, hush, reel = (re.search(rf"\b{word}\b", asked) for word in ("slow", "hush", "reel"))
         told = [said(message).strip().splitlines()[-1][:80] for message in body["messages"] if message.get("role") == "user" and said(message).strip()][:-1]
-        parts = ([f"Told: {' / '.join(told)}. "] if re.search(r"\brecall\b", asked) else []) + ["Hello"] + ([f" consens-{i:03}-and-on" for i in range(60)] if slow or hush else []) + [" from consens."]
+        parts = ([f"Told: {' / '.join(told)}. "] if re.search(r"\brecall\b", asked) else []) + ["Hello"] + ([f" consens-{i:03}-and-on" for i in range(60)] if slow or hush else []) + ([f"\n\nPart-{i:03} " + "says something worth the time it takes to read. " * 5 for i in range(40)] if reel else []) + [" from consens."]
         try:
             for index, part in enumerate(parts):
                 self.event({"content": part})
@@ -60,8 +61,8 @@ class Provider(BaseHTTPRequestHandler):
                         time.sleep(1)
                         self.wfile.write(b": still here\n\n")
                         self.wfile.flush()
-                if slow:
-                    time.sleep(0.2)
+                if slow or reel:
+                    time.sleep(0.2 if slow else 0.15)
             self.event({}, choice={"finish_reason": "stop"}, usage={"prompt_tokens": 100, "completion_tokens": 50, "cost": 0.0001725})
             self.wfile.write(b"data: [DONE]\n\n")
         except OSError:

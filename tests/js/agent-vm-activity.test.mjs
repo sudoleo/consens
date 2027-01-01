@@ -370,7 +370,7 @@ describe("VM calls in the activity", () => {
     expect(host.querySelector(".agent-current-status")).toBeNull();
     // A reconnect still says so.
     activity.render(host, { ...spec, review: { status: "succeeded", mode: "audit" }, reconnecting: true });
-    expect(host.querySelector(".agent-activity-current").textContent).toBe("Reconnecting…");
+    expect(host.querySelector(".agent-activity-current").textContent).toBe("No connection. Continues by itself…");
   });
 
   it("offers to restore the workspace to before a finished message", () => {

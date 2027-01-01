@@ -107,6 +107,20 @@ describe("conversation scroll", () => {
     app.window.close();
   });
 
+  it.each([["stays with it", false, 120], ["scrolled away meanwhile", true, 300]])("goes back to where it was read when the message waits for the network: %s", (_, away, top) => {
+    const app = boot({ executing: true });
+    const chat = app.window.App.chatScroll;
+    app.scroll(120);
+    chat.sent();
+    app.tick(40);
+    expect(app.window.scrollY).toBeGreaterThan(1000);
+    if (away) { app.wheel(-100); app.scroll(300); }
+    chat.unsent()();
+    app.tick(40);
+    expect(app.window.scrollY).toBe(top);
+    app.window.close();
+  });
+
   it.each(["desktop", "phone", "interrupted"])("measures a fresh projection after the editor clears on %s", view => {
     const app = boot({ desktop: view === "desktop", executing: true });
     const read = vi.spyOn(app.document.getElementById("threadAsk"), "getClientRects");
@@ -1865,6 +1879,76 @@ describe("conversation scroll", () => {
       expect([app.window.scrollY, attached()], name).toEqual([end(), true]);
       app.dom.window.close();
     }
+  });
+
+  // A tunnel on the train: what was written in it comes in one go. The page ran
+  // through all of it to the end, past lines nobody had read.
+  function answered(app, tops) {
+    const body = app.document.createElement("div");
+    body.id = "agentAnswerBody"; body.style.lineHeight = "24px";
+    app.document.getElementById("threadAsk").after(body);
+    const blocks = tops.map(() => body.appendChild(app.document.createElement("p")));
+    const at = { shift: 0, bottom: 0 };
+    blocks.forEach((block, index) => {
+      block.getClientRects = () => [{}];
+      block.getBoundingClientRect = () => ({ top: tops[index] + at.shift - app.window.scrollY });
+    });
+    body.getBoundingClientRect = () => ({ bottom: at.bottom + at.shift - app.window.scrollY });
+    return at;
+  }
+  it.each([[false], [true]])("keeps the last line read in view when a missed stretch comes at once, and leads on from there (reduced motion: %s)", reduced => {
+    const { app, end, attached } = followed({ reduced });
+    const at = answered(app, [2100, end() + 500]);
+    at.bottom = end() + 800;
+    const last = at.bottom;
+    const landed = app.window.App.chatScroll.missed();
+    app.grow(3000); landed();
+    const steps = [app.window.scrollY];
+    for (let i = 0; i < 60; i++) { app.tick(1); steps.push(app.window.scrollY); }
+    // Two lines of what was read stand over the new ones.
+    expect(app.window.scrollY).toBe(last - 48);
+    expect(steps.every((y, i) => !i || y >= steps[i - 1])).toBe(true);
+    expect(attached()).toBe(false);
+    // The answer writes on below, and nothing moves under the reader.
+    app.grow(500); app.tick();
+    expect(app.window.scrollY).toBe(last - 48);
+    expect(app.document.querySelector(".chat-scroll-latest").hidden).toBe(false);
+    app.document.querySelector(".chat-scroll-latest").click(); app.tick();
+    expect([app.window.scrollY, attached()]).toEqual([end(), true]);
+    app.dom.window.close();
+  });
+
+  it("follows a missed stretch that leaves the last line in view, and leaves whoever reads further up", () => {
+    const { app, end, attached } = followed();
+    answered(app, [2100]).bottom = end() + 800;
+    let landed = app.window.App.chatScroll.missed();
+    app.grow(400); landed(); app.tick();
+    expect([app.window.scrollY, attached()]).toEqual([end(), true]);
+    // Taken over between the two: the reader's.
+    landed = app.window.App.chatScroll.missed();
+    app.wheel(-300); app.scroll(end() - 600);
+    const y = app.window.scrollY;
+    app.grow(3000); landed(); app.tick();
+    expect(app.window.scrollY).toBe(y);
+    expect(app.window.App.chatScroll.missed()).toBeNull();
+    app.dom.window.close();
+  });
+
+  it("starts at the question where the whole answer was missed, and counts from its block when lines above it go", () => {
+    const first = followed();
+    const question = first.end() + 300;
+    let landed = first.app.window.App.chatScroll.missed();
+    first.app.moveAsk(question); first.app.grow(3000); landed(); first.app.tick();
+    expect(first.app.window.scrollY).toBe(question);
+    first.app.dom.window.close();
+    const { app, end } = followed();
+    const at = answered(app, [2100, end() + 500]);
+    at.bottom = end() + 800;
+    const last = at.bottom;
+    landed = app.window.App.chatScroll.missed();
+    at.shift = -34; app.grow(3000); landed(); app.tick();
+    expect(app.window.scrollY).toBe(last - 34 - 48);
+    app.dom.window.close();
   });
 
   // No button says so there: the last lines ran on behind the field unnoticed.

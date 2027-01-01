@@ -448,7 +448,6 @@ describe("App.connectOutbox", () => {
     const base = database(), mac = computer(), page = boot(base, mac);
     await page.outbox.put(CHAT, message("Arrived", { id: "r1", tried: true }));
     expect(page.row().editable).toBe(false);
-    expect(await page.outbox.put(CHAT, message("Next"))).toBe(false);
     mac.begun.push({ client_request_id: "r1" });
     mac.online = true;
     page.tell();
@@ -1006,6 +1005,67 @@ describe("App.connectOutbox without network", () => {
       expect(page.row(HERE)).toBeNull();
       expect(page.seen.followed).toEqual([expect.objectContaining({ chatId: HERE, bookmarkId: "b_1", after: true })]);
     }
+  });
+
+  it("keeps every message sent over a dead line, each once and in order", async () => {
+    // The device believes it is connected: nothing says that nobody hears it.
+    const mac = computer(), page = boot(database(), mac), own = { model_id: "ember" };
+    const server = mac.consens;
+    mac.consens = async () => { throw new TypeError("Failed to fetch"); };
+    await page.outbox.put(HERE, plain("First", { id: "r1", tried: true }));
+    expect(page.outbox.takes(own, HERE)).toBe(true);
+    expect(await page.outbox.put(HERE, plain("Second"))).toBe(true);
+    expect(await page.outbox.put(HERE, plain("Third"))).toBe(true);
+    const lines = () => page.outbox.waiting(HERE).map(row => [row.text, row.editable]);
+    expect(lines()).toEqual([["First", false], ["Second\n\nThird", true]]);
+    mac.consens = server;
+    await back(page, mac);
+    await vi.waitFor(() => expect(mac.begun.map(body => body.question)).toEqual(["First", "Second\n\nThird"]), { timeout: 4000 });
+    await vi.waitFor(() => expect(lines()).toEqual([]));
+  });
+
+  it("takes back either of two that wait", async () => {
+    const mac = away(), page = boot(database(), mac);
+    await page.outbox.put(HERE, plain("First", { id: "r1", tried: true }));
+    await page.outbox.put(HERE, plain("Second"));
+    const press = (row, name) => page.outbox.draw(row).querySelectorAll("button")[name === "edit" ? 0 : page.outbox.draw(row).querySelectorAll("button").length - 1];
+    press(page.outbox.waiting(HERE)[1], "edit").click();
+    await vi.waitFor(() => expect(page.outbox.waiting(HERE).map(row => row.text)).toEqual(["First"]));
+    expect(page.seen.back).toEqual([expect.objectContaining({ id: "b_1", text: "Second" })]);
+    await page.outbox.put(HERE, plain("Third"));
+    press(page.outbox.waiting(HERE)[0], "remove").click();
+    await vi.waitFor(() => expect(page.outbox.waiting(HERE).map(row => row.text)).toEqual(["Third"]));
+  });
+
+  it("goes on in the new chat with what was written behind its first message", async () => {
+    const mac = computer(), page = boot(database(), mac);
+    const server = mac.consens;
+    mac.consens = async () => { throw new TypeError("Failed to fetch"); };
+    await page.outbox.put("", plain("First", { id: "r1", tried: true, chat: HERE }));
+    page.outbox.stay("r1");
+    expect(page.outbox.takes({ model_id: "ember" }, "")).toBe(true);
+    expect(await page.outbox.put("", plain("Second"))).toBe(true);
+    mac.consens = server;
+    await back(page, mac);
+    await vi.waitFor(() => expect(mac.begun.map(body => [body.chat_id, body.question, body.bookmark_id])).toEqual([[HERE, "First", "b_1"], [HERE, "Second", "b_1"]]), { timeout: 4000 });
+    expect(mac.made).toEqual([]);
+  });
+
+  it("keeps its line still through a short attempt, and takes back what was pressed meanwhile", async () => {
+    const mac = away(), page = boot(database(), mac);
+    await page.outbox.put(HERE, plain("Keep still", { tried: true }));
+    mac.net = true;
+    let fail = null;
+    mac.consens = () => new Promise((_, reject) => { fail = () => reject(new TypeError("Failed to fetch")); });
+    page.window.dispatchEvent(new page.window.Event("online"));
+    await vi.waitFor(() => expect(fail).toBeTypeOf("function"));
+    expect(page.row(HERE)).toMatchObject({ label: "Waits for the connection", sending: false });
+    await settle(650);
+    expect(page.row(HERE)).toMatchObject({ label: "Sending…", sending: true });
+    const line = page.outbox.draw({ ...page.row(HERE), sending: false });
+    line.querySelector("button:last-of-type").click();
+    fail();
+    await vi.waitFor(() => expect(page.row(HERE)).toBeNull());
   });
 
   it.each([

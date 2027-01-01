@@ -4865,7 +4865,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   gleichzeitig, Wiederholung nach 2 s/8 s bei Netz/401/408/429/5xx, beim
   Verstecken des Tabs `keepalive`).
 - **`stream-reveal.js`** — `App.streamReveal` (`active`, `stream`, `move`, `settle`,
-  `pending`, `rewrite`, `lit`, `prepare`) steuert Takt und „Licht“ einer gestreamten
+  `pending`, `rewrite`, `stand`, `lit`, `prepare`) steuert Takt und „Licht“ einer gestreamten
   Agent-Antwort. `prepare` legt die Regeln für Text und Quellen nach dem Laden
   im Leerlauf an. Ablauf
   unter „Agent-Laufoberfläche“. `measure` behält Textknoten und Zeichenpositionen
@@ -5764,7 +5764,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   eine unterbrochene Ansicht stehen. Das Öffnen eines Chats und ein Wechsel
   des Laufs verwerfen die ausstehende Bewegung.
   War der Bildschirm beim Mitlaufen gesperrt, holt derselbe Chat das Ende beim
-  Entsperren nach (`followedRun`). Klemmt der Browser die Position nach dem Einklappen
+  Entsperren nach (`followedRun`). War nur das Netz weg, springt die Ansicht nicht ans Ende:
+  `missed()` merkt sich vor dem Nachholen die letzte gelesene Zeile. Passt das Verpasste ins Bild, läuft der Chat
+  wie gewohnt mit. Sonst fährt die Seite nur so weit, dass die letzten zwei gelesenen Zeilen (`READ_LINES`) unter der
+  Kopfzeile stehen, das Mitlaufen endet, und „Latest message“ führt ans Ende. Geht eine gesendete Nachricht ohne Netz
+  in die Warteschlange (`moveToOutbox`), stellt `unsent()` die Stelle von vor dem Senden wieder her. Klemmt der Browser die Position nach dem Einklappen
   einer langen Ausgabe auf das kürzere Seitenende, bleibt das Mitlaufen aktiv.
   `updateReserve()` setzt die Mindesthöhe der Spalte auf die Fensterhöhe
   abzüglich Außenabstand und Tastaturplatz. Zusätzlich fängt `peak` beim
@@ -9383,7 +9387,11 @@ angewandte Nummern, `reset` setzt `streamText` (seit 2026-11-01 auch bei der
 schon erreichten Nummer: das zuletzt verworfene bleibende Frame trägt
 dieselbe wie der `reset`, z. B. `quota` oder eine Werkzeugkarte). Ein älterer
 `reset` aus einem verspäteten Stream bleibt wirkungslos. Während Polls scheitern, zeigt
-die Aktivität „Reconnecting…“ (`agent-activity.js`, Spec `reconnecting`). Der
+`agent-activity.js` (Spec `reconnecting`, `unreachable`) direkt unter den letzten Wörtern der Antwort
+„No connection. Continues by itself…“, vor dem ersten Wort in der Aktivität. Ist das Gerät online und nur der
+eigene Computer weg, steht dort „Waiting for {computer}…“. Was während der Lücke entstand, übergibt `agent-live.js`
+gesammelt an `catchUp(apply)`: `agent-chat.js` rendert es in einem Schritt, `App.streamReveal.stand(body)` zeigt es
+ohne nachgespieltes Schreiben, und `App.chatScroll.missed()` hält die Lesestelle. Der
 Stop-Knopf (`registry.cancel(..., "user")` → `cancelRun` → `stopOnServer`) ruft
 den Request-Stop und wiederholt ihn bei Netzfehler, 408, 429, 5xx oder einer
 Erfolgsantwort ohne `stopping` oder `not_running` (Backoff bis 30 s, sofort bei
@@ -15937,6 +15945,11 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   erhalten. Nach einem Teil-Upload übernimmt die Outbox die bestätigten Dateien
   (`metadata.uploadedFiles`) und setzt bei der nächsten an. Erst nach der Speicherung
   räumt `composerDrafts.onQueued` den gesendeten Entwurf auch nach einem Chatwechsel auf.
+  Eine Nachricht, die schon angekommen sein kann (`tried`), nimmt nichts mehr auf: Was danach kommt, wartet als
+  eigene Nachricht dahinter (`next`, im selben Eintrag), steht als zweite Zeile da und rückt nach, sobald die erste
+  angekommen oder zurückgenommen ist. `takes()` bejaht deshalb auch dann, wenn der Browser sich für verbunden hält.
+  Bei einem neuen Chat zieht `next` mit der Kennung des entstandenen Chats um (`arrived`). Ein kurzer vergeblicher
+  Versuch ändert die Zeile nicht (`SENDING_AFTER_MS`), nachgesehen wird nach 1 und 2 Sekunden, dann zwei Minuten lang alle 3 Sekunden und danach seltener (`RETRY_MS`).
   Beim Löschen findet
   `drop` Cloud-Nachrichten über die Bookmark-ID, auch aus einem anderen Tab.
   `agent-chat.js` fragt `takes()` statt eines Hindernisses (`planBlocker`), übergibt sie in

@@ -642,7 +642,7 @@
   function accessBlocker() {
     const check = App.agentAccessCheck;
     if (!check?.failed || check.uid !== window.auth?.currentUser?.uid) return null;
-    return { message: "Your account could not be reached. Trying again…", action: "status-retry", label: "Try now" };
+    return { message: check.network ? "No connection. Continues by itself…" : "Your account could not be reached. Trying again…", action: "status-retry", label: "Try now" };
   }
   function selectedMode() {
     return (App.runMode?.effective?.() === "agent") ? "agent" : (chatFamily() || "consensus");
@@ -1604,6 +1604,7 @@
       steering: running ? steeringOf(context) : { keys: context.metadata.noteKeys },
       reactions: context.metadata.reactions,
       reconnecting: context.metadata.reconnecting === true && context.metadata.offline === true,
+      unreachable: context.metadata.unreachable === true,
       computer: own ? App.connect.deviceName(planRun(context)) : "",
       reviewEnded: !running && !following,
       // The review can change the answer after its last word.
@@ -3003,7 +3004,10 @@
     item.waits = Date.now();
     setTimeout(() => { if (item.state === "waiting" && registry.isExecuting(context.runId)) showQueue(context); }, App.agentActivity.WAITS_MS + 20);
   }
-  const labelOf = (context, item) => item.again && item.state === "queued" ? "Goes out as soon as the connection is back"
+  // Tried again while nobody can be reached, it looks as it did: each try is
+  // over at once, and its line would flicker.
+  const retrying = item => item.unsure === true && item.state === "sending";
+  const labelOf = (context, item) => (item.again && item.state === "queued") || retrying(item) ? "Goes out as soon as the connection is back"
     : item.state === "waiting" && Date.now() - item.waits >= App.agentActivity.WAITS_MS
       ? App.agentActivity.waitsFor(context.metadata.agentActivity, context.consensus?.streamText)
       : item.state === "queued" && item.needsUpdate ? "Picture queued until the answer ends. Update Connect to send it sooner."
@@ -3098,6 +3102,7 @@
   // accepted by the run only the run can say (withdraw_agent_note).
   const askable = context => !planRun(context) || App.connect?.knows?.(context.metadata.chatId) === true;
   const withdrawable = (context, item) => !item.read && ((item.state === "queued" && !item.unsure) || (["queued", "waiting"].includes(item.state) && askable(context)));
+  const changeable = (context, item) => withdrawable(context, item) || (!item.read && retrying(item) && askable(context));
   // The server binds a note id to one immutable text. Editing replaces that
   // version only after its withdrawal wins against the reader. A second tab
   // can also have retired a local version while the dialog was open.
@@ -3937,7 +3942,7 @@
     const outbox = selectedMode() === "agent" && !registry.opening() ? App.connectOutbox?.waiting(openChat()) || [] : [];
     const active = Boolean(paused.length && !idleHere(chat));
     const continuing = active && Boolean(context?.metadata.nextPaused);
-    const signature = JSON.stringify([rows.map(item => [item.key, labelOf(context, item), withdrawable(context, item)]),
+    const signature = JSON.stringify([rows.map(item => [item.key, labelOf(context, item), changeable(context, item)]),
       outbox, paused.map(item => item.key), active, continuing]);
     if (host.dataset.signature === signature) return;
     host.dataset.signature = signature;
@@ -3971,7 +3976,7 @@
         });
         row.append(now);
       }
-      if (withdrawable(context, item)) row.append(...App.agentActivity.changeButtons(edit => changeWaiting(context, item, edit)));
+      if (changeable(context, item)) row.append(...App.agentActivity.changeButtons(edit => changeWaiting(context, item, edit)));
       return row;
     }), ...paused.map((item, index) => pausedRow(chat, item, index, active, continuing)),
       ...outbox.map(item => App.connectOutbox.draw(item)));
@@ -5545,24 +5550,47 @@
       unclear = 0;
       return null;
     };
+    // What was written while nobody could be reached is no longer being
+    // written: it stands at once, and the page goes on only as far as the
+    // last line the reader had (chat-scroll.js missed).
+    const catchUp = apply => {
+      const landed = registry.isVisible(context.runId) ? App.chatScroll?.missed?.() : null;
+      apply();
+      if (!landed || !registry.isVisible(context.runId)) return;
+      clearTimeout(timer);
+      activityDirty = true;
+      flush();
+      App.streamReveal?.stand?.(mainAnswerBody());
+      landed();
+    };
+    // A server that no longer holds the frames has the saved answer instead:
+    // what it adds to the words on the page was missed just the same.
+    const caughtUp = result => {
+      const text = result?.data?.response;
+      if (typeof text === "string" && text.length > context.consensus.streamText.length && registry.isExecuting(context.runId)
+          && registry.isAuthCurrent(context)) catchUp(() => { context.consensus.streamText = text; });
+      return result;
+    };
     const live = App.agentLive?.watch({
-      chatId: body.chat_id, requestId: body.client_request_id, headers: authHeaders, signal, deliver,
+      chatId: body.chat_id, requestId: body.client_request_id, headers: authHeaders, signal, deliver, catchUp,
       cursor: () => seen?.last || 0, recover,
       // A pause sends nothing while it waits for the user (up to 30 min):
       // following never gives up on it (agent-live.js MAX_FOLLOW_MS).
       paused: () => Boolean(context.metadata.hold),
       unsent: () => post && resend && !arrived,
       onEngage: () => App.trackAppEvent?.("app_stream_buffered"),
-      onState: ({ reconnecting, offline }) => {
+      onState: ({ reconnecting, offline, unreachable }) => {
         if (!registry.isAuthCurrent(context)) return;
         if (offline && waits && post && !arrived) {
           cutOff(Object.assign(new TypeError("Failed to fetch"), { streamFailureKind: "request_failed", undelivered: true, unreachable: true }));
           abortStream();
           return;
         }
-        if (context.metadata.reconnecting === reconnecting && context.metadata.offline === offline) return;
+        if (context.metadata.reconnecting === reconnecting && context.metadata.offline === offline
+            && context.metadata.unreachable === unreachable) return;
         context.metadata.reconnecting = reconnecting;
         context.metadata.offline = offline;
+        context.metadata.unreachable = unreachable;
         registry.update(context.runId, () => {});
       },
     });
@@ -5589,7 +5617,7 @@
         const followed = first;
         if (signal.aborted) throw new DOMException("Request cancelled", "AbortError");
         if (!followed) throw Object.assign(new Error("This response could not be followed. Check its saved answer."), { streamFailureKind: "stream_incomplete" });
-        return followed;
+        return caughtUp(followed);
       }
       // The buffering fallback counts its silence from the response's
       // headers (agent-live.js responded()), not from before the POST. Their
@@ -5626,7 +5654,7 @@
       }
       if (outcome.polled) {
         abortStream();
-        if (outcome.value) return outcome.value;
+        if (outcome.value) return caughtUp(outcome.value);
         // The follower gave up (no such turn, follow limit): no silent stream
         // may keep the run open.
         throw lost(Object.assign(new Error("Connection lost before the response was completed."), { streamFailureKind: "stream_incomplete" }));
@@ -5645,7 +5673,7 @@
       const followed = resumed;
       if (signal.aborted) throw new DOMException("Request cancelled", "AbortError");
       if (!followed && error) throw lost(error);
-      return followed || value;
+      return followed ? caughtUp(followed) : value;
     } finally {
       if (!tail) live?.stop();
       unconfirmed.delete(context);
@@ -5658,6 +5686,7 @@
       clearTimeout(paintTimer);
       context.metadata.reconnecting = false;
       context.metadata.offline = false;
+      context.metadata.unreachable = false;
     }
   }
   // After the hand-over the run is done for this page (adopt took its
@@ -5926,8 +5955,9 @@
     // The row over the field has the message now, so the thread is the saved one.
     const shown = registry.onScreen(context.runId);
     const { requestIdentity } = context;
+    const back = shown && basis?.bookmarkId ? App.chatScroll?.unsent?.() : null;
     releaseRequest(context);
-    if (shown && basis?.bookmarkId) App.bookmarkUi?.restore?.(basis);
+    if (shown && basis?.bookmarkId) App.bookmarkUi?.restore?.(basis)?.then?.(() => back?.());
     else if (shown) { byId("newRunButton")?.click(); App.connectOutbox.stay?.(requestIdentity); }
     return true;
   }

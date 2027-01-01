@@ -4,8 +4,8 @@ import { loadScripts } from "./helpers/appWindow.mjs";
 // The calm view tells the run: what the agent said stays, one line counts the
 // steps after it, the status closes it. Commands and their output belong
 // behind that line, to Detailed progress and to the timeline.
-function setup() {
-  const app = loadScripts(["static/js/user-settings.js", "static/js/agent-activity.js"], { body: '<div id="host"></div>' });
+function setup({ after = "" } = {}) {
+  const app = loadScripts(["static/js/user-settings.js", "static/js/agent-activity.js"], { body: `<div id="host"></div>${after}` });
   const { window } = app;
   // The lines' own clock and timers: a test moves time on by hand.
   const clock = { now: 1000, timers: [] };
@@ -57,6 +57,29 @@ describe("the calm live view", () => {
     app.dom.window.close();
   });
 
+  // Over the answer the line moved every word being read, and under a long
+  // one nobody saw it: the text just stopped.
+  it("says a lost connection at once where the words stop, and takes the line back with the next ones", () => {
+    const { host, render, preview, wait } = setup({ after: '<div id="agentAnswerBody">I’ll draw it.</div><div class="agent-answer-pending" hidden><p class="agent-current-status"></p></div>' });
+    const row = host.parentElement.querySelector(":scope > .agent-answer-pending");
+    const said = () => (row.hidden ? "" : row.textContent);
+    render({ answerText: "I’ll draw it." });
+    expect(said()).toBe("");
+    render({ answerText: "I’ll draw it.", reconnecting: true, unreachable: true });
+    expect(said()).toBe("No connection. Continues by itself…");
+    expect(preview().hidden).toBe(true);
+    expect(host.querySelector(".agent-activity.is-answering")).not.toBeNull();
+    render({ answerText: "I’ll draw it. Done." });
+    expect(said()).toBe("");
+    // The user's computer is away, or this device is: the line names the right one.
+    render({ answerText: "I’ll draw it. Done.", reconnecting: true, computer: "MacBook" });
+    wait(600);
+    expect(said()).toBe("Waiting for MacBook…");
+    render({ answerText: "I’ll draw it. Done.", reconnecting: true, unreachable: true, computer: "MacBook" });
+    wait(600);
+    expect(said()).toBe("No connection. Continues by itself…");
+  });
+
   it("keeps a sign of work after the first sentence only while the answer is still in progress", () => {
     const { host, render, activity, events, preview } = setup();
     const pending = spec => {
@@ -66,10 +89,9 @@ describe("the calm live view", () => {
     expect(pending({ answerText: " " })).toBe(false);
     expect(pending()).toBe(true);
     expect(preview().hidden).toBe(true);
-    expect(pending({ reconnecting: true })).toBe(false);
-    expect(preview().textContent).toBe("Reconnecting…");
-    expect(pending()).toBe(true);
+    expect(pending({ reconnecting: true })).toBe(true);
     expect(preview().hidden).toBe(true);
+    expect(pending()).toBe(true);
     expect(pending({ review: { mode: "audit", status: "running" } })).toBe(false);
     expect(pending({ review: { status: "completed" } })).toBe(false);
     expect(pending({ events: [{ kind: "status", status: "waiting" }] })).toBe(false);
@@ -240,7 +262,7 @@ describe("the calm live view", () => {
     expect(told(preview())).toEqual(["[2 files read]", "Searching the web\u00a0· 2m"]);
     render({ reconnecting: true });
     wait(90000);
-    expect(told(preview())).toEqual(["[2 files read]", "Reconnecting…"]);
+    expect(told(preview())).toEqual(["[2 files read]", "No connection. Continues by itself…"]);
     render();
     activity.receive(events, tool({ name: "web_search", status: "succeeded" }));
     render();
@@ -360,7 +382,7 @@ describe("the calm live view", () => {
     // The line away for a moment takes nothing off the screen.
     render({ reconnecting: true });
     wait(1300);
-    expect(told(preview())).toEqual(["Ich prüfe die zwei Angebote.", "[1 search]", long, "Reconnecting…"]);
+    expect(told(preview())).toEqual(["Ich prüfe die zwei Angebote.", "[1 search]", long, "No connection. Continues by itself…"]);
     activity.receive(events, { ...note("steer", "Nur die Zinsen."), id: "steer/note-1", from_user: true });
     render();
     activity.receive(events, note("completion:2", "Gut, nur die Zinsen."));
