@@ -36,6 +36,7 @@ needs: own_plans
 ## The limit of the plan is used up {#plan-limit-reached}
 words: usage limit reached, rate limit, Limit erreicht, aufgebraucht Abo, wann wieder frei, ChatGPT limit for each app, used up for now, weekly limit reached, Limit vom Abo erreicht, Claude sagt Limit, my Claude is maxed out, out of messages, Codex limit, wann geht Claude wieder
 needs: own_plans
+If ChatGPT hasn’t reported an allowance yet, Limits shows [[Usage unknown]] and a dash, never 0%. ChatGPT sends new numbers with its next answer. [[Refresh]] in Limits asks the computer again; when it cannot be reached, doesn’t answer or needs a newer version of consens, the card of the plan says so.
 The message says when it is free again, if the provider names a time. Until then: one click lets the chat continue at that time, or go on with the other plan on the same computer, or ask a consens model. consens cannot raise the limit; it belongs to Anthropic{% if has.gemini_plan %}, OpenAI or Google{% else %} or OpenAI{% endif %}.
 
 [[Your ChatGPT limit for consens is used up]]: ChatGPT lets people set a limit for each app; it can be raised in the settings of ChatGPT, even if the plan itself still has room.

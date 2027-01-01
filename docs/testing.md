@@ -636,9 +636,10 @@ Vergleich. `tests/js/agent-citations.test.mjs` prüft hochgestellte Quellenzahle
 Paper-Titel, URL-Deduplizierung, explizite/mehrdeutige Quellen-IDs, Code- und
 Zahlennotation, nachgelieferte Metadaten, Streaming sowie unveränderte Originaltexte
 und die Reihenfolge von Prüfmarkierungen und Zitierdarstellung.
-`tests/js/sidebar-quota.test.mjs` prüft das Tageskontingent im Ring und im Fenster
-„Limits“, `tests/js/limits.test.mjs` die Limits der eigenen Abos: Tempo, Alter des
-Stands, doppelte Konten, und welcher Quelle der Ring folgt.
+`tests/js/sidebar-quota.test.mjs` prüft das Tageskontingent in der Zeile und auf der Seite
+„Limits“, `tests/e2e/test_limits_page_frontend.py` den Weg zurück an dieselbe Stelle und das ehrliche Laden
+(verzögert, ohne Antwort, abgelehnt, ohne Netz), `tests/js/limits.test.mjs` die Limits der eigenen Abos: Tempo, Alter des
+Stands, doppelte Konten, und welches Limit zuerst endet.
 Die Agent-Chat-Tests prüfen außerdem Lade-/Fehler-
 und vollständig unverfügbare Kataloge sowie die Rückgabe ungesendeter Entwürfe
 einschließlich Zitaten, ohne neuere Texte oder andere Konten/Chats zu überschreiben.

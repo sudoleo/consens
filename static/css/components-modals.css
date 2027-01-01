@@ -2742,7 +2742,7 @@ span.settings-row-chevron {
     color: var(--pro-ink);
   }
 
-  /* What is left everywhere, one ring per plan. Its height stands from the
+  /* What is left everywhere, one number per plan. Its height stands from the
      start: numbers that come later must not move the list under a finger. */
   #systemPromptModal[data-presentation="page"] .settings-limits-card:not([hidden]) {
     box-sizing: border-box;
@@ -3452,48 +3452,6 @@ span.settings-row-chevron {
 
   #systemPromptModal[data-presentation="page"] .settings-body[data-settings-focus] .settings-quota-page.is-settings-page {
     padding: 20px 16px 0;
-  }
-
-  /* The page: a card per plan, its share as the big word of each limit. */
-  #systemPromptModal[data-presentation="page"] .settings-quota-page {
-    & .limits { gap: 20px; }
-    & .limits-source {
-      margin: 0;
-      padding: 16px 18px 18px;
-      border-radius: 20px;
-      background: var(--ground);
-    }
-    /* The plan and how old its numbers are stand under the name: beside it
-       and "Manage" they would be cut off. */
-    & .limits-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0 12px; margin-bottom: 16px; font-size: 17px; line-height: 22px; }
-    & .limits-head > .limits-mark { grid-row: 1 / span 2; }
-    & .limits-head > .limits-about { grid-area: 2 / 2; font-size: 14px; line-height: 18px; white-space: normal; }
-    & .limits-head > .limits-manage { grid-area: 1 / 3 / span 2; }
-    & :is(.limits-mark, .limits-mark :is(img, svg, .model-mark)) { width: 22px; height: 22px; }
-    & :is(.limits-about, .limits-manage, .limit-left) { font-size: 15px; }
-    & .limit { align-items: baseline; font-size: 16px; line-height: 24px; }
-    & .limit + .limit { margin-top: 20px; }
-    & .limit-left > b { font-size: 22px; font-weight: 600; letter-spacing: -0.02em; }
-    & .limit-bar { height: 8px; margin: 8px 0; border-radius: 4px; }
-    & .limit[data-state="ok"] .limit-bar > i { background: var(--ink); }
-    & .limit-sub { font-size: 14px; line-height: 20px; }
-    & .limits-watches { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line-soft); color: var(--ink); font-size: 16px; line-height: 22px; }
-    & .limits-watches-value { color: var(--ink-3); }
-    & .limits-notes { margin-top: 14px; font-size: 14px; line-height: 20px; }
-    & .limits-head + .limits-notes { margin-top: 0; }
-    & .limits-join {
-      gap: 12px;
-      width: 100%;
-      min-height: 52px;
-      margin: 0;
-      padding: 0 18px;
-      border-radius: 20px;
-      background: var(--ground);
-      font-size: 17px;
-      font-weight: var(--font-weight-regular);
-    }
-    & .limits + .limits-join { margin-top: 20px; }
-    & .limits-join:active { background: var(--selected); }
   }
 
   /* A setting reached from the search lights up once: it holds while the

@@ -6,7 +6,7 @@
 // every row works the control it stands for.
 //
 //   level 0  the overview: large title, search, the account (or the way in
-//            for a guest), the limits as a card of rings, one row per section with at most a short value,
+//            for a guest), the limits as a card, one row per section with at most a short value,
 //            Shared links, Help with feedback and the two links that leave
 //            the app, the legal line;
 //   level 1  a section: its settings in groups, one row each with a switch,
@@ -121,7 +121,7 @@
   // yourself", lead on; a link out of the app has its arrow instead.
   function addChevrons() {
     const rows = nodes.side.querySelectorAll(".settings-nav-item, .settings-side-row:not(.is-external), .settings-account-row, .settings-limits-card");
-    const account = ["settingsPlanRow", "settingsArchiveRow", "memoryWriteStart"].map(id => document.getElementById(id));
+    const account = ["settingsPlanRow", "settingsQuotaOpen", "settingsArchiveRow", "memoryWriteStart"].map(id => document.getElementById(id));
     [...rows, ...account].forEach(row => {
       if (row && !row.querySelector(":scope > .settings-row-chevron")) row.insertAdjacentHTML("beforeend", CHEVRON);
     });
