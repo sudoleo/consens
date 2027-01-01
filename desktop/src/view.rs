@@ -303,10 +303,15 @@ fn access(state: &State) -> Question {
     // Pairing keeps its three levels. Only an existing folder grant offers a default for all chats.
     let folder_auto = state.person.as_ref().filter(|_| most == "folder").and_then(|person| person.full_auto);
     let command = |level: &str| {
-        if folder_auto.is_some() && matches!(level, "folder" | "auto") {
-            return person(json!({ "do": "grant", "device": device, "level": "folder", "folder_auto": level == "auto", "confirmed": level == "auto", "consent": if level == "auto" { 2 } else { 0 } }));
+        let mut grant = if folder_auto.is_some() && matches!(level, "folder" | "auto") {
+            json!({ "do": "grant", "device": device, "level": "folder", "folder_auto": level == "auto", "confirmed": level == "auto", "consent": if level == "auto" { 2 } else { 0 } })
+        } else {
+            json!({ "do": "grant", "device": device, "level": level, "confirmed": level == "all", "consent": if level == "all" { 2 } else { 0 } })
+        };
+        if let Some(person) = state.person.as_ref().filter(|person| !person.access_request.is_empty()) {
+            grant["access_request"] = json!(person.access_request);
         }
-        person(json!({ "do": "grant", "device": device, "level": level, "confirmed": level == "all", "consent": if level == "all" { 2 } else { 0 } }))
+        person(grant)
     };
     let mut choices = levels(&words, command);
     choices[2].text = words.access_all();
@@ -631,6 +636,14 @@ mod tests {
         assert!(on.choices.iter().any(|choice| choice.confirm.is_none() && choice.command.contains("folder") && choice.text.contains("off")));
         assert!(view.choices.last().unwrap().text.contains("delete"));
         assert!(extra.command.contains("\"consent\":2"));
+    }
+
+    #[test]
+    fn each_grant_belongs_to_the_request_on_screen() {
+        let asked = state(r#"{"person":{"most":"folder","full_auto":false,"question":"access","access_request":"one"}}"#);
+        let view = question(ACCESS, &asked);
+        assert_eq!(view.choices.len(), 4);
+        assert!(view.choices.iter().all(|choice| choice.command.contains(r#""access_request":"one""#)));
     }
 
     #[test]

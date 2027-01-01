@@ -4748,6 +4748,9 @@ Computer. Ohne App nutzt `window.mjs` auf Mac und Windows die Systemfenster
 der Einrichtung. Der Dienst meldet `opening` und `open`, nach der Antwort
 `ready`, `cancelled`, `timeout`, `away` oder `failed`. Nach zwei Minuten
 schließt die unbeantwortete Auswahl. Dabei bleiben die Rechte erhalten.
+Die Desktop-App meldet denselben Ablauf über `access_window: "timeout"`.
+Die Kennung `access_request` gehört zu einer einzelnen Frage am Computer.
+Die direkt im Menü geöffnete Auswahl hat keine Frist.
 Die Seite wartet anhand von `asking`. Bei einem älteren Programm fehlen
 die Angaben zum Fenster, dann gilt der bisherige Weg.
 Alle drei Stufen sind wählbar, auch „Neuer Ordner“. Die Stufe „Deine Ordner“

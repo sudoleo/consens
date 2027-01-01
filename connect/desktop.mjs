@@ -56,6 +56,50 @@ async function confirmHandover() {
   return result.code === 0 && result.stdout.trim() === "Yes";
 }
 
+/** Only the choice requested by the page has a deadline. The menu can stay open. */
+const ACCESS_WAIT = 120_000;
+
+class AccessWindow {
+  constructor(access) {
+    this.access = access;
+    this.result = "ready";
+    this.pending = null;
+    this.id = "";
+  }
+
+  look() {
+    const next = this.access.question?.what === "access" ? this.access.question : null;
+    if (this.closed || next === this.pending) return;
+    clearTimeout(this.timer);
+    this.pending = next;
+    this.id = next ? randomUUID() : "";
+    if (!next) {
+      if (this.result === "open") this.result = "ready";
+      return;
+    }
+    this.result = "open";
+    this.timer = setTimeout(() => this.expire(next), ACCESS_WAIT).unref();
+  }
+
+  expire(pending) {
+    if (this.closed || this.access.question !== pending) return;
+    this.result = "timeout";
+    this.access.unanswered(pending);
+  }
+
+  // A sleeping computer may get the next message before the timer runs.
+  check() {
+    if (this.pending && this.access.clock() - this.pending.at >= ACCESS_WAIT) this.expire(this.pending);
+  }
+
+  get status() { this.check(); return this.result; }
+
+  close() {
+    this.closed = true;
+    clearTimeout(this.timer);
+  }
+}
+
 export class Desktop {
   constructor({ paths, entry, base, service, drivers, send, open = openPage, log = logger(paths), patience = PATIENCE, confirmInterruption = confirmHandover, app = {} }) {
     Object.assign(this, { paths, entry, base: checkBase(base), service, send, open, log, patience, confirmInterruption, options: app });
@@ -163,7 +207,7 @@ export class Desktop {
         paths: this.paths, device: this.device, drivers: this.drivers, log: this.log, openPage: (url) => this.open(url),
         // The app holds the computer awake itself, which costs no further program.
         awake: { hold: () => () => {} },
-        terminal: false,
+        terminal: false, windows: access => new AccessWindow(access),
         onChange: () => this.tell(), onWelcome: ({ version }) => this.welcome(version), onBye: (reason) => this.bye(reason), ...this.options,
       });
       this.app.start();
@@ -255,6 +299,7 @@ export class Desktop {
 
   state() {
     const { app, attempt } = this;
+    app?.windows.check();
     const connection = this.connection();
     return {
       version: VERSION, language: language(), connection, account: this.device?.account || "", revoked: !this.device && this.revoked,
@@ -273,7 +318,7 @@ export class Desktop {
         return { chat, request, provider, since: startedAt, title: temporary ? "" : title || "", waiting: waits(run) };
       }),
       // What the person can decide here (app.mjs `local`), and how the last thing they decided went.
-      person: app ? { ...app.local(), device: app.device.id } : null, decided: this.decided,
+      person: app ? { ...app.local(), device: app.device.id, access_request: app.windows.id } : null, decided: this.decided,
       limited: connection !== "limited" ? null : this.limit(),
       pairing: attempt && { id: attempt.id, step: attempt.step, account: attempt.account, browser: attempt.browser, number: attempt.number, folders: attempt.folders, error: attempt.error },
       newest: this.newest, shown: this.shown,
@@ -345,6 +390,9 @@ export class Desktop {
   async person(request) {
     const { app, device } = this;
     if (!device) return { error: "over" };
+    app?.windows.check();
+    if (request?.access_request && request.access_request !== app?.windows.id) return { error: "over" };
+    if (app?.windows.id && request?.do === "decline" && !request.id) app.windows.result = "cancelled";
     const access = app ? null : accessOf(this.paths, device);
     const now = app ? await app.person(request) : { error: await decideHere({ access, paths: this.paths }, request), ...access.local(), ...besides({ access, paths: this.paths }, request), holds: [] };
     this.decided = { do: String(request?.do || ""), error: now.error, count: (this.decided?.count || 0) + 1 };

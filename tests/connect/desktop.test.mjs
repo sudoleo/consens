@@ -1050,3 +1050,70 @@ test("the approved folders still match when the connection is saved", async t =>
   assert.equal(one.last().pairing.error, "replaced_code");
   assert.equal(readDevice(one.paths), null);
 });
+
+test("the desktop access question ends at two minutes and the page sees the result", async t => {
+  const { program, server, is, last } = await app(t, { paired: true });
+  await is("ready");
+  const access = program.app.access;
+  access.grant("own");
+  let now = Date.now();
+  access.clock = () => now;
+  const read = async () => (await server.ask("GET", "/access")).json;
+  const begin = async () => {
+    const { json } = await server.ask("POST", "/access/ask", { what: "access" });
+    assert.equal(json.asking, "access");
+    await until(() => last().person?.question === "access");
+    return last().person.access_request;
+  };
+  const id = await begin();
+  now += 119999;
+  assert.equal((await read()).asking, "access");
+  now += 1;
+  const over = await read();
+  assert.equal(over.asking, "");
+  assert.equal(over.access_window, "timeout");
+  await until(() => !last().person.question);
+  assert.equal(access.most, "own");
+  assert.deepEqual(access.state.declined, []);
+  const next = await begin();
+  assert.ok(next && id && next !== id);
+  const grant = access_request => program.person({ do: "grant", level: "folder", device: DEVICE.id, access_request });
+  assert.equal((await grant(id)).error, "over");
+  assert.equal(access.most, "own");
+  assert.equal((await read()).asking, "access");
+  assert.equal((await grant(next)).error, "");
+  assert.equal(access.most, "folder");
+  assert.equal((await read()).access_window, "ready");
+});
+
+test("the desktop ends an unattended access request without an open page", async t => {
+  const { program, is } = await app(t, { paired: true });
+  await is("ready");
+  const { access } = program.app;
+  access.grant("own");
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.now() });
+  try {
+    access.ask("access");
+    t.mock.timers.tick(119999);
+    assert.equal(access.asking, "access");
+    t.mock.timers.tick(1);
+    assert.equal(access.asking, "");
+    assert.equal(program.app.windows.status, "timeout");
+    access.ask("access");
+    const id = program.state().person.access_request;
+    t.mock.timers.tick(120000);
+    assert.deepEqual(access.state.declined, []);
+    access.ask("access");
+    assert.equal((await program.person({ do: "decline", access_request: id })).error, "over");
+    assert.equal(access.asking, "access");
+    const current = program.state().person.access_request;
+    assert.equal((await program.person({ do: "decline", access_request: current })).error, "");
+    assert.equal(program.app.windows.status, "cancelled");
+    assert.equal(access.state.declined.length, 1);
+    access.ask("folder");
+    t.mock.timers.tick(120000);
+    assert.equal(access.asking, "folder");
+  } finally {
+    t.mock.timers.reset();
+  }
+});

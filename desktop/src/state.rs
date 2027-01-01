@@ -38,6 +38,7 @@ pub struct Person {
     pub most: String,
     pub full_auto: Option<bool>,
     pub question: String,
+    pub access_request: String,
     /// Whose commands `question` is about when it is "commands".
     pub commands: Vec<String>,
     /// The skill or server it is about when it is "tool".

@@ -15704,6 +15704,9 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   „Zugriff ändern“ in `connect-approve.js`. Beim Verbinden liest die App die bisherigen
   Freigaben zum `account_key` aus der Vorschau. Die Ordnerliste erscheint in der
   App auch beim Ändern der Stufe. Die Seite erhält keine lokalen Pfade.
+  `AccessWindow` in `connect/desktop.mjs` beendet eine von der Seite angeforderte
+  Auswahl nach zwei Minuten über `Access.unanswered`. Die lokale `access_request`
+  ordnet Entscheidung und Schließen genau einem Versuch zu.
   Auf dem Mac gibt es weitere Systemfenster für Ordner und Geräte. `test_connect_shapes.py` hält beide Routenlisten gleich.
 - **Inhalte nie in Speicher, Logs oder Ausnahmen**: `LineError` trägt nur einen Code,
   `observability.OAuthAccessFilter` kürzt `/connect/d/…` im Zugriffslog, der
