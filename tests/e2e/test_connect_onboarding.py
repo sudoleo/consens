@@ -179,6 +179,9 @@ def test_guest_through_first_answer(browser, tmp_path, account, plan, second):
             assert len(devices) == 1 + second
             assert "Studio" in devices
             assert page.evaluate("App.connect.devices().find(d => d.name === 'Studio').installs") == 4
+            if plan != "claude":
+                registration = page.evaluate("App.connect.devices().find(d => d.name === 'Studio').providers.chatgpt.signIn")
+                assert re.fullmatch(r"[a-f0-9]{24}", registration)
             selected = "claude" if choose_claude else "chatgpt"
             assert page.evaluate("App.agentChat.pick().model_id").startswith(f"plan:{selected}:")
             assert list(home.glob("accounts/*/chats/*/turns/*.json"))

@@ -245,6 +245,7 @@
       case "device_offline": return t("{computer} isn’t reachable.", vars);
       case "device_unknown": case "proof_required": return t("Allow this device on {computer} first.", vars);
       case "proof_expired": return t("The confirmation for this check expired. Try again.");
+      case "sign_in_changed": return App.connect.card(problem, { device: check.device }).body;
       case "busy": case "provider_busy": return t("There is too much going on right now. Try again in a moment.");
       case "too_large": return t("This answer is too long to be checked.");
       case "disk_full": return `${t(App.connect.card({ code: "disk_full", plan: check.writer }, { device: check.device }).title)}.`;
@@ -626,6 +627,7 @@
     if (check.starting || going(check) || ["succeeded", "partial"].includes(check.review?.status)) return;
     const asked = generation;
     check.starting = true;
+    if (own) own = { ...own, sign_in: App.connect.signIn?.(check.device) };
     let agreed = false;
     try {
       agreed = (await App.aiConsent.ensure({ certain: true })) && asked === generation;
@@ -697,17 +699,19 @@
   // The answer to the click stays open for as long as the check runs. It is
   // let go at once: the program goes on, and every page follows it alike.
   async function startOwn(check, id, own) {
+    const { sign_in } = own;
     const user = window.auth?.currentUser;
     return App.withRequestDeadline(async signal => {
       const token = await user.getIdToken();
       const response = await App.connectKey.sent({ uid: user.uid, ...lineOf(check, "POST"), sign: signs(check),
-        body: { model_id: own.model_id, reasoning_effort: "default", client_request_id: id, ...wishes(check), ...ownWords() } },
+        body: { sign_in, model_id: own.model_id, reasoning_effort: "default", client_request_id: id, ...wishes(check), ...ownWords() } },
       body => fetch(addressOf(check), { method: "POST", signal, headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body }));
       if (response.ok && /event-stream/.test(response.headers.get("Content-Type") || "")) {
         response.body?.cancel().catch(() => {});
         return undefined;
       }
       const data = await App.readJson(response);
+      if (data?.code === "sign_in_changed") await App.connect.load({ force: true, afterPairing: true });
       if (!response.ok) throw App.httpError(response, data);
       return read(data.review, check.answer) || undefined;
     }, { timeoutMs: 30000 });

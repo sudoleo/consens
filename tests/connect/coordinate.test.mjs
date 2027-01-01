@@ -870,10 +870,11 @@ test("on the whole computer it leads without a folder, finds the project's and g
   const found = app.store.get(lead);
   assert.deepEqual([found.project.id, found.project.access, found.coordinates], [folder, "all", true]);
   assert.notEqual(found.folder, project, "its own folder stays the one it works in");
+  // The worker prepares its own copy after the coordinating answer can finish.
+  await one.quiet();
   const within = begun("Within");
   assert.deepEqual([within.project.id, within.project.access], [folder, "all"]);
   assert.ok(within.twin, "the task has its own copy of the project");
-  await one.quiet();
   await browser.send(server, "POST /agent", question(lead, "and now", { project: { id: folder, access: "all" } }));
   const next = drivers.claude.log.findLast(({ text }) => text?.includes("and now"));
   assert.ok(next.instructions.includes(`The project lies in ${project}. You can read it there, not change it`));

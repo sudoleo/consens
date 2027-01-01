@@ -128,7 +128,7 @@ export async function claudeStatus(command, env = childEnv()) {
     || (status.apiKeySource && status.apiKeySource !== "none"));
   if (!plan || api || freePlan(plan)) {
     const expired = !status?.loggedIn && Date.parse(status?.loginExpiresAt) <= Date.now();
-    const detail = api ? "claude_api" : freePlan(plan) ? "claude_free" : expired ? "login_expired" : "signed_out";
+    const detail = api ? "claude_api" : freePlan(plan) ? "claude_free" : status?.loggedIn ? "claude_plan_unknown" : expired ? "login_expired" : "signed_out";
     return { state: "signed_out", detail, account: "", plan: "" };
   }
   return { state: "ready", detail: "", account: maskAccount(status.email), owner: accountKey(status.email), plan: clip(String(plan), 40) };

@@ -163,7 +163,8 @@ describe("App.connectOutbox", () => {
 
   it("waits through a reload and goes out once when the computer is back", async () => {
     const base = database(), mac = computer();
-    expect(await boot(base, mac).outbox.put(CHAT, message())).toBe(true);
+    const sign_in = "a".repeat(24);
+    expect(await boot(base, mac).outbox.put(CHAT, message(undefined, { sign_in }))).toBe(true);
     await settle();
     expect(mac.asked).toEqual([]);
     const page = boot(base, mac);
@@ -176,7 +177,7 @@ describe("App.connectOutbox", () => {
     page.tell();
     await settle();
     expect(mac.asked.length).toBe(1);
-    expect(mac.begun[0]).toMatchObject({ question: "And in winter?", model_id: "plan:claude:sonnet", project: { id: "", access: "own" } });
+    expect(mac.begun[0]).toMatchObject({ sign_in, question: "And in winter?", model_id: "plan:claude:sonnet", project: { id: "", access: "own" } });
     expect(page.row()).toBeNull();
     expect(base.records.size).toBe(0);
     expect(page.seen.followed).toEqual([expect.objectContaining({ chatId: CHAT, after: true })]);

@@ -182,6 +182,7 @@
   // --- What the computer is asked to do ----------------------------------------------
 
   async function signed(device, method, path, body, current) {
+    body = { sign_in: App.connect.signIn?.(device), ...body };
     if (!(await App.connectAccess.ready(device)) || (current && !(await current()))) return null;
     const { task } = await App.connect.ask(device, method, path, body, { sign: true });
     App.planSchedules.put(device, task);
@@ -190,6 +191,7 @@
 
   // Resolves to null when the user did not allow this browser or the provider.
   async function save({ device, plan, id, change = false, body }) {
+    body = { sign_in: App.connect.signIn?.(device), ...body };
     if (App.aiConsent && !(await App.aiConsent.ensure({ certain: true, plan: App.connect.PROVIDERS[plan].name }))) return null;
     return change ? signed(device, "PATCH", `/planned/${id}`, body) : signed(device, "POST", "/planned", { ...body, id });
   }

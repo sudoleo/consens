@@ -65,7 +65,8 @@ test("missing Claude Code, Free, API billing and a signed-out user have distinct
     [{ loggedIn: false, loginExpiresAt: "2001-02-03T00:00:00Z" }, "login_expired"],
     [{ loggedIn: true, authMethod: "api_key" }, "claude_api"],
     [{ loggedIn: true, authMethod: "console" }, "claude_api"],
-    [{ loggedIn: true, authMethod: "unknown" }, "signed_out"],
+    [{ loggedIn: true, authMethod: "unknown" }, "claude_plan_unknown"],
+    [{ loggedIn: true, authMethod: "claude.ai" }, "claude_plan_unknown"],
   ]) {
     fake.set({ auth });
     assert.equal((await claudeStatus(fake.command)).detail, detail);

@@ -621,3 +621,28 @@ test("the active workspace remains usable and a cancelled validation cannot repl
   assert.equal(plans.usedUp("chatgpt"), true);
   assert.equal(departs(plans, order, { plans: ["chatgpt"] }), "");
 });
+
+test("returning to a confirmed workspace restores only its own windows and refusal", async t => {
+  const grant = workspace => ({ ...record("new"), user: "one", workspace });
+  const { plans, driver, start } = await setup(t, undefined, grant("A"));
+  await plans.login();
+  const until = Math.ceil(Date.now() / 1000) + 600;
+  plans.report("chatgpt", [{ window: "five_hour", used: 1, resets_at: until }]);
+  plans.outcome("chatgpt", { code: "limit_reached", resets_at: until });
+  const full = plans.shown().chatgpt;
+  driver.account.exchange = async () => grant("B");
+  await plans.login();
+  assert.equal(plans.shown().chatgpt.state, "ready");
+  assert.deepEqual(plans.shown().chatgpt.usage, []);
+  plans.report("chatgpt", [{ window: "five_hour", used: 0.1, resets_at: until }]);
+  driver.account.exchange = async () => grant("A");
+  await plans.login();
+  for (const owner of [plans, await start()]) {
+    const back = owner.shown().chatgpt;
+    assert.equal(back.subscription, full.subscription);
+    assert.notEqual(back.sign_in, full.sign_in);
+    assert.equal(back.state, "limited");
+    assert.equal(back.resets_at, full.resets_at);
+    assert.deepEqual(back.usage, full.usage);
+  }
+});

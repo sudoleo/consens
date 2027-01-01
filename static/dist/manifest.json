@@ -1,5 +1,5 @@
 {
-  "sources": "35792932bddb",
+  "sources": "c9d6aaf4b0b6",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -188,6 +188,7 @@
     "static/js/connect-access.js",
     "static/js/connect-account.js",
     "static/js/connect-approve.js",
+    "static/js/connect-archive-work.js",
     "static/js/connect-archive.js",
     "static/js/connect-chats.js",
     "static/js/connect-cloud.js",
@@ -856,7 +857,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.9a2adf45b3e2.js",
+      "src": "/static/dist/app.9e71ff8431d7.js",
       "module": false,
       "defer": true
     }
@@ -1003,6 +1004,10 @@
       "style": "/static/dist/later-settings.6bd18f315c9d.css"
     },
     {
+      "name": "connect-archive-work",
+      "src": "/static/dist/later-connect-archive-work.d5d981eb74f6.js"
+    },
+    {
       "name": "connect-more",
       "src": "/static/dist/later-connect-more.de9251a9a9a2.js",
       "style": "/static/dist/later-connect-more.94d344715fc7.css"
@@ -1014,12 +1019,12 @@
     },
     {
       "name": "connect-setup",
-      "src": "/static/dist/later-connect-setup.5beb18a8245f.js",
+      "src": "/static/dist/later-connect-setup.733c7e52e50d.js",
       "style": "/static/dist/later-connect-setup.18218141383b.css"
     },
     {
       "name": "watches",
-      "src": "/static/dist/later-watches.57b7e721a583.js",
+      "src": "/static/dist/later-watches.d02fe14571c7.js",
       "style": "/static/dist/later-watches.50a5c8eddf39.css"
     },
     {
@@ -1103,7 +1108,7 @@
     },
     {
       "name": "connect-git",
-      "src": "/static/dist/later-connect-git.4cf65464fc53.js",
+      "src": "/static/dist/later-connect-git.8620cd0b75a2.js",
       "style": "/static/dist/later-connect-git.6456115aeea9.css"
     },
     {
@@ -1113,7 +1118,7 @@
     },
     {
       "name": "helper-window",
-      "src": "/static/dist/later-helper-window.5c58d91a4a15.js",
+      "src": "/static/dist/later-helper-window.f3b79dbda2e5.js",
       "style": "/static/dist/later-helper-window.366a1563142a.css"
     },
     {
@@ -1145,7 +1150,7 @@
     },
     {
       "name": "side-chat",
-      "src": "/static/dist/later-side-chat.ac5a5660e505.js"
+      "src": "/static/dist/later-side-chat.1f003213ed19.js"
     },
     {
       "name": "handoff",
@@ -1291,8 +1296,8 @@
   "previous_assets": [
     "app.ea31fc97769d.css",
     "app.b2e8ba0670e4.css",
+    "app.9a2adf45b3e2.js",
     "app.e04d077bf7b8.js",
-    "app.d31caca6c5a1.js",
     "auth.57aa7a91e112.js",
     "auth.3c2fb4d46f34.js",
     "demo.61fd576c8eaf.js",
@@ -1333,8 +1338,8 @@
     "later-connect-context.883668d96e43.js",
     "later-connect-context.9effc84c4720.js",
     "later-connect-git.a8e87c124c3a.css",
+    "later-connect-git.4cf65464fc53.js",
     "later-connect-git.9f03af990c9c.js",
-    "later-connect-git.bebebc769558.js",
     "later-connect-login.d1a26df6fef2.js",
     "later-connect-login.fba6a386e294.js",
     "later-connect-place.bac107f82a29.css",
@@ -1343,8 +1348,8 @@
     "later-connect-place.bf83a8c95a6c.js",
     "later-connect-setup.5ca8c37165b9.css",
     "later-connect-setup.8cf2fac5d47f.css",
+    "later-connect-setup.5beb18a8245f.js",
     "later-connect-setup.0b627e4894b6.js",
-    "later-connect-setup.bf36098eb890.js",
     "later-connect-strain.84ab788201ec.css",
     "later-connect-strain.028aaf6adb45.css",
     "later-connect-strain.30f0562461ee.js",
@@ -1372,8 +1377,8 @@
     "later-helper-rounds.7b28d91e262d.js",
     "later-helper-rounds.25d6b612b70d.js",
     "later-helper-window.4d7b2e030672.css",
+    "later-helper-window.5c58d91a4a15.js",
     "later-helper-window.b8f07df21392.js",
-    "later-helper-window.d49f021f7f08.js",
     "later-letter-clouds.42e2ac19c50c.js",
     "later-low-limit.b16afb88d63f.js",
     "later-memory-notes.a94574bd327e.js",
@@ -1427,8 +1432,8 @@
     "later-share.8d0c22894e97.css",
     "later-share.3bc21fd58033.js",
     "later-share.9c9c54fc317a.js",
+    "later-side-chat.ac5a5660e505.js",
     "later-side-chat.59b100e01fe5.js",
-    "later-side-chat.f039f6ef5643.js",
     "later-sidebar-drafts.86777b22a495.css",
     "later-sidebar-drafts.6fa45417c4f7.css",
     "later-sidebar-drafts.1962ff3f90d5.js",
@@ -1442,8 +1447,8 @@
     "later-usage.9b728a9a5405.js",
     "later-usage.547d18a85c69.js",
     "later-watches.e19847ecb679.css",
+    "later-watches.57b7e721a583.js",
     "later-watches.ef20dd84e00d.js",
-    "later-watches.8f2a36db7de1.js",
     "later-work-log.e22232a0e7c5.js",
     "later-workspace-view.13ac1e09e4b0.css",
     "later-workspace-view.ea18344064ac.css",

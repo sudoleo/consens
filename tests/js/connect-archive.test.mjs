@@ -12,7 +12,7 @@ function boot({ devices = [{ id: "mac", name: "Mac", online: true }], old = [], 
   const calls = [];
   let open = 0;
   const seen = { most: 0 };
-  const ctx = loadScripts(["static/js/connect-archive.js"], { before(window) {
+  const ctx = loadScripts(["static/js/connect-archive.js", "static/js/connect-archive-work.js"], { before(window) {
     window.auth = { currentUser: { uid: "u", getIdToken: async () => "token" } };
     window.App = {
       t: (text, vars = {}) => text.replace(/\{(\w+)\}/g, (_, name) => vars[name]),

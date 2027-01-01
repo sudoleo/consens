@@ -229,7 +229,7 @@ const available = id => ({ state: "ready", models: [{ id, label: id.toUpperCase(
 const machine = (more = {}) => ({ id: "mac", name: "Kitchen Mac", platform: "macos", online: true, version: "1.1.0",
   providers: { claude: available("opus"), chatgpt: available("gpt") }, ...more });
 
-async function wizard(devices, { hash = "", welcomed = false, settings = false, apps = { mac: "/test.dmg" }, plans = ["claude", "chatgpt"] } = {}) {
+async function wizard(devices, { saved, hash = "", welcomed = false, settings = false, apps = { mac: "/test.dmg" }, plans = ["claude", "chatgpt"] } = {}) {
   const calls = [];
   const { window: w, document } = loadScripts([
     "static/js/app-core.js", "static/js/modal-dialog.js", "static/js/connect.js", "static/js/connect-desktop.js", "static/js/connect-funnel.js",
@@ -237,6 +237,7 @@ async function wizard(devices, { hash = "", welcomed = false, settings = false, 
   ], { body: settings ? '<div id="ownPlansSettings"></div>' : "", before(win) {
     // The setup starts on a Mac even when jsdom inherits a Linux runner's user agent.
     Object.defineProperty(win.navigator, "userAgent", { value: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)" });
+    if (saved) win.sessionStorage.setItem("consensio.connectSwitch.v1", JSON.stringify(saved));
     win.history.replaceState(null, "", "/app" + hash);
     win.auth = { currentUser: { uid: "u", getIdToken: async () => "test" } };
     win.App = { agentChat: { choosePlan: vi.fn() }, userSettings: { status: () => ({ loaded: true }), get: () => welcomed, set: () => { welcomed = true; } },
@@ -1344,4 +1345,82 @@ it.each(["claude_free", "claude_api"])("leaves a signed-in %s account to its own
   const { open, button } = await wizard([mac]);
   expect(open({ plan: "claude" }).querySelector("code").textContent).toContain("auth login");
   expect(button("Sign in to Claude")).toBeUndefined();
+});
+
+it.each(["close", "keep"])("cancels a delayed or lost start even after the placement timeout: %s", async end => {
+  const mac = machine({ installs: 4 });
+  const a = await wizard([mac]);
+  const seen = [], request = a.w.fetch;
+  const late = Promise.withResolvers();
+  a.w.fetch = (url, init) => {
+    if (!url.endsWith("/login")) return request(url, init);
+    const order = JSON.parse(init.body);
+    seen.push(order);
+    return order.action === "start" ? late.promise : Promise.resolve(Response.json({}));
+  };
+  await a.App.connectSetup.switchAccount("mac");
+  await vi.waitFor(() => expect(seen).toHaveLength(1));
+  const now = Date.now();
+  const clock = vi.spyOn(a.w.Date, "now").mockReturnValue(now + 9000);
+  try {
+    await a.refresh();
+    if (end === "close") a.App.modalDialog.close(a.dialog());
+    else (a.button("Keep using this account") || a.button("Cancel switch")).click();
+    await vi.waitFor(() => expect(seen[1]).toEqual({ action: "cancel", id: seen[0].id }));
+  } finally { clock.mockRestore(); late.resolve(Response.json({})); }
+});
+
+it.each([true, false])("restores cancellation even with setup loaded before devices, first sign-in %s", async first => {
+  const mac = machine({ installs: 4 });
+  const id = "b".repeat(32);
+  if (first) mac.providers.chatgpt = { state: "signed_out" };
+  const a = await wizard([mac]);
+  if (first) {
+    a.open({ device: "mac", plan: "chatgpt" });
+    a.button("Continue with ChatGPT").click();
+  } else await a.App.connectSetup.switchAccount("mac");
+  const key = "consensio.connectSwitch.v1";
+  const saved = JSON.parse(a.w.sessionStorage.getItem(key));
+  expect(saved?.entries[0][1].id).toBeTruthy();
+  saved.entries[0][1].id = id;
+  mac.providers.chatgpt.pending = id;
+  if (first) mac.providers.chatgpt.state = "signing_in";
+  const b = await wizard([mac], { saved });
+  await vi.waitFor(() => expect(b.w.fetch.mock.calls.some(([url, init]) =>
+    url.endsWith("/login") && JSON.parse(init.body).id === id && JSON.parse(init.body).action === "cancel")).toBe(true));
+});
+
+it("keeps the Claude check result and help when the status redraws the dialog", async () => {
+  const mac = machine({ installs: 4 });
+  mac.providers.claude = { state: "signed_out", detail: "login_expired" };
+  const a = await wizard([mac]);
+  const request = a.w.fetch;
+  a.w.fetch = (url, init) => {
+    if (!url.endsWith("/check")) return request(url, init);
+    mac.providers.claude.detail = "signed_out";
+    return Promise.resolve(Response.json({ state: "signed_out" }));
+  };
+  a.open({ plan: "claude", device: "mac" });
+  a.button("Check again").click();
+  await vi.waitFor(() => expect(a.dialog().textContent).toContain("Claude isn’t signed in"));
+  expect(a.dialog().textContent).toContain("keychain");
+  mac.providers.claude.detail = "claude_plan_unknown";
+  await a.refresh();
+  expect(a.dialog().textContent).toContain("paid Claude plan");
+  expect(a.dialog().textContent).not.toContain("Claude isn’t signed in");
+});
+
+it("keeps the account usable during the Codex download without a dead reopen button", async () => {
+  const mac = machine({ installs: 4 });
+  Object.assign(mac.providers.chatgpt, { pending: "1".repeat(32), downloading: true, account: "active" });
+  const a = await wizard([mac]);
+  const d = a.open({ plan: "chatgpt", device: "mac" });
+  expect(d.textContent).toContain("Downloading Codex");
+  expect(a.button("Open again")).toBeUndefined();
+  mac.providers.chatgpt.downloading = false;
+  await a.refresh();
+  expect(a.button("Open again")).toBeTruthy();
+  a.button("Keep chatting").click();
+  expect(d.open).toBe(false);
+  expect(a.calls.filter(s => s.includes("/login"))).toEqual([]);
 });

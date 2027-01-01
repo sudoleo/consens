@@ -111,12 +111,13 @@ describe("side chat (side-chat.js)", () => {
 
   it("asks the plan on that computer, and nobody at consens reads or checks it", async () => {
     const { window, calls, streams, ask, open } = boot({ plan: true, pick: { model_id: "plan:claude:m1", device_id: "mac", reasoning_effort: "low" } });
+    window.App.connect.signIn = () => "1".repeat(24);
     await open();
     await ask("Why?");
     expect(calls).toEqual([["GET", "/agent/chats/main1/side", null], ["POST", "/agent/chats/main1/side", {}]]);
     expect(window.App.connect.aside).toHaveBeenCalledWith("main1", "side1");
-    expect(Object.keys(streams[0].body).sort()).toEqual(["chat_id", "client_request_id", "model_id", "question", "reasoning_effort", "recover_only", "timezone"]);
-    expect(streams[0].body).toMatchObject({ chat_id: "side1", model_id: "plan:claude:m1", reasoning_effort: "low" });
+    expect(Object.keys(streams[0].body).sort()).toEqual(["chat_id", "client_request_id", "model_id", "question", "reasoning_effort", "recover_only", "sign_in", "timezone"]);
+    expect(streams[0].body).toMatchObject({ chat_id: "side1", model_id: "plan:claude:m1", reasoning_effort: "low", sign_in: "1".repeat(24) });
     expect(window.App.connectAccess.ready).not.toHaveBeenCalled();
   });
 

@@ -304,9 +304,9 @@ providers: {claude: Provider, chatgpt: Provider, gemini: Provider}}`
   Bei ChatGPT bezeichnet `pending` nur den offenen Versuch (32 kleine Hex-Zeichen, nur auf der
   offenen Leitung, unabhängig von OpenAIs Anmeldung). Bei einem Wechsel bleiben Zustand, gekürzte
   Adresse, Modelle, Freigaben und Verbrauch des aktiven Kontos gültig. Bei der ersten Anmeldung
-  steht die Kennung neben `installing` oder `signing_in`.
+  steht die Kennung neben `installing` oder `signing_in`. `downloading: true` markiert den Codex-Download auch beim Wechsel.
   ChatGPT meldet mit `busy: true`, dass der Kontowechsel warten muss. Der letzte erfolglose Versuch
-  steht bis zum nächsten Versuch in `attempt: {result, detail, at}`. `result` ist `canceled`, `failed`
+  steht bis zum nächsten Versuch in `attempt: {result, detail, at, id?}`. `result` ist `canceled`, `failed`
   oder `rejected`, `at` die Unix-Zeit in Millisekunden. `state` gilt weiter für das aktive Konto.
 - Nur bei Claude und Gemini nennt `path` das tatsächlich gefundene Programm. Der Server verwirft relative
   Pfade, Steuerzeichen und Werte über 1024 Zeichen. Der Pfad bleibt auf der offenen Leitung des eigenen
@@ -338,6 +338,21 @@ providers: {claude: Provider, chatgpt: Provider, gemini: Provider}}`
   Neustart lässt die Kennung unverändert. Sie bleibt auf der offenen Leitung.
   Der Tab vergleicht sie nach einem Wechsel mit seinem gespeicherten Stand.
   Die Bestätigung des bisherigen Kontos gilt nur für den angezeigten Versuch.
+  Die Seite hält die Kennung beim Senden fest, auch vor Freigaben, Uploads und für wartende
+  Nachrichten. Sie steht im Auftrag vor dessen Signatur. Der Server vergleicht vor der Weitergabe,
+  das Programm beim Eingang und unmittelbar vor dem Start mit der aktiven Registrierung.
+  Auch Fortsetzen, Wiederholen, parallele Antworten, Automatik, Nebenchat und Gegenprüfungen zählen.
+  Bei Abweichung oder fehlender Kennung trotz aktiver Anmeldung folgt `409 sign_in_changed`.
+  Der Entwurf bleibt erhalten. Erneut senden ist eine neue Wahl. `recover_only` liest nur.
+  Helfer übernehmen den Stand ihres Auftrags. Bei gespeicherten Aufgaben und automatischen
+  Fortsetzungen gilt die Zustimmung zum bestätigten Workspace. Damit bleibt eine Erneuerung
+  derselben Anmeldung möglich. Verbrauch und Sperrfrist werden lokal je Identität aufbewahrt.
+  Ohne eindeutige Workspace-Zuordnung bleibt eine neue Registrierung getrennt.
+  1.17.17 (`installs: 2`) kennt keine Registrierungskennung. Für alte Programme ohne diese Angabe
+  verwendet der Server pro zusammenhängender Anmeldung auf der offenen Verbindung eine zufällige
+  Kennung. Eine Neuverbindung kann deshalb erneutes Senden erfordern. Der Vergleich am Rechner
+  setzt ein Programm mit dieser Prüfung voraus. Maßgeblich sind die gemeldeten Fähigkeiten,
+  auch bei 1.17.19. Eine alte Seite ohne Kennung muss vor dem Senden neu geladen werden.
 - `plan`: kurzes Wort (`max`, `plus`) oder leer
 - `models`: `[{id, label, efforts: [..], default}]`, höchstens 30
 - Nach dem Anmelden liest das Programm Zustand und Modelle zusammen neu. Solange es darauf wartet, bleibt
@@ -6104,7 +6119,8 @@ Fehlt es, holt „Installieren“ es auf den Rechner (`connect/vendor.mjs`):
   Die erste geeignete Fassung liefert `path` für die Zeile mit
   [`auth login`](https://code.claude.com/docs/en/cli-reference). Nur der Nutzer führt sie aus.
   Kehrt die Seite in den Vordergrund zurück oder wählt jemand „Erneut prüfen“, fragt sie ab
-  `installs: 4` unmittelbar nach dem Stand von Claude Code. Auch bei unveränderten Dateien prüft
+  `installs: 4` unmittelbar nach dem Stand von Claude Code. `claude_plan_unknown` bedeutet,
+  dass Claude Code eine Anmeldung meldet, das passende Abo aber offen ist. Auch bei unveränderten Dateien prüft
   Connect den Anmeldestatus und bei Erfolg die Modelle. Ältere Programme liefern den letzten
   gemeldeten Stand. Ob das Terminal geschlossen oder der Schlüsselbund gesperrt wurde, weiß die Seite nicht.
 - **Aktualisieren** unterschreibt `{action: "update", target}`, Installieren `{action: "install"}`.
@@ -7354,8 +7370,13 @@ Abo leer, zählt das späteste erschöpfte Zeitfenster, sonst `resets_at` des
 Anbieters in Millisekunden. Ein anderes Abo braucht einen Klick. Eine leere
 Modellliste lässt sich neu laden. Beim ChatGPT-Kontowechsel startet die Seite
 nur die Anmeldung. Ab `installs: 4` zeigt sie das bisherige Konto im Dialog und beim Schreiben.
-„Wechsel abbrechen“, Schließen und Neuladen beenden den eigenen Versuch. Beim Neuladen hilft die
-in diesem Tab gemerkte Kennung, falls die Anfrage beim Verlassen verloren ging. Das Schließen des
+„Im Chat weiterschreiben“ schließt nur den Dialog. „Wechsel abbrechen“, × und Neuladen des
+startenden Tabs fordern den Abbruch an. Bis zur Bestätigung bleibt die Kennung erhalten. Beim Neuladen hilft die
+in diesem Tab gemerkte Kennung, falls die Anfrage beim Verlassen verloren ging. Das gilt auch
+für die erste Anmeldung. Ohne Kontakt zum Computer ist keine Bestätigung möglich. Der alte
+Aufruf ohne Versuchskennung kann ab `installs: 4` kein bestehendes Konto wechseln. Dazu die
+Seite neu laden. Bei Stufe 3 ist ein Wechsel möglich, währenddessen kann das Senden gesperrt
+sein. Stufe 2 erfordert ein Update oder vorherige Abmeldung. Das Schließen des
 OpenAI-Tabs kann der Rechner nicht erkennen. Das bisherige Konto bleibt ohne Wartezeit nutzbar.
 Laufende ChatGPT-Arbeit sperrt den Wechsel beim Start und nochmals unmittelbar vor dem Speichern. Nach einem erfolglosen Wechsel
 zeigen Einstellungen und Einrichtung das bisherige Konto. Der Dialog bietet

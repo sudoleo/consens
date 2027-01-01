@@ -42,8 +42,8 @@ def switch(page):
     group.get_by_role("button", name="Anderes Konto verwenden").click()
     page.locator("#appConfirmDialog .confirm-accept").click()
     dialog = page.locator("#connectDialog")
-    expect(dialog).to_contain_text("Anmeldung am Mac offen")
-    page.evaluate("App.connect.load({force:true,afterPairing:true})")
+    page.wait_for_function("() => App.connect.devices()[0].providers.chatgpt.pending", timeout=6000)
+    expect(dialog).to_contain_text("Melde dich auf MacBook Pro bei OpenAI an.")
     return dialog
 
 
@@ -63,7 +63,7 @@ def test_existing_chat_during_switch(browser, phase4_server, view):
         expect(dialog.get_by_role("button", name="Erneut öffnen")).to_be_visible()
         expect(dialog.locator(".connect-account button")).to_have_text("consens-Konto wechseln")
         shot(page, f"wechsel-{suffix(view)}")
-        dialog.get_by_role("button", name="Wechsel abbrechen").click()
+        dialog.get_by_role("button", name="Wechsel abbrechen", exact=True).click()
         expect(dialog).to_be_hidden()
         expect(page.locator("#questionInput")).to_have_value("Und wie viel habe ich im Oktober bezahlt?")
         expect(page.locator("#sendButton")).to_be_enabled()
@@ -146,7 +146,7 @@ def test_cancel_first_login_and_start_again(browser, phase4_server):
         dialog = open_setup(page, "{device:App.connect.devices()[0].id,plan:'chatgpt'}")
         start = dialog.get_by_role("button", name="Weiter mit ChatGPT")
         start.click(timeout=5000)
-        cancel = dialog.get_by_role("button", name="Anmeldung abbrechen")
+        cancel = dialog.get_by_role("button", name="Anmeldung abbrechen", exact=True)
         expect(cancel).to_be_visible()
         page.wait_for_function("() => App.connect.devices()[0].providers.chatgpt.pending", timeout=5000)
         first = computer.devices[0]["providers"]["chatgpt"]["pending"]
@@ -172,3 +172,77 @@ def test_claude_windows_and_legacy_connect(browser, phase4_server):
             shot(page, f"windows-{installs}")
         finally:
             context.close()
+
+
+@VIEWS
+def test_send_after_minimizing_switch(browser, phase4_server, view):
+    row = CHATS[1]["id"]
+    computer = SignIns({**device(), "installs": 4}, chats=CHATS, turns={
+        row: [turn(1, "Was war im November am teuersten?", "Die Miete.")]})
+    context, page = open_app(browser, phase4_server, computer, view)
+    try:
+        page.evaluate("id => window.openBookmark(id)", f"pc_{MAC}_{row}")
+        dialog = switch(page)
+        dialog.get_by_role("button", name="Im Chat weiterschreiben").click(timeout=3000)
+        expect(dialog).to_be_hidden()
+        page.locator("#questionInput").fill("Und im Oktober?")
+        page.locator("#sendButton").click()
+        page.wait_for_function("() => Boolean(window.__frame)")
+        notice = page.locator("#connectSignInNotice")
+        expect(notice).to_contain_text("m…k@g…l.com")
+        page.mouse.move(1, 1)
+        shot(page, f"weiterschreiben-{suffix(view)}")
+        notice.get_by_role("button", name="Wechsel abbrechen").click()
+        expect(notice).to_have_count(0)
+        assert "pending" not in computer.devices[0]["providers"]["chatgpt"]
+    finally:
+        context.close()
+
+
+def test_sent_account_through_connect(browser, phase4_server):
+    import json
+    import subprocess
+
+    with subprocess.Popen(["node", "tests/connect/signin_browser.mjs"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                          text=True, encoding="utf-8") as program:
+        first = json.loads(program.stdout.readline())
+        row = first["chat"]
+        current = first["provider"]
+        computer = SignIns({**device(chatgpt=current), "installs": 4}, chats=[{**CHATS[1], "id": row}], turns={
+            row: [turn(1, "Erste Frage", "Antwort")]})
+        context, page = open_app(browser, phase4_server, computer)
+        try:
+            def deliver(body):
+                program.stdin.write(json.dumps(body) + "\n")
+                program.stdin.flush()
+                answer = json.loads(program.stdout.readline())
+                computer.devices[0]["providers"]["chatgpt"] = answer["provider"]
+                return answer
+
+            page.expose_function("deliver", deliver)
+            page.evaluate("""() => {
+              const send = window.fetch;
+              window.fetch = async (url, init) => {
+                if (!String(url).endsWith('/agent') || init?.method !== 'POST') return send(url, init);
+                const result = await window.deliver(JSON.parse(init.body));
+                window.delivered = result;
+                if (result.status === 200) return send(url, init);
+                return Response.json(result.data, { status: result.status });
+              };
+            }""")
+            page.evaluate("id => window.openBookmark(id)", f"pc_{MAC}_{row}")
+            field = page.locator("#questionInput")
+            words = "Diese Frage war für das erste Konto."
+            field.fill(words)
+            page.locator("#sendButton").click()
+            page.wait_for_function("() => !!window.delivered", timeout=8000)
+            assert page.evaluate("window.delivered.turns") == 0
+            expect(field).to_have_value(words)
+            expect(page.locator("#agentPlanCard")).to_contain_text("b…b@example.org")
+            shot(page, "zurueckgehalten")
+            page.locator("#sendButton").click()
+            page.wait_for_function("() => window.delivered.turns === 1", timeout=8000)
+        finally:
+            context.close()
+            program.stdin.write("null\n")
+            program.stdin.flush()

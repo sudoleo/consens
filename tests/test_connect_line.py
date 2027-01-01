@@ -1874,3 +1874,54 @@ def test_installation_line_explains_missing_tools_before_trying_to_download(serv
         result = subprocess.run([powershell, "-NoProfile", "-NonInteractive", "-Command", script],
                                 capture_output=True, text=True, timeout=15)
         assert "PowerShell is restricted" in result.stderr and "InvalidOperation" not in result.stderr
+
+
+@pytest.mark.parametrize("version,installs", [("1.17.17", 2), ("1.17.19", 3), ("1.17.19", 4)])
+def test_computer_sign_in_is_bound_before_relay_even_with_legacy_programs(server, version, installs):
+    status = {"state": "ready", "subscription": "1" * 24}
+    if installs >= 3:
+        status["sign_in"] = "2" * 24
+    computer = server.connected(hello={"version": version, "installs": installs, "providers": {"chatgpt": status}})
+    live = server.client.get("/agent/connect", headers=headers()).json()["devices"][0]["providers"]["chatgpt"]
+    tag = live["sign_in"]
+    assert re.fullmatch("[0-9a-f]{24}", tag)
+    if installs >= 4:
+        old = server.client.post(f"/agent/connect/devices/{computer.id}/providers/chatgpt/login", headers=headers())
+        assert old.status_code == 409 and "reload" in old.text.lower()
+    question = {"model_id": "plan:chatgpt:gpt", "question": "test"}
+    for sent in ({}, {"sign_in": "0" * 24}):
+        rejected = server.ask(computer, "POST", "agent", json={**question, **sent}).result(5)
+        assert rejected.status_code == 409 and rejected.json()["code"] == "sign_in_changed"
+    accepted = server.ask(computer, "POST", "agent", json={**question, "sign_in": tag})
+    request, body = computer.request()
+    assert json.loads(body)["sign_in"] == tag
+    computer.answer(request, {"status": "ok"})
+    assert accepted.result(5).status_code == 200
+
+
+def test_legacy_switch_cannot_pass_a_message_already_on_its_way(server):
+    status = {"state": "ready", "subscription": "1" * 24}
+    computer = server.connected(hello={"installs": 2, "providers": {"chatgpt": status}})
+    line = server.hub.get(UID, computer.id)
+    previous = line.providers["chatgpt"]["sign_in"]
+    message = {"model_id": "plan:chatgpt:gpt", "question": "test", "sign_in": previous}
+    login = f"/agent/connect/devices/{computer.id}/providers/chatgpt/login"
+    accepted = server.ask(computer, "POST", "agent", json=message)
+    request, _ = computer.request()
+    assert server.client.post(login, headers=headers()).status_code == 429
+    computer.answer(request, {"status": "ok"})
+    assert accepted.result(5).status_code == 200
+    assert server.client.post(login, headers=headers()).status_code == 200
+    assert computer.next("login")["provider"] == "chatgpt"
+    assert server.ask(computer, "POST", "agent", json=message).result(5).status_code == 409
+    computer.send(t="providers", providers={"chatgpt": {"state": "signing_in"}})
+    until(lambda: line.providers["chatgpt"]["state"] == "signing_in")
+    # No current label while an old computer is changing account. Even an
+    # unlabelled old tab cannot place a request for the next arrival.
+    assert line.changing
+    assert server.ask(computer, "POST", "agent", json={**message, "sign_in": None}).result(5).status_code == 409
+    computer.send(t="providers", providers={"chatgpt": status})
+    until(lambda: line.providers["chatgpt"]["state"] == "ready")
+    assert not line.changing
+    assert line.providers["chatgpt"]["sign_in"] != previous
+    assert server.ask(computer, "POST", "agent", json=message).result(5).status_code == 409
