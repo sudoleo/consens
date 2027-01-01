@@ -1113,6 +1113,7 @@
       const next = without(value);
       if (next === value) return;
       const caret = without(value.slice(0, selectionEnd ?? value.length)).length;
+      window.App.repress?.(without);
       questionInput.value = next;
       questionInput.setSelectionRange(caret, caret);
       questionInput.dispatchEvent(new InputEvent("input", { bubbles: true }));

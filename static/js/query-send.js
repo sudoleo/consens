@@ -673,14 +673,15 @@
   // A file still being read belongs to this draft: the message waits for it
   // and goes by itself, as it stood when Send was pressed. Words written
   // behind it meanwhile belong to the next one, a file taken out stays out.
-  // Not without a file that did not make it, nor once the message itself was
-  // changed or the chat is another.
-  let readingFiles = false;
+  // Not without a file that did not make it, nor once the chat is another or
+  // the message itself was changed, which is said.
+  let readingFiles = false, pressed = "";
   async function filesRead() {
     if (!window.App.attachments?.isImporting?.()) return true;
     if (readingFiles) return false;
     readingFiles = true;
-    const input = document.getElementById("questionInput"), pressed = input?.value || "";
+    const input = document.getElementById("questionInput");
+    pressed = input?.value || "";
     const chosen = registry.intent(), same = window.App.composerDrafts?.guardSend?.({ files: false });
     const changed = Promise.withResolvers();
     const edited = () => { if (!input.value.startsWith(pressed)) changed.resolve(false); };
@@ -695,9 +696,15 @@
     window.updateQuestionInputAccess?.();
     try {
       if (!(await Promise.race([window.App.attachments.imported(), changed.promise])) || chosen !== registry.intent()
-          || (input && !input.value.startsWith(pressed))) return false;
+          || (input && !input.value.startsWith(pressed))) {
+        if (chosen === registry.intent() && input?.value.trim() && !input.value.startsWith(pressed)) {
+          notice?.show("You changed the message, so it has not gone out yet. Send it when it is ready.", { tone: "info", for: document.getElementById("sendButton"), duration: 8000 });
+          said = "";
+        }
+        return false;
+      }
       if (input && input.value !== pressed) stepAside(input, pressed);
-      if (same?.() !== false) return true;
+      if (same?.(pressed) !== false) return true;
       wordsBack();
       return false;
     } finally {
@@ -733,6 +740,8 @@
   window.App.wordsBack = wordsBack;
   window.App.filesRead = filesRead;
   window.App.sendWaits = () => readingFiles;
+  // A picture taken out meanwhile takes its "[Image 2]" along (attachments.js).
+  window.App.repress = change => { pressed = change(pressed); };
 
   // What the field holds, "" for nothing: two sends of the same are one gesture.
   function heldMessage() {

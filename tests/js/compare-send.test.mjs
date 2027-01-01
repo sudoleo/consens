@@ -123,6 +123,8 @@ describe("Compare: the one run the browser starts besides Agent", () => {
     let importing = true;
     window.App.attachments = { isImporting: () => importing, imported: () => read.promise };
     window.updateQuestionInputAccess = vi.fn(() => true);
+    const said = [];
+    window.App.composerNotice = { show: words => said.push(words), clear() {}, current: () => "" };
     write("What is this?");
     const sent = window.sendQuestion();
     await vi.waitFor(() => expect(window.App.sendWaits()).toBe(true));
@@ -133,6 +135,28 @@ describe("Compare: the one run the browser starts besides Agent", () => {
     await new Promise(resolve => setTimeout(resolve));
     const goes = where === "behind it";
     expect([registry.visible()?.question, field.value]).toEqual([goes ? "What is this?" : undefined, left]);
+    // What did not go says so.
+    expect(said.some(words => words.startsWith("You changed the message"))).toBe(!goes);
+    dom.window.close();
+  });
+
+  it("still goes when a picture is taken out while the others are being read", async () => {
+    const { window, document, registry, dom } = boot();
+    const field = document.getElementById("questionInput"), read = Promise.withResolvers();
+    window.App.attachments = { isImporting: () => true, imported: () => read.promise };
+    window.updateQuestionInputAccess = vi.fn(() => true);
+    field.value = "Compare [Image 1] [Image 2] ";
+    const sent = window.sendQuestion();
+    await vi.waitFor(() => expect(window.App.sendWaits()).toBe(true));
+    // As attachments.js unpoint() does it.
+    const without = text => text.replace("[Image 2] ", "");
+    window.App.repress(without);
+    field.value = without(field.value);
+    field.dispatchEvent(new window.Event("input", { bubbles: true }));
+    window.App.attachments.isImporting = () => false;
+    read.resolve(true);
+    await sent;
+    expect(registry.visible()?.question).toBe("Compare [Image 1]");
     dom.window.close();
   });
 

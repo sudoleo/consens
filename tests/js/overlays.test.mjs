@@ -371,8 +371,12 @@ describe("one tooltip (E12)", () => {
   const contexts = [];
   afterEach(() => { vi.useRealTimers(); contexts.splice(0).forEach(ctx => ctx.window.close()); });
 
-  function pointer(window, type, target, pointerType = "mouse", relatedTarget = null) {
+  // Every event is another step of the pointer, unless told where it rests.
+  let steps = 0;
+  function pointer(window, type, target, pointerType = "mouse", relatedTarget = null, clientX = steps += 1) {
     const event = new window.Event(type, { bubbles: true });
+    Object.defineProperty(event, "clientX", { value: clientX });
+    Object.defineProperty(event, "clientY", { value: 0 });
     Object.defineProperty(event, "pointerType", { value: pointerType });
     Object.defineProperty(event, "relatedTarget", { value: relatedTarget });
     target.dispatchEvent(event);
@@ -475,6 +479,22 @@ describe("one tooltip (E12)", () => {
     pointer(window, "pointerout", send, "mouse", document.body);
     expect(send.title).toBe("Send question");
     pointer(window, "pointerover", send);
+    expect(shown()).toBe(true);
+  });
+
+  it("keeps quiet on the next of a list that moves under the pointer where one was taken out", () => {
+    vi.useFakeTimers();
+    const ctx = loadScripts(["static/js/tooltip.js"], { body: '<button id="one" title="Remove"></button><button id="two" title="Remove"></button>' });
+    contexts.push(ctx);
+    const { window, document } = ctx, two = document.getElementById("two");
+    window.App.tooltip.init();
+    const shown = () => { vi.advanceTimersByTime(1000); return document.querySelector(".global-tooltip").classList.contains("visible"); };
+    pointer(window, "pointerdown", document.getElementById("one"), "mouse", null, 900);
+    document.getElementById("one").remove();
+    pointer(window, "pointerover", two, "mouse", null, 900);
+    expect(shown()).toBe(false);
+    pointer(window, "pointerout", two, "mouse", document.body);
+    pointer(window, "pointerover", two);
     expect(shown()).toBe(true);
   });
 

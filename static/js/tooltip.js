@@ -9,7 +9,8 @@
 //     mark to the next), in the app's material, beside the mark;
 //     A mark that was pressed needs no explaining: its line stays away until
 //     the pointer has left it once, also where the press turns it into
-//     another mark (Send into Stop);
+//     another mark (Send into Stop), or moves another one under the pointer
+//     that has not stirred (the next of a list, where one was taken out);
 //   - keyboard: the same line when a key brings the focus to the mark. A
 //     focus the app moves after a tap or a click (the open drawer's first
 //     control) is nobody reading by keys, and under a finger nothing would
@@ -53,6 +54,7 @@
   let timer = 0;
   let lastHiddenAt = 0;
   let pressed = null;     // the mark under the pointer since it was pressed
+  let pressedAt = null;
   let keys = false;       // the last input was a key, not a pointer
 
   function ensure() {
@@ -287,8 +289,9 @@
     park(element);
     aim(element);
     // A new icon under a resting pointer counts as coming to the mark.
+    if (pressedAt?.x === event.clientX && pressedAt.y === event.clientY) pressed = element;
     if (element === pressed) return;
-    pressed = null;
+    pressed = pressedAt = null;
     schedule(element, Date.now() - lastHiddenAt < CHAIN_MS ? 0 : REST_MS);
   }
 
@@ -324,6 +327,7 @@
       if (event.pointerType === "touch") return;
       hide();
       pressed = findTarget(event.target);
+      pressedAt = { x: event.clientX, y: event.clientY };
       // Parked still, or the browser brings its own line.
       if (pressed) { park(pressed); aim(pressed); }
     }, true);

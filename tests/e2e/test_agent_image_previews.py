@@ -140,7 +140,7 @@ def test_each_image_of_a_message_gets_its_own_preview_also_after_reopening(brows
         assert posts, 'the first upload is waiting'
         assert page.locator('.agent-upload-row').count() == 0
         assert page.evaluate("() => [...document.querySelectorAll('#threadAskAttachments img')].map(i => getComputedStyle(i).opacity)") == ['1', '1']
-        expect(page.locator('.agent-current-status')).to_have_text('Uploading picture 1 of 2…')
+        expect(page.locator('.agent-progress-step.agent-current-status')).to_have_text('Uploading picture 1 of 2…')
         uploading[0] = False
         files(posts.pop())
         expect(page.locator('#agentAnswerBody')).to_contain_text('Two pictures.')

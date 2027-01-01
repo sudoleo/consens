@@ -746,6 +746,7 @@
   "Waits until the agent has finished thinking": "Wartet, bis der Agent zu Ende gedacht hat",
   "Goes out as soon as the connection is back": "Geht raus, sobald die Verbindung wieder da ist",
   "Goes out as soon as the files are ready.": "Geht raus, sobald die Dateien bereit sind.",
+  "You changed the message, so it has not gone out yet. Send it when it is ready.": "Du hast die Nachricht geändert, deshalb ist sie noch nicht raus. Schick sie ab, wenn sie fertig ist.",
   "Under review · {question}": "In Prüfung · {question}",
   "The review concerns the passage “{quote}”.": "Die Prüfung betrifft die Textstelle „{quote}“.",
   "Reviewing the answer…": "Antwort wird geprüft…",
