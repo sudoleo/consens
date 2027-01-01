@@ -100,6 +100,59 @@ def test_the_title_of_its_chat_names_a_project_once_and_never_over_a_name_the_pe
     assert not any(entry.get("auto") for entry in _call(database, "GET", "/projects").json()["projects"])
 
 
+def test_the_topic_of_its_first_chat_names_a_project_while_nothing_else_does():
+    database = FakeChatDatabase()
+    begun, own, two, plan = (f"p_abcdefghij{index:02d}" for index in range(4))
+    for project_id in (begun, own, two, plan):
+        _call(database, "POST", "/projects", {"id": project_id, "name": "Can you plan", "auto": True})
+    _call(database, "PATCH", f"/projects/{own}", {"name": "Our summer"})
+    _seed(database, ["b1", "b2", "b3", "b4", "b5", "b6"])
+    for bookmark_id, project_id in (("b1", begun), ("b2", own), ("b3", two), ("b4", two), ("b5", plan)):
+        _move(database, bookmark_id, project_id)
+    _call(database, "POST", "/projects/plan-chats", {"chats": ["a" * 32], "project_id": plan})
+
+    with patch.object(bookmarks_router, "generate_names", return_value=("Summer trip to Italy", "Italy")), \
+            patch.object(bookmarks_router, "_consented", return_value=True):
+        for bookmark_id in ("b1", "b2", "b3", "b5", "b6"):
+            named = _call(database, "POST", f"/bookmarks/{bookmark_id}/title").json()["bookmark"]
+            assert named["title"] == "Summer trip to Italy"
+    names = {entry["id"]: (entry["name"], entry.get("auto")) for entry in _call(database, "GET", "/projects").json()["projects"]}
+    assert names == {begun: ("Italy", None), own: ("Our summer", None), two: ("Can you plan", True), plan: ("Can you plan", True)}
+    # The page names it by the title as well, and comes after it.
+    assert _call(database, "PATCH", f"/projects/{begun}", {"name": "Summer trip to Italy", "auto": True}).json()["project"]["name"] == "Italy"
+
+
+def test_a_pinned_project_keeps_its_place_through_every_other_change():
+    database = FakeChatDatabase()
+    tax, move = _create(database, "Tax"), _create(database, "Move")
+
+    def pin(project, pinned=True):
+        return _call(database, "PATCH", f"/projects/{project['id']}/pin", {"pinned": pinned})
+
+    first = pin(tax).json()["project"]["pinned_at"]
+    assert first and pin(move).json()["project"]["pinned_at"] > first
+    assert pin(tax).json()["project"]["pinned_at"] == first
+    assert _call(database, "PATCH", f"/projects/{tax['id']}", {"name": "Taxes"}).json()["project"]["pinned_at"] == first
+    _call(database, "PUT", f"/projects/{tax['id']}/instructions", {"instructions": "In euros."})
+    listed = {entry["name"]: entry.get("pinned_at") for entry in _call(database, "GET", "/projects").json()["projects"]}
+    assert listed["Taxes"] == first and listed["Move"]
+    assert "pinned_at" not in pin(tax, False).json()["project"]
+    assert "pinned_at" not in pin(tax, False).json()["project"]
+    assert pin(tax).json()["project"]["pinned_at"] > listed["Move"]
+
+
+def test_only_a_project_of_the_account_is_pinned():
+    database = FakeChatDatabase()
+    project = _create(database, "Tax")
+    path = f"/projects/{project['id']}/pin"
+    assert _call(database, "PATCH", path, {"pinned": True}, uid="uid-2").status_code == 404
+    assert _call(database, "PATCH", "/projects/p_gone00000000/pin", {"pinned": True}).status_code == 404
+    assert _call(database, "PATCH", "/projects/folder/pin", {"pinned": True}).status_code == 404
+    for wrong in ({}, {"pinned": "yes"}, {"pinned": True, "at": "2026"}):
+        assert _call(database, "PATCH", path, wrong).status_code == 422
+    assert "pinned_at" not in _call(database, "GET", "/projects").json()["projects"][0]
+
+
 def test_a_project_needs_a_name_and_the_list_has_a_cap():
     database = FakeChatDatabase()
     blank = _call(database, "POST", "/projects", {"name": " ​\n "})

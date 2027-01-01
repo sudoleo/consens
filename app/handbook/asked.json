@@ -1143,6 +1143,16 @@
   "upload files once for the whole project",
   "start a new category for work stuff"
  ],
+ "pin-project": [
+  "Ein Projekt dauerhaft links in der Leiste haben",
+  "Projekt oben festmachen",
+  "Mein wichtigstes Projekt schneller öffnen",
+  "Angeheftetes Projekt wieder aus der Leiste nehmen",
+  "Warum fehlt das angeheftete Projekt auf meinem anderen Gerät?",
+  "keep a project in the sidebar",
+  "shortcut to a project",
+  "stop showing a project in the sidebar"
+ ],
  "project-page": [
   "Wo sehe ich, was in meinem Projekt gerade läuft?",
   "Welche Aufgaben sind noch offen und welche erledigt?",

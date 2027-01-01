@@ -810,16 +810,16 @@ describe("the page of a project", () => {
   it("has the rest in its menu: where the folder lies, a new chat, and stopping all while something goes on", () => {
     const { document, state, draw } = boot({ chats: [row(1, 1)], tasks: [task(1, "queued")] });
     // The instructions of a folder are the computer's.
-    expect(menu(document)).toEqual(["Mac · ~/dev/shop", "Stop all", "Hide project"]);
+    expect(menu(document)).toEqual(["Mac · ~/dev/shop", "Pin to sidebar", "Stop all", "Hide project"]);
     document.getElementById("projectPageMenu").click();
     expect(document.querySelector(".bookmark-menu")).toBeNull();
     state.tasks = [];
     draw();
-    expect(menu(document)).toEqual(["Mac · ~/dev/shop", "Hide project"]);
+    expect(menu(document)).toEqual(["Mac · ~/dev/shop", "Pin to sidebar", "Hide project"]);
     // Where the field goes on with the project chat, a new one is something else.
-    expect(menu(boot({ chats: [lead(1)] }).document)).toEqual(["Mac · ~/dev/shop", "New chat", "Hide project"]);
+    expect(menu(boot({ chats: [lead(1)] }).document)).toEqual(["Mac · ~/dev/shop", "Pin to sidebar", "New chat", "Hide project"]);
     expect(menu(boot({ chats: [row(1, 1)], tasks: [task(1, "later")] }).document)).toContain("Stop all");
-    expect(menu(boot({ project: OWN, projects: [{ id: OWN, name: "Shop" }] }).document)).toEqual(["Rename", "Instructions", "Delete project"]);
+    expect(menu(boot({ project: OWN, projects: [{ id: OWN, name: "Shop" }] }).document)).toEqual(["Pin to sidebar", "Rename", "Instructions", "Delete project"]);
   });
 
   it("stops the whole project where the computer knows how, and what runs on this page with it", () => {

@@ -10,7 +10,7 @@ function boot(mobile = true) {
   const env = loadScripts(['static/js/mobile-header.js'], {
     body:`<header class="app-mobile-header"><button id="toggleSidebarButton"></button><nav id="viewSwitch"><button class="view-switch-btn">Watches</button></nav>
       <button id="mobileChatTitle"><span class="app-mobile-title-text"></span></button><div id="mobileConversationActions"><button id="mobileNewRunButton"></button></div></header>
-      <aside class="sidebar"><div class="sidebar-head"><button id="newRunButton"></button></div><button id="sidebarToggleInner"></button><div id="mobileSidebarViews"></div><div class="sidebar-pinned"><div class="sidebar-tasks"></div><button id="sidebarProjects"></button></div><div id="desktopSidebarViews"></div><div class="sidebar-content"><div id="list"></div></div><div class="sidebar-footer-row"></div></aside>
+      <aside class="sidebar"><div class="sidebar-head"><button id="newRunButton"></button></div><button id="sidebarToggleInner"></button><div id="mobileSidebarViews"></div><div class="sidebar-pinned"><div class="sidebar-tasks"></div><button id="sidebarProjects"></button><ul id="sidebarPins"></ul></div><div id="desktopSidebarViews"></div><div class="sidebar-content"><div id="list"></div></div><div class="sidebar-footer-row"></div></aside>
       <h1 id="appHeading"></h1>
       <section id="consensusOutput"><div id="consensusAnswerBody">A completed answer.</div>
         <footer id="runProvenance"><span id="before"></span><span id="consensusFooterActions"><button id="action">Share</button><button class="consensus-actions-toggle" aria-label="Citation and copy options"></button></span><span id="after"></span></footer></section>
@@ -48,7 +48,8 @@ describe('mobile action placement', () => {
     resize(true);
     expect(document.querySelector('.sidebar-content').firstElementChild).toBe(row);
     expect(row.nextElementSibling.id).toBe('sidebarProjects');
-    expect(document.getElementById('sidebarProjects').nextElementSibling.id).toBe('list');
+    expect(document.getElementById('sidebarProjects').nextElementSibling.id).toBe('sidebarPins');
+    expect(document.getElementById('sidebarPins').nextElementSibling.id).toBe('list');
     resize(false);
     expect(row.parentElement.className).toBe('sidebar-pinned');
     expect(document.querySelectorAll('.sidebar-tasks')).toHaveLength(1);

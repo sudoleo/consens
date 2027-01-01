@@ -45,7 +45,7 @@ from app.services.chat_store import (
     format_cursor_timestamp,
     parse_cursor_timestamp,
 )
-from app.services.chat_titles import generate_title
+from app.services.chat_titles import generate_names
 from app.services import starter_questions
 
 router = APIRouter()
@@ -733,9 +733,11 @@ def name_bookmark(request: Request, bookmark_id: str):
         )
     except ApiUidRateLimitExceeded:
         return {"status": "skipped", "bookmark": _bookmark_meta(bookmark_id, data)}
-    title = generate_title(_bookmark_title(data))
+    title, topic = generate_names(_bookmark_title(data))
     if not title:
         return {"status": "skipped", "bookmark": _bookmark_meta(bookmark_id, data)}
+    # Before the title is out: the page calls a new project by it (chat-projects.js nameByTitle) where it still has no name.
+    _name_project(uid, doc_ref, data, topic)
 
     # The model takes seconds; the person may rename the chat meanwhile. The
     # bookmark is written first and only while it still has no name of its
@@ -753,6 +755,17 @@ def name_bookmark(request: Request, bookmark_id: str):
         logging.warning("Bookmark title write skipped category=%s", safe_exception(exc))
         return {"status": "skipped", "bookmark": _bookmark_meta(bookmark_id, data)}
     return _publish_title(uid, doc_ref, bookmark)
+
+
+def _name_project(uid: str, doc_ref, bookmark: dict, topic: str) -> None:
+    """A project that began with this chat is called by its topic."""
+    project_id = bookmark.get(chat_projects.FIELD)
+    if not topic or not chat_projects.valid_id(project_id):
+        return
+    try:
+        chat_projects.name_by_first_chat(db_firestore, uid, project_id, doc_ref.id, topic)
+    except Exception as exc:
+        logging.warning("Project name skipped category=%s", safe_exception(exc))
 
 
 def _publish_title(uid: str, doc_ref, bookmark: dict) -> dict:
@@ -1108,6 +1121,12 @@ class NewProjectRequest(ProjectNameRequest):
     id: StrictStr | None = None
 
 
+class ProjectPinRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    pinned: bool
+
+
 class ProjectInstructionsRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
@@ -1186,6 +1205,24 @@ def rename_project(request: Request, project_id: str, payload: ProjectNameReques
     except Exception as exc:
         logging.error("Project rename failed category=%s", safe_exception(exc))
         raise HTTPException(status_code=500, detail="The project could not be renamed.") from exc
+    return {"status": "success", "project": project}
+
+
+@router.patch("/projects/{project_id}/pin")
+@limiter.limit("60/minute")
+def pin_project(request: Request, project_id: str, payload: ProjectPinRequest):
+    """Whether the project stands in the sidebar, on every device."""
+    uid = _bookmark_uid(request)
+    _project_id_or_404(project_id)
+    try:
+        project = chat_projects.pin(db_firestore, uid, project_id, payload.pinned)
+    except chat_projects.ProjectNotFound as exc:
+        raise _project_not_found() from exc
+    except persistence_guard.AccountDeletionInProgress as exc:
+        raise HTTPException(status_code=409, detail="Account deletion is in progress") from exc
+    except Exception as exc:
+        logging.error("Project pin failed category=%s", safe_exception(exc))
+        raise HTTPException(status_code=500, detail="The project could not be pinned.") from exc
     return {"status": "success", "project": project}
 
 

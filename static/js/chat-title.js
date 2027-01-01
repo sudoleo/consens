@@ -18,7 +18,7 @@
   const column = document.getElementById("appMain"), back = document.getElementById("chatProjectBack");
   // Where the name begins after the buttons of the closed sidebar, and the way back with its words.
   const START = 76;
-  let wide = 0;
+  let wide = 0, leadsTo = "";
 
   // App.setAppTitle's title without a chat (app-core.js).
   const UNTITLED = "consens.io";
@@ -65,6 +65,7 @@
     const leads = back && !back.hidden && back.getClientRects().length;
     if (leads) {
       const label = back.querySelector("span");
+      if (label.textContent !== leadsTo) { leadsTo = label.textContent; back.classList.remove("is-tight"); }
       if (label.offsetWidth) wide = back.offsetWidth;
       back.classList.toggle("is-tight", text - back.getBoundingClientRect().left < wide);
     }
@@ -126,7 +127,7 @@
   window.addEventListener("resize", schedule, { passive: true });
   // The column glides to its place beside a panel or the sidebar.
   column?.addEventListener("transitionend", event => { if (event.target === column) schedule(); });
-  watch(back, { attributes: true, attributeFilter: ["hidden"] });
+  watch(back, { attributes: true, attributeFilter: ["hidden", "aria-label"] });
   document.getElementById("topNewRunButton")?.addEventListener("click", () => document.getElementById("newRunButton")?.click());
   sync();
 

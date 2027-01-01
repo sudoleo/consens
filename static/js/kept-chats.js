@@ -100,7 +100,7 @@
     const uid = account();
     if (!uid) return;
     const projects = (App.chatProjects?.ordered?.() || []).reverse().filter(({ id }) => !App.chatProjects.unsaved(id))
-      .map(({ id, name, created_at, instructions, auto }) => ({ id, name, created_at, instructions, ...(auto ? { auto } : {}), used: App.chatProjects.usedAt(id) }));
+      .map(({ id, name, created_at, instructions, auto, pinned_at }) => ({ id, name, created_at, instructions, ...(auto ? { auto } : {}), ...(pinned_at ? { pinned_at } : {}), used: App.chatProjects.usedAt(id) }));
     let first = 0;
     const kept = chats.filter(chat => chat?.id && !onComputer(chat.id))
       .sort((a, b) => (timeOf(b.timestamp) ?? Infinity) - (timeOf(a.timestamp) ?? Infinity))

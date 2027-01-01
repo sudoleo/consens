@@ -102,6 +102,7 @@
       if (account !== uid || lists.get(id) !== own) return false;
       const rows = [...(more ? [] : page.pinned || []), ...(page.bookmarks || [])];
       own.cursor = page.has_more ? String(page.next_cursor || "") : "";
+      own.through = App.chatList?.toTime(page.bookmarks?.at(-1)?.timestamp) ?? Infinity;
       own.status = "ready";
       seen.add(id);
       // What the computer no longer has was deleted there or elsewhere. Only
@@ -189,6 +190,12 @@
   const hasMore = (device = "") => device ? Boolean(lists.get(device)?.cursor && lists.get(device).online)
     : [...lists.values()].some(own => own.cursor && own.online);
 
+  // As bookmarkUi.reaches, of one computer.
+  function reaches(device) {
+    const own = lists.get(device);
+    return own?.status !== "ready" ? Infinity : own.cursor ? own.through : -Infinity;
+  }
+
   // --- In the list (chat-list.js) ----------------------------------------------
 
   // Once consens has no further page, the computers' own older chats have a
@@ -275,7 +282,7 @@
   window.addEventListener("consensio:auth-state", begin);
   App.connect?.subscribe?.(refresh);
   // `again`: this page did not hear of the computer for a while (connect-tasks.js).
-  App.connectChats = Object.freeze({ again: id => { if (lists.has(id)) load(id); }, bring, dress, isAway, reach, clear() { clear(); uid = ""; }, keep, moreButton, awayNote, loadMore, hasMore,
+  App.connectChats = Object.freeze({ again: id => { if (lists.has(id)) load(id); }, bring, dress, isAway, reach, clear() { clear(); uid = ""; }, keep, moreButton, awayNote, loadMore, hasMore, reaches,
     forget(id) {
       const own = App.connect.chat(id);
       drop(item => item === id);

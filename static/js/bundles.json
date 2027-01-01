@@ -237,6 +237,10 @@
           "note": "App.chatProjects: the projects of the sidebar, the account's own and the folders of connect-folders.js (rows, order, menu, Move to project, New chat in a project). chat-list.js tells it which chats are in which; before firebase.js, which hands it the first page's projects and opens its picker from the chat menu."
         },
         {
+          "file": "static/js/sidebar-pins.js",
+          "note": "App.sidebarPins: a row in the sidebar for each pinned project. chat-projects.js draws it at runtime and says how each stands; a row opens App.watch.openProject and App.projectMenu."
+        },
+        {
           "file": "static/js/project-instructions.js",
           "note": "App.projectInstructions: the user's instructions for every chat of a project (dialog, glyph in the chat). chat-projects.js, chat-list.js and firebase.js call it at runtime; built on App.modalDialog."
         },
@@ -1037,7 +1041,7 @@
         },
         {
           "file": "static/js/project-menu.js",
-          "note": "App.projectMenu: the options of a project on its page and its tile. Uses App.chatProjects.menus."
+          "note": "App.projectMenu: the options of a project on its page, its tile and its row in the sidebar. Uses App.chatProjects.menus."
         },
         {
           "file": "static/js/project-page.js",

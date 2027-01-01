@@ -291,14 +291,16 @@ def test_a_new_project_stands_in_its_form_from_the_first_moment(browser, served,
     page.locator("#questionInput").fill(WISH)
     page.locator("#sendButton").click()
     expect(page.locator("#connectPanel")).to_be_visible(timeout=3_000)
-    page.locator("#sidebarProjects").click()
+    expect(page.locator("#chatProjectBack")).to_have_text("Projekte", timeout=1_000)
+    page.locator("#chatProjectBack").click()
     page.locator("#projectsPage .project-tile").first.click()
     # From here on neither the empty page of a project nor another form comes in between.
     page.evaluate("""() => { window.__other = 0; const seen = id => document.getElementById(id)?.checkVisibility();
       const look = () => { if (seen('projectPage') || !seen('connectPanel')) window.__other += 1; requestAnimationFrame(look); }; setTimeout(look, 600); }""")
     expect(page.locator("#projectRuns .tasks-row", has_text="Newsletter-Anmeldung reparieren")).to_be_visible(timeout=20_000)
     expect(page.locator("#connectPanel [data-close]:visible")).to_have_count(0)
-    expect(page.locator("#chatProjectBack")).to_be_hidden()
+    # The way back to all projects stands there while the first answer is still written.
+    expect(page.locator("#chatProjectBack")).to_have_text("Projekte")
     ended(page, "Ich habe vier Chats gestartet")
     # Who works is seen at it: what it did before stands below what it does now.
     expect(page.locator('#projectRuns [data-group="running"] .project-runs-steps')).to_be_visible(timeout=20_000)
@@ -336,7 +338,7 @@ def test_a_project_stops_as_a_whole_and_can_be_begun_twice_in_one_folder(browser
     expect(page.locator("#projectPage")).to_be_visible()
     comes(lambda: [line for line in reads(page) if line[0] in "?~"], ["? Auf der Seite steht noch Google Analytics. Nutzt ihr das noch?", "~ Newsletter-Anmeldung reparieren"])
     page.locator("#projectPageMenu").click()
-    expect(menu(page).locator(".bookmark-menu-item")).to_have_text(["Neuer Chat", "Umbenennen", "Anweisungen", "Alles stoppen", "Projekt löschen"])
+    expect(menu(page).locator(".bookmark-menu-item")).to_have_text(["In Seitenleiste anheften", "Neuer Chat", "Umbenennen", "Anweisungen", "Alles stoppen", "Projekt löschen"])
     snap(page, f"neues-2-menue-{tag}")
     menu(page).locator('[data-action="stop"]').click()
     comes(lambda: [line for line in reads(page) if line[0] in "?~"], [])
@@ -345,7 +347,9 @@ def test_a_project_stops_as_a_whole_and_can_be_begun_twice_in_one_folder(browser
     # What the project chat said when it handed them out is no result: the project does not count as done, also after a reload.
     page.reload(wait_until="domcontentloaded")
     expect(page.locator(".project-results .project-entry").first).to_be_visible(timeout=30_000)
-    expect(to_projects(page).first).to_have_accessible_name(re.compile("Heute$"))
+    # How it stands would follow the name. The name itself changes once the wait for a title is over.
+    tile = to_projects(page).first
+    comes(lambda: tile.evaluate("tile => tile.getAttribute('aria-label') === tile.querySelector('.project-tile-name').textContent"), True)
     # The folder is only the place: another project can be begun in it.
     begin_project(page, ROAST)
     page.locator("#sendButton").click()
@@ -372,7 +376,7 @@ def test_a_new_project_without_a_folder_is_ones_own_and_is_called_by_its_chat(br
     expect(page.locator("#projectPageTitle")).to_have_text(LOOKED, timeout=30_000)
     expect(page.locator("#questionInput")).to_be_visible(timeout=30_000)
     page.locator("#projectPageMenu").click()
-    expect(menu(page).locator(".bookmark-menu-item")).to_have_text(["Neuer Chat", "Umbenennen", "Anweisungen", "Projekt löschen"])
+    expect(menu(page).locator(".bookmark-menu-item")).to_have_text(["In Seitenleiste anheften", "Neuer Chat", "Umbenennen", "Anweisungen", "Projekt löschen"])
     menu(page).locator('[data-action="rename"]').click()
     page.locator(".project-head > input").fill("Rösterei am Markt")
     page.keyboard.press("Enter")

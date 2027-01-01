@@ -1470,7 +1470,7 @@
     learn(id, raw.project);
     return { id, chat_id: id, ...decision(raw.balance), title: text(raw.title, 300), query: text(raw.query, 2000) || text(raw.title, 300),
       // Named there (connect/naming.mjs), by the person or by nobody: consens never names it (firebase.js KEPT_TITLE_SOURCES).
-      title_source: raw.title_source === "generated" ? "generated" : "user",
+      title_source: raw.title_source === "generated" ? "generated" : "user", ...(text(raw.topic, 24) ? { topic: text(raw.topic, 24) } : {}),
       timestamp: raw.timestamp || null, ...(raw.began ? { began: text(raw.began, 40) } : {}), mode: "Agent", execution_mode: "agent", project_id: null,
       pinned: raw.pinned === true, pinned_at: raw.pinned === true ? raw.pinned_at || null : null,
       ...(raw.coordinates === true ? { coordinates: true, orders: (Array.isArray(raw.orders) ? raw.orders : []).filter(record).slice(-20).map(one => ({ id: text(one.id, 64), text: text(one.text, 200), ...(one.first === true ? { first: true } : {}) })), order: text(raw.order, 64) } : {}),
