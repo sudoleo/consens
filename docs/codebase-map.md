@@ -20392,10 +20392,12 @@ Coveragewerte von 26.09.2026 sind keine Messung des aktuellen Codes.
   Temp-Verzeichnisse hinweg. Wer zuerst wartet, kommt zuerst dran (Nummern in
   `check-firebase-queue`). Die Warteschlange prüft zusätzlich die TCP-Ports
   von Firestore, Logging und Hub (8085, 4500 und 4400) vor dem Start. `scripts/emulator_ready.py` sieht vor dem ersten
-  Test nach, ob Firestore seinen Port wirklich bekam; sonst reiht sich der Lauf wieder ein.
+  Test nach, ob Firestore seinen Port wirklich bekam; sonst wartet der Lauf an seiner Stelle weiter.
+  `scripts/emulator_guard.py` beendet die Reste eines hart beendeten Laufs und einen,
+  in dem 20 Minuten lang kein Test begann oder endete.
   Die aufrufende Shell erhält ihre Umgebung und
   ihr Arbeitsverzeichnis auch bei Fehlern zurück. Regressionstests des Einstiegs:
-  `tests/test_dev_cli.py`; Setup und Pflege: `docs/testing.md`.
+  `tests/test_dev_cli.py`, Warteschlange und Wächter: `tests/test_dev_queue.py`; Setup und Pflege: `docs/testing.md`.
 - **Reguläre Tests** (`tests/`, pytest; Browser-Suite standardmäßig
   ausgeschlossen). Abhängigkeiten kommen aus `requirements-test.txt`, Lauf:
   ```powershell

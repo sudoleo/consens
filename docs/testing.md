@@ -375,7 +375,12 @@ Die App-Testports (8031/8033 und folgende) und mehrere Ports der Firebase-CLI
 sind fest. `browser` und `rules` teilen sich deshalb eine Warteschlange.
 Wer sich zuerst anmeldet, startet zuerst: Jeder wartende Lauf hält eine Datei in
 `check-firebase-queue` neben der Dateisperre, benannt nach dem Zeitpunkt seiner
-Anmeldung. Die Datei eines abgebrochenen Laufs räumt der nächste weg.
+Anmeldung. Die Datei eines abgebrochenen Laufs räumt der nächste weg, sobald
+ihre Sperre frei ist und der Prozess aus dem Dateinamen nicht mehr lebt. Fehlt
+einem wartenden Lauf die eigene Datei, legt er sie unter demselben Namen wieder
+an und behält so seinen Platz. Ordner, Dateinamen und Sperren sind ein Vertrag
+zwischen den Fassungen von `dev.ps1`: Jeder Worktree bringt seine eigene mit,
+und alle stehen in derselben Schlange.
 Jeder Lauf hält seine Sperren vom Start bis zum Ende von `emulators:exec`.
 Der benannte Mutex je Firestore-Port (`Global\` unter macOS) koordiniert
 auch andere Checkouts im selben Temp-Verzeichnis. Zusätzlich halten die
@@ -389,13 +394,33 @@ Vor dem Start prüft der Lauf per lokaler TCP-Bindung Firestore (8085), Logging
 vor. Sind Ports bereits belegt, wartet der Lauf auch auf Prozesse außerhalb der
 Warteschlange und nennt, wenn ermittelbar, Name und PID (`Get-NetTCPConnection`
 oder `lsof`). Fremde Prozesse bleiben unangetastet. Meldet Firebase beim
-Start trotzdem einen inzwischen belegten Firestore-, Hub- oder Logging-Port, reiht sich der Lauf
-bis zu zweimal erneut ein und behält dabei seinen Platz. Firebase startet das
+Start trotzdem einen inzwischen belegten Firestore-, Hub- oder Logging-Port, wartet der Lauf
+an derselben Stelle weiter und versucht es bis zu zwanzigmal erneut. Firebase startet das
 Testskript, sobald irgendein Prozess auf dem Firestore-Port antwortet.
 `scripts/emulator_ready.py` liest deshalb vor dem ersten Test im Protokoll des
 eigenen Emulators, ob dieser den Port bekommen hat; sonst gilt dasselbe wie bei
 einem belegten Port. Sobald Tests begonnen haben, gibt es keine automatische
 Wiederholung.
+
+Neben jedem Lauf steht `scripts/emulator_guard.py`, damit kein vergessener Lauf
+den Platz behält. Der Wächter greift in zwei Fällen ein:
+
+- `dev.ps1` wurde hart beendet: Er beendet, was von diesem Lauf übrig ist,
+  auch den Emulator, der eine eigene Prozessgruppe hat und sonst den Port hält.
+- 20 Minuten lang hat kein Test begonnen oder geendet: Er beendet den Lauf und
+  nennt den Test, der noch lief. Maßgeblich ist das Protokoll aus
+  `tests/e2e/conftest.py` (`E2E_PROGRESS_LOG`), bei `rules` das des Emulators.
+
+Wie lange ein Lauf insgesamt braucht, spielt keine Rolle, und Zeit im Ruhezustand
+zählt nicht. Eine Messung (`tests/e2e/measure_*.py`) hat damit 20 Minuten je
+Test; eine längere auf mehrere Tests aufteilen. Das Ende des aufrufenden
+Prozesses ist bewusst kein Grund: Ein mit `&` gestarteter Lauf verliert ihn
+sofort, obwohl sein Chat weitergeht.
+
+Wer wartet, erfährt, welcher Lauf gerade dran ist, seit wann, und wie viele
+davor warten. Die Zeile erscheint nur, wenn sich daran etwas ändert, sonst alle
+10 Minuten als Lebenszeichen. Nach 120 Minuten ohne jede Bewegung in der
+Schlange gibt ein Lauf mit Fehler auf.
 
 `check ios`, der iOS-Teil von `check changed` und direkte Aufrufe von
 `scripts/check_ios.py` haben eine eigene Warteschlange pro Mac-Benutzer.
@@ -403,9 +428,9 @@ Sie reserviert den Simulator vor dem ersten Prüfschritt, damit auch die
 Build-Dateien und das Ergebnisbündel im selben Checkout geschützt sind.
 Die Prüfprozesse einschließlich `xcodebuild` erben die Sperre.
 
-Beide Warteschlangen melden beim Warten etwa einmal pro Minute den Grund.
-Sie starten automatisch, sobald die Ressource frei ist, und geben nach
-120 Minuten mit Fehler auf. Die Sperrdateien bleiben liegen. Das Betriebssystem
+Die iOS-Schlange meldet beim Warten etwa einmal pro Minute den Grund und gibt
+nach 120 Minuten mit Fehler auf. Beide starten automatisch, sobald die Ressource
+frei ist. Die Sperrdateien bleiben liegen. Das Betriebssystem
 gibt die Sperre beim Schließen des letzten Dateideskriptors auch nach einem
 Absturz frei. Laufende Prüfungen im Hintergrund abwarten. `backend` und
 `frontend` brauchen diese Warteschlangen nicht.
@@ -426,7 +451,7 @@ PowerShell-Versionen unter Windows und mit `pwsh` unter macOS (unter Linux
 übersprungen); sie ersetzen keinen echten Emulatorlauf:
 
 ```powershell
-.\dev.ps1 check backend -TestPath tests/test_dev_cli.py
+.\dev.ps1 check backend -TestPath tests/test_dev_cli.py,tests/test_dev_queue.py
 ```
 
 ## Abhängigkeiten
