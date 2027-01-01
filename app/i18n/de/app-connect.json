@@ -1882,7 +1882,7 @@
   "Full Auto is off in New folder. If a step needs your approval, the task waits for you.": "Bei „Neuer Ordner“ ist Full Auto aus. Braucht ein Schritt deine Erlaubnis, wartet die Aufgabe auf dich.",
   "Claude can run commands here in a sandbox. Tasks work in copies unless you allow direct changes.": "Claude kann hier Befehle in einer geschützten Umgebung ausführen. Aufgaben arbeiten in Kopien, bis du direkte Änderungen erlaubst.",
   "ChatGPT can read known text files here. Web search uses cached results. Commands, folder searches and Git history are unavailable.": "ChatGPT kann hier bekannte Textdateien lesen. Die Websuche nutzt gespeicherte Ergebnisse. Befehle, Ordnersuche und Git-Verlauf sind nicht verfügbar.",
-  "With Full Auto, available tools can send data over the internet without asking.": "Mit Full Auto können verfügbare Werkzeuge ohne Rückfrage Daten ins Internet senden.",
+  "With Full Auto, available tools can send data over the internet without asking.": "Mit Full Auto kann die KI hier ohne Rückfrage Daten ins Internet senden.",
   "Your edits are safe": "Deine Änderungen sind sicher",
   "Show me how to keep both": "Zeig mir, wie ich beides behalte",
   "Explain how I can keep my edits and safely apply this chat’s changes. Check the overlap first. Do not change any files or publish anything.": "Prüfe, wo sich die Änderungen überschneiden. Erkläre mir, wie ich meine Arbeit behalten und die Änderungen dieses Chats sicher übernehmen kann. Ändere keine Dateien und veröffentliche nichts.",

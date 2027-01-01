@@ -2176,6 +2176,7 @@
   "Kachel für den Home-Bildschirm",
   "Letzte Gespräche direkt auf dem Startbildschirm anzeigen",
   "Ich finde kein Widget in der Auswahl",
+  "Kann ich vom Homescreen aus sofort eine Nachricht schreiben?",
   "Kleines Fenster mit meinen Chats neben der Uhr",
   "Widgets hinzufügen, consens ist nicht dabei",
   "Kann ich mir die App als Minianzeige hinlegen?",
@@ -2624,6 +2625,8 @@
  ],
  "plan-folder": [
   "In welchem Verzeichnis arbeitet der Chat?",
+  "Wie wähle ich auf meinem Laptop zwischen mehreren Projektordnern?",
+  "In welchem Verzeichnis darf die KI auf meinem Rechner arbeiten?",
   "Projektordner auswählen, bevor ich losschreibe",
   "Mein Repo taucht in der Auswahl nicht auf",
   "Mitten im Gespräch auf ein anderes Projekt wechseln",

@@ -17,7 +17,7 @@ consens chooses a plan for the work, taking remaining limits into account. A cha
 
 At a limit the chat can continue on another approved plan. Even if you picked a specific model, after a switch the chat stays on the new plan. If all plans are used up, send with [[Automatic]] to wait for the next refill. [[Don’t continue]] cancels this. Turning off the switch cancels pending switches and waits. A chat outside the agreement stays with its account. Sign back in or choose a model if needed. The computer must be on and connected. Temporary chats do not switch or wait. Comparisons and scheduled tasks are excluded.
 
-## Ask before a step, or full auto {#plan-approvals}
+## Ask before a step, or Full Auto {#plan-approvals}
 words: approve command, allow command, Befehl erlauben, fragt ständig, asks every time, full auto, autopilot, ohne Nachfrage, don't ask again, Freigabe, erlauben, yolo, permissions, auto mode, fragt bei jedem Schritt, dauernd bestätigen, nervt mit Fragen, asks for every little thing, always confirm, stop asking me, ob er darf, einfach machen lassen, soll nicht fragen, let it run without me, permission prompts, ständig klicken
 needs: own_plans
 With [[Full Auto]] off, a command that needs your own permissions or an internet address can bring up a card. Claude on a Mac can run commands inside a sandbox. In a project chat or a task in a copy, commands that need to leave it are unavailable. ChatGPT can read known text files in the project chat. It cannot search the folder or inspect Git history there. Web search in ChatGPT uses cached results here. Claude on Windows and Linux also has no command line in these chats.
