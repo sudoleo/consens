@@ -54,13 +54,19 @@ case "finder":
   let bitmap = NSBitmapImageRep(data: try Data(contentsOf: URL(fileURLWithPath: args[2])))!
   let title = bitmap.colorAt(x: bitmap.pixelsWide / 3, y: bitmap.pixelsHigh * 52 / 480)!.usingColorSpace(.sRGB)!
   print(title.brightnessComponent < 0.55 ? "dark" : "light")
-case "text":
+case "text", "targets":
   // A valid image and a saved Finder window do not prove that Finder drew the instructions.
   let words = VNRecognizeTextRequest()
   words.recognitionLanguages = ["de-DE", "en-US"]
   try VNImageRequestHandler(url: URL(fileURLWithPath: args[2]), options: [:]).perform([words])
   for line in words.results ?? [] {
-    if let text = line.topCandidates(1).first?.string { print(text) }
+    if let text = line.topCandidates(1).first?.string {
+      if args[1] == "targets" {
+        print("\(line.boundingBox.midX) \(1 - line.boundingBox.midY):\(text)")
+      } else {
+        print(text)
+      }
+    }
   }
 case "usage":
   var used = rusage_info_v2()

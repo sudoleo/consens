@@ -551,16 +551,21 @@ läuft. Diese Pakete dienen nur zum Testen.
   Die Kopie behält die Quarantänemarkierung und wird vor dem Tausch geprüft.
   Erst dann darf die laufende App nach eigener letzter Leerlaufprüfung enden.
   Bei älteren Terminaldiensten ohne Leerlaufmeldung bleibt Connect in Betrieb.
-  „Update öffnen“ erklärt, wann das automatische Update möglich ist.
-  „Update prüfen“ setzt den Wechsel bei bestätigtem Leerlauf fort. Bei
-  ausbleibendem Update führt „Hilfe öffnen“ zum Support.
+  Das Fenster „Auf Connect warten“ zeigt Version und Wartegrund. Es prüft
+  selbstständig und auf „Erneut prüfen“. Details stehen unter Einstellungen →
+  Verbindungen im Menü neben dem Mac. „Später“ schließt das Fenster ohne
+  Übernahme. Meldet der aktualisierte Dienst eine aktive Verbindung und Leerlauf,
+  geht es mit derselben Ordnerwahl wie beim ersten Versuch weiter.
   Beide Verzeichnisse tauschen atomar ihre Plätze. Die alte Fassung bleibt
   bis zur Startmeldung in `.consens-install`. Falls die neue nicht startet und
   kein Prozess mehr läuft, tauscht der Download nach einer Minute zurück.
   Das gesperrte `plan.json` in diesem Ordner beschreibt beide geprüften Kopien.
   Ein erneuter Start aus dem Download oder aus Programme vergleicht die Kopien
   mit dem Plan. Er kann den Wechsel fortsetzen, nach Bestätigung zurücktauschen
-  oder einen abgeschlossenen Start aufräumen. Unklare Reste bleiben erhalten.
+  oder einen abgeschlossenen Start aufräumen. Eine bestätigte oder bereits
+  wiederhergestellte App startet auch dann, wenn das Aufräumen warten muss.
+  Vor dem Löschen werden Ordnerinhalt und Signaturen erneut geprüft.
+  Unklare Reste bleiben erhalten.
   Bei einem Hindernis nennt ein Fenster
   den nächsten Schritt. Aus dem Download selbst arbeitet die App nicht.
 - Windows: Das MSIX mit Testidentität dient der Installationsprobe auf GitHub.

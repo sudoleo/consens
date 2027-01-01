@@ -396,44 +396,52 @@ async function move(app, dmg) {
       const runtime = run(path.join(downloaded, "Contents", "MacOS", "consens-connect"), ["-p", "process.arch"]);
       check("the downloaded runtime runs natively", runtime === process.arch, runtime);
       // An active terminal installation must never see a stop or lose its connection.
-      const defer = async name => {
-        const child = spawn(path.join(downloaded, "Contents/MacOS/consens"), ["-AppleLanguages", "(de)"], { stdio: ["ignore", "ignore", "inherit"] });
-        const start = Date.now();
+      const ui = await import("./mac-alert.mjs");
+      const defer = async (name, language = "de", confirm = false) => {
+        const child = ui.start(downloaded, language);
         try {
-          const id = await until(async () => {
-            await sleep(350);
-            if (child.exitCode !== null || child.signalCode) throw new Error("Installer exited: " + (child.signalCode || child.exitCode));
-            return hand("windows", child.pid).split("\n").find(Boolean)?.split(" ")[0];
-          }, 90_000);
-          console.log(name, "window after", Date.now() - start, "ms");
-          await sleep(900);
-          const picture = path.join(pictures, "move-" + name + ".png");
-          hand("picture", id, picture);
-          const words = hand("text", picture);
-          check("consens icon in the " + name + " window", hand("icon", picture) === "consens");
-          const expected = { busy: /arbeitet noch|still working/i, backup: /Hilfe|help/i, service: /Update öffnen|Open update/i, restore: /Version wiederherstellen|Restore version/i, older: /installiert|already on your Mac/i };
-          check("one visible next step for " + name, expected[name].test(words) && /schließen|schliessen|zeigen|Close|Show|Open|öffnen|wiederherstellen|Restore/i.test(words), words);
-        } catch (error) {
-          check("installer window for " + name, false, error.message + " " + JSON.stringify(family(child.pid)));
+          const expected = {
+            busy: /arbeitet noch|still working/i, backup: /Hilfe|help/i, older: /installiert|already on your Mac/i,
+            service: /1\.17\.19/, unknown: /nicht verfügbar|unavailable/i, restore: /Version wiederherstellen|Restore version/i,
+          };
+          const file = "move-" + name + (language === "de" ? "" : "-en");
+          const close = /schließen|schliessen|close window/i;
+          const cancel = /abbrechen|cancel/i;
+          const action = { busy: close, backup: cancel, older: cancel, unknown: close, service: /erneut prüfen|check again/i,
+            restore: confirm ? /version wiederherstellen|restore version/i : cancel };
+          await ui.picture(child, file, expected[name], action[name]);
+          if (name === "service") {
+            legacy = "offline";
+            await ui.picture(child, file + "-offline", /offline/i, /später|later/i);
+          }
+          await ui.closed(child);
         } finally {
           if (child.exitCode === null && !child.signalCode && child.kill()) await once(child, "exit");
         }
       };
       older = () => defer("older");
-      restore = () => defer("restore");
-      let legacy = false;
+      restore = language => defer("restore", language, language === "de");
+      let legacy = "";
       let stops = 0;
       let queries = 0;
       const service = await listen(paths, {
-        status: () => { queries++; return legacy ? { pid: process.pid, version: "1.17.19", online: true } : { pid: process.pid, busy: true }; },
+        status: () => {
+          queries++;
+          if (legacy === "unknown") return {};
+          return legacy ? { pid: process.pid, version: "1.17.19", online: legacy !== "offline", update: { available: "90.0.0", holding: { projects: ["demo"] } } } : { pid: process.pid, busy: true };
+        },
         stop: () => { stops++; },
       });
       try {
         await defer("busy");
         check("busy terminal service stays untouched", queries > 0 && stops === 0 && (await tell(paths, "status"))?.busy && !fs.existsSync(there),
           JSON.stringify({ queries, stops }));
-        legacy = true;
-        await defer("service");
+        for (const language of ["de", "en"]) {
+          legacy = "unknown";
+          await defer("unknown", language);
+          legacy = "online";
+          await defer("service", language);
+        }
         check("the older service receives no stop command", stops === 0 && !fs.existsSync(there));
       } finally {
         await new Promise(resolve => service.close(resolve));
@@ -479,8 +487,10 @@ async function move(app, dmg) {
       }
       check("the installer itself was interrupted", installer.signalCode === "SIGKILL");
       await until(async () => { await sleep(500); return !running().length; }, 30_000);
-      await restore();
+      await restore("en");
       check("both copies remain until confirmation", fs.readFileSync(backupWord, "utf8") === "two" && fs.readFileSync(word(there), "utf8") === "interrupted");
+      await restore("de");
+      await settled("the confirmed restore starts the previous app", "two", 4);
     }
     if (fs.existsSync(paths.log)) console.log(fs.readFileSync(paths.log, "utf8").slice(-2000));
   } finally {

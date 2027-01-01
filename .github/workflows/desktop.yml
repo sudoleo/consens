@@ -167,6 +167,12 @@ jobs:
       - name: Move to the applications, update, and come back from a broken update
         if: ${{ !cancelled() && steps.dmg.outcome == 'success' }}
         run: node desktop/tests/rehearse.mjs move "$APP" desktop/target/pack/*-mac-universal.dmg
+      - name: Recover in Applications after hard interruptions
+        if: ${{ !cancelled() && inputs.mac_packages && steps.dmg.outcome == 'success' }}
+        run: node desktop/tests/mac-recovery.mjs "$APP"
+      - name: Adopt the terminal service in personal Applications
+        if: ${{ !cancelled() && inputs.mac_packages && steps.dmg.outcome == 'success' }}
+        run: node desktop/tests/mac-handover.mjs "$APP"
       - name: Failed Connect tests as annotations
         if: failure() && steps.connect.outcome == 'failure'
         run: python3 -X utf8 scripts/ci_annotate_failures.py connect-results.xml
@@ -181,7 +187,7 @@ jobs:
     needs: mac
     if: ${{ inputs.mac_packages }}
     runs-on: ${{ endsWith(inputs.mac, '-intel') && 'macos-15' || 'macos-15-intel' }}
-    timeout-minutes: 25
+    timeout-minutes: 55
     env:
       MAC_SOURCE: ${{ inputs.mac_source }}
     steps:
@@ -199,6 +205,7 @@ jobs:
           path: test-image
       - name: Check the same package and Connect bundle
         run: MAC_REHEARSE=1 node --test desktop/tests/mac-package.test.mjs
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
       - name: Start the same DMG on the other processor, update and recover from a broken update
         env:
           EXPECTED: ${{ endsWith(inputs.mac, '-intel') && 'arm64' || 'x86_64' }}
@@ -208,6 +215,12 @@ jobs:
           ditto /Volumes/consens/consens.app "$RUNNER_TEMP/consens.app"
           hdiutil detach /Volumes/consens
           node desktop/tests/rehearse.mjs move "$RUNNER_TEMP/consens.app" test-image/*.dmg
+      - name: Recover in Applications after hard interruptions
+        if: ${{ !cancelled() }}
+        run: node desktop/tests/mac-recovery.mjs "$RUNNER_TEMP/consens.app"
+      - name: Adopt the terminal service in personal Applications
+        if: ${{ !cancelled() }}
+        run: node desktop/tests/mac-handover.mjs "$RUNNER_TEMP/consens.app"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:

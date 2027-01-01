@@ -30,8 +30,6 @@ enum Issue {
     Busy,
     Unknown,
     Service,
-    Check,
-    Pending,
     Restore,
     Older,
     Permission,
@@ -57,16 +55,12 @@ impl Issue {
         match (self, de) {
             (Self::Busy, true) => ("consens arbeitet noch", "Deine Antworten und Projekte laufen weiter. Öffne den Download erneut, wenn die Arbeit abgeschlossen ist.", "Fenster schließen"),
             (Self::Busy, false) => ("consens is still working", "Your replies and projects will keep running. Open the download again when they finish.", "Close window"),
-            (Self::Service, true) => ("Zu consens wechseln?", "Auf deinem Mac läuft eine frühere Version von Connect. Sie braucht zuerst ein Update. Deine Antworten und Projekte laufen weiter.", "Update öffnen"),
-            (Self::Service, false) => ("Switch to consens?", "The older version of Connect on this Mac needs an update first. Your replies and projects will keep running.", "Open update"),
-            (Self::Check, true) => ("Ist Connect bereit?", "Warte auf alle Antworten. Wähle in jeder Vorschau „Projekt stoppen“. Bleib für das automatische Update online.", "Update prüfen"),
-            (Self::Check, false) => ("Is Connect ready?", "Let all replies finish. Choose “Stop project” in each open preview. Stay online so Connect can update automatically.", "Check update"),
-            (Self::Pending, true) => ("Hilfe zum Update öffnen?", "Das Update für Connect ist noch nicht fertig. Deine Verbindung bleibt erhalten. Der Support von consens hilft dir beim Wechsel.", "Hilfe öffnen"),
-            (Self::Pending, false) => ("Get help with the update?", "Connect hasn’t finished updating. You’ll stay connected. The consens support team can help you switch.", "Open help"),
+            (Self::Service, true) => ("Auf Connect warten", "Sobald Connect bereit ist, geht es hier weiter. Details findest du unter „Einstellungen“ → „Verbindungen“ im Menü neben deinem Mac.", "Erneut prüfen"),
+            (Self::Service, false) => ("Waiting for Connect", "Setup continues when Connect is ready. For details, open Settings → Connections and use the menu next to your Mac.", "Check again"),
             (Self::Restore, true) => ("Vorherige Version wiederherstellen?", "Die Aktualisierung von consens wurde unterbrochen. Deine bisherige Version kann wieder geöffnet werden.", "Version wiederherstellen"),
             (Self::Restore, false) => ("Restore the previous version?", "The consens update was interrupted. You can reopen your previous version.", "Restore version"),
-            (Self::Unknown, true) => ("Download schließen?", "consens läuft noch. Beende die App nach der letzten Antwort und öffne den Download erneut.", "Download schließen"),
-            (Self::Unknown, false) => ("Close the download?", "consens is still running. Quit the app after the last reply and open the download again.", "Close download"),
+            (Self::Unknown, true) => ("Status von consens nicht verfügbar", "Prüfe unter „Einstellungen“ → „Verbindungen“ das Menü neben deinem Mac. Öffne danach den Download erneut.", "Fenster schließen"),
+            (Self::Unknown, false) => ("consens status unavailable", "Check the menu next to your Mac in Settings → Connections. Then reopen the download.", "Close window"),
             (Self::Older, true) => ("Installierte App öffnen?", "Auf deinem Mac ist bereits diese oder eine neuere Version von consens installiert.", "consens öffnen"),
             (Self::Older, false) => ("Open the installed app?", "This version of consens or a newer one is already on your Mac.", "Open consens"),
             (Self::Permission, true) => ("Programme im Finder zeigen?", "Du kannst hier keine Apps installieren. Bitte die Person, die diesen Mac verwaltet, um Schreibzugriff auf diesen Ordner.", "Ordner zeigen"),
@@ -85,15 +79,20 @@ impl Issue {
     fn ask(&self) -> bool {
         #[cfg(test)]
         if matches!(self, Self::Restore) {
-            return std::env::var("CONSENS_TEST_INTERRUPT").as_deref() == Ok("recover");
+            return matches!(std::env::var("CONSENS_TEST_INTERRUPT").as_deref(), Ok("recover" | "again"));
         }
-        let de = super::mac::language().starts_with("de");
+        let Some(alert) = self.alert(super::mac::language().starts_with("de")) else { return false };
+        let choice: isize = unsafe { msg_send![&*alert, runModal] };
+        choice == 1000 && !matches!(self, Self::Busy | Self::Unknown)
+    }
+
+    fn alert(&self, de: bool) -> Option<Retained<AnyObject>> {
         let (question, text, action) = self.message(de);
-        let Some(class) = AnyClass::get(c"NSAlert") else { return false };
+        let class = AnyClass::get(c"NSAlert")?;
         super::mac::to_front();
         let close = matches!(self, Self::Busy | Self::Unknown);
         // No default key equivalent. A Return intended for another window must not accept.
-        let choice: isize = unsafe {
+        unsafe {
             let alert: Retained<AnyObject> = msg_send![class, new];
             // Launch Services may still be indexing a newly mounted download.
             if let Some(app) = bundle()
@@ -105,14 +104,18 @@ impl Issue {
             }
             let _: () = msg_send![&*alert, setMessageText: &*NSString::from_str(question)];
             let _: () = msg_send![&*alert, setInformativeText: &*NSString::from_str(text)];
-            let cancel = if de { "Abbrechen" } else { "Cancel" };
+            let cancel = match (self, de) {
+                (Self::Service, true) => "Später",
+                (Self::Service, false) => "Later",
+                (_, true) => "Abbrechen",
+                (_, false) => "Cancel",
+            };
             for label in [action, cancel].into_iter().take(if close { 1 } else { 2 }) {
                 let button: Retained<AnyObject> = msg_send![&*alert, addButtonWithTitle: &*NSString::from_str(label)];
                 let _: () = msg_send![&*button, setKeyEquivalent: &*NSString::from_str("")];
             }
-            msg_send![&*alert, runModal]
-        };
-        choice == 1000 && !close
+            Some(alert)
+        }
     }
 
     fn show(&self, folder: &Path) {
@@ -122,13 +125,17 @@ impl Issue {
         let mut open = Command::new("/usr/bin/open");
         match self {
             Self::Space => open.arg("x-apple.systempreferences:com.apple.settings.Storage"),
-            Self::Backup | Self::Pending => open.arg("https://consens.io/support"),
+            Self::Backup => open.arg("https://consens.io/support"),
             Self::Different => open.arg("-R").arg(folder.join(NAME)),
             Self::Older => open.arg(folder.join(NAME)),
             _ => open.arg(folder),
         };
         let _ = open.status();
     }
+}
+
+pub fn service_unavailable() {
+    Issue::Unknown.ask();
 }
 
 fn present(path: &Path) -> bool {
@@ -396,6 +403,10 @@ fn resume(stage: &Path) -> Result<(Plan, fs::File)> {
 }
 
 fn markers(stage: &Path, file: &fs::File) -> Result<(bool, bool)> {
+    let saved = fs::symlink_metadata(stage.join("plan.json"))?;
+    if !saved.is_file() || saved.ino() != file.metadata()?.ino() || saved.nlink() != 1 {
+        return Err(Issue::Backup);
+    }
     for entry in fs::read_dir(stage)? {
         let entry = entry?;
         let info = fs::symlink_metadata(entry.path())?;
@@ -411,13 +422,60 @@ fn markers(stage: &Path, file: &fs::File) -> Result<(bool, bool)> {
     if ready && reverting { Err(Issue::Backup) } else { Ok((ready, reverting)) }
 }
 
-fn retire(folder: &Path) -> Result<()> {
+fn inventory(app: &Path) -> bool {
+    fn known(folder: &Path, names: &[&str]) -> bool {
+        fs::read_dir(folder).is_ok_and(|mut entries| {
+            entries.all(|entry| {
+                let Ok(entry) = entry else { return false };
+                let Ok(kind) = entry.file_type() else { return false };
+                let Ok(name) = entry.file_name().into_string() else { return false };
+                if !names.contains(&name.as_str()) {
+                    return false;
+                }
+                let allowed: &[&str] = match name.as_str() {
+                    "Contents" => &["Info.plist", "MacOS", "Resources", "_CodeSignature", "CodeResources"],
+                    "MacOS" => &["consens", "consens-connect"],
+                    "Resources" => &["consens.icns", "connect.mjs", "node-license.txt", "version.txt"],
+                    "_CodeSignature" => &["CodeResources"],
+                    _ => return kind.is_file(),
+                };
+                kind.is_dir() && known(&entry.path(), allowed)
+            })
+        })
+    }
+    known(app, &["Contents"])
+}
+
+// Move out of the installation slot before cleanup. An interruption here
+// must leave the verified application available for the next launch.
+fn retire(folder: &Path, plan: &Plan, lock: &fs::File, old: bool) -> Result<()> {
+    let there = folder.join(NAME);
+    let stage = folder.join(STAGE);
+    let expected = markers(&stage, lock)?;
+    if present(&stage.join(NAME)) && !inventory(&stage.join(NAME)) {
+        return Err(Issue::Backup);
+    }
     let temp = private(folder)?;
     let done = temp.join("done");
-    exchange(&folder.join(STAGE), &done, false)?;
+    exchange(&stage, &done, false)?;
     sync(folder)?;
     checkpoint("retired");
-    fs::remove_dir_all(temp)?;
+    let other = done.join(NAME);
+    let intact = if old { plan.check(&other, &there) } else { plan.check(&there, &other) };
+    if !intact || markers(&done, lock)? != expected || (present(&other) && !inventory(&other)) {
+        return Err(Issue::Backup);
+    }
+    if present(&other) {
+        fs::remove_dir_all(other)?;
+    }
+    for name in ["started", "reverting", "plan.json"] {
+        let path = done.join(name);
+        if present(&path) {
+            fs::remove_file(path)?;
+        }
+    }
+    fs::remove_dir(done)?;
+    fs::remove_dir(temp)?;
     checkpoint("cleaned");
     Ok(())
 }
@@ -432,11 +490,14 @@ impl Plan {
     }
 }
 
-fn start_installed(there: &Path) -> Result<()> {
-    if open(there, false) { Ok(()) } else { Err(Issue::Start) }
+#[derive(Debug, PartialEq)]
+enum Launch {
+    Here,
+    Installed,
+    Done,
 }
 
-fn install(app: &Path, folder: &Path, socket: &Path) -> Result<()> {
+fn install(app: &Path, folder: &Path, socket: &Path) -> Result<Launch> {
     let there = folder.join(NAME);
     let stage = folder.join(STAGE);
     let fresh = stage.join(NAME);
@@ -469,9 +530,9 @@ fn install(app: &Path, folder: &Path, socket: &Path) -> Result<()> {
         if ready {
             return Err(Issue::Backup);
         }
-        if reverting {
-            retire(folder)?;
-            return start_installed(&there);
+        if reverting || (app == there && plan.previous.is_some()) {
+            let _ = retire(folder, &plan, &lock, true);
+            return Ok(if app == there { Launch::Here } else { Launch::Installed });
         }
         if resuming {
             check_running(status(socket)?, &plan.next)?;
@@ -483,24 +544,23 @@ fn install(app: &Path, folder: &Path, socket: &Path) -> Result<()> {
         }
         if let Err(error) = exchange(&fresh, &there, plan.previous.is_some()) {
             if stopped && plan.check(&fresh, &there) {
-                retire(folder)?;
-                start_installed(&there)?;
+                let _ = retire(folder, &plan, &lock, true);
+                drop(lock);
+                open(&there, false);
             }
             return Err(error);
         }
         sync(folder)?;
         checkpoint("exchanged");
     } else if plan.check(&there, &fresh) {
-        if ready {
-            retire(folder)?;
-            return start_installed(&there);
+        if ready || plan.previous.is_none() {
+            let _ = retire(folder, &plan, &lock, false);
+            return Ok(if app == there { Launch::Here } else { Launch::Installed });
         }
-        if plan.previous.is_some() {
-            if !reverting && !Issue::Restore.ask() {
-                return Ok(());
-            }
-            return restore(&plan, folder, socket, &lock);
+        if !reverting && !Issue::Restore.ask() {
+            return Ok(Launch::Done);
         }
+        return restore(&plan, folder, socket, &lock);
     } else {
         return Err(Issue::Backup);
     }
@@ -508,8 +568,8 @@ fn install(app: &Path, folder: &Path, socket: &Path) -> Result<()> {
         return Err(Issue::Backup);
     }
     if plan.previous.is_none() {
-        retire(folder)?;
-        return start_installed(&there);
+        let _ = retire(folder, &plan, &lock, false);
+        return Ok(Launch::Installed);
     }
     let started = stage.join("started");
     let confirmed = open(&there, true) && until(PATIENCE, || started.is_file());
@@ -522,10 +582,11 @@ fn install(app: &Path, folder: &Path, socket: &Path) -> Result<()> {
     if !plan.check(&there, &fresh) {
         return Err(Issue::Backup);
     }
-    retire(folder)
+    let _ = retire(folder, &plan, &lock, false);
+    Ok(Launch::Done)
 }
 
-fn restore(plan: &Plan, folder: &Path, socket: &Path, lock: &fs::File) -> Result<()> {
+fn restore(plan: &Plan, folder: &Path, socket: &Path, lock: &fs::File) -> Result<Launch> {
     let there = folder.join(NAME);
     let stage = folder.join(STAGE);
     let fresh = stage.join(NAME);
@@ -537,18 +598,19 @@ fn restore(plan: &Plan, folder: &Path, socket: &Path, lock: &fs::File) -> Result
         mark(&stage, "reverting")?;
     }
     checkpoint("reverting");
+    checkpoint("again");
     release(socket, true)?;
     if others() || !plan.check(&there, &fresh) || markers(&stage, lock)? != (false, true) {
         return Err(Issue::Backup);
     }
-    exchange(&fresh, &there, true).map_err(|_| Issue::Backup)?;
-    sync(folder)?;
+    exchange(&fresh, &there, true)?;
+    let _ = sync(folder);
     checkpoint("reverted");
     if !plan.check(&fresh, &there) {
         return Err(Issue::Backup);
     }
-    retire(folder)?;
-    start_installed(&there)
+    let _ = retire(folder, plan, lock, true);
+    Ok(Launch::Installed)
 }
 
 fn check_running(active: Option<Value>, source: &Copy) -> Result<()> {
@@ -561,13 +623,89 @@ fn check_running(active: Option<Value>, source: &Copy) -> Result<()> {
     Ok(())
 }
 
-// The socket can vanish briefly during the service's own update. Only a
-// positive idle reply from its successor allows us to continue here.
-fn updated(socket: &Path) -> Result<()> {
-    match status(socket) {
-        Ok(Some(reply)) if reply["host"].is_null() && reply["pid"].is_u64() && reply["version"].is_string() => Ok(()),
-        Err(Issue::Busy) => Err(Issue::Busy),
-        _ => Err(Issue::Pending),
+fn progress(reply: Option<&Value>, de: bool) -> Option<String> {
+    let say = |german: &'static str, english: &'static str| if de { german } else { english };
+    let Some(answer) = reply.filter(|a| a["pid"].is_u64() && a["host"].is_null()) else {
+        return Some(say("Der Status ist gerade nicht verfügbar. consens prüft von selbst weiter.", "Status is temporarily unavailable. consens will keep checking.").into());
+    };
+    let Some(number) = answer["version"].as_str().filter(|v| v.len() < 24 && version(v).is_ok()) else { return progress(None, de) };
+    let update = &answer["update"];
+    let holding = &update["holding"];
+    let reason = if answer["online"] == false {
+        say("Connect ist gerade offline. Prüfe deine Internetverbindung.", "Connect is offline. Check your internet connection.")
+    } else if holding["answers"].as_u64().unwrap_or_default() > 0 {
+        say("Das Update wartet auf laufende Antworten. Lass sie in Ruhe fertig werden.", "The update is waiting for replies to finish.")
+    } else if holding["projects"].as_array().is_some_and(|p| !p.is_empty()) {
+        say("Das Update wartet auf ein Projekt. Wenn du fertig bist, wähle in der Vorschau „Projekt stoppen“.", "The update is waiting for a project. When you’re ready, choose “Stop the project” in the preview.")
+    } else if holding["viewing"] == true {
+        say("Schließe den Browser oder Simulator neben dem Chat, wenn du fertig bist.", "Close the browser or simulator beside the chat when you’re ready.")
+    } else if holding["other"] == true || answer["busy"] == true {
+        say("Connect arbeitet noch im Hintergrund.", "Connect is still working in the background.")
+    } else if answer["busy"] == false && answer["online"] == true && answer["stopping"] != true && update["pending"] != true {
+        return None;
+    } else if update["result"] == "failed" {
+        say("Connect konnte das Update nicht laden. Prüfe die Internetverbindung.", "Connect couldn’t download the update. Check your internet connection.")
+    } else if update["available"].is_string() || update["pending"] == true {
+        say("Das Update wird automatisch installiert, sobald Connect bereit ist.", "The update installs automatically when Connect is ready.")
+    } else {
+        say("Connect hat noch kein passendes Update gemeldet. Du kannst später weitermachen.", "Connect hasn’t reported a suitable update yet. You can continue later.")
+    };
+    Some(format!("Connect {number}\n{reason}"))
+}
+
+// Keep the modal run loop responsive even if a service takes the full socket timeout.
+fn wait_for_service(socket: &Path) -> bool {
+    use block2::RcBlock;
+    use objc2::MainThreadMarker;
+    use objc2_app_kit::{NSApplication, NSTextField};
+    use std::sync::mpsc;
+
+    let Some(main) = MainThreadMarker::new() else { return false };
+    let de = super::mac::language().starts_with("de");
+    let Some(alert) = Issue::Service.alert(de) else { return false };
+    let (wake, requests) = mpsc::sync_channel(1);
+    let (send, states) = mpsc::channel();
+    let socket = socket.to_owned();
+    std::thread::spawn(move || {
+        loop {
+            let reply = request(&socket, "status").ok().flatten();
+            let text = progress(reply.as_ref(), de);
+            if send.send(text).is_err() || matches!(requests.recv_timeout(Duration::from_secs(2)), Err(mpsc::RecvTimeoutError::Disconnected)) {
+                break;
+            }
+        }
+    });
+    let application = NSApplication::sharedApplication(main);
+    let initial = if de { "Status wird geprüft …" } else { "Checking status…" };
+    let detail = NSTextField::labelWithString(&NSString::from_str(initial), main);
+    unsafe {
+        let _: () = msg_send![&*detail, setAlignment: 2isize];
+        let _: () = msg_send![&*detail, setLineBreakMode: 0isize];
+        let _: () = msg_send![&*detail, setMaximumNumberOfLines: 0isize];
+        let _: () = msg_send![&*detail, setFrameSize: NSSize::new(286.0, 84.0)];
+        let _: () = msg_send![&*alert, setAccessoryView: &*detail];
+        let update = RcBlock::new(move |_: *mut AnyObject| {
+            if let Some(state) = states.try_iter().last() {
+                if let Some(text) = state {
+                    let _: () = msg_send![&*detail, setStringValue: &*NSString::from_str(&text)];
+                } else {
+                    let _: () = msg_send![&*application, stopModalWithCode: 1002isize];
+                }
+            }
+        });
+        let (Some(timers), Some(loops)) = (AnyClass::get(c"NSTimer"), AnyClass::get(c"NSRunLoop")) else { return false };
+        let timer: Retained<AnyObject> = msg_send![timers, timerWithTimeInterval: 0.2f64 repeats: true block: &*update];
+        let events: Retained<AnyObject> = msg_send![loops, currentRunLoop];
+        let _: () = msg_send![&*events, addTimer: &*timer forMode: &*NSString::from_str("NSModalPanelRunLoopMode")];
+        let ready = loop {
+            let choice: isize = msg_send![&*alert, runModal];
+            if choice != 1000 {
+                break choice == 1002;
+            }
+            let _ = wake.try_send(());
+        };
+        let _: () = msg_send![&*timer, invalidate];
+        ready
     }
 }
 
@@ -598,23 +736,25 @@ pub fn settle() -> bool {
     } else {
         system
     };
-    let mut result = install(&app, folder, &socket);
     let mut target = folder;
-    if result == Err(Issue::Permission) && folder == system && !occupied(system) && !occupied(&personal) {
-        target = &personal;
-        result = install(&app, target, &socket);
-    }
-    if result == Err(Issue::Service) {
-        if !Issue::Service.ask() || !Issue::Check.ask() {
-            return true;
+    let result = loop {
+        match install(&app, target, &socket) {
+            Err(Issue::Permission) if passing && target == system && !occupied(system) && !occupied(&personal) => target = &personal,
+            Err(Issue::Service) => {
+                if !wait_for_service(&socket) {
+                    return true;
+                }
+            }
+            result => break result,
         }
-        result = updated(&socket).and_then(|()| install(&app, target, &socket));
-        if result == Err(Issue::Service) {
-            result = Err(Issue::Pending);
-        }
-    }
-    if let Err(issue) = result {
-        issue.show(target);
+    };
+    // The plan lock must be gone before a relaunch. A verified app already
+    // running from Applications simply continues even if cleanup has to wait.
+    match result {
+        Ok(Launch::Here) => return false,
+        Ok(Launch::Installed) if !open(&target.join(NAME), false) => Issue::Start.show(target),
+        Err(issue) => issue.show(target),
+        _ => {}
     }
     true
 }
@@ -684,9 +824,9 @@ mod tests {
             fs::set_permissions(&place.0, fs::Permissions::from_mode(0o500)).unwrap();
             let result = install(&target, &place.0, &place.0.join("connect.sock"));
             fs::set_permissions(&place.0, fs::Permissions::from_mode(0o700)).unwrap();
-            assert!(result.is_ok(), "{marker}: {result:?}");
+            assert_eq!(result, Ok(Launch::Here), "{marker}");
             assert!(stage.exists());
-            assert!(install(&target, &place.0, &place.0.join("connect.sock")).is_ok());
+            assert_eq!(install(&target, &place.0, &place.0.join("connect.sock")), Ok(Launch::Here));
             assert!(!stage.exists());
         }
     }
@@ -722,6 +862,9 @@ mod tests {
                     .unwrap()
             };
             assert_eq!(run(step).signal(), Some(libc::SIGKILL), "{step}");
+            if step == "exchanged" {
+                assert_eq!(run("again").signal(), Some(libc::SIGKILL));
+            }
             assert!(run("recover").success(), "{step}");
             assert!(!present(&place.0.join(STAGE)), "{step}");
             let version = inspect(&target).unwrap().version;
@@ -733,7 +876,7 @@ mod tests {
     fn a_wait_has_one_action_and_an_old_service_has_an_update_path() {
         assert_eq!(Issue::Busy.message(true).0, "consens arbeitet noch");
         assert_eq!(Issue::Busy.message(true).2, "Fenster schließen");
-        assert_eq!(Issue::Service.message(true).2, "Update öffnen");
+        assert_eq!(Issue::Service.message(true).2, "Erneut prüfen");
         assert_eq!(Issue::Backup.message(true).2, "Hilfe öffnen");
     }
 
@@ -837,23 +980,16 @@ mod tests {
 
     #[test]
     fn only_a_confirmed_idle_successor_can_complete_the_update() {
-        let place = Place::new("legacy");
-        let socket = place.0.join("connect.sock");
-        assert_eq!(updated(&socket), Err(Issue::Pending));
-        let listener = UnixListener::bind(&socket).unwrap();
-        let other = std::thread::spawn(move || {
-            for response in [json!({"version":"1.17.19","pid":77}), json!({"busy":true}), json!({"version":"1.18.0","pid":88,"busy":false})] {
-                let (mut client, _) = listener.accept().unwrap();
-                let mut line = String::new();
-                BufReader::new(&client).read_line(&mut line).unwrap();
-                assert_eq!(line, "status\n");
-                writeln!(client, "{response}").unwrap();
-            }
-        });
-        assert_eq!(updated(&socket), Err(Issue::Pending));
-        assert_eq!(updated(&socket), Err(Issue::Busy));
-        assert_eq!(updated(&socket), Ok(()));
-        other.join().unwrap();
+        let old = json!({"pid":42,"version":"1.17.19","online":true,"update":{"holding":{"projects":["sample"]}}});
+        assert!(progress(Some(&old), false).unwrap().contains("Stop the project"));
+        assert!(progress(Some(&old), true).unwrap().contains("Projekt stoppen"));
+        assert!(progress(None, true).is_some());
+        let mut next = json!({"pid":43,"version":"1.18.0","online":false,"busy":false});
+        assert!(progress(Some(&next), true).unwrap().contains("offline"));
+        next["online"] = json!(true);
+        assert!(progress(Some(&next), false).is_none());
+        next["busy"] = json!(true);
+        assert!(progress(Some(&next), false).is_some());
     }
 
     #[test]
@@ -869,7 +1005,7 @@ mod tests {
         assert!(plan.check(&fresh, &target));
         drop(lock);
         exchange(&fresh, &target, true).unwrap();
-        assert_eq!(install(&source, &place.0, &socket), Ok(()));
+        assert_eq!(install(&source, &place.0, &socket), Ok(Launch::Done));
         assert!(plan.check(&target, &fresh));
         fs::write(stage.join("unknown"), "keep").unwrap();
         assert_eq!(install(&source, &place.0, &socket), Err(Issue::Backup));
@@ -885,10 +1021,10 @@ mod tests {
     fn installation_errors_offer_one_action_in_both_languages() {
         assert_eq!(Issue::from(std::io::Error::from_raw_os_error(libc::ENOSPC)), Issue::Space);
         assert_eq!(Issue::from(std::io::Error::from_raw_os_error(libc::EACCES)), Issue::Permission);
-        for issue in [Issue::Permission, Issue::Space, Issue::Backup, Issue::Busy, Issue::Older, Issue::Different, Issue::Start, Issue::Unknown, Issue::Service, Issue::Restore, Issue::Check, Issue::Pending] {
+        for issue in [Issue::Permission, Issue::Space, Issue::Backup, Issue::Busy, Issue::Older, Issue::Different, Issue::Start, Issue::Unknown, Issue::Service, Issue::Restore] {
             for de in [true, false] {
                 let (title, text, action) = issue.message(de);
-                assert_eq!(title.ends_with('?'), issue != Issue::Busy);
+                assert_eq!(title.ends_with('?'), !matches!(issue, Issue::Busy | Issue::Unknown | Issue::Service));
                 assert!(!text.contains('?') && action.contains(' '));
             }
         }

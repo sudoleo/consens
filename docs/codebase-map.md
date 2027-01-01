@@ -17712,13 +17712,18 @@ Verteilung in [`docs/connect.md`](connect.md#einrichten-ohne-terminal-mac-und-wi
   Freigabeprüfung. Nur lokal entstehen mit Schlüsselbund und Apple-Beglaubigung
   die endgültigen Signaturen. Eine Sperre gilt über Checkouts hinweg, Lauf und
   Apple-Einreichungen sind je Commit und Prüfsumme wiederaufnehmbar.
+  Der erste Hauptbranch-Stand bleibt gebunden. Ohne Treffer im Apple-Verlauf
+  braucht es eine ausdrückliche Bestätigung und eine erneute Prüfung.
   Einrichtung unter „Verteilung“ in `docs/connect.md`.
   `mac_move.rs` bereitet die Kopie in Programme vor, prüft Herausgeber und Version
   und tauscht die Verzeichnisse atomar. `desktop.mjs` meldet `busy` und `parent`
   und prüft beim Kommando `replace` die Prozessnummer und laufende Arbeit erneut.
   `stay.rs` bestätigt den Start der neuen Kopie nach der ersten Programmmeldung.
   Die Kopien, `plan.json` und die Markierungen `started` und `reverting` erlauben
-  den Wiederanlauf nach einem Abbruch. `mac_adoption.rs` stellt bei einem
+  den Wiederanlauf nach einem Abbruch. Das Aufräumen einer abgeschlossenen
+  Installation ist vom Start getrennt. Bei älteren Terminaldiensten liest
+  das Wartefenster Version und Wartegrund über den Kontrollsocket und setzt
+  die Installation nach bestätigtem Leerlauf fort. `mac_adoption.rs` stellt bei einem
   frühen Ende des Probestarts auch den unveränderten Terminaldienst wieder her.
   Der Job `windows-plans` prüft auf x64 und ARM64 die Ersteinrichtung ohne Administratorrechte.
   `dev.ps1 check windows-plans` startet `desktop/tests/windows-plans.ps1` auf kurzlebigen Windows-Runnern.

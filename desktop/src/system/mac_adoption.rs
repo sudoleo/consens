@@ -47,14 +47,36 @@ impl Adoption {
         }
     }
 
-    pub fn restore(&self) {
-        if self.unchanged() {
-            #[cfg(test)]
-            std::fs::write(self.file.with_extension("restored"), b"bootstrap").unwrap();
-            #[cfg(not(test))]
+    pub fn restore(&self) -> bool {
+        if !self.unchanged() {
+            return true;
+        }
+        #[cfg(test)]
+        {
+            std::fs::write(self.file.with_extension("restored"), b"bootstrap").is_ok()
+        }
+        #[cfg(not(test))]
+        {
             let domain = format!("gui/{}", unsafe { libc::getuid() });
-            #[cfg(not(test))]
-            let _ = Command::new("/bin/launchctl").args(["bootstrap", &domain]).arg(&self.file).status();
+            let label = format!("{domain}/io.consens.connect");
+            // launchd may still be releasing the old registration after bootout.
+            for _ in 0..30 {
+                if !self.unchanged() {
+                    return true;
+                }
+                if Command::new("/bin/launchctl").args(["bootstrap", &domain]).arg(&self.file).status().is_ok_and(|s| s.success()) {
+                    return true;
+                }
+                if let Ok(loaded) = Command::new("/bin/launchctl").args(["print", &label]).output()
+                    && loaded.status.success()
+                    && String::from_utf8_lossy(&loaded.stdout).lines().any(|line| line.trim() == format!("path = {}", self.file.display()))
+                    && Command::new("/bin/launchctl").args(["kickstart", &label]).status().is_ok_and(|s| s.success())
+                {
+                    return true;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(300));
+            }
+            false
         }
     }
 }
@@ -91,7 +113,7 @@ mod tests {
         let handover = Adoption::at(&file, root, || Some(true)).unwrap().unwrap();
         assert!(file.exists());
         std::fs::write(&file, "another installation").unwrap();
-        handover.restore();
+        assert!(handover.restore());
         assert!(!file.with_extension("restored").exists());
         handover.finish();
         assert!(file.exists());

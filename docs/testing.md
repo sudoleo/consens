@@ -1084,8 +1084,14 @@ Update und Rückfall, einen beschäftigten Dienst, einen älteren Download und e
 mit Attrappen, die Sperre und die Fortsetzung einer lokalen Freigabe. Der zweite
 Mac verpackt mit Testsignaturen erneut und nimmt diesen Vorgang wieder auf.
 Die Rust-Tests beenden einen eigenen Prozess per SIGKILL in jedem Abschnitt des
-Wechsels und prüfen den nächsten Start. Beide Macs zeigen nach einem Abbruch
-des Installers die Rückfrage zur Wiederherstellung. Die Bildprüfung sucht auf
+Wechsels. Auf beiden Macs startet `desktop/tests/mac-recovery.mjs` danach die
+App aus Programme ohne Download, auch nach erneutem Abbruch, bei fehlendem
+Schreibzugriff und auf einem gefüllten Testlaufwerk. `mac-handover.mjs`
+betreibt auf dem Wegwerfrechner die archivierte 1.17.19 mit Testschlüssel,
+lokalem Server und Testanbieter. Eine Antwort und ein Vorschauprojekt
+laufen bis zum Ende. Die Probe prüft den automatischen Wechsel, die Rückkehr
+des Dienstes und die Übernahme von Verbindung und Autostart im persönlichen
+Programme-Ordner. Die Fensterprobe klickt auf die fotografierten Knöpfe. Die Bildprüfung sucht auf
 jedem Installationsfenster nach der dunklen Kachel und der weißen Marke von consens.
 Nur der lokale Befehl in `docs/connect.md` („Verteilung“) braucht persönliche
 Zugangsdaten. Sein GitHub-Lauf prüft `--check --release` und bleibt ein Testbau.

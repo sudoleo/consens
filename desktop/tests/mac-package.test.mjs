@@ -22,7 +22,9 @@ test("the receipt belongs to both processors of the selected run", () => {
   const result = { id, repository, head_repository: repository, event: "workflow_dispatch", head_branch: "main", head_sha: sha, path: ".github/workflows/desktop.yml", conclusion: "success", run_attempt: 1 };
   const jobs = ["mac", "mac-other"].map((name, index) => ({
     name, run_id: id, head_sha: sha, labels: [index ? "macos-15-intel" : "macos-15"], conclusion: "success",
-    steps: [{ name: index ? "Check the same package and Connect bundle" : "Check approved Connect", conclusion: "success" }, { name: "update", conclusion: "success" }],
+    steps: [{ name: index ? "Check the same package and Connect bundle" : "Check approved Connect", conclusion: "success" }, { name: "update", conclusion: "success" },
+      { name: "Recover in Applications after hard interruptions", conclusion: "success" },
+      { name: "Adopt the terminal service in personal Applications", conclusion: "success" }],
   }));
   const artifact = { name: "mac-test-only", id: 21, digest: "sha256:" + sha.repeat(2).slice(0, 64), workflow_run: { id, head_sha: sha, head_branch: "main", repository_id: project, head_repository_id: project } };
   assert.equal(evidence(sha, id, result, jobs, [artifact]), artifact);

@@ -33,7 +33,8 @@ export function evidence(commit, id, result, jobs, artifacts) {
     assert.equal(matches.length, 1);
     const [job] = matches;
     assert(job.run_id === id && job.head_sha === commit && job.conclusion === "success" && job.labels.includes(runner));
-    assert(job.steps.some(s => s.name === step && s.conclusion === "success"));
+    for (const required of [step, "Recover in Applications after hard interruptions", "Adopt the terminal service in personal Applications"])
+      assert(job.steps.some(s => s.name === required && s.conclusion === "success"));
     assert(job.steps.some(s => s.name.includes("update") && s.conclusion === "success"));
   }
   const found = artifacts.filter(a => a.name === "mac-test-only");
