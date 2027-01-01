@@ -231,12 +231,12 @@ test("the next answer is told that nobody is asked, Codex with the question beca
   await say(chat, "hi", gpt);
   await on(chat);
   await say(chat, "hi again", gpt);
-  assert.match(drivers.chatgpt.log.at(-1).text, /switched on Full auto for this chat/);
+  assert.match(drivers.chatgpt.log.at(-1).text, /switched on Full Auto for this chat/);
   await say(chat, "and again", gpt);
-  assert.doesNotMatch(drivers.chatgpt.log.at(-1).text, /Full auto/);
+  assert.doesNotMatch(drivers.chatgpt.log.at(-1).text, /Full Auto/);
   await off(chat);
   await say(chat, "once more", gpt);
-  assert.match(drivers.chatgpt.log.at(-1).text, /Full auto is off in this chat again/);
+  assert.match(drivers.chatgpt.log.at(-1).text, /Full Auto is off in this chat again/);
 
   const told = (more) => instructions({ model: "opus", access: "folder", commands: "contained", provider: "claude", ...more });
   assert.match(told(), /has to allow it and may be away/);
