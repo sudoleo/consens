@@ -270,7 +270,7 @@ jobs:
           BROWSER_FILES: ${{ inputs.files }}
         run: python scripts/browser_on_github.py --result test-results/browser.xml
       - uses: actions/upload-artifact@v7
-        if: always()
+        if: always() && (inputs.suite != 'browser-files' || env.BROWSER_TESTS)
         with:
           name: browser-emulator-results-${{ matrix.shard }}
           path: |

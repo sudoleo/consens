@@ -180,7 +180,9 @@ TITLE = "Browser files: "
 def seconds(begin: str | None, end: str | None) -> float:
     if not begin or not end:
         return 0
-    return max(0.0, (datetime.fromisoformat(end) - datetime.fromisoformat(begin)).total_seconds())
+    # A checkout without a venv uses the system's Python; before 3.11 it reads no "Z".
+    first, last = (datetime.fromisoformat(stamp.replace("Z", "+00:00")) for stamp in (begin, end))
+    return max(0.0, (last - first).total_seconds())
 
 
 def timing(run: dict, job: dict) -> str:
@@ -274,6 +276,10 @@ def main(arguments: list[str] | None = None) -> int:
         return follow(repo, number, commit, not args.no_wait)
     except Refused as refusal:
         print(f"[github] NO RESULT: {refusal}")
+        return 2
+    except (KeyError, TypeError, ValueError) as error:
+        # Python's own exit code for it is 1, which means red here.
+        print(f"[github] NO RESULT: GitHub answered in an unknown form ({type(error).__name__}: {error}).")
         return 2
 
 

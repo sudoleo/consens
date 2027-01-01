@@ -135,6 +135,13 @@ def test_nothing_else_is_green(root, monkeypatch, capsys, answer, code, said):
     assert said in out and "GREEN" not in out
 
 
+def test_an_answer_nobody_expected_is_no_red_test(root, monkeypatch, capsys):
+    GitHub(monkeypatch)
+    monkeypatch.setattr(github, "timing", lambda *_: {}["steps"])
+    assert call(root, monkeypatch) == 2
+    assert "unknown form (KeyError" in capsys.readouterr().out
+
+
 def test_not_waiting_names_the_call_for_later_and_is_not_green(root, monkeypatch, capsys):
     GitHub(monkeypatch, polls=2)
     assert call(root, monkeypatch, "--files", FILES[0], "--no-wait") == 2
