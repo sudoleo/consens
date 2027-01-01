@@ -72,7 +72,10 @@ final class Shell {
     @ObservationIgnored private var opening: URL?
     /// What was asked for last, which "Try again" loads again: the chat a
     /// notification or an ended page process had to bring, not the start.
-    @ObservationIgnored private(set) var address: URL
+    private(set) var address: URL
+    /// A chat or another page is on its way, not the start: the start's empty
+    /// field would stand for a page that never comes.
+    var opensElsewhere: Bool { phase == .covered && address != config.home }
     @ObservationIgnored private var loading: Task<Void, Never>?
     /// Counts the loads, so that only the latest one moves the cover.
     @ObservationIgnored private var visit = 0

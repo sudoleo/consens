@@ -329,6 +329,9 @@ sucht sie im Fenster):
   der leere Start da. Ein Widget-Link, „Neuer Chat“ am Symbol und eine
   Mitteilung gehen vor. Gehört der Chat zu einem anderen Konto oder ist er
   gelöscht, zeigt die Seite den Start (`chat-address.js`).
+  Solange ein Chat oder eine andere Seite unterwegs ist
+  (`Shell.opensElsewhere`), zeigt die App nur die Abdeckung und kein
+  Startfeld; Feld und Chat kommen zusammen.
 - **Tippen auf die Statusleiste** scrollt die Scroll-View der WebView nach
   oben (`scrollsToTop` bleibt an). Der Thread scrollt im Dokument, nicht in
   einem eigenen Kasten; ein innerer Scroll-Bereich (ein Blatt) folgt dem

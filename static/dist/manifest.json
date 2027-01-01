@@ -1,5 +1,5 @@
 {
-  "sources": "cf2f2d68aaf1",
+  "sources": "3cf84fc0a22e",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -856,7 +856,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.dada2abbe872.js",
+      "src": "/static/dist/app.fab5f4073614.js",
       "module": false,
       "defer": true
     }
@@ -1291,8 +1291,8 @@
   "previous_assets": [
     "app.ea31fc97769d.css",
     "app.b2e8ba0670e4.css",
+    "app.dada2abbe872.js",
     "app.6cba04ab6062.js",
-    "app.8fada38b3f42.js",
     "auth.57aa7a91e112.js",
     "auth.3c2fb4d46f34.js",
     "demo.61fd576c8eaf.js",
