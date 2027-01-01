@@ -19,9 +19,6 @@ for scale in [1, 2] {
         precondition(extent.width < rect.width - 30)
         text.draw(at: NSPoint(x: (rect.width - extent.width) / 2, y: rect.height - y - extent.height / 2), withAttributes: style)
     }
-    // Finder draws the file name in black or white according to the user's appearance.
-    NSColor(srgbRed: 0.46, green: 0.46, blue: 0.46, alpha: 1).setFill()
-    NSBezierPath(roundedRect: NSRect(x: 237, y: 118, width: 86, height: 26), xRadius: 13, yRadius: 13).fill()
     line("Doppelklick auf consens", y: 45, size: 23, weight: .semibold, color: ink)
     line("Double-click consens", y: 74, size: 18, weight: .medium, color: detail)
     line("Die App kopiert sich selbst in „Programme“.", y: 286, size: 16, weight: .medium, color: ink)

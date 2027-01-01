@@ -16,7 +16,7 @@ const limit = 68 * 1024 * 1024;
 export function versionForRelease(record) {
   const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(record.version);
   assert(match && (Number(match[1]) > 1 || (Number(match[1]) === 1 && (Number(match[2]) > 17 ||
-    (Number(match[2]) === 17 && Number(match[3]) > 17)))), "Zuerst eine neuere Connect-Fassung freigeben.");
+    (Number(match[2]) === 17 && Number(match[3]) > 19)))), "Zuerst eine neuere Connect-Fassung freigeben.");
   assert.equal(record.file, "consens-connect-" + record.version + ".mjs");
   return record.version;
 }
@@ -158,6 +158,8 @@ function checkout(commit) {
   assert.equal(run("git", ["status", "--porcelain"]), "", "Verwende einen unveränderten Checkout.");
   const record = JSON.parse(fs.readFileSync("static/connect/manifest.json"));
   const version = versionForRelease(record);
+  const approved = JSON.parse(fs.readFileSync("scripts/connect-release.json"));
+  assert.deepEqual(approved, { version, sha256: record.sha256 });
   assert.equal(digest(path.join("static/connect", record.file)), record.sha256);
   return version;
 }
@@ -180,6 +182,7 @@ async function main(commit) {
   terminal.close();
   assert.equal(answer, "SIGNIEREN", "Abgebrochen.");
   assert.equal(checkout(commit), version);
+  assert.equal(api("git/ref/heads/main").object.sha, commit, "main hat sich während der Bestätigung geändert.");
   const key = identity();
   const final = finish(folder, dmg, record, key);
   fs.mkdirSync(path.dirname(output), { recursive: true });

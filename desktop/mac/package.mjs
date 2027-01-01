@@ -93,7 +93,11 @@ export function sign(app, arch, temp, identity = "-") {
     one(part, "--identifier", id + ".connect", "--entitlements", path.join(mac, "node-" + cpu + ".entitlements"));
     return part;
   });
-  combine(parts, runtime);
+  // lipo needs room for a second runtime while it writes. Keep that work off the mounted image.
+  const combined = path.join(temp, "runtime-signed");
+  combine(parts, combined);
+  fs.unlinkSync(runtime);
+  fs.copyFileSync(combined, runtime, fs.constants.COPYFILE_EXCL);
   one(app);
   signed(app, arch, identity);
 }

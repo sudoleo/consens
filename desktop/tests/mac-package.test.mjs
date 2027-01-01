@@ -29,7 +29,7 @@ test("the receipt belongs to both processors of the selected run", () => {
     assert.throws(() => evidence(sha, id, result, jobs, items));
   assert.throws(() => unpack("", Buffer.from("other"), artifact.digest, version));
   assert.equal(versionForRelease({ version, file: "consens-connect-1.18.0.mjs" }), version);
-  assert.throws(() => versionForRelease({ version: "1.17.17", file: "consens-connect-1.17.17.mjs" }));
+  for (const previous of ["1.17.17", "1.17.19"]) assert.throws(() => versionForRelease({ version: previous, file: "consens-connect-" + previous + ".mjs" }));
 });
 
 test("the notary tool and the receipt agree", () => {

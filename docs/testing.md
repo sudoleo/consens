@@ -226,7 +226,7 @@ prüft, dass die Tastatur bleibt, wo sie war, und antwortet mit einem Klick (der
 Benutzerordner aus dem Ordnerdialog ist dabei der, den das Programm ablehnt). Mit `look` am
 Ende klickt es nicht und zeigt nur drei Fenster für ein paar Sekunden. `rehearse.mjs move` spielt am Mac ersten Start, Update und
 ein kaputtes Update in `/Applications` durch und läuft nur in der CI. Hat GitHub keinen Mac mit Apple-Chip frei („not acquired by
-Runner“), prüft `gh workflow run desktop.yml -f mac=macos-26-intel` nur den Mac-Teil mit
+Runner“), prüft `gh workflow run desktop.yml -f mac=macos-15-intel` nur den Mac-Teil mit
 dem gemeinsamen DMG auf Intel. Als Beleg taugt dort der Umzug; der Rechner ist so langsam, dass
 Rechenzeit und Ordnerdialog dort nichts aussagen. Ein Fenster zeichnet `consens --picture pair light
 <Datei>` unsichtbar (gebaut mit `--features picture`). Die Seite darin prüft

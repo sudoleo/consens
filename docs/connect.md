@@ -480,8 +480,8 @@ Grenze gerissen, wird die CI rot (`scripts/build_desktop.mjs`,
 | Speicher in Ruhe, beide Prozesse | Mac 50 MB, Windows 60 MB (Private Working Set) | 40 bis 42 MB (Hülle 16, der Rest Node); Windows in der CI 13 MB |
 | Rechenzeit in Ruhe | 1 s je Stunde (auf den geteilten Maschinen der CI 2 s) | 0,2 bis 0,6 s, hochgerechnet aus dem mittleren von sieben Abschnitten zu 30 s: Auf den geteilten Macs der CI braucht zeitweise auch ein Node, das nur auf die Uhr sieht, ein Vielfaches. Die Grenze wächst dort in diesem Verhältnis mit, höchstens auf das Vierfache (`processorLimit`) |
 | Schreiben in Ruhe | nichts | nichts |
-| Download | Universal-DMG 68 MiB, sonst 50 MiB | Getrennt 29,4 MiB für Apple-Chips und 32,3 MiB für Intel |
-| Installiert, ohne Codex | Universal-App 230 MiB, sonst 200 MiB | Getrennt 107,0 und 111,4 MiB |
+| Download | Universal-DMG 68 MiB, sonst 50 MiB | Gemeinsam 58,2 MiB, getrennt 29,4 MiB für Apple-Chips und 32,3 MiB für Intel |
+| Installiert, ohne Codex | Universal-App 230 MiB, sonst 200 MiB | Gemeinsam 217,4 MiB, getrennt 107,0 und 111,4 MiB |
 
 Beim Start auf dem Mac gibt Node vorübergehend belegten Speicher mit `MallocSpaceEfficient=1` frühzeitig
 zurück. Vorgaben aus der Umgebung bleiben erhalten. Die Hülle begrenzt ihre Einstellung auf Connect,
@@ -521,7 +521,7 @@ nur zum Probieren.
   Stand einen frischen GitHub-Bau ohne wiederverwendete Build-Caches.
   Beide Macs prüfen dieselbe Datei, der zweite erzeugt die eingebettete Fassung
   von Connect zum Vergleich erneut. Vor der Signatur müssen eine freigegebene
-  Connect-Fassung über 1.17.17 und `node scripts/build_connect.mjs --check --release`
+  Connect-Fassung über 1.17.19 und `node scripts/build_connect.mjs --check --release`
   vorliegen. Das Skript vergleicht Herkunft, beide Prüfungen, Archiv, DMG und
   alle App-Dateien mit dem Bauprotokoll. Es übernimmt die Finder-Anordnung.
   Nach persönlicher Bestätigung übermittelt es die signierte App in einem ZIP und
