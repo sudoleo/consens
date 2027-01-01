@@ -37,11 +37,11 @@ def test_the_helpers_go_beside_the_chat_and_back(browser, phase4_server, view):
         rows = section.locator(":scope > .helper-rows .helper-row")
         there, back = page.get_by_role("button", name=THERE), page.get_by_role("button", name=BACK)
         expect(page.locator("#planBar")).to_be_visible()
-        bar.locator(".helper-bar-line").click()
+        bar.locator(".helper-overview").click()
         expect(bar.locator(".helper-row")).to_have_count(3)
         page.locator("#helperBar:not(.is-moving)").wait_for()
         # The button covers neither the time nor the chevron.
-        move, time, chevron = there.bounding_box(), bar.locator(".helper-bar-line > .helper-time").bounding_box(), bar.locator(".helper-bar-line > .chevron").bounding_box()
+        move, time, chevron = there.bounding_box(), bar.locator(".helper-bar-line > .helper-time").bounding_box(), bar.locator(".helper-overview > .chevron").bounding_box()
         assert time["x"] + time["width"] <= move["x"] and move["x"] + move["width"] <= chevron["x"] + 1
         picture(page, f"helfer-vorher-{suffix(view)}")
 
@@ -122,7 +122,7 @@ def test_waking_one_helper_keeps_the_others_in_history(browser, phase4_server):
         again = {**helpers[2], "request": "next-round"}
         frame(page, "activity", version=1, id="call-3/tool", kind="tool", name="delegate", status="running", helpers=[again])
         bar = page.locator("#helperBar")
-        bar.locator(".helper-bar-line").click()
+        expect(bar.locator(".helper-overview")).to_be_hidden()
         expect(bar.locator(".helper-row")).to_have_count(1)
         expect(bar.locator(".helper-row")).to_contain_text(again["title"])
         page.get_by_role("button", name=THERE).click()

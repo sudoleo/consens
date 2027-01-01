@@ -39,9 +39,9 @@
   }
 
   // `host`: the element in the field. `id`: the list's. `kept`: under which
-  // name it is remembered whether the list is open. `label` names the list,
-  // `rows` are in it and `line` in the button, before the chevron.
-  function create(host, { id, kept, label, rows, line: words }) {
+  // name it is remembered whether the list is open. `label` names the list.
+  // With a separate line action the chevron alone controls the list.
+  function create(host, { id, kept, label, rows, line: words, activate }) {
     let motion = null, leaving = false, open = false;
     try { open = sessionStorage.getItem(kept) === "open"; } catch (_) { /* closed then */ }
 
@@ -57,9 +57,17 @@
     const line = document.createElement("button");
     line.className = "helper-bar-line";
     line.type = "button";
-    line.setAttribute("aria-controls", list.id);
-    line.append(...words, chevron);
-    line.addEventListener("click", () => turn(!open));
+    const toggle = activate ? document.createElement("button") : line;
+    if (activate) {
+      toggle.className = "helper-overview";
+      toggle.type = "button";
+      toggle.setAttribute("aria-label", App.t(label));
+      line.addEventListener("click", () => activate(line));
+    }
+    toggle.setAttribute("aria-controls", list.id);
+    line.append(...words);
+    toggle.append(chevron);
+    toggle.addEventListener("click", () => turn(!open));
     list.addEventListener("scroll", cut, { passive: true });
     // A question over the field or the keyboard leaves it less room (helpers.css).
     if (window.ResizeObserver) new ResizeObserver(() => { if (!list.hidden) cut(); }).observe(list);
@@ -68,7 +76,7 @@
       if (event.key !== "Escape" || !open || event.defaultPrevented) return;
       event.preventDefault();
       event.stopPropagation();
-      line.focus({ preventScroll: true });
+      toggle.focus({ preventScroll: true });
       turn(false);
     });
     host.replaceChildren(list, line);
@@ -144,15 +152,26 @@
       settle(unfold);
     }
     function unfold() {
-      line.setAttribute("aria-expanded", String(open));
+      toggle.setAttribute("aria-expanded", String(open));
+      if (activate) host.classList.toggle("has-overview", open);
       list.hidden = !open;
       if (open) cut();
     }
 
     return {
-      line, get open() { return open; },
+      line, toggle, get open() { return open; },
       // `draw` writes what it says. `still`: another chat's stands there as it is.
-      show(draw, { still = false } = {}) { settle(() => { host.hidden = false; draw(); unfold(); }, { still }); },
+      show(draw, { still = false, overview = true } = {}) {
+        settle(() => {
+          host.hidden = false;
+          if (activate) {
+            toggle.hidden = !overview;
+            if (!overview) open = false;
+          }
+          draw();
+          unfold();
+        }, { still });
+      },
       // After a change that keeps its height.
       drawn() { if (open && !host.hidden) cut(); },
       leave(still) {

@@ -106,6 +106,7 @@ describe("the size of what /app loads at the start", () => {
 
   it("stays under its limits", () => {
     const app = built.scripts.find(script => script.name === "app").src;
+    // The helper frame, switching and retry must work before the reader downloads.
     expect(size(app), "app.js in kB").toBeLessThan(1472);
     expect(size(built.styles.app), "app.css in kB").toBeLessThan(868);
     const start = [...built.scripts.map(script => script.src), built.styles.app];
