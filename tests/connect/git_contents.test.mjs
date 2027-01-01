@@ -215,3 +215,56 @@ test("boundary: a staged version after the discard preview keeps the worktree", 
   await copies.drop(id, { checked: true });
   assert.equal(git(folder, "show", ":a"), ".env");
 });
+
+test("guard: publishing a copy without hard links never overwrites a concurrent save", async t => {
+  const { project } = await setup(t);
+  const { besides, exchange, look } = await import("../../connect/exchange.mjs");
+  const { renameSync } = fs;
+  t.mock.method(fs, "linkSync", () => { throw Object.assign(new Error("unsupported"), { code: "ENOTSUP" }); });
+  t.mock.method(fs, "renameSync", (from, to) => {
+    if (path.basename(to) === "b") write(project, "mine", "b");
+    return renameSync(from, to);
+  });
+  assert.throws(() => exchange(project, "b", null, look(project, "a"), besides()), { code: "ENOTSUP" });
+  assert.ok(!fs.existsSync(path.join(project, "b")) || read(project, "b") === "mine");
+});
+
+test("guard: a skipped build directory is not proof that its contents exist elsewhere", async t => {
+  const { copies, id, folder } = await setup(t);
+  fs.mkdirSync(path.join(folder, "node_modules"));
+  write(folder, "only here", "node_modules/draft");
+  const lost = await copies.unsaved(id, () => true, true, true);
+  assert.ok(lost.git || lost.rest.some(entry => entry.name === "node_modules/draft"));
+});
+
+test("guard: a staged file with a second version on disk cannot be discarded", async t => {
+  const { copies, id, folder, trees } = await setup(t);
+  write(folder, "only staged");
+  git(folder, "add", "a");
+  git(folder, "update-index", "--assume-unchanged", "a");
+  write(folder, "saved");
+  write(folder, "second", "b");
+  assert.ok((await copies.unsaved(id)).git);
+  await assert.rejects(trees.commit(folder, "commit"), { code: "merge_open" });
+  assert.equal(git(folder, "show", ":a"), "only staged");
+  assert.equal(read(folder), "saved");
+});
+
+test("guard: a staged deletion followed by a new file does not silently restage it", async t => {
+  const { folder, trees } = await setup(t);
+  git(folder, "rm", "--cached", "a");
+  write(folder, "only on disk");
+  write(folder, "second", "b");
+  await assert.rejects(trees.commit(folder, "commit"), { code: "merge_staged" });
+  assert.equal(git(folder, "ls-files", "a"), "");
+  assert.equal(read(folder), "only on disk");
+});
+
+test("guard: even a staged version identical to the project can differ from the worktree", async t => {
+  const { copies, id, folder, project } = await setup(t);
+  write(folder, "only staged");
+  git(folder, "add", "a");
+  write(folder, "base");
+  write(project, "only staged");
+  assert.ok((await copies.unsaved(id)).git);
+});

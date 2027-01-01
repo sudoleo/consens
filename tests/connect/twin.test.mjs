@@ -1621,3 +1621,15 @@ test("neither a message on its way nor a schedule waiting for the account can cr
   assert.equal((await message).json.code, "cancelled");
   assert.equal(drivers.claude.log.length, 1);
 });
+
+test("discarding a folder copy keeps its only version separately and stops on uncertain Git data", async t => {
+  const { app, chat, post, copy } = await twin(t, {}, save({ "a": "only here" }));
+  const shown = (await post("drop", {})).json;
+  assert.equal((await post("drop", consent(shown))).status, 200);
+  assert.equal(fs.readFileSync(path.join(app.store.get(chat).moved.kept, "a"), "utf8"), "only here");
+  const second = await twin(t, {}, "hello", { copied: true, prepare: at => committed(at(".")) });
+  git(second.copy(), "commit", "-qm", "only here", "--allow-empty");
+  const warning = (await second.post("drop", {})).json;
+  assert.equal((await second.post("drop", consent(warning))).json.code, "copy_uncertain");
+  assert.equal(git(second.copy(), "log", "-1", "--format=%s").trim(), "only here");
+});

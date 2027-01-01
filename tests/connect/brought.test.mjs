@@ -780,8 +780,8 @@ test("in a project with Git nothing is written by itself, not even where it can 
   const one = await setup(t, { prepare: inGit });
   one.app.runs.projects.copies.worktrees = false;
   await one.give([{ title: "Copied", task: save({ "new.txt": "ok" }) }]);
-  t.after(() => t.diagnostic(JSON.stringify({ running: one.app.runs.running.size, waiting: one.app.letters.timers.size, waking: one.app.letters.waking.size, telling: one.app.coordination.timers.size, bringing: one.app.coordination.bringing.size, runs: [...one.app.runs.running.values()].map(({ step, begun, queued }) => ({ step, begun, queued })) })));
-  await one.quiet();
+  const info = () => t.diagnostic(JSON.stringify({ running: one.app.runs.running.size, waiting: one.app.letters.timers.size, waking: one.app.letters.waking.size, telling: one.app.coordination.timers.size, bringing: one.app.coordination.bringing.size, runs: [...one.app.runs.running.values()].map(({ step, begun, queued }) => ({ step, begun, queued })), count: one.drivers.claude.log.length, turns: [...one.app.store.chats.values()].map(({turn_count, title, id}) => ({turn_count, title, open: one.app.runs.open(id), waiting: one.app.letters.timers.has(id), telling: one.app.coordination.timers.has(id) })) }));
+  try { await one.quiet(); } catch (e) { info(); throw e; }
   assert.deepEqual([one.read("new.txt"), one.read("new.txt", one.named("Copied").twin.folder)], [null, "ok"]);
   assert.match(one.reports().at(-1), /not in the project until the person takes it over/);
   one.app.runs.projects.copies.worktrees = true;
