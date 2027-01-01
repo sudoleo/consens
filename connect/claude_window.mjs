@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { registerPrompt } from "./local_prompt.mjs";
 import os from "node:os";
@@ -115,22 +116,45 @@ export async function runClaudeTerminal(dir) {
 // The distributable is a single module. From source the entry is cli.mjs.
 const entry = fileURLToPath(import.meta.url.endsWith("/claude_window.mjs") ? new URL("./cli.mjs", import.meta.url) : import.meta.url);
 
-// An empty directory is never used until Windows has removed all inherited
-// permissions and granted the current account access to it and its children.
+// Put a protected ACL on the directory at creation. Its only rule must
+// cover the directory, files and subdirectories of this Windows user.
+const privateFolder = String.raw`
+$ErrorActionPreference = 'Stop'
+try {
+  $me = [Security.Principal.WindowsIdentity]::GetCurrent().User
+  $acl = [Security.AccessControl.DirectorySecurity]::new()
+  $acl.SetAccessRuleProtection($true, $false)
+  $acl.SetOwner($me)
+  $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($me, 'FullControl', 'ContainerInherit, ObjectInherit', 'None', 'Allow'))
+} catch { exit 10 }
+try {
+  $path = $env:CONSENS_JOB
+  if ([IO.Directory]::Exists($path)) { exit 11 }
+  $folder = [IO.Directory]::CreateDirectory($path, $acl)
+  if ($folder.Attributes -band [IO.FileAttributes]::ReparsePoint) { exit 12 }
+} catch { exit 13 }
+try {
+  $actual = $folder.GetAccessControl()
+  if (!$actual.AreAccessRulesProtected) { exit 14 }
+  $rules = $actual.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])
+  if ($rules.Count -ne 1) { exit 15 }
+  if ($rules[0].IdentityReference.Value -ne $me.Value) { exit 16 }
+  if ($rules[0].AccessControlType -ne 'Allow' -or $rules[0].InheritanceFlags -ne 'ContainerInherit, ObjectInherit') { exit 17 }
+} catch { exit 18 }
+exit 0`;
+
 async function launchFolder(dir) {
-  const folder = fs.mkdtempSync(path.join(dir, "consens-claude-"));
-  if (process.platform !== "win32") return folder;
-  try {
-    const identity = await run(system("whoami"), ["/user", "/fo", "csv", "/nh"], { timeout: 5000 });
-    const sid = identity.code === 0 && identity.stdout.match(/"(S-\d+(?:-\d+)+)"\s*$/)?.[1];
-    if (!sid) throw new Error("local identity unavailable");
-    const result = await run(system("icacls"), [folder, "/inheritance:r", "/grant:r", "*" + sid + ":(OI)(CI)F", "/q"], { timeout: 5000 });
-    if (result.code !== 0 || !fs.lstatSync(folder).isDirectory() || fs.readdirSync(folder).length) throw new Error("private directory unavailable");
-    return folder;
-  } catch (error) {
-    try { fs.rmdirSync(folder); } catch { /* not empty or gone */ }
-    throw error;
+  if (process.platform !== "win32") return fs.mkdtempSync(path.join(dir, "consens-claude-"));
+  const folder = path.join(dir, "consens-claude-" + randomUUID());
+  const { code } = await run(POWERSHELL, ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", privateFolder],
+    { env: { ...process.env, CONSENS_JOB: folder }, timeout: 10000 });
+  if (code !== 0) {
+    if (code >= 14 && code <= 18) {
+      try { fs.rmdirSync(folder); } catch { /* not empty or gone */ }
+    }
+    throw new Error("private directory unavailable (" + code + ")");
   }
+  return folder;
 }
 
 

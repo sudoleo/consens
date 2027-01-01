@@ -63,7 +63,9 @@ def test_open_claude_window(browser, phase4_server, view, language):
     de = language == "de"
     try:
         dialog = open_setup(page, "{device:App.connect.devices()[0].id,plan:'claude'}")
-        primary = dialog.locator("button[data-main]")
+        # The previous view is inert during the crossfade.
+        current = dialog.locator(".connect-view:not([inert])")
+        primary = current.locator("button[data-main]")
 
         def state(name, german, english):
             expect(primary).to_have_count(1)
@@ -115,10 +117,11 @@ def test_open_claude_window(browser, phase4_server, view, language):
         shot(page, f"befehl-{language}-{suffix(view)}")
         pc.devices[0]["providers"]["claude"] = provider("claude", "signed_out", "claude_free")
         page.evaluate("App.connect.load({force:true})")
+        expect(primary).to_have_count(1)
         expect(primary).to_have_text("Anderes Konto verwenden" if de else "Use another account")
         shot(page, f"abo-{language}-{suffix(view)}")
         primary.click()
-        expect(dialog.locator("code")).to_be_visible()
+        expect(current.locator("code")).to_be_visible()
         pc.devices[0]["providers"]["claude"] = provider("claude")
         expect(dialog).to_have_attribute("data-step", "4", timeout=8000)
     finally:

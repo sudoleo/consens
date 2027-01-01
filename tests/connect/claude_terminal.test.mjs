@@ -220,18 +220,24 @@ test("Windows protects the folder and launch data for this account alone", { ski
   const dir = tempDir();
   let examined = false;
   const start = (_, args, { env: { CONSENS_JOB } }) => {
-    const testAcl = [
-      "$ErrorActionPreference = 'Stop'",
-      "$owner = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value",
-      "foreach ($item in @($env:CONSENS_JOB, (Join-Path $env:CONSENS_JOB 'login.json'))) {",
-      "  $acl = Get-Acl -LiteralPath $item",
-      "  if ($item -eq $env:CONSENS_JOB -and !$acl.AreAccessRulesProtected) { exit 1 }",
-      "  $rules = $acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])",
-      "  if ($rules.Count -ne 1 -or $rules[0].IdentityReference.Value -ne $owner) { exit 1 }",
-      "}",
-    ].join("\n");
-    assert.equal(spawnSync(POWERSHELL, ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", testAcl],
-      { env: { ...process.env, CONSENS_JOB }, windowsHide: true, timeout: 10000 }).status, 0);
+    // Inspect both objects independently after login.json is created.
+    const testAcl = String.raw`
+      $ErrorActionPreference = 'Stop'
+      $me = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+      $n = 0
+      foreach ($item in @($env:CONSENS_JOB, [IO.Path]::Combine($env:CONSENS_JOB, 'login.json'))) {
+        $n += 10
+        $acl = Get-Acl -LiteralPath $item
+        if ($n -eq 10 -and !$acl.AreAccessRulesProtected) { exit ($n + 1) }
+        $rules = $acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])
+        if ($rules.Count -ne 1) { exit ($n + 2) }
+        if ($rules[0].IdentityReference.Value -ne $me) { exit ($n + 3) }
+        if ($rules[0].AccessControlType -ne 'Allow') { exit ($n + 4) }
+      }
+      exit 0`;
+    const result = spawnSync(POWERSHELL, ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", testAcl],
+      { env: { ...process.env, CONSENS_JOB }, windowsHide: true, timeout: 15000 });
+    assert.equal(result.status, 0, "private folder and file permissions");
     examined = true;
     return spawn(process.execPath, ["-e", ""], { stdio: "ignore" });
   };
