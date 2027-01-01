@@ -115,7 +115,9 @@ export class Branches {
     const apart = parts.some(([other]) => other !== main.id && store.get(other)?.signed !== true);
     // From here on it is in the list.
     store.save({
-      ...made, project: apart ? { ...project, access: "own" } : project, ...(keyed(main) ? { keyed: true } : {}), ...(helping ? { helping } : {}), signed, updated_at: new Date().toISOString(),
+      ...made, ...(store.get(main.id)?.autoOff ? { autoOff: true } : {}), ...(main.coordinates ? { coordinates: true } : {}),
+      ...(main.isolated || main.started_by ? { isolated: true, apart: true, moved: { after: turns.length, branch: true } } : {}),
+      project: apart ? { ...project, access: "own" } : project, ...(keyed(main) ? { keyed: true } : {}), ...(helping ? { helping } : {}), signed, updated_at: new Date().toISOString(),
       // Its changes stay with the other one; this one gets a copy of its own as soon as it works.
       ...(main.twin || main.apart ? { apart: true, ...this.from(main), moved: { after: turns.length, branch: true } } : {}),
       turn_count: turns.length, turns: turns.map((turn) => turn.id), query: last.question.slice(0, LISTED_QUESTION).toWellFormed(), model_label: last.agent_settings.label,

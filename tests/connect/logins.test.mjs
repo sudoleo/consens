@@ -221,7 +221,7 @@ test("from the page: signed, only what is switched on, and the next question has
   drivers.claude.closed.add("tickets");
   const chat = await newChat(server);
   const says = async (text) => {
-    const { frames } = await (await server.request("POST", "/agent", await browser.sign("POST /agent", question(chat, text, { project: { id: "", access: "all" } })))).finish();
+    const { frames } = await (await server.request("POST", "/agent", await browser.sign("POST /agent", question(chat, text, { project: { id: "", access: "all", follow_auto: true, consent: 2 } })))).finish();
     return frames.at(-1).data.turn;
   };
   const list = async () => (await server.ask("GET", "/access")).json.tools[0];

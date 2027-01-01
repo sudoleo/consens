@@ -9,7 +9,7 @@ import { shownPath } from "../../connect/text.mjs";
 import { callTool } from "./fake_driver.mjs";
 import { granted, newChat, question, until } from "./helpers.mjs";
 
-const ALL = { access: "all", id: "" };
+const ALL = { access: "all", id: "", consent: 2, follow_auto: true };
 const select = (folder) => "use " + JSON.stringify([["work_in_folder", { path: folder }]]);
 
 async function start(t) {

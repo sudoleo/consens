@@ -92,7 +92,7 @@ export const publicProject = (chat) => {
   const { id, name, access } = chat?.project || OWN;
   // A chat that includes unsigned messages cannot follow the default.
   const off = chat?.autoOff || (chat?.turn_count && chat.signed !== true && !chat.allowed?.auto);
-  return { id, name, access, ...(keyed(chat) ? { keyed: true } : {}), ...(off ? { auto_off: true } : chat?.allowed?.auto ? { auto: true } : chat?.allowed?.follow ? { follow_auto: true } : {}), ...(chat?.allowed?.cloud ? { cloud: true } : {}), ...(access !== "own" && (chat?.twin || chat?.apart) ? { copy: true, ...(chat.twin?.tree ? { tree: true } : {}) } : {}) };
+  return { id, name, access, ...(keyed(chat) ? { keyed: true } : {}), ...(off ? { auto_off: true } : chat?.allowed?.auto?.consent === 2 ? { auto: true } : chat?.allowed?.follow?.consent === 2 ? { follow_auto: true } : {}), ...(chat?.allowed?.cloud ? { cloud: true } : {}), ...(access !== "own" && (chat?.twin || chat?.apart) ? { copy: true, ...(chat.twin?.tree ? { tree: true } : {}) } : {}) };
 };
 
 export class Access {
@@ -141,6 +141,8 @@ export class Access {
     this.known = {
       ...EMPTY, connection: typeof found?.connection === "string" ? found.connection : "", most: LEVELS.includes(found?.most) ? found.most : "",
       // Only a choice made with an explicit confirmation covers every chat.
+      consent: found?.consent === 2 ? 2 : 0,
+      originals: list(found?.originals, entry => FOLDER_ID.test(entry.id) && typeof entry.at === "string"),
       wholeConfirmed: found?.most === "all" && found.wholeConfirmed === true,
       folderAuto: found?.most === "folder" && found.folderAuto === true,
       // A withdrawal followed by the same grant invalidates open confirmations.
@@ -198,17 +200,40 @@ export class Access {
   get most() { return this.state.most; }
 
   get fullAuto() {
-    const { most, wholeConfirmed, folderAuto } = this.state;
+    const { most, wholeConfirmed, folderAuto, consent } = this.state;
+    if (consent !== 2) return false;
     return (most === "all" && wholeConfirmed === true) || (most === "folder" && folderAuto === true);
   }
 
-  /** A device can change the default only for folders already granted here. */
-  setFolderAuto(on, device = "") {
-    this.save(({ most, devices }) => {
-      if (most !== "folder" || typeof on !== "boolean" || (on && !devices.some(key => key.id === device))) no(409, "access_denied");
-      return { folderAuto: on };
+  turnOff() {
+    this.save(() => ({ folderAuto: false, wholeConfirmed: false, consent: 2 }));
+    this.onLess();
+  }
+
+  /** The original may change only on the same connection, with the same folder and signing device. */
+  original(id) {
+    const { originals = [], grantsVersion, devices } = this.state;
+    const grant = originals.find(one => one.id === id);
+    if (!grant || grant.version !== grantsVersion || !devices.some(one => one.id === grant.device)) return false;
+    const folder = this.folder(id, "all");
+    return Boolean(folder && this.usable(folder) && sameFolder(grant.at, identityOf(folder.path)));
+  }
+
+  originalToken(id) {
+    return this.original(id) ? this.state.originals.find(one => one.id === id)?.token || "" : "";
+  }
+
+  setOriginal(id, device) {
+    this.save(({ originals = [], grantsVersion, devices }) => {
+      const kept = originals.filter(one => one.id !== id);
+      if (device) {
+        const folder = this.folder(id, "all");
+        if (!this.grants("folder") || !folder || !this.usable(folder) || !devices.some(one => one.id === device)) no(409, "access_denied");
+        kept.push({ id, device, token: randomBytes(16).toString("hex"), at: identityOf(folder.path), version: grantsVersion });
+      }
+      return { originals: kept };
     });
-    if (!on) this.onLess();
+    if (!device) this.onLess();
   }
 
   /** What is switched on of the person's own skills and servers, each with the print it had then (extras.mjs). */
@@ -225,7 +250,8 @@ export class Access {
     const known = devices.find(({ id }) => id === key);
     const waiting = this.asked().find(({ id }) => id === key);
     return {
-      most, full_auto: this.fullAuto, asking: this.asking, now: this.now(), folders: listed.map((folder) => this.publicFolder(folder, listed)),
+      most, consent: 2, full_auto: this.fullAuto, ...((most === "all" || this.state.folderAuto) && !this.state.consent ? { needs_consent: true } : {}),
+      originals: (this.state.originals || []).filter(({ id }) => this.original(id)).map(({ id }) => id), asking: this.asking, now: this.now(), folders: listed.map((folder) => this.publicFolder(folder, listed)),
       chosen: chosen && folders.some(({ id, removed }) => id === chosen.id && !removed) ? chosen : null, commands,
       key: { id: key, state: known ? "allowed" : waiting ? "waiting" : "unknown", code: waiting?.code || "" },
       devices: [
@@ -499,16 +525,17 @@ export class Access {
 
   // At the computer ---------------------------------------------------------
 
-  grant(level, folderAuto) {
+  grant(level, folderAuto, consent) {
     if (!LEVELS.includes(level)) return false;
     let less = false;
     if (this.question?.what === "access") this.question = null;
-    this.save(({ most, folderAuto: before }) => {
+    this.save(({ most, folderAuto: before, wholeConfirmed }) => {
       if (folderAuto !== undefined && (most !== "folder" || level !== "folder")) no(409, "access_denied");
       less = Boolean(most) && above(most, level);
-      const next = level === "folder" && (folderAuto === true || (folderAuto === undefined && before));
-      less ||= before && !next;
-      return { most: level, wholeConfirmed: level === "all", folderAuto: next, declined: [], ...(less ? { grantsVersion: randomBytes(16).toString("hex") } : {}) };
+      const next = level === "folder" && folderAuto === true && consent === 2;
+      const whole = level === "all" && consent === 2;
+      less ||= (before && !next) || (wholeConfirmed && !whole);
+      return { most: level, consent: consent === 2 ? 2 : 0, wholeConfirmed: whole, folderAuto: next, declined: [], ...(less ? { grantsVersion: randomBytes(16).toString("hex") } : {}) };
     });
     if (less) this.onLess();
     return true;
@@ -523,10 +550,10 @@ export class Access {
   }
 
   /** Only pairing calls this: from now on the file belongs to this connection. Whoever was approved under the old one has to ask again. */
-  begin(level, browser) {
+  begin(level, browser, consent) {
     const given = readBrowser(browser);
     const now = this.clock();
-    this.save(() => ({ wholeConfirmed: level === "all", folderAuto: false, most: LEVELS.includes(level) ? level : "", devices: given ? [{ ...given, added_at: now, used_at: now }] : [], tools: [], declined: [] }), { anew: true });
+    this.save(() => ({ originals: [], consent: consent === 2 ? 2 : 0, wholeConfirmed: level === "all" && consent === 2, folderAuto: false, most: LEVELS.includes(level) ? level : "", devices: given ? [{ ...given, added_at: now, used_at: now }] : [], tools: [], declined: [] }), { anew: true });
   }
 
   /** Resolves to "" when the folder was taken, or why not: "missing", "blocked", "remote". */

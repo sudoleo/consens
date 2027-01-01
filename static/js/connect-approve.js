@@ -339,8 +339,8 @@
   function habits(device, parts) {
     const own = device.online && !device.updateRequired ? access.of(device.id) : null;
     if (own?.status !== "ready") return [];
-    const auto = own.most === "folder" && own.fullAuto != null && parts.switchRow(device, "auto", "Full auto",
-      "All chats can open web addresses and run commands even outside your folders without asking. You can turn this off in each chat.",
+    const auto = (own.fullAuto || own.accessWindow && own.most !== "own") && parts.switchRow(device, "auto", "Full auto",
+      "Confirm on this computer. All chats and scheduled tasks can run commands, delete files even outside your folders and send data over the internet without asking.",
       own.fullAuto, on => turn(device, own, "/access/auto", on));
     return [auto, usesIt(device, own, parts), balanceRow(device, parts), App.planLater?.row?.(device, parts), hurries(device, own, parts), App.computerLoad?.row?.(device, parts)].filter(Boolean);
   }
@@ -376,7 +376,7 @@
   }
 
   async function turn(device, own, path, on) {
-    if (on && path === "/access/auto" && own.key.state !== "allowed") return open(device.id);
+    if (on && path === "/access/auto") return access.askThere(device.id, "access");
     try {
       await App.connect.ask(device.id, "POST", path, { on }, { sign: on && own.key.state === "allowed" });
     } catch (error) {

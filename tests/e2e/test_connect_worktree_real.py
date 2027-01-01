@@ -73,7 +73,7 @@ def test_from_the_choice_of_a_branch_to_the_merge(browser, server, shop, tmp_pat
     page = desk.page
     try:
         person = Person(server, tmp_path / "home", page.evaluate("() => App.connectSetup.newPairing()")["code"])
-        person.does("grant", level="all", confirmed=True)
+        person.does("grant", level="all", confirmed=True, device=person.device, consent=2)
         person.does("folder", path=str(shop))
         for _ in range(100):
             page.evaluate("() => App.connect.load({ force: true })")
@@ -122,18 +122,18 @@ def test_from_the_choice_of_a_branch_to_the_merge(browser, server, shop, tmp_pat
 
         # In the way of the merge: the project's own open work, which stays.
         (shop / "preis.txt").write_text("von mir\n", encoding="utf-8")
-        ways.get_by_role("button", name="In main mergen").click()
+        ways.get_by_role("button", name="Nach main übernehmen").click()
         dialog = page.get_by_role("dialog")
         expect(dialog).to_contain_text("Gepusht wird nichts.")
         looks(desk, "mergen", lambda: dialog)
-        dialog.get_by_role("button", name="Mergen", exact=True).click()
+        dialog.get_by_role("button", name="Nach main übernehmen", exact=True).click()
         expect(page.locator("body")).to_contain_text("die nicht committet sind: preis.txt", timeout=20_000)
         assert (shop / "preis.txt").read_text() == "von mir\n"
         git(shop, "checkout", "--", "preis.txt")
 
         page.evaluate("() => App.connectPanel.refresh()")
-        ways.get_by_role("button", name="In main mergen").click()
-        dialog.get_by_role("button", name="Mergen", exact=True).click()
+        ways.get_by_role("button", name="Nach main übernehmen").click()
+        dialog.get_by_role("button", name="Nach main übernehmen", exact=True).click()
         expect(ways.locator("button")).to_have_count(0, timeout=20_000)
         assert (shop / "preis.txt").read_text() == "neu\n" and (shop / "liste.txt").read_text() == "a\n"
         assert git(shop, "status", "--porcelain") == ""

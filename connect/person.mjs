@@ -18,11 +18,12 @@ const extrasOf = ({ extras, access, paths }) => extras || new Extras({ access, p
 const DO = {
   show: () => "",
   tools: () => "",
-  grant: ({ access }, { level, confirmed, device, first, folder_auto }) => {
+  grant: ({ access }, { level, confirmed, device, first, folder_auto, consent }) => {
     if ((first && access.most) || (device && device !== access.device)) return "over";
+    if ((consent === 2 || folder_auto === true) && (!device || device !== access.device || consent !== 2)) return "invalid";
     if (level === "all" && confirmed !== true) return "invalid";
     if (folder_auto !== undefined && (level !== "folder" || access.most !== "folder" || device !== access.device || typeof folder_auto !== "boolean" || (folder_auto && confirmed !== true))) return "invalid";
-    return access.grant(level, folder_auto) ? "" : "invalid";
+    return access.grant(level, folder_auto, consent) ? "" : "invalid";
   },
   folder: ({ access }, { path }) => access.addFolder(text(path)),
   remove: ({ access }, { id }) => access.removeFolder(text(id)) || "",
@@ -83,7 +84,7 @@ export function shownHold({ access, request, choices, options, ...hold }, folder
   }
   return {
     ...hold,
-    access: access.kind === "command" ? { kind: "command", command: visible(access.command), why: plainText(access.why, 500), folder: plainText(folder, 500), ...(access.stays ? { stays: true } : {}), ...(access.once ? { once: true } : {}), ...(access.setup ? { setup: true } : {}) }
+    access: access.kind === "command" ? { kind: "command", command: visible(access.command), why: plainText(access.why, 500), folder: plainText(folder, 500), ...(access.stays ? { stays: true } : {}), ...(access.once ? { once: true, ...(access.target ? { target: plainText(access.target, 200) } : {}) } : {}), ...(access.setup ? { setup: true } : {}) }
       : { kind: "network", host: visible(access.host), ...(access.page ? { page: true } : {}), ...(access.loads ? { loads: true, whole: true } : {}) },
   };
 }

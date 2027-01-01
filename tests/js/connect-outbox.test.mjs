@@ -616,6 +616,16 @@ describe("App.connectOutbox", () => {
     expect(mac.asked).toEqual([]);
   });
 
+  it("retains the role of a project waiting for its first message", async () => {
+    const mac = computer(), page = boot(database(), mac);
+    const project = { id: "a1b2c3d4e5f6", access: "folder", auto: false };
+    await page.outbox.put(CHAT, message("Go", { project, coordinates: true }));
+    Object.assign(mac, { online: true, project });
+    page.tell();
+    await settle();
+    expect(mac.begun[0]).toMatchObject({ project, coordinates: true });
+  });
+
   it("still leaves it to the computer where the chat works, once the message goes out", async () => {
     const mac = computer(), page = boot(database(), mac), folder = { id: "a1b2c3d4e5f6", access: "folder", auto: false };
     mac.project = folder;

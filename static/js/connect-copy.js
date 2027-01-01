@@ -60,7 +60,7 @@
   const merge = (list, node) => busy(list, node, async () => {
     const tree = treeOf(list.found), { spec } = list;
     if (!tree?.merges || !tree.waits) return;
-    const yes = await App.confirm({ title: t("Merge into {branch}?", { branch: tree.into }), confirmLabel: t("Merge"),
+    const yes = await App.confirm({ title: t("Merge into {branch}?", { branch: tree.into }), confirmLabel: t("Merge into {target}", { target: tree.into }), neutral: true,
       body: [t("The branch {branch} goes into your project: {made}.", { branch: tree.branch, made: madeOf(tree) }), tree.more ? counted(tree.more, "1 commit of another branch comes with it, for this one began there.", "{count} commits of another branch come with it, for this one began there.") : "", tree.open ? t("Open files are committed first.") : "", t("Nothing is pushed.")].filter(Boolean).join(" ") });
     if (!yes) return;
     const { branch, commit, open, seen, into, head } = tree;

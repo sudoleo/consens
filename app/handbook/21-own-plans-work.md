@@ -20,7 +20,7 @@ At a limit the chat can continue on another approved plan. Even if you picked a 
 ## Ask before a step, or full auto {#plan-approvals}
 words: approve command, allow command, Befehl erlauben, fragt ständig, asks every time, full auto, autopilot, ohne Nachfrage, don't ask again, Freigabe, erlauben, yolo, permissions, auto mode, fragt bei jedem Schritt, dauernd bestätigen, nervt mit Fragen, asks for every little thing, always confirm, stop asking me, ob er darf, einfach machen lassen, soll nicht fragen, let it run without me, permission prompts, ständig klicken
 needs: own_plans
-With [[Your folders]] and [[Full auto]] off, the AI asks before a command or address outside the folder. ChatGPT also asks before commands inside it that do more than read, and so does Claude on Windows and Linux. {% if has.gemini_plan %}Gemini asks before every command and before opening a page, also with [[No folder]]. {% endif %}With [[No folder]] some commands are asked about too, depending on the AI and the computer.
+With [[Full auto]] off, a command that needs your own permissions or an internet address can bring up a card. Claude on a Mac can run commands inside a sandbox. In a project chat or a task in a copy, commands that need to leave it are unavailable. ChatGPT can read known text files in the project chat. It cannot search the folder or inspect Git history there. Claude on Windows and Linux also has no command line in these chats.
 
 The card offers [[Allow once]] (for an address [[Allow for this chat]]), [[Don’t allow]], and either [[Always allow this command in this chat]] for that exact command in the same working directory or [[Turn on Full auto for this chat]], which switches [[Full auto]] on. One can also write what it should do instead. A question waits {{ ask_minutes }} minutes, then it counts as no.
 
@@ -29,9 +29,9 @@ Only the latest completed answer can offer [[Allow and continue]] for access to 
 ## Full auto on one computer or in one chat {#plan-auto}
 words: full auto, Full Auto einschalten, am Ordnerknopf, ganzer Computer, alle Chats, fragt nach Befehlen, permissions, starts automatically, stop asking, Projektchat
 needs: own_plans
-At setup, confirming [[Whole computer]] turns on [[Full auto]] for commands and addresses. If an older installation has no record of that confirmation, confirm [[Whole computer]] in the desktop app’s access window to apply it to all chats. With [[Your folders]] it starts off. Change it in [[Settings]] → [[Connections]] under the computer, or in the desktop app’s access window. Commands can reach files outside your folders. A device approved on the computer must sign the change. Chats with unsigned messages cannot use Full auto.
+Confirm [[Whole computer]] during setup to use [[Full auto]] for commands and web addresses. With [[Your folders]] you can opt in separately. After an update use (+) → [[Set up Full Auto]] or [[Settings]] → [[Connections]]. Confirm once in the access window on this computer. Commands can delete files even outside your folders and send data over the internet. This covers new and existing chats, helpers and scheduled tasks. Update Connect and reload the page if a switch is missing.
 
-Use the folder button beside (+) or at the top to switch [[Full auto]] off for one chat. It stays off. Turning it off while a chat has whole-computer access stops the running answer. The computer's choice applies to new and existing chats, their helpers, project tasks and scheduled work. A project chat only reads the project and has tasks make changes. A merge and control of the screen still need separate approval. Read-only helpers and tasks with a condition keep their restrictions. Update Connect and reload the page if a switch is missing.
+Use (+) → [[Full auto]] or the folder button to turn it off for a chat. It stays off. An unrestricted answer stops. Check the same menu for services you can stop. Merges from the project chat, screen control and new setup commands need separate approval. Read-only helpers, tasks with a condition and messages with less access keep their limits. Unsigned conversations cannot use Full Auto.
 
 ## See, undo and bring back file changes {#plan-undo}
 words: revert, rückgängig machen, changed files, geänderte Dateien, take back, zurücknehmen, diff, undo edit, Dateien wiederherstellen, bring back, restore file, was hat er geändert, Änderungen zurücknehmen, hat meine Datei kaputt gemacht, undo what you changed, Datei wie vorher, broke my code, put it back, was wurde geändert, which files did you touch, alles zurück, zerschossen
@@ -60,7 +60,7 @@ words: Kopie, ohne Git, no git, bring into the project, in Projekt übernehmen, 
 needs: own_plans
 Without Git a chat works in a copy ([[{folder} · copy]]) while another one uses the folder. So does one in a repository without a commit, with submodules or only partly checked out, and in a project that is a folder inside a repository.
 
-Without Git, Connect brings compatible changes of a copy it made itself into the project once the answer is over and the folder is free. A copy of a repository waits for your click. Open the notice below the answer for decisions. [[Bring into the project]] applies available files, [[Have the AI combine them]] is for conflicts, [[Take the files out of the project again]] undoes a transfer. [[Bring into the copy]] applies a chosen answer to this copy. Only you can change protected files. [[Discard the copy]] deletes unique work after confirmation.
+Without Git, Connect brings compatible changes over when it made a copy for a busy folder. A project task needs [[Allow direct changes]] from the start for this. Otherwise use [[Bring into the project]] below the answer. A copy of a repository waits for your click. [[Have the AI combine them]] is for conflicts, [[Take the files out of the project again]] undoes a transfer. [[Bring into the copy]] applies a chosen answer to this copy. [[Discard the copy]] deletes unique work after confirmation.
 
 Tests cover the copy. A warning about a stale or incomplete comparison leaves both folders unchanged. Each project can have up to {{ copy_files }} files. If a copy is missing, reconnect its drive or [[Create a new copy]].
 
@@ -73,7 +73,7 @@ A project can name a command that prepares each new worktree, for example instal
 
 A “t3.json” of T3 Code works as well. The command runs in the worktree; CONSENS_PROJECT_ROOT holds the path of the project. The AI begins meanwhile. With `"async": false` it waits, and if the command fails, the message is not sent.
 
-The first time you are asked and see the exact command. [[Always run it in this project]] stops the question until the command changes. With Full auto it runs without a question. Tasks of a project chat never ask: they run it once you allowed it for good or with Full auto.
+You see the exact command before the first run, even with [[Full auto]]. [[Always run it in this project]] applies until the command changes. Unattended tasks skip a command that still needs approval.
 
 ## Where old worktrees and copies go {#plan-copies-end}
 words: Kopie löschen, Speicherplatz, disk space, vollgemüllt, clean up, aufräumen, old copies, alte Kopien, Ordner consens, Rest, Festplatte voll, delete worktrees, zu viele Ordner, aufräumen abschalten, turn off cleanup, wie lange bleibt ein Worktree, retention
@@ -124,7 +124,7 @@ words: computer use, PC steuern, Computer steuern, Steuerung meines PCs, Maus, T
 needs: own_plans
 In a chat on the person's computer the AI can see and use any program there: it clicks, types, scrolls and opens programs. This works on a Mac and on Windows, not on Linux. It is off at first. The first time, the chat asks [[May the AI use this computer itself?]], also with [[Full auto]]. [[Allow]] or [[Don’t allow]] then counts for all chats on that computer. The switch [[Let the AI use this computer]] in Settings → Connections, under the computer, changes it; only the person can do that.
 
-Then ask for it in the chat, also from the phone. Claude needs a chat with a folder or the whole computer for it. Without the whole computer or [[Full auto]] the person is asked once more in each answer. The steps show what it did, with a picture.
+Then ask for it in the chat, also from the phone. Claude needs a chat with a folder or the whole computer for it. With [[Full auto]] off the person can be asked again in each answer. The project chat and its tasks in copies cannot control the screen. The steps show what it did, with a picture.
 
 On a Mac it mostly works behind the person's window: buttons and fields need no mouse. What does need mouse or keyboard waits until the person rests, then gives their window back. On Windows it always takes the mouse. One chat uses it at a time. The computer must be on and unlocked. It types no passwords or payment details and does not answer questions of the system. It never uses the pages of consens itself.
 

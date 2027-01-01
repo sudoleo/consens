@@ -13,11 +13,11 @@ function boot({ own = {}, platform = 'macos', handheld = false, ...more } = {}) 
   const at = { device: DEVICE, chat: '', has: null, granted: 1, copy: null, auto: null, now: { access: 'folder', id: FOLDER.id, name: FOLDER.name },
     own: { folders: [FOLDER, GONE], asking: '', command: '', trouble: '', wanted: '', status: 'ready', most: 'folder', ...own }, ...more };
   let heard;
-  const access = { here: () => at, choose: vi.fn(), setCopy: vi.fn(), setWork: vi.fn(), setBase: vi.fn(), askBranches: vi.fn(), ways: () => ['auto', 'project', 'apart'].map(mode => ({ mode, name: mode, note: '' })), starts: ({ branches: { first, current, names } }) => [first, current, ...names], setAuto: vi.fn(), askThere: vi.fn(), undecided: () => 'undecided', waiting: (_, what) => (at.own.asking === what ? 'Confirm it on Mac.' : ''), line: (_, what) => `the-line ${what}`, placeOf: () => '' };
+  const access = { here: () => at, choose: vi.fn(), setCopy: vi.fn(), setWork: vi.fn(), setBase: vi.fn(), setAuto: vi.fn(), askThere: vi.fn(), undecided: () => 'undecided', waiting: (_, what) => (at.own.asking === what ? 'Confirm it on Mac.' : ''), line: (_, what) => `the-line ${what}`, placeOf: () => '' };
   const ctx = loadScripts(['static/js/connect-place.js'], {
     before(w) {
       w.Element.prototype.scrollIntoView = () => {};
-      w.App = { connectAccess: access, copyText: vi.fn(), t: (text, vars = {}) => text.replace(/\{(\w+)\}/g, (_, name) => vars[name]),
+      w.App = { chatProjects: { leads: () => at.fixed && at.project !== false }, connectAccess: access, copyText: vi.fn(), t: (text, vars = {}) => text.replace(/\{(\w+)\}/g, (_, name) => vars[name]),
         connect: { handheld: () => handheld, deviceName: () => 'Mac', devices: () => [{ id: DEVICE, platform }], systemOf: value => ({ macos: 'mac' })[value] || value, subscribe: listener => { heard = listener; } },
         popover: { register() {}, unregister() {}, opened() {}, menuKeys() {}, leave: (_, done) => done() } };
     },
@@ -31,6 +31,33 @@ function boot({ own = {}, platform = 'macos', handheld = false, ...more } = {}) 
 }
 
 describe('the menu of places', () => {
+  it('offers the local choice and a separate signed project choice before the first message', async () => {
+    const { App, access, row } = boot({ fixed: true, auto: false, plan: 'chatgpt', own: { fullAuto: false, accessWindow: true, originals: [] } });
+    expect(row('auto').textContent).toContain('ChatGPT can read known text files');
+    expect(row('all')).toBeNull();
+    row('setup').click();
+    expect(access.askThere).toHaveBeenCalledWith(DEVICE, 'access');
+    access.ready = access.refresh = vi.fn(async () => true);
+    App.confirm = vi.fn(async () => true);
+    App.connect.ask = vi.fn();
+    row('original').click();
+    await vi.waitFor(() => expect(App.connect.ask).toHaveBeenCalledWith(DEVICE, 'POST', '/access/folders/' + FOLDER.id + '/original', { on: true, consent: 2 }, { sign: true }));
+    expect(App.confirm.mock.calls[0][0].body).toContain('Without Git');
+  });
+
+  it('describes a regular chat with a prepared folder as a regular chat', () => {
+    const { row } = boot({ fixed: true, auto: false, autoNote: 'Ordinary', plan: 'claude', own: { fullAuto: true, originals: [] }, project: false });
+    expect(row('auto').textContent).toContain('Ordinary');
+    expect(row('original')).toBeNull();
+  });
+
+  it('lets the person stop a service that is still in the chat', async () => {
+    const { App, row, heard } = boot({ chat: 'abc', auto: false, own: { fullAuto: false, originals: [] } });
+    App.connectProjects = { of: () => [{ id: 'one', title: 'Preview', state: 'running' }], stop: vi.fn() };
+    heard();
+    row('stop:one').click();
+    expect(App.connectProjects.stop).toHaveBeenCalledWith('abc', 'one');
+  });
   it.each(['macos', 'windows', 'linux'])('explains node only for a connected Mac (%s)', platform => {
     const { menu } = boot({ platform });
     expect(menu().textContent.includes('Other apps use node too.')).toBe(platform === 'macos');

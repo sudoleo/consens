@@ -154,7 +154,7 @@
   // Whether two messages go the same way. What was chosen for the first holds for its words:
   // they never reach a model, a computer or files that only the second one is for.
   function alike(one, two) {
-    const level = ({ project }) => (project ? `${project.access}/${project.id}/${project.auto === true}/${project.follow_auto === true}` : "");
+    const level = ({ project: p, coordinates }) => JSON.stringify([p?.access, p?.id, p?.auto, p?.follow_auto, p?.consent, !!coordinates]);
     // A joined message has one request body. The second choice would also
     // change who checks the first message and which tools it may use.
     const options = ({ body = {}, check, servers = body?.new_chat?.mcp_servers }) => JSON.stringify([
@@ -289,7 +289,7 @@
     const lower = written && RANK.indexOf(written.access) < RANK.indexOf(has.access);
     // Explicit false also binds the computer if another page switches it on
     // between reading this list and beginning the answer.
-    return { id: has.id, access: lower ? written.access : has.access, ...(written?.follow_auto && !has.auto_off ? { follow_auto: true } : !first || has.auto !== undefined ? { auto: has.auto === true } : {}) };
+    return { id: has.id, ...(written?.consent === 2 ? { consent: 2 } : {}), access: lower ? written.access : has.access, ...(written?.follow_auto && written.auto !== false && !has.auto_off ? { follow_auto: true } : !first || has.auto !== undefined ? { auto: has.auto === true } : {}) };
   }
 
   const words = (code, item, device) => App.connectAccess?.unproven(device, code)
@@ -445,7 +445,7 @@
         const check = item.check;
         body = project => {
           return { ...message, model_id: item.model_id, reasoning_effort: item.reasoning_effort || "default", file_ids: fileIds, timezone: item.timezone || "", ...App.nextMessage?.asked(),
-            ...(project ? { project, ...(item.own_copy ? { own_copy: true, ...(item.base ? { base: item.base } : {}) } : item.auto_workspace ? { auto_workspace: true } : {}) } : {}), ...(named.length ? { consens_models: named } : {}), ...(images ? { consens_images: true } : {}), ...(cloud ? { consens_cloud: "named" } : {}), ...(check ? { check } : {}) };
+            ...(item.coordinates ? { coordinates: true } : {}), ...(project ? { project, ...(item.own_copy ? { own_copy: true, ...(item.base ? { base: item.base } : {}) } : item.auto_workspace ? { auto_workspace: true } : {}) } : {}), ...(named.length ? { consens_models: named } : {}), ...(images ? { consens_images: true } : {}), ...(cloud ? { consens_cloud: "named" } : {}), ...(check ? { check } : {}) };
         };
       }
       // From here on it may have arrived, whatever comes back.

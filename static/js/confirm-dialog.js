@@ -38,6 +38,7 @@
     dialog.setAttribute("aria-describedby", "appConfirmBody");
     dialog.innerHTML = `
       <div class="modal-content confirm-modal-content">
+        <small class="permission-source" data-i18n-skip hidden>consens</small>
         <h2 id="appConfirmTitle"></h2>
         <p id="appConfirmBody"></p>
         <ul id="appConfirmList" class="confirm-modal-list" data-i18n-skip hidden></ul>
@@ -96,11 +97,12 @@
     list.hidden = rows.length === 0;
   }
 
-  function confirm({ title = "", body = "", confirmLabel = "OK", cancelLabel = "Cancel", danger = false,
+  function confirm({ title = "", body = "", confirmLabel = "OK", cancelLabel = "Cancel", danger = false, neutral = false,
                      list = null, note = "", link = null } = {}) {
     const element = build();
     // A newer question replaces an unanswered one: that one is a "no".
     answer(false);
+    element.querySelector(".permission-source").hidden = !neutral;
     element.querySelector("#appConfirmTitle").textContent = String(title);
     const text = element.querySelector("#appConfirmBody");
     text.textContent = String(body);
@@ -121,11 +123,13 @@
     cancel.hidden = cancelLabel === null;
     cancel.textContent = cancelLabel;
     accept.textContent = confirmLabel;
+    accept.classList.toggle("btn-free", neutral);
+    accept.classList.toggle("btn-pro", !neutral);
     accept.classList.toggle("is-danger", Boolean(danger));
     element.classList.toggle("is-danger", Boolean(danger));
     return new Promise(resolve => {
       pending = { resolve };
-      const focus = danger ? cancel : accept;
+      const focus = danger || neutral ? cancel : accept;
       if (App.modalDialog) {
         if (App.modalDialog.isOpen(element)) focus.focus({ preventScroll: true });
         else App.modalDialog.open(element, { focus });

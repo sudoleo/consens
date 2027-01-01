@@ -230,3 +230,10 @@ test("a provider starting after a follow-up sees the imported report's end besid
     assert.ok(text.includes("Read only.") && text.includes("End of report") && text.includes("Continue?"));
   }
 });
+
+test("a transferred conversation starts with permissions off and retains the project role", async t => {
+  const { server, app, browser } = await granted(t);
+  const { json } = await browser.send(server, "POST /chats/carried", body([said("a")], { coordinates: true, auto_off: true }));
+  const chat = app.store.get(json.chat_id);
+  assert.deepEqual([chat.coordinates, chat.autoOff], [true, true]);
+});

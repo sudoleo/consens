@@ -406,7 +406,7 @@ export class Looks {
     // Where the person goes themselves, they are the one who would be asked.
     if (person || (web && !page)) return "";
     const { run } = screen;
-    if (run && !run.entry?.limited && run.place.access !== "folder") return "";
+    if (run && (run.place.access === "own" || this.runs.freeIn(run))) return "";
     const request = { host, page: true, ...(page ? {} : { loads: true }) };
     const known = run?.holds.known(request);
     if (!run || run.over) return known === "continue" ? "" : "no answer is running that could ask the person";

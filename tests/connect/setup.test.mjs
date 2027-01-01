@@ -76,6 +76,18 @@ test("a yes runs it once in the new worktree, with where the project is, and a y
   await asked(await newChat(server), "hello", "deny");
 });
 
+test("Full Auto keeps the setup choice separate for every new command", posix, async t => {
+  const { folder, server, asked, read, project } = await place(t, "echo first", { async: false });
+  const choice = { own_copy: true, project: { id: folder, access: "all", consent: 2, follow_auto: true } };
+  for (const command of ["echo first", "echo second"]) {
+    fs.writeFileSync(path.join(project, "t3.json"), script(command, { async: false }));
+    const chat = await newChat(server);
+    const hold = await asked(chat, "hello", "deny", choice);
+    assert.deepEqual([hold.access.command, hold.access.setup, hold.auto], [command, true, undefined]);
+    assert.equal(read(chat, "packages"), null);
+  }
+});
+
 test("without a yes the AI begins without it and knows", posix, async (t) => {
   const { server, asked, say, read, last } = await place(t, "touch packages", { async: false }), chat = await newChat(server);
   await asked(chat, "hello", "deny");

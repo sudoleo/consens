@@ -15,11 +15,12 @@ const save = (files) => `save ${JSON.stringify(files)}`;
 const work = (steps, files, ...more) => `use ${JSON.stringify([["work", { steps, files }], ...more])}`;
 const git = (folder, ...args) => execFileSync("git", ["-c", "user.name=T", "-c", "user.email=t@example.org", ...args], { cwd: folder, stdio: "pipe" }).toString().trim();
 
-async function setup(t, { files = {}, prepare = () => {}, copied = false, ...options } = {}) {
+async function setup(t, { files = {}, prepare = () => {}, copied = false, direct = true, ...options } = {}) {
   const made = await granted(t, { letters: { settles: 0, again: 30 }, ...options });
   const { app, server, browser, folder, project, drivers } = made;
   for (const [name, text] of Object.entries({ "a.txt": lines(), ...files })) fs.writeFileSync(path.join(project, name), text);
   prepare(project);
+  if (direct) app.access.setOriginal(folder, browser.id);
   // As a copy from before there were worktrees, or of a project that can have none.
   if (copied) {
     app.runs.projects.copies.worktrees = false;
@@ -378,6 +379,21 @@ test("an interrupted automatic copy is retried in isolation on the next message"
   assert.equal(read("retried.txt"), "ok");
 });
 
+test("only tasks begun and finished with the same project approval may deliver automatically", async t => {
+  const one = await setup(t, { direct: false });
+  const { app, folder, browser } = one;
+  await one.give([{ title: "First", task: save({ "first.txt": "copy" }) }]);
+  await one.quiet();
+  app.access.setOriginal(folder, browser.id);
+  assert.equal(app.runs.projects.brings(one.named("First")), false);
+  await one.give([{ title: "Second", task: save({ "second.txt": "project" }) }]);
+  await one.quiet();
+  assert.deepEqual([one.read("first.txt"), one.read("second.txt")], [null, "project"]);
+  app.access.setOriginal(folder, "");
+  app.access.setOriginal(folder, browser.id);
+  assert.equal(app.runs.projects.brings(one.named("Second")), false);
+});
+
 test("what tasks made is in the project once their answers are over, also in the same file, and can be taken back", async (t) => {
   const one = await setup(t);
   const { app, drivers } = one;
@@ -625,7 +641,7 @@ test("work of the person that no Git has does not go because the copy was cleane
   assert.deepEqual(all(), [lines({ 3: "not committed", 9: "nine" }), "mine\n", null, "a plan\n", null]);
 });
 
-test("an old copy the project has all of makes room for the next one, and without room the task works in the project folder", async (t) => {
+test("an old copy the project has all of makes room for the next one, and without room the task waits", async (t) => {
   const one = await setup(t);
   await one.give([{ title: "Old", task: save({ "b.txt": "b\n" }) }]);
   await one.quiet();
@@ -635,13 +651,16 @@ test("an old copy the project has all of makes room for the next one, and withou
   await one.give([{ title: "New", task: "work" }]);
   await one.quiet();
   assert.deepEqual([one.app.store.get(id).twin, fs.existsSync(twin.folder), Boolean(one.named("New").twin)], [undefined, false, true]);
-  await one.say(id, "and now?");
+  assert.equal((await one.say(id, "and now?")).status, 409);
+  one.app.store.delete("0".padStart(32, "f"));
+  assert.equal((await one.say(id, "and now?")).status, 200);
+  assert.ok(one.app.store.get(id).twin);
   assert.match(one.drivers.claude.log.at(-1).text, /copy of the project was cleared away/);
   await fill(MOST_TWINS);
   const said = await one.give([{ title: "Third", task: "work" }]);
-  assert.match(said.frames.at(-1).data.response, /"Third"/);
+  assert.match(said.frames.at(-1).data.response, /no room for another copy/);
   await one.quiet();
-  assert.equal(one.named("Third").twin, undefined);
+  assert.equal(one.named("Third"), undefined);
 });
 
 test("room below the threshold is recovered even after several simultaneous admissions", async t => {
@@ -786,7 +805,7 @@ test("in a project with Git nothing is written by itself, not even where it can 
   for (let i = 0; i < MOST_TWINS; i += 1) one.app.store.save({ ...one.app.store.get(one.main), coordinates: undefined, orders: undefined, spree: undefined, id: i.toString(16).padStart(32, "f"), twin: { id: "0".repeat(16), folder: "/none" } });
   const said = await one.give([{ title: "Crowded", task: save({ "other.txt": "x" }) }]);
   await one.quiet();
-  assert.match(JSON.stringify(said.frames), /as many worktrees as it can/);
+  assert.match(JSON.stringify(said.frames), /no room for another copy/);
   assert.deepEqual([one.named("Crowded"), one.read("other.txt")], [undefined, null]);
   // Git's own folder lies elsewhere, which this program does not follow.
   const far = `${one.project}-git`;

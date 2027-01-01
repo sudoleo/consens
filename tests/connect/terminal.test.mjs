@@ -290,7 +290,7 @@ test("a path as people type it or drag it in", { skip: process.platform === "win
 
 test("the folder default requires a confirmed decision on this connection", async (t) => {
   const { app: { access } } = await computer(t);
-  const request = { do: "grant", device: access.device, level: "folder", folder_auto: true, confirmed: true };
+  const request = { do: "grant", device: access.device, level: "folder", folder_auto: true, confirmed: true, consent: 2 };
   assert.equal(onlyLess(request, "all"), false);
   assert.equal(await decideHere({ access }, request), "invalid");
   access.begin("folder", null);

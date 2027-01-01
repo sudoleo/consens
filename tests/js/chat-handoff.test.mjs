@@ -101,6 +101,19 @@ describe("a conversation changes sides (chat-handoff.js)", () => {
     expect(sent[1].body.turns[0]).not.toHaveProperty("place_names");
   });
 
+  it("carries the project role and copy restrictions to the next computer", async () => {
+    const { carry, context, sent, window: { App } } = boot();
+    const turns = [turn(1), turn(2)];
+    const transfer = () => carry(context(turns, { basis: { chatId: BACK, historyTurns: [turns[0]], currentTurn: turns[1] } }), "laptop");
+    App.chatProjects = { handsOut: id => id === BACK };
+    await transfer();
+    expect(sent[0].body.coordinates).toBe(true);
+    App.chatProjects = {};
+    App.connect.project = id => ({ copy: id === BACK });
+    await transfer();
+    expect(sent[1].body.isolated).toBe(true);
+  });
+
   it("takes no schedule, proposal or limit alarm to the other computer", async () => {
     const { carry, context, sent } = boot();
     const planned = turn(1, { agent_watch: { device: "mac", text: "At noon" }, agent_settings: { label: "Claude", planned: { task: hex(1) } } });

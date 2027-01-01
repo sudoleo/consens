@@ -62,9 +62,9 @@ needs: own_plans
 If the access request below an answer fails to load, choose [[Retry]]. This only loads the question. To grant access choose [[Allow and continue]] and confirm on the computer if asked.
 
 There are three levels, chosen on the computer itself:
-- [[No folder]] (at the computer: “[[New folder]]”): every chat has a new folder of its own and works only there.
-- [[Your folders]]: it works in a folder one has allowed and asks before anything outside it, unless [[Full auto]] is on.
-- [[Whole computer]] lets chats work with your permissions. [[Full auto]] is on for commands and addresses. You can turn it off for one chat with the folder button.
+- [[New folder]] gives each chat a folder of its own for your attachments. Full Auto starts off.
+- [[Your folders]] lets you choose project folders. To use [[Full auto]] for all chats, confirm it separately on the computer.
+- [[Whole computer]] lets chats run commands with your permissions and open web addresses without asking after you confirm Full Auto. Commands can delete files even outside your folders and send data over the internet.
 
 The current level stays in place until you change it. {% set apps = downloads() %}{% if apps.mac is defined %}On Mac choose Access from the consens icon in the menu bar. {% endif %}{% if apps.windows is defined %}On Windows choose Access from the consens icon in the taskbar. {% endif %}For a terminal installation run `~/.consens/bin/consens-connect access`, on Windows `& "$HOME\.consens\bin\consens-connect.cmd" access`. The website cannot widen it, on purpose; it can only open the question on the computer.
 
@@ -75,7 +75,7 @@ With [[Whole computer]] on an approved device, describe the project. The agent c
 
 For project work, the agent selects the original folder. If it finds another chat’s copy first, it can still select the original. When the original is busy, consens can prepare a separate copy. To change only an existing copy, ask in the chat that owns it.
 
-Use the folder button beside (+) or at the top to check or narrow access. With an older Connect, look under (+) → [[Folder]] if the button is missing. Pick [[No folder]], an allowed folder or [[Whole computer]]. Another folder starts a new chat. To add one, use the computer's own browser → [[Choose a folder]] or [[Choose another folder]] and allow it there. On a phone choose from the list.
+Use the folder button or (+) → [[Full auto]] to check or narrow access. With an older Connect, look under (+) → [[Folder]]. Pick [[New folder]], an allowed folder or [[Whole computer]]. Another folder starts a new chat. To add one, use the computer's own browser → [[Choose a folder]] or [[Choose another folder]] and allow it there. On a phone choose from the list.
 
 If the folder was moved, renamed or deleted, choose another one; the chat's words stay readable.
 

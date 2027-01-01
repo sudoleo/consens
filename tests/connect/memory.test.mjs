@@ -150,7 +150,7 @@ test("in a folder of the person or with the whole computer there is no memory, n
     for (const [access, place] of [["folder", folder], ["all", folder], ["all", ""]]) {
       const chat = await newChat(server);
       const send = async (text, level) => {
-        const answer = await browser.send(server, "POST /agent", question(chat, text, { model_id, consens_memory: true, project: { id: place, access: level } }));
+        const answer = await browser.send(server, "POST /agent", question(chat, text, { model_id, consens_memory: true, project: { id: place, access: level, ...(level === "all" ? { follow_auto: true, consent: 2 } : {}) } }));
         assert.equal(last(answer).data.turn?.status, "completed", answer.text);
         return log.at(-1);
       };

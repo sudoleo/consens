@@ -188,7 +188,7 @@ test("a program opened ahead can ask for more access, as one the message opens",
 test("less than what was opened ahead is what counts", async (t) => {
   const { server, app, drivers, browser, folder } = await granted(t);
   const opened = watched(drivers.claude);
-  const { chat_id: chat } = said(await browser.send(server, "POST /chats/warm", { ...MODEL, project: { id: folder, access: "folder", auto: true } }));
+  const { chat_id: chat } = said(await browser.send(server, "POST /chats/warm", { ...MODEL, project: { id: folder, access: "folder", auto: true, consent: 2 } }));
   await until(() => app.runs.ready.has(chat));
   assert.equal(app.runs.auto(chat), false, "Full auto begins with the message");
   assert.equal(last(await browser.send(server, "POST /agent", question(chat, "hi", { project: { id: "", access: "own" } }))).type, "final");

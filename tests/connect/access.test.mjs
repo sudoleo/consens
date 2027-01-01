@@ -34,7 +34,7 @@ test("a signed message from an approved browser works in the folder that was cho
   const { bookmarks: [entry] } = (await server.ask("GET", "/bookmarks")).json;
   assert.deepEqual(entry.project, { id: folder, name: "shop", access: "folder", keyed: true });
   assert.ok(!answer.text.includes(project), "the page never learns the path");
-  const second = await browser.send(server, "POST /agent", question(chat, "again", { project: { id: folder, access: "all" } }));
+  const second = await browser.send(server, "POST /agent", question(chat, "again", { project: { id: folder, access: "all", follow_auto: true, consent: 2 } }));
   assert.equal(second.status, 200, second.text);
   assert.equal(drivers.claude.log[1].access, "all");
 });

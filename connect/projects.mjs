@@ -9,9 +9,9 @@
  * click (`merge`) or a pull request. This program writes no file of it there:
  * a merge of the same work would then stop at it.
  *
- * Without Git, what a task of a project chat made goes into the project by
- * itself once its answer is over (`deliver`, coordinate.mjs), and every other
- * copy waits for the person's click. Either way this program brings over only
+ * Without Git only a copy made for a busy folder or a task with the person's
+ * permission for direct changes delivers automatically. Other copies wait for
+ * the person's click. Either way this program brings over only
  * what is clear (`take`), by the way things are taken back (undo.mjs), so this
  * can be taken back as well. Where both sides changed
  * the same place an AI puts the two together: for a chosen answer the chat's
@@ -113,8 +113,8 @@ function noteOf({ folder, label, files, left }) {
 
 export class Projects {
   /** `of(chat)` is the project folder a chat of the person's works in, or "". */
-  constructor({ store, files, of = () => "", copies = null, log = () => {} }) {
-    Object.assign(this, { store, files, of, made: copies, log, setups: null, turns: new Map(), looked: new Map(), replacing: new Set(), repository: null, scheduled: () => false });
+  constructor({ store, files, of = () => "", original = () => "", copies = null, log = () => {} }) {
+    Object.assign(this, { store, files, of, original, made: copies, log, setups: null, turns: new Map(), looked: new Map(), replacing: new Set(), repository: null, scheduled: () => false });
   }
 
   /**
@@ -142,8 +142,13 @@ export class Projects {
     }
   }
 
+  /** A later grant never extends to work begun under another decision. */
+  direct(chat) {
+    return Boolean(chat?.started_by?.direct && chat.started_by.direct === this.original(chat.project?.id));
+  }
+
   /** Whether what this chat makes in its copy goes into the project by itself. */
-  brings(chat) { return brings(chat) && !this.gitted(this.copies.projectOf(chat.twin.id)); }
+  brings(chat) { return brings(chat) && (chat.started_by ? this.direct(chat) : !chat.isolated) && !this.gitted(this.copies.projectOf(chat.twin.id)); }
 
   get copies() {
     this.made = typeof this.made === "function" ? this.made(this.repository) : this.made;
@@ -230,7 +235,7 @@ export class Projects {
       }
       // Retrying cannot shrink this project. The message waits for the
       // original in the normal writer queue instead (`backInLine` in runs.mjs).
-      if (error.code === "project_large" && chat.apart === "automatic" && !chat.started_by) {
+      if (error.code === "project_large" && chat.apart === "automatic" && !chat.started_by && !chat.isolated) {
         const current = this.store.get(id);
         if (!over?.() && current?.apart === "automatic" && !current.twin && current.project?.id === chat.project.id) {
           // It works in the project from here on, and nothing it hears may speak of a new worktree.
@@ -631,16 +636,16 @@ export class Projects {
    */
   take(id, how) { return this.alone(id, () => this.bring(id, how)); }
 
-  async bring(id, { undo, names = null, decisions = null }) {
+  async bring(id, { undo, names = null, decisions = null, automatic = false }) {
     await undo.settled(id);
     if (!this.reached(id)) no("access_denied");
     // What a page from before still offers. Its files come through Git, or a merge would stop at them.
     if (this.planted(this.store.get(id).twin?.id)) no("use_git");
     const { project, folder } = this.copies.get(copyOf(this.store.get(id)));
-    return undo.reserve(id, project, folder, (reservation) => this.transfer(id, undo, names, reservation, decisions));
+    return undo.reserve(id, project, folder, (reservation) => this.transfer(id, undo, names, reservation, decisions, automatic));
   }
 
-  async transfer(id, undo, names, reservation, decisions) {
+  async transfer(id, undo, names, reservation, decisions, automatic) {
     if (!this.reached(id)) no("access_denied");
     this.sync(id, undo);
     const chat = this.store.get(id);
@@ -648,7 +653,8 @@ export class Projects {
     const copy = this.copies.get(copyId);
     if (copy.project !== reservation.folder || copy.folder !== reservation.source) no("folder_gone");
     const { found, both, now, closed } = await this.copies.changed(copy, this.permission(id));
-    if (closed || !this.reached(id)) no("access_denied");
+    const allowed = () => !automatic || this.brings(this.store.get(id));
+    if (closed || !this.reached(id) || !allowed()) no("access_denied");
     const said = new Map();
     const files = [];
     const renamed = new Map();
@@ -711,7 +717,7 @@ export class Projects {
         // The reservation covers chats. A person can still save the source between files.
         const unchanged = (path) => {
           const name = renamed.get(path) || path;
-          return alike(common.get(name), look(copy.folder, name));
+          return allowed() && alike(common.get(name), look(copy.folder, name));
         };
         steps = await undo.step(id, key, { back: false, reservation, unchanged });
       } finally {
@@ -747,6 +753,7 @@ export class Projects {
         const { branch, commits, open } = await this.copies.stood(copy);
         return { state: commits || open ? "branch" : "none", files: 0, branch, commits, open };
       }
+      if (!this.brings(this.store.get(id))) no("access_denied");
       const { files } = await this.copies.changes(copy, this.permission(id));
       const { names: pushed, branch } = await this.copies.pushed(copy, files.map((file) => file.path));
       const uncommitted = await this.copies.uncommitted(copy, files.map((file) => file.path));
@@ -763,7 +770,7 @@ export class Projects {
         else names.add(name);
       }
       while (names.size) {
-        const steps = await this.bring(id, { undo, names, decisions });
+        const steps = await this.bring(id, { undo, names, decisions, automatic: true });
         const more = new Set(steps.filter(({ why }) => why === "rest").map((step) => step.path)), over = steps.filter((step) => step.done).length;
         done += over;
         for (const step of steps) if (!step.done && step.why !== "rest") (step.why === "clash" ? clash : asks).push(step.path);

@@ -124,7 +124,7 @@ body.is-watch-view :is(.app-top-actions, .app-mobile-header) > .composer-access 
 .is-plain .agent-hold-actions > .text-link {
   min-height: 38px; padding: 0 14px; border-radius: var(--radius-pill); color: var(--ink-3); font-weight: 500; text-decoration: none;
 }
-.is-permission .permission-source { color: var(--ink-3); font-size: 12px; font-weight: 500; }
+:is(.is-permission, .confirm-dialog) .permission-source { color: var(--ink-3); font-size: 12px; font-weight: 500; }
 .is-permission .agent-hold-actions > :is(.text-link, .btn.agent-hold-continue) {
   background: none; color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--line); font-size: 14px; font-weight: 500;
 }

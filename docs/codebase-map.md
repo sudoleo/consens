@@ -12221,6 +12221,9 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   **Projektchat** ([Vertrag](connect.md#koordinierender-chat)) liest im Projekt und schreibt in seinem eigenen Ordner.
   `Runs.opened` erlaubt dort nur abgesperrte Claude-Befehle (`confined`). ChatGPT erhält das an das Projekt gebundene
   `read_file`. Änderungen gehen an `start_chat`, `merge_chat` erfordert auch mit Full Auto eine eigene Zustimmung.
+  `Coordination.start` bindet Aufgaben an die Kopie (`isolated`). Die gesonderte Projektfreigabe
+  `Access.setOriginal` gilt ab dem Start der Aufgabe und wird bei der Übernahme erneut geprüft.
+  `Letters.permitted` prüft dieselbe Entscheidung bei Aufträgen an andere Chats im Original.
   Der Einstieg über `leadOf(id)` ist der zuletzt benutzte Chat des Projekts mit
   `coordinates`. Gibt es keinen, beginnt `startLead(id)` einen neuen Chat und merkt ihn vor; `leads()` sagt `agent-chat.js`, ob die nächste
   Nachricht ihn dazu macht (`config.coordinates` → `coordinates: true`). Das gilt nur, solange ein Modell eines Rechners mit der
@@ -15961,6 +15964,7 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   der Uploads. Stimmen bei gleicher Anfragekennung die Inhalte nicht überein, antworten
   Connect und `POST /agent` mit 409 und `request_conflict`. Der Text bleibt zur Bearbeitung
   erhalten. Nur der Tab, der den Eintrag entfernt, meldet die Zustellung.
+  Der erste Auftrag behält `coordinates` und die Einzelwahl auch beim Bearbeiten eines wartenden Entwurfs.
   Nachrichten mit bekannter und unbekannter Zugriffsstufe bleiben getrennt. Fehlt beim
   Schreiben in einem bestehenden Chat die Stufe (etwa nach dem Öffnen einer lokalen Kopie),
   sendet die Outbox auf Rechnern mit Zugriffsstufen nur bei bestätigtem `own` ohne Full Auto.
@@ -16118,12 +16122,16 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Entscheidung. Für einen verbundenen Mac erklären dieses Menü und der Einrichtungsschritt
   „Was auf deinem Mac passiert“, warum auch „node“ um Ordnerzugriff bitten kann.
   Maßgeblich ist das verbundene Gerät, unabhängig vom Browser des Chats.
-  [Full Auto](connect.md#full-auto) kommt von `Access.fullAuto` (`GET /access`, `full_auto`), bei „Ganzer Computer“
-  aus der bestätigten Wahl, bei „Deine Ordner“ aus dem Zugriffsfenster oder `connect-approve.js` (Einstellungen →
-  Verbindungen, `POST /access/auto`). `connect-access.js` übermittelt `project.follow_auto` in der unterschriebenen
-  Nachricht. `Runs.auto` prüft die Bindung bei jeder Anfrage, auch für Helfer und geplante Aufgaben.
+  [Full Auto](connect.md#full-auto) gilt nach lokaler Bestätigung (`consent: 2`) für diese Verbindung.
+  `GET /access` meldet `full_auto`, `needs_consent`, `access_window` und `originals`. Einstellungen → Verbindungen
+  und (+) → Full Auto in `connect-place.js` öffnen die Wahl am Computer mit `POST /access/ask`.
+  Die native Menüzeile `connectPlace.nativeRow` und die Zweigauswahl laden mit dem Menü. Bis dahin liefern
+  `nativeRow` und `branch` jeweils `null`. Beim Abmelden leert `reset` die Liste der Zweige.
+  `POST /access/auto` schaltet nur aus. `POST /access/folders/{id}/original` setzt die eigene Projektwahl.
+  `connect-access.js` übermittelt `project.follow_auto` mit der unterschriebenen Nachricht.
+  `Runs.rights` bestimmt die Stufe für Anbieter und Dienste, `Runs.freeIn` prüft die Bindung pro Auftrag.
   `setAuto` im Menü und `autoAt` an einer Rückfrage setzen die einzelne Wahl (`project.auto` oder `auto_off`).
-  Ohne `full_auto` gilt das Protokoll für ältere Programme.
+  Ohne `consent: 2` gilt das Protokoll für ältere Programme.
 - `connect-key.js` (`App.connectKey`): der Schlüssel dieses Browsers, einer je Konto,
   nicht auslesbar, in IndexedDB `consens-connect`; ohne IndexedDB hält er so lange wie
   die Seite (`lasting: false`). `sent` unterschreibt und wiederholt höchstens einmal, mit

@@ -1247,7 +1247,7 @@ und der Zugriff bleiben. Ein Programm, das das kann, meldet `coordinates: 2`; be
 
 | Werkzeug | |
 |---|---|
-| `start_chat` `{title, task, model?, effort?, reason?, own_copy?}` | beginnt einen Chat im selben Projekt mit dieser Aufgabe und kehrt sofort zurück. Er arbeitet in eigener Kopie; `own_copy: false` nur, wenn die Aufgabe im Ordner selbst laufen muss. Ohne `model` mit dem Modell des Projektchats; jedes Modell der erlaubten Abos geht, also auch Claude und ChatGPT in einem Projekt |
+| `start_chat` `{title, task, model?, effort?, reason?, own_copy?}` | beginnt einen Chat im selben Projekt mit dieser Aufgabe und kehrt sofort zurück. Er arbeitet in eigener Kopie; `own_copy: false` nur mit eigener Freigabe der Person für dieses Projekt. Ohne `model` mit dem Modell des Projektchats; jedes Modell der erlaubten Abos geht, also auch Claude und ChatGPT in einem Projekt |
 | `message_chat`, `read_chat`, `list_chats` | wie in [jedem anderen Chat](#chats-schreiben-sich). Schreibt der Projektchat, kommt auch das Ergebnis dieser Antwort von selbst |
 | `merge_chat` `{chat_id}` | holt den Branch einer Aufgabe in den Branch, auf dem das Projekt steht, nur wenn der Nutzer es will. Eine Karte fragt auch mit Full Auto vor dem Merge. Ändert sich der Stand, ist eine neue Zustimmung nötig. Gepusht wird nichts ([Mergen](#mergen)) |
 | `post_update` `{text, pictures?}` | nur für die begonnenen Chats: ein Satz und bis zu vier Bilder für die Seite des Projekts, siehe „Updates“ |
@@ -1260,9 +1260,16 @@ Nutzer liest mit, schreibt dort, stoppt ihn. Er selbst beginnt keine weiteren.
 `reads`), ohne Browser, laufende Projekte oder Simulator. [Full Auto](#full-auto) hebt den Schreibschutz nicht auf. Deshalb belegt er den Ordner nicht und kann antworten, während andere
 arbeiten.
 
-**Jede Aufgabe arbeitet sofort, in ihrer [eigenen Kopie](#ein-chat-in-eigener-kopie).** Niemand wartet auf den Ordner.
+**Aufgaben beginnen in ihrer [eigenen Kopie](#ein-chat-in-eigener-kopie).** Fehlt der Platz, wartet die Arbeit.
+„Direkte Änderungen erlauben“ unter (+) → Full Auto erlaubt neuen Aufgaben auch Arbeit im Original.
+Auch ein Auftrag aus dem Projektchat oder einer Aufgabenkopie an einen bestehenden Chat im
+Original braucht diese Freigabe beim Versand und bei der Zustellung.
+Die Entscheidung gilt für diesen Ordner, die Verbindung und das freigegebene Gerät. Eine neue Entscheidung gilt
+nur für neue Aufgaben. Aufträge mit Bedingung und Nachrichten mit geringeren Rechten verwenden
+die Freigabe nicht. Der Projektchat selbst bleibt neben dem Projekt.
 **In einem Projekt mit Git schreibt das Programm danach nichts ins Projekt.** Die Arbeit steht auf dem Branch der Aufgabe (`state: "branch"`, `{branch, commits, open}`), und der Bericht sagt es (`placeTold`). Ins Projekt kommt sie mit `merge_chat` oder einem Pull Request, wenn der Nutzer das will, oder mit seinem Klick unter der Antwort ([Mergen](#mergen)).
-Alles bis zum Ende dieser Liste gilt für Kopien ohne Git: Ist eine Antwort fertig und geprüft,
+Ohne Git wartet die Kopie einer Aufgabe auf den Klick der Person. Mit durchgehender Freigabe für direkte Änderungen
+gilt für solche Kopien der folgende Ablauf. Ist die Antwort fertig und geprüft,
 bringt das Programm die Änderungen von selbst ins Projekt (`Coordination.bring`, `Projects.deliver`), eine Aufgabe nach der anderen und erst danach kommt ihr
 Bericht, der sagt, wo die Änderungen sind (`placeTold`; `brought: {turn, state, files, clash?, asks?, pushed?, branch?}` am Chat).
 - Arbeitet gerade jemand im Ordner selbst, steht `state: "waits"` da: Der Bericht geht schon hinaus, und die Änderungen folgen, sobald der Ordner frei ist.
@@ -2992,8 +2999,8 @@ Er läuft in der Login-Shell des Nutzers (zsh, bash oder fish, sonst `/bin/sh`),
 - `begun` in `copy.json` hält fest, dass er begonnen hat: Endet das Programm mittendrin, läuft er nicht noch einmal, und das Modell hört es.
 - Was er im Hintergrund weiterlaufen lässt, endet mit dem Worktree.
 - Wer ins Projekt schreiben darf, kann ihn ändern. Deshalb fragt vor dem ersten Mal eine Karte mit dem ganzen Wortlaut
-  (`access.setup: true`). „Immer“ gilt für dieses Projekt, genau diesen Wortlaut und diese Verbindung (`setups.json`). Mit Full auto
-  fragt niemand. Aufgaben eines Projektchats und Antworten mehrerer Modelle fragen nie und lassen ihn ohne Erlaubnis weg.
+  (`access.setup: true`). „Immer“ gilt für dieses Projekt, genau diesen Wortlaut und diese Verbindung (`setups.json`). Auch mit Full Auto
+  brauchen neue und geänderte Befehle diese eigene Freigabe. Unbeaufsichtigte Aufgaben lassen sie andernfalls weg.
 - Mehr als 4096 Zeichen laufen nicht. Verwerfen, Aufräumen, Löschen und das Ende des Programms beenden ihn.
 
 **Fehlende Arbeitskopie.** Fehlt der Ordner eines Worktrees, legt die nächste Nachricht ihn auf seinem Branch neu an, ohne Rückfrage (`regrown` in `api.mjs`). Geht das nicht
@@ -4375,8 +4382,9 @@ weder Seite noch Server. Solange `asking` etwas enthält, fragt die Seite alle 2
 - `PATCH /chats/{chat}/access {access}` → 200 `{project}`. Nur nach unten (`own` <
   `folder` < `all`), ohne Unterschrift und sofort: Eine Antwort mit mehr Rechten endet
   (`cancelled`). Nach oben: 409 `access_denied`.
-- `POST /access/auto {on, proof?}` → 200 `{full_auto}` für „Deine Ordner“. Einschalten nur mit Unterschrift eines freigegebenen Geräts.
-- `PATCH /chats/{chat}/auto {on, proof?}` → 200 `{project}`: [Full Auto](#full-auto). An nur mit Unterschrift,
+- `POST /access/auto {on: false}` → 200 `{full_auto}`. Einschalten im Zugriffsfenster am Computer.
+- `POST /access/folders/{id}/original {on, consent?, proof?}` → 200 `{original}`. Einschalten mit `consent: 2` und Unterschrift.
+- `PATCH /chats/{chat}/auto {on, consent?, proof?}` → 200 `{project}`: [Full Auto](#full-auto). An nur mit Unterschrift,
   aus immer und sofort.
 
 ### Unterschrift
@@ -4582,16 +4590,19 @@ Antwort an. Dort und im Fenster am Computer braucht es keine Unterschrift.
 
 ### Full Auto
 
-**Am Computer entscheiden.** Die Zugriffsfrage gilt für diese Verbindung und dieses Konto. Eine bestätigte Wahl
-„Ganzer Computer“ (`most: "all"`, `wholeConfirmed`) umfasst Befehle und Internetadressen in allen Chats.
-Bei „Deine Ordner“ (`folder`) ist `folderAuto` zunächst aus. Die Person kann es im Zugriffsfenster oder unter
-Einstellungen → Verbindungen einschalten. „Neuer Ordner“ (`own`) setzt keine gemeinsame Freigabe.
-Erneutes Verbinden setzt die Wahl neu. Eine ältere gespeicherte Stufe ohne Bestätigungsmerkmal genügt
-für die gemeinsame Freigabe nicht. Die Person kann „Ganzer Computer“ im Zugriffsfenster bestätigen.
+**Am Computer entscheiden.** Die Zugriffsfrage gilt für diese Verbindung und dieses Konto.
+Die lokale Bestätigung (`consent: 2`) umfasst alle Chats und geplanten Aufgaben, Befehle mit den Rechten
+der Person, Löschen und Datenversand ins Internet. „Ganzer Computer“ (`most: "all"`, `wholeConfirmed`)
+beinhaltet Full Auto. Bei „Deine Ordner“ (`folder`) braucht `folderAuto` eine eigene Bestätigung.
+„Neuer Ordner“ (`own`) setzt keine gemeinsame Freigabe. Erneutes Verbinden setzt die Wahl neu.
+`GET /access` nennt die Vorgabe (`full_auto`), eine offene Wahl (`needs_consent`) und den Zustand
+des Zugriffsfensters (`access_window`, fehlt ohne Fenster). Unter Einstellungen → Verbindungen oder (+) → Full Auto einrichten
+fordert die Seite das Fenster am Computer an (`POST /access/ask {what: "access"}`).
 
-**Je Chat.** Der Ordnerknopf zeigt den Schalter auch im Projektchat und bei „Ganzer Computer“.
-`GET /access` liefert die Vorgabe `full_auto`. Fehlt sie, spricht die Seite nur das Protokoll des älteren Programms.
-Die Seite übernimmt die Vorgabe beim nächsten Senden auch in bestehenden Chats (`project.follow_auto: true`).
+**Je Chat.** Der Ordnerknopf und (+) zeigen den Schalter auch im vorbereiteten Projekt und bei „Ganzer Computer“.
+Bei der ersten Nachricht und in bestehenden Chats übermittelt die Seite `project.follow_auto: true`, wenn
+die Vorgabe gilt. Einschalten und Folgen erfordern `consent: 2` am jeweiligen Wert. Ältere Programme verwenden
+ihren bisherigen Umfang. Alte Seiten müssen für eine Erweiterung neu geladen werden (`access_changed`).
 Connect prüft selbst `Access.fullAuto`, Verbindung, freigegebenes Gerät, Unterschrift und die Unterschriften des
 bisherigen Gesprächs. Eine fehlende Unterschrift lässt sich durch den Schalter nicht ersetzen (`chat_unsigned`).
 Ein begonnenes Gespräch nimmt nach der Freigabe nur noch unterschriebene Nachrichten an (`keyed`).
@@ -4605,12 +4616,19 @@ Ein begonnenes Gespräch nimmt nach der Freigabe nur noch unterschriebene Nachri
 - Bei Entzug des Ordners, der Stufe, des Geräts oder der Verbindung prüft `Runs.endAuto` die Freigaben erneut.
   Das Gerät muss weiterhin erlaubt sein. Die Seite kann die Rechte mit einer unsignierten Nachricht nur verringern.
 
+**Fortsetzung und Dienste.** Abzweigungen und wartende erste Nachrichten behalten die Rolle und die Abschaltung.
+Übertragene Gespräche beginnen mit ausgeschaltetem Full Auto. Nachrichten mit weniger Rechten warten auf eine
+eigene Antwort. `Runs.rights` bestimmt die wirksame Stufe auch für Dienste und ihren Neustart. Beim Abschalten
+enden freie Dienste. Weiterlaufende Dienste lassen sich unter (+) → Full Auto beenden.
+
 **Reichweite.** `Holds.known` beantwortet Befehls- und Adressfragen im normalen Chat und für seine Helfer.
 Ein erlaubter Befehl außerhalb der Absperrung läuft mit den Rechten der Person und kann auch andere Dateien erreichen.
 Die Dateiregeln für direkte Bearbeitung und die Grenzen der Absperrung gelten weiter. Ein Projektchat arbeitet immer
 neben dem Projekt. Nur Claude mit verfügbarer Absperrung erhält dort Befehle (`confined`, keine Ausnahme,
 Projekt unter `denyWrite`). Fehlt sie, bleiben Dateiwerkzeuge. ChatGPT liest über `read_file` im Projekt.
-Eine Änderung erledigt ein mit `start_chat` begonnener Chat mit höchstens den Rechten seines Auftraggebers.
+Aufgaben in Kopien erhalten ebenfalls nur abgesperrte Befehle und keine Bildschirmbedienung.
+Für direkte Änderungen braucht `start_chat` die Projektfreigabe (`originals`).
+Die Karte nennt bei der Übernahme das Ziel (`access.target`).
 `merge_chat` braucht eine eigene Zustimmung (`once`). Auch Bildschirmbedienung, Prüferstopps und Fragen der KI
 entscheidet der Schalter nicht.
 

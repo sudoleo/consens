@@ -76,13 +76,13 @@ export async function claudePermission({ tool_name: tool, input = {} }, { access
   if (access === "all") return yes();
   if (WRITING.has(tool) && access === "folder") {
     const reason = writeBlock(folder, [input.file_path]);
-    if (reason && commands === "confined") return no("Write only in your own folder. Use start_chat to have a task change the project.");
+    if (reason && commands === "confined") return no("Write only in your working folder. If you coordinate the project, use start_chat for changes.");
     return reason ? no(blocked(emit, reason)) : yes();
   }
   // In this mode the provider enforces the sandbox even after a permission callback.
   if (tool === "Bash" && commands === "confined") {
     return access === "folder" && typeof input.command === "string" && !input.dangerouslyDisableSandbox
-      ? yes() : no("This project chat cannot leave its sandbox. Use start_chat for changes to the project.");
+      ? yes() : no("This chat cannot leave its sandbox. Write only in your working folder. If you coordinate the project, use start_chat for changes.");
   }
   let request = null;
   if (tool === "Bash" && typeof input.command === "string" && (commands === "asks" || (access === "folder" && commands))) request = { command: input.command, why: input.description, folder: "" };

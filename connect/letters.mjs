@@ -152,6 +152,8 @@ export class Letters {
     const target = copyTarget(chat);
     const selection = info ? null : this.selection(to);
     const { id: folder } = publicProject(chat);
+    const confined = this.runs.confined(run.chat);
+    const direct = confined && !run.fixedPermissions && !run.tamed && folder && run.place.id === folder && this.access.originalToken(folder);
     const put = chat.archived_at;
     const halted = this.watch(run.chat, to);
     const agreed = info ? undefined : await agree(this.providers, { plans: [...new Set([...planOf(selection?.model_id), ...planOf(chat.check?.model_id)])], path: this.access.path(folder) });
@@ -159,11 +161,12 @@ export class Letters {
     Object.assign(delivery, { id, queued_at: new Date(at).toISOString(), ...(info ? { info } : {}) });
     const letter = {
       id, to, delivery, from: { chat: run.chat, position: run.turn?.position, title: this.store.get(run.chat)?.title || "", ...(run.place.id === folder ? {} : { project: run.place.name || "" }) }, text, at,
-      target, agreed, timezone: run.timezone || "", right: { access: run.place.access, device: run.device, auto: this.runs.freeIn(run), connection: this.access.device },
+      target, agreed, timezone: run.timezone || "", right: { access: run.place.access, device: run.device, auto: this.runs.freeIn(run), consent: 2, connection: this.access.device, ...(confined ? { confined, direct: direct || "" } : {}) },
       ...(info ? { kind: "info" } : this.store.get(run.chat)?.coordinates ? { answers: true } : {}), ...(info || halted() ? { rests: true } : {}),
     };
     if (this.store.gone(to)) return "gone";
     if (run.paused) return "paused";
+    if (!this.permitted(letter)) return "original";
     const known = this.store.known(to);
     // Put away while this was on its way: that is the person's newer word.
     if (known?.archived_at && known.archived_at !== put) return "archived";
@@ -292,9 +295,14 @@ export class Letters {
     return run.queued ? "queued" : "reads";
   }
 
-  /** An answer that letters began has their access. One of a chat that may do less waits for its own. What the person began goes on as they said, whoever writes into it. */
-  fits(run, { right }) {
-    return !run.letters || (this.holds(right, run.place.id) && !above(run.place.access, right.access) && (right.auto || !this.runs.auto(run.chat)));
+  /** A message with less access waits for an answer with that same limit. */
+  fits(run, letter) {
+    const { right } = letter;
+    return this.permitted(letter) && this.holds(right, run.place.id) && !above(run.place.access, right.access) && (!this.runs.freeIn(run) || this.free(letter));
+  }
+
+  free({ right, from }) {
+    return right.auto && right.consent === 2 && Boolean(from?.chat) && this.runs.auto(from.chat);
   }
 
   /** Whether the chat that wrote may still do itself what it could then. */
@@ -346,7 +354,15 @@ export class Letters {
     return this.wake(chat, selection, agreed);
   }
 
-  here({ to, target }) {
+  /** A request from a project chat or a copy may reach a writer only under the original project decision. */
+  permitted({ to, right, from, kind }) {
+    if (kind === "task" || !(right?.confined || (from?.chat && this.runs.confined(from.chat))) || this.runs.confined(to)) return true;
+    return Boolean(right?.direct && right.direct === this.access.originalToken(this.store.known(to)?.project?.id));
+  }
+
+  here(letter) {
+    if (!this.permitted(letter)) return false;
+    const { to, target } = letter;
     const chat = this.store.known(to);
     // Without a recorded target the message may predate a discard.
     if (target === undefined && chat?.moved && !chat.moved.branch) return false;
@@ -374,7 +390,7 @@ export class Letters {
     const code = await this.go(chat, {
       chat_id: chat, client_request_id: requestOf(letters[0]), question: words, timezone, ...selection, project: { id, access },
       check: reader && departs(this.providers, agreed, { plans: [reader] }) ? undefined : balance ? checkBy(known.check, balance.provider) : known.check,
-    }, { device, signed: true, agreed, balance, still: () => letters.every((one) => this.kept.has(one.id) && !one.rests && this.here(one)) && !this.store.known(chat)?.archived_at, letters, tamed: !letters.every(({ right }) => right.auto) });
+    }, { device, signed: true, agreed, balance, still: () => letters.every((one) => this.kept.has(one.id) && !one.rests && this.here(one)) && !this.store.known(chat)?.archived_at, letters, tamed: !letters.every(one => this.free(one)) });
     if (!code) return "goes_on";
     // The person was quicker, or it runs for another reason.
     const run = this.runs.running.get(chat);

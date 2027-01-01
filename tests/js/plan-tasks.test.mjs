@@ -711,7 +711,7 @@ describe("tasks of the user's own plan", () => {
     it.press(".wd-detail-actions button", "Take over into consens");
     const sheet = it.$("dialog.watch-sheet");
     const pick = (select, value) => { select.value = value; select.dispatchEvent(new it.window.Event("change", { bubbles: true })); };
-    expect([row(it, "who"), row(it, "when"), row(it, "folder")]).toEqual(["Opus", "Choose a time", "No folder"]);
+    expect([row(it, "who"), row(it, "when"), row(it, "folder")]).toEqual(["Opus", "Choose a time", "New folder"]);
     expect(text(sheet.querySelector(".wc-taken"))).toBe("consens has no schedule like “Every 20 minutes”. Choose another one. Claude Opus 4.1 isn’t available here, so Opus does it. The folder secret isn’t allowed here yet. Choose it under “Folder” if the task needs it.");
     const start = sheet.querySelector(".wc-start");
     expect(start.disabled).toBe(true);
