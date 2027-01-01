@@ -245,6 +245,16 @@ describe('consens as the chosen reviewer', () => {
       return it;
     };
 
+    it.each([false, true])('starts a planned check with feedback on the final answer (subtasks: %s)', async subtasks => {
+      const { turn, draw, starts, calls, d } = await boot({ seen: false, choice: 'off', answer });
+      d.getElementById('body').id = 'agentAnswerBody';
+      turn.agent_settings.watch_run = { once: true, plan: true };
+      if (subtasks) turn.tasks = [{ status: 'completed' }];
+      draw();
+      await vi.waitFor(() => expect(starts()).toHaveLength(1));
+      expect(calls[0][2]).toMatchObject({ automatic: true, findings_to_agent: true });
+    });
+
     it('begins once as its chat is opened, whoever checks the chats of the account', async () => {
       const { starts, draw } = await planned();
       await vi.waitFor(() => expect(starts()).toHaveLength(1));

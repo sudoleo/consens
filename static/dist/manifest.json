@@ -1,5 +1,5 @@
 {
-  "sources": "8e7432a3fbcc",
+  "sources": "01496a31f114",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -860,7 +860,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.f6020cde11d5.js",
+      "src": "/static/dist/app.2a4fa73ddadd.js",
       "module": false,
       "defer": true
     }
@@ -1070,7 +1070,7 @@
     },
     {
       "name": "plan-check-menu",
-      "src": "/static/dist/later-plan-check-menu.e0772b39dd90.js",
+      "src": "/static/dist/later-plan-check-menu.7acc1bfb49d1.js",
       "style": "/static/dist/later-plan-check-menu.2a931ecee03f.css"
     },
     {
@@ -1300,8 +1300,8 @@
   "previous_assets": [
     "app.7e4f1f91fa5f.css",
     "app.eec3b71758a8.css",
+    "app.f6020cde11d5.js",
     "app.573e52ed0bbe.js",
-    "app.aa850c651f15.js",
     "auth.3b45b106af91.js",
     "auth.827ae90e6211.js",
     "demo.61fd576c8eaf.js",
@@ -1402,8 +1402,8 @@
     "later-picture-viewer.cad32db2bd56.js",
     "later-picture-viewer.1b271e023cb1.js",
     "later-plan-check-menu.2cf5457a48fa.css",
+    "later-plan-check-menu.e0772b39dd90.js",
     "later-plan-check-menu.6fc5838e074d.js",
-    "later-plan-check-menu.1cf5c9b7a121.js",
     "later-plan-hint.11b47f6eaff0.js",
     "later-plan-hint.20d054085a33.js",
     "later-plan-later.9491f6bbf39d.js",

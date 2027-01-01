@@ -152,7 +152,7 @@ To check each new answer automatically, open [[Reviewers]] in the (+) menu or in
 
 In the iPhone app the reviewers are in the menu of the model’s name; once one is chosen, the line above the message field on the start screen opens them too. [[Model and depth]] there sets which model checks and how thoroughly.
 
-A plan that checks uses its own limit; consens uses the daily allowance, reads the chat but not the files, and checks once the chat is open.
+A plan uses its own limit. The menu shows that consens receives the chat up to that answer and uses your daily allowance. This can include file names, never file contents. Scheduled checks by consens start when you open the chat.
 
 ## Several models answer the same task {#plan-several}
 words: ask several at once, compare answers, mehrere antworten, parallel models, Varianten, best of, two models, go on with this, vergleichen Claude ChatGPT, beide gleichzeitig machen lassen, let both try, Claude und ChatGPT gegeneinander, wer macht es besser, zwei Lösungen, several versions, run it with both
