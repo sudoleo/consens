@@ -17146,19 +17146,25 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `Providers.entry` ordnet übernommene Läufe und Aufgaben nur mit aktueller Liste zu.
   `plan-tasks.js` übernimmt bei `exact_models` eine feste Claude-Kennung als
   `model_id`. `taken_model` hält die Quelle fest. Für ältere Seiten merkt sich
-  `Schedules.read` das Original zur Aufgaben-ID. Fehlt die Kennung bei einer
-  Claude-Übernahme aus einem alten Tab, folgt `task_changed`. Aliase bleiben beweglich.
+  `Schedules.read` das Original zur Aufgaben-ID. Bei fehlender oder geänderter
+  Kennung oder uneindeutiger Zuordnung zur festen Version verweigert
+  `Planned.create` die alte Übernahme mit `task_changed`. Aliase bleiben beweglich.
   `Planned.refusal` prüft die Verfügbarkeit auch nach der Warteschlange.
   Bei `claude_models_unconfirmed` scheitert der Lauf mit `provider_busy`, die Aufgabe bleibt aktiv.
-  `Planned.ended` lässt bei `model_unavailable` den nächsten Termin stehen und merkt sich
-  `model_missing` bis zum nächsten Erfolg. `News` überspringt weitere Meldungen
-  desselben Ausfalls. `Planned.settle` merkt sich das antwortende Modell am Lauf. `plan-schedules.js`
+  `Planned.ended` lässt bei `model_unavailable` und `signed_out` den nächsten Termin stehen.
+  Erst nach erfolgreicher Übergabe durch `News.tell` merkt sich die Aufgabe
+  in `notified` den jeweiligen Grund bis zum nächsten Erfolg. Die Warteliste
+  für die Wiederverbindung bleibt im Arbeitsspeicher. `Planned.settle` merkt sich das antwortende Modell am Lauf. `plan-schedules.js`
   und `watch-dashboard.js` zeigen Wechsel und Abweichungen zur festen Auswahl.
-  `ClaudeTurn.answeredBy` bindet die Kennung an den Antworttext, auch für `opened.mjs`.
+  `textOrigin` in `providers/claude.mjs` führt pro Antwort die Nachweise der
+  erhaltenen Textteile zusammen. `opened.mjs` rechnet bereits aufbewahrte
+  Abschnitte und Absatzwechsel in die Längengrenze ein.
   `Writer` trennt `agent_settings.selection` und `answered_model`. Erst eine
   bestätigte Umleitung setzt `rerouted.to`. `answerLabel` und `answerText` in
   `frames.mjs` sowie `App.answerModel` in `app-text.js` liefern die Namen für Verlauf,
-  Spalten, Helfer, Export und Chatübergabe. Ohne Nachweis bleibt die Version offen.
+  Spalten, Helfer, Export und Chatübergabe. Maßgeblich ist `answered_model`.
+  Ohne gemeinsamen Nachweis bleibt die Version offen, auch bei alten
+  Übergaben mit eindeutigem Claude-Namen ohne `model_id`.
   `CarriedTurn`, `carried_chats.py` und `carried.mjs` erhalten die optionale Kennung. `model-switch.js`
   unterscheidet einen Versionswechsel von einer
   nachgereichten Angabe. Tests in `tests/connect/providers.test.mjs`,

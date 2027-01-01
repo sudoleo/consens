@@ -119,7 +119,10 @@ export class Schedules {
     const now = this.clock();
     const tasks = found.flatMap(({ tasks: some }) => some).filter((task) => !task.over || now - Date.parse(task.last || task.rhythm.times[0] || 0) < OVER_FOR);
     // Older pages send only the source id and the matching entry of the model menu.
-    this.originals = new Map(tasks.slice(0, MOST_TASKS).map(({ id, model, model_id }) => [id, { model, model_id }]));
+    this.originals = new Map(tasks.slice(0, MOST_TASKS).map(({ id, model }) => {
+      const before = this.originals?.get(id);
+      return [id, before === undefined || before === model ? model : ""];
+    }));
     return {
       now: iso(now), zone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
       sources: found.map(({ source, state }) => ({ id: source, state })), tasks: fitting(tasks.slice(0, MOST_TASKS)), more: tasks.length > MOST_TASKS,

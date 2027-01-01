@@ -65,7 +65,7 @@ function readTurn(raw, now) {
   if (!question.trim()) return null;
   const model = typeof raw.model_id === "string" && validModel(planModel(raw.model_id).model || raw.model_id) ? raw.model_id : "";
   const settings = { model_id: model, label: short(raw.label, 80) };
-  if (model.startsWith("plan:claude:") && claudeName(raw.answered_model)) settings.answered_model = raw.answered_model;
+  if ((!model || model.startsWith("plan:claude:")) && claudeName(raw.answered_model)) settings.answered_model = raw.answered_model;
   settings.label = answerLabel(settings);
   const attachments = (Array.isArray(raw.attachments) ? raw.attachments : []).slice(0, FILES).map(readFile).filter(Boolean);
   const sources = (Array.isArray(raw.sources) ? raw.sources : []).slice(0, SOURCES).map(readSource).filter(Boolean);

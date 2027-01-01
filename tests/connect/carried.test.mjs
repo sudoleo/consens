@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
 
+import { answerLabel, publicTurn } from "../../connect/frames.mjs";
 import { history, told } from "../../connect/instructions.mjs";
 import { sumOf } from "../../connect/proof.mjs";
 import { computer, granted, newChat, question } from "./helpers.mjs";
@@ -231,11 +232,21 @@ test("a provider starting after a follow-up sees the imported report's end besid
   }
 });
 
-test("a carried reply keeps the proven model apart from the selection", async t => {
+for (const model_id of ["plan:claude:opus", ""]) test("a carried reply keeps the proven model apart from the selection " + model_id, async t => {
   const { server } = await computer(t);
-  const choice = { model_id: "plan:claude:opus", label: "Claude Opus 5.7" };
+  const choice = { model_id, label: "Claude Opus 5.7" };
   const { json } = await carry(server, body([said("a", { ...choice, answered_model: "claude-opus-5-7" }), said("b", choice)]));
   const [first, second] = await turns(server, json.chat_id);
   assert.equal(first.agent_settings.answered_model, "claude-opus-5-7");
   assert.equal(second.agent_settings.label, "Claude Opus");
+});
+
+test("legacy Claude names without an id lose only the unproven version", () => {
+  const turn = { agent_settings: { model_id: "", label: "Claude Opus 5.6" }, brings: true, assistant_response: "## Claude Opus 5.6\n\nYes." };
+  assert.equal(answerLabel(turn.agent_settings), "Claude Opus");
+  assert.equal(publicTurn(turn).agent_settings.label, "Claude Opus");
+  assert.equal(publicTurn(turn).consensus, turn.assistant_response);
+  assert.equal(answerLabel({ label: "Claude 3.5 Sonnet" }), "Claude Sonnet");
+  assert.equal(answerLabel({ label: "Claude Opus 5.6, GPT Test" }), "Claude Opus 5.6, GPT Test");
+  assert.equal(answerLabel({ label: "Claude Opus 5.6", answered_model: "claude-opus-5-7" }), "Claude Opus 5.7");
 });

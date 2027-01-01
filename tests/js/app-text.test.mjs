@@ -219,3 +219,15 @@ describe("App.chatPersistenceErrorMessage", () => {
     expect(App.chatPersistenceErrorMessage(null)).toBe("");
   });
 });
+
+it("keeps context only for the matching Claude family or version", () => {
+  const { App } = boot();
+  const model_id = "plan:claude:sonnet[1m]";
+  const label = (name, answered_model) => App.answerModel({ model_id, label: name, answered_model }).label;
+  expect(label("Claude Opus")).toBe("Claude Opus");
+  expect(label("Claude Sonnet 5.6 1M", "claude-sonnet-5-7")).toBe("Claude Sonnet 5.7");
+  expect(label("Claude Sonnet 5.6 1M", "claude-sonnet-5-7[1m]")).toBe("Claude Sonnet 5.7 1M");
+  expect(label("Claude Sonnet 5.6 1M", "claude-sonnet-latest")).toBe("Claude Sonnet 1M");
+  expect(App.answerModel({ label: "Claude 3.5 Sonnet" }).label).toBe("Claude Sonnet");
+  expect(App.answerModel({ label: "Claude Opus 5.6, GPT Test" }).label).toBe("Claude Opus 5.6, GPT Test");
+});

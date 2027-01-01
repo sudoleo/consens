@@ -8,7 +8,7 @@ import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 
 import { liveInput } from "../../connect/answer.mjs";
-import { Writer } from "../../connect/frames.mjs";
+import { Writer, answerLabel } from "../../connect/frames.mjs";
 import { Awake } from "../../connect/awake.mjs";
 import { FINDINGS_OPEN } from "../../connect/corrections.mjs";
 import { childEnv, claudeSettings, codexConfig, containedByDefault, rulePath } from "../../connect/policy.mjs";
@@ -554,6 +554,7 @@ test("Claude's actual response identifies only this turn, keeping the choice and
   assert.equal(frames.find(frame => frame.settings)?.settings.label, "Claude Opus 6.2");
   turn.message({ type: "assistant", message: { model: "claude-opus-6-2" } });
   assert.equal(frames.filter(frame => frame.settings).length, 1);
+  turn.answer.setAside();
   turn.message({ type: "system", subtype: "model_fallback", original_model: "claude-opus-6-2", fallback_model: "claude-opus-6-1" });
   turn.stream({ type: "message_start", message: { model: "claude-opus-6-1" } });
   turn.stream({ type: "content_block_delta", delta: { type: "text_delta", text: "B" } });
@@ -1204,6 +1205,7 @@ test("version evidence: a redirect is provisional and never changes the original
   };
   const redirect = () => turn.message({ type: "system", subtype: "model_fallback", original_model: "claude-opus-5-6", fallback_model: "claude-opus-5-4" });
   reply("claude-opus-5-5");
+  turn.answer.setAside();
   redirect();
   reply("claude-opus-5-7");
   assert.equal(settings.rerouted.to, "Claude Opus 5.7");
@@ -1347,4 +1349,60 @@ test("a confirmed reply with the same name as the choice still reaches the page"
   const writer = new Writer({ turn: { id: "t", agent_settings: settings, agent_activity: [] }, record: (_, frame) => frames.push(frame) });
   writer.handle({ k: "model", model: "claude-opus-5-6" });
   assert.equal(frames[0].settings.answered_model, "claude-opus-5-6");
+});
+
+for (const [first, second, label, modelChoice = "opus"] of [
+  ["claude-opus-5-6", "claude-opus-5-7", "Claude Opus"],
+  ["claude-opus-5-6", "claude-haiku-5-5", "Claude"],
+  ["claude-haiku-5-5", "claude-haiku-5-6", "Claude Haiku", "opus[1m]"],
+  ["", "claude-opus-5-7", "Claude Opus"],
+  ["claude-opus-5-6", "claude-opus-5-6", "Claude Opus 5.6"],
+]) test("joined live text from " + first + " and " + second, () => {
+  const settings = { model_id: "plan:claude:" + modelChoice, model: modelChoice, label: "Claude Opus 5.6", selection: {} };
+  const writer = new Writer({ turn: { id: "t", agent_settings: settings, agent_activity: [], assistant_response: "" }, record() {} });
+  let result;
+  const turn = new ClaudeTurn({ emit: event => writer.handle(event), finish: end => { result = end; } });
+  for (const [id, model] of [["one", first], ["two", second]]) {
+    turn.stream({ type: "message_start", message: { id, model } });
+    turn.stream({ type: "content_block_delta", delta: { type: "text_delta", text: id } });
+    turn.message({ type: "assistant", message: { id, model, content: [{ type: "text", text: id }] } });
+  }
+  turn.message({ type: "result", subtype: "success", result: "two" });
+  assert.equal(result.text, "onetwo");
+  assert.deepEqual([settings.label, answerLabel(settings), settings.answered_model || "", result.model], [label, label, first === second ? first : "", first === second ? first : ""]);
+});
+
+test("joined live text ignores an entirely clipped message, even if its words match the end", () => {
+  let result;
+  const turn = new ClaudeTurn({ emit() {}, finish: end => { result = end; } });
+  for (const [model, text] of [["claude-opus-5-6", "x".repeat(200000)], ["claude-opus-5-7", "x"]]) {
+    turn.stream({ type: "message_start", message: { id: model, model } });
+    turn.stream({ type: "content_block_delta", delta: { type: "text_delta", text } });
+    turn.message({ type: "assistant", message: { id: model, model, content: [{ type: "text", text }] } });
+  }
+  turn.message({ type: "result", subtype: "success", result: "x" });
+  assert.equal(result.text.length, 200000);
+  assert.equal(result.model, "claude-opus-5-6");
+});
+
+test("joined live text cannot inherit a version across a redirect", () => {
+  let result;
+  const turn = new ClaudeTurn({ emit() {}, finish: end => { result = end; } });
+  for (const model of ["claude-opus-5-6", "claude-opus-5-7"]) {
+    if (model.endsWith("7")) turn.message({ type: "system", subtype: "model_fallback", original_model: "claude-opus-5-6", fallback_model: model });
+    turn.stream({ type: "message_start", message: { model } });
+    turn.stream({ type: "content_block_delta", delta: { type: "text_delta", text: "OK" } });
+  }
+  turn.message({ type: "result", subtype: "success", result: "OK" });
+  assert.deepEqual([result.text, result.model], ["OKOK", ""]);
+});
+
+test("joined review text needs evidence for the entire verdict", () => {
+  let result;
+  const turn = new ClaudeTurn({ review: true, emit() {}, finish: end => { result = end; } });
+  for (const [model, text] of [["claude-opus-5-6", "Check. "], ["claude-opus-5-7", "OK"]]) {
+    turn.message({ type: "assistant", message: { id: "verdict", model, content: [{ type: "text", text }] } });
+  }
+  turn.message({ type: "result", subtype: "success", result: "OK" });
+  assert.deepEqual([result.text, result.model], ["Check. OK", ""]);
 });

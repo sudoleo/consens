@@ -218,3 +218,26 @@ test("an older tab must reopen an import after the original is lost", async t =>
     assert.deepEqual([reply.status, reply.json.code, app.planned.tasks.size], [409, "task_changed", 0]);
   }
 });
+
+for (const change of ["refreshed menu", "source", "cached menu", "other plan", "stale menu"]) test("a pinned import from an old tab cannot drift with the " + change, async t => {
+  const { app, server, browser, user } = await granted(t);
+  const menu = version => { app.providers.states.claude.models = claudeModels([{ value: "opus", displayName: "Opus", resolvedModel: version }]); };
+  const read = async model => {
+    write(user, { [APP + "/claude-code-sessions/a/o/scheduled-tasks.json"]: { scheduledTasks: [{ id: "pinned", cronExpression: "0 9 * * *", enabled: true, model }] } });
+    return (await browser.send(server, "POST /schedules", {})).json.tasks[0];
+  };
+  const fixed = "claude-opus-5-6";
+  menu(fixed);
+  const first = await read(fixed);
+  const body = { id: "c".repeat(32), taken: first.id, text: "Read.", when: first.when, project: { id: "", access: "own" }, model_id: first.model_id };
+  assert.equal(first.model_id, "plan:claude:opus");
+  if (change === "other plan") body.model_id = "plan:chatgpt:gpt-test";
+  else if (change === "stale menu") app.providers.states.claude.models_stale = true;
+  else menu("claude-opus-5-7");
+  if (change !== "cached menu") await read(change === "source" ? "opus" : fixed);
+  const response = await browser.send(server, "POST /planned", body);
+  assert.deepEqual([response.status, response.json.code, app.planned.tasks.size], [409, "task_changed", 0]);
+  const explicit = { ...body, taken_model: fixed, model_id: "plan:claude:" + fixed };
+  for (let i = 0; i < 2; i++) assert.equal((await browser.send(server, "POST /planned", explicit)).json.task.model_id, explicit.model_id);
+  assert.equal(app.planned.tasks.size, 1);
+});

@@ -624,10 +624,13 @@ export class Planned {
     if (!mine) return;
     this.settle(task, mine, run.turn);
     // Keep this beyond the ten visible runs and across restarts. A success, even a manual one, ends the outage.
-    if (mine.state === "done") delete task.model_missing;
-    else if (mine.due && mine.code === "model_unavailable") {
-      run.planned.repeatFailure = task.model_missing;
-      task.model_missing = true;
+    if (mine.state === "done") delete task.notified;
+    else if (mine.due && ["model_unavailable", "signed_out"].includes(mine.code)) {
+      run.planned.repeatFailure = task.notified?.includes(mine.code);
+      run.planned.onNotice = () => {
+        (task.notified ||= []).push(mine.code);
+        this.keep();
+      };
     }
     if (run.planned.early && mine.code === "clock_changed" && task.order === run.planned.order) {
       task.runs = task.runs.filter(item => item !== mine);
@@ -802,7 +805,7 @@ export class Planned {
    * for in, where its runs go then. `taken`: the task of another app it was
    * made from (schedules.mjs).
    */
-  async create({ id, chat = "", taken = "", ...given }, key, asked) {
+  async create({ id, chat = "", taken = "", ...given }, key, asked, legacy) {
     const there = () => {
       const task = this.tasks.get(id);
       if (task?.leaving) throw new Refusal(500, "not_saved");
@@ -811,11 +814,17 @@ export class Planned {
     if (there()) return there();
     if (taken && !/^[0-9a-f]{16}$/.test(taken)) throw new Refusal(422, "invalid_request");
     const read = this.read(given, asked);
-    if (taken && read.provider === "claude" && given.taken_model === undefined) refuse("task_changed");
-    const original = taken && validModel(given.taken_model) ? given.taken_model : "";
-    if (read.provider === "claude" && claudeName(original) && this.providers.entry("claude", original) === read.model) {
+    const { taken_model: source = legacy } = given;
+    const original = taken && validModel(source) ? source : "";
+    const fixed = claudeName(original) && "plan:claude:" + original;
+    if (fixed && read.provider === "claude" && this.providers.entry("claude", original) === read.model) {
       read.model = original;
-      read.modelId = "plan:claude:" + original;
+      read.modelId = fixed;
+    }
+    // Only a page that sent the original can deliberately choose a different version.
+    if (taken && given.taken_model === undefined) {
+      if (!original && read.provider === "claude") refuse("task_changed");
+      if (fixed && read.modelId !== fixed) refuse("task_changed");
     }
     const copy = chat && this.store.known(chat)?.twin?.id;
     const agreed = await this.agreed(read, chat);

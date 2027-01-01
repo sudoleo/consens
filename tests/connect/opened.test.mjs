@@ -186,3 +186,19 @@ test("answer evidence: a tool and an unlabelled final message within the same im
   assert.match(turn.agent_settings.label, /unknown|unbekannt/i);
   assert.ok(!turn.agent_settings.answered_model);
 });
+
+for (const [first, second, size, label, actual] of [
+  ["claude-opus-5-6", "claude-opus-5-7", 9, "Claude Opus"],
+  ["", "claude-opus-5-7", 9, "Claude Opus"],
+  ["claude-haiku-5-5", "claude-opus-5-7", 9, "Claude"],
+  ["claude-opus-5-6", "claude-opus-5-6", 9, "Claude Opus 5.6", "claude-opus-5-6"],
+  ["claude-opus-5-6", "claude-opus-5-7", 200000, "Claude Opus 5.6", "claude-opus-5-6"],
+  ["claude-opus-5-6", "claude-opus-5-7", 199997, "Claude Opus"],
+]) test("joined imported text from " + first + " and " + second + " after " + size + " characters", async () => {
+  const one = text("x".repeat(size)), two = text("Done.");
+  Object.assign(one.message, { id: "one", model: first });
+  Object.assign(two.message, { id: "two", model: second });
+  const [turn] = await read(record(trigger("Test"), one, news, two));
+  assert.equal(turn.assistant_response, ("x".repeat(size) + "\n\nDone.").slice(0, 200000));
+  assert.deepEqual([turn.agent_settings.label, turn.agent_settings.answered_model], [label, actual]);
+});

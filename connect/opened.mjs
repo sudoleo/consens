@@ -71,7 +71,7 @@ class Replay {
     this.claude = new ClaudeTurn({ workspace: run.cwd || "/", emit: (event) => this.writer.handle(event), finish: () => {}, servers });
     this.writer.started();
     this.left = new Set();
-    this.kept = [];
+    this.kept = "";
     this.ended = false;
     this.notes = 0;
   }
@@ -121,7 +121,9 @@ class Replay {
   /** Something came in after Claude was done, and it goes on: what it had said stays the answer. */
   again() {
     if (!this.ended || !this.claude.answer.text.trim()) return;
-    this.kept.push(this.claude.answer.text.trim());
+    this.kept = [this.kept, this.claude.answer.text.trim()].filter(Boolean).join("\n\n").slice(0, TEXT_CHARS);
+    this.claude.kept = this.claude.origin;
+    this.claude.room = TEXT_CHARS - this.kept.length - 2;
     this.claude.answer.text = "";
     this.turn.assistant_response = "";
     Object.assign(this.writer, { writing: false, acted: true });
@@ -141,11 +143,11 @@ class Replay {
     claude.answer.settle(code ? "cancelled" : "succeeded");
     claude.finish({});
     writer.end();
-    const model = claude.reported;
+    const { model, family } = claude.origin || {};
     const id = model ? `plan:claude:${known(model) || model}` : "";
-    const label = claudeAnswer(model);
+    const label = model || !family ? claudeAnswer(model) : family;
     const effort = run.effort || "default";
-    Object.assign(turn, { selected_models: [id], consensus_model: id, updated_at: this.iso, assistant_response: [...this.kept, turn.assistant_response.trim()].filter(Boolean).join("\n\n").slice(0, TEXT_CHARS).toWellFormed() });
+    Object.assign(turn, { selected_models: [id], consensus_model: id, updated_at: this.iso, assistant_response: [this.kept, turn.assistant_response.trim()].filter(Boolean).join("\n\n").slice(0, TEXT_CHARS).toWellFormed() });
     Object.assign(turn.agent_settings, { model_id: id, label, reasoning_effort: effort, selection: { model_id: id, reasoning_effort: effort } });
     if (code) {
       Object.assign(turn, { status: "failed", failed_at: this.iso, error_code: code, agent_failure: { code, error: FAILURES[code], ...(turn.agent_settings.planned ? { planned: true } : {}) } });

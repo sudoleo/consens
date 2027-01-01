@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { countPlaces } from "../../connect/counted.mjs";
-import { FakeServer, sleep, until } from "./helpers.mjs";
+import { FakeServer, computer, sleep, until } from "./helpers.mjs";
 import { HOUR, MORNING, planner } from "./planner.mjs";
 
 process.env.TZ = "Europe/Berlin";
@@ -364,4 +364,69 @@ test("the sign-in notice identifies Claude, without task or account data", async
   await due();
   await until(() => told(server).length);
   assert.deepEqual(told(server).map(one => one.task.reason), ["signed_out"]);
+});
+
+for (const code of ["model_unavailable", "signed_out"]) {
+  for (const handed of [false, true]) test("an outage survives restart, " + code + ", first notice handed over: " + handed, async t => {
+    const { app, due, server, claude, next, home, user, time } = await imported(t, "claude-opus-5-6");
+    if (code === "signed_out") claude.signedIn = false;
+    else next.version = "";
+    if (!handed) app.runs.news.send = () => false;
+    assert.equal((await due()).runs[0].code, code);
+    await until(() => handed ? told(server).length : app.runs.news.waiting.size);
+    await app.stop();
+    const { app: again, drivers } = await computer(t, { server, home, userHome: user, start: false, hosts: { planned: { now: () => time.now, again: 0 } } });
+    again.clock.now = () => time.now;
+    if (code === "signed_out") drivers.claude.signedIn = false;
+    else drivers.claude.look = claude.look;
+    await again.start();
+    await until(() => again.link.up);
+    for (let i = 1; i <= 2; i++) {
+      time.now = MORNING + i * DAY;
+      again.clock.check();
+      await until(() => again.planned.list().tasks[0].runs[i]?.code === code && !again.runs.running.size);
+      await server.ask("GET", "/planned");
+      assert.deepEqual(told(server).map(item => item.task.reason), [code]);
+    }
+  });
+
+  test("an outage handed over on reconnect waits for success before another notice: " + code, async t => {
+    const { app, due, server, claude, next } = await imported(t, "opus");
+    const news = app.runs.news, send = news.send;
+    const down = yes => { if (code === "signed_out") claude.signedIn = !yes; else next.version = yes ? "" : "5.6"; };
+    down(true);
+    news.send = () => false;
+    assert.equal((await due()).runs[0].code, code);
+    assert.equal(news.waiting.size, 1);
+    news.send = send;
+    news.linked(true, true);
+    await until(() => told(server).length);
+    assert.equal((await due(MORNING + DAY)).runs[0].code, code);
+    assert.deepEqual(told(server).map(item => item.task.reason), [code]);
+    down(false);
+    assert.equal((await due(MORNING + DAY * 2)).runs[0].state, "done");
+    down(true);
+    assert.equal((await due(MORNING + DAY * 3)).runs[0].code, code);
+    assert.deepEqual(told(server).map(item => item.task.reason || item.kind), [code, "done", code]);
+  });
+}
+
+test("an outage of each kind is told once until success and limits are still told each time", async t => {
+  const { claude, next, due, server } = await imported(t, "opus");
+  const open = claude.open;
+  next.version = "";
+  for (const day of [0, 1, 2, 3]) {
+    claude.signedIn = day % 2 === 0;
+    assert.equal((await due(MORNING + day * DAY)).runs[0].code, claude.signedIn ? "model_unavailable" : "signed_out");
+  }
+  claude.signedIn = true;
+  next.version = "5.6";
+  claude.open = async options => {
+    const session = await open(options);
+    session.ask = async () => ({ k: "failed", code: "limit_reached" });
+    return session;
+  };
+  for (const day of [4, 5]) assert.equal((await due(MORNING + day * DAY)).runs[0].code, "limit_reached");
+  await server.ask("GET", "/planned");
+  assert.deepEqual(told(server).map(item => item.task.reason || item.kind), ["model_unavailable", "signed_out", "failed", "failed"]);
 });

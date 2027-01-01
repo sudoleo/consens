@@ -58,7 +58,7 @@ def _document(turn, position, now, *, temporary):
         "completed_at" if turn["status"] == "completed" else "failed_at": ended,
         "assistant_response": turn["answer"], "sources": normalize_turn_sources(turn.get("sources")), "agent_activity": [],
         "agent_settings": {"model_id": model, "label": " ".join(str(turn.get("label") or "").split()), "reasoning_effort": "default",
-                           **({"answered_model": turn["answered_model"]} if model.startswith("plan:claude:") and turn.get("answered_model") else {}),
+                           **({"answered_model": turn["answered_model"]} if (not model or model.startswith("plan:claude:")) and turn.get("answered_model") else {}),
                            "file_ids": [item["id"] for item in attachments if item.get("id")],
                            **({"temporary": True} if temporary else {})},
         # Its files may still come, until something is asked after it.

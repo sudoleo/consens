@@ -829,6 +829,17 @@ describe('what the provider did beside the answer', () => {
     }
   });
 
+  it('confirmed id beats a conflicting Claude label and redirect on load', async () => {
+    const settings = { model_id: 'plan:claude:opus', label: 'Claude Opus 5.6', answered_model: 'claude-3-5-sonnet-20241022',
+      rerouted: { from: 'Claude Opus 5.6', to: 'Claude Opus 5.4' } };
+    const { connect } = await boot([computer()], page({ agent_settings: settings, agent_activity: [{ kind: 'status', id: 'a', settings }] }));
+    const shown = await read(connect);
+    for (const item of [shown.agent_settings, shown.agent_activity[0].settings]) {
+      expect(item.label).toBe('Claude Sonnet 3.5');
+      expect(item.rerouted.to).toBe(item.label);
+    }
+  });
+
   it('takes over which model answered instead, and nothing else of it', async () => {
     const settings = { model_id: 'plan:claude:m1', answered_model: 'claude-opus-5-5', label: 'Claude Opus 5.5', rerouted: { from: 'Claude Opus 5.6', to: 'Claude Opus 5.5', why: 'odd', more: 1 } };
     const { connect } = await boot([computer()], page({ agent_settings: settings, agent_activity: [{ kind: 'status', id: 'a', settings }] }));

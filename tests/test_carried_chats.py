@@ -314,9 +314,10 @@ def test_a_summary_covering_the_import_does_not_turn_local_answers_into_imports(
     assert read(store, chat_id) == [summary]
 
 
-def test_a_carried_reply_keeps_the_proven_model(client):
+@pytest.mark.parametrize("model_id", ["plan:claude:opus", ""])
+def test_a_carried_reply_keeps_the_proven_model(client, model_id):
     http, store = client
-    made = carry(http, body(turn("a", label="Claude Opus 5.7", answered_model="claude-opus-5-7")))
+    made = carry(http, body(turn("a", model_id=model_id, label="Claude Opus 5.7", answered_model="claude-opus-5-7")))
     assert made.status_code == 201
     first, = store.list_turn_details(UID, made.json()["chat_id"])["turns"]
     assert first["agent_settings"]["answered_model"] == "claude-opus-5-7"

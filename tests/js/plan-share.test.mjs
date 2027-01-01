@@ -273,3 +273,9 @@ it("answer evidence: a shared answer names the actual model", () => {
 it("sharing a legacy response cannot assert a version", () => {
   expect(App.planShare.draft(turn(ANSWER, { agent_settings: { label: "Claude Opus 5.6", answered_model: undefined } }), place).body.label).toBe("Claude Opus");
 });
+
+it("legacy Claude names and a conflicting label in a shared reply", () => {
+  const draft = answered_model => App.planShare.draft(turn(ANSWER, { agent_settings: { model_id: "", label: "Claude Opus 5.6", answered_model } }), place).body;
+  expect(draft().label).toBe("Claude Opus");
+  expect(draft("claude-opus-5-7").label).toBe("Claude Opus 5.7");
+});

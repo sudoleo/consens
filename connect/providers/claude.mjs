@@ -277,6 +277,14 @@ function outputOf(words, result) {
   return end.startsWith("Shell cwd was reset to ", last) ? end.slice(0, last).trimEnd() : output;
 }
 
+// A version has to account for every retained part, including parts with no id.
+function textOrigin(prior, model = "") {
+  const name = claudeName(model);
+  let family = name.split(" ").slice(0, 2).join(" ");
+  if (prior?.family) family = family && family !== prior.family ? "Claude" : prior.family;
+  return { family, model: name && (!prior || prior.model === model) ? model : "" };
+}
+
 /** One question answered by Claude Code. Fed with its messages, it emits ours and resolves at the end. */
 export class ClaudeTurn {
   constructor({ workspace, working, emit, finish, review = false, servers = new OwnServers(), ask = async () => null, limit, tasks = new ClaudeTasks(), unknown = new Unknown("claude"), giveUp, patience }) {
@@ -291,7 +299,17 @@ export class ClaudeTurn {
     this.imageReads = new Map();
     this.awaited = new Awaited();
     this.answer = new Answer(event => {
-      if (event.k === "aside") this.answeredBy("");
+      if (event.k === "aside") {
+        this.wrote = false;
+        this.publish(this.kept);
+      } else if (event.k === "text" && !this.wrote && event.text.trim()) {
+        // Answer.add has already clipped the delta. A replay also has room taken by earlier paragraphs.
+        if (this.room === undefined || this.answer.text.trimStart().length - event.text.trimStart().length < this.room) {
+          this.wrote = true;
+          this.before = this.origin;
+          this.answeredBy(this.messageModel);
+        }
+      }
       emit(event);
     });
     // Reviews run without partial messages. The last text block alone can be just the sources.
@@ -315,7 +333,6 @@ export class ClaudeTurn {
     };
     this.drafts = new Drafts({ emit, shown: (file) => shownPath(workspace, file, undefined, working) });
     this.waiting = new Map();
-    this.reported = undefined;
     this.session = "";
     this.error = "";
     this.resetsAt = null;
@@ -393,7 +410,6 @@ export class ClaudeTurn {
     } else if (event.subtype === "compact_boundary") this.emit({ k: "compact", state: "compacted" });
     else if (event.subtype === "api_retry") this.retries.again({ attempt: event.attempt, pause: event.retry_delay_ms });
     else if (["model_fallback", "model_refusal_fallback"].includes(event.subtype)) {
-      this.reported = undefined;
       this.source();
       this.emit({ k: "rerouted", from: String(event.original_model || ""), to: String(event.fallback_model || ""), why: event.subtype === "model_fallback" ? "unavailable" : "declined" });
     } else if (!QUIET.has(`system ${event.subtype}`)) this.unknown.heard("system", event.subtype);
@@ -401,15 +417,23 @@ export class ClaudeTurn {
 
   // A stream start can name a whole message. A completed tool block cannot name its successor.
   source({ id, model } = {}) {
+    this.wrote = false;
     this.messageId = id;
     this.messageModel = claudeName(model) ? model : "";
     this.lastText = "";
   }
 
+  // A finished block may supply the id missing from its stream. Combine it only
+  // with earlier messages, never with the provisional attribution of this one.
   answeredBy(model = "") {
-    if (model === this.reported) return;
-    this.reported = model;
-    if (!this.report) this.emit({ k: "model", model });
+    this.publish(textOrigin(this.wrote && this.before, model));
+  }
+
+  publish(origin) {
+    const { model = "", family } = origin || {};
+    const changed = model !== this.origin?.model || family !== this.origin?.family;
+    this.origin = origin;
+    if (changed && !this.report) this.emit({ k: "model", model, ...(!model && family && { family }) });
   }
 
   stream(event) {
@@ -447,10 +471,7 @@ export class ClaudeTurn {
       }
     } else if (event.type === "content_block_delta") {
       if (event.delta?.type === "text_delta") {
-        if (event.delta.text?.trim()) {
-          this.replyDue = false;
-          this.answeredBy(this.messageModel);
-        }
+        if (event.delta.text?.trim()) this.replyDue = false;
         this.answer.add(event.delta.text);
       }
       if (event.delta?.type === "thinking_delta" && event.delta.thinking) {
@@ -480,12 +501,16 @@ export class ClaudeTurn {
       if (block.type === "text" && block.text?.trim() && !event.error && !event.is_api_error_message) {
         this.lastText = block.text;
         if (claudeName(message.model)) this.messageModel = message.model;
-        if (streamed && this.answer.text.endsWith(block.text)) this.answeredBy(this.messageModel);
+        if (streamed && this.wrote && this.answer.text.endsWith(block.text)) this.answeredBy(this.messageModel);
       } else if (block.type === "tool_use") this.lastText = "";
       if (this.report) {
         // A draft before a search, a tool result or a thinking block cannot stand in for the final verdict.
-        if (block.type === "tool_use" || block.type === "server_tool_use" || block.type === "web_search_tool_result") this.report.text = "";
-        else if (block.type === "text" && typeof block.text === "string") this.report.text = clip(this.report.text + block.text, TEXT_LIMIT);
+        if (block.type === "tool_use" || block.type === "server_tool_use" || block.type === "web_search_tool_result") this.report = { id: message.id, text: "" };
+        else if (block.type === "text" && typeof block.text === "string") {
+          const start = this.report.text.length;
+          this.report.text = clip(this.report.text + block.text, TEXT_LIMIT);
+          if (this.report.text.slice(start, TEXT_LIMIT).trim()) this.report.origin = textOrigin(this.report.origin, message.model);
+        }
       }
       if (block.type !== "tool_use") continue;
       if (block.name === TELLS) this.replyDue = false;
@@ -586,9 +611,9 @@ export class ClaudeTurn {
     const report = this.report?.text.trimEnd();
     const matched = report && report.endsWith(result.trim());
     const text = matched ? report : this.answer.text || result;
-    if (!this.answer.text) this.answeredBy(matched || (result.trim() && this.lastText?.trim() === result.trim()) ? this.messageModel : "");
-    else if (this.reported === undefined) this.answeredBy();
-    this.finish({ k: "done", text, model: this.reported, session: this.session });
+    if (matched) this.publish(this.report.origin);
+    else if (!this.answer.text) this.answeredBy(result.trim() && this.lastText?.trim() === result.trim() ? this.messageModel : "");
+    this.finish({ k: "done", text, model: this.origin?.model || "", session: this.session });
   }
 
   fail(code) {

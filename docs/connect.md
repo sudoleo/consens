@@ -352,20 +352,29 @@ providers: {claude: Provider, chatgpt: Provider, gemini: Provider}}`
     ein angekündigtes Umleitungsziel reicht dafür nicht. Bei einer bestätigten
     Umleitung zeigt der Kopf das ursprüngliche und das antwortende Modell.
     Die Auswahl im Menü bleibt bestehen. Jede Spalte, Helferrunde, Gegenprüfung
-    und eingelesene Antwort braucht ihren eigenen Nachweis. Ohne ihn zeigt
-    die Seite nur die bekannte Familie, auch bei älteren Connect-Antworten.
+    und eingelesene Antwort braucht ihren eigenen Nachweis. Die Kennung muss
+    für alle erhaltenen Textteile übereinstimmen, auch nach einer Kürzung.
+    Sonst bleibt der Familienname, bei verschiedenen Familien nur „Claude“.
+    Das gilt auch für alte Übergaben mit eindeutigem Claude-Namen ohne
+    Modellkennung. Der Antworttext bleibt erhalten. Bei einem Widerspruch
+    zum Namen hat `answered_model` Vorrang.
   - Bei der Übernahme bleibt die Quellkennung in `taken_model` erhalten. Ein Alias wie
     `opus` läuft mit der aktuellen Version weiter. Auch ältere Aufgaben behalten
     ihre gespeicherte Wahl. Ist die Version festgelegt, sendet Connect diese Kennung
     unverändert an Claude Code. Vor dem Versand prüft es das Angebot. Eine veraltete
     Liste belegt keine Verfügbarkeit. Sendet ein alter Tab nur die Zuordnung zum
-    Menü, braucht Connect die gespeicherte Originalkennung. Fehlt sie, scheitert
-    die Übernahme mit `task_changed`. Die Aufgabe muss erneut geöffnet werden.
+    Menü, muss die gespeicherte Wahl die feste Originalversion ergeben.
+    Fehlt die Kennung, hat sich die Quelle geändert oder ist die Zuordnung
+    unklar, scheitert die Übernahme mit `task_changed`. Die Seite neu laden
+    und die Aufgabe erneut öffnen.
     Bei `model_unavailable` fällt dieser Lauf aus, auch bei Ablehnung durch das
-    Programm. Der nächste Termin bleibt bestehen. Die Nachricht kommt beim
-    ersten Ausfall und erst nach einem erfolgreichen Lauf wieder. Bei einem
-    einmaligen Termin bleibt der Ausfall unter „Geplant“ sichtbar.
-    Eine Abmeldung meldet Connect separat als `signed_out`.
+    Programm. Der nächste Termin bleibt bestehen. Bei einem einmaligen Termin
+    bleibt der Ausfall unter „Geplant“ sichtbar. Eine Abmeldung meldet Connect
+    separat als `signed_out`. Für jeden dieser Gründe versucht Connect beim
+    ersten Ausfall eine Nachricht zu übergeben. Nach erfolgreicher Übergabe
+    entfällt die Wiederholung bis zum nächsten erfolgreichen Lauf. Scheitert
+    die Übergabe, kann der nächste Ausfall auch nach einem Neustart eine
+    Nachricht auslösen. Limitfehler werden weiterhin einzeln gemeldet.
     Unter „Geplant“ zeigt jeder belegte Lauf sein tatsächliches Modell. Bei einer
     Änderung gegenüber dem vorherigen Ergebnis oder Abweichung vom festen Modell
     erscheint ein Hinweis. Ohne Unterstützung für feste Versionen weist die
@@ -6558,7 +6567,9 @@ abgeschaltet, mehrere zugleich sind eine Meldung), `missed` (eine einmalige lief
 aus einer wiederholten Meldung keine zweite, die beiden Schalter sagen, ob sie auch als E-Mail und
 bei Telegram ankommen soll. Bei `failed` kann `task.reason` den Grund ergänzen.
 `model_unavailable` verweist zur Modellwahl unter „Geplant“, `signed_out` zur
-Claude-Anmeldung am Computer. Modellname, Aufgabentext und Antwort bleiben auf dem
+Claude-Anmeldung am Computer. Die Übergabe zählt, sobald die Verbindung
+die Meldung annimmt. Sie bestätigt keinen Empfang auf einem Endgerät.
+Modellname, Aufgabentext und Antwort bleiben auf dem
 Rechner. Ältere Server erkennen den fehlgeschlagenen Lauf. Ältere Web-Push-Worker
 erhalten dafür `missed`. `app/services/planned_news.py` legt dafür Versandaufträge in die Outbox,
 höchstens 100 am Tag je Konto. Die Nachricht nennt den Computer, was geschah, und den Link zum

@@ -128,17 +128,23 @@ export function claudeAnswer(id, choice, label) {
   if (label && /^[a-z]+$/i.test(label) && label.toLowerCase() !== choice) return label;
   const family = /^(?:Claude )?(?:\d+(?:\.\d+)? )?([a-z]+)\b/i.exec(label || modelName(choice))?.[1];
   if (!family || family.toLowerCase() === "claude") return say("model.unknown", undefined, { name: "Claude" });
-  return "Claude " + capital(family.toLowerCase()) + (/\[1m\]$/i.test(choice) ? " 1M" : "");
+  const large = /\b1M\b/.test(label) || choice?.toLowerCase() === family.toLowerCase() + "[1m]";
+  return "Claude " + capital(family.toLowerCase()) + (large ? " 1M" : "");
 }
+
+// Older handoffs could keep the name of the choice without its id.
+const carriedClaude = ({ model_id, label, answered_model }) => !model_id &&
+  (claudeName(answered_model) || /^Claude (?:[a-z]+ \d+(?:\.\d+)?|\d+(?:\.\d+)? [a-z]+)(?: 1M)?$/i.test(label));
 
 /** One name for the saved chat, other readers and the text handed to the next model. */
 export function answerLabel(settings = {}) {
   const { model_id: id, label, several, picked, answered_model: actual } = settings;
   if (several?.length && !picked) return several.filter(one => one.at).map(answerLabel).join(", ");
+  if (carriedClaude(settings)) return claudeAnswer(actual, "", label);
   if (id?.startsWith("plan:claude:")) {
     // Columns and carried answers only retain the suffix if the original answer earned it.
     const choice = settings.model || (/ 1M$/.test(label) ? id.slice(12) : "");
-    return claudeAnswer(actual, choice, settings.selection?.label || label);
+    return claudeAnswer(actual, choice, (actual && settings.selection?.label) || label);
   }
   return settings.rerouted?.to || label || "";
 }
@@ -298,7 +304,7 @@ export class Writer {
       const settings = this.turn.agent_settings;
       if (!settings) return;
       if (settings.selection) settings.selection.label ??= settings.label;
-      const label = claudeAnswer(event.model, settings.model, settings.selection?.label ?? settings.label);
+      const label = event.family || claudeAnswer(event.model, settings.model, settings.selection?.label ?? settings.label);
       const unchanged = settings.answered_model === (event.model || undefined);
       if (event.model) settings.answered_model = event.model;
       else delete settings.answered_model;
@@ -522,7 +528,7 @@ export class Writer {
     // Old pages treat a published destination as proof of a reply.
     if (settings.model_id?.startsWith("plan:claude:") || this.turn.provider === "claude") {
       this.redirect = { from: first, why };
-      this.handle({ k: "model", model: "" });
+      if (!this.turn.assistant_response) this.handle({ k: "model", model: "" });
       return;
     }
     settings.rerouted = { from: first, to: modelName(to), why };
@@ -665,6 +671,12 @@ export function publicReview({ agent_review: { first, ...review }, assistant_res
 /** The turn as the page gets it. What only this program needs stays here. */
 export function publicTurn(turn) {
   const { chat_id: _chat, provider: _provider, begun: _begun, resumed: _resumed, repeats: _repeats, recalled: _recalled, report_session: _reportSession, refused_owner: _refusedOwner, sent: _sent, stopped: _stopped, named: _named, brings: _brings, brought: _brought, attachments, ...shown } = turn;
+  const settings = shown.agent_settings;
+  if (settings && carriedClaude(settings)) {
+    const { rerouted, ...rest } = settings;
+    const label = answerLabel(settings);
+    shown.agent_settings = { ...rest, label, ...(rerouted && claudeName(settings.answered_model) && { rerouted: { ...rerouted, to: label } }) };
+  }
   // The helper window offers to resend only the person's own unread messages.
   if (shown.unread_notes) {
     shown.unread_notes = shown.unread_notes.filter(note => !note.from_agent);

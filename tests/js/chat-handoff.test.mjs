@@ -699,9 +699,9 @@ it("answer evidence: a handoff keeps the choice and names the actual answer", as
   expect(sent[0].body.turns[0]).toMatchObject({ label: "Claude Opus 5.7", model_id: "plan:claude:opus", answered_model: "claude-opus-5-7" });
 });
 
-it("an old handoff cannot turn a choice into a version", async () => {
+it.each(["plan:claude:opus", ""])("an old handoff cannot turn a choice into a version %s", async model_id => {
   const { carry, sent, context } = boot();
-  const agent_settings = { model_id: "plan:claude:opus", label: "Claude Opus 5.6", rerouted: { to: "Claude Opus 5.4" } };
+  const agent_settings = { model_id, label: "Claude Opus 5.6", rerouted: { to: "Claude Opus 5.4" } };
   await carry(context([turn(1, { agent_settings })]));
   expect(sent[0].body.turns[0].label).toBe("Claude Opus");
 });
