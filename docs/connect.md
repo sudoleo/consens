@@ -6086,7 +6086,11 @@ neue gilt, sobald OpenAI geantwortet hat, auch wenn er noch nicht an seinem Plat
 
 **Entfernen.** `consens-connect uninstall` nimmt nur, was das Programm selbst angelegt
 hat, nach genauem Namen, und den Dienst nur, wenn er zu dieser Installation gehört.
-Alles andere in `~/.consens` bleibt. Entfernen und Trennen auf dem Computer
+Alles andere in `~/.consens` bleibt. Windows kann die Laufzeit noch kurz nach
+dem Dienstende sperren. Bei einer solchen Sperre wiederholt Connect das
+Entfernen unter `node/` begrenzt. Läuft Connect selbst aus diesem Ordner,
+räumt PowerShell nach dem Ende des Prozesses auf.
+Entfernen und Trennen auf dem Computer
 nehmen ihn mit `DELETE /connect/device` (Geräte-Token) auch auf consens.io von der Liste.
 Das versucht das Programm einmal und höchstens 3 s lang; lokal ist er in jedem Fall
 getrennt. Klappt es nicht, sagt es in einem Satz, dass er noch in den Einstellungen steht.
