@@ -464,8 +464,11 @@ test("an installer line keeps the same account and switches only after an explic
       return answers.shift() ?? null;
     },
   });
-  assert.equal(await line(), 0);
-  assert.equal(repairs.mock.callCount(), 1);
+  const worker = await listen(paths, { status: () => ({ device: old.id, online: true }) });
+  try {
+    assert.equal(await line(), 0);
+    assert.equal(repairs.mock.callCount(), 1);
+  } finally { await worker.close(); }
   pages["/connect/pair/inspect"] = { account: "next@example.com" };
   for (const answer of ["", "no", null]) {
     lines.length = 0;

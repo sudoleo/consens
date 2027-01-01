@@ -8,6 +8,7 @@ import { openPairWindow } from "../../connect/pair_window.mjs";
 
 const mac = process.platform === "darwin";
 const appKit = `
+  if (scale > 1 && buttons[0].frame.origin.y === buttons[1].frame.origin.y) throw Error("not stacked");
   if (buttons.some(b => b.enabled || ObjC.unwrap(b.keyEquivalent))) throw Error("default");
   if (buttons.some(b => !q.buttons[Number(b.tag)].detail && b.intrinsicContentSize.width > b.frame.size.width)) throw Error("clipped button");
   if (buttons.some((b,i) => !ObjC.unwrap(b.title).startsWith(q.buttons[i].label))) throw Error("button text");
@@ -48,6 +49,7 @@ const appKit = `
 
 const wpf = String.raw`
 $script:localHere = $true
+if ($scale -gt 1 -and $row.Columns -ne 1) { throw 'not stacked' }
 if ($buttons | Where-Object { $_.IsEnabled -or $_.IsDefault -or $_.IsFocused }) { throw 'default' }
 $click = [Windows.RoutedEventArgs]::new([Windows.Controls.Primitives.ButtonBase]::ClickEvent)
 $buttons[0].RaiseEvent($click)
@@ -91,7 +93,7 @@ $buttons[0].RaiseEvent($click)
 
 for (const lang of ["de", "en"]) {
   for (const kind of ["account", "switch", "access", "all", "legacy", "switch-legacy"]) {
-    for (const mode of ["light", "dark"]) {
+    for (const mode of ["light", "dark", ...(["access", "all"].includes(kind) ? ["large"] : [])]) {
       test(lang + " " + kind + " " + mode, { skip: !mac && process.platform !== "win32" }, async () => {
         const pair = Object.assign(new PairQuestions({ lang }), { name: mac ? "Safari" : "Edge", number: kind.endsWith("legacy") ? "" : "4186 0927",
           account: "alex@example.org", previous: kind.startsWith("switch") ? "kim@example.org" : "" });
@@ -105,11 +107,13 @@ for (const lang of ["de", "en"]) {
             if (mac) {
               const style = mode === "dark" ? "DarkAqua" : "Aqua";
               args[args.length - 1] = script.split("  app.finishLaunching;")[0]
+                .replace(/const scale = .*;/, line => mode === "large" ? "const scale = 1.3;" : line)
                 .replace(/const here = .*;/, "let local = true; const here = () => local;")
                 .replace("win.title", "win.appearance = $.NSAppearance.appearanceNamed($.NSAppearanceName" + style + "); win.title")
                 .replace("const stop = () => app.stopModal", "let stops = 0; const stop = () => { stops++; }") + appKit;
             } else {
               const controls = script.slice(script.indexOf("Add-Type"), script.indexOf("if (![LocalSeat]::Active"))
+                .replace("$win.FontSize =", line => mode === "large" ? "$scale = 1.3\n" + line : line)
                 .replace(/function Here .*$/m, "function Here { $script:localHere }")
                 .replace("if (!$contrast)", "$dark = $" + (mode === "dark") + "\nif (!$contrast)");
               args[args.length - 1] = Buffer.from((controls + wpf).replaceAll("$win.Close()", "return"), "utf16le").toString("base64");
