@@ -17420,9 +17420,17 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Stopp) zeichnet
   die Helfer eines `delegate`-Schritts: während des Laufs in `helper-bar.js`, danach setzt
   `agent-activity.js` sie an den Schritt im Verlauf. Ein `delegate` von consens
-  selbst nennt keine `helpers` und behält seine Worte. Erst ein Klick lädt `helper-window.js`
-  (`App.helperWindow.open`, `told`, Gruppe `helper-window`). Währenddessen aktualisieren
-  sich die Zeilen weiter. Ein Klick auf eine Zeile folgt dem Helfer auch in einen
+  selbst nennt keine `helpers` und behält seine Worte. Ein Klick zeigt sofort den gemeinsamen Rahmen mit Name, Stand und Zeichen.
+  `connect-helpers.js` setzt ihn in den Dialog oder mit `connectPanel.take` in die Leiste,
+  hält ihn beim Wechsel über die Namen derselben Gruppe fest und lädt `helper-window.js`
+  (`App.helperWindow.open`, `told`, Gruppe `helper-window`). Die Zeilen aktualisieren sich weiter.
+  `later.js` begrenzt beide Versuche pro Datei dieser Gruppe auf je 7 Sekunden.
+  Die Bindung ist gegen verspätetes doppeltes Ausführen geschützt. Das Fenster meldet den
+  Fehler selbst (`quiet`). `connect-reader.js` begrenzt für das Fenster mit `deadline` den
+  Abruf einschließlich Anmeldung und Lesen auf 15 Sekunden (`withRequestDeadline`).
+  Fehlt die Runde im Verlauf, hat der Livestream noch 15 Sekunden für erste Inhalte.
+  `.helper-loading` nutzt `.skeleton-group`, nach 2,5 Sekunden erklärt `.helper-hint`
+  die Wartezeit. `.helper-retry` lädt Code oder Inhalt erneut, ohne den Auftrag zu wiederholen. Ein Klick auf eine Zeile folgt dem Helfer auch in einen
   neuen Versuch. Beim Öffnen aus einer Mitteilung prüft `connect-helpers.js` nach
   dem Laden über `questionTarget` zusätzlich, ob der Helfer im laufenden Chat
   noch auf dieselbe Frage im selben Versuch wartet.
@@ -17458,8 +17466,10 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
 - `helper-bar.js` (`App.helperBar.follow({key, device, events, running, away})`, `null` ohne Lauf):
   die Helfer des sichtbaren Laufs in `#helperBar`, der obersten Zeile von `.chat-input-container`
   (darüber stehen Rückfrage und wartende Nachricht). `agent-chat.js` meldet den Lauf neben
-  `connectPanel.follow`. Erst die Liste, dann die Zeile im DOM: Sie klappt nach oben auf, die Zeile
-  bleibt stehen. Jede Änderung der Höhe geht durch `chatScroll.letGo`; gleiten lässt sie nur eine
+  `connectPanel.follow`. Die Zeile öffnet direkt eine Rückfrage, sonst eine laufende Arbeit,
+  sonst den zuletzt beendeten Helfer. Der eigene Pfeil `.helper-overview` klappt die Liste
+  darüber auf. Ein einzelner Helfer braucht ihn nur für die Cloud-Bildschirmzeile oder die
+  eigene Bedienung der App. `visibleRows().toggle` bleibt der Listenschalter. Jede Änderung der Höhe geht durch `chatScroll.letGo`; gleiten lässt sie nur eine
   Animation darüber, und nur im selben Lauf. Auf oder zu: `sessionStorage` `consensio.helperBar`.
   Sind keine Helfer mehr aktiv oder in der Warteschlange, blendet ein separater Knopf die
   Leiste für diese Aufträge aus. Das gilt beim Chatwechsel weiter. Neue oder wieder aktive
@@ -17479,14 +17489,15 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `#helperQuestionStatus` meldet den Wechsel zu `waiting` pro Helfer und
   Auftrag im sichtbaren Lauf, auch bei geschlossener Liste. Beim bereits
   geöffneten Helfer (`helperWindow.reading`) übernimmt der Alert der Karte.
-  Ticker ändern keine Knopfnamen. Öffnen per Tastatur fokussiert die erste
+  Ticker ändern keine Knopfnamen. Öffnen der Übersicht per Tastatur fokussiert die erste
   wartende Zeile, sonst die erste Zeile. `#helperReadOnly` beschreibt am
   Lesebereich die Einschränkung eines laufenden consens-Helfers.
   Die Rückfrage gibt den Fokus vor dem Sperren der Antwortknöpfe und beim
   Entfernen einer noch fokussierten Karte an den Lesebereich zurück.
-- `field-bar.js` (`App.fieldBar.create(host, {kept, label, rows, line})`): die gemeinsame Mechanik der
+- `field-bar.js` (`App.fieldBar.create(host, {kept, label, rows, line, activate})`): die gemeinsame Mechanik der
   Zeilen oben im Eingabefeld, für `helper-bar.js` und `plan-bar.js`: Zeile und Liste, das Auf und Zu
-  je Sitzung, das Gleiten und `chatScroll.letGo`. Die volle Zeile trägt den
+  je Sitzung, das Gleiten und `chatScroll.letGo`. Mit `activate` bedient die Zeile diese Aktion
+  und `toggle` ist der eigene Pfeil. Ohne `activate` bleibt die ganze Planzeile der Schalter. Die volle Zeile trägt den
   Abstand zur nächsten als eigenen Außenabstand. So können Plan und Helfer
   auch gleichzeitig verschwinden. Bis zum Ende des Zuklappens bleibt der
   sichtbare Teil der Liste erhalten und ist `inert`. `mover` (der Knopf neben den Chat und zurück),

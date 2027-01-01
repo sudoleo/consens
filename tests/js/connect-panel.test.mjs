@@ -16,7 +16,7 @@ const settle = () => new Promise((resolve) => setTimeout(resolve));
 
 function boot({ realHelpers = false, bar = false, project = { access: "folder", id: "1".repeat(12), name: "website" }, wide = true, calm = true, waiting = [], place = { here: true, branch: "main" } } = {}) {
   const state = { project, online: true, asked: [], listener: null, opened: [], place };
-  const env = loadScripts(["static/js/app-core.js", "static/js/changed-files-gate.js", "static/js/file-diff.js", "static/js/project-changes.js", ...(realHelpers ? ["static/js/connect-helpers.js"] : []), ...(bar ? ["static/js/field-bar.js", "static/js/helper-bar.js"] : []), "static/js/connect-panel.js"], {
+  const env = loadScripts(["static/js/app-core.js", "static/js/changed-files-gate.js", "static/js/file-diff.js", "static/js/project-changes.js", ...(realHelpers ? ["static/js/modal-dialog.js", "static/js/connect-helpers.js"] : []), ...(bar ? ["static/js/field-bar.js", "static/js/helper-bar.js"] : []), "static/js/connect-panel.js"], {
     body: '<button id="connectPanelButton" hidden></button><div id="helperBar" class="helper-bar" hidden></div><textarea id="questionInput"></textarea>',
     before(win) {
       win.matchMedia = (query) => ({ matches: query.includes("1200") ? wide : query.includes("reduced-motion") && calm, addEventListener() {} });
@@ -150,13 +150,14 @@ describe("App.connectPanel", () => {
     const target = helper(2, "running", { request: "one", waiting: true, question_key: HEX(3) });
     follow({ running: true, turn: work(target) });
     await App.connectPanel.openQuestion(CHAT, target.question_key);
-    expect(App.later.load).toHaveBeenCalledWith("helper-window");
+    expect(App.later.load).toHaveBeenCalledWith("helper-window", { quiet: true });
     expect(App.helperWindow.open).not.toHaveBeenCalled();
     const next = patch ? [{ ...target, ...patch }] : [];
     if (!patch || change === "same question") follow({ running: true, turn: work(...next) });
     App.connectHelpers.update(rows, App.connectHelpers.read(next), MAC);
     pending.resolve(true);
     await pending.promise;
+    await Promise.resolve();
     if (change === "same question") {
       expect(App.helperWindow.open).toHaveBeenCalledWith(expect.objectContaining({ title: "Current title" }), MAC, button, expect.anything());
     } else expect(App.helperWindow.open).not.toHaveBeenCalled();

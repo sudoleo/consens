@@ -1,5 +1,5 @@
 {
-  "sources": "0dab08d3803f",
+  "sources": "826e6fa7990f",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -857,7 +857,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.c48f566aeda7.js",
+      "src": "/static/dist/app.aa850c651f15.js",
       "module": false,
       "defer": true
     }
@@ -1114,8 +1114,8 @@
     },
     {
       "name": "helper-window",
-      "src": "/static/dist/later-helper-window.5c58d91a4a15.js",
-      "style": "/static/dist/later-helper-window.366a1563142a.css"
+      "src": "/static/dist/later-helper-window.b317f4038d9d.js",
+      "style": "/static/dist/later-helper-window.81f86230a99e.css"
     },
     {
       "name": "project-files",
@@ -1154,7 +1154,7 @@
     }
   ],
   "styles": {
-    "app": "/static/dist/app.29f589fc8283.css",
+    "app": "/static/dist/app.eec3b71758a8.css",
     "home": "/static/dist/home.d48dba6a03af.css",
     "landing": "/static/dist/landing.22871f85f1ab.css",
     "public": "/static/dist/public.7f6b829c60da.css"
@@ -1162,7 +1162,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "1d212c660064",
+      "hash": "6d2b8ff4bcda",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -1291,10 +1291,10 @@
     }
   },
   "previous_assets": [
+    "app.29f589fc8283.css",
     "app.191ef8da20c3.css",
-    "app.882041e7f185.css",
+    "app.c48f566aeda7.js",
     "app.6ed89af3b9a9.js",
-    "app.08c7337b7a45.js",
     "auth.3c2fb4d46f34.js",
     "auth.469bac3988ce.js",
     "demo.61fd576c8eaf.js",
@@ -1373,9 +1373,10 @@
     "later-handoff.07eac03d9cb1.js",
     "later-helper-rounds.7b28d91e262d.js",
     "later-helper-rounds.25d6b612b70d.js",
+    "later-helper-window.366a1563142a.css",
     "later-helper-window.4d7b2e030672.css",
+    "later-helper-window.5c58d91a4a15.js",
     "later-helper-window.b8f07df21392.js",
-    "later-helper-window.d49f021f7f08.js",
     "later-letter-clouds.42e2ac19c50c.js",
     "later-low-limit.b16afb88d63f.js",
     "later-memory-notes.a94574bd327e.js",

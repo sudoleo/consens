@@ -1043,9 +1043,10 @@ immer zu sehen:
 - Die Helfer einer laufenden Antwort stehen an einem festen Platz: in einer Zeile oben im
   Eingabefeld („1 von 2 fertig“, Zeichen der Anbieter, Zeit), ob ein Aufruf sie brachte oder
   mehrere. Zwischen den Zeilen im Chat rückten sie mit jeder Nachricht hoch und wieder herunter;
-  dort steht nur noch, worauf die Antwort wartet („Wartet auf 2 Helfer…“), was sie sich schreiben und wer berichtet hat. Ein Klick klappt die
-  Zeilen je Helfer nach oben auf, viele scrollen darin. Von selbst öffnet sich nichts, und auf
-  oder zu gilt, solange der Tab lebt. Der Text im Chat bewegt sich dabei nicht. Ist der Rechner nicht erreichbar,
+  dort steht nur noch, worauf die Antwort wartet („Wartet auf 2 Helfer…“), was sie sich schreiben und wer berichtet hat. Ein Klick auf die Zeile öffnet direkt
+  einen Helfer. Rückfragen haben Vorrang, dann laufende Arbeiten, dann das zuletzt beendete
+  Ergebnis. Die Namen im Fenster wechseln den Helfer. Der Pfeil öffnet die Übersicht darüber,
+  viele Zeilen scrollen darin. Die App mit eigener Leiste behält ihre Liste. Der Text im Chat bewegt sich dabei nicht. Ist der Rechner nicht erreichbar,
   steht das da, ohne Uhr. Die Zeile geht mit dem Ende des Laufs; danach stehen die Helfer
   im Verlauf der Antwort. Ein Klick auf einen Helfer öffnet ihn [neben dem Chat](#die-leiste-am-chat), wo dafür kein Platz ist in einem Fenster: Auftrag, laufende Arbeit, Antwort, ein Feld „Dem Helfer schreiben“, dessen
   Knopf ohne Text den Helfer stoppt. Es öffnet sich nie von selbst, ändert seine Größe nicht, wenn Text

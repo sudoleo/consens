@@ -1280,6 +1280,15 @@
   "Can a reviewer comment while a helper is working?",
   "How do I request a thorough helper review?"
  ],
+ "open-helper": [
+  "Wie öffne ich einen Helfer direkt?",
+  "Wie wechsle ich zum anderen Helfer?",
+  "Warum lädt der Verlauf meines Helfers nicht?",
+  "Der Helfer wartet auf mich, was soll ich tun?",
+  "Helfer neben dem Chat anzeigen",
+  "How do I switch helpers in the sidebar?",
+  "Retry loading a helper without restarting its task"
+ ],
  "plan-helpers": [
   "Subagents mit meinem Claude-Abo starten",
   "Wie sehe ich, was die einzelnen Unteragenten auf meinem Rechner tun?",
