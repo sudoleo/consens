@@ -38,7 +38,7 @@ def test_a_reload_keeps_identical_questions_separate(browser, server, tmp_path):
         page.reload()
         desk.ready()
         # The expanded bar survives a reload in this tab.
-        expect(page.locator("#helperBar .helper-bar-line")).to_have_attribute("aria-expanded", "true")
+        expect(page.locator("#helperBar .helper-overview")).to_have_attribute("aria-expanded", "true")
         expect(rows).to_have_count(2)
         banner = reading(page, "Banner")
         expect(banner.locator(".agent-hold-title")).to_have_text("Which colour?")

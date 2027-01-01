@@ -72,7 +72,7 @@ SEEN = """() => { const row = document.querySelector('#helperBar .helper-row'); 
 
 def rows_open(page):
     """The one helper's row over the field. The line stays as it was left, in the next chat as well."""
-    line = page.locator("#helperBar .helper-bar-line")
+    line = page.locator("#helperBar .helper-overview")
     expect(line).to_be_visible(timeout=60000)
     if line.get_attribute("aria-expanded") != "true":
         line.click()
