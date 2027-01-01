@@ -268,3 +268,47 @@ test("guard: even a staged version identical to the project can differ from the 
   write(project, "only staged");
   assert.ok((await copies.unsaved(id)).git);
 });
+
+test("guard: an ignored file in an unchosen answer survives removal", async t => {
+  const { copies, id, folder } = await setup(t);
+  write(folder, "mine", ".env");
+  await copies.drop(id);
+  assert.equal(read(folder, ".env"), "mine");
+});
+
+test("guard: a late staging operation during removal keeps the index", async t => {
+  const { copies, id, folder, project } = await setup(t);
+  const lost = await copies.unsaved(id, () => true, true, true);
+  copies.prepareDiscard(id, lost.snapshot);
+  const { git: area } = copies.get(id).tree;
+  const blob = git(project, "rev-parse", "HEAD:.gitignore");
+  const { unlinkSync } = fs;
+  let staged = false;
+  t.mock.method(fs, "unlinkSync", file => {
+    if (!staged && file.includes("." + path.basename(folder) + ".leaving")) {
+      staged = true;
+      git(project, "--git-dir=" + area, "--work-tree=" + path.dirname(file), "update-index", "--cacheinfo", "100644", blob, "a");
+    }
+    return unlinkSync(file);
+  });
+  await copies.drop(id, { checked: true });
+  assert.equal(staged, true);
+  assert.equal(git(project, "--git-dir=" + area, "show", ":a"), ".env");
+});
+
+test("guard: a branch with normalized line endings is not a byte copy of an edited file", async t => {
+  const { copies, id, folder, save } = await setup(t, "a text eol=lf\n");
+  save("first\nsecond\n");
+  write(folder, "first\r\nsecond\r\n");
+  const lost = await copies.unsaved(id, () => true, true, true);
+  assert.ok(lost.git || lost.rest.some(entry => entry.name === "a"));
+});
+
+test("guard: an unchosen folder copy keeps unique files", async t => {
+  const { copies, project } = await setup(t);
+  copies.worktrees = false;
+  const { id, folder } = await copies.make(project, "another");
+  write(folder, "mine", "draft");
+  await copies.drop(id);
+  assert.equal(read(folder, "draft"), "mine");
+});

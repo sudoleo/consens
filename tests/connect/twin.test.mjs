@@ -520,7 +520,8 @@ test("a repository within the project is never asked how it stands, and its copy
   git(path.join(copy(), "inner"), "status");
   assert.ok(fs.existsSync(mark), "Git itself would have run it");
   fs.rmSync(mark);
-  assert.equal((await post("drop", consent(json))).json.code, "copy_uncertain");
+  const updated = await warning(post, consent(json));
+  assert.equal((await post("drop", consent(updated))).json.code, "copy_uncertain");
   assert.deepEqual([copies().length, fs.existsSync(mark)], [1, false]);
 });
 
@@ -898,7 +899,6 @@ test("a program that ends hard at any step of a take has whole files and a list 
     write("a.txt", lines());
     write("b.txt", "1\n");
     app.store.chats.set(chat, JSON.parse(start));
-    projects.copies.prints.clear();
   };
   fs.fsyncSync = () => {};
   let ends = 0;

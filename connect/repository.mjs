@@ -23,7 +23,7 @@ import { keptBack, realFolder } from "./places.mjs";
 import { childEnv } from "./policy.mjs";
 import { stepBack } from "./process.mjs";
 import { plainText } from "./proof.mjs";
-import { markOf, readPlain } from "./workspace.mjs";
+import { contentOf, markOf, readPlain } from "./workspace.mjs";
 
 const PATIENCE = 20_000;
 const MOST_BYTES = 32 * 1024 * 1024;
@@ -159,7 +159,7 @@ const PENDING = /^(?:CHERRY_PICK_HEAD|REVERT_HEAD|MERGE_HEAD|BISECT_LOG|BISECT_S
 export const pending = (git) => fs.readdirSync(git).some(name => PENDING.test(name));
 const indexOf = (git) => {
   const stat = fs.lstatSync(path.join(git, "index"), { throwIfNoEntry: false });
-  return stat ? markOf(stat) : "";
+  return stat ? contentOf(git, "index") : "";
 };
 
 /** Commits that a reset may have left only in this copy's log. */

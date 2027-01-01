@@ -110,6 +110,8 @@ test("a chat goes on where its worktree stood, in the same place", withGit, asyn
 
 test("nothing that only a worktree has goes without a word", withGit, async (t) => {
   const { project, copies, clear } = place(t, { "Pods/lib.txt": "lib\n" });
+  // The skipped file also has a byte copy in the project, even with autocrlf.
+  put(project, { "Pods/lib.txt": checkoutText(project, "lib\n") });
   const { id, folder } = await copies.make(project, "work");
   const holds = async (why, make, undo) => {
     make();

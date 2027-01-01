@@ -1357,7 +1357,6 @@ test("an unchosen answer inherits the index and Git operations even with no HEAD
   git(project, "add", ".");
   const check = async () => {
     const { id, folder } = await copies.make(project, "x");
-    put(folder, { "answer.txt": "not chosen" });
     if (copies.repository.git) git(folder, "status", "--short");
     await copies.drop(id);
     assert.deepEqual([fs.existsSync(folder), fs.existsSync(copies.path(id))], [false, false]);

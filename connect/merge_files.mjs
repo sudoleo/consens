@@ -132,7 +132,8 @@ export class MergeFiles {
       if (i % 256 === 255) await setImmediate();
     }
     syncDir(this.old);
-    for (const row of this.rows) {
+    for (const [i, row] of this.rows.entries()) {
+      if (i % 512 === 511) await setImmediate();
       if (row.moved && version(this.old, row.slot).sum !== row.before) throw problem("merge_open", row.name);
     }
   }
@@ -173,7 +174,7 @@ export class MergeFiles {
     } finally { fs.unlinkSync(lock); }
   }
 
-  finish(committed) {
+  async finish(committed) {
     if (!this.owned) return;
     let keep = false;
     if (!committed) {
@@ -185,7 +186,8 @@ export class MergeFiles {
       try { this.restoreIndex(); } catch { failed = true; }
       if (failed) throw problem("merge_recover");
     }
-    for (const row of this.rows) {
+    for (const [i, row] of this.rows.entries()) {
+      if (i % 512 === 511) await setImmediate();
       if (committed && row.moved) {
         if (!row.stored || version(this.old, row.slot).sum !== row.before) { keep = true; continue; }
         fs.unlinkSync(path.join(this.old, row.slot));

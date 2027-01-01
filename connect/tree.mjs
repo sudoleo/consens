@@ -511,7 +511,7 @@ export class Trees {
       if (listed.some((line) => !line.startsWith("H ") || line.startsWith("160000", 2))) return null;
       if (edits && open.some((line) => /^[^ ?][^ ?]/.test(line) || (!compared(line.slice(3)) && !filled(line)))) return null;
       // Only these are compared by Git: the others somebody told it to overlook.
-      const kept = new Set(listed.filter((line) => line.startsWith("H ")).map((line) => line.slice(line.indexOf("\t") + 1).normalize("NFC")));
+      const kept = new Map(listed.map(line => [line.slice(line.indexOf("\t") + 1).normalize("NFC"), line.split(" ", 3)[2]]));
       return { kept, told: new Set(listed.map((line) => line.slice(line.indexOf("\t") + 1).normalize("NFC"))), open: new Set(open.map((line) => line.slice(3).normalize("NFC"))), uncommitted: [...new Set(open.filter((line) => !filled(line) && path.posix.basename(line.slice(3)) !== ".DS_Store").map((line) => line.slice(3)))] };
     });
     if (!read) return null;
@@ -524,9 +524,14 @@ export class Trees {
     }
     const after = new Names(found).head;
     if (pending(git) || after.commit !== head.commit || after.branch !== head.branch) return null;
-    return { ...head, open: read.uncommitted, committed: (name, gone) => {
+    return { ...head, open: read.uncommitted, committed: (name, gone, file) => {
       const one = name.normalize("NFC");
-      return !read.open.has(one) && (gone ? !read.told.has(one) : read.kept.has(one));
+      if (read.open.has(one)) return false;
+      if (gone) return !read.told.has(one);
+      // A clean diff can mean Git normalized the working bytes.
+      const blob = read.kept.get(one);
+      if (!blob || !file?.bytes) return false;
+      return createHash(blob.length === 64 ? "sha256" : "sha1").update("blob " + file.bytes.length + "\0").update(file.bytes).digest("hex") === blob;
     } };
   }
 
@@ -777,8 +782,8 @@ export class Trees {
    * Brings `branch`, as it stands at `commit`, into the one a project is on, as
    * `git merge` does: nothing else is brought there, and nobody's open or
    * ignored file is touched. `into` and `head` say what the person was shown of
-   * the project. Resolves to `{commit, files}`. Otherwise the project is as it
-   * was, and the error says why: `merge_moved`, `merge_pending`,
+   * the project. Resolves to `{commit, files}`. An interrupted exchange can
+   * leave a recovery plan (`merge_recover`). Other reasons to stop include `merge_moved`, `merge_pending`,
    * `merge_conflict` or `merge_open`, both with `files`, or `merge_unable`
    * with Git's own words.
    *
@@ -825,12 +830,12 @@ export class Trees {
       } catch (error) {
         if (batch.owned) {
           if (!stands()) throw problem("merge_recover");
-          try { batch.finish(false); } catch { throw problem("merge_recover"); }
+          try { await batch.finish(false); } catch { throw problem("merge_recover"); }
         }
         if (error.code?.startsWith("merge_")) throw error;
         throw Object.assign(problem("merge_unable"), { files: [], said: error.said, cause: error });
       }
-      try { batch.finish(true); } catch { throw problem("merge_recover"); }
+      try { await batch.finish(true); } catch { throw problem("merge_recover"); }
       return { commit: next, files: files.length };
     });
   }
