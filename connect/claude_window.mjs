@@ -49,15 +49,56 @@ child.once("exit", code => {
 
 const quote = value => "'" + value.replaceAll("'", "'\\''") + "'";
 
+// A background task can have all three standard handles redirected. Request a
+// new console explicitly, without transferring any of those handles to Node.
+// Only fixed source goes through PowerShell. Both paths are local file names.
+const WINDOWS = String.raw`
+$ErrorActionPreference = 'Stop'
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class SignInConsole {
+    [StructLayout(LayoutKind.Sequential)]
+    struct Startup {
+        public int size;
+        public IntPtr reserved, desktop, title;
+        public int x, y, width, height, columns, rows, fill, flags;
+        public short show, bytes;
+        public IntPtr data, input, output, error;
+    }
+    [StructLayout(LayoutKind.Sequential)]
+    struct ProcessInfo {
+        public IntPtr process, thread;
+        public int pid, tid;
+    }
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    static extern bool CreateProcessW(string exe, StringBuilder line, IntPtr process, IntPtr thread,
+        bool inherit, int flags, IntPtr env, string cwd, ref Startup startup, out ProcessInfo info);
+    [DllImport("kernel32.dll")]
+    static extern bool CloseHandle(IntPtr handle);
+    public static bool Open(string node, string script) {
+        const int CREATE_NEW_CONSOLE = 0x10;
+        var startup = new Startup { size = Marshal.SizeOf(typeof(Startup)), flags = 1, show = 1 };
+        var line = new StringBuilder("\"" + node + "\" \"" + script + "\"");
+        ProcessInfo info;
+        if (!CreateProcessW(node, line, IntPtr.Zero, IntPtr.Zero, false, CREATE_NEW_CONSOLE,
+                IntPtr.Zero, null, ref startup, out info)) return false;
+        CloseHandle(info.thread);
+        CloseHandle(info.process);
+        return true;
+    }
+}
+'@
+if (![SignInConsole]::Open($env:CONSENS_NODE, $env:CONSENS_SCRIPT)) { exit 1 }
+`;
+
 function launch(dir, script, platform, env, start) {
   const options = { cwd: os.tmpdir(), env: childEnv(env), stdio: "ignore", windowsHide: true };
   if (platform === "win32") {
-    // Start-Process creates a separate console even when the scheduled task has none.
-    // The paths are values, never part of the PowerShell source.
     options.env.CONSENS_NODE = process.execPath;
     options.env.CONSENS_SCRIPT = script;
-    const line = `$ErrorActionPreference = 'Stop'; Start-Process -FilePath $env:CONSENS_NODE -ArgumentList ('"' + $env:CONSENS_SCRIPT + '"') -WindowStyle Normal`;
-    return start(POWERSHELL, ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", line], options);
+    return start(POWERSHELL, ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", WINDOWS], options);
   }
   // Terminal runs the user's shell first. A different CLAUDE_CONFIG_DIR, key or
   // NODE_OPTIONS from that shell must not change who signs in or what runs.

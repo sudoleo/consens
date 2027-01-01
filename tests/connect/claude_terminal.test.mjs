@@ -109,6 +109,12 @@ test("the visible terminal has its own title, an automatic browser hint and no r
     const dir = tempDir();
     const start = (_, args, options) => {
       const file = platform === "win32" ? options.env.CONSENS_SCRIPT : path.join(path.dirname(args.at(-1)), "login.cjs");
+      if (platform === "win32") {
+        assert.match(args.at(-1), /CREATE_NEW_CONSOLE/);
+        assert.doesNotMatch(args.at(-1), /Start-Process/);
+        assert.ok(!args.at(-1).includes(file));
+        assert.equal(options.env.CONSENS_NODE, process.execPath);
+      }
       const code = fs.readFileSync(file, "utf8");
       assert.match(code, /Bei Claude anmelden/);
       assert.match(code, /öffnet sich von selbst/);
