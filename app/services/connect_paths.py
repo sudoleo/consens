@@ -138,6 +138,7 @@ ROUTES = (
     # What holds the computer's memory, and ending what no chat stands for (connect/load.mjs).
     Route("POST", "load", body="json"),
     Route("POST", "load/free", body="json"),
+    Route("POST", "recovery", body="json"),
     # Whether the person wants the computer spared (connect/easy.mjs).
     Route("POST", "load/easy", body="json"),
     # Whether the AI may use the computer itself (connect/computer_leave.mjs).

@@ -60,6 +60,10 @@ async function warning(post, body = {}) {
   assert.deepEqual(Object.keys(json).sort(), ["code", "copy", "error", "files", "git", "savesFiles", "seen"]);
   return json;
 }
+function archived(app) {
+  const root = app.runs.projects.copies.recovery();
+  return path.join(root, fs.readdirSync(root).find(n => n.startsWith("copy-")), "files");
+}
 async function discard(post) {
   const shown = await warning(post);
   assert.equal((await post("drop", consent(shown))).status, 200);
@@ -68,7 +72,7 @@ async function discard(post) {
 test("a chat works in its copy, says so, and one click brings everything over and another takes it back", async (t) => {
   const { app, server, chat, turn, project, read, copy, changes, take, back, all, last, plain, folder } = await twin(t, { "old/x.txt": "x\n", "run.sh": "x\n", "same.txt": "same" },
     save({ "a.txt": lines({ 2: "two" }), "new/deep/n.txt": "n\n", "old/x.txt": null, "run.sh": "y\n" }), { prepare: (at) => fs.chmodSync(at("run.sh"), 0o755) });
-  assert.equal(server.hellos.at(-1).copies, 3);
+  assert.equal(server.hellos.at(-1).copies, 4);
   assert.deepEqual([last().workspace, last().reads], [copy(), []]);
   assert.match(last().instructions, /a copy of the person's project that belongs to this chat/);
   assert.notEqual(copy(), project);
@@ -206,10 +210,11 @@ test("a commit stays in the copy and is counted, and giving the copy up asks fir
   refused = await post("drop", {});
   assert.deepEqual([refused.json.files, refused.json.git, copies().length], [1, true, 1]);
   const { status, json } = await post("drop", consent(refused.json));
-  assert.deepEqual([status, json.code, copies().length], [409, "copy_uncertain", 1]);
+  assert.equal(status, 200, json.code);
+  assert.equal(app.store.get(chat).twin, undefined);
   assert.equal(read("a.txt"), lines({ 2: "two" }), "what was taken over stays");
-  assert.equal(git(copy(), "show", "HEAD:a.txt"), lines({ 2: "two" }));
-  assert.equal(read("b.txt", copy()), "b");
+  assert.equal(git(archived(app), "show", "HEAD:a.txt"), lines({ 2: "two" }));
+  assert.equal(read("b.txt", archived(app)), "b");
 });
 
 test("the warning discounts work pushed from the copy but counts what Git leaves out", async (t) => {
@@ -400,7 +405,7 @@ test("changes on either side invalidate consent even at the same path, size and 
 });
 
 test("a different index or a new commit needs another yes even while the Git warning stays", async t => {
-  const { post, copy } = await twin(t, { "b.txt": "other\n", "c.txt": "third\n" }, "hello", { copied: true, prepare: at => committed(at(".")) });
+  const { post, copy, app } = await twin(t, { "b.txt": "other\n", "c.txt": "third\n" }, "hello", { copied: true, prepare: at => committed(at(".")) });
   const stage = name => git(copy(), "update-index", "--cacheinfo", "100644", git(copy(), "rev-parse", `HEAD:${name}`).trim(), "a.txt");
   stage("b.txt");
   const shown = await warning(post);
@@ -410,7 +415,8 @@ test("a different index or a new commit needs another yes even while the Git war
   const committedHere = await warning(post, consent(staged));
   for (const one of [shown, staged, committedHere]) assert.deepEqual([one.files, one.git], [0, true]);
   assert.equal(new Set([shown.seen, staged.seen, committedHere.seen]).size, 3);
-  assert.equal((await post("drop", consent(committedHere))).json.code, "copy_uncertain");
+  assert.equal((await post("drop", consent(committedHere))).status, 200);
+  assert.equal(git(archived(app), "show", "HEAD:a.txt").trim(), "third");
 });
 
 test("a preview writing between warning and confirmation stops before the final comparison", async t => {
@@ -453,7 +459,9 @@ test("shutdown itself can invalidate consent through Git or the last file writte
   const fileChanged = await projects.rejoin(chat, consent(gitChanged), before);
   assert.deepEqual([fileChanged.files, fileChanged.git, closed], [1, true, 2]);
   assert.ok(fs.existsSync(path.join(copy(), "final.txt")));
-  assert.equal((await post("drop", consent(fileChanged))).json.code, "copy_uncertain");
+  assert.equal((await post("drop", consent(fileChanged))).status, 200);
+  assert.ok(fs.existsSync(path.join(archived(app), ".git", "sequencer")));
+  assert.equal(fs.readFileSync(path.join(archived(app), "final.txt"), "utf8"), "last write");
 });
 
 test("even a replacement during shutdown gets its own warning", async t => {
@@ -514,7 +522,7 @@ test("work outside the normal comparison invalidates a clean warning", async t =
 
 test("a repository within the project is never asked how it stands, and its copy goes only after a question", posix, async (t) => {
   const mark = marker(t);
-  const { post, copy, copies } = await twin(t, {}, save({ "b.txt": "b\n" }), { prepare: (at) => { filtered(at("inner"), mark); committed(at(".")); } });
+  const { post, copy, copies, app } = await twin(t, {}, save({ "b.txt": "b\n" }), { prepare: (at) => { filtered(at("inner"), mark); committed(at(".")); } });
   assert.match(git(copy(), "ls-files", "-s", "inner"), /^160000 /);
   fs.writeFileSync(path.join(copy(), "inner", "part.txt"), "PART\n");
   git(copy(), "add", "b.txt");
@@ -530,9 +538,9 @@ test("a repository within the project is never asked how it stands, and its copy
   fs.writeFileSync(part, "second edit\n");
   const updated = await warning(post, consent(json));
   assert.notEqual(updated.seen, json.seen);
-  assert.equal((await post("drop", consent(updated))).json.code, "copy_uncertain");
+  assert.equal((await post("drop", consent(updated))).status, 200);
   assert.deepEqual([copies().length, fs.existsSync(mark)], [1, false]);
-  assert.equal(fs.readFileSync(part, "utf8"), "second edit\n");
+  assert.equal(fs.readFileSync(path.join(archived(app), "inner", "part.txt"), "utf8"), "second edit\n");
 });
 
 test("the same for a submodule whose state is another one in the copy", posix, async (t) => {
@@ -1645,7 +1653,7 @@ test("neither a message on its way nor a schedule waiting for the account can cr
   assert.equal(drivers.claude.log.length, 1);
 });
 
-test("discarding a folder copy keeps its only version separately and stops on uncertain Git data", async t => {
+test("discarding a folder copy keeps its only version separately and preserves its own Git data", async t => {
   const { app, chat, post, copy } = await twin(t, {}, save({ "a": "only here" }));
   const shown = (await post("drop", {})).json;
   assert.equal((await post("drop", consent(shown))).status, 200);
@@ -1655,8 +1663,8 @@ test("discarding a folder copy keeps its only version separately and stops on un
   git(second.copy(), "-c", "maintenance.auto=false", "-c", "gc.auto=0", "commit", "-qm", "only here", "--allow-empty");
   const warning = (await second.post("drop", {})).json;
   assert.equal(warning.git, true);
-  assert.equal((await second.post("drop", consent(warning))).json.code, "copy_uncertain");
-  assert.equal(git(second.copy(), "log", "-1", "--format=%s").trim(), "only here");
+  assert.equal((await second.post("drop", consent(warning))).status, 200);
+  assert.equal(git(archived(second.app), "log", "-1", "--format=%s").trim(), "only here");
 });
 
 test("retention: a busy worktree remains attached and the person can retry", async t => {
@@ -1707,7 +1715,7 @@ for (const action of ["take", "undo"]) test("retention: delayed folder save thro
     const file = path.join(dir, name, "name.json");
     fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file)), saved: 1 }));
   }
-  await copies.collect(Date.now());
+  await copies.tidy(new Set([...app.store.chats.values()].flatMap(chat => chat.twin ? [chat.twin.id] : [])));
   assert.ok(late());
 });
 
@@ -1829,9 +1837,15 @@ for (const how of ["edit", "additional", "link"]) test("storage: a new review is
 });
 
 test("storage: a merged Git backup is included and releasing it leaves Git usable", async t => {
-  const { server, post, changes, project } = await twin(t, {}, save({ "a.txt": "next\n" }), { prepare: at => committed(at(".")) });
-  const shown = (await changes()).tree;
-  assert.equal((await post("merge", { shown })).status, 200);
+  const { server, post, changes, project } = await twin(t, {}, save({ "a.txt": "next\n" }), { prepare: at => {
+    committed(at("."));
+    git(at("."), "config", "user.name", "Test");
+    git(at("."), "config", "user.email", "t@example.org");
+  } });
+  let list;
+  await until(async () => !(list = await changes()).checking);
+  const merged = await post("merge", { shown: list.tree });
+  assert.equal(merged.status, 200, JSON.stringify(merged.json));
   const saved = (await recovery(server)).json;
   assert.equal(saved.merges, 1);
   assert.ok(saved.bytes >= lines().length);

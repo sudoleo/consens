@@ -6013,6 +6013,10 @@
 
   async function sendMessage(recovery, retry, paused) {
     if (recovery) return recoverAnswer(recovery);
+    if (App.connectCopy?.discarding?.(openChat())) {
+      App.showPopup?.("Connect is checking the copy. Send your message when it finishes.");
+      return;
+    }
     if (!canUse()) {
       // A guest is asked in the login dialog; an account
       // without Agent hears why.

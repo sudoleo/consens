@@ -30,7 +30,7 @@ import { keptBack } from "./places.mjs";
 import { noSpace, privateDir, readJson, sweepUnfinished, writeJson } from "./paths.mjs";
 import { hasRecovery, parts } from "./repository.mjs";
 import { slug, Trees } from "./tree.mjs";
-import { contentBlocks, contentOf, copyPlain, createTree, createWorkspace, folded, lodges, markOf, openNoLinks, openPlain, openWorkspace, readPlain, recoveryDir, removeWorkspace, retiredBefore, written } from "./workspace.mjs";
+import { contentBlocks, contentOf, copyPlain, createTree, createWorkspace, folded, lodges, markOf, openNoLinks, openPlain, openWorkspace, readPlain, recoveryDir, removeWorkspace, written } from "./workspace.mjs";
 
 /** Of the project's own files. A folder with more is no project but a whole disk, and copying it would take minutes. */
 const MAX_FILES = 100_000;
@@ -303,7 +303,7 @@ async function copyEach(source, target, names, wanted, { check, base } = {}) {
  * folder, for programs in node_modules follow such a file as well. `mine` throws
  * once another folder lies in the place of the copy.
  */
-async function cutOff(folder, mine) {
+async function cutOff(folder, mine, retain) {
   const repositories = [];
   let dirs = [""];
   while (dirs.length) {
@@ -318,7 +318,7 @@ async function cutOff(folder, mine) {
           const own = ownRepository(folder, name);
           mine();
           if (own) repositories.push(name);
-          else if (straight(folder, name)) await fs.promises.rm(path.join(folder, name), { recursive: true, force: true });
+          else if (straight(folder, name)) retain(folder, name);
         } else if (entry.isDirectory()) below.push(name);
       }
     });
@@ -383,7 +383,7 @@ function standing(folder, repositories) {
 
 const linkTarget = (file, stat) => stat.isSymbolicLink() ? fs.readlinkSync(file, { encoding: "buffer" }) : null;
 
-function fingerprint(name, stat, target) {
+export function fingerprint(name, stat, target) {
   const record = JSON.stringify(stat.isDirectory()
     ? [name, "dir", String(stat.ino), String(stat.mode)]
     : [name, String(stat.ino), String(stat.mode), String(stat.size), String(stat.mtimeNs), String(stat.ctimeNs)]);
@@ -433,7 +433,7 @@ function* scan(folder, roots = [""], indexes = new Set(), repositories = null, {
   return { tree: hash.digest("hex"), index: index.digest("hex"), bytes: size };
 }
 
-async function treeState(...args) {
+export async function treeState(...args) {
   const steps = scan(...args);
   for (let step = steps.next(); ; step = steps.next()) {
     if (step.done) return step.value;
@@ -594,8 +594,8 @@ export class Copies {
       }
       for (const [dir, some] of rest) await copyEach(path.join(source, dir), path.join(folder, dir), some, both);
       steady();
-      // No callback may exchange the folder while unlink or recursive Git removal is still in flight.
-      const [links, apart] = await Promise.allSettled([this.unlink(copy, files, mine), cutOff(folder, mine)]);
+      // No callback may exchange the folder while the branches of the copy are still being checked.
+      const [links, apart] = await Promise.allSettled([this.separate(copy, files, mine), cutOff(folder, mine, (root, name) => this.retain(root, name))]);
       for (const { reason } of [links, apart]) if (reason) throw reason;
       both();
       const compared = await this.begin(copy, files, () => { check(); mine(); });
@@ -701,7 +701,7 @@ export class Copies {
     const [from, to] = [source, folder].map((root) => path.join(root, native(name))), stat = statOf(source, name);
     fs.mkdirSync(path.dirname(to), { recursive: true });
     if (!straight(folder, native(name)) || !straight(source, native(name))) throw problem("worktree");
-    if (statOf(folder, name)) fs.unlinkSync(to);
+    if (statOf(folder, name)) this.retain(folder, native(name));
     if (stat?.isSymbolicLink()) fs.symlinkSync(fs.readlinkSync(from), to);
     else if (stat) {
       await copyPlain(source, native(name), to, Infinity);
@@ -735,14 +735,13 @@ export class Copies {
     return left;
   }
 
-  async unlink({ folder }, files, mine) {
+  async separate({ folder }, files, mine) {
     // A second name may be that of a file from elsewhere, which is none of the project's.
     await each([...files].filter(([, { plain }]) => !plain), async ([name]) => {
-      const file = path.join(folder, native(name));
       // A folder that became a link before it was copied leads out of the copy.
       if (!statOf(folder, name)?.isFile() || !straight(folder, native(name))) return;
       mine();
-      await fs.promises.unlink(file);
+      this.retain(folder, native(name));
     });
   }
 
@@ -1422,7 +1421,7 @@ export class Copies {
       const remaining = new Set(safe.left);
       return { files: safe.left.length + aside.length, names: safe.left, git: false, pushed: safe.branch, snapshot, tree, bytes, comparison, matches, rest: restOf(copy, [...found, ...past].filter(one => remaining.has(one.name)).concat(aside)) };
     }
-    return { files: names.length + aside.length, names, git: !safe, snapshot, tree, bytes, ...(inventory.dependencies ? { dependencies: true } : {}), comparison, matches, rest: restOf(copy, [...found, ...past, ...aside]) };
+    return { files: names.length + aside.length, names, git: !safe, contained: inventory.repositories.every(name => ownRepository(copy.folder, name)), snapshot, tree, bytes, ...(inventory.dependencies ? { dependencies: true } : {}), comparison, matches, rest: restOf(copy, [...found, ...past, ...aside]) };
   }
 
   /** What the next worktree has to know of where this one began. */
@@ -1598,12 +1597,14 @@ export class Copies {
     // It stays out of every copy, so what is there came later, and `look` does not see it.
     if (!names && statOf(folder, posix(WORKTREES)) && fs.readdirSync(path.join(folder, WORKTREES)).some((name) => name !== ".DS_Store")) return null;
     if ([...again.values()].some(file => file.shut) || (copy.tree && (!unchanged || repositories.length !== 1))) return null;
+    const ignored = new Set(inventory && skipped.length ? await this.repository?.ignored(folder).catch(() => null) || [] : []);
     for (const name of skipped) {
       // The entire directory stays in recovery. A nested repository still
       // needs attention, irrespective of how its parent is named.
-      const keep = Boolean(inventory && path.basename(name) === "node_modules");
+      const packages = path.basename(name) === "node_modules";
+      const keep = Boolean(inventory && (packages || ignored.has(posix(name))));
       if (await hasUnique(copy, name, [], inventory?.matches, keep).catch(() => true)) return null;
-      if (keep) inventory.dependencies = true;
+      if (keep && packages) inventory.dependencies = true;
     }
     if (!repositories.length) return unchanged ? {} : null;
     if ((!unchanged && !names && !held) || !this.repository) return null;
@@ -1630,7 +1631,6 @@ export class Copies {
    * stays: somebody's work may be in it.
    */
   async tidy(known, discarded = new Set(), now = Date.now()) {
-    await this.collect(now).catch(() => { this.keptOther = true; });
     let ids;
     try { ids = fs.readdirSync(this.dir); }
     catch (error) {
@@ -1809,90 +1809,46 @@ export class Copies {
     // The durable receipt is outside both the chat and Git's worktree record.
     const slot = fs.mkdtempSync(path.join(this.recovery(), "copy-"));
     this.archive(copy, aside, slot, tree, bytes);
+    copy.removing.slot = slot;
     if (exists(copy.folder) || exists(aside)) return "other";
     return null;
   }
 
+  // A freshly created worktree can already have an editor attached.
+  // Keep the inode just as we do when replacing an established file.
+  retain(folder, name) {
+    const slot = fs.mkdtempSync(path.join(this.recovery(), "draft-"));
+    writeJson(path.join(slot, "name.json"), { folder, name, saved: Date.now() });
+    if (!straight(folder, name)) throw problem("changed");
+    fs.renameSync(path.join(folder, name), path.join(slot, "saved"));
+  }
+
+  // Only another name for the very same installed file can receive late
+  // writes through an open handle. A lockfile alone says nothing about edits.
+  async sharedPackages(copy) {
+    const folder = path.join(copy.removing.slot, "files");
+    const modules = "node_modules";
+    if (!fs.existsSync(path.join(folder, modules)) || !this.here(copy)
+      || !(await this.repository.ignored(copy.project))?.includes(modules)) return;
+    let count = 0;
+    for (const todo = [modules]; todo.length;) {
+      const dir = todo.pop();
+      if (!sameFolder(copy.made, identityOf(folder)) || !straight(folder, path.join(dir, "_"))) return;
+      for (const entry of fs.readdirSync(path.join(folder, dir), { withFileTypes: true })) {
+        if (++count % 48 === 0) await setImmediate();
+        if (entry.name.startsWith(".")) continue;
+        const name = path.join(dir, entry.name);
+        if (entry.isDirectory()) todo.push(name);
+        if (!entry.isFile() || dir === modules || !straight(folder, name)) continue;
+        const file = path.join(folder, name), stat = fs.lstatSync(file, { bigint: true });
+        if (!stat.isFile() || stat.nlink < 2n || !stat.ino || !straight(copy.project, name)) continue;
+        const other = fs.lstatSync(path.join(copy.project, name), { bigint: true, throwIfNoEntry: false });
+        if (other?.isFile() && stat.dev === other.dev && stat.ino === other.ino && this.here(copy)) fs.unlinkSync(file);
+      }
+    }
+  }
+
   recovery() { return recoveryDir(this.dir); }
-
-  // A time limit by itself cannot close a handle. Only consider a private
-  // archive after a later boot, and only while each counterpart still exists.
-  async collect(now) {
-    const dir = path.join(path.dirname(this.dir), "recovery");
-    if (!fs.existsSync(dir) || fs.realpathSync(dir) !== dir) return;
-    const before = retiredBefore(now);
-    for (const name of fs.readdirSync(dir)) {
-      if (!/^(copy|exchange)-[a-zA-Z0-9]{6}$/.test(name)) continue;
-      await setImmediate();
-      const slot = path.join(dir, name);
-      try {
-        if (fs.realpathSync(slot) !== slot) continue;
-        if (name.startsWith("exchange-")) {
-          this.collectExchange(slot, before);
-          continue;
-        }
-        const receipt = path.join(slot, "record.json"), record = readJson(receipt);
-        if (!(record?.saved > 0 && record.saved < before) || fs.existsSync(this.path(record.id))) continue;
-        if (!await this.collectOne(slot, record)) {
-          this.keptOther = true;
-          continue;
-        }
-        fs.unlinkSync(receipt);
-        fs.rmdirSync(slot);
-      } catch { this.keptOther = true; }
-    }
-  }
-
-  // Only an undo record in this account can vouch for a saved exchange.
-  collectExchange(slot, before) {
-    const file = path.join(slot, "name.json"), record = readJson(file);
-    if (!record || !(record.saved > 0 && record.saved < before)) return;
-    const { chat, turn, sum } = record;
-    if (![chat, turn].every(id => /^[0-9a-f]{32}$/.test(id)) || !/^[0-9a-f]{64}$/.test(sum)) return;
-    const undo = path.join(path.dirname(this.dir), "chats", chat, "undo");
-    if (fs.realpathSync(undo) !== undo || contentOf(undo, turn + "." + sum) !== sum) return;
-    const saved = path.join(slot, "saved"), stat = fs.lstatSync(saved);
-    if (!stat.isFile() || stat.nlink !== 1 || contentOf(slot, "saved") !== sum) return;
-    fs.unlinkSync(saved);
-    fs.unlinkSync(file);
-    fs.rmdirSync(slot);
-  }
-
-  async collectOne(slot, record) {
-    const folder = path.join(slot, "files"), { project, backup } = record;
-    const valid = () => fs.realpathSync(folder) === folder && sameFolder(record.made, identityOf(folder))
-      && this.here(record) && fs.realpathSync(project) === project;
-    if (!valid()) return false;
-    const entries = [];
-    if ((await treeState(folder, [""], new Set(), null, { entries })).tree !== record.tree) return false;
-    const saved = new Set(backup?.files);
-    const matches = ({ name, bytes, directory }) => {
-      if (directory || (record.worktree && name === ".git" && bytes)) return true;
-      if (!bytes) return false;
-      const other = saved.has(posix(name)) ? backup.folder : project;
-      if (other !== project && !sameFolder(backup.made, identityOf(other))) return false;
-      return straight(other, name) && bytes === contentOf(other, name);
-    };
-    // Finish the inventory before touching a single entry. A missing file,
-    // a symlink or an unverified repository leaves the archive intact.
-    for (const [i, entry] of entries.entries()) {
-      if (i % 48 === 47) await setImmediate();
-      if (entry.linked || !valid() || !matches(entry)) return false;
-    }
-    for (const [i, entry] of entries.reverse().entries()) {
-      if (i % 48 === 47) await setImmediate();
-      const { name, bytes, directory } = entry;
-      if (!valid() || !straight(folder, name)) return false;
-      const file = path.join(folder, name), stat = fs.lstatSync(file, { bigint: true });
-      if (stat.isSymbolicLink() || fingerprint(name, stat, null) !== entry.record || !matches(entry)) return false;
-      if (directory) fs.rmdirSync(file);
-      else if (bytes && stat.nlink === 1n && contentOf(folder, name) === bytes) fs.unlinkSync(file);
-      else return false;
-    }
-    if (!valid()) return false;
-    fs.rmdirSync(folder);
-    return true;
-  }
 
   /** The copy first: as long as it is written down, `tidy` finds what could not go. */
   async sweep(id, copy, checked = false) {
@@ -1909,6 +1865,7 @@ export class Copies {
         }
         if (fs.existsSync(copy.folder) || fs.existsSync(asideOf(copy.folder))) return this.defer(copy, "other");
       }
+      if (copy?.tree && copy.removing?.slot) await this.sharedPackages(copy).catch(() => {});
       // One nobody let go of is only missing, and can come back: Git still has to know it then.
       if (copy?.tree && (!copy.ready || copy.going)) {
         if (copy.ready && fs.existsSync(copy.tree.git) && copy.removing?.git !== this.discardMark(copy, "")) return this.defer(copy, "changed");

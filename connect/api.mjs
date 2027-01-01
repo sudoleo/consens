@@ -15,6 +15,7 @@ import { branchOf, folderIcon, showFolder } from "./folder.mjs";
 import { FAILURES, bookmarkMeta, chatMeta, finalFrame, publicReview, publicTurn, turnId } from "./frames.mjs";
 import { pageOf, said } from "./guide.mjs";
 import { isKept } from "./kept.mjs";
+import { Recovery } from "./recovery.mjs";
 import { noSpace } from "./paths.mjs";
 import { namedFile } from "./named.mjs";
 import { Opened } from "./opened.mjs";
@@ -86,6 +87,8 @@ export class Api {
     this.shortening = new Shortening(runs);
     this.arriving = new Map();
     this.receipts = new Map();
+    this.recovery = new Recovery();
+    this.merging = new Map();
     this.listings = new Map();
     this.objections = new Objections({ store, place: (id) => runs.placeOf(id) });
     this.whole = new Whole(runs, reviews.mender, { repository, objections: this.objections });
@@ -124,6 +127,7 @@ export class Api {
       ["GET", "/load", this.free],
       ["GET", "/holding", this.shownHolding],
       ["POST", "/load", this.shownLoad],
+      ["POST", "/recovery", this.savedFolders],
       ["POST", "/load/free", this.freeLoad],
       ["POST", "/load/easy", this.spare],
       ["POST", "/computer", this.letUse],
@@ -838,14 +842,23 @@ export class Api {
   async copyAction(asked, id, action, work) {
     const device = this.access.admit(asked, { always: true });
     const { check, wait } = asked.json;
-    if (check === undefined && wait !== true) return work();
+    if (check === undefined && wait !== true) {
+      if (action !== "merge") return work(device);
+      // A page without receipts can retry the same request on timeout.
+      // Once it ends, the branch and the project head are checked again.
+      const key = sumOf(JSON.stringify([device, id, asked.json.shown]));
+      if (this.merging.has(key)) return this.merging.get(key);
+      const pending = work().finally(() => this.merging.delete(key));
+      this.merging.set(key, pending);
+      return pending;
+    }
     const key = check === undefined ? randomBytes(16).toString("hex") : check;
     let item = this.receipts.get(key);
     if (check !== undefined) {
       if (!item || item.device !== device || item.id !== id || item.action !== action) return refuse(409, "copy_unknown_result");
     } else {
       if (this.receipts.size >= 64) return refuse(409, "folder_busy");
-      const result = work().catch(error => refuse(500, noSpace(error) ? "disk_full" : "program_error"));
+      const result = work(device).catch(error => refuse(500, noSpace(error) ? "disk_full" : "program_error"));
       item = { device, id, action, result };
       this.receipts.set(key, item);
       result.then(() => setTimeout(() => this.receipts.delete(key), 60_000).unref());
@@ -1018,7 +1031,7 @@ export class Api {
         timer = setTimeout(() => resolve({ files: [], left: 0 }), 800);
       })]);
       if (this.store.get(id)?.twin?.id !== copy || !projects.there(id)) return refuse(409, "folder_gone");
-      return json(200, { ...preview, files: preview.files.map(({ seen, ...file }) => file), own: true, checking: true, delivery: "pending" });
+      return json(200, { files: [], previewFiles: preview.files.map(({ seen, ...file }) => file), own: true, checking: true });
     } finally { clearTimeout(timer); }
   }
 
@@ -1178,6 +1191,13 @@ export class Api {
   }
 
   /** How much of the computer is free: three numbers, for whoever may read the list of tasks. */
+  savedFolders(asked) {
+    return this.copyAction(asked, "", "recovery", async device => {
+      const result = await this.recovery.review(this.runs.projects.copies, device, asked.json.release);
+      return result ? success(result) : refuse(409, "recovery_changed");
+    });
+  }
+
   async free() { return json(200, { ...await this.gauges.now(), easy: this.easy.shown() }); }
 
   /** What an update still waits for (work.mjs). */

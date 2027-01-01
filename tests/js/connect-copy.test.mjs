@@ -348,7 +348,7 @@ describe('a worktree', () => {
     expect(order.mock.calls).toEqual([['Commit the open changes, push the branch consens/prices and open a pull request into main.']]);
   });
 
-  it.each([['merge_staged', 'different version staged'], ['merge_recover', 'consens-merge']])('explains why %s stopped the merge', async (code, message) => {
+  it.each([['merge_staged', 'different version staged'], ['merge_recover', 'locate the backup'], ['merge_volume', 'Git app'], ['merge_structure', 'names, links or folders']])('explains why %s stopped the merge', async (code, message) => {
     const env = await panel({}, { answer: refuse(code, { files: ['a.js'] }) });
     env.link('Bring into the project').click();
     await vi.waitFor(() => expect(env.host.textContent).toContain(message));
@@ -384,7 +384,7 @@ describe('without the copy', () => {
     await App.connectCopy.drop(CHAT);
     expect(asked.map(call => call[3])).toEqual([{ wait: true }, { sure: true, ...shown, wait: true }, { check }]);
     const message = App.confirm.mock.calls[0][0].body;
-    expect(message).toContain('24 hours');
+    expect(message).toContain('Settings → Connections');
     expect(message).not.toContain('delete');
     expect(App.toast.mock.calls[0][0].message).toContain('set aside');
   });

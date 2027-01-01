@@ -142,7 +142,7 @@
       // Whether a chat can work in a copy of its own of a project (connect-copy.js).
       copies: raw.copies >= 1, autoWorkspace: raw.copies >= 2,
       // Whether that copy is a worktree in a project with Git: with a branch to begin with, and merged by a click.
-      worktrees: raw.copies >= 3,
+      worktrees: raw.copies >= 3, recovery: raw.copies >= 4,
       // Whether it can read what Claude and ChatGPT do there on a schedule (plan-schedules.js).
       schedules: raw.schedules >= 1,
       // Whether a chat that stopped at a limit goes on there once the plan is free again (plan-later.js).

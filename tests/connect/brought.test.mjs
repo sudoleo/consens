@@ -583,7 +583,8 @@ test("what a task made in a worktree stays on its branch: the project gets it by
   const preview = await get();
   assert.equal(preview.checking, true);
   assert.equal(preview.tree, undefined);
-  assert.ok(preview.files.every(file => !file.seen));
+  assert.deepEqual(preview.files, []);
+  assert.ok(preview.previewFiles.every(file => !file.seen));
   hold.mock.restore();
   gate.resolve();
   const look = () => until(async () => {

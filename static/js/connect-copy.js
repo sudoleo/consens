@@ -107,10 +107,11 @@
     }
     const taken = listOf(list.found?.taken).length > 0;
     const said = { merge_conflict: conflict, merge_checks: t("Your project requires extra checks"),
-      merge_volume: t("This drive can’t safely replace files. Use a project folder on a drive that supports hard links."),
+      merge_structure: t("Connect can’t safely apply this change to names, links or folders. Keep the copy and merge its branch in your Git app."),
+      merge_volume: t("Connect can’t safely replace files on this drive. Keep the copy and merge its branch in your Git app."),
       merge_moved: t("The changes have moved on. Review them again before applying."),
       merge_staged: t("A file has a different version staged in Git. Both versions are still in the chat’s folder. Check the file and save the version you want in Git before trying again."),
-      merge_recover: t("A merge was interrupted. Keep the project and its copy. In the Git folder, open consens-merge to find the backup. Check both versions before continuing."),
+      merge_recover: t("A merge was interrupted. Keep both folders. Ask the chat to locate the backup and compare it with the project without changing any files."),
       merge_pending: t("Another update is in progress in your project. Finish it first, then try again."),
       merge_open: t("Connect couldn’t safely replace {files}. Nothing was overwritten. Check those files in your project before trying again.", { files: some }) + (taken ? ` ${t("Some came from this worktree before: open the list and choose “Take the files out of the project again”.")}` : ""),
       merge_unable: t("consens couldn’t apply these changes. Open the changes and check the Git details.") }[done.code === "merge_open" && !some ? "merge_unable" : done.code] || done.said;
@@ -180,10 +181,11 @@
     if (list.turn !== turn || uid !== App.connect.user()) return;
     // A list whose chat left the page would keep all of that chat in memory.
     for (const one of lists) if (one !== list && one.found && !one.host.isConnected) lists.delete(one);
+    if (found.checking && Array.isArray(found.previewFiles)) found = { ...found, files: found.previewFiles };
     list.found = found;
     render(list);
     clearTimeout(list.refresh);
-    if (["pending", "waits"].includes(found.delivery)) {
+    if (found.checking || ["pending", "waits"].includes(found.delivery)) {
       list.delay = Math.min(30000, (list.delay || 500) * 2);
       list.refresh = setTimeout(() => {
         if (list.turn !== turn || !host.isConnected || uid !== App.connect.user() || !lists.has(list)) return;
@@ -296,7 +298,7 @@
     if (list.busy) return;
     list.busy = true;
     node?.setAttribute("aria-busy", "true");
-    const progress = given(element("p", "agent-changes-why", [t("Checking files… You can keep using the chat.")]));
+    const progress = given(element("p", "agent-changes-why", [t("Checking files… You can keep working in other chats.")]));
     progress.setAttribute("role", "status");
     const timer = setTimeout(() => list.foot.append(progress), 700);
     try { await run(); } finally {
@@ -345,7 +347,7 @@
 
   // The computer says what there is now, here and in every other list of the chat.
   async function settle(list, said, stays = {}) {
-    Object.assign(list, { said, stays });
+    tell(list, said, stays);
     const { chat } = list.spec;
     await Promise.allSettled([...lists].filter(one => one.host.isConnected && one.spec.chat === chat).map(one => follow(one.host, one.spec)));
     App.connectPanel?.refresh();
@@ -404,8 +406,9 @@
   async function drop(chat, list = null) {
     if (discarding.has(chat)) return;
     discarding.add(chat);
+    App.connectPanel?.refresh();
     try { await discard(chat, list); }
-    finally { discarding.delete(chat); }
+    finally { discarding.delete(chat); App.connectPanel?.refresh(); }
   }
 
   async function discard(chat, list) {
@@ -428,11 +431,11 @@
       if (previous) lines.push(previous === copy ? t("The copy or project has changed. Check again before discarding.") : t("This chat now has a different copy."));
       if (files) lines.push(tree ? counted(files, "1 file is only in this worktree and not committed.", "{count} files are only in this worktree and not committed.") : counted(files, "1 file is only in this copy.", "{count} files are only in this copy."));
       if (git) lines.push(t("Commits or unfinished Git operations may exist only in this copy."));
-      if (done.data.whole) lines.push(t("Connect will keep the whole folder. Open Connect diagnostics to find the backup and see how much space it uses."));
+      if (done.data.whole) lines.push(t("Connect will keep the whole folder, including its Git data if present."));
       else if (!Number.isSafeInteger(done.data.bytes) || files || git) lines.push(done.data.savesFiles === true && (files || git) ? t("Connect saves files that exist only here in a separate folder. If it cannot verify or save everything, it keeps the copy.") : files || git ? t("They would be gone for good.") : tree ? t("The folder of the worktree goes. The chat will continue in the project.") : t("This will delete the copy. The chat will continue in the project."));
       if (Number.isSafeInteger(done.data.bytes)) {
-        lines.push(t("Connect sets the folder aside for at least 24 hours (about {size} MB). Files without a verified copy stay on this computer.", { size: Math.max(1, Math.ceil(done.data.bytes / 1048576)) }));
-        if (done.data.dependencies) lines.push(t("This includes node_modules. Check the recovery folder before deleting any packages."));
+        lines.push(t("Connect sets this folder aside (about {size} MB). You can free up space under Settings → Connections.", { size: Math.max(1, Math.ceil(done.data.bytes / 1048576)) }));
+        if (done.data.dependencies) lines.push(t("This may include installed packages."));
       }
       if (tree) lines.push(t("What is committed stays on its branch."));
       if (!await App.confirm({ title: t(tree ? "Discard the worktree?" : "Discard the copy?"), body: lines.join(" "), danger: true, confirmLabel: t("Discard") })) return;
@@ -443,7 +446,7 @@
     if (done.said) {
       const message = done.code === "copy_busy" ? t("Connect couldn’t move the folder. Close programs using the copy, then discard it again.")
         : done.code === "copy_volume" ? t("The copy and its backup folder are on different drives. Keep the copy and move your files to the project manually.")
-        : done.code === "copy_uncertain" ? t("Connect kept the copy because it could not verify every version. Review the files and staged changes in the chat’s folder first.") : done.code === "folder_gone" ? t("Connect can’t compare the folders. Check that the project and its copy are available, then try again.") : done.said;
+        : done.code === "copy_uncertain" ? t("The copy is still here. Open the chat folder, save any staged and unstaged versions separately and finish any Git operation. Check nested projects too, then try again.") : done.code === "folder_gone" ? t("Connect can’t compare the folders. Check that the project and its copy are available, then try again.") : done.said;
       if (list) tell(list, [message]);
       else App.toast?.({ message });
       return;
@@ -463,5 +466,5 @@
     for (const list of lists) { list.turn += 1; App.projectChanges.clear(list.host); }
     lists.clear();
   });
-  App.connectCopy = Object.freeze({ follow, drop, replace });
+  App.connectCopy = Object.freeze({ follow, drop, replace, discarding: chat => discarding.has(chat) });
 })();

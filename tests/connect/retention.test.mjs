@@ -287,7 +287,7 @@ test("retention: the deadline alone cannot release a file from this boot", async
   const lost = await copies.unsaved(id, () => true, true);
   copies.prepareDiscard(id, lost.snapshot);
   await copies.drop(id, { checked: true });
-  await new Copies(copies).collect(Date.now() + 2 * 86400000);
+  await new Copies(copies).tidy(new Set(), new Set(), Date.now() + 2 * 86400000);
   await flush();
   if (fs.existsSync(folder)) {
     assert.equal(process.platform, "win32");

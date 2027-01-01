@@ -728,7 +728,8 @@
     // The window opens on that computer: of use only to whoever sits at it.
     const sits = device?.online && !App.connect.handheld() && App.connect.systemOf(device.platform) === here && lane?.key.state === "allowed";
     if (sits && placeOf(view.chat)?.here) list.push({ key: "open", glyph: "out", words: App.t(OPEN[here]), run: () => openFolder(view) });
-    if (project.copy && device?.online && !view.running) list.push(missing
+    if (App.connectCopy?.discarding?.(view.chat)) list.push({ key: "dropping", glyph: "copy", words: App.t("Checking files… You can keep working in other chats.") });
+    else if (project.copy && device?.online && !view.running) list.push(missing
       ? { key: "replace", glyph: "copy", words: App.t("Create a new copy"), run: () => App.connectCopy.replace(view.chat) }
       : { key: "drop", glyph: "bin", words: App.t(placeOf(view.chat)?.tree ? "Discard the worktree" : "Discard the copy"), run: () => App.connectCopy.drop(view.chat) });
     return list;

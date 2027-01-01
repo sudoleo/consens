@@ -341,11 +341,13 @@ export class Projects {
       // lacks different files. Keep the names and both digests local.
       const state = [copy, lost.snapshot, lost.comparison, lost.files, lost.git, lost.pushed, [...lost.names].sort(), lost.grown];
       const seen = createHash("sha256").update(JSON.stringify(state)).digest("hex");
-      if (!final || consent?.copy !== copy || consent.seen !== seen) return { files: lost.files, git: lost.git, copy, seen, savesFiles: true, ...(lost.dependencies ? { dependencies: true } : {}), ...(consent?.sizes ? { bytes: lost.bytes, ...(keepWhole(lost.rest || []) ? { whole: true } : {}) } : {}) };
+      if (!final || consent?.copy !== copy || consent.seen !== seen) return { files: lost.files, git: lost.git, copy, seen, savesFiles: true, ...(lost.dependencies ? { dependencies: true } : {}), ...(consent?.sizes ? { bytes: lost.bytes, ...(lost.git || lost.files !== lost.rest?.length || keepWhole(lost.rest || []) ? { whole: true } : {}) } : {}) };
     }
     if (consent?.spare && (!consent.idle() || (lost.files && !consent.keep) || lost.git || lost.pushed)) return { unavailable: true };
-    if (lost && (lost.git || lost.files !== lost.rest?.length)) return { unavailable: true, reason: "copy_uncertain" };
-    const whole = !consent?.spare && lost?.files && keepWhole(lost.rest);
+    // A linked worktree's index lives outside the folder. Moving the
+    // folder would leave that index to Git's worktree cleanup.
+    if (lost?.git && !lost.contained) return { unavailable: true, reason: "copy_uncertain" };
+    const whole = lost && (lost.git || lost.files !== lost.rest?.length || (!consent?.spare && lost.files && keepWhole(lost.rest)));
     const save = lost?.files && !whole;
     const kept = save ? await this.putAside(id, lost, { idle: () => true, ...consent }) : null;
     if (save && !kept) return { unavailable: true, reason: "copy_uncertain" };
@@ -810,7 +812,7 @@ export class Projects {
         if (!this.reached(id)) no("access_denied");
         const commit = now.open ? await this.copies.trees.commit(folder, chat.title || now.branch, { seen: now.seen, at: now.commit, on: now.branch }) : now.commit;
         if (commit === now.commit && !now.commits) no("merge_unable");
-        const { commit: head, files } = await this.copies.trees.merge(project, { ...now, commit }).catch(async (error) => {
+        const { commit: head, files } = await this.copies.trees.merge(project, { ...now, commit, recovery: this.copies.recovery() }).catch(async (error) => {
           // What was open is committed by now, and whoever asks how it stands is told that.
           const chat = this.store.get(id), stands = commit !== now.commit && chat.brought?.state === "branch" && await this.copies.stood(copy).catch(() => null);
           if (stands) this.store.keep({ ...this.store.get(id), brought: { ...chat.brought, commits: stands.commits, open: stands.open } });

@@ -22,5 +22,8 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci --ignore-scripts
-      - run: |
-          node --test --test-force-exit --test-name-pattern="storage:" tests/connect/retention.test.mjs tests/connect/twin.test.mjs
+      - shell: bash
+        run: |
+          node --test --test-force-exit --test-name-pattern="compatibility:|archive:|storage:|retention:|a commit stays|a different index|repository within|preview writing|discarding a folder|unique|eol=lf" tests/connect/{retention,twin,git_contents,undo,project}.test.mjs
+      - if: always()
+        run: npm test -- tests/js/connect-copy.test.mjs

@@ -8,7 +8,6 @@
  * would not, so it opens nothing in the folder except through the functions here.
  */
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { createHash, randomBytes } from "node:crypto";
 
@@ -170,11 +169,6 @@ export async function removeWorkspace(root, folder, made, recovery) {
     }
   }
   return missing(folder) && missing(aside);
-}
-
-/** Old handles can outlive a timer or a restart of Connect. */
-export function retiredBefore(now = Date.now()) {
-  return Math.min(now - 86_400_000, Date.now() - os.uptime() * 1000 - 60_000);
 }
 
 export function recoveryDir(dir) {

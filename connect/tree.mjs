@@ -15,7 +15,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { BRANCH, gitOf } from "./folder.mjs";
-import { collectMerges, MergeFiles, records } from "./merge_files.mjs";
+import { MergeFiles, records } from "./merge_files.mjs";
 import { childEnv } from "./policy.mjs";
 import { endTree } from "./process.mjs";
 import { COMMIT, hasRecovery, Names, output, parts, pending, QUIET, recheck, selfContained } from "./repository.mjs";
@@ -355,10 +355,6 @@ export class Trees {
     }
   }
 
-  collect(common) {
-    return collectMerges(common, (...args) => this.git(common, ["--no-replace-objects", ...args]));
-  }
-
   /** Whether a branch is checked out anywhere. */
   busy(common, branch) {
     const heads = [path.join(common, "HEAD")];
@@ -379,7 +375,6 @@ export class Trees {
    */
   add({ common, commit: head }, folder, { title, id = "", resume = null, on = () => {}, over = () => false }) {
     return this.alone(common, async () => {
-      await this.collect(common);
       const names = new Names({ git: common, common });
       const wish = resume?.branch && BRANCH.test(`ref: refs/heads/${resume.branch}`) ? resume.branch : "";
       const yes = [() => true, () => false], stood = resume?.commit && await this.git(common, ["cat-file", "-e", `${resume.commit}^{commit}`]).then(...yes) ? resume.commit : "";
@@ -803,7 +798,7 @@ export class Trees {
    * project before it knows that the branch can be moved, and goes into
    * whichever branch somebody switched to meanwhile.
    */
-  async merge(project, { branch, commit, into, head }) {
+  async merge(project, { branch, commit, into, head, recovery }) {
     const to = await this.writer(project);
     if (!to) throw problem("merge_unable");
     return this.alone(to.common, async () => {
@@ -811,7 +806,6 @@ export class Trees {
       if (!stands()) throw problem("merge_moved");
       if ([to.git, to.common].some(dir => fs.lstatSync(path.join(dir, "consens-merge"), { throwIfNoEntry: false }))) throw problem("merge_recover");
       if (pending(to.git)) throw problem("merge_pending");
-      await this.collect(to.common);
       const is = (one, two) => to.ask("merge-base", "--is-ancestor", one, two).then(() => true, () => false);
       if (await is(commit, head)) return { commit: head, files: 0 };
       const straight = await is(head, commit);
@@ -836,7 +830,7 @@ export class Trees {
           const dirty = new Set(parts(await ask("diff-files", "--no-ext-diff", "--no-renames", "--name-only", "-z")));
           refuse(files.filter(name => dirty.has(name)));
           refuse(await this.covered(project, ask, rows.filter(row => !row.blob).map(row => row.name)));
-          await batch.prepare(ask, head, next);
+          await batch.prepare(ask, head, next, recovery);
           if (!stands()) throw problem("merge_moved");
           await batch.install();
         }));

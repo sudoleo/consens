@@ -582,7 +582,7 @@ for (const discard of [true, false]) {
     }
   });
 
-  test(`${kind} expires only unchanged files with a verified counterpart`, async t => {
+  test(`${kind} keeps the entire archive on every later start`, async t => {
     for (const change of ["none", "extra", "modified", "replaced", "missing", "project", "unmarked", "folder"]) {
       const { copies, project, put } = place(t, { a: "first", "src/b": "second" });
       const { id } = await copies.make(project, "x");
@@ -607,8 +607,7 @@ for (const discard of [true, false]) {
       if (change === "unmarked") fs.unlinkSync(file);
       const before = whole(folder);
       await new Copies(copies).tidy(new Set());
-      if (change === "none") assert.ok(!fs.existsSync(folder));
-      else assert.deepEqual(whole(folder), before, change);
+      assert.deepEqual(whole(folder), before, change);
     }
   });
 }
