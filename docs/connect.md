@@ -4692,6 +4692,14 @@ Das Fenster liegt über den anderen und lässt auf breiten Bildschirmen die Mitt
 für die Zahl im Browser frei. Der Zugriff hat drei gleichwertige Knöpfe mit
 Erklärungen. Nur „Ganzen Computer freigeben …“ öffnet eine weitere Frage.
 
+Der offene Browser-Tab fragt den Stand selbst ab und geht nach erfolgreicher
+Verbindung zur Anmeldung oder zur Modellauswahl weiter. Bei der Rückkehr in
+den Tab prüft er sofort. Das Programm öffnet dafür keine URL und steuert weder
+Browser noch Terminal. Aus dem gestarteten Prozess lässt sich nicht zuverlässig
+erkennen, welcher Tab offen ist oder ob die Shell zuvor benutzt wurde. Auch
+bei Erfolg schließt nur der Nutzer das Terminal. Die letzte Zeile verweist
+auf den Browser.
+
 Ohne lokalen Bildschirm, bei SSH, unter Linux und in der CI fragt das Terminal.
 Sendet die Fensterhilfe binnen acht Sekunden kein `ready`, wartet Connect auf
 ihr Ende, bevor es das Terminal fragt. Nach `ready` ist ein Abbruch endgültig.

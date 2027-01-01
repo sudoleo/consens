@@ -2,7 +2,7 @@
 import re
 import pytest
 from playwright.sync_api import expect
-from test_connect_frontend import Computer, DESKTOP, PHONE_DARK, open_app, open_setup, shot
+from test_connect_frontend import Computer, DESKTOP, PHONE_DARK, WINDOWS, device, open_app, open_setup, provider, shot
 from test_phase4_frontend import _json, phase4_server  # noqa: F401
 
 
@@ -16,6 +16,8 @@ def test_local_pairing_questions(browser, phase4_server, view, platform, reason,
     computer = Computer()
     context, page = open_app(browser, phase4_server, computer, view,
                              extra=lambda page: page.route("**/agent/connect/pairings/p1", lambda route: _json(route, state)))
+    opened = []
+    context.on("page", opened.append)
     try:
         dialog = open_setup(page, "{ terminal: true }")
         dialog.get_by_role("radio", name=platform).click()
@@ -43,6 +45,29 @@ def test_local_pairing_questions(browser, phase4_server, view, platform, reason,
         shot(page, f"pair-{platform}-{reason}")
         dialog.get_by_role("button", name="Neue Zeile holen").click()
         expect(dialog.get_by_role("button", name="Zeile kopieren")).to_be_enabled()
+        assert not opened
         assert ("DELETE", "/agent/connect/pairings/p1") not in computer.calls
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("system,own", [("mac", "Mac"), ("windows", "PC")])
+def test_pairing_continues_in_the_original_tab(browser, phase4_server, system, own):
+    state = {"status": "waiting", "step": "access_window"}
+    computer = Computer()
+    context, page = open_app(browser, phase4_server, computer, DESKTOP, agent=WINDOWS if system == "windows" else "",
+                             extra=lambda page: page.route("**/agent/connect/pairings/p1", lambda route: _json(route, state)))
+    opened = []
+    context.on("page", opened.append)
+    try:
+        dialog = open_setup(page, "{ terminal: true }")
+        expect(dialog).to_contain_text("Wähle im Fenster", timeout=9000)
+        computer.devices.append(device(platform=system, claude=provider("claude", "signed_out", "signed_out"),
+                                       chatgpt=provider("chatgpt", "signed_out", "signed_out")))
+        state.update(status="connected", device_id=computer.devices[-1]["id"])
+        expect(dialog.get_by_role("heading")).to_have_text(f"Dein {own} ist verbunden", timeout=9000)
+        expect(dialog.get_by_role("button", name="Weiter mit ChatGPT")).to_be_visible()
+        assert context.pages == [page] and not opened
+        shot(page, f"pair-{own}-connected")
     finally:
         context.close()

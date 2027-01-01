@@ -2813,6 +2813,9 @@ Automatisiert: `letters.test.mjs`, `test_connect_letters_real.py`. Mit echten Ab
       Eine Zeile einfügen. Vor Browser und Terminal erscheint „consens“ mit
       voller Adresse, Browser und derselben achtstelligen Zahl. Im Terminal
       stehen bis zum Abschluss nur Einrichtung, Fensterhinweis und „Fertig“.
+- [ ] Nach erfolgreicher Verbindung steht im ursprünglichen Tab automatisch
+      der nächste Schritt, auch nach Rückkehr aus einem anderen Tab. Kein
+      zweiter Tab, kein Schließen des Terminals, auch bei Fehler und Abbruch.
 - [ ] Bei allen Fenstern Enter, Leertaste und sofortiger Klick ohne Wirkung.
       Keine Vorauswahl. Mit Tab und Umschalt+Tab jeden Knopf erreichen,
       mit VoiceOver bzw. Narrator Namen und Erklärung prüfen. Erst bewusst
