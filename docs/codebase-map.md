@@ -5709,7 +5709,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   erste Textzeile unter dem Kopf. Folgt der Chat einer laufenden Antwort, bleibt es weg.
   `App.readingPlace` (`reading-place.js`, davor) merkt sich je Chat die
   Lesestelle: den obersten sichtbaren `[data-turn-key]` (nur seine Kennung) und
-  seinen Abstand zur Oberkante, dazu `scrollY`. Beim Verlassen halbiert die Suche
+  seinen Abstand zur Oberkante, dazu `scrollY`. Sie gilt je Tab (`sessionStorage`); in der
+  iPhone-App schreibt sie jeder Wechsel in den Hintergrund nach `localStorage`, weil iOS
+  die App dort ohne `pagehide` beendet. Beim Verlassen halbiert die Suche
   den Bereich der möglichen Zeilen und überspringt eingeklappte Zeilen ohne Höhe.
   Während der Rückkehr misst sie die gefundene Zeile in jedem Bild neu und sucht
   sie nach einem Austausch der Ansicht erneut. Lädt der Projektchat hinter
