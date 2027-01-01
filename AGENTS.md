@@ -189,6 +189,10 @@ Ein falscher Kommentar ist schlimmer als keiner.
   `dev.ps1` starten: Es reiht sie rechnerweit ein (feste Ports
   8085/8031/8033 und folgende) und meldet, hinter wem sie warten. Im Hintergrund starten
   und abwarten; kein direktes `emulators:exec`/`pytest tests/e2e`, keinen
-  Lauf „nochmal“ anstoßen, keine fremden Prozesse beenden. Für Verhalten ohne
+  Lauf „nochmal“ anstoßen, keine fremden Prozesse beenden. Stehen auf dem Rechner
+  schon Läufe davor, die Dateien des gepushten Commits stattdessen mit `-OnGitHub` auf GitHub
+  prüfen (derselbe Aufruf; mit `-NoWait`, ohne zu warten). Grün für genau diesen Commit
+  zählt als Browserprüfung vor dem Merge; Regeln und Grenzen in `docs/testing.md`,
+  „Einzelne Browser-Dateien auf GitHub“. Für Verhalten ohne
   Auto-Tests die betroffenen Punkte in `docs/smoke-checklist.md` prüfen;
   reine Dokumentationskorrekturen auf Inhalt, Links und Diff prüfen.

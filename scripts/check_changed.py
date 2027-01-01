@@ -626,6 +626,8 @@ def report(plan: Plan, base: str, why: bool = False) -> str:
                 lines.append(f"[changed] {name}: no test file")
             continue
         lines.append(f"[changed] {name}{started}: {len(suite.files)} of {suite.total} test files{extra}")
+        if name == "browser":
+            lines.append("  Once pushed they also run on GitHub, without the queue here: the same call with -OnGitHub.")
         if why:
             lines += [f"  {test}: {reason}" for test, reason in sorted(suite.files.items())]
         else:

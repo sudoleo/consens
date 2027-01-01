@@ -435,6 +435,46 @@ gibt die Sperre beim Schließen des letzten Dateideskriptors auch nach einem
 Absturz frei. Laufende Prüfungen im Hintergrund abwarten. `backend` und
 `frontend` brauchen diese Warteschlangen nicht.
 
+### Einzelne Browser-Dateien auf GitHub
+
+Statt in der Schlange zu warten, laufen ausgewählte Dateien eines gepushten
+Commits auf einem Linux-Rechner von GitHub:
+
+```powershell
+.\dev.ps1 check browser -TestPath tests/e2e/test_a.py,tests/e2e/test_b.py -OnGitHub
+.\dev.ps1 check browser -TestPath tests/e2e/test_a.py -OnGitHub -NoWait
+.\dev.ps1 check browser -OnGitHub -Run <Nummer>
+```
+
+Der erste Aufruf wartet auf das Ergebnis, der zweite startet nur und nennt die
+Nummer, der dritte holt das Ergebnis später (mit `-NoWait` nur ein Blick).
+Code 0 heißt: grün für genau den Commit, der hier ausgecheckt ist. Code 1 sind
+rote Tests, Code 2 heißt kein Ergebnis, auch nach dem bloßen Start.
+
+**Wann welcher Weg:**
+
+- **GitHub**, wenn auf diesem Rechner schon Läufe davor warten und der Commit
+  gepusht ist.
+- **Hier**, wenn der Platz frei ist, beim Suchen eines Fehlers, für
+  uncommittete Änderungen, Messungen und alles, was einen Mac braucht.
+
+Ein grüner Lauf auf genau dem Commit zählt als Browserprüfung vor dem Merge.
+Ein neuer Commit, auch ein Merge von `main`, braucht einen neuen Lauf.
+
+**Dort läuft nichts** in `test_connect_simulator_real.py` (braucht Xcode),
+`test_connect_claude_real*.py`, `test_connect_real.py`,
+`test_connect_cloud_real.py` (echte Abos und Kosten, auch hier nur auf
+Verlangen) und `test_visual_tour.py` (nur mit `VISUAL_TOUR_DIR`). Das Ergebnis
+nennt jede Datei, in der nichts lief; lief gar kein Test, ist der Lauf rot. WebKit ist
+dort nicht installiert, und Schriften sehen anders aus als auf dem Mac.
+
+Grenzen: bis zu 20 Dateien je Lauf, 20 Minuten, höchstens 4 solche Läufe
+zugleich, denn jeder belegt einen der gemeinsamen Plätze, von denen ein Push 9
+braucht. Nötig ist eine einmalige Anmeldung mit `gh auth login`. Der Branch muss
+`origin/main` mit diesem Weg schon enthalten. `scripts/browser_on_github.py`
+startet, findet und liest den Lauf; die Suite `browser-files` in `tests.yml`
+nutzt dieselbe Einrichtung wie der Nachtlauf.
+
 ### Pflege
 
 `dev.ps1` koordiniert bestehende Werkzeuge: npm-Skripte bleiben in `package.json`,
@@ -1095,6 +1135,7 @@ Prüfungen und bewusst angeforderte vollständige Regressionen:
 | Geplant um 19:17 UTC auf `main` | `browser-and-rules` (in sechs parallelen Jobs), `windows-entry-points` und `dependency-audit` |
 | „Run workflow“ → `quick` (Standard) | Python und JavaScript/Build, `dependency-audit` |
 | „Run workflow“ → einzelne Suite | Nur `backend`, `frontend`, `browser-and-rules`, `windows-entry-points`, `dependency-audit` oder `ios` |
+| „Run workflow“ → `browser-files` | Nur die Browser-Dateien aus dem Feld `files`, in einem Job ([Einzelne Browser-Dateien auf GitHub](#einzelne-browser-dateien-auf-github)) |
 | „Run workflow“ → `full` | Alle vier Testgruppen, `ios` und `dependency-audit` |
 
 [`desktop.yml`](../.github/workflows/desktop.yml) („Computer app“, über 20 min) läuft

@@ -11,6 +11,8 @@ Run the project's existing local checks. See docs/testing.md for setup.
 .EXAMPLE
 .\dev.ps1 check browser
 .EXAMPLE
+.\dev.ps1 check browser -TestPath tests/e2e/test_example.py -OnGitHub
+.EXAMPLE
 .\dev.ps1 check ios
 .EXAMPLE
 .\dev.ps1 update
@@ -25,12 +27,16 @@ param(
     [ValidateSet('changed', 'frontend', 'backend', 'browser', 'rules', 'ios', 'windows-plans')]
     [string]$Target,
     [string[]]$TestPath,
-    [string]$Base = 'origin/main'
+    [string]$Base = 'origin/main',
+    [switch]$OnGitHub,
+    [long]$Run,
+    [switch]$NoWait
 )
 
 if ($Command -eq 'help') {
     Write-Host 'Usage: .\dev.ps1 check changed [-Base <commit>]'
     Write-Host '       .\dev.ps1 check <frontend|backend|browser|rules> [-TestPath <test file or directory>[,<more>]]'
+    Write-Host '       .\dev.ps1 check browser -TestPath <files> -OnGitHub [-NoWait]   then: check browser -OnGitHub -Run <id>'
     Write-Host '       .\dev.ps1 check ios'
     Write-Host '       .\dev.ps1 check windows-plans (disposable Windows runner only)'
     Write-Host '       .\dev.ps1 update'
@@ -42,6 +48,7 @@ if ($Command -eq 'help') {
     Write-Host 'browser:  build:check + Playwright using a disposable Firestore emulator'
     Write-Host 'rules:    client SDK access checks using a disposable Firestore emulator'
     Write-Host '          browser and rules queue behind each other machine-wide (fixed ports): start, then wait'
+    Write-Host '          -OnGitHub runs chosen files of the pushed commit on GitHub instead: no queue here, exit 0 only when green'
     Write-Host 'ios:      the iPhone app on a Mac with Xcode: swift format, ConsensKit tests, app and UI tests in the simulator'
     Write-Host '          Runs on the same Mac queue for the simulator, including check changed.'
     Write-Host '          GitHub Actions waits for the simulator to finish booting before starting the app tests.'
@@ -325,6 +332,7 @@ function Enter-EmulatorQueue([int]$Port, [int[]]$SharedPorts, [string]$Descripti
     $notice = $null
     $wait = 0
     $line = Join-Path $folder 'check-firebase-queue'
+    $elsewhere = if ($Target -eq 'browser' -and $TestPath) { ' Without waiting here, for a pushed commit: the same call with -OnGitHub.' } else { '' }
     while ($true) {
         $owned = $false
         Join-QueueLine $line
@@ -365,7 +373,7 @@ function Enter-EmulatorQueue([int]$Port, [int[]]$SharedPorts, [string]$Descripti
         $quiet = if ($lastNotice) { ($now - $lastNotice).TotalSeconds } else { [double]::MaxValue }
         if (($state -ne $notice -and $quiet -ge 15) -or $quiet -ge 600) {
             $earlier = if ($ahead) { " ($ahead earlier run(s) waiting too)" } else { ' (next in line)' }
-            $waited = if ($lastNotice) { ' Waiting for {0:N0} min.' -f ($now - $started).TotalMinutes } else { ' This run keeps its place and starts by itself.' }
+            $waited = if ($lastNotice) { ' Waiting for {0:N0} min.' -f ($now - $started).TotalMinutes } else { " This run keeps its place and starts by itself.$elsewhere" }
             Write-Host "[dev] Queued behind: $holder$earlier.$waited"
             $lastNotice = $now
             $notice = $state
@@ -521,6 +529,10 @@ try {
         throw 'check ios runs all of the app''s checks. -TestPath belongs to the other targets.'
     }
 
+    if (($OnGitHub -or $Run -or $NoWait) -and $Target -ne 'browser') { throw '-OnGitHub belongs to check browser.' }
+    if (($Run -or $NoWait) -and -not $OnGitHub) { throw '-Run and -NoWait belong to -OnGitHub.' }
+    if ($OnGitHub -and [bool]$Run -eq [bool]$TestPath) { throw 'Name the files to run on GitHub with -TestPath, or a run that was started with -Run.' }
+
     $testRoot = switch ($Target) {
         'frontend' { 'tests/js' }
         'browser' { 'tests/e2e' }
@@ -545,6 +557,19 @@ try {
     }
     elseif ($Target -eq 'rules') {
         $selectedTests = @('tests/rules/firestore.rules.test.mjs')
+    }
+
+    if ($OnGitHub) {
+        # Standard library only: neither the venv nor Node is needed.
+        $python = Join-Path $PSScriptRoot $venvPython
+        if (-not (Test-Path -LiteralPath $python)) { $python = Find-DevCommand 'python3' 'Install Python 3.' }
+        $arguments = @('scripts/browser_on_github.py')
+        if ($Run) { $arguments += @('--run', "$Run") } else { $arguments += @('--files', ($selectedTests -join ',')) }
+        if ($NoWait) { $arguments += '--no-wait' }
+        & $python @arguments
+        # The script says the result itself. "OK" here would also stand behind a run that only began.
+        # Not `return`: that would end this script with 0.
+        exit $LASTEXITCODE
     }
 
     if ($Target -in @('frontend', 'browser', 'rules')) {

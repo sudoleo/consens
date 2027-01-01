@@ -146,7 +146,7 @@ if __name__ == '__main__':
     # change selects is tested in tests/test_check_changed.py; here the
     # script hands dev.ps1 the plan the case names.
     (root / "scripts").mkdir()
-    for script in ("emulator_ready.py", "emulator_guard.py"):
+    for script in ("emulator_ready.py", "emulator_guard.py", "browser_on_github.py"):
         shutil.copy2(ROOT / "scripts" / script, root / "scripts" / script)
     (root / "scripts/check_changed.py").write_text('''
 import os, sys
