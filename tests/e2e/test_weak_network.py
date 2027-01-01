@@ -155,6 +155,18 @@ def settled(page):
     page.wait_for_timeout(500)
 
 
+AT_REST = """() => new Promise(resolve => {
+  let last = "", same = 0;
+  const look = () => {
+    const now = scrollY + "/" + document.documentElement.scrollHeight;
+    same = now === last && scrollY > 0 ? same + 1 : 0;
+    last = now;
+    if (same >= 12) resolve(true); else requestAnimationFrame(look);
+  };
+  look();
+})"""
+
+
 def reopened(page):
     page.reload()
     page.wait_for_function(READY)
@@ -277,11 +289,15 @@ def test_a_chat_that_does_not_open_leaves_the_one_on_screen_in_its_place(page, l
         send(page, words)
         settled(page)
     assert reopened(page) == ["reel please"]
+    # One turn of the wheel this large, on a page that is still being laid out, goes into Chrome's rubber band.
+    page.wait_for_function(AT_REST)
     page.mouse.move(700, 400)
     page.mouse.wheel(0, -1500)
     page.wait_for_timeout(700)
     place = page.evaluate("() => scrollY")
     assert 0 < place < page.evaluate("() => document.documentElement.scrollHeight - innerHeight") - 1000
+    # A chat kept on this device opens without the network too, once that copy is written. This is about one that is not there.
+    page.evaluate("() => { App.keptChats = { ...App.keptChats, view: async () => null }; }")
     line.turn("gone")
     row = page.locator("#bookmarksContainer .bookmark[data-id]").nth(1).bounding_box()
     page.mouse.click(row["x"] + 40, row["y"] + row["height"] / 2)
