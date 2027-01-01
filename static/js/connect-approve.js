@@ -364,20 +364,25 @@
       }
       throw new Error();
     };
-    const size = n => n >= 2 ** 30 ? t("{size} GiB", { size: (n / 2 ** 30).toLocaleString(undefined, { maximumFractionDigits: 2 }) })
+    const size = n => n >= 2 ** 30 ? t("{size} GiB", { size: (n / 2 ** 30).toLocaleString(document.documentElement.lang || undefined, { maximumFractionDigits: 2 }) })
       : t("{size} MiB", { size: Math.ceil(n / 2 ** 20) });
     const dates = info => {
       const date = value => new Date(value).toLocaleDateString(document.documentElement.lang || undefined);
       const first = date(info.first), last = date(info.last);
       return first === last ? first : first + " – " + last;
     };
-    const details = info => t("Working folders {copies} · Git backups {merges} · Other versions {versions} · Rest folders {rests}", info);
+    const details = ({ copies, merges, versions, rests }) => [
+      copies && (copies === 1 ? t("1 working folder") : t("{count} working folders", { count: copies })),
+      merges && (merges === 1 ? t("1 Git backup") : t("{count} Git backups", { count: merges })),
+      versions && (versions === 1 ? t("1 other version") : t("{count} other versions", { count: versions })),
+      rests && (rests === 1 ? t("1 Rest folder") : t("{count} Rest folders", { count: rests })),
+    ].filter(Boolean).join(" · ");
     async function run(release = false) {
       if (!current() || state.busy) return;
       const shown = state.info;
       state.busy = true;
       state.error = "";
-      rerender();
+      if (!release) rerender();
       try {
         if (!await access.ready(id) || !current()) return;
         if (release) {
@@ -385,6 +390,7 @@
             body: [dates(shown), details(shown), t("These backups will be permanently deleted. They may contain the only copy of your work. Save anything you need elsewhere and close programs using these folders first.")].join("\n\n"),
             danger: true, confirmLabel: t("Delete backups") });
           if (!yes || !current() || state.info !== shown) return;
+          rerender();
           const result = await ask({ release: shown.ticket });
           if (result?.released !== shown.bytes) throw new Error();
           App.toast?.({ message: t("Backups deleted.") });
@@ -402,7 +408,7 @@
       }
     }
 
-    const item = node("li", "connect-plan-item"), row = node("div", "connect-plan connect-access-row");
+    const item = node("li", "connect-plan-item"), row = node("div", "connect-plan connect-access-row connect-backups");
     const words = node("span", "connect-plan-words"), info = state.info;
     const label = info?.bytes ? t("Saved backups · {size}", { size: size(info.bytes) }) : t("Saved backups");
     words.append(data("strong", "", label));

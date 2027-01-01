@@ -218,6 +218,9 @@ dialog.modal.connect-dialog.approve-dialog.is-terminal > .modal-content.connect-
 .connect-settings .connect-link { text-decoration: none; }
 /* Two buttons beside it would leave a sentence a few words a line. */
 @media (max-width: 640px) {
+  .connect-settings .connect-backups { display: grid; grid-template-columns: 38px minmax(0, 1fr); align-items: start; padding-block: 14px; }
+  .connect-backups .connect-btn { grid-column: 2; justify-self: start; }
+  .connect-backups .connect-plan-words small { text-wrap: pretty; margin-top: 4px; }
   .connect-access-entry:has(> .connect-link + .connect-link) { flex-wrap: wrap; gap: 0 24px; }
   .connect-access-entry:has(> .connect-link + .connect-link) > .connect-access-words { flex-basis: 100%; }
 }

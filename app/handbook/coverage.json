@@ -4116,7 +4116,6 @@
    "Update Connect on your computer before discarding this copy.",
    "What is committed stays on its branch.",
    "Working copy",
-   "Working folders {copies} · Git backups {merges} · Other versions {versions} · Rest folders {rests}",
    "Works in a Git worktree of its own",
    "Works in a Git worktree. After some days without a message its folder is cleared away, its commits stay.",
    "Works in a copy of its own",
@@ -4134,6 +4133,10 @@
    "{count} files are only in this worktree and not committed."
   ],
   "plan-copies-end": [
+   "1 Git backup",
+   "1 Rest folder",
+   "1 other version",
+   "1 working folder",
    "Backups deleted.",
    "Check size",
    "Checking backups…",
@@ -4155,7 +4158,11 @@
    "These backups take up a lot of space. Keep only what you need.",
    "These backups will be permanently deleted. They may contain the only copy of your work. Save anything you need elsewhere and close programs using these folders first.",
    "This may include installed packages.",
-   "Your computer is low on space."
+   "Your computer is low on space.",
+   "{count} Git backups",
+   "{count} Rest folders",
+   "{count} other versions",
+   "{count} working folders"
   ],
   "plan-git": [
    "1 answer not checked",
