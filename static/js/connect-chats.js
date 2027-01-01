@@ -48,6 +48,9 @@
   // When it began, a project chat with its orders, and what it gave to others (order-tasks.js).
   const orders = ({ coordinates, orders: given, order, task, began }) => ({ ...(typeof began === "string" && began ? { began } : {}), ...(coordinates === true ? { coordinates, orders: given || [], order } : {}), ...(task ? { task: { ...task, pictures: undefined, updates: undefined } } : {}) });
 
+  // What is open there: answered or not, its sign stands while the computer is away.
+  const asked = ({ questions }) => { const open = App.openQuestions?.read(questions) || []; return open.length ? { questions: open } : {}; };
+
   function keep() {
     clearTimeout(writing);
     writing = setTimeout(() => {
@@ -58,7 +61,7 @@
         .sort((a, b) => (App.chatList?.toTime(b.timestamp) || 0) - (App.chatList?.toTime(a.timestamp) || 0))
         .filter((item, index) => index < KEPT || (item.project_id && filed++ < FILED))
         .map(item => ({ id: item.id, title: String(item.title || item.query || "").slice(0, 200), time: item.timestamp || null,
-          plan: App.connect.author(item.id), ...(item.pinned ? { pinned: item.pinned_at || true } : {}), ...orders(item), ...folderOf(item.id) }));
+          plan: App.connect.author(item.id), ...(item.pinned ? { pinned: item.pinned_at || true } : {}), ...orders(item), ...asked(item), ...folderOf(item.id) }));
       try {
         if (chats.length || seen.size) localStorage.setItem(KEY, JSON.stringify({ uid, chats, seen: [...seen] }));
         else localStorage.removeItem(KEY);
@@ -78,7 +81,7 @@
     rows.forEach(item => { App.connect.setAuthor(item.id, item.plan); App.connectFolders?.keep(item.id, item.folder); });
     App.bookmarkUi?.addListRows?.(rows.map(item => ({ id: item.id, chat_id: item.id, title: item.title, query: item.title, title_source: "user",
       timestamp: item.time, mode: "Agent", execution_mode: "agent", project_id: null, pinned: Boolean(item.pinned),
-      pinned_at: typeof item.pinned === "string" ? item.pinned : null, ...orders(item) })));
+      pinned_at: typeof item.pinned === "string" ? item.pinned : null, ...orders(item), ...asked(item) })));
     App.chatList?.sync?.();
   }
 

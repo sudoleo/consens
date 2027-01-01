@@ -94,6 +94,14 @@ Sometimes the agent stops and shows a card above the message field:
 
 It waits {{ hold_minutes }} minutes. After that the agent goes on without the answer and says what is still open; after a reviewer's pause the answer ends instead, and writing again picks it up. Several cards come one after the other.
 
+## Questions below an answer {#open-questions}
+words: open question, offene Frage, offene Fragen, Frage unter der Antwort, Antwort antippen, tap an answer, white dot, weißer Punkt, Needs you, Braucht dich, Punkt geht nicht weg, dot stays, recommended, empfohlen, Frage schließen, dismiss question, später antworten, answer later, mehrere Fragen, Other answer, Andere Antwort
+An answer can end with up to {{ open_questions }} questions only the person can decide. Nothing waits for them. They stand below the newest answer, the recommended option first. Tap one, or choose [[Other answer…]] and write your own. A single question is sent with the tap. With several, choose for each and then [[Send]]; any left out stay open. It goes out as an ordinary message that names question and answer.
+
+Until then the chat needs the person: its row, its project and [[Projects]] have the white dot, on every device, also while tasks go on working. Reading the chat does not take it away. An answer does, or writing something else, which settles all of them. The cross closes a question without an answer; [[Undo]] brings it back.
+
+Tapping allows nothing: a command, access or a step that needs approval still asks on a card of its own.{% if has.own_plans %} Chats on a connected computer need a current consens program for this. What the tasks of a project leave open stands in its project chat. If the computer is away, the answer waits and goes out once it is back.{% endif %}
+
 ## An answer ends early or fails {#answer-ended-early}
 words: incomplete, cut off, error, abgebrochen, unvollständig, Fehler, hängt, bleibt stehen, step limit, time limit, context limit, provider busy, Modell überlastet, no answer, keine Antwort, stopped, didn't finish, saved answer, mitten im Satz Schluss, hört mittendrin auf, stopped halfway, rest of the text missing, wo ist der Rest, Antwort fehlt die Hälfte, output limit, mach weiter, continue, go on, half an answer, bricht ab, weiterschreiben, nicht fertig geworden, response reached its limit
 What was written is saved. The line at the end says why it stopped:

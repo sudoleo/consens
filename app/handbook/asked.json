@@ -431,6 +431,21 @@
   "What happens if I don't respond to its question?",
   "Pick an option with the number keys"
  ],
+ "open-questions": [
+  "Unter der Antwort stehen Fragen mit Knöpfen",
+  "Der weiße Punkt am Projekt geht nicht weg",
+  "Warum bleibt der Punkt, obwohl ich den Chat gelesen habe?",
+  "Ich will die offenen Fragen erst morgen beantworten",
+  "Wie schließe ich eine Frage, ohne zu antworten?",
+  "Mehrere offene Fragen auf einmal beantworten",
+  "Erlaubt ein Tipp auf „Ja“ der KI schon etwas?",
+  "There are questions to tap below the answer",
+  "The white dot stays after I read the chat",
+  "Can I answer the open questions later?",
+  "Dismiss a question without answering",
+  "My answer isn't among the options",
+  "Does tapping an option approve a command?"
+ ],
  "answer-ended-early": [
   "Die Antwort bricht mittendrin ab",
   "Der Text ist unvollständig, wie geht es weiter?",

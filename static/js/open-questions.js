@@ -324,6 +324,7 @@
       const known = new Set((window.bookmarksData || []).flatMap(entry => (entry?.questions || []).map(({ id }) => id)));
       for (const map of [picks, parts]) for (const id of map.keys()) if (!known.has(id)) map.delete(id);
       App.connectTasks?.recount?.();
+      App.connectChats?.keep();
       App.nextMessage?.again?.();
     }
     draw();

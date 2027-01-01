@@ -607,6 +607,51 @@ describe("App.connectTasks", () => {
     expect(window.App.showPopup).toHaveBeenCalledOnce();
   });
 
+  // What an answer left to decide stands with the chat's entry (docs/connect.md "Offene Fragen").
+  describe("a chat with an open question", () => {
+    const ASKED = [{ id: "aaaaaaaa", question: "Auch für Mac?", options: ["Ja", "Nein"] }];
+    function asking(options) {
+      const env = boot(options), { window } = env;
+      // As open-questions.js lays them over the tasks.
+      window.App.openQuestions = { over(tasks) {
+        for (const entry of window.bookmarksData) if (entry.questions) tasks.set(entry.id, { device: "", since: 0, ended: 0, step: null, said: "", helpers: [], ...tasks.get(entry.id), id: entry.id, state: "asking", behind: tasks.get(entry.id)?.state || "", asks: entry.questions[0].question });
+        return tasks;
+      } };
+      window.App.connect.readEntry = (raw, device) => ({ ...raw, id: window.App.connect.chatId(device, raw.id) });
+      return env;
+    }
+
+    it("needs the person while it rests, and still works where it does", async () => {
+      const { tasks, streams, window, document } = asking();
+      await settle();
+      window.bookmarksData = [{ id: chat(1), questions: ASKED }, { id: chat(2), questions: ASKED }];
+      streams[0].say({ all: true, now: new Date().toISOString(), tasks: [said(2, "running")] });
+      expect([1, 2].map(number => tasks.get(chat(number)).state)).toEqual(["asking", "asking"]);
+      expect([1, 2].map(number => tasks.works(chat(number)))).toEqual([false, true]);
+      expect([1, 2].map(number => tasks.rests(chat(number)))).toEqual([true, false]);
+      expect(document.getElementById("toggleSidebarButton").dataset.news).toBe("you");
+    });
+
+    it("loses it once its computer names it no more, also when it was answered on another device", async () => {
+      const { tasks, streams, window } = asking();
+      await settle();
+      window.bookmarksData = [{ id: chat(1), questions: ASKED }, { id: chat(2), questions: ASKED }, { id: "consens", questions: ASKED }];
+      // An older program says nothing of questions, and takes none away.
+      streams[0].say({ all: true, tasks: [] });
+      expect(window.bookmarksData.every(entry => entry.questions)).toBe(true);
+      streams[0].say({ all: true, tasks: [], asking: [HEX(2)] });
+      expect(window.bookmarksData.map(entry => Boolean(entry.questions))).toEqual([false, true, true]);
+      expect(tasks.get(chat(1))).toBeNull();
+    });
+
+    it("gets its row when the list on this page does not reach back to it", async () => {
+      const { streams, state } = asking();
+      await settle();
+      streams[0].say({ all: true, tasks: [], asking: [HEX(3)], rows: [{ id: HEX(3), title: "Old", questions: ASKED }, { id: HEX(4), title: "At rest" }] });
+      expect(state.addRows.mock.calls.flat(2).map(row => row.id)).toEqual([chat(3)]);
+    });
+  });
+
   // What a project chat gave to others stands with its entry (docs/connect.md "Koordinierender Chat").
   describe("a project chat and its tasks", () => {
     const LEAD = chat(9), ORDER = "o2";

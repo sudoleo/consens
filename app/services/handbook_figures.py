@@ -51,7 +51,7 @@ def _intervals(tier: str) -> str:
 def _fixed() -> dict[str, str]:
     """What only a deploy changes."""
     from app.core import config as cfg
-    from app.services import (agent_delegation, agent_files, agent_images, agent_memory,
+    from app.services import (agent_delegation, agent_files, agent_images, agent_memory, agent_questions,
                               agent_vm_time, agent_watches, agent_workspace, chat_projects, chat_store,
                               connect_devices, dictation, live_board, mcp_connections, memory_connections, memory_import,
                               persistence_guard, push_devices, saved_prompts, share_snapshots, sign_in_links,
@@ -89,6 +89,7 @@ def _fixed() -> dict[str, str]:
         # Reviewers and holds
         "reviewer_instruction_chars": user_settings.MAX_REVIEWER_INSTRUCTIONS_CHARS,
         "hold_minutes": agent_delegation.HOLD_TIMEOUT_SECONDS / 60,
+        "open_questions": agent_questions.MOST_OPEN,
         # Memory
         "max_memories": agent_memory.MAX_ITEMS,
         "memory_chars": agent_memory.MAX_ITEM_CHARS,

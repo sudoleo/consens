@@ -818,6 +818,15 @@
    "{count} steps in the browser",
    "{tool} needs a sign-in"
   ],
+  "open-questions": [
+   "Choose this chat’s model again to answer here.",
+   "Close this question",
+   "Not sent. This has already been answered.",
+   "Open questions",
+   "Other answer…",
+   "Question closed.",
+   "This has already been answered."
+  ],
   "answer-ended-early": [
    "1 answer",
    "Agent model is not configured.",
@@ -6443,6 +6452,9 @@
   ],
   "static/js/order-tasks.js": [
    "project-chat"
+  ],
+  "static/js/open-questions.js": [
+   "open-questions"
   ],
   "static/js/project-page.js": [
    "project-page"

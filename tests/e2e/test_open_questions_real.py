@@ -71,7 +71,7 @@ def test_the_dot_stays_until_the_questions_are_answered(browser, served, view):
     # They stand there once: not in the text of the answer as well.
     expect(page.locator("#agentAnswerBody")).not_to_contain_text(MAC)
     first = page.locator(".open-question").first
-    assert first.locator(".open-question-answer").all_inner_texts() == ["Ja\nempfohlen", "Nein", "Andere Antwort …"]
+    assert first.locator(".open-question-answer").all_inner_texts() == ["Ja\nempfohlen", "Nein", "Andere Antwort…"]
     # Its tasks are at work, and still it is the person's turn.
     assert len([turn for turn in computer.turns() if turn.get("status") == "pending"]) == 2
     until(lambda: waits(page))
@@ -102,7 +102,7 @@ def test_the_dot_stays_until_the_questions_are_answered(browser, served, view):
 
     # One after the other, and both in one message. Words of one's own are always an answer.
     first = page.locator(".open-question").first
-    first.get_by_role("button", name="Andere Antwort …").click()
+    first.get_by_role("button", name="Andere Antwort…").click()
     expect(first.get_by_role("textbox")).to_be_focused()
     first.get_by_role("textbox").fill("Nur für Mac")
     send = page.locator(".open-questions-send")
