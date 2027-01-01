@@ -100,12 +100,12 @@
     const uid = account();
     if (!uid) return;
     const projects = (App.chatProjects?.ordered?.() || []).reverse().filter(({ id }) => !App.chatProjects.unsaved(id))
-      .map(({ id, name, created_at, instructions, auto }) => ({ id, name, created_at, instructions, ...(auto ? { auto } : {}), used: App.chatProjects.usedAt(id) }));
+      .map(({ id, name, created_at, instructions, auto, pinned_at }) => ({ id, name, created_at, instructions, ...(auto ? { auto } : {}), ...(pinned_at ? { pinned_at } : {}), used: App.chatProjects.usedAt(id) }));
     let first = 0;
     const kept = chats.filter(chat => chat?.id && !onComputer(chat.id))
       .sort((a, b) => (timeOf(b.timestamp) ?? Infinity) - (timeOf(a.timestamp) ?? Infinity))
       // As the server sends them: the newest page, and every pinned, unread or snoozed chat.
-      .filter(chat => first++ < FIRST_PAGE || chat.pinned === true || chat.news || chat.snooze_until)
+      .filter(chat => first++ < FIRST_PAGE || chat.pinned === true || chat.news || chat.snooze_until || chat.questions)
       .slice(0, MOST_ROWS)
       .map(chat => ({ ...chat, title: words(chat.title), query: words(chat.query) }));
     try {

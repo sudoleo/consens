@@ -34,6 +34,38 @@ body:not(.is-watch-view) .sidebar-tasks-open.is-around,
   .sidebar-tasks-open { padding-right: 16px; font-size: var(--font-size-base); }
 }
 
+/* --- Pinned projects (sidebar-pins.js) ------------------------------------------ */
+/* Each name begins where the word Projects does, without a sign of its own: one of them, no place more in the app. */
+.sidebar-pins { margin: 0; padding: 0; list-style: none; }
+.sidebar-pins[hidden], .sidebar-pin-hint[hidden] { display: none; }
+.sidebar-pin { position: relative; }
+.sidebar-pin-open { padding-left: calc(var(--row-pad) + var(--row-glyph) + var(--row-gap)); color: var(--row-quiet); }
+.sidebar-pin-open[aria-current], .sidebar-pin.has-menu > .sidebar-pin-open { color: var(--ink); }
+.sidebar-pin-open[aria-current] { background: var(--sidebar-active, var(--selected)); }
+.sidebar-pin-open > :is(.sidebar-pin-name, .sidebar-pin-hint) { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.sidebar-pin-hint { flex-shrink: 1000; margin-left: -4px; color: var(--ink-3); font-size: var(--font-size-xs); }
+.sidebar-pin-options {
+  position: absolute; top: 0; bottom: 0; right: 6px; display: grid; place-items: center; width: 24px; height: 24px; margin: auto 0; padding: 0;
+  border: 0; border-radius: 50%; background: none; color: var(--sidebar-text-muted); cursor: pointer;
+}
+.sidebar-pin-options:focus-visible { outline: var(--focus-ring); background: var(--sidebar-bg); }
+@media (hover: hover) and (pointer: fine) {
+  /* The "…" takes the place of the sign. */
+  .sidebar-pin:is(:hover, .has-menu) > .sidebar-pin-open { padding-right: 34px; background: var(--hover); color: var(--ink); }
+  .sidebar-pin:is(:hover, .has-menu) .sidebar-tasks-sign { display: none; }
+  .sidebar-pin:not(:hover, .has-menu) > .sidebar-pin-options:not(:focus-visible) { opacity: 0; }
+}
+/* Under a finger it is always there, beside the sign. */
+@media (hover: none) {
+  .sidebar-pin-open { padding-right: 46px; }
+  .sidebar-pin-options { right: 0; width: 44px; height: 44px; }
+}
+/* However many there are, the chats below stay in sight. A half row that fades out says that it goes on. */
+.sidebar-pinned > .sidebar-pins { --pin-row: 36px; position: relative; max-height: calc(5.5 * var(--pin-row)); overflow: hidden auto; overscroll-behavior: contain; }
+@media (max-width: 1099px) { .sidebar-pinned > .sidebar-pins { --pin-row: 44px; } }
+@media (max-height: 820px) { .sidebar-pinned > .sidebar-pins { max-height: calc(3.5 * var(--pin-row)); } }
+.sidebar-pinned > .goes-on { -webkit-mask-image: linear-gradient(#000 calc(100% - 26px), #0000); mask-image: linear-gradient(#000 calc(100% - 26px), #0000); }
+
 /* Scheduled (scheduled-sign.js): its button also stands outside the sidebar, where it has no room for one. */
 #viewSwitchWatches > .sidebar-tasks-sign { display: none; }
 .sidebar #viewSwitchWatches > .sidebar-tasks-sign[data-state] { display: block; }
@@ -157,36 +189,47 @@ body.is-project-view .watch-back-to-chat { display: none; }
 @media (hover: hover) and (pointer: fine) { .project-pill:hover { background: var(--hover); } }
 @media (pointer: coarse) { .project-pill { min-height: 44px; } }
 
-/* A tile for each project, all of one size. */
-.project-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 14px; margin: 28px 0 0; padding: 0; list-style: none; }
-.project-tiles > li { position: relative; display: grid; min-width: 0; container-type: inline-size; --tile-side: 17px; --sign-room: 28px; }
-.project-tiles > li > .project-options { position: absolute; top: 5px; right: 0; }
+/* A tile for each project: its name and its sign, and below what is in it. Those beside each other are equally high. */
+.project-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 264px), 1fr)); gap: 12px; margin: 26px 0 0; padding: 0; list-style: none; }
+.project-tiles > li { position: relative; display: grid; min-width: 0; --tile-side: 18px; }
+.project-tiles > li > .project-options { position: absolute; top: 4px; right: 3px; }
 .project-tile {
-  position: relative; display: flex; flex-direction: column; box-sizing: border-box; min-width: 0; min-height: 8.75rem; padding: 17px var(--tile-side) 15px;
-  border: 0; border-radius: 24px; background: var(--raise); color: var(--ink); cursor: pointer; font: inherit; text-align: left;
+  position: relative; display: flex; flex-direction: column; gap: 8px; box-sizing: border-box; min-width: 0; padding: 15px var(--tile-side) 16px;
+  border: 0; border-radius: 20px; background: var(--raise); color: var(--ink); cursor: pointer; font: inherit; text-align: left;
   transition: background-color var(--dur-press) var(--ease-standard);
 }
-.project-tile-name, .project-tile-hint { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; }
-.project-tile-name.has-long-word { hyphens: auto; hyphenate-limit-chars: 8 4 4; -webkit-hyphenate-limit-before: 4; -webkit-hyphenate-limit-after: 4; }
-/* As large as its widest word allows, in the unrounded widths it is measured in (projects-page.js lettering). */
-.project-tile-name {
-  text-rendering: geometricPrecision;
-  padding-right: var(--sign-room); font-size: 1.125rem; font-weight: 600; line-height: 1.28;
-  font-size: clamp(.9375rem, (100cqi - 2 * var(--tile-side) - var(--sign-room)) / (var(--widest, 1) * 1.02), 1.125rem);
-}
-.project-tile-hint { padding-right: var(--sign-room); margin-top: 3px; color: var(--ink-3); font-size: .8125rem; line-height: 1.38; }
+.project-tile-head { display: flex; align-items: baseline; gap: 8px; padding-right: 30px; }
+.project-tile-head > *, .project-tile-task, .project-tile-word { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.project-tile-name { font-size: 1.0625rem; font-weight: 600; line-height: 1.35; letter-spacing: -.01em; }
+.project-tile-hint { flex-shrink: 1000; color: var(--ink-3); font-size: .8125rem; }
 .project-tile-hint[hidden] { display: none; }
-.project-tile-word { padding-right: 22px; margin-top: auto; padding-top: 8px; color: var(--ink-3); font-size: .875rem; line-height: 1.43; }
-li[data-state="needs"] .project-tile-word { color: var(--ink); font-weight: 600; }
-.project-tile-sign { position: absolute; bottom: 21px; right: 17px; width: 0; height: 0; }
-li[data-state="needs"] .project-tile-sign { width: 8px; height: 8px; border-radius: 50%; background: var(--ink); }
-li[data-state="works"] .project-tile-sign { bottom: 18px; width: 14px; height: 14px; }
+.project-tile-tasks { --line: 1.5rem; display: flex; flex-direction: column; min-height: calc(var(--lines, 1) * var(--line)); color: var(--ink-3); font-size: .875rem; line-height: var(--line); }
+.project-tile-line { position: relative; display: flex; align-items: center; gap: 9px; min-width: 0; }
+.project-tile-line:is([data-is="works"], [data-is="waits"]) { color: var(--ink-2); }
+.project-tile-line[data-is="needs"], li[data-state="needs"] .project-tile-word { color: var(--ink); }
+.project-tile-mark { display: grid; flex: none; place-items: center; width: 12px; height: 12px; }
+.project-tile-mark > i { width: 6px; height: 6px; border-radius: 50%; background: var(--ink); }
+:is(.project-tile-mark, .project-tile-sign) > svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.project-tile-more { padding-left: 21px; }
+/* Its middle stands on that of the name and of the "…". */
+.project-tile-sign { position: absolute; top: 26px; right: 18px; width: 0; height: 0; translate: 0 -50%; }
+li[data-state="needs"] .project-tile-sign { right: 21px; width: 8px; height: 8px; border-radius: 50%; background: var(--ink); }
+li[data-state="works"] .project-tile-sign { width: 14px; height: 14px; }
+li[data-state="done"] .project-tile-sign { right: 17px; width: 16px; height: 16px; color: var(--agree); }
+.project-tile-sign > svg { stroke-width: 2; }
 .project-tile:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+.project-tiles .project-options:is(:focus-visible, .has-menu) { background: color-mix(in srgb, var(--ink) 9%, var(--raise)); }
 @media (hover: hover) and (pointer: fine) {
   .project-tile:hover { background: color-mix(in srgb, var(--ink) 4%, var(--raise)); }
-  /* Under the pointer or the focus: many at once would be the loudest thing there. */
+  /* Under the pointer or the focus, in the place of the sign: many at once would be the loudest thing there. */
   .project-tiles .project-options:not(:focus-visible, .has-menu) { opacity: 0; }
   .project-tiles > li:hover > .project-options { opacity: 1; }
+  .project-tiles > li:hover .project-tile-sign { opacity: 0; }
+}
+/* Under a finger it is always there, beside the sign. */
+@media (hover: none) {
+  .project-tile-head { padding-right: 58px; }
+  li[data-state] .project-tile-sign { margin-right: 32px; }
 }
 
 /* One project: the way back, its name, and below what there is. */
@@ -214,6 +257,18 @@ li[data-state="works"] .project-tile-sign { bottom: 18px; width: 14px; height: 1
 body.is-project-view #questionInput.project-field-lifting { opacity: 0; }
 /* Its name as a field (project-menu.js startRename). */
 .project-head.is-renaming > h1 { display: none; }
+/* Over the name on a tile and on a pinned row, outside the button it stands in. */
+li > input.project-name-field, li > input.project-name-field:focus {
+  position: absolute; top: 7px; left: calc(var(--tile-side) - 9px); right: 9px; box-sizing: border-box; width: auto; height: 38px; margin: 0; padding: 0 9px;
+  border: 0; border-radius: 12px; background: var(--hover); box-shadow: none; color: var(--ink); font: inherit; font-size: 1.0625rem; font-weight: 600; letter-spacing: -.01em;
+}
+.sidebar-pin > input.project-name-field, .sidebar-pin > input.project-name-field:focus {
+  inset: 0; width: 100%; height: 100%; padding: 0 10px 0 calc(var(--row-pad) + var(--row-glyph) + var(--row-gap));
+  border-radius: var(--radius-xs); font-size: max(var(--font-size-sm), var(--least-field, 0px)); font-weight: inherit;
+}
+/* iOS zooms into smaller letters. */
+@media (hover: none) { .has-name-field { --least-field: 16px; } }
+.has-name-field > :is(.project-options, .sidebar-pin-open, .sidebar-pin-options), .has-name-field :is(.project-tile-head, .project-tile-sign) { visibility: hidden; }
 .project-head > input.bookmark-rename-input, .project-head > input.bookmark-rename-input:focus {
   display: block; box-sizing: border-box; width: 100%; height: 1.267em; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; outline: none; color: var(--ink);
   font: inherit; font-size: 1.875rem; font-weight: 700; line-height: 1.267; letter-spacing: -.027em;
@@ -497,8 +552,7 @@ body:is(.is-project-view, .is-project-laid) #agentHold { display: none; }
   .projects-page.watch-page:not(.is-empty) .watch-page-inner { padding-top: calc(var(--top, 80px) + env(safe-area-inset-top, 0px)); }
   /* No bar above it in the app: the title stands on the line of History's. */
   html.native-tabs-ready .projects-page { --top: 12px; & h1 { font-size: 28px; } }
-  .project-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 22px; }
-  .project-tile { min-height: 8.25rem; }
+  .project-tiles { margin-top: 22px; }
   /* The bar of the page stands where the app's own does, and goes with the page (projects-page.js slide). */
   .project-page.watch-page:not(.is-empty) .watch-page-inner { padding-top: 0; padding-bottom: 176px; }
   .project-top {
@@ -535,20 +589,11 @@ body:is(.is-project-view, .is-project-laid) #agentHold { display: none; }
   html.native-tabs-ready body.is-project-view #nativeKeyboardDone { pointer-events: auto; }
   html.native-tabs-ready .project-page.watch-page:not(.is-empty) .watch-page-inner { padding-bottom: calc(150px + var(--native-foot)); }
 }
-/* On small phones the name needs the whole line. The menu fits beside the status. */
-@media (max-width: 359px) {
-  .project-tiles > li { --tile-side: 14px; --sign-room: 0px; }
-  .project-tiles > li > .project-options { top: auto; right: 2px; bottom: 3px; }
-  .project-tile-word { padding-right: 32px; font-size: .8125rem; overflow-wrap: anywhere; }
-  li:is([data-state="needs"], [data-state="works"]) .project-tile-word { padding-left: 20px; }
-  li[data-state] .project-tile-sign { left: 13px; right: auto; }
-}
-
 /* Without a pointer that hovers a finger stops a task in its chat. */
 @media (hover: none) { .tasks-stop:not(:focus-visible) { display: none; } }
 @media (forced-colors: active) {
   .project-tile, .project-ask { border: 1px solid CanvasText; }
-  li[data-state="needs"] .project-tile-sign { background: CanvasText; forced-color-adjust: none; }
+  li[data-state="needs"] .project-tile-sign, .project-tile-mark > i { background: CanvasText; forced-color-adjust: none; }
   .task-dot, .chat-sign > i { background: CanvasText; forced-color-adjust: none; }
   .tasks-sign:not(.spinner, .tasks-brief *), .tasks-glyph:is(.is-needs, .is-fails, .is-stopped), .tasks-stop::before { background: CanvasText; forced-color-adjust: none; }
 }

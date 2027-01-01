@@ -11,6 +11,7 @@
  * `suggested` has what the person may write next in a chat (next.mjs).
  */
 import { bookmarkMeta, iso } from "./frames.mjs";
+import { shownOpen } from "./questions.mjs";
 import { withoutRefs } from "./quote_refs.mjs";
 
 const SETTLE = 40;
@@ -234,8 +235,11 @@ export class Tasks {
         const lead = chat.started_by && this.store.known(chat.started_by.chat);
         if (lead?.coordinates && !lead.archived_at && !lead.temporary && !lead.parent) members.set(lead.id, lead);
       }
+      // Who needs the person can be older than the page's list, and answered while the page was away: whoever is not in `asking` has nothing open.
+      const asking = [...this.store.chats.values()].filter((chat) => !chat.archived_at && shownOpen(chat).length);
+      for (const chat of asking) members.set(chat.id, chat);
       const rows = [...members.values()].map(bookmarkMeta);
-      yield frame({ all: true, now: new Date().toISOString(), tasks, gone: [], ...(rows.length ? { rows } : {}), projects: this.projectsOf(hosted), ...(this.strain ? { strain: this.strain } : {}), ...(this.suggested.size ? { suggested: [...this.suggested.values()] } : {}) });
+      yield frame({ all: true, now: new Date().toISOString(), tasks, gone: [], asking: asking.map(({ id }) => id), ...(rows.length ? { rows } : {}), projects: this.projectsOf(hosted), ...(this.strain ? { strain: this.strain } : {}), ...(this.suggested.size ? { suggested: [...this.suggested.values()] } : {}) });
       for (;;) {
         while (!follower.dirty.size && !follower.projects.size && !follower.strain && !follower.suggested.size && !follower.left) await this.wait(follower);
         if (follower.left) return;

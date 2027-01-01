@@ -10,7 +10,9 @@
   const questionField = () => byId("questionInput");
   // What of the message being written came from the microphone (dictated-text.js).
   const spokenNow = () => [...App.dictated.pieces(questionField()), ...(App.quote?.spoken?.() || [])];
-  const heard = item => (item?.spoken?.length ? { spoken: item.spoken } : {});
+  // What a message keeps beside its words on every way it takes. `answers`: the open questions it
+  // answers (open-questions.js). Other words answer none by themselves.
+  const heard = item => ({ ...(item?.spoken?.length ? { spoken: item.spoken } : {}), ...(item?.answers?.length ? { answers: item.answers } : {}) });
   let catalog = null;
   let catalogOwner = "";
   let catalogStatus = "idle";
@@ -784,7 +786,7 @@
         checked: basis.currentTurn?.task_checks });
       const asked = App.connectSeveral?.undecided(basis.currentTurn);
       App.connectSeveral?.renderTurn(byId("agentAnswer"), asked ? basis.currentTurn : null, picking(basis.currentTurn, basis.chatId));
-      renderAnswer(asked ? "" : basis.consensus || "", failure?.error || (own && failure?.code) || failure?.code === 'cancelled' ? failureNotice(failure, basis.currentTurn?.agent_review, basis.consensus || "",
+      renderAnswer(asked ? "" : App.openQuestions?.shown(basis.currentTurn, basis.consensus || "") ?? (basis.consensus || ""), failure?.error || (own && failure?.code) || failure?.code === 'cancelled' ? failureNotice(failure, basis.currentTurn?.agent_review, basis.consensus || "",
         { model: basis.currentTurn?.agent_settings?.model_id, device: planComputer(basis.chatId), past: !endedToday(basis.currentTurn),
           nextTry: App.agentWatch?.again?.(basis.chatId, basis.currentTurn?.agent_watch_again) })
         : (basis.currentTurn?.status === 'failed' ? 'This response did not finish successfully.'
@@ -1558,7 +1560,7 @@
     // take the paragraph before clearing the old answer in this same frame.
     const handoff = running && !several && !answer && !failure && answerBody?.firstChild
       && answerBody.dataset.renderMode === "stream" && byId("agentAnswerActivity")?.dataset.turn === context.runId;
-    if (!handoff) renderAnswer(several ? "" : answer, failure ? failureNotice(failure,
+    if (!handoff) renderAnswer(several ? "" : App.openQuestions?.shown(state.completedTurn, answer) ?? answer, failure ? failureNotice(failure,
       answerReview, running ? "" : answer,
       { retry, model: state.completedTurn?.agent_settings?.model_id || context.config.agentSettings?.model_id,
         device: planRun(context), unsent: Boolean(context.metadata.unsent),
@@ -2063,7 +2065,7 @@
         unopened: context.metadata.agentTurnId ? null : context.metadata.unopened,
         bookmarkId: context.metadata.requestSent ? context.bookmark.id : null,
         fileIds: context.metadata.fileIds || [], attachmentMeta: context.attachmentMeta || [],
-        dictated: context.metadata.spoken?.length > 0,
+        dictated: context.metadata.spoken?.length > 0, answers: context.metadata.answers,
         googleSelection: context.config.googleSelection || null, googleDataConsent: context.config.googleDataConsent === true,
         projectId: context.config.projectId || null, coordinates: context.config.coordinates === true, mcpServers: context.config.mcpServers,
         replaces: context.metadata.requestSent && context.metadata.agentTurnId || context.metadata.replaces || "",
@@ -2078,7 +2080,7 @@
     if (turn.agent_settings?.several) App.connectSeveral?.again(turn.agent_settings.several, turn.agent_settings.device_id);
     return send(null, { retry: {
       question: basis.question, basis, chatId: basis.chatId, bookmarkId: basis.bookmarkId,
-      fileIds: turn.agent_settings?.file_ids || [], attachmentMeta: turn.attachments || [], dictated: turn.agent_settings?.dictated === true,
+      fileIds: turn.agent_settings?.file_ids || [], attachmentMeta: turn.attachments || [], dictated: turn.agent_settings?.dictated === true, answers: turn.agent_settings?.answers,
       googleSelection: turn.agent_settings?.google_selection || null, googleDataConsent: App.agentGoogle?.consent?.() === true,
       replaces: basis.turnId,
       // Stopped on this page, it still knows what the message went out with.
@@ -2892,6 +2894,8 @@
   function notesUrl(context) {
     return `/agent/chats/${encodeURIComponent(context.metadata.chatId)}/requests/${encodeURIComponent(context.requestIdentity)}/notes`;
   }
+  // Taken back, what it answered is open again.
+  const noteUrl = (context, { noteId, answers }) => `${notesUrl(context)}/${encodeURIComponent(noteId)}${!answers?.length || planRun(context) ? "" : `?bookmark_id=${encodeURIComponent(context.bookmark.id)}`}`;
   // getAttachmentsPayload creates fresh objects. Identify the originals in
   // the tray, never a later file with the same name or even the same bytes.
   const originalsInTray = () => (window.pendingAttachments || []).filter(file => !file.previewOnly && file.data);
@@ -2972,7 +2976,9 @@
       const words = ids ? { image_text: item.text, file_ids: ids } : { text: item.text };
       posted = true;
       const response = await chatFetch(notesUrl(context), { method: "POST",
-        body: JSON.stringify({ ...words, note_id: item.noteId, ...(item.spoken?.length ? { dictated: true } : {}), ...(item.now ? { now: true } : {}) }),
+        body: JSON.stringify({ ...words, note_id: item.noteId, ...(item.spoken?.length ? { dictated: true } : {}), ...(item.answers?.length ? { answers: item.answers } : {}),
+          // At consens the open questions stand on the list entry; a computer knows its chat's.
+          ...(!item.answers?.length || planRun(context) ? {} : { bookmark_id: context.bookmark.id }), ...(item.now ? { now: true } : {}) }),
         headers });
       // Taken, also when the answer that says so breaks off on its way.
       const data = response.ok ? await response.json().catch(() => null) || {} : null;
@@ -3299,7 +3305,7 @@
     try {
       const token = await window.auth.currentUser.getIdToken();
       return await App.withRequestDeadline(async signal => {
-        const response = await chatFetch(`${notesUrl(context)}/${encodeURIComponent(item.noteId)}`,
+        const response = await chatFetch(noteUrl(context, item),
           { method: "DELETE", signal, headers: { Authorization: `Bearer ${token}` } });
         // An empty 200 or an HTML sign-in page is no receipt. Resuming
         // without one could send a message the agent has already read.
@@ -3360,7 +3366,7 @@
   }
   const beganIn = context => App.composerDrafts?.projectOf?.(context) ?? null;
   // A request or a saved note only says that it was dictated, not which words.
-  const spokenOf = ({ dictated, question, text = question }) => (dictated === true ? { spoken: App.quote?.authored?.(text) || [text] } : {});
+  const spokenOf = ({ dictated, question, text = question, answers }) => heard({ answers, ...(dictated === true ? { spoken: App.quote?.authored?.(text) || [text] } : {}) });
   // A message that never arrived, found after a reload: its words are its
   // chat's draft again. Its own uploaded files are no longer in the tray.
   function returnLost({ body, followup, attachmentMeta = [] }, waiting) {
@@ -3549,6 +3555,7 @@
     const google = App.agentGoogle?.blocker?.();
     if (google) return google.message;
     if (App.agentGoogle?.selection?.()) return "Clear your Google selection before resuming.";
+    if (item.answers && waitsHere(selection())) return "";
     const blocker = sendBlocker();
     if (blocker) return blocker.message;
     if (waitsHere(selection())) return "Reconnect before resuming your messages.";
@@ -3568,6 +3575,26 @@
     }
     // It resolves with the end of the answer. By then any chat can be open.
     const item = { direct: true, key: ++queueSerial, noteId: newNote(), text };
+    await resumeMessages(chat, item);
+    return item.began === true;
+  }
+  // What was tapped under the answer (open-questions.js). An answer that is being written hears it on its way.
+  // `out`: it is on its way; true once it is, or waits for the way back.
+  async function answer(text, answers, out = () => {}) {
+    const chat = openChat(), context = registry.visible();
+    if (chat && context && registry.isExecuting(context.runId) && !registry.opening()) {
+      const item = { key: ++queueSerial, text, answers, state: "queued", noteId: newNote(), sent: Date.now(), goes: true };
+      rememberDestination(context, item, []);
+      queueOf(context).push(item);
+      persistQueue(context);
+      out();
+      showQueue(context);
+      if (readsMessages(context)) await deliver(context, item);
+      return true;
+    }
+    if (moving()) { App.showPopup?.("Choose this chat’s model again to answer here."); return false; }
+    if (!chat || !idleHere(chat)) return false;
+    const item = { direct: true, key: ++queueSerial, noteId: newNote(), text, answers, out };
     await resumeMessages(chat, item);
     return item.began === true;
   }
@@ -5988,6 +6015,15 @@
     App.composerDrafts?.save();
     if (registry.onScreen(context.runId) && context.basis?.bookmarkId) App.bookmarkUi?.refresh?.(context.basis.bookmarkId);
   }
+  // Somebody was faster, on another page or device: what came of it stands in the chat in place of this answer.
+  function answeredElsewhere(context) {
+    const { basis } = context, shown = registry.onScreen(context.runId);
+    releaseRequest(context);
+    if (!shown || !basis?.bookmarkId) return;
+    App.bookmarkUi?.restore?.(basis);
+    App.bookmarkUi?.refresh?.(basis.bookmarkId);
+    App.showPopup?.("This has already been answered.");
+  }
   // The first message of a new chat waited and has begun (connect-outbox.js).
   // Its chat opens where it was written, unless something else stands there by now.
   // `auth`: the session it was sent in, for it is nobody else's.
@@ -6067,7 +6103,8 @@
     if (choice && (!(await madeUp(choice)) || asked() !== clicked)) return;
     const input = questionField();
     const draft = paused ? paused.item.text : retry ? retry.question : input?.value || "";
-    const { spoken = [] } = paused ? paused.item : retry ? spokenOf(retry) : { spoken: spokenNow() };
+    const { spoken = [], answers: answered = [] } = paused ? paused.item : retry ? spokenOf(retry) : { spoken: spokenNow(),
+      ...(following?.text === draft ? { answers: following.items?.flatMap(item => item.answers || []) } : {}) };
     const chat = openChat();
     const selected = retry ? undefined : messageFiles(chat, paused?.item);
     if (selected === null) { App.showPopup?.(checkPausedFiles); return; }
@@ -6103,7 +6140,7 @@
       App.showPopup?.(comparisonRequirement('before'));
       return;
     }
-    const waits = !retry && !paused && waitsHere(settings);
+    const waits = !retry && (!paused || Boolean(paused.item.answers)) && waitsHere(settings);
     if (own ? !own.available && !waits : !catalog || catalogStatus !== 'ready'
       || !catalog.models.some(model => model.id === settings.model_id && model.available !== false)) {
       App.showPopup?.(own?.unavailable_reason || "Choose an available agent model before sending."); return;
@@ -6118,6 +6155,8 @@
     }
     let basis = retry ? retry.basis || null : registry.getSelectedConversationBasis();
     const away = moving();
+    // In the chat it goes to nobody asked that.
+    const answers = away ? [] : answered;
     // There it is a message like any other: that side has no work to take up again and no failed message to replace.
     if (away && retry) retry = { ...retry, resume: false, replaces: "" };
     // The next question goes on from what its model answered (connect/several.mjs fitting).
@@ -6143,12 +6182,12 @@
       putAside = true;
       // While the outbox writes, editing a picture can put a different file in the same slot.
       const originals = selected?.originals ?? originalsInTray();
-      const clear = () => emptyField(input, originals);
-      const onQueued = App.composerDrafts?.onQueued?.(originals, clear);
+      const clear = () => { if (!paused) emptyField(input, originals); };
+      const onQueued = !paused && App.composerDrafts?.onQueued?.(originals, clear);
       const project = own && App.connectAccess?.known(own.device_id, home || "");
       const projectId = home ? null : App.chatProjects?.armed?.() || null, servers = own || home ? null : App.agentMcp?.draft(false);
       let refusal = "";
-      const stored = await App.connectOutbox.put(home || "", { chatReviewers, text: question, ...heard({ spoken }), files: selected?.payload ?? window.getAttachmentsPayload?.() ?? [], model_id: settings.model_id,
+      const stored = await App.connectOutbox.put(home || "", { chatReviewers, text: question, ...heard({ spoken, answers }), files: selected?.payload ?? window.getAttachmentsPayload?.() ?? [], model_id: settings.model_id,
         reasoning_effort: settings.reasoning_effort || "default", timezone: deviceTimezone(), ...(projectId ? { project_id: projectId } : {}),
         ...(own ? { check, device: own.device_id, project, ...App.connectAccess?.asCopy(App.connectAccess.ownCopy(own.device_id, home || "", project)),
           ...(project && App.connectAccess?.autoWorkspace?.(own.device_id, home || "", project) ? { auto_workspace: true } : {}) }
@@ -6156,6 +6195,7 @@
         { refused: message => { refusal = message; } })
         .finally(() => { putAside = false; });
       if (stored) {
+        if (paused) { paused.item.began = true; paused.item.out?.(); }
         if (onQueued) onQueued();
         else if (asked() === clicked) clear();
       }
@@ -6260,7 +6300,7 @@
             ...(several.length ? { several: several.map(entry => ({ model_id: entry.model_id, label: entry.label,
               reasoning_effort: effortFor(entry, settings.reasoning_effort) })) } : {}) },
           // unsent: until the request goes out (composer-drafts.js).
-          metadata: { chatReviewers, check, lineup, unsent: true, ...heard({ spoken }), draftQuestion: paused ? "" : draft, quotedContext: retry || paused ? '' : App.quote?.snapshot?.() ?? App.quote?.text?.() ?? '',
+          metadata: { chatReviewers, check, lineup, unsent: true, ...heard({ spoken, answers }), ...(basis && answers.length ? { settles: answers } : {}), draftQuestion: paused ? "" : draft, quotedContext: retry || paused ? '' : App.quote?.snapshot?.() ?? App.quote?.text?.() ?? '',
             ...(retry ? { fileIds: retry.fileIds } : {}), ...(replaces ? { replaces } : {}), ...(undecided ? { undecided } : {}), ...(waited ? { sends: waited.notes } : {}),
             ...(nextPaused ? { nextPaused } : {}),
             ...(temporaryToken ? { temporaryToken } : {}),
@@ -6306,6 +6346,7 @@
     const uploadKeys = waited?.items && context.attachments.length ? selected?.keys ?? attachedNow() : [];
     if (paused) {
       paused.item.began = true;
+      paused.item.out?.();
       if (paused.item.files) {
         // A retry must find the same identities, even if upload never finished.
         pausedUploads.set(context, selected.originals);
@@ -6444,6 +6485,7 @@
         ...context.metadata.asks, chat_id: chatId, question, client_request_id: context.requestIdentity,
         recover_only: Boolean(recovery),
         ...(spoken.length ? { dictated: true } : {}),
+        ...(answers.length ? { answers } : {}),
         ...(context.config.several ? { models: context.config.several.map(({ model_id, reasoning_effort }) => ({ model_id, reasoning_effort })) } : {}),
         ...(named.length ? { consens_models: named } : {}),
         ...(images ? { consens_images: true } : {}),
@@ -6516,6 +6558,7 @@
       if ((error.notDispatched || !context.metadata.requestSent) && deliveredElsewhere()) return;
       // Until dispatch a paused item still owns the message, even if the
       // connection drops during upload. It must not also enter the outbox.
+      if (answers.length && (App.errorFields?.(error.failure)?.code || error.code) === "questions_changed") return answeredElsewhere(context);
       if (retry?.resume || (paused && !context.metadata.requestSent) || !(await moveToOutbox(context, error, files))) failRun(context, error, files);
     } finally {
       context.controllers.query = null;
@@ -6532,7 +6575,7 @@
   }
   App.agentChat = { RESTART_WAITS_MS, canUse, modeState, hasValidComparisonSelection, sendBlocker, syncComposer, isSelected: () => selectedMode() === "agent",
     // Agent's composer is on screen (also while its access is still loading).
-    looksAgent, begun, messageMenu, canReact, react, tell, askCard, haltCard, fitHold, sourcePills: streamSourcePills,
+    looksAgent, begun, messageMenu, canReact, react, tell, answer, askCard, haltCard, fitHold, sourcePills: streamSourcePills,
     // The settings card (agent-settings.js): the next message's pick, its labels, and applying one.
     // connect.js room(): the newest finished answer on the page, and whether one is being written.
     shownTurn: () => registry.visible()?.consensus.completedTurn || registry.getSelectedConversationBasis({ includeHistory: false })?.currentTurn || null,

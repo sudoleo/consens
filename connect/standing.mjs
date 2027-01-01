@@ -6,6 +6,7 @@
  * needs no history. Only where the server asked for it (`live` in `welcome`).
  */
 import { plainText } from "./proof.mjs";
+import { openIn } from "./questions.mjs";
 import { waits } from "./tasks.mjs";
 
 /** Several changes at once are one message. */
@@ -58,13 +59,14 @@ export class Standing {
   /**
    * What the person asked a chat that coordinates is one thing to them, however
    * many work on it: it stands under the name of that chat as long as any of it
-   * goes on, and waits where one of them asks. Its age is that of the longest.
+   * goes on, and waits where one of them asks or it has left a question itself.
+   * Its age is that of the longest.
    */
   whole(id, parts) {
     const own = this.of(id), all = [...(this.running.has(id) ? [own] : []), ...parts.map((part) => this.of(part))];
-    const { chat, name } = own || this.named(id);
-    if (!all.length) return { chat, ...(name ? { name } : {}), state: "working", age: 0 };
-    return { chat, ...(name ? { name } : {}), state: all.some(({ state }) => state === "waiting") ? "waiting" : "working", age: Math.max(...all.map(({ age }) => age)) };
+    const { chat, name } = own || this.named(id), asks = openIn(this.store.known(id)).length > 0;
+    if (!all.length) return { chat, ...(name ? { name } : {}), state: asks ? "waiting" : "working", age: 0 };
+    return { chat, ...(name ? { name } : {}), state: asks || all.some(({ state }) => state === "waiting") ? "waiting" : "working", age: Math.max(...all.map(({ age }) => age)) };
   }
 
   all() {

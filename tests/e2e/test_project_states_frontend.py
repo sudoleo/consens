@@ -361,10 +361,14 @@ def test_all_projects_at_a_glance(browser, phase4_server, view):  # noqa: F811
     try:
         tiles = page.locator("#projectsPage .project-tile")
         # Opened by its address, too, the one that needs somebody stands first.
-        expect(tiles.first).to_have_accessible_name(f"{NAME} Braucht dich")
-        expect(tiles.nth(1)).to_have_accessible_name("Umzug nach Leipzig Arbeitet")
-        expect(tiles.nth(2)).to_have_accessible_name("Gartenfest Wartet")
+        expect(tiles.first).to_have_accessible_name(f"{NAME}, Braucht dich")
+        expect(tiles.nth(1)).to_have_accessible_name("Umzug nach Leipzig, Arbeitet")
+        expect(tiles.nth(2)).to_have_accessible_name("Gartenfest, Wartet")
         expect(tiles.nth(2).locator(".spinner")).to_have_count(0)
+        # Up to three tasks each, whose signs stand still.
+        assert all(0 < count <= 3 for count in tiles.evaluate_all("tiles => tiles.map(tile => tile.querySelectorAll('.project-tile-line, .project-tile-word').length)"))
+        expect(tiles.first.locator(".project-tile-line").first).to_have_attribute("data-is", "needs")
+        expect(tiles.locator(".project-tile-tasks .spinner")).to_have_count(0)
         snap(page, f"nachher-kacheln-{view}")
         assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
     finally:

@@ -200,8 +200,8 @@ describe("folders on the user's computers", () => {
 
   async function shelf(chats, { inbox = false, projects = {}, sent = {}, called = {}, places = {}, rows, account = [], placed = {}, stored = {} } = {}) {
     const state = { projects, picked: [], along: [], inside: [], models: [], pick: `x#${MAC}`, sent };
-    const { window, document } = loadScripts([...(inbox ? ["static/js/chat-snooze.js", "static/js/run-clock.js", "static/js/inbox.js"] : []), "static/js/sidebar-order.js", "static/js/chat-projects.js", "static/js/connect-folders.js", "static/js/chat-list.js", "static/js/chat-about.js"], {
-      body: `<button id="newRunButton"></button><button id="sidebarProjects"><span class="sidebar-tasks-sign"></span></button><input id="chatSearch"><div id="bookmarksContainer">${(rows || chats.map(({ id }) => id))
+    const { window, document } = loadScripts([...(inbox ? ["static/js/chat-snooze.js", "static/js/run-clock.js", "static/js/inbox.js"] : []), "static/js/sidebar-order.js", "static/js/chat-projects.js", "static/js/sidebar-pins.js", "static/js/connect-folders.js", "static/js/chat-list.js", "static/js/chat-about.js"], {
+      body: `<button id="newRunButton"></button><button id="sidebarProjects"><span class="sidebar-tasks-sign"></span></button><ul id="sidebarPins" hidden></ul><input id="chatSearch"><div id="bookmarksContainer">${(rows || chats.map(({ id }) => id))
         .map((id) => `<div class="bookmark" data-id="${id}"><p>${id}</p></div>`).join("")}</div>`,
       before(win) {
         win.bookmarksData = chats;
@@ -495,6 +495,33 @@ describe("folders on the user's computers", () => {
     document.getElementById("bookmarksContainer").append(row);
     window.App.chatList.sync();
     expect(names()).toEqual(["site", "One"]);
+  });
+
+  it("pins a project of a folder in this browser alone, and hides and brings it back with its pin", async () => {
+    const KEY = `${MAC}/${WEB}`, STORE = "consensio.pinnedFolders.v1";
+    const chats = [{ id: plan(1), timestamp: NOW, coordinates: true }], projects = { [plan(1)]: inFolder(WEB, "site") };
+    const { window, document, chatProjects } = await shelf(chats, { projects, account: [{ id: "one", name: "One", pinned_at: ago(1) }] });
+    const pins = (at = document) => [...at.querySelectorAll(".sidebar-pin-name")].map(name => name.textContent);
+    let asked = 0;
+    window.fetch = async () => { asked += 1; };
+    await chatProjects.pin(KEY, true);
+    expect([pins(), chatProjects.pinned(KEY), asked]).toEqual([["One", "site"], true, 0]);
+    const stored = { [STORE]: JSON.parse(window.localStorage.getItem(STORE)) };
+    expect(Object.keys(stored[STORE])).toEqual([KEY]);
+    let undo;
+    window.App.undoNotice = { show: (options) => { undo = options.onAction; return null; } };
+    chatProjects.takeOut(KEY);
+    expect(pins()).toEqual(["One"]);
+    undo();
+    expect(pins()).toEqual(["One", "site"]);
+    // The next visit has it, and another tab hears of it.
+    const later = await shelf(chats, { projects, stored });
+    expect(pins(later.document)).toEqual(["site"]);
+    later.window.localStorage.removeItem(STORE);
+    later.window.dispatchEvent(new later.window.StorageEvent("storage", { key: STORE }));
+    expect(pins(later.document)).toEqual([]);
+    window.App.connectFolders.clear();
+    expect(window.localStorage.getItem(STORE)).toBeNull();
   });
 
   it("holds a chat from its first frame that begins in a folder", async () => {

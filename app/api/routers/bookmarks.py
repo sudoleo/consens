@@ -9,11 +9,12 @@ import logging
 import unicodedata
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
-from typing import Literal
+from typing import Annotated, Literal
 from firebase_admin import firestore
 from google.cloud.firestore_v1.base_query import FieldFilter
 from google.cloud.firestore_v1.field_path import FieldPath
 from fastapi import APIRouter, BackgroundTasks, Request, Response, Body, HTTPException, Query
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr
 
 from app.core import config as cfg
@@ -32,7 +33,7 @@ from app.core.security import (
 from app.core import security
 from app.core.i18n_middleware import request_language
 from app.services.llm.attachments import normalize_attachment_meta
-from app.services import account_changes, agent_memory, chat_export, chat_inbox, chat_projects, chat_text_packs, chat_text_search, connect_share, live_board, persistence_guard, push, share_snapshots
+from app.services import account_changes, agent_memory, agent_questions, chat_export, chat_inbox, chat_projects, chat_text_packs, chat_text_search, connect_share, live_board, persistence_guard, push, share_snapshots
 from app.services.chat_store import (
     CONSENSUS_MAX_LENGTH,
     TURN_PAGE_SIZE,
@@ -45,7 +46,7 @@ from app.services.chat_store import (
     format_cursor_timestamp,
     parse_cursor_timestamp,
 )
-from app.services.chat_titles import generate_title
+from app.services.chat_titles import generate_names
 from app.services import starter_questions
 
 router = APIRouter()
@@ -361,6 +362,8 @@ def _bookmark_meta(bookmark_id, data, summary=None):
         "archived_at": data.get(persistence_guard.ARCHIVED_AT_FIELD) if persistence_guard.is_archived(data) else None,
         # Unread, how it begins and when it was read, where there is any of it.
         **chat_inbox.meta(data),
+        # What the user has to decide there, each to be tapped under the newest answer.
+        **agent_questions.meta(data),
         **summary,
     }
 
@@ -462,6 +465,14 @@ def _inbox_rows(uid, bookmarks_ref):
                      .where(filter=FieldFilter(persistence_guard.SNOOZE_FIELD, ">=", 1))
                      .limit(persistence_guard.MAX_BOOKMARKS_PER_USER).stream())
         for doc in reminders:
+            if doc.id not in known:
+                docs.append(doc)
+                known.add(doc.id)
+        # What waits for the user does so however long ago it was asked.
+        asking = (bookmarks_ref.select(_BOOKMARK_LIST_FIELDS)
+                  .where(filter=FieldFilter(agent_questions.OPEN_FIELD, "==", True))
+                  .limit(chat_inbox.MAX_NEWS).stream())
+        for doc in asking:
             if doc.id not in known:
                 docs.append(doc)
                 known.add(doc.id)
@@ -733,9 +744,11 @@ def name_bookmark(request: Request, bookmark_id: str):
         )
     except ApiUidRateLimitExceeded:
         return {"status": "skipped", "bookmark": _bookmark_meta(bookmark_id, data)}
-    title = generate_title(_bookmark_title(data))
+    title, topic = generate_names(_bookmark_title(data))
     if not title:
         return {"status": "skipped", "bookmark": _bookmark_meta(bookmark_id, data)}
+    # Before the title is out: the page calls a new project by it (chat-projects.js nameByTitle) where it still has no name.
+    _name_project(uid, doc_ref, data, topic)
 
     # The model takes seconds; the person may rename the chat meanwhile. The
     # bookmark is written first and only while it still has no name of its
@@ -753,6 +766,17 @@ def name_bookmark(request: Request, bookmark_id: str):
         logging.warning("Bookmark title write skipped category=%s", safe_exception(exc))
         return {"status": "skipped", "bookmark": _bookmark_meta(bookmark_id, data)}
     return _publish_title(uid, doc_ref, bookmark)
+
+
+def _name_project(uid: str, doc_ref, bookmark: dict, topic: str) -> None:
+    """A project that began with this chat is called by its topic."""
+    project_id = bookmark.get(chat_projects.FIELD)
+    if not topic or not chat_projects.valid_id(project_id):
+        return
+    try:
+        chat_projects.name_by_first_chat(db_firestore, uid, project_id, doc_ref.id, topic)
+    except Exception as exc:
+        logging.warning("Project name skipped category=%s", safe_exception(exc))
 
 
 def _publish_title(uid: str, doc_ref, bookmark: dict) -> dict:
@@ -952,7 +976,7 @@ def snooze_bookmark(request: Request, bookmark_id: str, payload: BookmarkSnoozeR
             return False
         if payload.until is None:
             return True
-        if current.get(persistence_guard.NEWS_FIELD) == chat_inbox.FAILED:
+        if current.get(persistence_guard.NEWS_FIELD) == chat_inbox.FAILED or agent_questions.open_in(current):
             return False
         return not any(run["id"] == bookmark_id and run["state"] == "waiting"
                        for run in account_changes.changes.runs(uid))
@@ -973,6 +997,33 @@ def snooze_bookmark(request: Request, bookmark_id: str, payload: BookmarkSnoozeR
     if stored.get(persistence_guard.SNOOZE_VERSION) != payload.version + 1:
         raise HTTPException(status_code=409, detail="This chat has changed.")
     return {"status": "success", "version": payload.version + 1}
+
+
+class BookmarkQuestionsRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    ids: list[Annotated[str, Field(pattern=r"^[0-9a-f]{8}$")]] = Field(min_length=1, max_length=agent_questions.MOST_OPEN)
+    closed: bool
+
+
+@router.post("/bookmarks/{bookmark_id}/questions")
+@limiter.limit("60/minute")
+def close_bookmark_questions(request: Request, bookmark_id: str, payload: BookmarkQuestionsRequest):
+    """The user closes questions an answer left open, or takes that back
+    (agent_questions.py). A chat on their computer says the same there."""
+    uid = _bookmark_uid(request)
+    if not BOOKMARK_ID_RE.fullmatch(bookmark_id):
+        raise HTTPException(status_code=404, detail="Bookmark not found")
+    try:
+        stored = agent_questions.close(db_firestore, uid, bookmark_id, payload.ids, payload.closed)
+    except persistence_guard.AccountDeletionInProgress:
+        raise HTTPException(status_code=403, detail="This account is being deleted.") from None
+    except Exception as exc:
+        logging.error("Open questions could not be closed category=%s", safe_exception(exc))
+        raise HTTPException(status_code=500, detail="The chat could not be changed.") from exc
+    if stored is None:
+        return JSONResponse({"error": "This chat has changed.", "code": "questions_changed"}, status_code=409)
+    return {"status": "success", "bookmark": _bookmark_meta(bookmark_id, stored)}
 
 
 class BookmarkSeenRequest(BaseModel):
@@ -1108,6 +1159,12 @@ class NewProjectRequest(ProjectNameRequest):
     id: StrictStr | None = None
 
 
+class ProjectPinRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    pinned: bool
+
+
 class ProjectInstructionsRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
@@ -1186,6 +1243,24 @@ def rename_project(request: Request, project_id: str, payload: ProjectNameReques
     except Exception as exc:
         logging.error("Project rename failed category=%s", safe_exception(exc))
         raise HTTPException(status_code=500, detail="The project could not be renamed.") from exc
+    return {"status": "success", "project": project}
+
+
+@router.patch("/projects/{project_id}/pin")
+@limiter.limit("60/minute")
+def pin_project(request: Request, project_id: str, payload: ProjectPinRequest):
+    """Whether the project stands in the sidebar, on every device."""
+    uid = _bookmark_uid(request)
+    _project_id_or_404(project_id)
+    try:
+        project = chat_projects.pin(db_firestore, uid, project_id, payload.pinned)
+    except chat_projects.ProjectNotFound as exc:
+        raise _project_not_found() from exc
+    except persistence_guard.AccountDeletionInProgress as exc:
+        raise HTTPException(status_code=409, detail="Account deletion is in progress") from exc
+    except Exception as exc:
+        logging.error("Project pin failed category=%s", safe_exception(exc))
+        raise HTTPException(status_code=500, detail="The project could not be pinned.") from exc
     return {"status": "success", "project": project}
 
 

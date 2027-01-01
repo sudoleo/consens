@@ -53,9 +53,10 @@ def test_a_project_opens_its_chat_with_the_others_beside_it(browser, phase4_serv
         page.wait_for_function("lead => App.runRegistry.visible()?.bookmark?.id?.endsWith(lead) || App.runRegistry.getSelectedConversationIdentity()?.bookmarkId?.endsWith(lead)", arg=f"{LEAD:032x}")
         expect(page.locator("body")).to_contain_text("Ich habe die Aufgaben verteilt.")
         expect(heads(page)).to_have_text(HEADS[kind])
-        # The chat in the middle is no row beside itself, and nothing leads back to where one is already.
+        # The chat in the middle is no row beside itself, and from the project chat the way back leads to all projects.
         expect(page.locator(f'#projectRuns [data-task-id$="{LEAD:032x}"]')).to_have_count(0)
-        expect(page.locator("#chatProjectBack")).to_be_hidden()
+        expect(page.locator("#chatProjectBack")).to_have_accessible_name("Zurück zu den Projekten")
+        expect(page.locator("#chatProjectBack > span")).to_have_text("Projekte")
         assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
         assert page.evaluate("() => { const at = document.querySelector('#connectPanel .connect-panel-scroll'); return at.scrollWidth <= at.clientWidth; }")
         if kind == "viele":
@@ -81,10 +82,10 @@ def test_without_a_chat_that_hands_out_tasks_the_first_one_is_the_project(browse
         expect(page.locator("body")).to_contain_text("Ich habe die Aufgaben verteilt.")
         # Written to last or not, it stays the one, and the list has only the other.
         expect(page.locator("#projectRuns .tasks-name")).to_have_text(["Zweiter Versuch"])
-        expect(page.locator("#chatProjectBack")).to_be_hidden()
+        expect(page.locator("#chatProjectBack")).to_have_text("Projekte")
         snap(page, "ohne-mac-hell")
         page.locator("#projectRuns .tasks-open").click()
-        expect(page.locator("#chatProjectBack")).to_be_visible()
+        expect(page.locator("#chatProjectBack")).to_have_text("Zurück zum Projekt")
         page.locator("#chatProjectBack").click()
         expect(page.locator("body")).to_contain_text("Ich habe die Aufgaben verteilt.")
     finally:
@@ -103,10 +104,10 @@ def test_one_opens_in_the_middle_and_the_way_back_leads_to_the_project_chat(brow
         expect(page.locator("#connectPanel")).to_be_visible()
         expect(page.locator("#connectPanelTitle")).to_have_text(NAME)
         back = page.locator("#chatProjectBack")
-        expect(back).to_be_visible()
+        expect(back).to_have_text("Zurück zum Projekt")
         snap(page, "aufgabe")
         back.click()
-        expect(back).to_be_hidden()
+        expect(back).to_have_text("Projekte")
         expect(page.locator("body")).to_contain_text("Ich habe die Aufgaben verteilt.")
         expect(page.locator('#projectRuns [aria-current="true"]')).to_have_count(0)
         expect(page.locator("#projectPage")).to_be_hidden()
@@ -149,7 +150,7 @@ def test_the_menu_in_the_panel_does_what_the_page_did(browser, phase4_server):  
     try:
         page.locator(".connect-panel-options").click()
         menu = page.locator(".bookmark-menu")
-        expect(menu.locator("[data-action]")).to_have_text(["Neuer Chat", "Umbenennen", "Anweisungen", "Alles stoppen", "Projekt löschen"])
+        expect(menu.locator("[data-action]")).to_have_text(["In Seitenleiste anheften", "Neuer Chat", "Umbenennen", "Anweisungen", "Alles stoppen", "Projekt löschen"])
         snap(page, "menue")
         menu.locator('[data-action="rename"]').click()
         field = page.locator("#connectPanel .bookmark-rename-input")

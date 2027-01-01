@@ -10,6 +10,7 @@ import { nameOf } from "./names.mjs";
 import { lies, realFolder } from "./places.mjs";
 import { CATALOG } from "./providers/catalog.mjs";
 import { agentSender, asker, heardWords, noteText, questionText, reportSource } from "./spoken.mjs";
+import { LEAVES } from "./questions.mjs";
 import { withoutWork } from "./resume.mjs";
 import { openNoLinks } from "./workspace.mjs";
 
@@ -113,6 +114,7 @@ const MANAGES = [
   "- Do only the smallest things yourself: answer what you know, look something up briefly, read what you need to word a task or to judge a result.",
   "- Steer. Compare each result with what the person asked for. If something is missing or wrong, send that chat back to it with `message_chat`. If something follows from it, start that. A task that already has a chat goes on there. Bring the person only what is theirs to decide.",
   "- Report. Say in a sentence or two what you handed out, and end your answer then: do not wait for the chats or look at them again and again, each result wakes you by itself. When all of an order is in, say what came of it, what is still open and what you suggest next. Speak of tasks by their names and say what was done, not who wrote to whom.",
+  "- Pass questions on. What a chat leaves open for the person reaches you with its result. Decide it yourself where the order, the project or good sense answers it, and tell that chat. What is theirs you leave them with `leave_questions`, clear without knowing the task, and carry their answer back to the chat. Withdraw a question that a later result settles.",
 ].join("\n");
 /** Whoever works beside others is told so. What everyone may do there stays the same. */
 function whereOf({ access, helper, project, copy, tree, chats, coordinates }) {
@@ -236,18 +238,18 @@ export function projectRules(folder) {
  * `listed`: the name macOS shows for this program (listed.mjs). `remembers`: what consens says
  * about keeping that memory up to date, for a chat that may (memory.mjs);
  * `forgets`: why another may not (FORGETS).
- * `raise`: that of access_tool.mjs is there, `handbook`: that of handbook.mjs. `chats`: which of chats_tool.mjs are.
+ * `leaves`: that of questions.mjs is there, `raise`: that of access_tool.mjs, `handbook`: that of handbook.mjs. `chats`: which of chats_tool.mjs are.
  * `coordinates`: the project folder, for the chat in which the work on it is coordinated (coordinate.mjs), or true while it has none.
  * `guide`: what the person wrote for the chats of a project (guide.mjs). A question on the `side` has no
  * folder at all (beside.mjs).
  */
-export function instructions({ profile = {}, commands, auto = false, model, label, access = "own", collects = access === "own", locates = false, rules = [], helper = false, side = false, project = false, copy = "", tree = false, coordinates = "", chats = [], reads = [], pictures = "", copies = false, skills = [], provider = "claude", browser = false, simulator = false, computer = false, listed = listedAs(), shows = false, tells = false, raise = false, handbook = false, remembers = "", forgets = "", guide, date = new Date() }) {
+export function instructions({ profile = {}, commands, auto = false, model, label, access = "own", collects = access === "own", locates = false, rules = [], helper = false, side = false, project = false, copy = "", tree = false, coordinates = "", chats = [], reads = [], pictures = "", copies = false, skills = [], provider = "claude", browser = false, simulator = false, computer = false, listed = listedAs(), shows = false, tells = false, leaves = false, raise = false, handbook = false, remembers = "", forgets = "", guide, date = new Date() }) {
   const { language, memory } = profile;
   const timezone = zoneOf(profile.timezone);
   const day = timezone ? new Intl.DateTimeFormat("en-CA", { timeZone: timezone, dateStyle: "full" }).format(date) : date.toDateString();
   return [
     ...(helper ? ["Another model in the consens app gave you this task as part of its own. Your final text goes back to it. The person it answers can read along."]
-      : ["You answer a person in the consens app, in a chat window that shows Markdown.", `${side ? "Answer directly and in plain words." : "Use plain words."} Reply in the language of the question.`, ...(side ? [] : [BETWEEN_STEPS, ...(tells ? [TELLS] : [])]), EARLIER]),
+      : ["You answer a person in the consens app, in a chat window that shows Markdown.", `${side ? "Answer directly and in plain words." : "Use plain words."} Reply in the language of the question.`, ...(side ? [] : [BETWEEN_STEPS, ...(tells ? [TELLS] : []), ...(leaves ? [LEAVES] : [])]), EARLIER]),
     model ? `For this reply consens selected ${JSON.stringify(label || model)} (model ID: ${model}). If asked which model you are, use this selection. Do not infer a different version from the client or earlier turns.` : "",
     LANGUAGE.test(language) ? namesTold(language) : "",
     handbook ? HANDBOOK : "",

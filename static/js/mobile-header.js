@@ -18,7 +18,7 @@
   const drawerFoot = document.querySelector('.sidebar-footer-row');
   const historyHeader = document.getElementById('nativeHistoryHeader');
   const newChat = document.getElementById('newRunButton');
-  const listRows = [document.querySelector('.sidebar-tasks'), document.getElementById('sidebarProjects')].filter(Boolean);
+  const listRows = [document.querySelector('.sidebar-tasks'), ...['sidebarProjects', 'sidebarPins'].map(id => document.getElementById(id))].filter(Boolean);
   const listPort = sidebar?.querySelector('.sidebar-content');
   const homes = new Map();
   [actions, views, sidebarViews, newChat, ...listRows].filter(Boolean).forEach(node => {

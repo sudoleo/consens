@@ -15,7 +15,7 @@ needs: inbox
 [[All chats]] in the sidebar lists every chat with search, also settled ones. If the list only partly loaded, [[Try again]] continues the search from the missing page.
 
 ## Rename, pin, sort {#rename-pin}
-words: rename, title, name, pin, favorite, umbenennen, anheften, oben halten, Titel ändern, Reihenfolge, sortieren, anpinnen, drag, anderer Name für den Chat, oben festhalten, wichtiger Chat nach oben, keep at the top, Überschrift ändern, change the title, falscher Titel, Lieblingschat, new tab, neuer Tab, zwei Chats nebeneinander
+words: rename, title, name, pin, pin chat, favorite, umbenennen, anheften, Chat anheften, oben halten, Titel ändern, Reihenfolge, sortieren, anpinnen, drag, anderer Name für den Chat, oben festhalten, wichtiger Chat nach oben, keep at the top, Überschrift ändern, change the title, falscher Titel, Lieblingschat, new tab, neuer Tab, zwei Chats nebeneinander
 The menu “…” at a chat has [[Rename]] and [[Pin]]; with a mouse, a double click on the open chat in the list renames it too. In a wider window with the sidebar closed the open chat’s name stands at the top left: a click on it opens the same menu. Pinned chats stay at the top. A chat gets its first name by itself from the first question; a name given by hand stays.
 
 Two chats side by side on a computer: [[Open in a new tab]] in the same menu, or a click on the chat with ⌘ (Ctrl) or the middle mouse button.
@@ -59,7 +59,7 @@ words: side question, side chat, nebenbei fragen, Zwischenfrage, Nebenfrage, wit
 
 ## What the signs in the sidebar mean {#chat-states}
 words: status, dot, badge, icon, Punkt, Zeichen, working, waiting, unread, ungelesen, For you, Für dich, inbox, Posteingang, Kreis, Error, in line, bold, kleiner Punkt neben dem Chat, blauer Punkt, dot next to a chat, Symbol neben Gespräch, was bedeutet der Punkt, fett geschrieben, small circle, Kringel, Zeichen links, was will der von mir, läuft noch
-Under the name of a chat stands what is up with it: working, waiting for a decision, in line, or an error{% if has.inbox %}; also done but not opened yet, and snoozed. [[For you]] collects the chats that need the person or have something new, and opening a chat takes the sign away{% endif %}. [[Tasks]] in the sidebar shows what runs on a connected computer.
+Under the name of a chat stands what is up with it: working, waiting for a decision, in line, or an error{% if has.inbox %}; also done but not opened yet, and snoozed. [[For you]] collects the chats that need the person or have something new, and opening a chat takes the sign away, except that of a question it left open{% endif %}. [[Tasks]] in the sidebar shows what runs on a connected computer.
 
 While the page is in the background, the title of the browser tab says how the answer stands, for example “[[Answer ready]]” or “[[Waiting for you]]”.
 
@@ -71,7 +71,7 @@ Draft files stay with their chat too, except files from Google Drive and tempora
 
 ## Notifications when an answer is done {#notifications}
 words: push, notify, sound, Benachrichtigung, Mitteilung, Meldung, Bescheid sagen, browser notification, keine Mitteilungen, blocked, notifications not working, only when needed, Bescheid wenn fertig, Bescheid wenn die Antwort da ist, tell me when done, Ton, Handy vibriert, sag Bescheid wenn du fertig bist, ping me when done, let me know when ready, push wenn fertig, Meldung am Handy, Bescheid geben, Benachrichtigungen ausschalten, turn off notifications, zu viele Meldungen, alert when ready
-[[Settings]] → [[Agent]] → [[Notifications]]. The browser asks once for permission. It then says when a message is answered or waits for a decision, also when the page is not in front. [[Only when a chat needs my input]] limits it to questions. While an answer runs, the browser may also offer [[Notify me when it’s done]]. In the iPhone app a finished answer appears in the Live Activity without a separate alert.
+[[Settings]] → [[Agent]] → [[Notifications]]. The browser asks once for permission. It then says when a message is answered, waits for a decision or ended with an open question, also when the page is not in front. [[Only when a chat needs my input]] limits it to questions. While an answer runs, the browser may also offer [[Notify me when it’s done]]. In the iPhone app a finished answer appears in the Live Activity without a separate alert.
 
 It is set per browser and device, up to {{ push_devices }}. If nothing arrives: the browser or system may block it ([[Blocked in this browser’s site settings.]]); allow notifications for consens.io there. On an iPhone it needs the consens app or the page added to the home screen.
 

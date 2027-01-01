@@ -20,15 +20,43 @@
 //   takeOut(key, rows), bringBack(key)
 //                          out of the list until a chat begins in it; nothing
 //                          happens on the computer
+//   pin(key, at), pinnedAt(key)
+//                          since when it stands in the sidebar, 0 for not. Only
+//                          here: consens does not learn of a folder
 (function () {
   "use strict";
   const App = window.App = window.App || {};
-  const OUT_KEY = "consensio.hiddenFolders.v1";
+  const OUT_KEY = "consensio.hiddenFolders.v1", PIN_KEY = "consensio.pinnedFolders.v1";
   const FOLDER = /^[0-9a-f]{12}$/;
 
   const kept = new Map();   // chat id -> {id, name, place} as this browser kept it
   let twins = new Set();    // folders that share their name with another on the same computer
   const out = readOut();    // key -> {at, chats}: taken out then, with these chats in it
+
+  let pins = readPins();    // key -> when it was pinned
+
+  function readPins() {
+    try {
+      return new Map(Object.entries(JSON.parse(localStorage.getItem(PIN_KEY) || "{}") || {}).filter(([, at]) => Number(at) > 0));
+    } catch (_) { return new Map(); }
+  }
+  function pin(key, at) {
+    if (at) pins.set(key, at);
+    else pins.delete(key);
+    savePins();
+  }
+  function savePins() {
+    try {
+      if (pins.size) localStorage.setItem(PIN_KEY, JSON.stringify(Object.fromEntries(pins)));
+      else localStorage.removeItem(PIN_KEY);
+    } catch (_) { /* this page keeps it */ }
+  }
+  // Another tab pinned one.
+  window.addEventListener("storage", event => {
+    if (event.key !== PIN_KEY) return;
+    pins = readPins();
+    App.chatList?.sync?.();
+  });
 
   function readOut() {
     try {
@@ -144,6 +172,6 @@
     else App.connectAccess?.choose("folder", { id, name }, device);
   }
 
-  App.connectFolders = Object.freeze({ of, ofRow, keep, toKeep, places, projects, start, pick, takeOut, bringBack, decorate,
-    clear() { App.folderIcons?.clear(); kept.clear(); out.clear(); saveOut(); App.chatProjects?.forgetFolders(); } });
+  App.connectFolders = Object.freeze({ of, ofRow, keep, toKeep, places, projects, start, pick, takeOut, bringBack, decorate, pin, pinnedAt: key => pins.get(key) || 0,
+    clear() { App.folderIcons?.clear(); kept.clear(); out.clear(); saveOut(); pins.clear(); savePins(); App.chatProjects?.forgetFolders(); } });
 })();

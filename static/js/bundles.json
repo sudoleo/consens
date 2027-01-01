@@ -237,6 +237,10 @@
           "note": "App.chatProjects: the projects of the sidebar, the account's own and the folders of connect-folders.js (rows, order, menu, Move to project, New chat in a project). chat-list.js tells it which chats are in which; before firebase.js, which hands it the first page's projects and opens its picker from the chat menu."
         },
         {
+          "file": "static/js/sidebar-pins.js",
+          "note": "App.sidebarPins: a row in the sidebar for each pinned project. chat-projects.js draws it at runtime and says how each stands; a row opens App.watch.openProject and App.projectMenu."
+        },
+        {
           "file": "static/js/project-instructions.js",
           "note": "App.projectInstructions: the user's instructions for every chat of a project (dialog, glyph in the chat). chat-projects.js, chat-list.js and firebase.js call it at runtime; built on App.modalDialog."
         },
@@ -452,6 +456,10 @@
         {
           "file": "static/js/connect-access.js",
           "note": "App.connectAccess: what the AI may touch on the user's computer (docs/connect.md \"An echten Projekten arbeiten\"): the button that says where a chat works (its menu is connect-place.js), what a message carries of it, the program's questions. Needs App.connect and App.connectKey at load; composer-collapse.js, native-chat.js, agent-chat.js and thread-history.js ask it at runtime."
+        },
+        {
+          "file": "static/js/open-questions.js",
+          "note": "App.openQuestions: what an answer leaves for the person to decide and which chats wait for it. Loads the group open-questions once one does. connect.js, connect-tasks.js, chat-list.js, connect-access.js, agent-chat.js and firebase.js ask it at runtime."
         },
         {
           "file": "static/js/connect-more-gate.js",
@@ -1037,7 +1045,7 @@
         },
         {
           "file": "static/js/project-menu.js",
-          "note": "App.projectMenu: the options of a project on its page and its tile. Uses App.chatProjects.menus."
+          "note": "App.projectMenu: the options of a project on its page, its tile and its row in the sidebar. Uses App.chatProjects.menus."
         },
         {
           "file": "static/js/project-page.js",
@@ -1141,6 +1149,12 @@
       "note": "App.connectMoreCard: the request for access to the whole computer. Needs App.connect and App.connectAccess at load, App.agentChat on a click.",
       "provides": { "connectMoreCard": { "until": { "under": null } } },
       "files": ["static/js/connect-more.js"]
+    },
+    {
+      "name": "open-questions",
+      "note": "App.openQuestionsCard: the questions under the newest answer, to be tapped. open-questions.js loads it once a chat has one and calls draw() only where it is there. Needs App.openQuestions at load, App.agentChat on a tap.",
+      "provides": { "openQuestionsCard": { "until": { "draw": null } } },
+      "files": ["static/js/open-questions-card.js"]
     },
     {
       "name": "connect-doctor",

@@ -192,7 +192,7 @@
     const gone = App.connect.devices().filter(device => device.online === false), blind = lacks() && gone.length > 0;
     const off = gone.find(device => device.id === base) || (away.length ? computerOf(away[0]) : null) || (blind && gone.length === 1 ? gone[0] : null);
     return { main, asks, halted, broken, news, quiet: quiet || (blind ? "long" : ""), off, blind, since: finished.length ? Math.max(...over.map(item => item.time)) : 0, working: running.map(task => at.get(task.id)), waiting: [...queued.map(task => at.get(task.id)), ...away], finished, others,
-      busy: items.some(item => works(item) || item.state === "asking" || item.state === "away"),
+      busy: items.some(item => works(item) || (item.state === "asking" && !App.connectTasks.rests(item.id)) || item.state === "away"),
       latest: [...rest.filter(item => tells(item) || item.updates.length).map(ended), ...items.filter(item => stands.has(item.id) && item.updates.length).map(posted)].sort((one, other) => other.time - one.time) };
   }
   // What a task posted on its way is over with its result. One that ended without words, or was stopped, has its last

@@ -44,7 +44,7 @@
   const isPlanned = task => planned.has(keyOf(task)) || (Boolean(task.turn) && turns.has(task.turn)) || byItself(task);
 
   function kindOf(task) {
-    if (!isPlanned(task)) return "";
+    if (!isPlanned(task) || App.connectTasks.rests?.(task.id)) return "";
     if (NEEDS.has(task.state)) return "needs";
     if (task.state === "done") return "done";
     // Nobody knows what became of the work of a computer that is away.
@@ -53,6 +53,8 @@
 
   function quiets(id) {
     const task = App.connectTasks?.get?.(id);
+    // What it left to decide stands in its chat.
+    if (task?.behind !== undefined) return false;
     return task ? isPlanned(task) || held.has(keyOf(task)) : results.has(id) || runs(id).some(scheduled);
   }
 

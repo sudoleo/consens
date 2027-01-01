@@ -36,6 +36,7 @@ import { NAME as MEMORY_TOOL, UNTOLD, memoryNews, versionOf } from "./memory.mjs
 import { afterPauses, pausable, questioned } from "./pause.mjs";
 import { CATALOG } from "./providers/catalog.mjs";
 import { UNKNOWN } from "./providers/index.mjs";
+import { Questions, freed, openIn, questionsNote, spoken } from "./questions.mjs";
 import { quoteNote } from "./quote_refs.mjs";
 import { cutOff, resumable, withoutWork } from "./resume.mjs";
 import { chosen, heardWords } from "./spoken.mjs";
@@ -154,6 +155,7 @@ export class Runs {
     this.consens = new ConsensHelpers(this, { send });
     this.several = new Several(this);
     this.beside = new Beside({ store });
+    this.questions = new Questions(this);
     /** Chat to its provider program that stays ready, the longest unused first. */
     this.ready = new Map();
     /** Chat to what opens its program ahead of the message (`warmUp`). */
@@ -337,8 +339,8 @@ export class Runs {
     return this.several.offered(chatId) ? "undecided" : "";
   }
 
-  /** `parent` stands in the run of a helper and says whom it helps (helpers.mjs). `resume`: the person lets a cut-off answer go on. `several`: the question goes to all of these models (several.mjs). `named`: models of consens that may help with this answer, `images`: whether it may have pictures made there, `memory`: whether it may change the person's memory there, `consensChats`: whether it may look through the chats that are kept there, `cloud`: whether it may give orders to their cloud computer there, "named" where the message says so. `place`, `device` and `signed` come from access.mjs, `agreed` from agreed.mjs for what was ordered before, `signedIn` from providers.now, `guide` and `page` from guide.mjs. `later`: what it takes to go on after a limit, and how often it did already (later.mjs), null where it does not by itself. `fixing`: it is about failed checks, and the switch at the pull request sent it (check_fixer.mjs). `letters`: other chats wrote it (letters.mjs), `tamed`: one of them may do less without being asked, so this one asks as well. `coordinates`: this chat is to have others do the work on the project (coordinate.mjs). */
-  start(chatId, { request, question, dictated = false, provider, model, label, effort, files, modelId, effortId, timezone, resume = false, several = null, parent = null, named = [], images = false, memory = false, consensChats = false, cloud = false, place = parent?.run.place || { ...OWN, path: "" }, device = parent?.run.device || "", signed = false, signedIn, check = null, apart = false, base = "", askedBy = "", askedNoteId = "", later = null, planned = null, fixing = null, letters = null, tamed = false, coordinates = false, schedules = false, raises = false, suggests = false, guide, page = null, auto = "", agreed = parent?.run.agreed || null, balance = null, pledged = "" }) {
+  /** `parent` stands in the run of a helper and says whom it helps (helpers.mjs). `resume`: the person lets a cut-off answer go on. `several`: the question goes to all of these models (several.mjs). `named`: models of consens that may help with this answer, `images`: whether it may have pictures made there, `memory`: whether it may change the person's memory there, `consensChats`: whether it may look through the chats that are kept there, `cloud`: whether it may give orders to their cloud computer there, "named" where the message says so. `place`, `device` and `signed` come from access.mjs, `agreed` from agreed.mjs for what was ordered before, `signedIn` from providers.now, `guide` and `page` from guide.mjs. `later`: what it takes to go on after a limit, and how often it did already (later.mjs), null where it does not by itself. `fixing`: it is about failed checks, and the switch at the pull request sent it (check_fixer.mjs). `letters`: other chats wrote it (letters.mjs), `tamed`: one of them may do less without being asked, so this one asks as well. `coordinates`: this chat is to have others do the work on the project (coordinate.mjs). `answers`: the open questions of the chat it answers, by their ids (questions.mjs). */
+  start(chatId, { request, question, dictated = false, provider, model, label, effort, files, modelId, effortId, timezone, resume = false, several = null, parent = null, named = [], images = false, memory = false, consensChats = false, cloud = false, place = parent?.run.place || { ...OWN, path: "" }, device = parent?.run.device || "", signed = false, signedIn, check = null, apart = false, base = "", askedBy = "", askedNoteId = "", later = null, planned = null, fixing = null, letters = null, tamed = false, coordinates = false, schedules = false, raises = false, suggests = false, guide, page = null, auto = "", agreed = parent?.run.agreed || null, balance = null, pledged = "", answers = null }) {
     const now = new Date().toISOString();
     let chat = this.store.get(chatId);
     // Nobody said anything just now: it began at its time, by a switch, once a plan was free again or because another chat wrote. The person's word does more in a chat than ask, and none of that is for this one to do.
@@ -362,6 +364,9 @@ export class Runs {
     const proofs = keyed({ ...chat, project }) || keyed(this.owner(chatId));
     // The program that is ready was begun with what held before.
     if (moved || coordinates || proofs !== keyed(chat)) this.closeWarm(chatId);
+    const asked = parent ? null : spoken(chat, unprompted || resume ? null : answers);
+    const wasOpen = asked && openIn(chat).length > 0, settles = asked && asked.chat.questions?.length !== chat.questions?.length;
+    if (asked) chat = asked.chat;
     const position = chat.turn_count + 1;
     // What the page offers for the next message (agent-chat.js preferredSource).
     const theirs = unprompted && !balance && chat.turn_count ? chosen(this.store.turn(chatId, chat.turn_count)) : undefined;
@@ -375,6 +380,7 @@ export class Runs {
       // Why this plan answers, where the app chose it (balancer.mjs).
       ...(balance ? { balance } : {}),
       ...(dictated ? { dictated: true } : {}),
+      ...(answers ? { answers } : {}),
       ...(planned ? { planned: { task: planned.task, due: planned.due } } : {}),
       ...(fixing ? { fixing: { number: fixing.number, tried: fixing.tried } } : {}),
       ...(letters ? { letters: letters.map(({ id: letter }) => letter), from_chats: letters.map(({ from, kind, text, answer = text }) => sender(from, { kind, text: shownOf(answer, Math.floor(LETTERS_SHOWN / letters.length)) })) } : {}),
@@ -414,13 +420,14 @@ export class Runs {
     };
     this.store.save(chat);
     // The pages show for which order it works now.
-    if (chat.coordinates) this.tasks.listed(chatId);
+    if (chat.coordinates || settles) this.tasks.listed(chatId);
+    if (settles && wasOpen && !openIn(chat).length) this.news.settled(chatId);
     // The person's own message can take something away as well.
     if (!parent && !unprompted) this.within(chatId);
     const live = this.live.open(chatId, request);
     const writer = new Writer({ turn, record: (type, data, instead) => { live.record(type, data, instead); if (type === "activity" && !instead) this.step(run, data); } });
     signedIn ??= parent?.run.verified || parent?.run.signedIn || this.gate.providers.now();
-    const run = { chat: chatId, request, turn, live, writer, provider, model, effort, timezone, place, device, reads: [], at: parent ? parent.run.at : agreed ? agreed.folder_at : place.path ? identityOf(place.path) : "", folder: "", lies: "", session: null, stopping: "", notes: new Map(), startedAt: Date.now(), heard: Date.now(), queued: true, parent, several, calls: 0, helpers: [], waits: new Set(), helping: 0, named, images, memory, consensChats, cloud, check: several ? null : check, signedIn, side: Boolean(chat.side_of), later, planned, fixing, letters, unprompted, schedules, raises, suggests, agreed, pledged, page: position === 1 ? page : null };
+    const run = { chat: chatId, request, turn, live, writer, provider, model, effort, timezone, place, device, reads: [], at: parent ? parent.run.at : agreed ? agreed.folder_at : place.path ? identityOf(place.path) : "", folder: "", lies: "", session: null, stopping: "", notes: new Map(), startedAt: Date.now(), heard: Date.now(), queued: true, parent, several, calls: 0, helpers: [], waits: new Set(), helping: 0, named, images, memory, consensChats, cloud, check: several ? null : check, signedIn, side: Boolean(chat.side_of), later, planned, fixing, letters, unprompted, schedules, raises, suggests, agreed, pledged, page: position === 1 ? page : null, asked: asked?.told };
     // Whoever does the work of a run that has no provider program of its own here.
     run.apart = several ? this.several : provider === "consens" ? this.consens : null;
     run.coordinator = Boolean(chat.coordinates && !unprompted && !parent && !several);
@@ -1412,7 +1419,7 @@ export class Runs {
     const locates = Boolean(access === "all" && !place.id && !run.parent && !run.unprompted && !run.side && !run.several && !desk &&
       !chat.copy && !chat.started_by && !chat.twin && !chat.apart && (run.early ? run.early.signed : chat.signed));
     const chats = run.parent || run.side ? [] : chatTools(chat, place);
-    const key = JSON.stringify([chatId, provider, model, turn.agent_settings.label, effort, commands, access, auto, folder, reads, may, saves, hears, who, extras.key, beside?.mark, guideText(guide), suggests, raise, locates, chats]);
+    const key = JSON.stringify([chatId, provider, model, turn.agent_settings.label, effort, commands, access, auto, folder, reads, may, saves, hears, who, extras.key, beside?.mark, guideText(guide), suggests, raise, locates, chats, this.questions.able(chat)]);
     let entry = this.ready.get(chatId);
     const ready = entry?.key === key && entry.generation === generation && who !== UNKNOWN && entry.session.alive && sameFolder(entry.lies, run.lies);
     if (beside) {
@@ -1460,7 +1467,7 @@ export class Runs {
         instructions: instructions({
           profile, commands, auto, model, label: turn.agent_settings.label, access, locates: locates && Boolean(door), collects: chatFolder(place, chat), rules: place.path ? projectRules(desk || folder) : [], coordinates: desk || manages,
           helper: Boolean(run.parent && !run.parent.one.own), side: run.side, project: Boolean(this.projects.where(chat)), chats: door ? chats : [], remembers: offered?.prompt || "", forgets: offered || run.parent || run.several || run.side || !this.memory?.able || !this.known.at ? "" : chat.temporary ? "temporary" : may ? "off" : "files", guide, copy: chat.copy ? "answer" : !(run.parent ? this.owner(chatId) : chat).twin || !place.path ? "" : this.projects.brings(chat) ? "task" : "chat", tree: Boolean(place.path) && this.projects.planted((run.parent ? this.owner(chatId) : chat).twin?.id),
-          reads: reads.filter((one) => !run.reads.includes(one) && !run.shared?.includes(one)), pictures: entry.pictures, copies: run.reads.length > 0 || run.shared?.length > 0, skills, provider, browser: Boolean(door && !run.parent && !manages && this.looks?.there) && (this.looks.beside ? "beside" : true), simulator: Boolean(door && !run.parent && !manages && this.simulator?.way(entry)), computer: Boolean(door && !run.parent && !manages && this.computer?.way(entry)), shows: Boolean(door && !run.parent && !run.side), tells: Boolean(door && provider === "claude" && !run.parent && !run.side), handbook: Boolean(door && !run.parent && this.handbook?.able), raise: Boolean(door) && raise,
+          reads: reads.filter((one) => !run.reads.includes(one) && !run.shared?.includes(one)), pictures: entry.pictures, copies: run.reads.length > 0 || run.shared?.length > 0, skills, provider, browser: Boolean(door && !run.parent && !manages && this.looks?.there) && (this.looks.beside ? "beside" : true), simulator: Boolean(door && !run.parent && !manages && this.simulator?.way(entry)), computer: Boolean(door && !run.parent && !manages && this.computer?.way(entry)), shows: Boolean(door && !run.parent && !run.side), tells: Boolean(door && provider === "claude" && !run.parent && !run.side), handbook: Boolean(door && !run.parent && this.handbook?.able), raise: Boolean(door) && raise, leaves: Boolean(door) && !run.parent && !run.several && this.questions.able(chat),
         }),
       };
       // Summarizing the chat opens it with all of it, or the provider would read everything anew.
@@ -1533,7 +1540,7 @@ export class Runs {
     if (news) this.carries(run);
     const warning = copyNote(run.copyStatus || run.parent?.run.copyStatus);
     const lacks = words || known ? "" : leftNote(this.projects.leftOut(run.parent && !run.parent.one.own ? run.parent.run.chat : chatId, run.folder), run.place.access === "all" || run.shared?.includes(run.place.path));
-    const notes = `${helped}${lacks}${words ? "" : setupNote(run.setup)}${warning}${namedNote(run.named)}${picturesNote(run.images)}${cloudNote(run.cloud)}${moved && `\n\n${moved}`}${renamed && `\n\n${renamed}`}${undone && `\n\n${undone}`}${run.clashes ? `\n\n${run.clashes.note}` : ""}${run.missing ? `\n\n${run.missing.note}` : ""}${news}${words ? "" : autoNote(provider, known, auto)}${words ? "" : plannedNote(run.planned)}${words || run.letters ? "" : quoteNote(turn.question)}${words ? "" : fixingNote(run.fixing)}${words ? "" : pageNote(run.page, (id) => Boolean(this.store.get(id)))}`;
+    const notes = `${helped}${lacks}${words ? "" : setupNote(run.setup)}${warning}${namedNote(run.named)}${picturesNote(run.images)}${cloudNote(run.cloud)}${moved && `\n\n${moved}`}${renamed && `\n\n${renamed}`}${undone && `\n\n${undone}`}${run.clashes ? `\n\n${run.clashes.note}` : ""}${run.missing ? `\n\n${run.missing.note}` : ""}${news}${words ? "" : autoNote(provider, known, auto)}${words ? "" : plannedNote(run.planned)}${words ? "" : questionsNote(run.asked)}${words || run.letters ? "" : quoteNote(turn.question)}${words ? "" : fixingNote(run.fixing)}${words ? "" : pageNote(run.page, (id) => Boolean(this.store.get(id)))}`;
     // Codex sees only what it is handed, so files it was not there for come along once more.
     // The provider also limits the total text it inlines, in the order received.
     const carried = new Map(missed.files.filter((file) => file.placed).map((file) => [file.id, file]));
@@ -2013,7 +2020,8 @@ export class Runs {
   conclude(run, result) {
     const { turn } = run;
     run.writer.end();
-    let chat = this.store.get(run.chat);
+    const before = this.store.get(run.chat);
+    let chat = this.questions.concluding(run, result.code === "cancelled") || before;
     if (!chat) {
       run.live.record("error", { error: FAILURES.cancelled, code: "cancelled", recoverable: false });
       return;
@@ -2041,6 +2049,8 @@ export class Runs {
     };
     const error = keep();
     if (error) this.log("save_failed", { chat: run.chat, error: error.code || error.name });
+    if (run.leaves || before.questions) this.tasks.listed(run.chat);
+    if (openIn(before).length && !openIn(saved).length) this.news.settled(run.chat);
     // Once the turn is on disk, recover() can rebuild the chat. Changing
     // that answer to a failure now would disagree with it after a restart.
     if (error && this.store.waiting(this.store.turnFile(run.chat, turn.position))) {
@@ -2109,7 +2119,8 @@ export class Runs {
   /** The chat as its answer that has ended leaves it. */
   ended(chat, turn) {
     const failure = turn.status === "failed" ? { code: turn.error_code } : null;
-    const { lent, ...rest } = chat;
+    // What nobody read of the person's words answered nothing.
+    const { lent, ...rest } = freed(chat);
     // A Stop is no news to the person who pressed it, and a helper's end is told by the answer it helps.
     const unseen = failure?.code === "cancelled" ? stillUnread(chat, turn) : chat.parent ? null
       : { state: failure ? "failed" : "done", provider: turn.provider, turn: turn.id, request: turn.client_request_id, ...helping(turn), ...(failure ? { code: turn.agent_failure.code, resets_at: turn.agent_failure.resets_at, ...(turn.agent_failure.resumable ? { resumable: true } : {}), ...(turn.agent_failure.lapsed ? { lapsed: turn.agent_failure.lapsed } : {}), ...(turn.agent_failure.planned ? { planned: true } : {}) } : {}) };
@@ -2455,6 +2466,7 @@ export class Runs {
     if (run.over) return this.leftOver(run.chat, run.request, id);
     if (!given || note.read) return false;
     run.notes.delete(id);
+    this.questions.unsaid(run.chat, id);
     this.drop(run.turn, id);
     this.saveNow(run);
     return true;
@@ -2481,6 +2493,7 @@ export class Runs {
   delivered(run, id) {
     const note = run.notes.get(id);
     if (note) note.read = true;
+    this.questions.read(run.chat, id);
     this.drop(run.turn, id);
     if (run.parent?.one.own) this.several.read(run.parent.run, id);
     return note || {};
