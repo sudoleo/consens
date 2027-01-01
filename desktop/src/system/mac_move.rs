@@ -10,11 +10,11 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-use objc2::msg_send;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, AnyObject};
-use objc2_app_kit::NSRunningApplication;
-use objc2_foundation::NSString;
+use objc2::{AnyThread, msg_send};
+use objc2_app_kit::{NSImage, NSRunningApplication};
+use objc2_foundation::{NSData, NSSize, NSString};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -95,6 +95,14 @@ impl Issue {
         // No default key equivalent. A Return intended for another window must not accept.
         let choice: isize = unsafe {
             let alert: Retained<AnyObject> = msg_send![class, new];
+            // Launch Services may still be indexing a newly mounted download.
+            if let Some(app) = bundle()
+                && let Ok(bytes) = fs::read(app.join("Contents/Resources/consens.icns"))
+                && let Some(image) = NSImage::initWithData(NSImage::alloc(), &NSData::with_bytes(&bytes))
+            {
+                let _: () = msg_send![&*image, setSize: NSSize::new(64.0, 64.0)];
+                let _: () = msg_send![&*alert, setIcon: &*image];
+            }
             let _: () = msg_send![&*alert, setMessageText: &*NSString::from_str(question)];
             let _: () = msg_send![&*alert, setInformativeText: &*NSString::from_str(text)];
             let cancel = if de { "Abbrechen" } else { "Cancel" };

@@ -34,6 +34,21 @@ case "click":
     usleep(80_000)
   }
 case "picture": try photograph(["-l\(args[2])", args[3]])
+case "icon":
+  // Alert screenshots include the window shadow. In the center of the
+  // icon, the white mark and the dark tile must both be visible.
+  let bitmap = NSBitmapImageRep(data: try Data(contentsOf: URL(fileURLWithPath: args[2])))!
+  let width = bitmap.pixelsWide
+  var dark = 0, light = 0, samples = 0
+  for y in (width * 18 / 100)...(width * 26 / 100) {
+    for x in (width * 45 / 100)...(width * 55 / 100) {
+      let shade = bitmap.colorAt(x: x, y: y)!.usingColorSpace(.sRGB)!.brightnessComponent
+      if shade < 0.3 { dark += 1 }
+      if shade > 0.97 { light += 1 }
+      samples += 1
+    }
+  }
+  print(dark > samples / 4 && light > samples / 25 ? "consens" : "missing")
 case "finder":
   // Sample the title bar away from the title, buttons and transparent window shadow.
   let bitmap = NSBitmapImageRep(data: try Data(contentsOf: URL(fileURLWithPath: args[2])))!

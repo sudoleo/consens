@@ -1085,7 +1085,8 @@ mit Attrappen, die Sperre und die Fortsetzung einer lokalen Freigabe. Der zweite
 Mac verpackt mit Testsignaturen erneut und nimmt diesen Vorgang wieder auf.
 Die Rust-Tests beenden einen eigenen Prozess per SIGKILL in jedem Abschnitt des
 Wechsels und prüfen den nächsten Start. Beide Macs zeigen nach einem Abbruch
-des Installers die Rückfrage zur Wiederherstellung.
+des Installers die Rückfrage zur Wiederherstellung. Die Bildprüfung sucht auf
+jedem Installationsfenster nach der dunklen Kachel und der weißen Marke von consens.
 Nur der lokale Befehl in `docs/connect.md` („Verteilung“) braucht persönliche
 Zugangsdaten. Sein GitHub-Lauf prüft `--check --release` und bleibt ein Testbau.
 

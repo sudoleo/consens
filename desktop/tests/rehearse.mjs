@@ -410,6 +410,7 @@ async function move(app, dmg) {
           const picture = path.join(pictures, "move-" + name + ".png");
           hand("picture", id, picture);
           const words = hand("text", picture);
+          check("consens icon in the " + name + " window", hand("icon", picture) === "consens");
           const expected = { busy: /arbeitet noch|still working/i, backup: /Hilfe|help/i, service: /Update öffnen|Open update/i, restore: /Version wiederherstellen|Restore version/i, older: /installiert|already on your Mac/i };
           check("one visible next step for " + name, expected[name].test(words) && /schließen|schliessen|zeigen|Close|Show|Open|öffnen|wiederherstellen|Restore/i.test(words), words);
         } catch (error) {
