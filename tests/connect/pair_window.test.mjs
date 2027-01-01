@@ -202,7 +202,7 @@ for (const lang of ["de", "en"]) {
         assert.match(question.title, /\?$/);
         assert.equal(question.buttons.at(-1).id, "cancel");
         assert.equal(question.buttons.length, 2);
-        if (number) assert.match(question.compare, lang === "de" ? /später wieder entfernen/ : /remove it later/);
+        if (number) assert.match(question.compare, lang === "de" ? /bleibt für den gewählten Zugriff zugelassen/ : /stays approved for the access you choose/);
         if (previous) assert.match(question.account, lang === "de" ? /^Neu/ : /^New/);
         if (number) assert.match(question.buttons[0].label, lang === "de" ? /Zahl stimmt/ : /Numbers match/);
         if (previous) assert.match(question.text, lang === "de" ? /unterbricht/ : /interrupts/);
@@ -215,6 +215,10 @@ for (const lang of ["de", "en"]) {
     assert.match(folder.detail, lang === "de" ? /Zustimmung/ : /approval/);
     assert.match(all.detail, lang === "de" ? /Full Auto.*Befehle.*Internetadressen/ : /Full auto.*commands.*web addresses/);
     assert.match(full.text, lang === "de" ? /Rechten.*Dateien.*löschen.*Befehle.*Schutzregeln/ : /permissions.*files.*delete|delete files.*commands.*safeguards/);
+    assert.doesNotMatch(all.detail, /in allen Chats|in all chats/i);
+    for (const confirmation of [full, q.question("auto")]) {
+      assert.match(confirmation.text, lang === "de" ? /Vorgabe für Chats und geplante Aufgaben auf diesem Computer/ : /default for chats and scheduled tasks on this computer/);
+    }
     assert.match(full.hint, lang === "de" ? /Einstellungen → Verbindungen/ : /Settings → Connections/);
     assert.match(full.text, lang === "de" ? /Daten ins Internet senden/ : /send data over the internet/);
     for (const view of [access, full]) assert.match(view.hint, lang === "de" ? /geöffneten Tab/ : /open consens.io tab/);

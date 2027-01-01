@@ -6,7 +6,7 @@ import test from "node:test";
 
 import { hasScreen } from "../../connect/window.mjs";
 import { Browser } from "./browser.mjs";
-import { computer, tempDir, until } from "./helpers.mjs";
+import { computer, granted, newChat, question, tempDir, until } from "./helpers.mjs";
 
 /** `click(answer)` answers the window that is open; it says what stood in it. */
 async function screen(t, options = {}) {
@@ -59,12 +59,42 @@ test("the whole computer is given by a second, explicit choice, and a folder tak
   await click("all");
   const confirm = await click("allow");
   assert.match(confirm.title, /\?$/);
-  assert.match(confirm.text, /[Aa]ll chats.*delete.*internet/);
+  assert.match(confirm.text, /delete.*internet.*default for chats and scheduled tasks.*safeguards/);
   assert.equal(app.access.most, "all");
   await ask(server, "folder");
   assert.equal((await click({ path: project })).title, undefined, "the system's own window for folders");
   assert.deepEqual([app.access.most, app.access.places.length], ["all", 1]);
 });
+
+for (const platform of ["darwin", "win32"]) {
+  test(platform + ": restricting a running reply explains the effect and keeps the saved folder", async t => {
+    let answer, shown;
+    const { app, server, browser, folder } = await granted(t, { windows: {
+      platform, lang: "en", openPair: async (view, { ready }) => {
+        shown = view;
+        await ready();
+        return new Promise(resolve => { answer = resolve; });
+      },
+    } });
+    const running = async () => (await server.ask("GET", "/access")).json.local.running;
+    assert.equal(await running(), false);
+    const chat = await newChat(server);
+    const slow = server.request("POST", "/agent", await browser.sign("POST /agent",
+      question(chat, "slow", { project: { id: folder, access: "folder" } })));
+    await until(() => slow.text().includes("event: delta"));
+    assert.equal(await running(), true);
+    assert.equal((await ask(server, "restrict")).status, 409);
+    await ask(server, "access");
+    await until(() => answer);
+    assert.match(shown.hint, /Running replies.*will stop/);
+    answer("own");
+    await until(() => !app.windows.now);
+    await slow.finish();
+    assert.equal(app.access.most, "own");
+    assert.equal(await running(), false);
+    assert.equal(app.access.state.folders.length, 1);
+  });
+}
 
 test("closing it is a no, and twice no is heard", async (t) => {
   const { app, server, click } = await screen(t);

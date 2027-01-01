@@ -288,7 +288,7 @@
   function paused(retry, ahead = 0) {
     if (!Number.isFinite(retry) || retry <= Date.now() + ahead) return "";
     const at = new Date(Math.ceil((retry - ahead) / 1000) * 1000);
-    return t("You can ask again at {time}.", { time: at.toLocaleTimeString() });
+    return t("You can ask again at {time}.", { time: App.format.time(at) + ":" + String(at.getSeconds()).padStart(2, "0") });
   }
 
   async function restrict(id, own) {

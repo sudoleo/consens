@@ -4619,7 +4619,7 @@ Antwort an. Dort und im Fenster am Computer braucht es keine Unterschrift.
 ### Full Auto
 
 **Am Computer entscheiden.** Die Zugriffsfrage gilt für diese Verbindung und dieses Konto. Eine bestätigte Wahl
-„Ganzer Computer“ (`most: "all"`, `wholeConfirmed`) umfasst Befehle und Internetadressen in allen Chats.
+„Ganzer Computer“ (`most: "all"`, `wholeConfirmed`) setzt die Vorgabe für Befehle und Internetadressen in Chats und geplanten Aufgaben auf diesem Computer. Besondere Schutzregeln und abweichende Einstellungen je Chat bleiben wirksam.
 Bei „Deine Ordner“ (`folder`) ist `folderAuto` zunächst aus. Die Person kann es im Zugriffsfenster oder unter
 Einstellungen → Verbindungen einschalten. „Neuer Ordner“ (`own`) setzt keine gemeinsame Freigabe.
 Erneutes Verbinden setzt die Wahl neu. Eine ältere gespeicherte Stufe ohne Bestätigungsmerkmal genügt
