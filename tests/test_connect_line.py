@@ -1887,7 +1887,8 @@ def test_pairing_questions_only_report_progress_and_never_approve_a_browser(serv
     proof = {"code": made["code"], "pairing_id": made["pairing_id"]}
     info = client.post("/connect/pair/inspect", json={**proof, "guided": True, "steps": True}).json()
     assert info["steps"] and info["seconds"] > 0
-    for step in ("window", "access_window", "all_terminal"):
+    assert len(info["account_key"]) == 24
+    for step in ("checking", "window", "access_window", "all_terminal"):
         assert client.post("/connect/pair/step", json={**proof, "step": step}).status_code == 204
         assert client.get(path, headers=headers()).json() == {"status": "waiting", "step": step}
     assert client.post("/connect/pair/step", json={**proof, "step": "allow"}).status_code == 422

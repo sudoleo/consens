@@ -402,6 +402,7 @@ export class Desktop {
       const pending = pair({
         paths: this.paths, code: code || "-", verifier, base: this.base, ask: async () => null,
         current: () => this.attempt === attempt,
+        superseded: () => { if (this.attempt === attempt) attempt.decide(false); },
         confirm: (account, browser) => (this.attempt === attempt ? new Promise((resolve) => { now({ step: "confirm", account, browser: typed ? "" : browser, decide: resolve }); }) : false),
       });
       attempt.pending = pending;

@@ -1,4 +1,7 @@
 {
+  "Checking the connection": "Verbindung wird geprüft",
+  "This computer already uses your account. Wait here while consens checks that it’s online.": "Dieser Computer nutzt bereits dein Konto. consens prüft gerade, ob er erreichbar ist.",
+  "Couldn’t reach this computer": "Dieser Computer war nicht erreichbar",
   "Automatic isn’t available. Choose a model.": "Automatisch ist nicht verfügbar. Wähle ein Modell.",
   "Automatic isn’t available. Your next message will use {model}.": "Automatisch ist nicht verfügbar. Deine nächste Nachricht geht an {model}.",
   "Use your plans automatically?": "Deine Abos automatisch nutzen?",

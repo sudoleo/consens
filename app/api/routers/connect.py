@@ -175,13 +175,13 @@ class InspectRequest(CodeRequest):
 
 
 class DeclineRequest(CodeRequest):
-    reason: str = Field(default="cancelled", pattern=r"^(cancelled|mismatch|timeout|kept)$")
+    reason: str = Field(default="cancelled", pattern=r"^(cancelled|mismatch|timeout|kept|unavailable)$")
     pairing_id: str = Field(pattern=r"^[0-9a-f]{32}$")
 
 
 class PairingQuestion(CodeRequest):
     pairing_id: str = Field(pattern=r"^[0-9a-f]{32}$")
-    step: str = Field(pattern=r"^(window|terminal|number|(access|all)_(terminal|window))$")
+    step: str = Field(pattern=r"^(checking|window|terminal|number|(access|all)_(terminal|window))$")
 
 
 class PairingProgress(BaseModel):
@@ -543,7 +543,8 @@ def inspect_code(request: Request, payload: InspectRequest):
         raise _refused("invalid_code")
     detail = {"pairing_id": info["pairing_id"], "order": info.get("order", 0)} if payload.guided else {}
     if payload.guided and payload.steps:
-        detail.update(steps=True, seconds=max(0, info["expires_at"].timestamp() - time.time()))
+        detail.update(steps=True, account_key=connect_state.account_key(uid),
+                      seconds=max(0, info["expires_at"].timestamp() - time.time()))
     return {"account": account, **({"key": key} if key else {}), **detail}
 
 

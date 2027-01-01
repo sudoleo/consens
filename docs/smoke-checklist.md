@@ -2820,7 +2820,10 @@ Automatisiert: `letters.test.mjs`, `test_connect_letters_real.py`. Mit echten Ab
       Keine Vorauswahl. Mit Tab und Umschalt+Tab jeden Knopf erreichen,
       mit VoiceOver bzw. Narrator Namen und Erklärung prüfen. Erst bewusst
       bestätigen. Drei Zugriffsarten, nur Vollzugriff fragt noch einmal.
-      Alle Chats, Befehle ohne Rückfrage und Ort für Änderungen sind klar.
+      Befehle, Löschen und Senden von Daten sind klar. Konto und frühere
+      Freigaben prüfen. Nach Sperre, Benutzerwechsel oder Fokusverlust erneut
+      auf die Klicksperre achten. Eine zweite Zeile ersetzt die erste Frage.
+      Dasselbe Konto nur bei erreichbarem Dienst als verbunden anzeigen.
 - [ ] Helle und dunkle Systemdarstellung, unter Windows auch hoher Kontrast
       und 150 % Skalierung. Titel „consens“, eigenes Zeichen, Knöpfe und
       längere Adressen vollständig lesbar. Keine Frage verdeckt die Zahl

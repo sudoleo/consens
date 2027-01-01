@@ -195,7 +195,7 @@ schließen; die Texte der öffentlichen Seiten richten sich danach
    Bei Ablehnung löscht `POST /connect/pair/decline {code, verifier?, pairing_id}`
    genau diesen offenen Code. Eine bestehende Verbindung und die Chats bleiben.
    Bei `steps: true` in Anfrage und Antwort liefert der Server auch die Restzeit in
-   Sekunden (`seconds`). Dann zeigt der Computer alle Fragen **vor** Schritt 4.
+   Sekunden (`seconds`) und `account_key` zum Anzeigen der früher erlaubten Ordner. Dann zeigt der Computer alle Fragen **vor** Schritt 4.
    `POST /connect/pair/step {code, verifier?, pairing_id, step}` gibt der Seite
    nur einen Hinweis. `window` steht für Konto und ggf. Zahl, `terminal` für die
    Kontofrage im Terminal, `number` für den Vergleich dort. Bei `access_window`,
@@ -210,7 +210,9 @@ schließen; die Texte der öffentlichen Seiten richten sich danach
 5. `GET /agent/connect/pairings/{pairing_id}` meldet der Seite
    `waiting | connected | expired` samt `device_id` bei `connected`. `waiting` kann
    `step` mitgeben, `expired` den Grund aus `decline` (`cancelled`, `mismatch` oder
-   `timeout`). Bei erneuter Einrichtung desselben Kontos beendet `kept` den
+   `timeout`). Beim selben Konto steht `checking` für die Prüfung des Dienstes.
+   `unavailable` bietet einen neuen Versuch an. Erst nach der Online-Meldung des
+   zugehörigen Geräts beendet `kept` den
    Code ohne weitere Freigabe und führt zur Rechnerwahl. Alte Seiten können
    beides ignorieren. Bei einem älteren Programm
    ohne `steps` meldet die Prüfung ohne App-Nachweis `terminal`.
@@ -4691,9 +4693,10 @@ anfangs für 650 ms gesperrt. Tab steuert sie an, Escape und Schließen brechen 
 Das Fenster liegt über den anderen und lässt auf breiten Bildschirmen die Mitte
 für die Zahl im Browser frei. Der Zugriff hat drei gleichwertige Knöpfe mit
 Erklärungen. Nur „Ganzen Computer freigeben …“ öffnet eine weitere Frage.
-Die Erklärung gilt für alle Chats auf diesem Computer. Das Fenster nennt
-die Rechte und verweist zum Ändern auf die Zeile in der Hilfe unter
-`/help/connect#files`. Die in `access.json` gespeicherte Obergrenze
+Jede Wahl nennt die vollständige Adresse und kündigt die Fortsetzung im
+geöffneten Tab an. „Deine Ordner“ zeigt auch frühere Freigaben dieses Kontos.
+Nach einer Unterbrechung der aktiven Sitzung gilt die Wartezeit erneut.
+Ein neuerer Versuch löst die offene Frage ab. Die in `access.json` gespeicherte Obergrenze
 `most` ist `own`, `folder` oder nach der zusätzlichen Bestätigung `all`.
 
 AppKit nutzt Systemfarben und die AppKit-Knöpfe. Windows PowerShell nutzt

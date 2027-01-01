@@ -1270,7 +1270,7 @@ it("shows the active local question and a fresh line after closing it", async ()
     url.endsWith("/pairings/p") ? Response.json(state) : list(url, init));
   const d = open({ terminal: true });
   await vi.waitFor(() => expect(d.querySelector("code")?.textContent).toBe("secret"));
-  for (const [step, words] of [["window", /window on your Mac/], ["number", /in Terminal/], ["access_window", /Choose access/], ["all_terminal", /full access/]]) {
+  for (const [step, words] of [["checking", /Checking the connection/], ["window", /window on your Mac/], ["number", /in Terminal/], ["access_window", /Choose access/], ["all_terminal", /full access/]]) {
     state = { status: "waiting", step };
     w.dispatchEvent(new w.Event("focus"));
     await vi.waitFor(() => expect(d.textContent).toMatch(words));

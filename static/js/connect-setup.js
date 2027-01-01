@@ -1503,6 +1503,12 @@
   function localQuestion(step) {
     const illustration = scene.stage({ platform: system(), low: true });
     const windows = flow.platform === "windows";
+    if (step === "checking") {
+      return [illustration, body(headline("Checking the connection"), lead("This computer already uses your account. Wait here while consens checks that it’s online."), end(waiting(say().waiting)))];
+    }
+    if (step === "unavailable") {
+      return [illustration, body(headline("Couldn’t reach this computer"), lead("Get a new line to try again."), end(big("Get a new line", freshLine)))];
+    }
     if (step === "kept") {
       return [illustration, body(headline("Already connected"), lead("Your chats and access settings are unchanged."),
         end(big("Choose a connected computer", () => {
@@ -1739,11 +1745,11 @@
         const found = await connect.request("GET", `/agent/connect/pairings/${encodeURIComponent(pairing.pairing_id)}`);
         if (pairing !== flow.pairing || viewNow() !== "line") return;
         const device = found?.status === "connected" && found.device_id;
-        if (found?.status === "waiting" && /^(window|terminal|number|(access|all)_(terminal|window))$/.test(found.step)) {
+        if (found?.status === "waiting" && /^(checking|window|terminal|number|(access|all)_(terminal|window))$/.test(found.step)) {
           Object.assign(pairing, { step: found.step, taken: true });
         }
         if (found?.status === "expired" || (device && pairing.confirmedDevice && device !== pairing.confirmedDevice)) {
-          const reason = ["cancelled", "mismatch", "timeout", "kept"].includes(found.reason) ? found.reason : pairing.step ? "timeout" : "";
+          const reason = ["cancelled", "mismatch", "timeout", "kept", "unavailable"].includes(found.reason) ? found.reason : pairing.step ? "timeout" : "";
           Object.assign(pairing, { ends: 0, finished: true, reason });
         } else if (device) {
           pairing.confirmedDevice = device;
