@@ -26,7 +26,7 @@ import { privateDir } from "./paths.mjs";
 import { undecided } from "./several.mjs";
 import { TITLE_CHARS, deriveTitle } from "./store.mjs";
 import { gistOf } from "./tasks.mjs";
-import { copyWorkspace, createWorkspace, removeWorkspace } from "./workspace.mjs";
+import { copyWorkspace, createWorkspace, recoveryDir, removeWorkspace } from "./workspace.mjs";
 
 const LISTED_QUESTION = 500;
 const no = (code) => { throw Object.assign(new Error(code), { code }); };
@@ -167,12 +167,12 @@ export class Branches {
     });
   }
 
-  /** Nobody has seen it yet, so everything in it is a copy. */
+  /** A failed copy may already contain files written by another program. */
   async undo(id) {
     const { store, files, log } = this.runs;
     const { folder, folder_at: made } = store.get(id) || {};
     try {
-      if (folder && made) await removeWorkspace(files, folder, made);
+      if (folder && made) await removeWorkspace(files, folder, made, recoveryDir(store.dir));
       store.delete(id);
     } catch (error) {
       log("clean_failed", { error: error.code || error.name });

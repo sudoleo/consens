@@ -22,5 +22,59 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci --ignore-scripts
-      - shell: bash
-        run: node --test --test-force-exit --test-name-pattern="retention.*(delayed folder|300 drafts|interrupted workspaces)" tests/connect/{twin,retention}.test.mjs
+      - if: runner.os == 'Linux'
+        run: |
+          npm run build
+          git add -A static/dist app/services/workspace_vm/changes/bundle.mjs
+          git diff --cached --binary -- static/dist app/services/workspace_vm/changes/bundle.mjs > bundle.patch
+      - if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v7
+        with:
+          name: web
+          path: bundle.patch
+      - if: always() && runner.os == 'Linux'
+        run: npm test -- tests/js/connect-copy.test.mjs
+      - if: always()
+        run: node --test --test-force-exit tests/connect/retention.test.mjs tests/connect/git_contents.test.mjs
+      - if: always()
+        shell: bash
+        run: node --import ./tests/connect/no_fsync.mjs --test --test-force-exit tests/connect/{branch,several,install,exchange,undo,project,twin}.test.mjs
+      - if: always()
+        shell: bash
+        run: |
+          mkdir previous
+          git archive b1b386c2ae801bad5912ba0310cf41498adafc23 connect tests/connect | tar -xf - -C previous
+          cp tests/connect/{twin.test,open_editor}.mjs previous/tests/connect/
+          cd previous
+          if node --test --test-force-exit --test-name-pattern="retention: delayed folder" tests/connect/twin.test.mjs > result.log 2>&1; then cat result.log; exit 1; fi
+          cat result.log
+          grep -q 'fail 2' result.log
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      OPENROUTER_API_KEY: ci-dummy-key
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version-file: .python-version
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+      - run: |
+          python -m venv venv
+          venv/bin/python -m pip install -q -r requirements-e2e.txt
+          venv/bin/python -m playwright install --with-deps chromium
+          npm ci --ignore-scripts
+          npm install --global firebase-tools@13.35.1
+          npm run build
+          pwsh ./dev.ps1 check browser -TestPath tests/e2e/test_connect_copy_frontend.py,tests/e2e/test_connect_worktree_real.py,tests/e2e/test_connect_undo_frontend.py

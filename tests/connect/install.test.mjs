@@ -362,11 +362,17 @@ test("the sleep setting is read as each system prints it", async () => {
 test("doctor explains why a different folder was spared", async (t) => {
   const paths = place(t);
   connected(paths);
+  const folder = path.join(readDevice(paths).dir, "recovery");
+  fs.mkdirSync(folder);
+  fs.writeFileSync(path.join(folder, "saved"), "only here");
   const door = await listen(paths, { status: () => ({ online: true, keptOther: true }) });
   t.after(() => door.close());
   const driver = { look: async () => ({ state: "ready" }) };
   const lines = await examine({ paths, service: { installed: () => true }, drivers: { claude: driver, chatgpt: driver }, minutes: async () => null, sandbox: async () => true });
   const [, key] = lines.find(([, name]) => name === "doctor.copy_kept");
+  const saved = lines.find(([, name]) => name === "doctor.recovery");
+  assert.deepEqual(saved[2], { size: 1, folder });
+  for (const lang of ["de", "en"]) assert.ok(say(saved[1], lang, saved[2]).includes(folder));
   assert.match(say(key, "de"), /nicht sicher entfernen.*Prüfe die Kopie/);
   assert.match(say(key, "en"), /could not safely remove.*Check the copy/);
 });

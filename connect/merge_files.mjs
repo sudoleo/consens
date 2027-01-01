@@ -7,8 +7,8 @@ import { createHash, randomBytes } from "node:crypto";
 import { setImmediate } from "node:timers/promises";
 
 import { inside, restoreName } from "./exchange.mjs";
-import { parts } from "./repository.mjs";
-import { contentOf, copyPlain, openNoLinks } from "./workspace.mjs";
+import { COMMIT, parts } from "./repository.mjs";
+import { contentOf, copyPlain, openNoLinks, readPlain, retiredBefore } from "./workspace.mjs";
 
 const problem = (code, name) => Object.assign(new Error(code), { code, files: name ? [name] : [] });
 const exists = file => fs.lstatSync(file, { throwIfNoEntry: false });
@@ -223,5 +223,88 @@ export class MergeFiles {
     if (fs.readFileSync(this.marker, "utf8") !== path.basename(this.dir)) throw problem("merge_recover");
     fs.unlinkSync(this.marker);
     syncDir(this.common);
+  }
+}
+
+// A checkout with uniform CRLF has a reversible representation in Git.
+// Mixed endings, filters and large conversions need individual review.
+function inGit(old, row) {
+  const value = version(old, row.slot, row.blob);
+  if (value.sum !== row.before) return false;
+  if (value.stored) return true;
+  const bytes = readPlain(old, row.slot, 10 * 1024 * 1024)?.bytes;
+  if (!bytes || bytes.includes(0)) return false;
+  const text = bytes.toString("latin1"), normal = text.replaceAll("\r\n", "\n");
+  if (normal.includes("\r") || normal.replaceAll("\n", "\r\n") !== text) return false;
+  return createHash(row.blob.length === 64 ? "sha256" : "sha1")
+    .update("blob " + normal.length + "\0").update(normal, "latin1").digest("hex") === row.blob;
+}
+
+// No path supplied by a plan is ever used for cleanup. Only the numbered
+// originals, their duplicates, our metadata and empty directories qualify.
+async function retire(dir, ask, before) {
+  const read = name => readPlain(dir, name, 32 * 1024 * 1024)?.bytes;
+  const complete = read("complete"), receipt = JSON.parse(complete);
+  if (!(Number.isSafeInteger(receipt.saved) && receipt.saved > 0 && receipt.saved < before)) return;
+  const raw = read("plan.json");
+  if (createHash("sha256").update(raw).digest("hex") !== receipt.plan) return;
+  const plan = JSON.parse(raw);
+  if (!COMMIT.test(plan.head) || !COMMIT.test(plan.next) || contentOf(dir, "index.before") !== plan.before) return;
+  await ask("merge-base", "--is-ancestor", plan.head, "HEAD");
+  const rows = plan.files.filter(row => row.before);
+  if (rows.some(row => !COMMIT.test(row.blob)) || plan.files.some((row, i) => row.slot !== String(i))) return;
+  if (rows.length) {
+    const input = Buffer.from(rows.map(row => row.blob + "\n").join(""));
+    const blobs = (await ask("cat-file", "--batch-check=%(objectname) %(objecttype)", input)).trim().split("\n");
+    if (rows.some((row, i) => blobs[i] !== row.blob + " blob")) return;
+  }
+  const old = path.join(dir, "old"), copy = path.join(dir, "original");
+  const deletions = [], folders = [];
+  const allowed = new Set(["index.before", "plan.json", "complete"]);
+  for (const row of rows) {
+    allowed.add(path.join("old", row.slot));
+    if (!row.stored) allowed.add(path.join("original", row.slot));
+  }
+  const todo = [dir];
+  while (todo.length) {
+    const here = todo.pop();
+    if (fs.realpathSync(here) !== here) return;
+    folders.push(here);
+    for (const entry of await fs.promises.readdir(here, { withFileTypes: true })) {
+      const file = path.join(here, entry.name), relative = path.relative(dir, file);
+      if (entry.isDirectory() && (["old", "new", "original", "undo"].includes(relative) || relative.startsWith("new" + path.sep))) todo.push(file);
+      else if (!entry.isFile() || !allowed.delete(relative)) return;
+    }
+  }
+  if (allowed.size) return;
+  for (const [i, row] of rows.entries()) {
+    if (i % 32 === 0) await setImmediate();
+    if (!inGit(old, row)) return;
+    deletions.push([old, row.slot, row.before.split(":")[0]]);
+    if (!row.stored) {
+      const sum = row.before.split(":")[0];
+      if (version(copy, row.slot).sum.split(":")[0] !== sum) return;
+      deletions.push([copy, row.slot, sum]);
+    }
+  }
+  deletions.push([dir, "index.before", plan.before], [dir, "plan.json", receipt.plan],
+    [dir, "complete", createHash("sha256").update(complete).digest("hex")]);
+  for (const [i, [folder, name, sum]] of deletions.entries()) {
+    if (i % 32 === 0) await setImmediate();
+    if (fs.realpathSync(folder) !== folder || version(folder, name).sum.split(":")[0] !== sum) return;
+    fs.unlinkSync(path.join(folder, name));
+  }
+  for (const folder of folders.reverse()) fs.rmdirSync(folder);
+}
+
+export async function collectMerges(common, ask) {
+  const before = retiredBefore();
+  if (exists(path.join(common, "consens-merge"))) return;
+  for (const name of await fs.promises.readdir(common)) {
+    if (!/^consens-saved-[0-9a-f]{16}$/.test(name)) continue;
+    const dir = path.join(common, name);
+    try {
+      if (fs.realpathSync(dir) === dir) await retire(dir, ask, before);
+    } catch { /* Missing evidence leaves the archive for manual review. */ }
   }
 }

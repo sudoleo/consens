@@ -371,6 +371,10 @@ In a single chat you can always choose less, and change this later: consens-conn
   "doctor.claude_found": ["Claude Code gefunden. Version und Anmeldung prüft der laufende Dienst.", "Claude Code found. The running service checks the version and sign-in."],
   "doctor.claude_settings": ["Claude: Ohne lesbare Einstellungen konnte Connect Claude Code nicht prüfen.", "Claude: Connect could not check Claude Code without readable settings."],
   "doctor.copy_pending": ["Projektkopie „{folder}“ wurde vorsichtshalber behalten. Prüfe den Ordner und schließe fehlende Laufwerke wieder an. Beim nächsten Start prüft Connect die Kopie erneut.", "Project copy “{folder}” was kept as a precaution. Check the folder and reconnect any missing drives. Connect will check the copy again at startup."],
+  "doctor.recovery": [
+    "Connect hat etwa {size} MiB in „{folder}“ beiseitegelegt. Prüfe dort vor dem Löschen, ob du noch Dateien brauchst.",
+    "Connect has set aside about {size} MiB in “{folder}”. Check for files you still need before deleting anything.",
+  ],
   "doctor.copy_kept": [
     "Connect konnte eine Projektkopie nicht sicher entfernen. Die Dateien bleiben auf deinem Computer. Prüfe die Kopie, bevor du sie löschst.",
     "Connect could not safely remove a project copy. The files remain on your computer. Check the copy before deleting it.",

@@ -131,14 +131,16 @@ export function restoreName(from, to) {
     fs.copyFileSync(from, to, fs.constants.COPYFILE_EXCL);
     return;
   }
-  gone(from);
+  if (sameFile(from, to)) gone(from);
 }
 
 function keep(file, recovery, name) {
   if (!recovery) return;
   try {
-    const dir = fs.mkdtempSync(path.join(recovery, "exchange-"));
-    fs.writeFileSync(path.join(dir, "name.json"), JSON.stringify({ name }), { flag: "wx", mode: 0o600 });
+    const dir = fs.mkdtempSync(path.join(recovery.root || recovery, "exchange-"));
+    const { chat, turn } = recovery;
+    const record = { name, chat, turn, saved: Date.now(), sum: versionAt(file)?.sum };
+    fs.writeFileSync(path.join(dir, "name.json"), JSON.stringify(record), { flag: "wx", mode: 0o600 });
     fs.renameSync(file, path.join(dir, "saved"));
   } catch {
     // A disconnected or different volume leaves the file under its local name.
@@ -154,7 +156,7 @@ function sameFile(a, b) {
 /** A check followed by a rename could replace a new save. Stop on disks without exclusive publication. */
 function settle(from, to) {
   fs.linkSync(from, to);
-  gone(from);
+  if (sameFile(from, to)) gone(from);
 }
 
 /**

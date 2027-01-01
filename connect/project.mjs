@@ -16,7 +16,6 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import os from "node:os";
 import { createHash, randomBytes } from "node:crypto";
 import { setImmediate } from "node:timers/promises";
 import { promisify } from "node:util";
@@ -31,7 +30,7 @@ import { keptBack } from "./places.mjs";
 import { noSpace, privateDir, readJson, sweepUnfinished, writeJson } from "./paths.mjs";
 import { hasRecovery, parts } from "./repository.mjs";
 import { slug, Trees } from "./tree.mjs";
-import { contentOf, copyPlain, createTree, createWorkspace, folded, lodges, markOf, openNoLinks, openPlain, openWorkspace, readPlain, removeWorkspace, written } from "./workspace.mjs";
+import { contentOf, copyPlain, createTree, createWorkspace, folded, lodges, markOf, openNoLinks, openPlain, openWorkspace, readPlain, recoveryDir, removeWorkspace, retiredBefore, written } from "./workspace.mjs";
 
 /** Of the project's own files. A folder with more is no project but a whole disk, and copying it would take minutes. */
 const MAX_FILES = 100_000;
@@ -39,6 +38,8 @@ const AT_ONCE = 64;
 /** So much of a copy nobody uses any more is kept when it goes (`setAside`). One that has more only for itself stays whole. */
 export const MOST_KEPT = 300;
 const KEPT_BYTES = 50 * 1024 * 1024;
+export const keepWhole = rest => rest.filter(file => !file.gone).length > MOST_KEPT
+  || rest.reduce((sum, file) => sum + file.bytes, 0) > KEPT_BYTES;
 /** Belong to a computer and not to a project: in the copy, because programs need them, but never compared. */
 const HEAVY = new Set([".git", ".hg", ".svn", "node_modules", "bower_components", "__pycache__", "venv", ".venv", "site-packages", ".tox", ".mypy_cache", ".pytest_cache", ".ruff_cache", ".gradle", ".next", ".nuxt", ".turbo", ".cache", ".parcel-cache", "Pods", "DerivedData"]);
 /** Say what a program or an agent may do from now on, so no agent takes them over. */
@@ -411,7 +412,7 @@ function* scan(folder, roots = [""], indexes = new Set(), repositories = null, e
       target.update(record);
       const bytes = stat.isFile() ? contentOf(folder, name) : "";
       if (bytes) { target.update(bytes); size += Number(stat.size); }
-      if (entries) entries.push({ name, record, bytes, directory: stat.isDirectory() });
+      if (entries) entries.push({ name, record, bytes, directory: stat.isDirectory(), linked: stat.isSymbolicLink() || (stat.isFile() && stat.nlink !== 1n) });
     } else if (!stat.isDirectory()) throw problem("folder_gone");
     if (stat.isDirectory()) {
       if (fs.realpathSync(file) !== file) throw problem("folder_gone");
@@ -1329,7 +1330,8 @@ export class Copies {
   // A new staging operation must invalidate even an otherwise identical tree.
   discardMark(copy, tree) {
     if (!copy.tree) return tree;
-    const { git } = copy.tree;
+    const { git, common } = copy.tree;
+    if (common && fs.lstatSync(path.join(common, "consens-merge"), { throwIfNoEntry: false })) throw problem("changed");
     if (fs.lstatSync(path.join(git, "index.lock"), { throwIfNoEntry: false }) || fs.lstatSync(path.join(git, "consens-merge"), { throwIfNoEntry: false })) throw problem("changed");
     const { branch, commit } = this.trees.head(copy.tree);
     return createHash("sha256").update(JSON.stringify([tree, branch, commit, contentOf(git, "index"), hasRecovery(git)])).digest("hex");
@@ -1447,7 +1449,7 @@ export class Copies {
    */
   async setAside(id, rest, title) {
     const copy = this.get(id), files = rest.filter(({ gone }) => !gone), deleted = rest.filter(({ gone }) => gone);
-    if (files.length > MOST_KEPT || files.reduce((sum, { bytes }) => sum + bytes, 0) > KEPT_BYTES) return null;
+    if (keepWhole(rest)) return null;
     if (!rest.length) return { folder: "", made: null };
     const folder = createWorkspace(this.files, title), made = identityOf(folder);
     try {
@@ -1463,7 +1465,7 @@ export class Copies {
       return { folder, made, tree: currentTree(folder), files: files.map(({ name }) => name) };
     } catch (error) {
       this.log("copy_kept", { copy: id, error: error.code || error.name });
-      await removeWorkspace(this.files, folder, made);
+      await removeWorkspace(this.files, folder, made, this.recovery());
       return null;
     }
   }
@@ -1611,7 +1613,7 @@ export class Copies {
    * stays: somebody's work may be in it.
    */
   async tidy(known, discarded = new Set(), now = Date.now()) {
-    await this.collect(now);
+    await this.collect(now).catch(() => { this.keptOther = true; });
     let ids;
     try { ids = fs.readdirSync(this.dir); }
     catch (error) {
@@ -1794,26 +1796,26 @@ export class Copies {
     return null;
   }
 
-  recovery() {
-    const dir = path.join(path.dirname(this.dir), "recovery");
-    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-    if (fs.realpathSync(dir) !== dir) throw problem("folder_gone");
-    return dir;
-  }
+  recovery() { return recoveryDir(this.dir); }
 
   // A time limit by itself cannot close a handle. Only consider a private
   // archive after a later boot, and only while each counterpart still exists.
   async collect(now) {
     const dir = path.join(path.dirname(this.dir), "recovery");
     if (!fs.existsSync(dir) || fs.realpathSync(dir) !== dir) return;
-    const before = Math.min(now - 86_400_000, Date.now() - os.uptime() * 1000 - 60_000);
+    const before = retiredBefore(now);
     for (const name of fs.readdirSync(dir)) {
-      if (!/^copy-[a-zA-Z0-9]{6}$/.test(name)) continue;
+      if (!/^(copy|exchange)-[a-zA-Z0-9]{6}$/.test(name)) continue;
+      await setImmediate();
       const slot = path.join(dir, name);
       try {
         if (fs.realpathSync(slot) !== slot) continue;
+        if (name.startsWith("exchange-")) {
+          this.collectExchange(slot, before);
+          continue;
+        }
         const receipt = path.join(slot, "record.json"), record = readJson(receipt);
-        if (!record?.saved || !(record.saved < before) || fs.existsSync(this.path(record.id))) continue;
+        if (!(record?.saved > 0 && record.saved < before) || fs.existsSync(this.path(record.id))) continue;
         if (!await this.collectOne(slot, record)) {
           this.keptOther = true;
           continue;
@@ -1822,6 +1824,21 @@ export class Copies {
         fs.rmdirSync(slot);
       } catch { this.keptOther = true; }
     }
+  }
+
+  // Only an undo record in this account can vouch for a saved exchange.
+  collectExchange(slot, before) {
+    const file = path.join(slot, "name.json"), record = readJson(file);
+    if (!record || !(record.saved > 0 && record.saved < before)) return;
+    const { chat, turn, sum } = record;
+    if (![chat, turn].every(id => /^[0-9a-f]{32}$/.test(id)) || !/^[0-9a-f]{64}$/.test(sum)) return;
+    const undo = path.join(path.dirname(this.dir), "chats", chat, "undo");
+    if (fs.realpathSync(undo) !== undo || contentOf(undo, turn + "." + sum) !== sum) return;
+    const saved = path.join(slot, "saved"), stat = fs.lstatSync(saved);
+    if (!stat.isFile() || stat.nlink !== 1 || contentOf(slot, "saved") !== sum) return;
+    fs.unlinkSync(saved);
+    fs.unlinkSync(file);
+    fs.rmdirSync(slot);
   }
 
   async collectOne(slot, record) {
@@ -1843,7 +1860,7 @@ export class Copies {
     // a symlink or an unverified repository leaves the archive intact.
     for (const [i, entry] of entries.entries()) {
       if (i % 48 === 47) await setImmediate();
-      if (!valid() || !matches(entry)) return false;
+      if (entry.linked || !valid() || !matches(entry)) return false;
     }
     for (const [i, entry] of entries.reverse().entries()) {
       if (i % 48 === 47) await setImmediate();

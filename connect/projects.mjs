@@ -48,7 +48,7 @@ import { gitOf } from "./folder.mjs";
 import { identityOf } from "./identity.mjs";
 import { nameOf } from "./names.mjs";
 import { noSpace } from "./paths.mjs";
-import { MOST_KEPT } from "./project.mjs";
+import { keepWhole, MOST_KEPT } from "./project.mjs";
 import { lies, realFolder, within } from "./places.mjs";
 import { sessionsOf } from "./store.mjs";
 import { begin, entry } from "./undo.mjs";
@@ -341,11 +341,12 @@ export class Projects {
       // lacks different files. Keep the names and both digests local.
       const state = [copy, lost.snapshot, lost.comparison, lost.files, lost.git, lost.pushed, [...lost.names].sort(), lost.grown];
       const seen = createHash("sha256").update(JSON.stringify(state)).digest("hex");
-      if (!final || consent?.copy !== copy || consent.seen !== seen) return { files: lost.files, git: lost.git, copy, seen, savesFiles: true, ...(lost.dependencies ? { dependencies: true } : {}), ...(consent?.sizes ? { bytes: lost.bytes } : {}) };
+      if (!final || consent?.copy !== copy || consent.seen !== seen) return { files: lost.files, git: lost.git, copy, seen, savesFiles: true, ...(lost.dependencies ? { dependencies: true } : {}), ...(consent?.sizes ? { bytes: lost.bytes, ...(keepWhole(lost.rest || []) ? { whole: true } : {}) } : {}) };
     }
     if (consent?.spare && (!consent.idle() || (lost.files && !consent.keep) || lost.git || lost.pushed)) return { unavailable: true };
     if (lost && (lost.git || lost.files !== lost.rest?.length)) return { unavailable: true, reason: "copy_uncertain" };
-    const save = lost?.files;
+    const whole = !consent?.spare && lost?.files && keepWhole(lost.rest);
+    const save = lost?.files && !whole;
     const kept = save ? await this.putAside(id, lost, { idle: () => true, ...consent }) : null;
     if (save && !kept) return { unavailable: true, reason: "copy_uncertain" };
     const files = kept ? lost.rest.map(({ name }) => name) : lost?.names || [];
@@ -357,7 +358,7 @@ export class Projects {
     try {
       await this.rememberDiscard(chat);
       if (twin) {
-        this.copies.prepareDiscard(twin.id, lost.snapshot, grown?.branch, kept, lost.matches);
+        this.copies.prepareDiscard(twin.id, lost.snapshot, grown?.branch, kept);
         try { this.copies.park(twin.id, lost); }
         catch (error) {
           this.copies.unpark(twin.id);
@@ -384,7 +385,7 @@ export class Projects {
     const kept = await this.copies.setAside(copy, lost.rest, `${chat.title} Rest`);
     if (!kept || !this.copies.secured(kept, this.copies.get(copy).folder)) return null;
     if (idle() && this.reached(id) && this.store.get(id)?.twin?.id === copy) return kept;
-    if (kept.folder) await removeWorkspace(this.copies.files, kept.folder, kept.made);
+    if (kept.folder) await removeWorkspace(this.copies.files, kept.folder, kept.made, this.copies.recovery());
     return null;
   }
 
@@ -461,7 +462,7 @@ export class Projects {
       this.copies.prepareDiscard(copy, last.snapshot, last.grown?.branch, kept, last.matches);
       return kept.folder;
     }
-    if (kept.folder) await removeWorkspace(this.copies.files, kept.folder, kept.made);
+    if (kept.folder) await removeWorkspace(this.copies.files, kept.folder, kept.made, this.copies.recovery());
     return null;
   }
 

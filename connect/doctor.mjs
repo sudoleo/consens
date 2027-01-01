@@ -62,6 +62,24 @@ function pendingCopies(device) {
   return pending;
 }
 
+// Inspect the private recovery folder only on an explicit diagnostic.
+async function savedSpace(device) {
+  const root = path.join(device.dir, "recovery"), todo = [root];
+  let size = 0;
+  try {
+    while (todo.length) {
+      const dir = todo.pop();
+      if (await fs.promises.realpath(dir) !== dir) return null;
+      for (const entry of await fs.promises.readdir(dir, { withFileTypes: true })) {
+        const file = path.join(dir, entry.name);
+        if (entry.isDirectory()) todo.push(file);
+        else if (entry.isFile()) size += (await fs.promises.lstat(file)).size;
+      }
+    }
+    return size ? { folder: root, size: Math.ceil(size / 1048576) } : null;
+  } catch { return null; }
+}
+
 /** An absent folder would be created on its nearest ancestor's drive. A broken link must never fall back to that drive. */
 async function storageFolder(target) {
   let dir = target;
@@ -145,7 +163,11 @@ export async function examine({ paths, service, base, drivers, request = globalT
     found.push(service.installed() ? [true, "doctor.running"] : [null, "doctor.manual"]);
     found.push(live.online ? [true, "status.online", { account: device.account }] : [false, "status.offline", { account: device.account }]);
   }
-  if (device) for (const folder of pendingCopies(device)) found.push([null, "doctor.copy_pending", { folder }]);
+  if (device) {
+    for (const folder of pendingCopies(device)) found.push([null, "doctor.copy_pending", { folder }]);
+    const saved = await savedSpace(device);
+    if (saved) found.push([null, "doctor.recovery", saved]);
+  }
   if (!live?.online) {
     const reached = await request(`${device?.base || base}/static/connect/manifest.json`, { method: "HEAD", signal: AbortSignal.timeout(10_000) }).then((answer) => answer.status < 500, () => false);
     found.push([reached, reached ? "doctor.reach" : "doctor.no_reach"]);

@@ -8,6 +8,7 @@
  * would not, so it opens nothing in the folder except through the functions here.
  */
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { createHash, randomBytes } from "node:crypto";
 
@@ -141,13 +142,13 @@ async function copyEntry(source, target, name, entry, still, copy) {
 }
 
 /**
- * Removes a folder this program made, with everything in it. `made`: which one
+ * Sets a nonempty workspace aside and removes an empty one. `made`: which one
  * that was (identity.mjs). Another one can come to its place at any moment, so
  * it first gets a name nobody works with and is looked at once more under that.
  * Called again it goes on where this program died. False means a different
  * folder was left alone. A failed rename or removal keeps the deletion pending.
  */
-export async function removeWorkspace(root, folder, made) {
+export async function removeWorkspace(root, folder, made, recovery) {
   const aside = path.join(path.dirname(folder), `.${path.basename(folder)}.leaving`);
   const ours = (place) => openWorkspace(root, place) && sameFolder(made, identityOf(place));
   if (ours(folder)) {
@@ -159,8 +160,28 @@ export async function removeWorkspace(root, folder, made) {
       return false;
     }
   }
-  if (ours(aside)) await fs.promises.rm(aside, { recursive: true, force: true, maxRetries: 3 });
+  if (ours(aside)) {
+    try { fs.rmdirSync(aside); }
+    catch (error) {
+      if (!recovery || !["ENOTEMPTY", "EEXIST"].includes(error.code)) throw error;
+      const slot = fs.mkdtempSync(path.join(recovery, "unfinished-"));
+      if (!ours(aside)) return false;
+      fs.renameSync(aside, path.join(slot, "files"));
+    }
+  }
   return missing(folder) && missing(aside);
+}
+
+/** Old handles can outlive a timer or a restart of Connect. */
+export function retiredBefore(now = Date.now()) {
+  return Math.min(now - 86_400_000, Date.now() - os.uptime() * 1000 - 60_000);
+}
+
+export function recoveryDir(dir) {
+  const root = path.join(path.dirname(dir), "recovery");
+  fs.mkdirSync(root, { recursive: true, mode: 0o700 });
+  if (fs.realpathSync(root) !== root) throw new Error("folder");
+  return root;
 }
 
 /** The folder must still be the one made here, not a link to somewhere else and with `at` (identity.mjs) no other one at its place. */

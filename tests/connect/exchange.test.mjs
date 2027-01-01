@@ -9,7 +9,7 @@ import { tempDir } from "./helpers.mjs";
 
 const posix = { skip: process.platform === "win32" };
 const text = (words, mode = 0o644) => (words === null ? null : { bytes: Buffer.from(words), sum: sumOf(Buffer.from(words)), mode });
-const NAMES = { get recovery() { return tempDir(); }, fresh: ".consens-1.new", aside: ".consens-1.old" };
+const NAMES = { recovery: tempDir(), fresh: ".consens-1.new", aside: ".consens-1.old" };
 
 function place(files = {}) {
   const folder = path.join(tempDir(), "project");

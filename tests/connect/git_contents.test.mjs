@@ -467,3 +467,31 @@ test("guard: retiring a worktree keeps the original bytes from a merge into it",
   assert.equal(await copies.release(id), true);
   assert.equal(fs.readFileSync(old, "utf8"), before);
 });
+
+for (const change of ["clean", "crlf", "late", "original", "index", "plan", "extra", "incomplete", "missing"]) {
+  test("retention: retiring merge files after restart, " + change, async t => {
+    const { project, copies, save, merge, trees } = await setup(t, change === "clean" ? "" : "a text eol=crlf\n");
+    if (change !== "clean") write(project, "one\r\ntwo\r\nthree\r\nfour\r\n");
+    const common = path.join(project, ".git"), blob = git(project, "rev-parse", "HEAD:a");
+    save("answer\n");
+    await merge();
+    const dir = path.join(common, fs.readdirSync(common).find(n => n.startsWith("consens-saved-")));
+    const completed = JSON.parse(read(dir, "complete"));
+    await copies.make(project, "second");
+    assert.ok(fs.existsSync(dir));
+    write(dir, JSON.stringify({ ...completed, saved: 1 }), "complete");
+    const victim = { late: "old/0", original: "original/0", plan: "plan.json", index: "index.before", extra: "new/late" }[change];
+    if (victim) write(dir, "different", victim);
+    if (change === "incomplete") fs.unlinkSync(path.join(dir, "complete"));
+    if (change === "missing") {
+      const file = path.join(common, "objects", blob.slice(0, 2), blob.slice(2));
+      fs.renameSync(file, file + "-elsewhere");
+    }
+    await trees.collect(common);
+    if (change === "clean" || change === "crlf") assert.ok(!fs.existsSync(dir));
+    else {
+      assert.ok(fs.existsSync(path.join(dir, "old", "0")));
+      if (victim) assert.equal(read(dir, victim), "different");
+    }
+  });
+}

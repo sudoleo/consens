@@ -110,7 +110,7 @@
       merge_volume: t("This drive can’t safely replace files. Use a project folder on a drive that supports hard links."),
       merge_moved: t("The changes have moved on. Review them again before applying."),
       merge_staged: t("A file has a different version staged in Git. Both versions are still in the chat’s folder. Check the file and save the version you want in Git before trying again."),
-      merge_recover: t("A merge was interrupted. Stop editing and keep the project and its copy. Check the files and the backup in the Git folder under consens-merge before continuing."),
+      merge_recover: t("A merge was interrupted. Keep the project and its copy. In the Git folder, open consens-merge to find the backup. Check both versions before continuing."),
       merge_pending: t("Another update is in progress in your project. Finish it first, then try again."),
       merge_open: t("Connect couldn’t safely replace {files}. Nothing was overwritten. Check those files in your project before trying again.", { files: some }) + (taken ? ` ${t("Some came from this worktree before: open the list and choose “Take the files out of the project again”.")}` : ""),
       merge_unable: t("consens couldn’t apply these changes. Open the changes and check the Git details.") }[done.code === "merge_open" && !some ? "merge_unable" : done.code] || done.said;
@@ -428,7 +428,8 @@
       if (previous) lines.push(previous === copy ? t("The copy or project has changed. Check again before discarding.") : t("This chat now has a different copy."));
       if (files) lines.push(tree ? counted(files, "1 file is only in this worktree and not committed.", "{count} files are only in this worktree and not committed.") : counted(files, "1 file is only in this copy.", "{count} files are only in this copy."));
       if (git) lines.push(t("Commits or unfinished Git operations may exist only in this copy."));
-      if (!Number.isSafeInteger(done.data.bytes) || files || git) lines.push(done.data.savesFiles === true && (files || git) ? t("Connect saves files that exist only here in a separate folder. If it cannot verify or save everything, it keeps the copy.") : files || git ? t("They would be gone for good.") : tree ? t("The folder of the worktree goes. The chat will continue in the project.") : t("This will delete the copy. The chat will continue in the project."));
+      if (done.data.whole) lines.push(t("Connect will keep the whole folder. Open Connect diagnostics to find the backup and see how much space it uses."));
+      else if (!Number.isSafeInteger(done.data.bytes) || files || git) lines.push(done.data.savesFiles === true && (files || git) ? t("Connect saves files that exist only here in a separate folder. If it cannot verify or save everything, it keeps the copy.") : files || git ? t("They would be gone for good.") : tree ? t("The folder of the worktree goes. The chat will continue in the project.") : t("This will delete the copy. The chat will continue in the project."));
       if (Number.isSafeInteger(done.data.bytes)) {
         lines.push(t("Connect sets the folder aside for at least 24 hours (about {size} MB). Files without a verified copy stay on this computer.", { size: Math.max(1, Math.ceil(done.data.bytes / 1048576)) }));
         if (done.data.dependencies) lines.push(t("This includes node_modules. Check the recovery folder before deleting any packages."));

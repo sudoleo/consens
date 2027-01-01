@@ -47,7 +47,7 @@ const APART = 6;
 const UNMERGED = {
   merge_conflict: "both sides changed the same places. Ask that chat to merge the project's branch into its own and to put both together, then try again.",
   merge_staged: "the file and the version staged in Git differ. Keep both and ask the person which to use.",
-  merge_recover: "an earlier merge needs review. Keep both folders and the recovery files in the Git directory under consens-merge.",
+  merge_recover: "an earlier merge needs review. Keep both folders and the recovery files named by consens-merge in the Git directory.",
   merge_open: "the project has changes in the same files that nobody has committed.", merge_pending: "a merge or a rebase is under way there and has to end first.",
   merge_checks: "the project has checks of its own for each commit, which the app does not run. Ask that chat with `message_chat` (kind=request) to commit what is open, then try again.",
   merge_moved: "something was changed there meanwhile. Look at it again.", merge_unable: "the app cannot merge in this repository. The person can do it themselves or use a pull request.",
