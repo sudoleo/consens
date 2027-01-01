@@ -223,20 +223,31 @@ test("Windows protects the folder and launch data for this account alone", { ski
     // Inspect both objects independently after login.json is created.
     const testAcl = String.raw`
       $ErrorActionPreference = 'Stop'
-      $me = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-      $n = 0
-      foreach ($item in @($env:CONSENS_JOB, [IO.Path]::Combine($env:CONSENS_JOB, 'login.json'))) {
-        $n += 10
-        $acl = Get-Acl -LiteralPath $item
-        if ($n -eq 10 -and !$acl.AreAccessRulesProtected) { exit ($n + 1) }
-        $rules = $acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])
-        if ($rules.Count -ne 1) { exit ($n + 2) }
-        if ($rules[0].IdentityReference.Value -ne $me) { exit ($n + 3) }
-        if ($rules[0].AccessControlType -ne 'Allow') { exit ($n + 4) }
+      try {
+        $me = [Security.Principal.WindowsIdentity]::GetCurrent().User
+        $dir = [IO.DirectoryInfo]::new($env:CONSENS_JOB)
+        $file = [IO.FileInfo]::new([IO.Path]::Combine($dir.FullName, 'login.json'))
+        if (!$dir.Exists -or !$file.Exists) { exit 30 }
+        $n = 0
+        foreach ($item in @($dir, $file)) {
+          $n += 10
+          $acl = $item.GetAccessControl()
+          if ($n -eq 10 -and !$acl.AreAccessRulesProtected) { exit ($n + 1) }
+          $rules = $acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])
+          if ($rules.Count -ne 1) { exit ($n + 2) }
+          if ($rules[0].IdentityReference.Value -ne $me.Value) { exit ($n + 3) }
+          if ($rules[0].AccessControlType -ne 'Allow') { exit ($n + 4) }
+        }
+      } catch {
+        [Console]::WriteLine($_.Exception.GetType().Name)
+        [Console]::WriteLine($_.InvocationInfo.ScriptLineNumber)
+        exit 31
       }
       exit 0`;
     const result = spawnSync(POWERSHELL, ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", testAcl],
-      { env: { ...process.env, CONSENS_JOB }, windowsHide: true, timeout: 15000 });
+      { env: { ...process.env, CONSENS_JOB }, windowsHide: true, timeout: 15000, encoding: "utf8" });
+    const diagnostic = result.stdout?.trim();
+    if (result.status === 31 && /^[a-z]+Exception\s+[0-9]+$/i.test(diagnostic)) assert.fail(diagnostic);
     assert.equal(result.status, 0, "private folder and file permissions");
     examined = true;
     return spawn(process.execPath, ["-e", ""], { stdio: "ignore" });
