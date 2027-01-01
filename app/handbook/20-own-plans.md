@@ -17,13 +17,13 @@ Open /app#connect or [[Settings]] → [[Connections]]. From a phone, send the li
 {% set apps = downloads() %}
 {% if apps.mac is defined %}- Open the Mac download (macOS 13.5+). For Intel use {% if apps.mac_intel is defined %}the link below the button{% else %}the Terminal line{% endif %}.
 {% endif %}{% if apps.windows is defined %}- On Windows open consens from the Microsoft Store.
-{% endif %}{% if apps %}- Confirm in the browser only if you just opened consens. Check the same account in the app and choose access.
+{% endif %}{% if apps %}- Confirm only if you opened consens here. Check the account and number in both windows.
 - Or choose [[Rather in the terminal]].
 {% endif %}- Terminal or PowerShell: paste the line, press Enter. No root or sudo. Valid once for {{ pairing_minutes }} minutes.
 
 For terminal setup on Mac or PC, continue in the consens window. Choose the paired computer if shown. Connect only if the email is yours and the numbers match. Switching interrupts running tasks. Escape or closing keeps the old account. After cancellation or expiry choose [[Get a new line]].
 
-Choose access. Nothing is selected. [[Whole computer]] needs separate confirmation. The original tab continues automatically. Close the terminal when setup says so. On Linux, SSH, older versions or without a window, answer in the terminal. Type y (German j) per match, then 3 for [[New folder]]. If Connect runs in the terminal, keep it open. See /help/connect#setup.
+Choose access. Check any previously allowed folders. Nothing is selected. [[Whole computer]] needs separate confirmation. The original tab continues automatically. Close the terminal when setup says so. On Linux, over SSH, with older versions or if the window fails, answer in the terminal. Type y (German j) to confirm each match, then 3 for [[New folder]]. If Connect runs in the terminal, keep it open. See /help/connect#setup.
 
 ## Sign in to Claude or ChatGPT {#plan-sign-in}
 words: login plan, anmelden bei Claude, anmelden ChatGPT, Claude Code install, installieren, signed out, abgemeldet, wrong account, anderes Konto, use another account, claude login, authenticate, bei Claude anmelden, log in to ChatGPT, Claude Code fehlt, wo melde ich mein Abo an, sign in with my ChatGPT, anderes Claude Konto{% if has.gemini_plan %}, Gemini anmelden, Google-Konto bestätigen, QR-Code Gemini, verify Google account, Google still needs confirmation{% endif %}
@@ -65,9 +65,9 @@ needs: own_plans
 If the access request below an answer fails to load, choose [[Retry]]. This only loads the question. To grant access choose [[Allow and continue]] and confirm on the computer if asked.
 
 There are three levels, chosen on the computer itself:
-- [[No folder]] (at the computer: “[[New folder]]”): every chat has a new folder of its own and works only there.
-- [[Your folders]]: it works in a folder one has allowed and asks before anything outside it, unless [[Full auto]] is on.
-- [[Whole computer]]: in all chats on this computer the AI can read and change files with your permissions, run commands and open web addresses without asking. See /help/connect#files to change access.
+- [[No folder]] (at the computer: “[[New folder]]”): each chat has its own folder. A command you allow may reach other files.
+- [[Your folders]]: choose folders in the chat. Some commands need approval even there unless [[Full auto]] is on.
+- [[Whole computer]]: in all chats on this computer the AI can read, change and delete files with your permissions, run commands and send data over the internet without asking. Additional safeguards apply. See /help/connect#files to change access.
 
 The current level stays in place until you change it. {% set apps = downloads() %}{% if apps.mac is defined %}On Mac choose Access from the consens icon in the menu bar. {% endif %}{% if apps.windows is defined %}On Windows choose Access from the consens icon in the taskbar. {% endif %}For a terminal installation run `~/.consens/bin/consens-connect access`, on Windows `& "$HOME\.consens\bin\consens-connect.cmd" access`. The website cannot widen it, on purpose; it can only open the question on the computer.
 
@@ -111,7 +111,9 @@ needs: own_plans
 {% set apps = downloads() %}
 {% if apps.mac is defined %}The Mac app is in the menu bar.
 {% endif %}{% if apps.windows is defined %}The Windows app is in the taskbar.
-{% endif %}{% if apps %}Check the computer and account in the browser. Connect only if you just opened the consens app there. For a different account use [[Switch account]]. In the app, check the same address and choose access. Nothing is selected. Choose “Connect my account”. Allowing the whole computer needs separate confirmation. The browser continues automatically.
+{% endif %}{% if apps %}Choose [[Confirm account]] only if you opened the app on this computer and the address is yours. Otherwise use [[Switch account]] or [[Cancel]]. Compare the number in the app with consens.io and check the account and browser. Choose access, then “Numbers match – connect account”. Nothing is selected. Whole computer needs another confirmation. You can go back to the choices. Change access later under “Access …” in the consens menu.
+
+Setup continues in the browser. Refresh the page or update the app if asked. If the result is unclear, use [[Open Connections]] to check the computer before starting over.
 
 Its menu lets you open the folder or consens, pause and resume, disconnect, change access, continue in the browser, get the new version, start at login or quit. While paused or quit, no answers run on this computer.
 {% endif %}A computer connected in the terminal has no icon. Connect normally starts when you sign in to the computer.

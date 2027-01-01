@@ -52,7 +52,7 @@ def test_previously_synced_browser_continues_setup(browser, phase4_server, provi
         expect(page.locator(".connect-account")).to_contain_text("new@example.invalid")
         assert page.evaluate("location.hash") == "" and "state=" not in page.url
         if "port=" in path:
-            expect(page.locator("#connectDialog").get_by_role("button", name="Diesen Mac verbinden")).to_be_visible()
+            expect(page.locator("#connectDialog").get_by_role("button", name="Konto bestätigen")).to_be_visible()
         assert ("POST", "/agent/connect/pairings") not in computer.calls
     finally:
         context.close()

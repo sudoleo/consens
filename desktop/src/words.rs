@@ -20,19 +20,25 @@ macro_rules! words {
 }
 
 words! {
-    connect_title: "Diesen {} mit\nconsens verbinden?", "Connect this {}\nto consens?";
+    connect_title: "Was dürfen deine Chats?", "What can your chats do?";
+    compare: "Vergleiche die Zahl mit der auf consens.io und prüfe dein Konto.", "Compare the number with the one on consens.io and check your account.";
+    match_account: "Zahl stimmt – Konto verbinden", "Numbers match – connect account";
     right_account: "Prüfe dein Konto und wähle, worauf deine Chats zugreifen dürfen.", "Check your account and choose what your chats can access.";
     confirm_all: "Vollzugriff erlauben", "Allow full access";
-    also_allowed: "Erlaubt auch diesen Browser:", "Also allows this browser:";
+    also_allowed: "Auch dieser Browser erhält den gewählten Zugriff.", "This browser also gets the access you choose.";
     connect: "Mein Konto verbinden", "Connect my account";
-    pair_all: "Ganzen Computer freigeben …", "Allow the whole computer…";
-    pair_all_text: "In allen Chats darf die KI ohne Rückfrage Befehle ausführen und Internetadressen aufrufen.", "In all chats, the AI can run commands and open web addresses without asking.";
-    pair_folder: "Deine Ordner erlauben", "Allow your folders";
-    pair_folder_text: "Die KI fragt nach, bevor sie außerhalb der von dir gewählten Ordner arbeitet.", "The AI asks before working outside the folders you choose.";
-    pair_own: "Neuen Ordner verwenden", "Use a new folder";
-    pair_own_text: "Die KI arbeitet nur im eigenen Ordner jedes Chats.", "The AI works only in each chat’s own folder.";
+    pair_own: "Neuer Ordner", "New folder";
+    pair_own_text: "Jeder Chat bekommt einen eigenen Ordner. Erlaubst du einen Befehl, kann er auch andere Dateien erreichen.", "Each chat gets its own folder. A command you allow may also reach other files.";
+    pair_folder: "Deine Ordner", "Your folders";
+    pair_folder_text: "Du wählst die Ordner im Chat aus. Manche Befehle brauchen auch dort deine Zustimmung.", "You choose folders in the chat. Some commands need your approval even there.";
+    pair_all: "Ganzer Computer", "Whole computer";
+    pair_all_text: "Die KI darf mit deinen Rechten auf Dateien zugreifen, Befehle ausführen und Daten ins Internet senden.", "The AI can use your permissions to access files, run commands and send data over the internet.";
     pair_full: "Vollzugriff erlauben?", "Allow full access?";
-    pair_full_text: "In allen Chats darf die KI mit deinen Rechten überall Dateien lesen und ändern und Befehle ausführen, ohne zu fragen.", "In all chats, the AI can use your permissions to read and change files anywhere and run commands without asking.";
+    pair_full_text: "Die KI kann mit deinen Rechten Dateien lesen, ändern und löschen sowie Befehle ausführen und Daten ins Internet senden, ohne zu fragen. Besondere Schutzregeln gelten weiterhin.", "The AI can use your permissions to read, change and delete files, run commands and send data over the internet without asking. Additional safeguards still apply.";
+    pair_change: "Du kannst den Zugriff jederzeit im Menü von consens unter „Zugriff …“ ändern.", "You can change access at any time under “Access …” in the consens menu.";
+    update_pair: "consens aktualisieren", "Update consens";
+    update_pair_text: "Öffne die aktuelle App von consens auf diesem Computer.", "Open the latest version of the consens app on this computer.";
+    pair_back: "Zurück zur Auswahl", "Back to choices";
     cancel: "Abbrechen", "Cancel";
 
     failed_title: "Das hat nicht geklappt", "That didn’t work";

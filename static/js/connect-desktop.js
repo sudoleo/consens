@@ -33,13 +33,15 @@
   }
   const raw = App.takeDesktopCall?.();
   const arrived = read(raw);
-  let done = Boolean(arrived?.done);
   let saved;
   try { saved = JSON.parse(sessionStorage.getItem(KEY)); } catch (_) { /* optional */ }
-  let call = done ? null : arrived;
   const resume = !raw && window.location.hash !== "#connect";
+  const back = arrived?.state || saved?.back;
+  let done = arrived?.done || (resume && saved?.done);
+  let call = done ? null : arrived;
+  const older = raw ? !raw.opened?.length : saved?.older;
   const started = resume ? saved?.at : Number(raw?.opened?.[0] ?? Date.now());
-  if (!resume) keep(call, started);
+  if (!resume || done) keep(call?.port && older ? { ...call, older } : call, started);
   else if (Number.isSafeInteger(started) && !saved.pairing) {
     call = saved.update === true ? { update: true } : read({ connect: ["desktop"], port: [String(saved.port)], state: [String(saved.state)] });
   }
@@ -68,9 +70,10 @@
     if (call && !fresh()) return expired();
     const user = window.auth?.currentUser;
     if (!user) {
-      if (!call || askedToSignIn || !App.authState?.known || App.authState.uid || !App.openAuthModal) return;
+      if (askedToSignIn || !App.authState?.known || App.authState.uid || !App.openAuthModal) return;
       askedToSignIn = true;
-      App.openAuthModal("login", null, "connect", { lead: call.update ? "Log in to update consens on your computer." : "Log in to connect your computer." });
+      if (done && saved?.pairing) keep({ ...saved, done, back }, saved.at);
+      App.openAuthModal("login", null, "connect", { lead: done ? "Log in again to continue setup." : call.update ? "Log in to update consens on your computer." : "Log in to connect your computer." });
       return;
     }
     if (App.planAccess?.uid !== user.uid) return;
@@ -94,7 +97,7 @@
       if (!current()) return;
       request = call;
       call = null;
-      await App.desktopPairing.run({ call: request, saved, state: arrived?.state, until: started + LIFE_MS, current, keep });
+      await App.desktopPairing.run({ call: request, saved, older, state: back, until: started + LIFE_MS, current, keep });
       request = null;
       done = false;
     } finally {
@@ -103,12 +106,13 @@
   }
 
   function cancelPending() {
-    if (!call || window.auth?.currentUser) return;
+    if (window.auth?.currentUser) return;
+    done = false;
     call = null;
     keep(null);
   }
   function cancelReturn() { done = false; }
-  App.connectDesktop = { read, check: go, cancelReturn, cancelPending, afterSwitch, pending: () => Boolean(call && fresh()), go: target => window.location.replace(target) };
+  App.connectDesktop = { read, check: go, cancelReturn, cancelPending, afterSwitch, pending: () => Boolean(call && fresh()) };
   if (call || done) {
     window.addEventListener("consensio:auth-state", () => setTimeout(go, 0));
     App.connect?.subscribe(change => {

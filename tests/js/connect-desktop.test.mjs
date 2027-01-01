@@ -11,24 +11,27 @@ const call = (more = {}) => ({ connect: ['desktop'], port: ['49152'], state: [ST
 let ctx;
 afterEach(() => { ctx?.window.close(); ctx = null; vi.useRealTimers(); });
 
-function boot(arrived = null, { uid = 'u1', plans = ['claude'], made = { code: CODE, pairing_id: 'p1' }, stored = null, agrees = true } = {}) {
+function boot(arrived = null, { uid = 'u1', plans = ['claude'], made = { code: CODE, pairing_id: 'p1', number: '1234 5678' }, stored = null, agrees = true } = {}) {
   const seen = [];
   ctx = loadScripts(['static/js/connect-desktop.js', 'static/js/desktop-pairing.js'], { before(w) {
     w.Date = Date;
     if (stored) w.sessionStorage.setItem('consensio.desktopCall.v1', JSON.stringify(stored));
-    w.auth = { currentUser: uid ? { uid } : null };
-    w.App = { takeDesktopCall: () => arrived, planAccess: { uid }, authState: { known: true, uid }, toast: vi.fn(), openAuthModal: vi.fn(),
+    w.auth = { currentUser: uid ? { uid, email: "person@example.invalid" } : null };
+    w.fetch = vi.fn(async (url, init) => Response.json(url.includes("?wait=") ? { done: true }
+      : init.method === "POST" ? { ticket: "1".repeat(32) } : { challenge: "a".repeat(64) }));
+    w.App = { connectKey: { sum: async () => arrived?.state?.[0] || STATE }, takeDesktopCall: () => arrived, planAccess: { uid }, authState: { known: true, uid }, toast: vi.fn(), openAuthModal: vi.fn(),
       connect: { subscribe: vi.fn(), allowed: () => plans, load: vi.fn(async () => true), devices: () => [{ id: 'dev_1' }],
         request: vi.fn(async (method, path) => (method === 'POST' ? made : { status: 'connected', device_id: 'dev_1' })) },
       connectSetup: { takeDownload: vi.fn(), cancelCode: vi.fn(), newPairing: body => w.App.connect.request('POST', '/agent/connect/pairings', body),
         handOver: vi.fn(async run => {
           if (!await agrees) return false;
-          w.App.connectDesktop.go = target => seen.push(target);
-          await run().catch(error => seen.push(error.message));
+          await run(() => true, vi.fn()).catch(error => seen.push(error.code || error.message));
           return true;
         }),
-        open: vi.fn(), update: vi.fn(), expiredReturn: vi.fn() } };
+        open: vi.fn(), update: vi.fn(), expiredReturn: vi.fn(), returnIssue: vi.fn() } };
   } });
+  const client = ctx.window.App.desktopPairing;
+  ctx.window.App.desktopPairing = { ...client, run: options => client.run({ ...options, navigate: target => seen.push(target) }) };
   return { w: ctx.window, App: ctx.window.App, desktop: ctx.window.App.connectDesktop, seen };
 }
 
@@ -53,12 +56,13 @@ describe('what an address may say', () => {
     ['two states', call({ state: [STATE, STATE] })],
   ])('refuses %s', (_, raw) => { expect(boot().desktop.read(raw)).toBe(null); });
 
-  it('only ever builds an address on this computer', () => {
-    const { App } = boot();
-    expect(App.desktopPairing.address({ port: 49152, state: STATE }, CODE)).toBe(`http://127.0.0.1:49152/pair?code=${CODE}&state=${STATE}`);
-    for (const [port, state, code] of [['49152@evil.example', STATE, CODE], [80, STATE, CODE], [49152, 'x', CODE], [49152, STATE, 'ABCDE-23456&x=1'], [49152, STATE, undefined]]) {
-      expect(App.desktopPairing.address({ port, state }, code)).toBe('');
-    }
+  it("uses only the local setup path with credentials and redirects disabled", async () => {
+    const { w, seen } = boot(call());
+    await vi.waitFor(() => expect(seen).toEqual([STATE]));
+    expect(w.fetch.mock.calls.map(([url]) => url.split("?")[0])).toEqual(Array(3).fill("http://127.0.0.1:49152/consens/setup"));
+    for (const [, init] of w.fetch.mock.calls) expect(init).toMatchObject({ credentials: "omit", redirect: "error", referrerPolicy: "no-referrer" });
+    expect(w.fetch.mock.calls[0][1].body).toBeUndefined();
+    expect(w.fetch.mock.calls[1][1].body.split("\n")).toEqual([STATE, CODE, STATE]);
   });
 });
 
@@ -120,7 +124,7 @@ describe('loading the desktop dialog', () => {
 describe('the hand-over', () => {
   it('goes back to the app with a fresh code and keeps only which one it was', async () => {
     const { w, seen } = boot(call());
-    await vi.waitFor(() => expect(seen).toEqual([`http://127.0.0.1:49152/pair?code=${CODE}&state=${STATE}`]));
+    await vi.waitFor(() => expect(seen).toEqual([STATE]));
     expect(w.sessionStorage.getItem('consensio.desktopCall.v1')).toContain('"pairing":"p1"');
     expect(w.sessionStorage.getItem('consensio.desktopCall.v1')).not.toContain(CODE);
   });
@@ -128,7 +132,7 @@ describe('the hand-over', () => {
   it('makes no code for an address from elsewhere before the person agrees', async () => {
     let agree;
     const { App, seen } = boot(call(), { agrees: new Promise(resolve => { agree = resolve; }) });
-    await vi.waitFor(() => expect(App.connectSetup.handOver).toHaveBeenCalledWith(expect.any(Function), { until: expect.any(Number) }));
+    await vi.waitFor(() => expect(App.connectSetup.handOver).toHaveBeenCalledWith(expect.any(Function), { until: expect.any(Number), restore: expect.any(Function) }));
     await new Promise(resolve => setTimeout(resolve, 10));
     expect(App.connect.request).not.toHaveBeenCalled();
     agree(true);
@@ -148,8 +152,8 @@ describe('the hand-over', () => {
     await Promise.all([App.connectSetup.handOver(retry), desktop.check()]);
     expect(App.connectSetup.handOver).toHaveBeenCalledTimes(2);
     expect(App.connect.request).toHaveBeenCalledTimes(2);
-    expect(seen).toEqual(['offline', `http://127.0.0.1:49152/pair?code=${CODE}&state=${STATE}`]);
-    expect(JSON.parse(w.sessionStorage.getItem('consensio.desktopCall.v1'))).toEqual({ pairing: 'p1', uid: 'u1', state: STATE, at: expect.any(Number) });
+    expect(seen).toEqual(['offline', STATE]);
+    expect(JSON.parse(w.sessionStorage.getItem('consensio.desktopCall.v1'))).toEqual({ pairing: 'p1', uid: 'u1', state: STATE, done: true, at: expect.any(Number) });
   });
 
   it('does not send a code if the account changed while awaiting confirmation', async () => {
@@ -231,7 +235,7 @@ describe('the hand-over', () => {
   it('binds the code to the program whose secret the state stands for', async () => {
     const state = 'a1'.repeat(32);
     const { App } = boot(call({ state: [state] }));
-    await vi.waitFor(() => expect(App.connect.request).toHaveBeenCalledWith('POST', '/agent/connect/pairings', { challenge: state }));
+    await vi.waitFor(() => expect(App.connect.request).toHaveBeenCalledWith('POST', '/agent/connect/pairings', { challenge: 'a'.repeat(64) }));
     ctx.window.close();
     const older = boot(call({ connect: ['mac'], state: ['Ab3_-'.repeat(8)] }));
     await vi.waitFor(() => expect(older.App.connectSetup.expiredReturn).toHaveBeenCalledOnce());
@@ -299,7 +303,7 @@ describe('the hand-over', () => {
     await vi.advanceTimersByTimeAsync(10000);
     await desktop.check();
     expect(App.connect.request).toHaveBeenCalledTimes(3);
-    expect(App.toast).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ tone: 'error' }));
+    expect(App.connectSetup.returnIssue).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ code: "uncertain" }));
     expect(App.connectSetup.open).not.toHaveBeenCalled();
   });
 
@@ -376,4 +380,66 @@ it('keeps only the live desktop request through a confirmed account switch, with
   expect(JSON.parse(w.sessionStorage.getItem('consensio.desktopCall.v1'))).toEqual({ at, port: 49152, state: STATE });
   vi.setSystemTime(at + 600000);
   expect(restore()).toBe(false);
+});
+
+describe("desktop return across releases", () => {
+  it.each([[false, false], [false, true], [true, false], [true, true]])("checks the saved pairing (current tab %s, current app %s)", async (page, app) => {
+    vi.useFakeTimers();
+    const stored = { pairing: "p1", at: Date.now(), ...(page && { uid: "u1", state: STATE }) };
+    const { App } = boot({ connect: ["done"], ...(app && { state: [STATE] }) }, { stored });
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(App.connect.request).toHaveBeenCalledWith("GET", "/agent/connect/pairings/p1");
+    expect(App.connectSetup.open).toHaveBeenCalledExactlyOnceWith({ device: "dev_1", fresh: true });
+  });
+
+  it("resumes a return through sign-in in this tab only", async () => {
+    vi.useFakeTimers();
+    const stored = { pairing: "p1", at: Date.now(), uid: "u1", state: STATE };
+    const { App, w } = boot({ connect: ["done"], state: [STATE] }, { uid: "", stored });
+    await vi.advanceTimersByTimeAsync(10);
+    expect(App.openAuthModal).toHaveBeenCalledWith("login", null, "connect", { lead: "Log in again to continue setup." });
+    const resume = JSON.parse(w.sessionStorage.getItem("consensio.desktopCall.v1"));
+    w.close();
+    const after = boot(null, { stored: resume });
+    await vi.advanceTimersByTimeAsync(10);
+    expect(after.App.connectSetup.open).toHaveBeenCalledExactlyOnceWith({ device: "dev_1", fresh: true });
+  });
+});
+
+it.each(["other computer", "another attempt", "receipt missing", "no number", "page update"])("waits for this local receiver before continuing (%s)", async mode => {
+  vi.useFakeTimers();
+  const { App, w, seen } = boot(call({ opened: [String(Date.now())] }));
+  if (mode === "page update") App.appUpdate = { build: "abcdef0" };
+  w.fetch = vi.fn(async (url, init) => {
+    if (url === "/api/build") return Response.json({ build: "1234567" });
+    if (mode === "other computer" || init.method === "POST") throw new TypeError("offline");
+    return Response.json({ challenge: mode === "another attempt" ? "b".repeat(64) : "a".repeat(64) });
+  });
+  App.connectKey = { sum: async text => text.endsWith("b".repeat(64)) ? "0".repeat(64) : STATE };
+  App.connect.request.mockResolvedValue({ code: CODE, pairing_id: "p1", number: mode === "no number" ? "" : "1234 5678" });
+  await vi.advanceTimersByTimeAsync(20);
+  expect(seen).toEqual([{ "other computer": "unreachable", "another attempt": "mismatch", "receipt missing": "unreachable", "no number": "missing_key", "page update": "update_page" }[mode]]);
+  expect(seen.join("")).not.toContain("127.0.0.1");
+  expect(w.localStorage.getItem("consensio.desktopUsed.v2")).toBeNull();
+  if (["receipt missing", "no number"].includes(mode)) expect(App.connectSetup.cancelCode).toHaveBeenCalledOnce();
+  else expect(App.connect.request).not.toHaveBeenCalled();
+});
+
+it("desktop setup requires a top-level page", async () => {
+  vi.useFakeTimers();
+  const { App, w } = boot(call());
+  ctx.dom.reconfigure({ windowTop: {} });
+  await vi.advanceTimersByTimeAsync(10);
+  expect(App.connectSetup.expiredReturn).toHaveBeenCalledOnce();
+  expect(App.connectSetup.handOver).not.toHaveBeenCalled();
+  expect(w.fetch).not.toHaveBeenCalled();
+});
+
+it("offers an update for a previous desktop program when starting setup", async () => {
+  vi.useFakeTimers();
+  const { App, w, seen } = boot(call());
+  w.fetch.mockRejectedValue(new Error("not available"));
+  await vi.advanceTimersByTimeAsync(10);
+  expect(seen).toEqual(["update_app"]);
+  expect(App.connect.request).not.toHaveBeenCalled();
 });

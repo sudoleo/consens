@@ -794,12 +794,6 @@ describe('the signature', () => {
     expect(calls[1].body.proof.nonce).not.toBe(calls[0].body.proof.nonce);
   });
 
-  it('works out the number the terminal shows (docs/connect.md)', async () => {
-    const { App } = await boot();
-    expect(await App.connectKey.number('K7QXM-3PRTA', '00112233445566778899aabbccddeeff')).toBe('9470 9092');
-    expect(await App.connectKey.number('', 'x')).toBe('');
-  });
-
   it('comes from a key nobody can read, one per account, gone after logging out', async () => {
     const { App } = await boot();
     const [one, again, other] = await Promise.all(['u1', 'u1', 'u2'].map(uid => App.connectKey.of(uid)));

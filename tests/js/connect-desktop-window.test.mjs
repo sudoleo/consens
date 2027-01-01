@@ -146,3 +146,20 @@ test("full access opens its own question with the account, focus on Cancel and n
   press("Escape", document.activeElement);
   expect(said.at(-1)).toBe("close");
 });
+
+test("the browser belongs with the account and Back keeps the access choice local", () => {
+  const view = { name: "person@example.invalid", code: "1234 5678", more: null, back: "Back",
+    facts: [{ icon: "browser", text: "Safari" }], full_access: ["Allow full access?", "Details"],
+    choices: [{ title: "Whole computer", text: "Everywhere", command: "whole", confirm: "Allow full access" }],
+    button: { text: "Numbers match – connect account", command: "" } };
+  const { document, commands, said } = open(view);
+  expect(document.querySelector(".name + .facts .browser")?.textContent).toContain("Safari");
+  document.querySelector(".choice").click();
+  document.querySelector(".go").click();
+  expect(document.activeElement.textContent).toBe("Back");
+  document.activeElement.click();
+  expect(document.querySelector(".code").textContent).toBe(view.code);
+  expect(document.querySelector(".choice").getAttribute("aria-checked")).toBe("true");
+  expect(commands()).toEqual(["deny"]);
+  expect(said.some(line => line.startsWith("do "))).toBe(false);
+});

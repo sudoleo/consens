@@ -16091,15 +16091,25 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   `handOver` holt bei jeder Desktopanfrage eine Bestätigung für das
   angezeigte Konto ein. Der erste Fokus liegt auf der Frage. Ein erneuter
   Versuch behält die ursprüngliche Frist (`opened` oder erster Empfang).
-  `takeDownload` überträgt nach Bestätigung die Abo-Auswahl zwischen Tabs.
-  `desktop-pairing.js` koordiniert parallele Tabs über Web Locks und
-  `consensio.desktopUsed.v1` (bis zu 16 befristete Fingerabdrücke).
-  `connect/arrival.mjs` nimmt lokal genau ein Paar aus Code und State an.
-  `connect/desktop.mjs` beendet bei Ablauf auch eine offene Rückfrage.
-  `desktop/src/view.rs` gibt für die Kopplung einen leeren Knopfbefehl vor.
-  `desktop/ui/page.js` aktiviert ihn erst nach der Wahl des Zugriffs.
+  Vor der Übergabe prüft `desktop-pairing.js` den Stand über `/api/build`
+  und die lokale Challenge gegen den State. Die CSP der Seite `/app` erlaubt
+  dafür `http://127.0.0.1:*/consens/setup` (`app/core/security.py`).
+  `connect/arrival.mjs` prüft Host und Origin und nimmt eine Übergabe an.
+  Der Browser wartet auf der eigenen Seite mit der lokalen Quittung auf den
+  Abschluss. Erst nach Empfang greifen `takeDownload` für die Abo-Auswahl und
+  `consensio.desktopUsed.v2` (bis zu 16 befristete Fingerabdrücke).
+  Web Locks koordinieren die Übergabe zwischen Tabs. Abbruch, Kontowechsel
+  und Ablauf schließen die Frage am Computer.
+  `connect-setup.js` und `connect/proof.mjs` bilden die Vergleichszahl aus
+  Einmalcode und Browserkennung. `connect/desktop.mjs` gleicht Konto und Zahl
+  mit der Übergabe ab. `desktop/src/view.rs` bindet die gewählte Stufe und
+  Zahl an den aktuellen Vorgang. In `desktop/ui/page.js` beginnt die Wahl leer
+  und Vollzugriff hat eine eigene Frage mit Rückweg.
   `connect=done&state=…` prüft State und Konto gegen die im Tab gespeicherte
-  Kopplung. Ältere Programme und die Anmeldung im Menü nutzen `connect=done`.
+  Kopplung. Bei einem Eintrag mit nur der Kopplungs-ID gilt die Statusabfrage
+  im angemeldeten Konto. Ältere Programme und die Anmeldung im Menü nutzen
+  `connect=done`. Bei unklarem Ergebnis öffnet `returnIssue` auf Wunsch die
+  Verbindungen über `App.openSettings("connectionsSettingsSection")`.
   Terminalzeile und Desktop-Rückweg mit Kopplungs-ID gelten nur
   für das Gerät aus der Statusantwort, wenn es auch beim anschließenden Laden
   der Geräteliste noch vorhanden ist. Nach lokalem Ablauf der Terminalzeile
@@ -16185,7 +16195,7 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Antwort, in der es fehlte. `connectSetup.newPairing` schickt den Schlüssel beim Verbinden
   mit und lässt ihn bei 422 weg. Schließt jemand das Fenster, ohne die Zeile kopiert zu
   haben, verwirft `callOff` den Code am Server; eine kopierte kann noch unterwegs sein.
-  Neben der Zeile steht die Zahl aus Code und Schlüssel (`connectKey.number`), die auch
+  Neben der Zeile steht die Zahl aus Code und Schlüssel (`pairingNumber` in `connect-setup.js`), die auch
   das Terminal zeigt. Ist `most` nach dem Verbinden leer, sagen Fenster und Menü, dass am
   Computer noch zu entscheiden ist (`connectAccess.undecided`); das offene Fenster sieht
   dafür weiter nach.
@@ -17689,7 +17699,11 @@ Verteilung in [`docs/connect.md`](connect.md#einrichten-ohne-terminal-mac-und-wi
   `pairing.json`. Der nächste Versuch räumt diesen nach Abbruch auf.
   `connect/pair_questions.mjs` verbindet die CLI über `confirm` und `choose`
   mit `connect/pair_window.mjs` (AppKit bzw. WPF). Beide verwenden Systemknöpfe
-  und übergeben die Texte als Daten. Der WPF-Stil ist statisch, bei hohem
+  und übergeben die Texte als Daten. `local_prompt.mjs` koordiniert das aktive
+  Fenster pro Computer. Die Zugriffswahl nennt das Konto und die gespeicherten
+  Ordner aus dem bei `inspect` gelieferten `account_key`. Beim selben Konto
+  führt `checking` zu `kept` oder `unavailable` nach Abfrage des lokalen Dienstes.
+  Der WPF-Stil ist statisch, bei hohem
   Kontrast gilt der Systemstil. Bis zur Bereitschaftsmeldung
   ist ein Rückfall ins Terminal nach Prozessende möglich. Ab dann gilt nur die
   Fensterantwort. SSH und Linux bleiben beim Terminal. Die Freigabe des Browsers

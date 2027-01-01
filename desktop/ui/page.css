@@ -76,3 +76,22 @@ html:not(.mac) h1 { font-family: "Segoe UI Variable Display", "Segoe UI", sans-s
 
 @media (prefers-reduced-motion: reduce) { .spin { animation-duration: 3s; } * { transition: none !important; } }
 @media (forced-colors: active) { .go { border: 1px solid; } }
+
+[data-pair] .app { width: 42px; height: 42px; border-radius: 12px; }
+[data-pair] .app svg { width: 25px; }
+[data-pair] .brand { display: block; margin-top: 6px; font-size: 15px; letter-spacing: -.035em; }
+[data-pair] h1 { margin-top: 14px; font-size: 22px; text-wrap: balance; }
+[data-pair] .name { font-weight: 600; }
+[data-pair] .facts { margin-top: 6px; }
+[data-pair] .browser { justify-content: center; gap: 0; text-align: center; white-space: pre-line; font-size: 13px; line-height: 1.35; }
+[data-pair] .browser svg { display: none; }
+[data-pair] .code { font-size: 31px; margin-top: 12px; }
+[data-pair] .text, [data-pair] .choices { margin-top: 8px; }
+[data-pair] .change { margin: 12px auto 0; font-size: 13px; line-height: 1.4; text-wrap: balance; }
+[data-pair] .choice { padding-block: 9px; }
+[data-pair] .go { margin-top: 16px; height: auto; min-height: 46px; padding: 8px 12px; text-wrap: balance; }
+[data-pair] .cancel { color: var(--ink); font-size: 14px; font-weight: 600; }
+[data-pair] .cancel:hover { background: var(--line); }
+[data-pair][data-compact] .choice { padding-block: 6px; }
+[data-pair][data-compact] .app { display: none; }
+[data-pair][data-compact] h1 { margin-top: 8px; }

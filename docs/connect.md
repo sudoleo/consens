@@ -195,7 +195,7 @@ schließen; die Texte der öffentlichen Seiten richten sich danach
    Bei Ablehnung löscht `POST /connect/pair/decline {code, verifier?, pairing_id}`
    genau diesen offenen Code. Eine bestehende Verbindung und die Chats bleiben.
    Bei `steps: true` in Anfrage und Antwort liefert der Server auch die Restzeit in
-   Sekunden (`seconds`). Dann zeigt der Computer alle Fragen **vor** Schritt 4.
+   Sekunden (`seconds`) und `account_key` zum Anzeigen der früher erlaubten Ordner. Dann zeigt der Computer alle Fragen **vor** Schritt 4.
    `POST /connect/pair/step {code, verifier?, pairing_id, step}` gibt der Seite
    nur einen Hinweis. `window` steht für Konto und ggf. Zahl, `terminal` für die
    Kontofrage im Terminal, `number` für den Vergleich dort. Bei `access_window`,
@@ -210,7 +210,9 @@ schließen; die Texte der öffentlichen Seiten richten sich danach
 5. `GET /agent/connect/pairings/{pairing_id}` meldet der Seite
    `waiting | connected | expired` samt `device_id` bei `connected`. `waiting` kann
    `step` mitgeben, `expired` den Grund aus `decline` (`cancelled`, `mismatch` oder
-   `timeout`). Bei erneuter Einrichtung desselben Kontos beendet `kept` den
+   `timeout`). Beim selben Konto steht `checking` für die Prüfung des Dienstes.
+   `unavailable` bietet einen neuen Versuch an. Erst nach der Online-Meldung des
+   zugehörigen Geräts beendet `kept` den
    Code ohne weitere Freigabe und führt zur Rechnerwahl. Alte Seiten können
    beides ignorieren. Bei einem älteren Programm
    ohne `steps` meldet die Prüfung ohne App-Nachweis `terminal`.
@@ -259,8 +261,8 @@ Probe: Code `K7QXM-3PRTA`, `key` `00112233445566778899aabbccddeeff` → `9470 90
   Zahl. Nur ein ausdrückliches Ja setzt die Kopplung fort. Nein, Enter oder eine
   ungültige Antwort brechen ab. Der Browser erhält keine Freigabe. Mit einer neuen
   Zeile auf consens.io lässt sich der Vergleich wiederholen.
-- Das Fenster der App braucht die Zahl nicht: Sie hat den Browser auf diesem Computer
-  selbst geöffnet und nimmt den Code nur mit ihrem eigenen `state` und `verifier`.
+- Bei der [Übergabe an die App](#einrichten-ohne-terminal-mac-und-windows) stehen die Zahl und
+  die Auswahl im selben Fenster. Der Knopf bestätigt beides gemeinsam.
 
 Mit `guided` unterscheidet der Server `expired_code`, `used_code` und `replaced_code`
 (404), solange er den Grund noch kennt. Sonst und für ältere Programme gilt
@@ -401,36 +403,44 @@ Der einmalige Downloadvermerk trägt die Abo-Auswahl zum Rückweg von der App.
 
 **Übergabe an die App**
 
-Die App erzeugt pro Versuch ein lokales Geheimnis (`verifier`) und übergibt
-dessen SHA-256-Wert als `state`. Sie lauscht auf `127.0.0.1:<port>` und öffnet
+Die App erzeugt pro Versuch ein lokales Geheimnis (`verifier`) und bildet
+`challenge = SHA-256(verifier)` sowie `state = SHA-256("consens-desktop-1:" + challenge)`
+als Hexwerte. Sie lauscht auf `127.0.0.1:<port>` und öffnet
 `<Basis>/app?connect=desktop&port=<port>&state=<state>&opened=<Millisekunden>`.
-Die Seite entfernt die Angaben aus der Adresse. Sie zeigt die vollständige
-Kontoadresse und fragt „Diesen Mac mit consens verbinden?“ bzw. „Diesen PC
-mit consens verbinden?“. Die Überschrift erhält den Fokus. „Konto wechseln“
-führt über die Anmeldung zu einer eigenen Bestätigung. „Abbrechen“ verwirft
-die Anfrage. Für diesen Versuch gelten zehn Minuten ab dem Öffnen in der App.
+Die Seite entfernt die Angaben aus der Adresse. Zehn Minuten ab dem Öffnen
+bleibt der Vorgang gültig. Die App prüft die Frist selbst.
 
-Erst die Bestätigung holt den Code (`POST /agent/connect/pairings` mit
-`state` als `challenge`). Die Seite übernimmt die Abo-Auswahl für dasselbe
-Konto und leitet das Fenster auf
-`http://127.0.0.1:<port>/pair?code=<code>&state=<state>`. Der Tab behält
-Konto, Kopplungs-ID und `state` für die Rückkehr. Andere Tabs desselben
-Browsers erkennen eine abgeschlossene Übergabe an einem zeitlich begrenzten
-Fingerabdruck. Die App prüft die Anfrage einmalig auf dem eigenen Computer,
-auch bei mehreren Browsern. Sie antwortet mit einer Umleitung ohne Code
-und mit `Referrer-Policy: no-referrer`.
+„Mit der consens-App fortfahren?“ zeigt Computer und Kontoadresse. Der Fokus
+liegt auf der Frage. „Konto wechseln“ führt zur Anmeldung. Nach „Konto
+bestätigen“ prüft die Seite den Stand der Webseite und liest unter
+`http://127.0.0.1:<port>/consens/setup` die Challenge. Nur bei passendem
+State fordert sie mit dieser Challenge und ihrem Browserschlüssel einen
+Einmalcode bei consens an. Die lokale Adresse akzeptiert nur den genauen
+Host und die Herkunft der eingerichteten Seite. Je nach Browser kann eine
+Freigabe für lokale Verbindungen nötig sein.
 
-Im Fenster der App stehen die Kontoadresse, der freizugebende Browser und
-die drei Zugriffsstufen. Erst die Wahl einer Stufe schaltet „Mein Konto verbinden“
-frei. „Ganzen Computer freigeben …“ verlangt eine eigene Bestätigung. Schließen bricht
-ab. Bei Erfolg öffnet der wartende Tab `<Basis>/app?connect=done&state=<state>`
-und setzt die Einrichtung am bestätigten Computer fort. Bei Ablauf startet
-man die Verbindung in der App erneut.
+Die Seite bleibt auf consens und übergibt State, Code und den Prüfwert
+für Code, E-Mail und Vergleichszahl in einer POST-Anfrage. Die App nimmt
+die Übergabe einmal an. Erst die Empfangsbestätigung überträgt die Abo-Auswahl
+und markiert den Link in diesem Browser als verwendet. Mit der Quittung
+wartet der Tab auf das Ergebnis oder beendet seine Frage beim Abbrechen.
+Das lokale Geheimnis gibt das Programm nur bei consens an.
 
-Die Seite versteht auch `connect=mac`, Anfragen ohne Startzeit und die
-Rückkehr älterer Programme ohne `state`. Ein Programm ohne passenden
-SHA-256-Wert braucht ein Update. Die App prüft ihre eigene Frist unabhängig
-vom Browser. Ein Aufruf von `connect=done` aus dem Menü dient der Anmeldung.
+Die App berechnet aus dem Code und dem von consens bestätigten Browserschlüssel
+dieselbe [Vergleichszahl](#die-zahl-beim-verbinden) wie der Browser. Sie prüft
+den Prüfwert mit der von consens gemeldeten Kontoadresse. Das Fenster zeigt
+Konto, Browser und Zahl. Nach Wahl von „Neuer Ordner“, „Deine Ordner“ oder
+„Ganzer Computer“ wird „Zahl stimmt – Konto verbinden“ aktiv. Vollzugriff
+erfordert eine weitere Bestätigung. „Zurück zur Auswahl“ lässt die Frage offen.
+Die Antwort gehört zur Vorgangskennung, Zahl und Stufe.
+
+Bei Erfolg öffnet der wartende Tab `<Basis>/app?connect=done&state=<state>`.
+Er prüft die gespeicherte Kopplung im angemeldeten Konto und die Gerätekennung
+in der Computerliste. Auch bei einer Anmeldung oder einem Versionswechsel
+bleibt der Vorgang im Tab. Eine ältere Rückkehr mit Kopplungs-ID kann die
+Statusprüfung fortsetzen. Ohne eindeutige Bestätigung führt „Verbindungen
+öffnen“ direkt zur Liste. Ein Aufruf von `connect=done` aus dem Menü dient
+der Anmeldung. Eine neue Einrichtung setzt die App mit Vergleichszahl voraus.
 
 Am Mac lädt der Hauptknopf die App für Apple-Chips (`apps.mac`), ein kleiner Link
 darunter die für Intel (`apps.mac_intel`): Der Browser verrät den Chip nicht. Unter
@@ -462,8 +472,9 @@ Sie besteht aus zwei Prozessen und enthält keine zweite Logik:
 - Das Programm aus `connect/` läuft in mitgeliefertem Node als `consens-connect
   desktop`. Über seine Ausgabe schreibt es bei jeder Änderung den ganzen Zustand als
   eine Zeile JSON (`connect/desktop.mjs`, `desktop/src/state.rs`), über die Eingabe
-  liest es einen Befehl je Zeile: `connect`, `confirm <level> <id> [confirmed]`,
-  `decline <id>`, `pause`, `resume`,
+  liest es einen Befehl je Zeile: `connect`, `confirm <level> <id> [Bestätigung]`
+  (im Browserweg die acht Ziffern, bei Vollzugriff mit Präfix `confirmed`),
+  `decline <id> [window]`, `pause`, `resume`,
   `disconnect`, `signin`, `seen`, `folder`, `web`, `download`, `adopted`,
   `person <JSON>` ([Am Computer entscheiden](#am-computer-entscheiden)),
   `stop_run <chat> <request>` (ohne `request` von älteren Hüllen: der erste Lauf des Chats),
@@ -4697,9 +4708,10 @@ anfangs für 650 ms gesperrt. Tab steuert sie an, Escape und Schließen brechen 
 Das Fenster liegt über den anderen und lässt auf breiten Bildschirmen die Mitte
 für die Zahl im Browser frei. Der Zugriff hat drei gleichwertige Knöpfe mit
 Erklärungen. Nur „Ganzen Computer freigeben …“ öffnet eine weitere Frage.
-Die Erklärung gilt für alle Chats auf diesem Computer. Das Fenster nennt
-die Rechte und verweist zum Ändern auf die Zeile in der Hilfe unter
-`/help/connect#files`. Die in `access.json` gespeicherte Obergrenze
+Jede Wahl nennt die vollständige Adresse und kündigt die Fortsetzung im
+geöffneten Tab an. „Deine Ordner“ zeigt auch frühere Freigaben dieses Kontos.
+Nach einer Unterbrechung der aktiven Sitzung gilt die Wartezeit erneut.
+Ein neuerer Versuch löst die offene Frage ab. Die in `access.json` gespeicherte Obergrenze
 `most` ist `own`, `folder` oder nach der zusätzlichen Bestätigung `all`.
 
 AppKit nutzt Systemfarben und die AppKit-Knöpfe. Windows PowerShell nutzt
@@ -6494,8 +6506,13 @@ jeden Abruf Pflicht.
    `node scripts/build_connect.mjs --check --release` und die Installationsprobe
    mit dem Freigabestand ausführen. Ohne Desktop-Angebot bleiben
    `CONNECT_APP_MAC_URL`, `CONNECT_APP_MAC_INTEL_URL` und `CONNECT_APP_WINDOWS_URL`
-   leer. Beim Anbieten der App Desktop-Hülle und Programm gemeinsam prüfen
-   und nur geprüfte, signierte Downloads verlinken.
+   leer. **Reihenfolge für das Desktop-Angebot** – zuerst die Webseite mit
+   allen nachgeladenen Dateien einschließlich `connect-setup` ausliefern.
+   Aufruf in einem bereits offenen Tab, Aktualisierung, Vergleichszahl und
+   Rückkehr in einem frischen Tab prüfen. Bei einem Versionswechsel die
+   offene Seite mit „Seite aktualisieren“ fortsetzen. Dann die gemeinsame
+   Fassung von Desktop-Hülle und Programm prüfen. Erst danach geprüfte,
+   signierte Downloads verlinken.
 4. Server, Oberfläche, Anleitung, beide Installer, Manifest und das dazugehörige
    signierte Programm gemeinsam freigeben. Der manuelle Workflow
    `deploy-render.yml` prüft den gewählten Commit vor jedem Render-Aufruf

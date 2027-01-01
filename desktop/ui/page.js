@@ -72,7 +72,7 @@
       if (!choice?.confirm || view.busy) return;
       window.show({
         ...view, title: choice.title, text: choice.text, careful: true, choices: [], more: null,
-        button: { text: choice.confirm, command: choice.command }, confirming: true,
+        button: { text: choice.confirm, command: choice.command }, confirming: true, previous: view.back ? view : null,
       });
       document.querySelector(".cancel")?.focus();
     });
@@ -106,6 +106,7 @@
       make("h1", "", view.title),
     ];
     if (view.name) parts.push(make("p", "name", view.name));
+    if (view.full_access && view.facts.length) parts.push(make("div", "facts", ...view.facts.map(fact)));
     if (view.code) parts.push(make("p", "code", view.code));
     if (view.text) parts.push(make("p", "text", view.text));
     if (view.quote) {
@@ -115,7 +116,8 @@
       if (view.to_the_end) parts.push(make("p", "to-the-end", view.to_the_end));
     }
     if (view.choices.length) parts.push(choices(view, go));
-    if (view.facts.length) parts.push(make("div", "facts", ...view.facts.map(fact)));
+    if (view.confirming && view.change_access) parts.push(make("p", "change", view.change_access));
+    if (!view.full_access && view.facts.length) parts.push(make("div", "facts", ...view.facts.map(fact)));
     if (view.busy) {
       const spin = drawing("0 0 18 18", { class: "spin", fill: "none", stroke: "currentColor", "stroke-width": 2, "stroke-linecap": "round" }, "M9 1.5A7.5 7.5 0 0 1 16.5 9");
       go.append(spin);
@@ -123,11 +125,24 @@
       go.setAttribute("aria-busy", "true");
     }
     parts.push(go);
+    if (view.previous) {
+      const back = make("button", "cancel back", view.back);
+      back.type = "button";
+      back.addEventListener("click", () => {
+        window.show(view.previous);
+        document.querySelector('.choice[aria-checked="true"]')?.focus();
+      });
+      parts.push(back);
+    }
     if (view.more) parts.push(button("cancel", view.more.command, view.busy, view.more.text));
     if (view.cancel.text) parts.push(button("cancel", view.cancel.command, view.busy, view.cancel.text));
     const main = make("main", "question", ...parts);
     main.setAttribute("role", "dialog");
     main.setAttribute("aria-label", view.title.replace("\n", " "));
+    if (view.full_access) {
+      main.dataset.pair = "";
+      main.querySelector(".app").after(make("strong", "brand", "consens"));
+    }
     if (view.careful) main.dataset.careful = "";
     if (view.confirming) main.dataset.confirming = "";
     return main;

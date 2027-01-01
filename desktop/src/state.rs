@@ -141,6 +141,7 @@ pub struct Pairing {
     pub account: String,
     /// The browser that is approved together with this connection.
     pub browser: String,
+    pub number: String,
     pub error: String,
 }
 

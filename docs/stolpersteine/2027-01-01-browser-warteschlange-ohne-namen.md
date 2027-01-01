@@ -10,4 +10,6 @@
 
 Am 01.01.2027 auch mit „another browser or rules run (11 earlier run(s) waiting too)“ reproduziert.
 
+Am 01.01.2027 auch bei neun wartenden Läufen. Die gemeinsame Statusdatei zeigte den aktiven Lauf mit Startzeit.
+
 **Vorschlag:** Bei fehlender lokaler Angabe auch für weitere Wartende in der gemeinsamen Statusdatei nachsehen.

@@ -9,6 +9,7 @@ from test_phase4_frontend import _json, phase4_server  # noqa: F401
 @pytest.mark.parametrize("view,platform,reason,outcome", [
     (DESKTOP, "Mac", "mismatch", "Die Zahlen stimmten nicht überein"),
     (PHONE_DARK, "Windows", "timeout", "Die Zeit ist abgelaufen"),
+    (DESKTOP, "Mac", "unavailable", "Dieser Computer war nicht erreichbar"),
     (DESKTOP, "Windows", "cancelled", "Verbindung abgebrochen"),
 ])
 def test_local_pairing_questions(browser, phase4_server, view, platform, reason, outcome):
@@ -25,13 +26,13 @@ def test_local_pairing_questions(browser, phase4_server, view, platform, reason,
         number = dialog.locator(".connect-number strong")
         expect(number).to_have_text(re.compile(r"\d{4} \d{4}"))
         digits = number.inner_text()
-        for step, words in [("window", "Auf deinem " + ("Mac" if platform == "Mac" else "PC")),
+        for step, words in [("checking", "Verbindung wird geprüft"), ("window", "Auf deinem " + ("Mac" if platform == "Mac" else "PC")),
                             ("access_window", "Wähle im Fenster"), ("all_window", "Bestätige den Vollzugriff"),
                             ("all_terminal", "im Terminal" if platform == "Mac" else "in PowerShell")]:
             state["step"] = step
             page.evaluate("window.dispatchEvent(new Event('focus'))")
             expect(dialog).to_contain_text(words, timeout=8000)
-            expect(dialog).to_have_attribute("data-step", "2" if step == "window" else "3")
+            expect(dialog).to_have_attribute("data-step", "2" if step in ("checking", "window") else "3")
             expect(dialog.locator(".connect-command")).to_have_count(0)
             if step == "window":
                 expect(number).to_have_text(digits)

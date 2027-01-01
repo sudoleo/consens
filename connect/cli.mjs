@@ -117,14 +117,36 @@ class Cli {
       previous = readDevice(this.paths);
       const log = previous && logger(this.paths);
       questions = new PairQuestions({
-        open: this.openPair, lang: this.lang, ask, print: this.print, signal: interrupted.signal,
+        open: this.openPair, dir: this.paths.computer, lang: this.lang, ask, print: this.print, signal: interrupted.signal,
         decline: reason => { this.declined = reason; return false; },
       });
       device = await pair({ paths: this.paths, code, installing, base: this.flags.base || this.env.CONSENS_BASE || BASE, lang: this.lang, print: this.print, ask,
         guidance: () => questions.timeout?.aborted ? "timeout" : this.declined === "pair.browser_no" ? "mismatch" : "cancelled",
-        confirm: questions.confirm.bind(questions), choose: () => questions.choose(),
+        confirm: async (...args) => {
+          if (previous && running?.pid && !running.localPrompts && this.openPair) {
+            this.declined = "access.old";
+            return false;
+          }
+          return questions.confirm(...args);
+        },
+        choose: folders => questions.choose(folders), superseded: stop,
+        repair: async (before, active) => {
+          const result = await this.service.repair().catch(() => null);
+          if (!result?.ok) return false;
+          for (let i = 0; i < 20 && active(); i++) {
+            const live = await this.pairedStatus(before);
+            if (live?.device && live.device !== before.id) return false;
+            if (live?.device === before.id && live.online === true && !live.stopping) return true;
+            await sleep(250);
+          }
+          return false;
+        },
         current: () => !questions.signal.aborted && !appSetUp(this.paths) });
       if (device?.kept) {
+        if (device.online !== undefined) {
+          this.say(device.online ? "pair.done" : "pair.unavailable");
+          return device.online ? 0 : 1;
+        }
         this.say("pair.still", { account: plainAddress(previous.account) });
         return this.repair();
       }

@@ -2807,6 +2807,17 @@ Automatisiert: `letters.test.mjs`, `test_connect_letters_real.py`. Mit echten Ab
 - [ ] Bei „Modelle von consens“ und beim Tageskontingent steht nirgends Geld.
 - [ ] Computer ausschalten: Der letzte Stand bleibt mit seiner Zeit stehen. Seite schließen: Das Programm liest nicht weiter.
 
+## Kopplung über die Desktop-App
+
+- [ ] In beiden Sprachen und Farbschemata Konto, Computer, Browser und gleiche
+      Zahl prüfen. Am Anfang ist keine Stufe ausgewählt. Vollzugriff öffnet
+      eine zweite Frage. Zurück zur Auswahl und Abbrechen getrennt prüfen.
+- [ ] Neuen und schon geöffneten Tab mit der aktuellen App prüfen. Auch nach
+      Anmeldung oder Aktualisierung erscheint der richtige Computer. Bei
+      unklarem Ausgang die Liste mit „Verbindungen öffnen“ prüfen.
+- [ ] Fenster beim Vergleichen schließen und mit der App erneut beginnen.
+      Für den nächsten Vorgang eine eigene Zahl und leere Auswahl prüfen.
+
 ## Kopplung über die Zeile im Browser
 
 - [ ] Mac und Windows jeweils auf Deutsch und Englisch mit einem Testkonto.
@@ -2820,7 +2831,10 @@ Automatisiert: `letters.test.mjs`, `test_connect_letters_real.py`. Mit echten Ab
       Keine Vorauswahl. Mit Tab und Umschalt+Tab jeden Knopf erreichen,
       mit VoiceOver bzw. Narrator Namen und Erklärung prüfen. Erst bewusst
       bestätigen. Drei Zugriffsarten, nur Vollzugriff fragt noch einmal.
-      Alle Chats, Befehle ohne Rückfrage und Ort für Änderungen sind klar.
+      Befehle, Löschen und Senden von Daten sind klar. Konto und frühere
+      Freigaben prüfen. Nach Sperre, Benutzerwechsel oder Fokusverlust erneut
+      auf die Klicksperre achten. Eine zweite Zeile ersetzt die erste Frage.
+      Dasselbe Konto nur bei erreichbarem Dienst als verbunden anzeigen.
 - [ ] Helle und dunkle Systemdarstellung, unter Windows auch hoher Kontrast
       und 150 % Skalierung. Titel „consens“, eigenes Zeichen, Knöpfe und
       längere Adressen vollständig lesbar. Keine Frage verdeckt die Zahl

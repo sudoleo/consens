@@ -1,4 +1,8 @@
 import assert from "node:assert/strict";
+import path from "node:path";
+import { spawn } from "node:child_process";
+import { Computer } from "../../connect/computer.mjs";
+import { openPairWindow } from "../../connect/pair_window.mjs";
 import test from "node:test";
 
 import { accessOf } from "../../connect/app.mjs";
@@ -15,14 +19,19 @@ const code = "K7QXM-3PRTA";
 const account = "alex@example.org";
 const device = { device_id: "new", token: "cns_dev_" + "b".repeat(43), account_key: "c0".repeat(12), pending: true };
 
-async function trial(t, answers, { lang = "de", previous, fallback = [], steps = true, seconds = 300, automatic = false, failStep } = {}) {
+async function trial(t, answers, { lang = "de", previous, fallback = [], steps = true, seconds = 300, automatic = false, failStep, repairStatus, folders, events = [] } = {}) {
   const paths = locate({ CONSENS_HOME: tempDir(t), CONSENS_FILES: tempDir(t) });
+  if (folders) writeJson(path.join(paths.accounts, device.account_key, "access.json"), { folders });
+  if (repairStatus) {
+    const door = await listen(paths, { status: () => repairStatus });
+    t.after(() => door.close());
+  }
   const key = await Browser.make("Safari\n\u202e$(whoami) & _");
   const reports = [], windows = [], terminal = [], printed = [];
   const server = await FakeServer.open(t, { pages: {
-    "/connect/pair/inspect": { account, key, pairing_id: "a".repeat(32), steps, seconds },
+    "/connect/pair/inspect": { account, key, pairing_id: "a".repeat(32), steps, seconds, account_key: previous === account ? "ab".repeat(12) : device.account_key },
     "/connect/pair/step": body => { reports.push(body.step); return body.step === failStep ? [503, {}] : [204, ""]; },
-    "/connect/pair/decline": () => [204, ""],
+    "/connect/pair/decline": body => { events.push(body.reason); return [204, ""]; },
     "/connect/pair": () => [201, device],
     "/connect/device/pairing": () => [204, ""],
     "/connect/device": () => [204, ""],
@@ -61,6 +70,7 @@ for (const lang of ["de", "en"]) {
       assert.equal(accessOf(paths, saved).local().devices[0].id, key.id);
       assert.deepEqual(terminal, []);
       assert.deepEqual(reports, ["window", "access_window", ...(level === "all" ? ["all_window"] : [])]);
+      for (const q of windows.slice(1)) assert.equal(q.account, account);
       assert.equal(windows[0].number, pairingNumber(code, key.id));
       assert.ok(JSON.stringify(windows[0]).includes(account));
       assert.ok(!JSON.stringify(windows[0]).includes("\u202e"));
@@ -139,6 +149,8 @@ for (const platform of ["darwin", "win32"]) {
           const source = platform === "win32" ? Buffer.from(args.at(-1), "base64").toString("utf16le") : args.at(-1);
           assert.ok(!source.includes(name) && !args.join(" ").includes(name));
           assert.match(source, platform === "win32" ? /HighContrast/ : /NSImageView/);
+          assert.match(source, platform === "win32" ? /WTSGetActiveConsoleSessionId/ : /CGSessionCopyCurrentDictionary/);
+          assert.match(source, platform === "win32" ? /OpenInputDesktop/ : /CGSSessionScreenIsLocked/);
           assert.match(source, platform === "win32" ? /IsDefault = \$false/ : /keyEquivalent = ""/);
           assert.match(source, platform === "win32" ? /IsEnabled = \$false/ : /enabled = false/);
           return spawn(process.execPath, ["-e", "const q=JSON.parse(require('fs').readFileSync(0,'utf8')); if(q.guard<600||q.name!=="+JSON.stringify(name)+") process.exit(2);"+script], opts);
@@ -150,13 +162,15 @@ for (const platform of ["darwin", "win32"]) {
 }
 
 test("repair of the same account retires the line without changing the existing browser or level", async t => {
-  t.mock.method(Service.prototype, "repair", async () => ({ ok: true }));
-  const { server, paths, windows, terminal, result } = await trial(t, [], { previous: account });
+  const events = [];
+  t.mock.method(Service.prototype, "repair", async () => { events.push("repair"); return { ok: true }; });
+  const { server, paths, windows, terminal, result } = await trial(t, [], { previous: account, events, repairStatus: { online: true, device: "original" } });
+  assert.deepEqual(events, ["repair", "kept"]);
   assert.equal(result, 0);
   assert.deepEqual(windows, []);
   assert.deepEqual(terminal, []);
   assert.equal(readDevice(paths).token, "old");
-  assert.deepEqual(server.asked, ["/connect/pair/inspect", "/connect/pair/decline"]);
+  assert.deepEqual(server.asked, ["/connect/pair/inspect", "/connect/pair/step", "/connect/pair/decline"]);
 });
 
 test("only readiness and verified completion go to the terminal on a normal first connection", async t => {
@@ -187,7 +201,9 @@ for (const lang of ["de", "en"]) {
         const question = Object.assign(q, { previous, number }).question("");
         assert.match(question.title, /\?$/);
         assert.equal(question.buttons.at(-1).id, "cancel");
-        assert.equal(question.buttons.some(b => b.id === "mismatch"), !!number);
+        assert.equal(question.buttons.length, 2);
+        if (number) assert.match(question.compare, lang === "de" ? /dauerhaft/ : /stays approved/);
+        if (previous) assert.match(question.account, lang === "de" ? /^Neu/ : /^New/);
         if (number) assert.match(question.buttons[0].label, lang === "de" ? /Zahl stimmt/ : /Numbers match/);
         if (previous) assert.match(question.text, lang === "de" ? /unterbricht/ : /interrupts/);
       }
@@ -195,11 +211,83 @@ for (const lang of ["de", "en"]) {
     const access = q.question("access"), full = q.question("all");
     for (const question of [access, full]) assert.match(question.title, /\?$/);
     const [own, folder, all] = access.buttons;
-    assert.match(own.detail, lang === "de" ? /nur/ : /only/);
-    assert.match(folder.detail, lang === "de" ? /fragt/ : /asks/);
-    assert.match(all.detail, lang === "de" ? /allen Chats.*ohne Rückfrage.*Befehle.*Internetadressen/ : /all chats.*commands.*web addresses.*without asking/);
-    assert.match(full.text, lang === "de" ? /allen Chats.*Rechten.*Dateien.*Befehle/ : /all chats.*permissions.*files.*commands/);
-    assert.match(full.hint, lang === "de" ? /Zugriff.*(?:Terminal|PowerShell).*Hilfe/ : /access.*help.*(?:terminal|PowerShell)/);
+    assert.match(own.detail, lang === "de" ? /andere Dateien/ : /other files/);
+    assert.match(folder.detail, lang === "de" ? /Zustimmung/ : /approval/);
+    assert.match(all.detail, lang === "de" ? /Full Auto.*Befehle.*Internetadressen/ : /Full auto.*commands.*web addresses/);
+    assert.match(full.text, lang === "de" ? /Rechten.*Dateien.*löschen.*Befehle.*Schutzregeln/ : /permissions.*files.*delete|delete files.*commands.*safeguards/);
+    assert.match(full.text, lang === "de" ? /Daten ins Internet senden/ : /send data over the internet/);
+    for (const view of [access, full]) assert.match(view.hint, lang === "de" ? /geöffneten Tab/ : /open consens.io tab/);
     assert.equal(full.buttons[0].label, lang === "de" ? "Vollzugriff erlauben" : "Allow full access");
+  });
+}
+
+test("repair waits for the matching online worker before retiring a line as kept", async t => {
+  for (const online of [true, false]) {
+    const events = [];
+    const task = t.mock.method(Service.prototype, "repair", async () => { events.push("repair"); return { ok: online }; });
+    const { result, reports } = await trial(t, [], { previous: account, events, repairStatus: { device: "other", online } });
+    assert.equal(result, 1);
+    assert.deepEqual(events, ["repair", "unavailable"]);
+    assert.deepEqual(reports, ["checking"]);
+    task.mock.restore();
+  }
+});
+
+test("saved folder grants accompany the choice on reconnection", async t => {
+  const name = path.resolve("/Example\n\u202e & (folder)");
+  const { windows, result } = await trial(t, ["connect", "all", "allow"], {
+    folders: [{ id: "123456789abc", path: name }], previous: "kim@example.org",
+  });
+  assert.equal(result, 0);
+  assert.match(windows[1].folders[0], /Example.*folder/);
+  assert.doesNotMatch(windows[1].folders[0], /[\n\u202e]/);
+});
+
+test("the newest attempt takes the place of an open question", async t => {
+  const paths = locate({ CONSENS_HOME: tempDir(t), CONSENS_FILES: tempDir(t) });
+  const server = await FakeServer.open(t, { pages: {
+    "/connect/pair/inspect": ({ code: typed }) => [200, { account: typed === code ? account : "kim@example.org",
+      order: typed === code ? 1 : 2, seconds: 2, steps: true, pairing_id: (typed === code ? "a" : "b").repeat(32) }],
+    "/connect/pair/step": () => [204, ""], "/connect/pair/decline": () => [204, ""],
+  } });
+  const { promise, resolve } = Promise.withResolvers();
+  let active = 0, peak = 0;
+  const start = value => main(["pair", value, "--home", paths.home, "--base", server.base, "--no-service"], {
+    env: { CONSENS_FILES: paths.files }, ask: () => assert.fail(), print() {},
+    openPair: async (q, { signal, ready }) => {
+      peak = Math.max(peak, ++active);
+      await ready();
+      if (q.account === account) {
+        resolve();
+        await new Promise(done => signal.addEventListener("abort", done, { once: true }));
+      }
+      active--;
+      return "cancel";
+    },
+  });
+  const first = start(code);
+  await promise;
+  const then = Date.now();
+  await Promise.all([first, start("A7QXM-3PRTA")]);
+  assert.equal(peak, 1);
+  assert.ok(Date.now() - then < 1500);
+});
+
+for (const platform of ["darwin", "win32"]) {
+  test(platform + ": local confirmation belongs to the interactive user", async t => {
+    const dir = tempDir(t);
+    const worker = new Computer({ dir, platform });
+    const sent = [];
+    worker.start = async () => {};
+    worker.send = async kind => sent.push(kind);
+    const outcome = await openPairWindow({ buttons: [{ id: "cancel" }] }, { dir, platform,
+      signal: AbortSignal.timeout(3000),
+      start: (_program, _args, opts) => spawn(process.execPath, ["-e", "process.stdin.resume(); console.log('ready'); setTimeout(()=>console.log('cancel'),350)"], opts),
+      ready: async () => {
+        for (const kind of ["click", "key", "type"]) await assert.rejects(worker.ask(kind, { window: 12 }), { code: "persons" });
+      } });
+    assert.equal(outcome, "cancel");
+    await worker.ask("key");
+    assert.deepEqual(sent, ["key"]);
   });
 }

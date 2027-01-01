@@ -123,9 +123,17 @@ async function progress({ base, token }, request, waiting) {
   if (!response?.ok) throw Object.assign(new Error("pending"), { code: response?.status === 401 ? "expired_code" : "network" });
 }
 
+const questions = new Map();
+
+function savedFolders(paths, key) {
+  if (typeof key !== "string" || !ACCOUNT_KEY.test(key)) return [];
+  const file = path.join(accountDir(paths, key), "access.json");
+  return new Access({ file }).state.folders.filter(folder => !folder.removed).map(folder => folder.path);
+}
+
 /** A supporting server can describe the local questions before exchanging the
  * code. Older servers reserve a pending device while the access question is open. */
-export async function pair({ paths, code, verifier, installing = false, base = BASE, ask = askTerminal, confirm, choose, guidance, print = console.log, onDecline = (key) => print(say(key, lang)),
+export async function pair({ paths, code, verifier, installing = false, base = BASE, ask = askTerminal, confirm, choose, guidance, superseded, repair, print = console.log, onDecline = (key) => print(say(key, lang)),
   request = globalThis.fetch, lang, current = () => true }) {
   const server = checkBase(base);
   const mark = () => readJson(paths.pairing, null, { damaged: null });
@@ -158,15 +166,13 @@ export async function pair({ paths, code, verifier, installing = false, base = B
   const closeCode = reason => post(server, "/connect/pair/decline", {
     ...proof, pairing_id: said.pairing_id, ...(steps && { reason }),
   }, request).catch(() => {});
-  if (installing && before?.base === server && before.account.toLowerCase() === account.toLowerCase()) {
-    if (steps) await closeCode("kept");
-    return { kept: true };
-  }
+  const unchanged = installing && before?.base === server && before.account.toLowerCase() === account.toLowerCase()
+    && (!said.account_key || before.key === said.account_key);
 
   // An invalid or older code must not even displace a question. The order
   // comes from the server, independent of when the inspection arrived.
   const order = Number.isSafeInteger(said.order) ? said.order : 0;
-  const attempt = { id: randomUUID(), order, base: server, pid: process.pid };
+  const attempt = { id: randomUUID(), order, base: server, pid: process.pid, pairing: said.pairing_id };
   const mine = () => mark()?.id === attempt.id;
   const same = () => current() && readDevice(paths)?.token === before?.token;
   const active = () => same() && mine();
@@ -186,6 +192,22 @@ export async function pair({ paths, code, verifier, installing = false, base = B
   } catch (error) {
     throw error.code === "replaced_code" ? error : unwritten(error);
   }
+  // The terminal and the desktop can run in separate processes. The file is
+  // authoritative, even when both questions happen to share an event loop.
+  const older = questions.get(paths.pairing);
+  const local = { superseded };
+  questions.set(paths.pairing, local);
+  if (older?.superseded) {
+    older.superseded();
+    await new Promise(resolve => setImmediate(resolve));
+  }
+  const watch = superseded && setInterval(() => {
+    try {
+      if (mine() && same()) return;
+    } catch { /* Without ownership no answer is accepted. */ }
+    clearInterval(watch);
+    superseded();
+  }, 50);
   let room, device, timer;
   let saved = false;
   try {
@@ -195,10 +217,18 @@ export async function pair({ paths, code, verifier, installing = false, base = B
       if (steps && active()) await post(server, "/connect/pair/step", { ...proof, pairing_id: said.pairing_id, step }, request);
     };
     const decline = async () => {
-      if (said.pairing_id && mine()) await closeCode(guidance?.());
+      if (said.pairing_id && (mine() || (steps && order && mark()?.pairing !== said.pairing_id))) await closeCode(guidance?.());
       return null;
     };
     if (!active()) return decline();
+    if (unchanged) {
+      if (!repair) return { kept: true };
+      if (said.account_key) await report("checking");
+      const online = await repair(before, active);
+      if (!active()) return decline();
+      if (steps) await closeCode(online ? "kept" : said.account_key ? "unavailable" : "cancelled");
+      return { kept: true, online };
+    }
     if (confirm) {
       const previous = before && before.account !== account ? plainAddress(before.account) : "";
       const number = browser ? pairingNumber(wanted, browser.id) : "";
@@ -217,7 +247,7 @@ export async function pair({ paths, code, verifier, installing = false, base = B
       }
     }
     if (!active()) return decline();
-    const selected = steps && await choose();
+    const selected = steps && await choose(savedFolders(paths, said.account_key));
     if (steps && (!selected || !active())) return decline();
     try {
       room = reserve(paths.device);
@@ -230,7 +260,7 @@ export async function pair({ paths, code, verifier, installing = false, base = B
     }, request);
     if (!/^cns_dev_[A-Za-z0-9_-]{43}$/.test(token || "")) throw Object.assign(new Error("token"), { code: "network" });
     device = { id, token, account, key, base: server, name, ...(order ? { order } : {}) };
-    if (!ACCOUNT_KEY.test(key)) throw Object.assign(new Error("account_key"), { code: "network" });
+    if (!ACCOUNT_KEY.test(key) || (steps && said.account_key && key !== said.account_key)) throw Object.assign(new Error("account_key"), { code: "network" });
     if (!active()) return null;
     if (installing && before?.base === server && before.key === key) return { kept: true };
     try {
@@ -248,7 +278,7 @@ export async function pair({ paths, code, verifier, installing = false, base = B
         else clearInterval(timer);
       }, 20_000);
     }
-    const level = selected || (choose && await choose());
+    const level = selected || (choose && await choose(savedFolders(paths, key)));
     clearInterval(timer);
     if ((choose && !level) || !active()) return null;
     if (pending) await progress(device, request, false);
@@ -274,6 +304,8 @@ export async function pair({ paths, code, verifier, installing = false, base = B
     if (steps && !device && mine()) await closeCode("cancelled");
     throw error;
   } finally {
+    clearInterval(watch);
+    if (questions.get(paths.pairing) === local) questions.delete(paths.pairing);
     clearInterval(timer);
     room?.drop();
     if (device && !saved) await release(device, request);

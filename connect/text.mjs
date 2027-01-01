@@ -108,29 +108,29 @@ const MESSAGES = {
   "pair.check": ["Stimmen Konto und Zahl?", "Do the account and number match?"],
   "pair.mine": ["Ist das dein Konto?", "Is this your account?"],
   "pair.change": ["Zu diesem Konto wechseln?", "Switch to this account?"],
-  "pair.from": ["Bisher: {previous}", "Current account: {previous}"],
-  "pair.warning": ["Der Wechsel unterbricht laufende Antworten und Aufgaben, aber deine Chats bleiben erhalten.", "Switching interrupts answers and tasks in progress but keeps your chats."],
+  "pair.from": ["Bisher: {previous}", "Current: {previous}"],
+  "pair.warning": ["Der Wechsel unterbricht laufende Antworten und Aufgaben. Das neue Konto kann deine Abos auf diesem Computer nutzen.", "Switching interrupts answers and tasks in progress. The new account can use your plans on this computer."],
   "pair.plans": ["Dieses Konto kann deine Abos auf diesem Computer nutzen.", "This account can use your plans on this computer."],
   "pair.for_browser": ["Browser: {name}", "Browser: {name}"],
-  "pair.compare": ["Erlaube den Browser nur, wenn die Zahl auf consens.io übereinstimmt.", "Allow this browser only if the number on consens.io matches."],
+  "pair.compare": ["Vergleiche die Zahl mit consens.io. Wenn du bestätigst, erlaubst du diesem Browser dauerhaft den Zugriff.", "Compare the number with consens.io. If you confirm, this browser stays approved for access."],
   "pair.connect": ["Mein Konto verbinden", "Connect my account"],
   "pair.match": ["Zahl stimmt – Konto verbinden", "Numbers match – connect account"],
   "pair.replace": ["Zu diesem Konto wechseln", "Switch to this account"],
   "pair.replace_match": ["Zahl stimmt – Konto wechseln", "Numbers match – switch accounts"],
-  "pair.mismatch": ["Zahl stimmt nicht – abbrechen", "Numbers differ – cancel"],
   "pair.cancel": ["Abbrechen", "Cancel"],
   "pair.limit": ["Was dürfen deine Chats?", "What can your chats do?"],
-  "pair.later": ["Die Wahl gilt für diesen Computer und lässt sich später ändern.", "You can change access on this computer later."],
+  "pair.later": ["Danach geht es im geöffneten Tab auf consens.io weiter.", "Then continue in the open consens.io tab."],
   "pair.own": ["Neuen Ordner verwenden", "Use a new folder"],
-  "pair.own_detail": ["Die KI arbeitet nur im eigenen Ordner jedes Chats.", "The AI works only in each chat’s own folder."],
+  "pair.own_detail": ["Jeder Chat bekommt einen eigenen Ordner. Erlaubst du einen Befehl, kann er auch andere Dateien erreichen.", "Each chat gets its own folder. A command you allow may also reach other files."],
   "pair.folder": ["Deine Ordner erlauben", "Allow your folders"],
-  "pair.folder_detail": ["Die KI fragt nach, bevor sie außerhalb der von dir gewählten Ordner arbeitet.", "The AI asks before working outside the folders you choose."],
+  "pair.folder_detail": ["Du wählst die Ordner im Chat aus. Manche Befehle brauchen auch dort deine Zustimmung.", "You choose folders in the chat. Some commands need your approval even there."],
   "pair.all": ["Ganzen Computer freigeben …", "Allow the whole computer…"],
-  "pair.all_detail": ["In allen Chats darf die KI ohne Rückfrage Befehle ausführen und Internetadressen aufrufen.", "In all chats, the AI can run commands and open web addresses without asking."],
+  "pair.all_detail": ["Mit Full Auto darf die KI in allen Chats Befehle ausführen und Internetadressen aufrufen, ohne zu fragen.", "With Full auto, the AI can run commands and open web addresses in all chats without asking."],
+  "pair.new_account": ["Neu: {account}", "New: {account}"],
+  "pair.folders": ["Schon freigegeben für „Deine Ordner“:", "Already approved for “Your folders”:"],
+  "pair.unavailable": ["Der Computer ist nicht erreichbar. Hol dir auf consens.io eine neue Zeile.", "This computer is unavailable. Get a new line on consens.io."],
   "pair.full": ["Vollzugriff erlauben?", "Allow full access?"],
-  "pair.full_text": ["In allen Chats darf die KI mit deinen Rechten überall Dateien lesen und ändern und Befehle ausführen, ohne zu fragen.", "In all chats, the AI can use your permissions to read and change files anywhere and run commands without asking."],
-  "pair.full_help": ["Den Zugriff änderst du im Terminal mit der Zeile aus der Hilfe.", "To change access, use the line from help in your terminal."],
-  "pair.full_windows": ["Den Zugriff änderst du in PowerShell mit der Zeile aus der Hilfe.", "To change access, use the line from help in PowerShell."],
+  "pair.full_text": ["Die KI kann mit deinen Rechten Dateien lesen, ändern und löschen sowie Befehle ausführen und Daten ins Internet senden, ohne zu fragen. Besondere Schutzregeln gelten weiterhin.", "The AI can use your permissions to read, change and delete files, run commands and send data over the internet without asking. Additional safeguards still apply."],
   "pair.switch": [
     "Bisher: {previous}\nNeu: {account}\nDer Wechsel unterbricht laufende Antworten und Aufgaben. Deine Chats bleiben gespeichert. Konto wechseln? (j/n, Enter = nein) ",
     "Current: {previous}\nNew: {account}\nSwitching interrupts running answers and tasks. Your chats stay saved. Switch accounts? (y/n, Enter = no) ",
@@ -292,31 +292,31 @@ const MESSAGES = {
   "level.none": ["Neuer Ordner (noch nichts ausgewählt)", "New folder (nothing chosen yet)"],
   "access.first": [
     `Was dürfen deine Chats?
-  1  Ganzer Computer – Befehle in allen Chats ohne Rückfrage ausführen
-  2  Deine Ordner – für alles andere fragen
-  3  Neuer Ordner – nur im Chatordner arbeiten
+  1  Ganzer Computer – Full Auto für Befehle und Internetadressen in allen Chats
+  2  Deine Ordner – manche Befehle brauchen deine Zustimmung
+  3  Neuer Ordner – erlaubte Befehle können auch andere Dateien erreichen
 1, 2 oder 3 (Enter = 3): `,
     `What can your chats do?
-  1  Whole computer – run commands in all chats without asking
-  2  Your folders – ask before anything else
-  3  New folder – work only in the chat folder
+  1  Whole computer – Full auto for commands and web addresses in all chats
+  2  Your folders – some commands need your approval
+  3  New folder – allowed commands may also reach other files
 1, 2 or 3 (Enter = 3): `,
   ],
   "access.confirm_all": [
-    "In allen Chats darf die KI mit deinen Rechten überall Dateien lesen und ändern und Befehle ausführen, ohne zu fragen. Vollzugriff erlauben? (j/n, Enter = nein) ",
-    "In all chats, the AI can use your permissions to read and change files anywhere and run commands without asking. Allow full access? (y/n, Enter = no) ",
+    "Die KI kann mit deinen Rechten Dateien lesen, ändern und löschen sowie Befehle ausführen und Daten ins Internet senden, ohne zu fragen. Besondere Schutzregeln gelten weiterhin. Vollzugriff erlauben? (j/n, Enter = nein) ",
+    "The AI can use your permissions to read, change and delete files, run commands and send data over the internet without asking. Additional safeguards still apply. Allow full access? (y/n, Enter = no) ",
   ],
   "access.question": [
     `
   1  Ganzer Computer: arbeiten überall, ohne zu fragen, mit allen Rechten, die du hier hast.
-  2  Deine Ordner: arbeiten in Ordnern, die du wählst, und fragen vor allem anderen.
-  3  Neuer Ordner: arbeiten nur im Ordner des Chats.
+  2  Deine Ordner: du wählst die Ordner, manche Befehle brauchen deine Zustimmung.
+  3  Neuer Ordner: erlaubte Befehle können auch andere Dateien erreichen.
 
 1, 2 oder 3 (Enter = nichts ändern): `,
     `
   1  Whole computer: work everywhere, without asking, with all the rights you have here.
-  2  Your folders: work in folders you choose and ask before anything else.
-  3  New folder: work only in the chat's folder.
+  2  Your folders: work in folders you choose and some commands need your approval.
+  3  New folder: allowed commands may also reach other files.
 
 1, 2 or 3 (Enter = change nothing): `,
   ],

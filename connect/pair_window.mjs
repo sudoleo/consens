@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import { spawn } from "node:child_process";
+import { registerPrompt } from "./local_prompt.mjs";
 import { POWERSHELL } from "./process.mjs";
 
 export function localScreen(env, platform = process.platform) {
@@ -16,6 +17,17 @@ const ICON = "iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAQAAABIkb+zAAAIsElEQVR42u3ca4xcZR
 
 const MAC = String.raw`
 ObjC.import("AppKit");
+ObjC.import("CoreGraphics");
+ObjC.import("Security");
+ObjC.bindFunction("CGSessionCopyCurrentDictionary", ["id", []]);
+ObjC.bindFunction("SessionGetInfo", ["int", ["unsigned int", "unsigned int *", "unsigned int *"]]);
+function consoleSession() {
+  const d = ObjC.deepUnwrap($.CGSessionCopyCurrentDictionary());
+  const id = Ref(), flags = Ref();
+  return $.SessionGetInfo(0xffffffff, id, flags) === 0 && !(flags[0] & 0x1000)
+    && d && d.kCGSSessionOnConsoleKey === true && d.kCGSessionLoginDoneKey === true
+    && !d.CGSSessionScreenIsLocked && !d.CGSSessionScreenIsShared && !d.kCGSSessionIsRemote;
+}
 ObjC.bindFunction("getppid", ["int", []]);
 function run() {
   const io = $.NSFileHandle;
@@ -26,24 +38,45 @@ function run() {
   if (!$.NSScreen.screens.count) return;
   const buttons = [];
   let result = "cancel", shown = 0, armed = false;
+  let activating = 0;
   const stop = () => app.stopModal;
+  const here = () => app.isActive && win.isKeyWindow && consoleSession();
+  const pause = () => {
+    shown = 0;
+    armed = false;
+    for (const b of buttons) b.enabled = false;
+    win.makeFirstResponder($());
+  };
   ObjC.registerSubclass({ name: "PairActions", protocols: ["NSWindowDelegate"], methods: {
     "clicked:": { types: ["void", ["id"]], implementation(sender) {
+      if (!here()) { pause(); return; }
       if (!armed || Date.now() - shown < q.guard) return;
       result = q.buttons[Number(sender.tag)].id;
       stop();
     } },
+    "windowDidResignKey:": { types: ["void", ["id"]], implementation: pause },
     "windowWillClose:": { types: ["void", ["id"]], implementation: stop },
     "tick:": { types: ["void", ["id"]], implementation() {
       if ($.getppid() !== q.parent) $.exit(0);
-      if (!armed && shown && Date.now() - shown >= q.guard) {
+      if (!here()) {
+        if (shown) pause();
+        if (activating && Date.now() - activating > 2500) { result = "away"; stop(); }
+        return;
+      }
+      if (activating) {
+        activating = 0;
+        io.fileHandleWithStandardOutput.writeData($("ready\n").dataUsingEncoding(4));
+      }
+      if (!shown) shown = Date.now();
+      if (!armed && Date.now() - shown >= q.guard) {
         for (const b of buttons) b.enabled = true;
         armed = true;
       }
     } }
   } });
   const actions = $.PairActions.alloc.init;
-  const width = 400, inset = 24, inner = width - 2 * inset;
+  const scale = Math.max(1, $.NSFont.systemFontSize / 13);
+  const width = 408, inset = 24, inner = width - 2 * inset;
   const items = [];
   let y = 14;
   const add = (view, height, gap, left = inset, size = inner) => {
@@ -54,9 +87,10 @@ function run() {
   const label = (value, size, gap, bold = false, secondary = false) => {
     if (!value) return;
     const field = $.NSTextField.wrappingLabelWithString(value);
+    size *= scale;
     field.font = bold ? $.NSFont.boldSystemFontOfSize(size) : $.NSFont.systemFontOfSize(size);
     field.alignment = 1;
-    field.lineBreakMode = value === q.account || value === q.previous ? 1 : 0;
+    field.lineBreakMode = value === q.account || value === q.previous || (q.folders && q.folders.includes(value)) ? 1 : 0;
     field.textColor = secondary ? $.NSColor.secondaryLabelColor : $.NSColor.labelColor;
     // NSTextField also uses horizontal insets when drawing wrapped text.
     field.preferredMaxLayoutWidth = inner - 8;
@@ -68,9 +102,10 @@ function run() {
   mark.setAccessibilityElement(false);
   add(mark, 48, 0, (width - 48) / 2, 48);
   label(q.title, 18, 12, true);
-  label(q.previous, 13, 12, false, true);
+  label(q.previous, 15, 12, true);
   label(q.account, 15, q.previous ? 3 : 12, true);
   label(q.text, 13, 8);
+  for (const folder of q.folders || []) label(folder, 13, 3);
   label(q.hint, 13, 8, false, true);
   label(q.name, 13, 16, false, true);
   label(q.number, 32, 2, true);
@@ -82,17 +117,38 @@ function run() {
     b.enabled = false;
     b.bezelStyle = 1;
     b.controlSize = 3;
-    b.font = $.NSFont.systemFontOfSize(14);
-    if (choice.detail) b.setAccessibilityHelp(choice.detail);
+    b.font = $.NSFont.systemFontOfSize(14 * scale);
+    if (choice.detail) {
+      const title = $.NSMutableAttributedString.alloc.init;
+      title.mutableString.appendString(choice.label + "\n" + choice.detail);
+      const all = $.NSMakeRange(0, title.length);
+      title.addAttributeValueRange($.NSFontAttributeName, $.NSFont.systemFontOfSize(13 * scale), all);
+      title.addAttributeValueRange($.NSFontAttributeName, $.NSFont.boldSystemFontOfSize(14 * scale), $.NSMakeRange(0, choice.label.length));
+      title.addAttributeValueRange($.NSForegroundColorAttributeName, $.NSColor.labelColor, all);
+      const style = $.NSMutableParagraphStyle.alloc.init;
+      style.alignment = 1;
+      style.paragraphSpacing = 3;
+      title.addAttributeValueRange($.NSParagraphStyleAttributeName, style, all);
+      b.bezelStyle = 2;
+      b.cell.wraps = true;
+      b.attributedTitle = title;
+      b.setAccessibilityLabel(choice.label);
+      b.setAccessibilityHelp(choice.detail);
+    }
     buttons.push(b);
-    if (q.buttons.length === 2 && !q.account) {
+  }
+  const compact = q.buttons.length === 2 && !q.number && scale <= 1 && buttons.every(b => b.intrinsicContentSize.width <= (inner - 8) / 2);
+  for (const [i, b] of buttons.entries()) {
+    if (compact) {
       // The action belongs on the right. Keep the same tab order as the other questions.
       const half = (inner - 8) / 2;
       if (i === 0) add(b, 36, 18, inset + half + 8, half);
       else add(b, 36, -36, inset, half);
     } else {
-      add(b, 36, i === 0 ? 18 : q.buttons[i-1].detail ? 14 : 4);
-      label(choice.detail, 13, 2, false, true);
+      const h = q.buttons[i].detail
+        ? Math.ceil(b.attributedTitle.boundingRectWithSizeOptions($.NSMakeSize(inner - 36, 2000), 3).size.height) + 26
+        : Math.ceil(Math.max(36 * scale, b.intrinsicContentSize.height));
+      add(b, h, i === 0 ? 18 : 6);
     }
   }
   const height = y + 20;
@@ -117,7 +173,7 @@ function run() {
     panel.scrollPoint($.NSMakePoint(0, height - visible));
   } else win.contentView.addSubview(panel);
   win.center;
-  if (screen.size.width > width * 2 + 220) win.setFrameOrigin($.NSMakePoint(screen.origin.x + 30, win.frame.origin.y));
+  if (q.number && screen.size.width > width + 20) win.setFrameOrigin($.NSMakePoint(screen.origin.x + 10, win.frame.origin.y));
   // macOS may skip buttons entirely in the Tab order. Move only on an explicit Tab.
   const keyDown = e => {
     const key = Number(e.keyCode);
@@ -143,14 +199,14 @@ function run() {
   const timer = $.NSTimer.timerWithTimeIntervalTargetSelectorUserInfoRepeats(0.1, actions, "tick:", $(), true);
   $.NSRunLoop.currentRunLoop.addTimerForMode(timer, $.NSRunLoopCommonModes);
   app.finishLaunching;
+  if (!consoleSession()) return "away";
   app.activateIgnoringOtherApps(true);
   win.makeKeyAndOrderFront($());
   win.orderFrontRegardless;
   win.makeFirstResponder($());
   win.display;
-  if (!win.isVisible) return "cancel";
-  shown = Date.now();
-  io.fileHandleWithStandardOutput.writeData($("ready\n").dataUsingEncoding(4));
+  if (!win.isVisible) return "away";
+  activating = Date.now();
   app.runModalForWindow(win);
   win.orderOut($());
   $.NSEvent.removeMonitor(monitor);
@@ -162,6 +218,30 @@ const WINDOWS = String.raw`
 $ErrorActionPreference = 'Stop'
 if (-not [Environment]::UserInteractive -or [Diagnostics.Process]::GetCurrentProcess().SessionId -eq 0) { exit 1 }
 Add-Type -AssemblyName PresentationFramework
+Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class LocalSeat {
+  [DllImport("kernel32")] static extern uint WTSGetActiveConsoleSessionId();
+  [DllImport("user32")] static extern int GetSystemMetrics(int i);
+  [DllImport("user32")] static extern IntPtr OpenInputDesktop(uint f, bool inherit, uint access);
+  [DllImport("user32")] static extern bool CloseDesktop(IntPtr desk);
+  [DllImport("user32", CharSet=CharSet.Unicode)] static extern bool GetUserObjectInformation(IntPtr h, int index, StringBuilder s, int size, out int used);
+  public static bool Active(int id) {
+    if (id != WTSGetActiveConsoleSessionId() || GetSystemMetrics(0x1000) != 0 || GetSystemMetrics(0x2001) != 0) return false;
+    var desk = OpenInputDesktop(0,false,1);
+    if (desk == IntPtr.Zero) return false;
+    try {
+      int used;
+      var name = new StringBuilder(128);
+      return GetUserObjectInformation(desk,2,name,256,out used) && name.ToString() == "Default";
+    } finally { CloseDesktop(desk); }
+  }
+}
+'@
+$session = [Diagnostics.Process]::GetCurrentProcess().SessionId
+function Here { $win.IsActive -and [LocalSeat]::Active($session) }
 [Console]::InputEncoding = [Text.UTF8Encoding]::new($false)
 $q = [Console]::In.ReadToEnd() | ConvertFrom-Json
 $parent = [Diagnostics.Process]::GetProcessById($q.parent)
@@ -172,9 +252,9 @@ $win.ResizeMode = 'NoResize'
 $win.Topmost = $true
 $win.WindowStartupLocation = 'CenterScreen'
 $area = [Windows.SystemParameters]::WorkArea
-if ($area.Width -gt 1060) {
+if ($q.number -and $area.Width -gt 480) {
   $win.WindowStartupLocation = 'Manual'
-  $win.Left = $area.Left + 24
+  $win.Left = $area.Left + 8
   $win.Top = $area.Top + 48
 }
 $scroll = [Windows.Controls.ScrollViewer]::new()
@@ -185,7 +265,9 @@ $win.Content = $scroll
 $win.UseLayoutRounding = $true
 $win.SnapsToDevicePixels = $true
 $win.FontFamily = 'Segoe UI Variable Text, Segoe UI'
-$win.FontSize = 14
+$scale = 1.0
+try { $scale = [Math]::Max(1.0, (Get-ItemPropertyValue 'HKCU:\Software\Microsoft\Accessibility' TextScaleFactor -ErrorAction Stop) / 100.0) } catch {}
+$win.FontSize = 14 * $scale
 $contrast = [Windows.SystemParameters]::HighContrast
 $dark = $false
 try {
@@ -235,7 +317,7 @@ function Label($value, $size, $gap, $bold = $false, $box = $panel) {
   if (!$value) { return }
   $label = [Windows.Controls.TextBlock]::new()
   $label.Text = $value
-  $label.FontSize = $size
+  $label.FontSize = $size * $scale
   $label.TextWrapping = 'Wrap'
   $label.Margin = [Windows.Thickness]::new(0,$gap,0,0)
   if ($bold) { $label.FontWeight = 'SemiBold' }
@@ -249,22 +331,26 @@ $mark.Margin = '0,0,12,0'
 [void]$heading.Children.Add($mark)
 Label $q.title 20 0 $true $heading
 [void]$panel.Children.Add($heading)
-Label $q.previous 14 16
+Label $q.previous 16 16 $true
 Label $q.account 16 8 $true
 Label $q.text 14 8
+foreach ($folder in $q.folders) { Label $folder 14 4 }
 Label $q.hint 14 10
 Label $q.name 14 16
 Label $q.number 32 0 $true
 Label $q.compare 14 4
 $row = [Windows.Controls.Primitives.UniformGrid]::new()
-$row.Columns = if ($panel.Width -lt 340) { 1 } else { 2 }
+$row.Columns = if ($panel.Width -lt 360 -or $scale -gt 1) { 1 } else { 2 }
 $row.Margin = '-4,16,-4,0'
 $buttons = @()
 $watch = [Diagnostics.Stopwatch]::new()
 $win.Tag = 'cancel'
 foreach ($choice in $q.buttons) {
   $button = [Windows.Controls.Button]::new()
-  $button.Content = $choice.label
+  $caption = [Windows.Controls.TextBlock]::new()
+  $caption.Text = $choice.label
+  $caption.TextWrapping = 'Wrap'
+  $button.Content = $caption
   $button.Tag = $choice.id
   $button.IsDefault = $false
   $button.IsEnabled = $false
@@ -288,7 +374,7 @@ foreach ($choice in $q.buttons) {
     Label $choice.detail 14 3 $false $info
     [Windows.Automation.AutomationProperties]::SetHelpText($button, $choice.detail)
   }
-  if ($q.buttons.Count -eq 2 -and !$q.account) {
+  if ($q.buttons.Count -eq 2 -and !$q.number) {
     $button.Margin = '4,0'
     [void]$row.Children.Add($button)
   } else {
@@ -301,7 +387,8 @@ foreach ($choice in $q.buttons) {
     [void]$panel.Children.Add($button)
   }
   $button.Add_Click({
-    if ($watch.ElapsedMilliseconds -ge $q.guard) {
+    if (!(Here)) { Disarm; return }
+    if ($this.IsEnabled -and $watch.ElapsedMilliseconds -ge $q.guard) {
       $win.Tag = $this.Tag
       $win.Close()
     }
@@ -319,8 +406,16 @@ $onKey = {
 $win.Add_PreviewKeyDown($onKey)
 $timer = [Windows.Threading.DispatcherTimer]::new()
 $timer.Interval = [TimeSpan]::FromMilliseconds(100)
+function Disarm {
+  $watch.Reset()
+  foreach ($b in $buttons) { $b.IsEnabled = $false }
+  [Windows.Input.Keyboard]::ClearFocus()
+}
+$win.Add_Deactivated({ Disarm })
 $enable = {
   if ($parent.HasExited) { $win.Close(); return }
+  if (!(Here)) { if ($watch.IsRunning) { Disarm }; return }
+  if (!$watch.IsRunning) { $watch.Start() }
   if (!$buttons[0].IsEnabled -and $watch.ElapsedMilliseconds -ge $q.guard) {
     foreach ($b in $buttons) { $b.IsEnabled = $true }
   }
@@ -328,12 +423,13 @@ $enable = {
 $timer.Add_Tick($enable)
 $win.Add_ContentRendered({
   if (!$win.IsVisible -or $watch.IsRunning) { return }
-  [void]$win.Activate()
+  if (!$win.Activate() -or !(Here)) { $win.Tag = 'away'; $win.Close(); return }
   [void]$win.Focus()
   $watch.Start()
   $timer.Start()
   [Console]::WriteLine('ready')
 })
+if (![LocalSeat]::Active($session)) { [Console]::WriteLine('away'); exit }
 [void]$win.ShowDialog()
 $timer.Stop()
 [Console]::WriteLine($win.Tag)
@@ -341,7 +437,7 @@ $timer.Stop()
 
 /** Only static script text goes into argv. The helper has no terminal input.
  * A ready line commits to the window. Even a crash after that is a cancellation. */
-export async function openPairWindow(question, { signal, ready, platform = process.platform, start = spawn, startup = 8000 }) {
+export async function openPairWindow(question, { signal, ready, dir, platform = process.platform, start = spawn, startup = 8000 }) {
   if (signal.aborted) return "cancel";
   const mac = platform === "darwin";
   const args = mac ? ["-l", "JavaScript", "-e", MAC]
@@ -367,14 +463,22 @@ export async function openPairWindow(question, { signal, ready, platform = proce
     }
   });
   child.stdin.on("error", stop);
-  child.stdin.end(JSON.stringify({ ...question, icon: ICON, parent: process.pid, guard: 650 }));
+  let unregister;
+  if (dir && child.pid) {
+    try { unregister = await registerPrompt(dir, child.pid, signal); }
+    catch { /* Without a reservation the helper gets no question. */ }
+    if (!unregister) { failed = true; stop(); }
+  }
+  if (!failed && !signal.aborted) child.stdin.end(JSON.stringify({ ...question, icon: ICON, parent: process.pid, guard: 650 }));
   const status = await exit;
+  try { unregister?.(); } catch { /* A dead process is ignored by the next owner. */ }
   clearTimeout(timer);
   signal.removeEventListener("abort", stop);
   const error = await progress;
   if (error) throw error;
-  if (signal.aborted) return "cancel";
+  if (signal.aborted || (dir && child.pid && !unregister)) return "cancel";
   // WPF can close before ContentRendered. A close is already a decision.
+  if (!opened && output.trim() === "away") return "away";
   if (!opened) return output.trim() === "cancel" ? "cancel" : null;
   const id = output.trim().split(/\r?\n/)[1];
   return !failed && status === 0 && question.buttons.some(b => b.id === id) ? id : "cancel";
