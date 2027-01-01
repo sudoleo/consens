@@ -22,6 +22,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci --ignore-scripts
-      - run: node --test --test-force-exit --test-name-pattern="compatibility:|archive: (undo|release an ignored|a file opened)" tests/connect/retention.test.mjs tests/connect/undo.test.mjs tests/connect/twin.test.mjs
+      - run: |
+          node --test --test-force-exit --test-name-pattern="compatibility:|archive: (undo|release an ignored|a file opened)" tests/connect/retention.test.mjs tests/connect/undo.test.mjs tests/connect/twin.test.mjs
       - if: always()
         run: npm test -- tests/js/connect-copy.test.mjs -t "the pending project operation"
