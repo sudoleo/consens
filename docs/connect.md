@@ -171,6 +171,14 @@ schließen; die Texte der öffentlichen Seiten richten sich danach
    Ist der Dienst beschäftigt, wartet die Einrichtung im selben Versuch.
    `service_steps` vereinbart mit dem Server die Meldungen `busy` und `updating`
    sowie die Abschlussgründe `offline`, `repair_failed` und `update`.
+   `offline` setzt einen laufenden Dienst für diese Verbindung voraus.
+   Fehlt sein Start, führt `repair_failed` zur Hilfe für den automatischen Start.
+   Bei zurückgenommener Aktualisierung schließt `deferred` den Wechsel ab,
+   sofern `inspect` diesen Grund unterstützt. Ein erneuter Versuch mit
+   derselben Fassung ist erst nach 24 Stunden möglich. Das bisherige Konto
+   bleibt bis zum bestätigten und gespeicherten Wechsel verbunden.
+   Nach einer erfolgreichen Reparatur nennt das Terminal für ältere offene
+   Seiten das Neuladen als nächsten Schritt, falls sie eine neue Zeile verlangen.
    Bei einem Kontowechsel wartet die Einrichtung auf die automatische
    Aktualisierung des Dienstes. Der Installer legt die geprüfte Fassung
    bei älterer stabiler Auswahl für den nächsten Start als Probe bereit, wenn
@@ -4753,6 +4761,8 @@ weitere Fragen. Drei unbeantwortete Fenster innerhalb von zehn Minuten führen
 zu einer Minute Pause. Auch dann kann die Seite über `POST /access/ask` mit
 `what: "restrict"` auf „Neuer Ordner“ einschränken. Bei laufenden Antworten
 mit mehr Zugriff zeigt sie die Folge an und sendet `stop: true` mit.
+Beginnt eine betroffene Antwort erst bei offener lokaler Auswahl, fragt
+das Fenster vor der Einschränkung nach. Abbrechen erhält Zugriff und Antwort.
 
 **Die App** bekommt im Zustand (eine Zeile JSON je Änderung):
 

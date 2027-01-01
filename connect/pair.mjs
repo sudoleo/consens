@@ -245,7 +245,8 @@ export async function pair({ paths, code, verifier, installing = false, base = B
       const problem = await prepare(before, active, serviceProgress, remaining);
       if (!active()) return decline();
       if (problem) {
-        if (steps) await closeCode(serviceSteps ? problem : "cancelled");
+        const supported = serviceSteps && (problem !== "deferred" || said.deferred);
+        if (steps) await closeCode(supported ? problem : "cancelled");
         return { kept: true, online: false, reason: problem };
       }
     }

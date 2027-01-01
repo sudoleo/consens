@@ -175,7 +175,7 @@ class InspectRequest(CodeRequest):
 
 
 class DeclineRequest(CodeRequest):
-    reason: str = Field(default="cancelled", pattern=r"^(cancelled|mismatch|timeout|kept|unavailable|update|offline|repair_failed)$")
+    reason: str = Field(default="cancelled", pattern=r"^(cancelled|mismatch|timeout|kept|unavailable|update|deferred|offline|repair_failed)$")
     pairing_id: str = Field(pattern=r"^[0-9a-f]{32}$")
 
 
@@ -543,7 +543,7 @@ def inspect_code(request: Request, payload: InspectRequest):
         raise _refused("invalid_code")
     detail = {"pairing_id": info["pairing_id"], "order": info.get("order", 0)} if payload.guided else {}
     if payload.guided and payload.steps:
-        detail.update(steps=True, service_steps=True, account_key=connect_state.account_key(uid),
+        detail.update(steps=True, service_steps=True, deferred=True, account_key=connect_state.account_key(uid),
                       seconds=max(0, info["expires_at"].timestamp() - time.time()))
     return {"account": account, **({"key": key} if key else {}), **detail}
 

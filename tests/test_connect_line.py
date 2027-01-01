@@ -1898,3 +1898,15 @@ def test_pairing_questions_only_report_progress_and_never_approve_a_browser(serv
     assert client.post("/connect/pair/step", json={**proof, "step": "window"}).status_code == 404
     assert client.get("/agent/connect", headers=headers()).json()["devices"] == []
     assert not server.mails
+
+
+def test_postponed_update_ends_the_pairing_without_connecting_a_browser(server):
+    client = server.client
+    made = client.post("/agent/connect/pairings", headers=headers()).json()
+    proof = {"code": made["code"], "pairing_id": made["pairing_id"]}
+    info = client.post("/connect/pair/inspect", json={**proof, "guided": True, "steps": True}).json()
+    assert info["deferred"] is True
+    assert client.post("/connect/pair/decline", json={**proof, "reason": "deferred"}).status_code == 204
+    path = "/agent/connect/pairings/" + made["pairing_id"]
+    assert client.get(path, headers=headers()).json() == {"status": "expired", "reason": "deferred"}
+    assert client.get("/agent/connect", headers=headers()).json()["devices"] == []

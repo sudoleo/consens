@@ -1357,3 +1357,25 @@ it("a failed check is not a Claude sign-out and a late reply cannot reach anothe
   await new Promise(resolve => setImmediate(resolve));
   expect(dialog().textContent).not.toMatch(/keychain|Claude isn’t signed in/);
 });
+
+it.each([
+  ["deferred", "Try switching accounts again later", "Close"],
+  ["update", "An older version", "Show update instructions"],
+  ["repair_failed", "allowed to start automatically", "Check startup settings"],
+])("explains the next step for %s", async (reason, words, action) => {
+  const { w, open, button } = await wizard([]);
+  const list = w.fetch.getMockImplementation();
+  w.fetch.mockImplementation((url, init) => url.endsWith("/pairings") ? Response.json({ pairing_id: "p", commands: { mac: "secret" } }) :
+    url.endsWith("/pairings/p") ? Response.json({ status: "expired", reason }) : list(url, init));
+  const d = open({ terminal: true });
+  await vi.waitFor(() => expect(d.querySelector("code")?.textContent).toBe("secret"));
+  w.dispatchEvent(new w.Event("focus"));
+  await vi.waitFor(() => expect(d.textContent).toContain(words));
+  expect(d.textContent).toContain(action);
+  expect(button("Get a new line")).toBeUndefined();
+  if (reason === "deferred") {
+    expect(d.textContent).not.toMatch(/restart|instructions/i);
+    button("Close").click();
+    expect(d.open).toBe(false);
+  }
+});

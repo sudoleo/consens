@@ -7,6 +7,7 @@ import test from "node:test";
 
 import { accessOf } from "../../connect/app.mjs";
 import { listen } from "../../connect/control.mjs";
+import { VERSION } from "../../connect/version.mjs";
 import { Service } from "../../connect/service.mjs";
 import { main } from "../../connect/cli.mjs";
 import { readDevice } from "../../connect/pair.mjs";
@@ -19,8 +20,9 @@ const code = "K7QXM-3PRTA";
 const account = "alex@example.org";
 const device = { device_id: "new", token: "cns_dev_" + "b".repeat(43), account_key: "c0".repeat(12), pending: true };
 
-async function trial(t, answers, { lang = "de", previous, fallback = [], steps = true, seconds = 300, automatic = false, failStep, repairStatus, folders, events = [] } = {}) {
+async function trial(t, answers, { lang = "de", previous, fallback = [], steps = true, seconds = 300, automatic = false, failStep, repairStatus, selection, folders, events = [] } = {}) {
   const paths = locate({ CONSENS_HOME: tempDir(t), CONSENS_FILES: tempDir(t) });
+  if (selection) writeJson(path.join(paths.app, "current.json"), selection);
   if (folders) writeJson(path.join(paths.accounts, device.account_key, "access.json"), { folders });
   if (repairStatus) {
     const door = await listen(paths, { status: typeof repairStatus === "function" ? repairStatus : () => repairStatus });
@@ -29,7 +31,7 @@ async function trial(t, answers, { lang = "de", previous, fallback = [], steps =
   const key = await Browser.make("Safari\n\u202e$(whoami) & _");
   const reports = [], windows = [], terminal = [], printed = [];
   const server = await FakeServer.open(t, { pages: {
-    "/connect/pair/inspect": { account, key, pairing_id: "a".repeat(32), steps, service_steps: true, seconds, account_key: previous === account ? "ab".repeat(12) : device.account_key },
+    "/connect/pair/inspect": { account, key, pairing_id: "a".repeat(32), steps, service_steps: true, deferred: true, seconds, account_key: previous === account ? "ab".repeat(12) : device.account_key },
     "/connect/pair/step": body => { reports.push(body.step); return body.step === failStep ? [503, {}] : [204, ""]; },
     "/connect/pair/decline": body => { events.push(body.reason); return [204, ""]; },
     "/connect/pair": () => [201, device],
@@ -182,7 +184,7 @@ test("Windows verifies the local foreground before opening the system picker", a
 test("repair of the same account retires the line without changing the existing browser or level", async t => {
   const events = [];
   t.mock.method(Service.prototype, "repair", async () => { events.push("repair"); return { ok: true }; });
-  const { server, paths, windows, terminal, result } = await trial(t, [], { previous: account, events, repairStatus: { online: true, device: "original" } });
+  const { server, paths, windows, terminal, result } = await trial(t, [], { previous: account, events, repairStatus: { pid: 19, online: true, device: "original" } });
   assert.deepEqual(events, ["repair", "kept"]);
   assert.equal(result, 0);
   assert.deepEqual(windows, []);
@@ -344,18 +346,92 @@ test("an occupied computer continues the same check when free", async t => {
     busy = false;
     return { ok: false, reason: "busy" };
   });
-  const { result, reports } = await trial(t, [], { previous: account, events, repairStatus: { device: "original", online: true } });
+  const { result, reports, printed } = await trial(t, [], { previous: account, events, repairStatus: { pid: 19, device: "original", online: true } });
+  assert.match(printed.at(-1), /Seite neu/);
   assert.deepEqual(reports, ["checking", "busy", "checking"]);
   assert.deepEqual(events, ["kept"]);
   assert.equal(result, 0);
 });
 
-for (const [reason, outcome] of [["not_running", "offline"], ["permission", "repair_failed"]]) {
-  test("explains an unsuccessful connection check: " + outcome, async t => {
+for (const [reason, outcome] of [["not_running", "repair_failed"], ["permission", "repair_failed"]]) {
+  test("explains an unsuccessful connection check: " + reason, async t => {
     const events = [];
     t.mock.method(Service.prototype, "repair", async () => ({ ok: false, reason }));
-    const { result } = await trial(t, [], { previous: account, events });
+    const { result, printed } = await trial(t, [], { previous: account, events });
     assert.deepEqual(events, [outcome]);
+    assert.match(printed.at(-1), /automatisch starten/);
     assert.equal(result, 1);
   });
 }
+
+for (const result of ["deferred", "rolled_back"]) {
+  test("a postponed update ends this switch immediately: " + result, async t => {
+    const events = [];
+    const { reports, paths, printed, windows } = await trial(t, [], { previous: "kim@example.org", events, seconds: 2,
+      repairStatus: { pid: 18, online: true, version: "1.17.19", update: { available: "1.18.0", result } } });
+    assert.deepEqual(events, ["deferred"]);
+    assert.deepEqual(reports, []);
+    assert.deepEqual(windows, []);
+    assert.match(printed.at(-1), /später/);
+    assert.equal(readDevice(paths).id, "original");
+  });
+}
+
+test("a current worker also finishes running work before switching", async t => {
+  let reads = 0;
+  const { reports, windows } = await trial(t, ["cancel"], { previous: "kim@example.org",
+    repairStatus: () => ({ pid: 18, localPrompts: true, device: "original", busy: !reads++ }) });
+  assert.deepEqual(reports, ["busy", "window"]);
+  assert.equal(windows.length, 1);
+});
+
+test("after a failed update the next line can switch the same installation and reach the new account", async t => {
+  const events = [];
+  let live = { pid: 18, version: "1.17.19", update: { result: "failed" } };
+  const { paths, server, windows } = await trial(t, [], { previous: "kim@example.org", events, repairStatus: () => live });
+  assert.deepEqual(events, ["update"]);
+  assert.equal(readDevice(paths).id, "original");
+  assert.equal(windows.length, 0);
+  live = { pid: 19, device: "original", localPrompts: true, online: true };
+  t.mock.method(Service.prototype, "install", async function () {
+    this.wait = async () => {};
+    live = { pid: 20, device: readDevice(paths).id, online: true };
+    return true;
+  });
+  const answers = ["connect", "own"];
+  const output = [];
+  const result = await main(["repair", "C7QXM-3PRTA", "--home", paths.home, "--base", server.base], {
+    env: { LANG: "en", CONSENS_FILES: paths.files }, print: line => output.push(line),
+    openPair: async (q, { ready }) => { windows.push(q); await ready(); return answers.shift(); },
+    ask: () => assert.fail("unexpected terminal question"),
+  });
+  assert.equal(result, 0);
+  assert.match(windows[0].previous, /kim@example.org/);
+  assert.match(windows[0].account, /alex@example.org/);
+  assert.equal(readDevice(paths).account, account);
+  assert.equal(live.device, device.device_id);
+  assert.match(output.at(-1), /^Done/);
+});
+
+for (const [label, status, reason] of [
+  ["missing", null, "repair_failed"],
+  ["stopping", { pid: 21, device: "original", online: false, stopping: true }, "repair_failed"],
+  ["disconnected", { pid: 21, device: "original", online: false }, "offline"],
+]) {
+  test("a connection check distinguishes a " + label + " worker", async t => {
+    t.mock.method(Service.prototype, "repair", async () => ({ ok: true }));
+    const events = [];
+    const { printed } = await trial(t, [], { previous: account, seconds: 1, events, repairStatus: status, lang: "en" });
+    assert.deepEqual(events, [reason]);
+    assert.match(printed.at(-1), reason === "offline" ? /internet connection/ : /start automatically/);
+  });
+}
+
+test("a stopped worker keeps the same pause before switching", async t => {
+  const events = [];
+  const { windows, paths } = await trial(t, [], { previous: "kim@example.org", events,
+    selection: { version: "1.0.0", refused: VERSION, refused_at: Date.now() } });
+  assert.deepEqual(events, ["deferred"]);
+  assert.deepEqual(windows, []);
+  assert.equal(readDevice(paths).id, "original");
+});

@@ -27,7 +27,7 @@ import { forgetHistory } from "./spent.mjs";
 import { Terminal } from "./terminal.mjs";
 import { language, say } from "./text.mjs";
 import { uninstall, countChats } from "./uninstall.mjs";
-import { Updater, supervise } from "./update.mjs";
+import { Updater, postponed, supervise } from "./update.mjs";
 import { VERSION } from "./version.mjs";
 import { ALREADY, work } from "./work.mjs";
 
@@ -135,25 +135,28 @@ class Cli {
           for (;;) {
             const result = await this.service.repair().catch(() => null);
             if (result?.ok) break;
-            if (result?.reason !== "busy") return result?.reason === "not_running" ? "offline" : "repair_failed";
+            if (result?.reason !== "busy") return "repair_failed";
             await progress("busy");
             if (!active() || remaining() <= 1) return "timeout";
             await sleep(1000);
             if (!active()) return "timeout";
           }
           await progress("checking");
+          let offline = false;
           for (let i = 0; i < 20 && active() && remaining() > 0; i++) {
             const live = await this.pairedStatus(before);
             if (live?.device && live.device !== before.id) return "repair_failed";
-            if (live?.device === before.id && live.online === true && !live.stopping) return true;
+            const running = live?.pid && live.device === before.id && !live.stopping;
+            if (running && live.online === true) return true;
+            offline = running && live.online === false;
             await sleep(250);
           }
-          return "offline";
+          return offline ? "offline" : "repair_failed";
         },
         current: () => !questions.signal.aborted && !appSetUp(this.paths) });
       if (device?.kept) {
         if (device.online !== undefined) {
-          this.say(device.online ? "pair.done" : device.reason === "timeout" ? "error.expired_code" : "pair." + device.reason);
+          this.say(device.online ? "pair.kept" : device.reason === "timeout" ? "error.expired_code" : "pair." + device.reason);
           return device.online ? 0 : 1;
         }
         this.say("pair.still", { account: plainAddress(previous.account) });
@@ -237,22 +240,27 @@ class Cli {
     let live = initial;
     if (!live) {
       live = await this.service.status();
-      if (!live && !await taken(this.paths)) return null;
+      if (!live && !await taken(this.paths)) {
+        const { state } = new Updater({ paths: this.paths });
+        return postponed(state, VERSION) ? "deferred" : null;
+      }
     }
     const since = Date.now();
     while (active() && remaining() > 1) {
       if (live?.host || live?.device && live.device !== before.id) return "repair_failed";
-      if (live?.pid && live.localPrompts && !live.stopping) return live;
       const update = live?.update;
       const held = update?.holding;
       const busy = live?.busy || held?.answers || held?.projects?.length || held?.viewing || held?.other;
-      if (!busy && (["failed", "rolled_back"].includes(update?.result) ||
+      if (live?.pid && live.localPrompts && !live.stopping) {
+        if (!busy) return live;
+      } else if (["deferred", "rolled_back"].includes(update?.result)) return "deferred";
+      else if (!busy && (update?.result === "failed" ||
         (Date.now() - since > 15000 && !update?.available && !update?.pending))) return "update";
       await progress(busy ? "busy" : "updating");
       await sleep(750);
       if (!active()) break;
       live = await this.service.status();
-      if (live?.localPrompts && live.pid !== initial?.pid) await progress("updating");
+      if (live?.localPrompts && !initial?.localPrompts && live.pid !== initial?.pid && !live.busy) await progress("updating");
     }
     return "timeout";
   }

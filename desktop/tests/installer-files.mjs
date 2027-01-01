@@ -72,6 +72,15 @@ for (const shell of windows ? ["powershell.exe", "pwsh.exe"] : ["/bin/sh", "pwsh
       await exec(shell, args, { env, timeout: 30_000 });
       assert.deepEqual(app.state, stable, "a running worker chooses the update itself");
     } finally { worker.close(); }
+    const refused = { ...stable, refused: manifest.version, refused_at: Date.now() };
+    writeJson(app.stateFile, refused);
+    await exec(shell, args, { env, timeout: 30_000 });
+    assert.deepEqual(app.state, refused, "a restart keeps the 24-hour pause");
+    writeJson(app.stateFile, { ...refused, refused_at: refused.refused_at - 24 * 60 * 60_000 });
+    await exec(shell, args, { env, timeout: 30_000 });
+    assert.equal(app.state.version, manifest.version, "after the pause the next line can prepare the verified update");
+    assert.ok(app.state.trial);
+    assert.deepEqual(fs.readFileSync(app.launcher), previous);
     for (const paired of [false, true]) {
       const device = paired ? { account: "test@example.com", token: "old", key: "ab".repeat(12) } : { revoked: true };
       writeJson(paths.device, device);

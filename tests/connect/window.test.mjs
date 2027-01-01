@@ -322,3 +322,43 @@ for (const platform of ["darwin", "win32"]) {
     assert.equal(app.access.state.declined.length, 0);
   });
 }
+
+for (const platform of ["darwin", "win32"]) {
+  for (const [lang, choice] of [["de", "cancel"], ["en", "restrict"]]) {
+    test(platform + ": confirm a restriction when work began after opening the window: " + choice, async t => {
+      const shown = [];
+      const { app, server, browser, folder } = await granted(t, { windows: {
+        platform, lang, openPair: async (view, { ready }) => {
+          await ready();
+          return new Promise(resolve => shown.push({ view, resolve }));
+        },
+      } });
+      await ask(server, "access");
+      await until(() => shown.length);
+      assert.equal(shown[0].view.hint, "");
+      const chat = await newChat(server);
+      const slow = server.request("POST", "/agent", await browser.sign("POST /agent",
+        question(chat, "slow", { project: { id: folder, access: "folder" } })));
+      await until(() => slow.text().includes("event: delta"));
+      shown[0].resolve("own");
+      await until(() => shown.length > 1 || !app.windows.now);
+      assert.equal(shown.length, 2);
+      assert.equal(app.access.most, "all");
+      assert.ok(app.runs.usingFolders);
+      const { view, resolve } = shown[1];
+      assert.deepEqual(view.buttons.map(b => b.id), ["restrict", "cancel"]);
+      assert.equal(view.buttons[0].label, lang === "de" ? "Zugriff einschränken" : "Restrict access");
+      assert.match(view.text, lang === "de" ? /laufende Antworten.*beendet/ : /stop running replies/);
+      assert.equal(view.account, app.device.account);
+      resolve(choice);
+      await until(() => !app.windows.now);
+      assert.equal(shown.length, 2);
+      if (choice === "cancel") {
+        assert.equal(app.access.most, "all");
+        assert.ok(app.runs.usingFolders);
+        app.access.restrict();
+      } else assert.equal(app.access.most, "own");
+      assert.equal((await slow.finish()).frames.at(-1).data.code, "cancelled");
+    });
+  }
+}

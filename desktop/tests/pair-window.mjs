@@ -92,15 +92,16 @@ $buttons[0].RaiseEvent($click)
 `;
 
 for (const lang of ["de", "en"]) {
-  for (const kind of ["account", "switch", "access", "all", "legacy", "switch-legacy", "saved", "change", "off", "auto", "whole"]) {
-    for (const mode of ["light", "dark", ...(["access", "all"].includes(kind) ? ["large"] : [])]) {
+  for (const kind of ["account", "switch", "access", "all", "legacy", "switch-legacy", "saved", "change", "off", "auto", "whole", "restrict"]) {
+    for (const mode of ["light", "dark", ...(["access", "all", "restrict"].includes(kind) ? ["large"] : [])]) {
       test(lang + " " + kind + " " + mode, { skip: !mac && process.platform !== "win32" }, async () => {
         const pair = Object.assign(new PairQuestions({ lang }), { name: mac ? "Safari" : "Edge", number: kind.endsWith("legacy") ? "" : "4186 0927",
           account: "alex@example.org", previous: kind.startsWith("switch") ? "kim@example.org" : "" });
         if (kind === "saved") pair.folders = [mac ? "/Users/Alex/Studio" : "C:\\Users\\Alex\\Studio"];
-        if (["change", "off", "auto", "whole"].includes(kind)) Object.assign(pair, { changing: true, running: kind === "change", most: "folder", auto: kind === "off" });
-        const question = pair.question(["change", "off", "saved"].includes(kind) ? "access" : kind === "whole" ? "all" : kind);
+        if (["change", "off", "auto", "whole", "restrict"].includes(kind)) Object.assign(pair, { changing: true, running: kind === "change", most: "folder", auto: kind === "off" });
+        const question = pair.question(["change", "off", "saved"].includes(kind) ? "access" : kind === "whole" ? "all" : kind, "own");
         assert.match(question.title, /\?$/);
+        if (kind === "restrict") assert.equal(question.buttons[0].id, "restrict");
         assert.ok(question.buttons.every(b => b.label && !/^(?:yes|no|ja|nein|ok)$/i.test(b.label)));
         const answer = await openPairWindow(question, { signal: AbortSignal.timeout(20000), startup: 18000,
           ready: async () => {}, start(file, args, opts) {

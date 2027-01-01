@@ -2826,7 +2826,10 @@ Automatisiert: `letters.test.mjs`, `test_connect_letters_real.py`. Mit echten Ab
       Dasselbe Konto nur bei erreichbarem Dienst als verbunden anzeigen.
       Bei Beschäftigung automatisch weiter, fehlende Verbindung und
       Startfehler getrennt prüfen. Kontowechsel mit älterem Dienst erst
-      nach der Aktualisierung. Bei zwei bereiten Abos führt die erste
+      nach der Aktualisierung. Zurückgestellte Aktualisierung ohne
+      Neustartaufforderung, sonst die Schritte bis zum erfolgreichen Wechsel
+      prüfen. In einem alten Tab nach der Reparatur ggf. neu laden.
+      Bei zwei bereiten Abos führt die erste
       Auswahl nach Prüfung des Kontos und Modells direkt ins Eingabefeld.
 - [ ] Auf Mac und Windows unter Einstellungen → Verbindungen „Zugriff ändern“
       öffnen. Stufe und Zielkonto prüfen, bis „Ganzer Computer“ erhöhen und
@@ -2836,6 +2839,9 @@ Automatisiert: `letters.test.mjs`, `test_connect_letters_real.py`. Mit echten Ab
 - [ ] Zweimal abwesend, danach erneut fragen. Nach zwei Absagen Uhrzeit
       prüfen und noch während der Pause direkt auf „Neuer Ordner“ einschränken.
       Hinweis nur bei betroffenen Antworten, gespeicherte Ordner als inaktiv.
+      Bei geöffneter Auswahl eine Antwort mit Ordnerzugriff starten und
+      „Neuer Ordner“ wählen. Abbrechen lässt die Antwort weiterlaufen.
+      Erst nach Bestätigung endet die Antwort.
       Aus dem Chat die Mac- und Windows-Ordnerwahl öffnen, abbrechen und
       erneut einen Beispielordner auswählen. Auch die zweite Ansicht prüfen.
 - [ ] Helle und dunkle Systemdarstellung, unter Windows auch hoher Kontrast

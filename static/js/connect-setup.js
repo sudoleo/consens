@@ -1514,10 +1514,15 @@
         : "Your current account stays connected. Setup will continue when the update is ready.";
       return [illustration, body(headline(title), lead(words), end(waiting(say().waiting)))];
     }
+    if (step === "deferred") {
+      return [illustration, body(headline("Update postponed"),
+        lead("You can keep working in your current account. consens will retry the update automatically. Try switching accounts again later."),
+        end(big("Close", () => App.modalDialog.close(ui.dialog))))];
+    }
     if (step === "update") {
       return [illustration, body(headline("Update needed"),
         lead("An older version of consens is still running on this computer. Update it first. Your current account stays connected."),
-        end(big("Update consens", () => {
+        end(big("Show update instructions", () => {
           flow.pairing.reason = "restart";
           draw();
           focusTarget()?.focus();
@@ -1529,11 +1534,11 @@
         end(big("Get a new line", freshLine)))];
     }
     if (step === "offline") {
-      return [illustration, body(headline("This computer is offline"), lead("Check the internet connection on this computer, then try again."),
+      return [illustration, body(headline("This computer can’t reach consens.io"), lead("Check the internet connection on this computer, then try again."),
         end(big("Get a new line", freshLine)))];
     }
     if (step === "repair_failed") {
-      return [illustration, body(headline("Couldn’t repair the connection"), lead("Your current account stays connected. Check the startup settings for consens."),
+      return [illustration, body(headline("Couldn’t repair the connection"), lead("Check whether consens is allowed to start automatically."),
         end(link("connect-btn is-primary", "Check startup settings", connect.guide("background") || "/help/connect#background")))];
     }
     if (step === "checking") {
@@ -1782,7 +1787,7 @@
           Object.assign(pairing, { step: found.step, taken: true });
         }
         if (found?.status === "expired" || (device && pairing.confirmedDevice && device !== pairing.confirmedDevice)) {
-          const reason = ["cancelled", "mismatch", "timeout", "kept", "unavailable", "repair_failed", "offline", "update"].includes(found.reason) ? found.reason : pairing.step ? "timeout" : "";
+          const reason = ["cancelled", "mismatch", "timeout", "kept", "unavailable", "repair_failed", "offline", "update", "deferred"].includes(found.reason) ? found.reason : pairing.step ? "timeout" : "";
           Object.assign(pairing, { ends: 0, finished: true, reason });
         } else if (device) {
           pairing.confirmedDevice = device;

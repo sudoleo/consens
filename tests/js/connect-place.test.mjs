@@ -134,7 +134,7 @@ describe('the menu of places', () => {
 
 it("reports an unattended Windows folder picker and shows a command only on failure", () => {
   const { at, menu, heard } = boot({ platform: "windows", own: { asking: "", local: { folder: "away" } } });
-  expect(menu().textContent).toContain("Unlock the computer");
+  expect(menu().textContent).toContain("Open consens directly on this computer");
   expect(menu().querySelector("code")).toBeNull();
   Object.assign(at.own, { asking: "folder", local: { folder: "terminal" } });
   heard();

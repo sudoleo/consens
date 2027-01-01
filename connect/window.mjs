@@ -115,8 +115,12 @@ export class Windows {
         open: this.openPair, print() {}, report: () => { this.status = "open"; },
       });
       const folders = access.state.folders.filter(folder => !folder.removed).map(folder => folder.path);
-      const level = q.account && await q.choose(folders);
+      let level = q.account && await q.choose(folders);
       if (cancel.signal.aborted || !current()) return;
+      if (!q.running && (level === "own" || level === "folder") && this.active(level)) {
+        if (await q.show("restrict", level) !== "restrict") level = "";
+        if (cancel.signal.aborted || !current()) return;
+      }
       const missed = timeout.aborted ? "timeout" : q.failure || (!q.account ? "failed" : "");
       if (missed) {
         answered = true;

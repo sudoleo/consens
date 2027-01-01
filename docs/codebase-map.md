@@ -17710,7 +17710,15 @@ Verteilung in [`docs/connect.md`](connect.md#einrichten-ohne-terminal-mac-und-wi
   führt `checking` erst nach Prüfung des lokalen Dienstes zu `kept`. Bei
   `service_steps` unterscheiden Programm und Seite `busy`, `updating`, `offline`,
   `repair_failed` und `update`. Ohne diese Angabe bleibt `unavailable` möglich.
-  Beim Wechsel wartet `cli.mjs` auf die Fensterunterstützung des Dienstes.
+  Ein ausgebliebener Start zählt als `repair_failed`. Nur ein laufender
+  Dienst mit passender Gerätekennung und `online: false` meldet `offline`.
+  Beim Wechsel wartet `cli.mjs` auf das Arbeitsende und die Fensterunterstützung
+  des Dienstes. Unterstützt der Server `deferred`, kann das Programm eine
+  zurückgestellte Aktualisierung so abschließen. Die Wartezeit für dieselbe
+  zurückgenommene Fassung beträgt 24 Stunden, auch nach einem Neustart.
+  Bei einer Einschränkung prüft `window.mjs` mit `Runs.usingMoreThan`
+  vor dem Speichern erneut, ob inzwischen Antworten mehr Zugriff benötigen.
+  Bei Bedarf fragt das lokale Fenster einmal nach.
   Ohne laufenden Dienst legen die Installer eine geprüfte neuere Fassung für den automatischen
   Start mit Rückkehr zur bisherigen Fassung bereit. Die Wahl zwischen zwei
   bereiten Abos in `drawReady` prüft Konto und Modell direkt in `goOn`.

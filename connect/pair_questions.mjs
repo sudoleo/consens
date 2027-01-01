@@ -10,9 +10,13 @@ export class PairQuestions {
 
   words(key, values) { return say("pair." + key, this.lang, values); }
 
-  question(step) {
+  question(step, level) {
     const button = (id, label = id, detail) => ({ id, label: this.words(label), ...(detail && { detail: this.words(detail) }) });
     const cancel = button("cancel");
+    if (step === "restrict") return {
+      title: this.words("restrict_title", { level: say("level." + level, this.lang) }),
+      account: this.account, text: this.words("restrict_text"), buttons: [button("restrict"), cancel],
+    };
     const hint = this.changing ? (step === "access" && this.running ? this.words("interrupt") : "") : this.words("later");
     if (step === "all" || step === "auto") return {
       title: this.words(step === "auto" ? "auto_title" : "full"),
@@ -39,10 +43,10 @@ export class PairQuestions {
     };
   }
 
-  async show(step) {
+  async show(step, level) {
     if (this.signal.aborted) return "cancel";
     if (!this.open) return this.changing ? "cancel" : null;
-    const answer = await this.open(this.question(step), { dir: this.dir, changing: this.changing, signal: this.signal, ready: () => {
+    const answer = await this.open(this.question(step, level), { dir: this.dir, changing: this.changing, signal: this.signal, ready: () => {
       if (!this.shown) this.print(this.words("next"));
       this.shown = true;
       return this.report(step ? step + "_window" : "window");

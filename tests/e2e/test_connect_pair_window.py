@@ -11,8 +11,9 @@ from test_phase4_frontend import _json, phase4_server  # noqa: F401
     (PHONE_DARK, "Windows", "timeout", "Die Zeit ist abgelaufen"),
     (DESKTOP, "Mac", "unavailable", "Dieser Computer war nicht erreichbar"),
     (DESKTOP, "Windows", "cancelled", "Verbindung abgebrochen"),
+    (DESKTOP, "Mac", "deferred", "Aktualisierung zurückgestellt"),
     (DESKTOP, "Windows", "update", "Aktualisierung erforderlich"),
-    (DESKTOP, "Mac", "offline", "Dieser Computer ist offline"),
+    (DESKTOP, "Mac", "offline", "Dieser Computer erreicht consens.io nicht"),
     (DESKTOP, "Windows", "repair_failed", "Die Verbindung ließ sich nicht reparieren"),
 ])
 def test_local_pairing_questions(browser, phase4_server, view, platform, reason, outcome):
@@ -48,16 +49,31 @@ def test_local_pairing_questions(browser, phase4_server, view, platform, reason,
         page.evaluate("window.dispatchEvent(new Event('focus'))")
         expect(dialog.get_by_role("heading")).to_have_text(outcome)
         shot(page, f"pair-{platform}-{reason}")
+        if reason == "deferred":
+            expect(dialog).to_contain_text("Du kannst im bisherigen Konto weiterarbeiten.")
+            expect(dialog.get_by_role("button", name="Neue Zeile holen")).to_have_count(0)
+            expect(dialog.get_by_role("button", name="Aktualisierungsschritte anzeigen")).to_have_count(0)
+            dialog.get_by_role("button", name="Schließen", exact=True).last.click()
+            expect(dialog).not_to_be_visible()
+            return
         if reason == "repair_failed":
+            expect(dialog).to_contain_text("Prüfe, ob consens automatisch starten darf.")
             expect(dialog.get_by_role("link", name="Automatischen Start prüfen")).to_have_attribute("href", "/help/connect#background")
             return
         if reason == "update":
             expect(dialog.get_by_role("button", name="Neue Zeile holen")).to_have_count(0)
-            dialog.get_by_role("button", name="consens aktualisieren").click()
+            dialog.get_by_role("button", name="Aktualisierungsschritte anzeigen").click()
             expect(dialog.get_by_role("heading")).to_have_text("Aktualisierung abschließen")
             shot(page, f"pair-{platform}-restart")
         dialog.get_by_role("button", name="Neue Zeile holen").click()
         expect(dialog.get_by_role("button", name="Zeile kopieren")).to_be_enabled()
+        if reason == "update":
+            computer.devices.append(device(platform="windows", claude=provider("claude", "signed_out", "signed_out"),
+                                           chatgpt=provider("chatgpt", "signed_out", "signed_out")))
+            computer.pairing = "connected"
+            page.evaluate("window.dispatchEvent(new Event('focus'))")
+            expect(dialog.get_by_role("heading")).to_have_text("Dein PC ist verbunden", timeout=9000)
+            assert ("GET", "/agent/connect/pairings/p2") in computer.calls
         assert not opened
         assert ("DELETE", "/agent/connect/pairings/p1") not in computer.calls
     finally:

@@ -255,7 +255,8 @@ async function install() {
   }
   // A stable older selection can try the verified release at its next idle
   // restart. Leave the working launcher in place for rollback.
-  if (keep && !state.trial && !state.pending && state.refused !== release.version) {
+  const paused = state?.refused === release.version && !(Date.now() - state.refused_at >= 24 * 60 * 60_000);
+  if (keep && !state.trial && !state.pending && !paused) {
     const next = release.version.split('.').map(Number), old = state.version.split('.').map(Number);
     const i = next.findIndex((part, index) => part !== old[index]);
     if (i >= 0 && next[i] > old[i] && await stopped()) {

@@ -86,7 +86,7 @@ it("asks only the computer for access, describes the result and leaves older ver
   const at = new Date(Math.ceil(own.local.retry / 1000) * 1000);
   expect(rows()[0].textContent).toContain(`again at ${App.format.time(at)}:${String(at.getSeconds()).padStart(2, "0")}.Use only a new folder`);
   own.local = {};
-  for (const [status, message] of [["away", /Unlock/], ["timeout", /Time ran out/], ["cancelled", /unchanged/]]) {
+  for (const [status, message] of [["away", /Open consens directly on this computer/], ["timeout", /Time ran out/], ["cancelled", /unchanged/]]) {
     own.accessWindow = status;
     expect(rows()[0].textContent).toMatch(message);
   }

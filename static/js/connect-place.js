@@ -58,7 +58,7 @@
   // line is this page's own: a computer's reply is never shell input.
   function todo(at, what) {
     const folder = what === "folder" && at.own.local?.folder;
-    const words = access.waiting(at.device, what) || (folder === "away" ? t("Unlock the computer and try again there.")
+    const words = access.waiting(at.device, what) || (folder === "away" ? t("Open consens directly on this computer and try again.")
       : folder === "timeout" ? t("Time ran out. Try again at the computer.")
         : folder === "failed" ? t("Couldn’t open the folder. Try again on your computer.")
           : folder === "cancelled" ? t("No folder selected. You can try again.") : "");

@@ -337,7 +337,7 @@
       const pending = own.asking === "access";
       const wait = paused(own.local?.retry, own.ahead);
       const hint = pending ? "Choose access in the consens window on this computer."
-        : own.accessWindow === "away" ? "Access is unchanged. Unlock the computer and try again there."
+        : own.accessWindow === "away" ? "Access is unchanged. Open consens directly on this computer and try again."
           : own.accessWindow === "timeout" ? "Time ran out. Try again at the computer."
             : own.accessWindow === "cancelled" ? "Access is unchanged. You can try again."
               : own.accessWindow === "failed" ? "Couldn’t change access. Try again at the computer." : "";

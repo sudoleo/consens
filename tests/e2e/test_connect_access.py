@@ -1740,7 +1740,7 @@ def test_access_settings_request_a_local_choice(browser, phase4_server, view):
         expect(row).to_contain_text("Fenster")
         assert station.asking == "access" and station.most == "own"
         station.asking, station.access_window = "", "away"
-        expect(row).to_contain_text("Entsperre", timeout=8000)
+        expect(row).to_contain_text("Öffne consens direkt auf diesem Computer", timeout=8000)
         expect(button).to_be_enabled()
         picture(page, "zugriff-abwesend", view)
         button.click()
