@@ -42,26 +42,26 @@ If a file was changed again since, only this answer's part is taken out where th
 ## Two chats in one project: worktrees {#plan-copies}
 words: worktree, working copy, Arbeitskopie, parallel chats, gleicher Ordner, same folder, base branch, Basis-Branch, Branch wählen, choose branch, merge into main, in main mergen, separate copy, eigene Kopie, direkt im Projekt, zwei Chats gleiches Repo, überschreiben sich, overwrite each other, two chats same repo, gleichzeitig am selben Projekt, kommen sich in die Quere, conflict between chats, isolated, T3 Code, wo ist meine Änderung, change is missing in my project
 needs: own_plans
-With Git a chat can work in a worktree: a folder of its own on a branch “consens/…”. The folder button of a new chat has the choice: [[Choose automatically]] uses the project folder, and a worktree only while another chat works there. [[In the project folder]] waits instead. [[In a worktree of its own]] always takes one, and [[Begins with]] sets the branch it starts from.
+With Git, each chat can use its own folder and branch “consens/…”. In the folder menu, [[Choose automatically]] uses a worktree while another chat works in the project. [[In the project folder]] waits instead. [[In a worktree of its own]] always takes one.
 
-Without a choice it starts from the main branch, as the server has it, with [[Choose automatically]] from your project’s branch. What is not committed or Git ignores, such as .env and node_modules, is not in it, nor what you have not pushed if the server has newer commits.
+[[Begins with]] sets the branch. By default it uses the server’s main branch or, with [[Choose automatically]], your project’s branch. Uncommitted and ignored files such as .env stay behind. The server may lack local commits.
 
-Open [[Chat details]] → [[Review changes]]. [[Bring into the project]] checks and applies changes locally. Nothing is published. If changes from elsewhere could be included, confirm first. Expand [[Git details]] there to see the branch or use [[Push and open a pull request into {branch}]] with a server. Where both sides changed the same lines, [[Have the AI combine them]] prepares a result in the chat for you to review. Overlapping open files in your project stay untouched.
+In [[Chat details]] → [[Review changes]], [[Bring into the project]] applies changes locally. Nothing is published. Confirm if other changes could come along. [[Git details]] shows the branch and, with a server, [[Push and open a pull request into {branch}]]. For conflicting lines, [[Have the AI combine them]] prepares a result to review. Your open edits stay safe.
 
-If a file and its staged version differ, both stay in the chat folder. Check both versions in Git and save the one you want before trying again. After an interrupted merge, keep both folders and the recovery files under `consens-merge` in the Git directory. Ask for help recovering the files before editing them.
+If the staged and saved versions differ, check both in Git and save the one you want. After an interrupted merge, keep both folders and the recovery files under `consens-merge` in the Git directory. Get help before editing.
 
-[[Discard the worktree]] keeps commits on their branch. Connect first saves outstanding files in a separate folder. If it cannot verify the files, the worktree stays.
+[[Discard the worktree]] keeps commits on their branch and saves outstanding files separately. If Connect cannot verify the files, the worktree stays.
 
 At most {{ copies }} chats can have a worktree or copy you asked for.
 
 ## Projects without Git: copies {#plan-copies-plain}
 words: Kopie, ohne Git, no git, bring into the project, in Projekt übernehmen, discard copy, Kopie verwerfen, Kopie vom Projekt, stale copy, old tests, Kopie veraltet, Projektstand, Tests in der Kopie, subfolder, Unterordner, submodule, sparse checkout, missing copy, too many files
 needs: own_plans
-Without Git a chat works in a copy ([[{folder} · copy]]) while another one uses the folder. So does one in a repository without a commit, with submodules or only partly checked out, and in a project that is a folder inside a repository.
+Without Git, a second chat uses a copy ([[{folder} · copy]]). A subfolder, submodules, a partial checkout or a repository without a commit can also require a copy.
 
-If Connect cannot create a worktree in a Git project, a message in the chat explains that it is using a folder copy. This copy has no branch in your project to merge. After the reply, open [[Chat details]], select the files not in your project yet and choose [[Bring into the project]]. Only files come over. Keep the copy until you have saved any commits you need. Existing copies stay as they are.
+If a worktree fails, the chat tells you it uses a folder copy. It has no branch to merge into your project. After the reply, open [[Chat details]] and choose [[Bring into the project]] for the files you want. Only files come over. Keep the copy until you have saved any commits you need. Existing copies stay as they are.
 
-Without Git, Connect brings compatible changes of a copy it made itself into the project once the answer is over and the folder is free. A copy of a repository waits for your click. Open [[Chat details]] and select the files still waiting. [[Bring into the project]] applies available files, [[Have the AI combine them]] is for conflicts, [[Take the files out of the project again]] undoes a transfer. [[Bring into the copy]] applies a chosen answer to this copy. Only you can change protected files. [[Discard the copy]] asks you to confirm. Connect saves files found only here in a separate folder. If it cannot check every file or Git may contain work found only here, the copy stays. Check the files and Git history in the chat folder.
+Without Git, Connect brings compatible edits from automatic copies into the project when the answer ends and the folder is free. A copy with Git waits for your click. Use [[Have the AI combine them]] for conflicts, [[Take the files out of the project again]] to undo a transfer or [[Bring into the copy]] for a chosen answer. Only you can change protected files. [[Discard the copy]] asks you to confirm. Connect saves unique files separately and keeps the copy if it cannot verify everything. Check the files and Git history in the chat folder.
 
 Tests cover the copy. A warning about a stale or incomplete comparison leaves both folders unchanged. Each project can have up to {{ copy_files }} files. If a copy is missing, reconnect its drive or [[Create a new copy]].
 

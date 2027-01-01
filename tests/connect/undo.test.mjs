@@ -736,7 +736,7 @@ test("a disk that gets full in the middle leaves whole files, and the click work
   // From the second file on.
   let links = 0;
   t.after(() => { fs.linkSync = linkSync; });
-  fs.linkSync = (...args) => { links += 1; const done = linkSync(...args); if (links === 1) free = fullDisk(t); return done; };
+  fs.linkSync = (...args) => { links += 1; const done = linkSync(...args); if (links === 2) free = fullDisk(t); return done; };
   await undo.step(id, turn, { back: true }).catch(({ code }) => assert.equal(code, "ENOSPC"));
   free();
   fs.linkSync = linkSync;

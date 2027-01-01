@@ -524,11 +524,11 @@ export class Projects {
   }
 
   /** The other answers can still be writing until `free` resolves. A restart repeats the same checks. */
-  async drop(id, free = null) {
+  async drop(id, free = null, chosen = "") {
     const chat = this.store.get(id);
     if (!chat?.copy) return;
     const { copy, ...rest } = chat;
-    this.copies.leaving(copy);
+    this.copies.leaving(copy, chosen);
     this.store.keep({ ...rest, folder: "", folder_at: "", sessions: {}, past: sessionsOf(chat) });
     await free;
     await this.setups?.end(copy);
@@ -562,9 +562,11 @@ export class Projects {
       await this.copies.drop(copy);
       return false;
     }
-    const needless = this.there(id) && await this.copies.needless(copy, this.permission(id)).catch(() => false);
-    await this.copies.drop(copy, { folder: Boolean(needless), checked: true });
-    return !needless && fs.existsSync(folder);
+    const lost = this.there(id) && await this.copies.unsaved(copy, this.permission(id), true, true).catch(() => null);
+    const needless = lost && !lost.git && !lost.files;
+    if (needless) this.copies.prepareDiscard(copy, lost.snapshot);
+    await this.copies.drop(copy, { folder: Boolean(needless) });
+    return fs.existsSync(folder);
   }
 
   /** Written down before anything of a chat goes, so that the next start deletes what is left of it (api.mjs `deleteChat`). */

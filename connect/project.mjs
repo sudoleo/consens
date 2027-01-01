@@ -223,12 +223,13 @@ async function bulky(folder) {
 }
 
 /** A skipped directory may contain work. Verify each file against the project. */
-async function hasUnique(copy, root) {
+async function hasUnique(copy, root, known = []) {
   const { folder, project } = copy;
   for (const dirs = [root]; dirs.length;) {
     const dir = dirs.pop();
     for (const entry of await fs.promises.readdir(path.join(folder, dir), { withFileTypes: true })) {
       const file = path.join(dir, entry.name);
+      if (known.includes(file)) continue;
       if (GIT.test(entry.name)) return true;
       if (entry.isDirectory()) dirs.push(file);
       else {
@@ -845,9 +846,11 @@ export class Copies {
       const lost = await this.unsaved(copy.id, always, true, true);
       return !lost.git && !lost.files && copy.answer === currentTree(folder, initial.known);
     }
-    const { found, past, aside, closed } = await this.changed(copy);
-    if (closed || found.length || past.length || aside.length) return false;
     const { known } = initial;
+    const other = copy.chosen && this.get(copy.chosen);
+    if (other && (other.project !== copy.project || other.at !== copy.at || other.going || other.id === copy.id)) return false;
+    if (await hasUnique(other ? { folder, project: other.folder } : copy, "", known).catch(() => true)) return false;
+    if (other && !this.ours(other)) return false;
     const extra = await this.moduleState(copy, known, initial.modules, !initial.entries);
     if (extra !== initial.extra) return false;
     const indexes = new Set(initial.indexes);
@@ -1063,6 +1066,8 @@ export class Copies {
     const gone = new Set(Object.keys(marks).filter((name) => !now.has(name)));
     const names = [...now].filter(([name, { mark }]) => !Object.hasOwn(marks, name) || marks[name] !== mark).map(([name]) => name);
     // Where a disk takes `a` and `A` for one name, a file that got the other one is still that file.
+    let endings;
+    const converts = async name => (endings ??= await this.trees.converts(copy.folder, copy.project, names)).has(name);
     const before = new Map([...gone].map((name) => [folded(name), name]));
     const respelled = new Map();
     for (const name of names) {
@@ -1106,8 +1111,15 @@ export class Copies {
         const texts = [base, mine, there].map((side) => (side?.bytes ? textOf(side.bytes) : null));
         // Only a CRLF checkout of LF text may account for the difference.
         // An explicit attribute or a deliberate change in the answer wins.
+        // The project can already have exactly the committed LF text,
+        // checked out by Git as CRLF. Count that only for display.
+        if (!inventory.repositories && !closed && copy.tree && alike && sameRights(mine, there) && texts[1]?.includes("\n") && !texts[1].includes("\r")
+          && texts[1].replaceAll("\n", "\r\n") === texts[2] && await converts(name)) {
+          both.push({ ...one, joined: texts[2] });
+          continue;
+        }
         const checkout = copy.tree && texts[0]?.includes("\r\n") && texts[1]?.includes("\n") && texts[2]?.includes("\n") && !texts[2].includes("\r")
-          && await this.trees.converts(copy.folder, copy.project, name);
+          && await converts(name);
         const joined = joinedText(texts, checkout);
         one.how = joined?.text != null ? "join" : "clash";
         one.joined = joined?.text ?? null;
@@ -1645,14 +1657,14 @@ export class Copies {
   }
 
   /** Written down before anything of it goes, so that the next start can go on with it. */
-  leaving(id) {
+  leaving(id, chosen = "") {
     const copy = readJson(this.path(id, "copy.json"));
     if (!copy || copy.going) return;
     if (!copy.snapshot && copy.initial && this.ours(copy)) {
       try { copy.answer = currentTree(copy.folder, copy.initial?.known); }
       catch { /* an incomplete record can never authorize removal */ }
     }
-    this.save({ ...copy, going: true });
+    this.save({ ...copy, going: true, ...(chosen ? { chosen } : {}) });
   }
 
   /** What only existed to compare goes. With `folder` the copy goes as well. */

@@ -97,7 +97,7 @@ export const parts = (text) => text.split("\0").slice(0, -1);
 
 // A copied index can still describe a different file of the same size and
 // time. Drop the stat cache in one batch, without changing the staged blobs.
-// Preserve unusual flags for inspection. Never write through them.
+// Inspect hidden entries only in the throwaway index. Never write through them.
 export async function recheck(ask, selected = null, listed = null) {
   const lines = listed || parts(await ask("ls-files", "-v", "--stage", "-z"));
   const records = [];
@@ -105,7 +105,7 @@ export async function recheck(ask, selected = null, listed = null) {
     const name = line.slice(line.indexOf("\t") + 1);
     if (selected && !selected.has(name)) continue;
     if (name.includes("\ufffd")) throw new Error("unreadable");
-    if (!/^H (100644|100755|120000) [0-9a-f]+ 0\t/.test(line)) {
+    if (!/^[HhSs] (100644|100755|120000) [0-9a-f]+ 0\t/.test(line) || (selected && !line.startsWith("H "))) {
       if (selected) throw Object.assign(new Error("merge_open"), { code: "merge_open", files: [name] });
       continue;
     }
@@ -157,6 +157,16 @@ export function selfContained(common) {
 // AUTO_MERGE are no sign of one: Git leaves both behind when it is over.
 const PENDING = /^(?:CHERRY_PICK_HEAD|REVERT_HEAD|MERGE_HEAD|BISECT_LOG|BISECT_START|rebase-apply|rebase-merge|sequencer|.*\.lock)$/i;
 export const pending = (git) => fs.readdirSync(git).some(name => PENDING.test(name));
+// gitOf resolves the native spelling of a local Git directory on Windows.
+// Never resolve a link in place of that directory.
+function localGit(place) {
+  const dir = path.join(place, ".git");
+  if (!fs.lstatSync(dir, { throwIfNoEntry: false })?.isDirectory()) return "";
+  if (process.platform !== "win32") return dir;
+  const git = fs.realpathSync.native(dir);
+  return path.dirname(git) === fs.realpathSync.native(place) ? git : "";
+}
+
 const indexOf = (git) => {
   const stat = fs.lstatSync(path.join(git, "index"), { throwIfNoEntry: false });
   return stat ? contentOf(git, "index") : "";
@@ -446,7 +456,7 @@ export class Repository {
       }
       // The person's own settings can name filters as well, and the repository would choose which file goes through one. This place has the last word.
       const run = (place, args) => output(this.program, ["-C", place, ...QUIET, ...args], { cwd: own, env, patience: 120_000 });
-      const attributes = attributesOf && await run(root, ["check-attr", "-z", "text", "eol", "working-tree-encoding", "filter", "--", attributesOf]);
+      const attributes = attributesOf && await run(root, ["check-attr", "-z", "--stdin", "text", "eol", "working-tree-encoding", "filter", Buffer.from(attributesOf.join("\0") + "\0")]);
       fs.appendFileSync(path.join(own, "info", "attributes"), "\n* -filter\n");
       const ask = async (...args) => {
         if (args[0] === "status") await recheck((...batch) => run(root, batch));
@@ -667,8 +677,8 @@ export class Repository {
     for (const repository of here) {
       const place = path.join(folder, repository), other = gitOf(path.join(original, repository), this.home);
       // A worktree or a submodule keeps its commits elsewhere.
-      const git = path.join(place, ".git");
-      if (other?.root !== path.join(original, repository) || !fs.lstatSync(git, { throwIfNoEntry: false })?.isDirectory()) return null;
+      const git = localGit(place);
+      if (other?.root !== path.join(original, repository) || !git) return null;
       const source = new Names(other);
       if (pending(git) || !source.resolved()) return null;
       const index = indexOf(git);
@@ -714,8 +724,8 @@ export class Repository {
     const here = this.within(folder);
     if (here.length !== known.length || known.some((name) => !here.some((repository) => path.join(repository, ".git") === name))) return false;
     for (const repository of here) {
-      const git = path.join(folder, repository, ".git"), root = path.join(original, repository), other = gitOf(root, this.home);
-      if (other?.root !== root || !fs.lstatSync(git, { throwIfNoEntry: false })?.isDirectory()) return false;
+      const git = localGit(path.join(folder, repository)), root = path.join(original, repository), other = gitOf(root, this.home);
+      if (other?.root !== root || !git) return false;
       const source = new Names(other);
       if (pending(git) || !source.resolved() || !sameWorktrees(folder, git, source.common)) return false;
       const index = indexOf(git), inside = repository ? `${repository}/` : "";
@@ -741,8 +751,8 @@ export class Repository {
 
   /** Where a copy keeps its state in Git: it has a repository of its own, a worktree that of the project (`other`). "" for anything else. */
   ownGit(place, other) {
-    const git = path.join(place, ".git");
-    if (fs.lstatSync(git, { throwIfNoEntry: false })?.isDirectory()) return git;
+    const git = localGit(place);
+    if (git) return git;
     const found = gitOf(place, this.home);
     return found?.root === place && other && found.common === other.common ? found.git : "";
   }

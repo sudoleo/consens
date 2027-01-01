@@ -1,6 +1,5 @@
 /**
- * The only place where this program changes a file in a folder of the person's
- * own (undo.mjs): one version of it for another, whole or not at all.
+ * File transfer and undo replace one whole file with another.
  *
  * Somebody can save the file at any moment, also between a look at it and the
  * change. So nothing is ever written over: the file first gets a name of ours,
@@ -137,9 +136,17 @@ export function exchange(folder, name, from, to, { fresh, aside }) {
   const base = path.basename(file);
   return inside(folder, path.dirname(file), (at, sync) => {
     if (!alike(versionAt(at(base)), from)) return false;
+    // Restoring an original also needs an exclusive name. Check support
+    // before ever moving it, including on a disk that has no hard links.
+    if (from) {
+      fs.linkSync(at(base), at(fresh));
+      gone(at(fresh));
+    }
+    let prepared = false;
     try {
       if (to) {
         const handle = fs.openSync(at(fresh), "wx", 0o600);
+        prepared = true;
         try {
           fs.writeFileSync(handle, to.bytes);
           fs.fchmodSync(handle, to.mode);
@@ -150,6 +157,7 @@ export function exchange(folder, name, from, to, { fresh, aside }) {
       }
       let found = null;
       if (from) {
+        if (versionAt(at(aside)) !== null) return false;
         try {
           fs.renameSync(at(base), at(aside));
         } catch (error) {
@@ -188,7 +196,7 @@ export function exchange(folder, name, from, to, { fresh, aside }) {
       sync();
       return true;
     } finally {
-      gone(at(fresh));
+      if (prepared) gone(at(fresh));
     }
   }, Boolean(to));
 }

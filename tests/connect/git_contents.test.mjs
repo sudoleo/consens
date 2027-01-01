@@ -312,3 +312,43 @@ test("guard: an unchosen folder copy keeps unique files", async t => {
   await copies.drop(id);
   assert.equal(read(folder, "draft"), "mine");
 });
+
+test("guard: the display and a parallel answer see an edit that the personal index skips", async t => {
+  const { project, copies, trees } = await setup(t);
+  git(project, "update-index", "--assume-unchanged", "a");
+  write(project, "mine");
+  restoreTime(project);
+  const open = await trees.open(project);
+  const other = await copies.make(project, "another", undefined, undefined, { carry: true });
+  assert.equal(read(other.folder), "mine");
+  assert.deepEqual(open, ["a"]);
+  assert.equal(git(project, "ls-files", "-v", "a"), "h a");
+});
+
+test("guard: failure to publish an existing file leaves its old name and contents", async t => {
+  const { project } = await setup(t);
+  const { besides, exchange, look } = await import("../../connect/exchange.mjs");
+  write(project, "other", "b");
+  t.mock.method(fs, "linkSync", () => { throw Object.assign(new Error("unsupported"), { code: "ENOTSUP" }); });
+  assert.throws(() => exchange(project, "a", look(project, "a"), look(project, "b"), besides()), { code: "ENOTSUP" });
+  assert.equal(read(project), "base");
+});
+
+test("guard: deleting the chat does not authorize later additions to a folder copy", async t => {
+  const { Projects } = await import("../../connect/projects.mjs");
+  const { copies, project } = await setup(t);
+  copies.worktrees = false;
+  const { id, folder } = await copies.make(project, "another");
+  const app = Object.assign(Object.create(Projects.prototype), {
+    made: copies, store: { get: () => ({ twin: { id, folder } }) },
+    there: () => true, permission: () => () => true, planted: () => false,
+  });
+  const drop = copies.drop.bind(copies);
+  copies.drop = (...args) => {
+    write(folder, "new work", "draft");
+    return drop(...args);
+  };
+  const kept = await app.leave("test");
+  assert.equal(read(folder, "draft"), "new work");
+  assert.equal(kept, true);
+});

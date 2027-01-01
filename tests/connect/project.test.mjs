@@ -525,6 +525,7 @@ async function interrupted(t, discard, linked = false) {
   const { project, copies, put } = place(t, { "a": "first", "src/b": "second", ".git/HEAD": "ref: refs/heads/main\n" });
   const { id, folder } = await copies.make(project, "x");
   put(folder, { "answer": "work" });
+  put(project, { answer: "work", ...(linked ? { "0-link": "second" } : {}) });
   if (linked) {
     fs.linkSync(path.join(folder, "src/b"), path.join(folder, "0-link"));
     fs.utimesSync(path.join(folder, "src/b"), fixedTime, fixedTime);
@@ -635,6 +636,7 @@ test("editing the remaining hardlink during deletion is detected even with the s
   const { id, folder } = await copies.make(project, "x");
   const aside = path.join(path.dirname(folder), `.${path.basename(folder)}.leaving`);
   const last = path.join(aside, "b");
+  fs.writeFileSync(path.join(project, "b"), "first");
   fs.linkSync(path.join(folder, "a"), path.join(folder, "b"));
   fs.utimesSync(path.join(folder, "a"), fixedTime, fixedTime);
   const unlink = fs.unlinkSync;
@@ -1448,6 +1450,7 @@ test("a deferred answer is checked again on reconnection, including new work sin
   for (const change of ["", "answer.txt", "node_modules/private/work.txt"]) {
     const { id, folder } = await copies.make(project, "x");
     put(folder, { "answer.txt": "unchosen" });
+    put(project, { "answer.txt": "unchosen" });
     fs.renameSync(project, project + "-away");
     await copies.drop(id);
     assert.equal(copies.get(id).pending, "folder_gone");

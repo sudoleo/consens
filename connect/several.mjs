@@ -293,7 +293,7 @@ export class Several {
     const { store, projects, running, leaving } = this.runs;
     for (const { id, parent, copy } of store.children(chatId)) {
       if (!copy || id === chosen || parent.turn !== turnId) continue;
-      projects.drop(id, Promise.resolve(running.get(id)?.finished).then(() => Promise.all([...leaving])));
+      projects.drop(id, Promise.resolve(running.get(id)?.finished).then(() => Promise.all([...leaving])), store.get(chosen)?.copy);
     }
   }
 

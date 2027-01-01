@@ -576,16 +576,22 @@ export class Trees {
     }).catch(() => null);
   }
 
-  async converts(folder, project, name) {
+  /** Permit only the automatic CRLF checkout, with no explicit conversion rule on either side. */
+  async converts(folder, project, names) {
+    const eligible = new Set(names);
     for (const root of [folder, project]) {
       const auto = await this.repository.inside(root, async (ask, { attributes }) => {
         const attrs = parts(attributes);
-        return attrs.length === 12 && attrs.every((value, i) => i % 3 !== 2 || value === "unspecified")
-          && (await ask("config", "--type=bool", "--get", "core.autocrlf")).trim() === "true";
-      }, name).catch(() => false);
-      if (!auto) return false;
+        if (attrs.length !== names.length * 12) return false;
+        for (let i = 0; i < attrs.length; i += 3) {
+          if (attrs[i] !== names[Math.floor(i / 12)]) return false;
+          if (attrs[i + 2] !== "unspecified") eligible.delete(attrs[i]);
+        }
+        return eligible.size && (await ask("config", "--type=bool", "--get", "core.autocrlf")).trim() === "true";
+      }, names).catch(() => false);
+      if (!auto) return new Set();
     }
-    return true;
+    return eligible;
   }
 
   /** The files of a worktree with changes nobody has committed, as `git status` says it: `[["??", name], …]`. What an install fills does not count. */
