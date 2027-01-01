@@ -7,6 +7,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import test from "node:test";
 
+import { listen } from "../../connect/control.mjs";
 import { locate, readJson, writeJson } from "../../connect/paths.mjs";
 import { RELEASE_KEY } from "../../connect/release-key.mjs";
 import { Updater, supervise } from "../../connect/update.mjs";
@@ -61,6 +62,15 @@ for (const shell of windows ? ["powershell.exe", "pwsh.exe"] : ["/bin/sh", "pwsh
       if (state === "missing") fs.rmSync(file, { force: true });
       else fs.writeFileSync(file, state === "damaged" ? "incomplete" : data);
     };
+    const stable = { version: saved.version, sha256: saved.sha256 };
+    writeJson(paths.device, { account: "test@example.com", token: "old", key: "ab".repeat(12) });
+    writeJson(app.stateFile, stable);
+    seed(app.launcher, "present", previous);
+    const worker = await listen(paths, {});
+    try {
+      await exec(shell, args, { env, timeout: 30_000 });
+      assert.deepEqual(app.state, stable, "a running worker chooses the update itself");
+    } finally { worker.close(); }
     for (const paired of [false, true]) {
       const device = paired ? { account: "test@example.com", token: "old", key: "ab".repeat(12) } : { revoked: true };
       writeJson(paths.device, device);

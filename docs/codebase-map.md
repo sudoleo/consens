@@ -17711,7 +17711,7 @@ Verteilung in [`docs/connect.md`](connect.md#einrichten-ohne-terminal-mac-und-wi
   `service_steps` unterscheiden Programm und Seite `busy`, `updating`, `offline`,
   `repair_failed` und `update`. Ohne diese Angabe bleibt `unavailable` möglich.
   Beim Wechsel wartet `cli.mjs` auf die Fensterunterstützung des Dienstes.
-  Die Installer legen eine geprüfte neuere Fassung für den automatischen
+  Ohne laufenden Dienst legen die Installer eine geprüfte neuere Fassung für den automatischen
   Start mit Rückkehr zur bisherigen Fassung bereit. Die Wahl zwischen zwei
   bereiten Abos in `drawReady` prüft Konto und Modell direkt in `goOn`.
   Der WPF-Stil ist statisch, bei hohem

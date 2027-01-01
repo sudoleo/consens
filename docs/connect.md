@@ -173,7 +173,8 @@ schließen; die Texte der öffentlichen Seiten richten sich danach
    sowie die Abschlussgründe `offline`, `repair_failed` und `update`.
    Bei einem Kontowechsel wartet die Einrichtung auf die automatische
    Aktualisierung des Dienstes. Der Installer legt die geprüfte Fassung
-   bei älterer stabiler Auswahl für den nächsten Start als Probe bereit.
+   bei älterer stabiler Auswahl für den nächsten Start als Probe bereit, wenn
+   der Dienst nicht läuft. Ein laufender Dienst verwaltet seine Aktualisierung selbst.
    Kann der Dienst nicht selbst wechseln, führt die Seite durch den Neustart
    nach Ende der Arbeit. Das bisherige Konto bleibt bis zur Zustimmung aktiv.
    Für ein anderes Konto nennt Connect beide Adressen und weist vor der

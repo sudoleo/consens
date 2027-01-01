@@ -119,7 +119,7 @@ function Install-ConsensConnect([string]$Code) {
         if ($owner -notmatch '^install\.[0-9a-f]{32} ([1-9][0-9]{0,8})$' -or $owner -ne "$($old.Name) $($Matches[1])") { continue }
         if (Get-Process -Id ([int]$Matches[1]) -ErrorAction SilentlyContinue) { continue }
         # The ZIP installer writes only files here, never a directory or a junction.
-        $ours = '.consens-install', 'node.zip', 'node.exe', 'LICENSE', 'manifest.json', 'consens-connect.mjs', 'launcher', 'start.cmd', 'start.cmd.backup'
+        $ours = '.consens-install', 'node.zip', 'node.exe', 'LICENSE', 'manifest.json', 'consens-connect.mjs', 'launcher', 'candidate', 'choice', 'start.cmd', 'start.cmd.backup'
         if (Get-ChildItem -LiteralPath $old.FullName -Force | Where-Object { $_.Name -notin $ours -or $_.PSIsContainer -or ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) }) { continue }
         Remove-Item -LiteralPath $old.FullName -Recurse -Force -ErrorAction SilentlyContinue
     }
@@ -212,7 +212,23 @@ function read(name) {
 }
 const token = read('device.json')?.token;
 const paired = token && digest(token) !== read('left.json')?.token;
-try {
+// An active worker manages its own update, including the rollback choice.
+// This is the same local address as in control.mjs. Send it no command.
+function stopped() {
+  const root = path.resolve(home);
+  const id = digest(root).slice(0, 16);
+  const file = path.join(root, 'connect.sock');
+  const address = process.platform === 'win32' ? '\\\\.\\pipe\\consens-connect-' + id
+    : Buffer.byteLength(file) < 100 ? file : '/tmp/consens-' + id + '.sock';
+  return new Promise(resolve => {
+    const socket = require('node:net').connect(address);
+    const finish = free => { socket.destroy(); resolve(free); };
+    socket.setTimeout(3000, () => finish(false));
+    socket.on('connect', () => finish(false));
+    socket.on('error', error => finish(['ENOENT', 'ECONNREFUSED', 'ENOTSOCK'].includes(error.code)));
+  });
+}
+async function install() {
   const app = path.join(home, 'app');
   const current = path.join(app, 'current.json');
   const entry = path.join(app, 'consens-connect.mjs');
@@ -242,7 +258,7 @@ try {
   if (keep && !state.trial && !state.pending && state.refused !== release.version) {
     const next = release.version.split('.').map(Number), old = state.version.split('.').map(Number);
     const i = next.findIndex((part, index) => part !== old[index]);
-    if (i >= 0 && next[i] > old[i]) {
+    if (i >= 0 && next[i] > old[i] && await stopped()) {
       const versions = path.join(app, 'versions');
       fs.mkdirSync(versions, { recursive: true, mode: 0o700 });
       const stage = (name, data, target) => {
@@ -258,8 +274,8 @@ try {
   }
   // With no selection the supervisor runs the verified launcher itself.
   if (!keep) fs.rmSync(current, { force: true });
-} catch { process.exit(4); }
-console.log(paired ? 'repair' : 'pair');
+}
+install().then(() => console.log(paired ? 'repair' : 'pair'), () => process.exit(4));
 // END signature
 '@
         $action = $verify | & $node --input-type=commonjs - $work $root
