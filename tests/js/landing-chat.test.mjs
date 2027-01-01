@@ -46,7 +46,7 @@ function page({ reduced = false, saveData = false, hash = "", ready = true, phon
   const videos = [...window.document.querySelectorAll("video")];
   for (const video of videos) {
     Object.defineProperty(video, "paused", { value: true, writable: true });
-    Object.defineProperty(video, "duration", { value: 25 });
+    Object.defineProperty(video, "duration", { value: 19.6 });
     Object.defineProperty(video, "readyState", { value: ready ? 1 : 0, writable: true });
     video.play = async () => { video.paused = false; video.dispatchEvent(new window.Event("playing")); };
     video.pause = () => { video.paused = true; video.dispatchEvent(new window.Event("pause")); };
@@ -98,7 +98,7 @@ describe("landing movie", () => {
     show("harness");
     steps(document)[1].click();
     language.click();
-    expect(movie.currentTime).toBe(7.8);
+    expect(movie.currentTime).toBe(6.7);
     expect(language.hash).toBe("#notes");
     window.close();
   });
@@ -114,7 +114,7 @@ describe("landing movie", () => {
       expect(callbacks.size).toBe(1);
       const [present] = callbacks;
       callbacks.delete(present);
-      movie.currentTime = 11.85;
+      movie.currentTime = 9.2;
       present();
       expect(active(document)).toBe(1);
       expect(filled(document)).toEqual([1, .5, 0]);
@@ -153,12 +153,12 @@ describe("landing movie", () => {
     view(.85);
     settle();
     steps(document)[2].click();
-    expect(movie.currentTime).toBe(15.9);
+    expect(movie.currentTime).toBe(11.7);
     movie.click();
     document.documentElement.classList.add("dark-mode");
     await Promise.resolve();
     expect(movie.getAttribute("src")).toBe("demo-dark.mp4");
-    expect(movie.currentTime).toBe(15.9);
+    expect(movie.currentTime).toBe(11.7);
     expect(movie.paused).toBe(true);
     expect(document.querySelector(".lc-fallback").getAttribute("href")).toBe("demo-dark.mp4");
   });
@@ -174,7 +174,7 @@ describe("landing movie", () => {
     upright.matches = false;
     upright.dispatchEvent(new window.Event("change"));
     expect(movie.getAttribute("src")).toBe("demo-light.mp4");
-    expect(movie.currentTime).toBe(7.8);
+    expect(movie.currentTime).toBe(6.7);
     upright.matches = true;
     document.documentElement.classList.add("dark-mode");
     await Promise.resolve();
@@ -187,14 +187,14 @@ describe("landing movie", () => {
     view(.9);
     settle();
     steps(document)[2].click();
-    expect(movie.currentTime).toBe(15.9);
+    expect(movie.currentTime).toBe(11.7);
     expect(active(document)).toBe(2);
     expect(filled(document)).toEqual([1, 1, 0]);
     window.location.hash = "notes";
     window.dispatchEvent(new window.Event("hashchange"));
-    expect(movie.currentTime).toBe(7.8);
+    expect(movie.currentTime).toBe(6.7);
     expect(active(document)).toBe(1);
-    for (const [time, index] of [[7.7, 0], [15.8, 1], [24.9, 2], [0, 0]]) {
+    for (const [time, index] of [[6.6, 0], [11.6, 1], [19.5, 2], [0, 0]]) {
       movie.currentTime = time;
       movie.dispatchEvent(new window.Event("timeupdate"));
       expect(active(document)).toBe(index);
@@ -202,7 +202,7 @@ describe("landing movie", () => {
     }
     // The same link twice fires no hashchange and still goes back.
     document.querySelector(".to-notes").click();
-    expect(movie.currentTime).toBe(7.8);
+    expect(movie.currentTime).toBe(6.7);
   });
 
   it("leaves reduced motion and data saver viewers in control", () => {
@@ -217,7 +217,7 @@ describe("landing movie", () => {
       expect(movie.paused).toBe(true);
       steps(document)[2].click();
       expect(movie.paused).toBe(false);
-      expect(movie.currentTime).toBe(15.9);
+      expect(movie.currentTime).toBe(11.7);
     }
   });
 
@@ -231,7 +231,7 @@ describe("landing movie", () => {
     document.querySelector(".lc-toggle").click();
     movie.readyState = 1;
     movie.dispatchEvent(new window.Event("loadedmetadata"));
-    expect(movie.currentTime).toBe(15.9);
+    expect(movie.currentTime).toBe(11.7);
   });
 
   it("keeps the steps readable and a direct link if loading fails", async () => {
