@@ -430,3 +430,16 @@ test("guard: the exact bytes of a folder copy can differ from a pushed commit", 
   const lost = await copies.unsaved(id);
   assert.ok(lost.git || lost.rest.some(entry => entry.name === "a"));
 });
+
+test("guard: the project can lose its matching file after the discard check", async t => {
+  const { Projects } = await import("../../connect/projects.mjs");
+  const { copies, id, folder, project } = await setup(t);
+  const projects = Object.assign(Object.create(Projects.prototype), { made: copies });
+  write(folder, "mine", ".env");
+  write(project, "mine", ".env");
+  assert.equal(await projects.readied(id, "work", () => true, { open: true }), "");
+  write(project, "next", ".env");
+  await copies.drop(id);
+  assert.equal(read(folder, ".env"), "mine");
+  assert.equal(read(project, ".env"), "next");
+});

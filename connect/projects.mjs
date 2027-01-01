@@ -356,7 +356,7 @@ export class Projects {
     const resume = consent?.spare ? grown || (apart === true && this.planted(twin?.id) ? { from: this.copies.get(twin.id).tree.from } : null) : null;
     try {
       this.rememberDiscard(chat);
-      if (twin) this.copies.prepareDiscard(twin.id, lost.snapshot, grown?.branch, kept);
+      if (twin) this.copies.prepareDiscard(twin.id, lost.snapshot, grown?.branch, kept, lost.matches);
       // The intent and the end of the chat's claim must survive a crash together.
       this.store.save({ ...chat, ...(resume ? { apart, resume } : {}), moved: { after: chat.turn_count, ...(twin ? { discarded: twin.id } : {}), ...(consent?.spare ? { spare: true } : {}), ...(kept?.folder ? { kept: kept.folder } : {}), lost: files.slice(0, MOST.most), more: Math.max(0, files.length - MOST.most), ...(lost?.pushed ? { pushed: lost.pushed } : {}), ...(stands ? { stands } : {}), ...(pinned && pinned !== stands ? { pinned } : {}), ...(resume ? grown ? { resumed: true } : { again: true } : {}) } });
     } catch (error) {
@@ -449,7 +449,7 @@ export class Projects {
     const last = await look(true);
     if (!this.copies.secured(kept, this.copies.get(copy).folder)) return null;
     if (last && !last.git && last.snapshot === first.snapshot && last.comparison === first.comparison && may()) {
-      this.copies.prepareDiscard(copy, last.snapshot, last.grown?.branch, kept);
+      this.copies.prepareDiscard(copy, last.snapshot, last.grown?.branch, kept, last.matches);
       return kept.folder;
     }
     if (kept.folder) await removeWorkspace(this.copies.files, kept.folder, kept.made);
@@ -566,7 +566,7 @@ export class Projects {
     }
     const lost = this.there(id) && await this.copies.unsaved(copy, this.permission(id), true, true).catch(() => null);
     const needless = lost && !lost.git && !lost.files;
-    if (needless) this.copies.prepareDiscard(copy, lost.snapshot);
+    if (needless) this.copies.prepareDiscard(copy, lost.snapshot, "", null, lost.matches);
     await this.copies.drop(copy, { folder: Boolean(needless) });
     return fs.existsSync(folder);
   }

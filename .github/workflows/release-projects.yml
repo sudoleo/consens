@@ -35,7 +35,7 @@ jobs:
           mkdir -p comparison/tests/connect
           cp tests/connect/git_contents.test.mjs comparison/tests/connect/
           node --test comparison/tests/connect/git_contents.test.mjs > comparison.log 2>&1 || grep -E '✖ |fail |pass ' comparison.log
-          grep -E 'tests +32' comparison.log
+          grep -E 'tests +33' comparison.log
       - if: always()
         run: node --test --test-force-exit tests/connect/git_contents.test.mjs
       - if: always()
@@ -60,3 +60,21 @@ jobs:
         run: |
           python -m pip install -q -r requirements-test.txt
           UNIT_TEST_MODE=1 python -m pytest -q tests/test_handbook*.py tests/test_i18n.py
+  measure:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-15-intel, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            connect
+            tests/connect
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: node tests/connect/measure_projects.mjs 10000 100000

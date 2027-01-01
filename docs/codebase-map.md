@@ -16556,6 +16556,7 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   (`savesFiles`). `Copies.secured` prüft die Sicherung erneut, auch nach einem Neustart.
   `copy_uncertain` lässt die Kopie bestehen. `hasUnique` prüft auch ausgelassene Ordner.
   `Projects.leave` bindet das Entfernen beim Löschen des Chats an denselben Inhaltsvergleich.
+  Für `matches` prüft `removeReady` die Datei im Projekt oder der gewählten Antwort vor dem Entfernen nochmals.
   `joinedText` in `project.mjs` berücksichtigt Git-Zeilenenden nur bei bestätigter automatischer Konvertierung.
   Bei einer Ordnerkopie im Git-Projekt geben `Runs.parted`, `FolderTool.call` und `Several.drive` über
   `Runs.copyNotice` einen bleibenden Hinweis in der Antwort (`text.mjs`). Bestehende Kopien bleiben unverändert.

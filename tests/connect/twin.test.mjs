@@ -1634,8 +1634,10 @@ test("discarding a folder copy keeps its only version separately and stops on un
   assert.equal((await post("drop", consent(shown))).status, 200);
   assert.equal(fs.readFileSync(path.join(app.store.get(chat).moved.kept, "a"), "utf8"), "only here");
   const second = await twin(t, {}, "hello", { copied: true, prepare: at => committed(at(".")) });
-  git(second.copy(), "commit", "-qm", "only here", "--allow-empty");
+  // A background maintenance lock would change the confirmed snapshot.
+  git(second.copy(), "-c", "maintenance.auto=false", "-c", "gc.auto=0", "commit", "-qm", "only here", "--allow-empty");
   const warning = (await second.post("drop", {})).json;
+  assert.equal(warning.git, true);
   assert.equal((await second.post("drop", consent(warning))).json.code, "copy_uncertain");
   assert.equal(git(second.copy(), "log", "-1", "--format=%s").trim(), "only here");
 });

@@ -40,7 +40,7 @@ for (const count of process.argv.slice(2).map(Number)) {
   const first = await check(), last = await check();
   assert.equal(first.snapshot, last.snapshot);
   assert.deepEqual([last.files, last.git], [0, false]);
-  copies.prepareDiscard(id, last.snapshot, last.grown?.branch);
+  copies.prepareDiscard(id, last.snapshot, last.grown?.branch, null, last.matches);
   await copies.drop(id, { checked: true });
   assert.ok(!fs.existsSync(folder) && !fs.existsSync(copies.path(id)));
   console.log("measured", JSON.stringify({ platform: process.platform, count, merge, cleanup: seconds(removing) }));

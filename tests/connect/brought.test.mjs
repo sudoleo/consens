@@ -212,14 +212,27 @@ test("a copy stays whole where its rest is too much, cannot be copied, or change
   assert.deepEqual(later, ["written later"]);
 });
 
+test("a folder copy keeps worktree records no longer in the project", async t => {
+  const prepare = project => {
+    inGit(project);
+    for (const name of ["older", "used"]) git(project, "worktree", "add", "-q", "-b", name, project + "-" + name);
+  };
+  const { project, after, twin, folder } = await rested(t, { copied: true, prepare });
+  const dir = path.join(folder, ".git", "worktrees");
+  const index = name => fs.readFileSync(path.join(dir, name, "index"));
+  const names = fs.readdirSync(dir).sort(), before = names.map(index);
+  git(project, "worktree", "remove", "--force", project + "-older");
+  git(project, "branch", "-D", "older");
+  git(project + "-used", "checkout", "-q", "--detach");
+  await after(4);
+  assert.equal(twin()?.folder, folder);
+  assert.deepEqual(names.map(index), before);
+});
+
 test("Git in a copy keeps it only for what the project's own Git does not have", async (t) => {
   const prepare = (project) => { fs.mkdirSync(path.join(project, "Pods")); fs.writeFileSync(path.join(project, "Pods", "lib.txt"), "lib\n"); git(project, "init", "-q", "-b", "main"); git(project, "add", "."); git(project, "commit", "-qm", "start"); for (const name of ["older", "used"]) git(project, "worktree", "add", "-q", "-b", name, `${project}-${name}`); };
   const { project, after, twin, folder } = await rested(t, { copied: true, prepare });
   fs.writeFileSync(path.join(project, "Pods", "lib.txt"), checkoutText(project, "lib\n"));
-  // What the project does with its own worktrees later is no work of the copy, which still has their records.
-  git(project, "worktree", "remove", "--force", `${project}-older`);
-  git(project, "branch", "-D", "older");
-  git(`${project}-used`, "checkout", "-q", "--detach");
   const stays = async (why) => { await after(4); assert.equal(twin()?.folder, folder, why); };
   const at = (...args) => git(folder, ...args);
   at("commit", "-q", "--allow-empty", "-m", "only in the copy");

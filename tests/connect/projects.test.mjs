@@ -552,7 +552,8 @@ test("an answer without a change, and one brought over another way, are not look
   await server.ask("POST", "/agent", question(chat, "Hello"));
   assert.deepEqual([looked, folders().length], [0, 2]);
   assert.equal((await server.ask("DELETE", `/chats/${chat}`)).json.folder_kept, true, "its version is nowhere else");
-  assert.equal(folders().length, 1);
+  // The unedited first answer now has the only copy of the original text.
+  assert.deepEqual(folders().map(name => fs.readFileSync(path.join(made.paths.files, name, "a.txt"), "utf8")).sort(), [lines(), "copy\n"].sort());
 });
 
 test("this program dies while several answer: the one that was done can be taken, and is still known as a copy", async (t) => {

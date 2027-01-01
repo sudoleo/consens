@@ -2915,7 +2915,8 @@ nicht prüfen oder sichern oder ist der Git-Stand unklar, bleibt die Kopie am Ch
 Bei einer älteren Connect-Fassung ohne dieses Feld gilt weiterhin die Warnung vor endgültigem Löschen.
 
 Für die Warnung zählt der aktuelle Projektstand. Auch ein unveränderter Entwurf in einer Ordnerkopie
-kann inzwischen die letzte Fassung sein. Connect prüft vor dem Entfernen die Sicherung und vergleicht
+kann inzwischen die letzte Fassung sein. Connect prüft vor dem Entfernen auch die noch vorhandene
+Fassung im Projekt, in der gewählten Antwort oder im Rest-Ordner erneut. Es vergleicht
 kopierte Git-Arbeitsverzeichnisse in `.git/worktrees` nach ihrem Inhalt. Als gesichert zählt eine
 Datei, wenn ihr Inhalt genau so in der Kopie committet und gepusht wurde (`connect/repository.mjs alone`). Dazu prüft Connect auch die Einträge
 im HEAD-Reflog seit dem Kopieren. Ein offener Cherry-Pick, Merge, Rebase, Revert oder Bisect löst
