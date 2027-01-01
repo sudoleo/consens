@@ -407,8 +407,8 @@ dort immer mit einer Umleitung auf eine Adresse ohne ihn und mit
 Der Rückweg setzt die Einrichtung am gekoppelten Computer fort.
 
 Auf dem Mac ist `apps.mac` das gemeinsame DMG. `apps.mac_intel` bleibt dafür leer.
-Eine zweite Adresse dient nur noch getrennten Downloads. Unter
-Windows führt der Knopf in den Store. `/app?connect=desktop-update` zeigt dasselbe
+Eine zweite Adresse dient nur noch getrennten Downloads. Ohne Windows-Adresse
+bleibt der Einstieg unter Windows die Terminalzeile. `/app?connect=desktop-update` zeigt dasselbe
 Fenster für eine neue Fassung; meldet sich der Computer damit, geht es von selbst
 weiter. Auch bei einem freiwilligen Update merkt sich das Fenster den Computer
 und wartet, bis er online ist und keine neuere Version mehr angeboten wird.
@@ -475,7 +475,7 @@ Priorität. Wach hält sie den Computer nur, während eine Antwort läuft.
 Grenze gerissen, wird die CI rot (`scripts/build_desktop.mjs`,
 `desktop/tests/rehearse.mjs budget`):
 
-| | Grenze | Mac mit Apple-Chip, Paketgrößen und Windows vom 22.12.2026 |
+| | Grenze | Messwerte für Mac und Windows |
 |---|---|---|
 | Speicher in Ruhe, beide Prozesse | Mac 50 MB, Windows 60 MB (Private Working Set) | 40 bis 42 MB (Hülle 16, der Rest Node); Windows in der CI 13 MB |
 | Rechenzeit in Ruhe | 1 s je Stunde (auf den geteilten Maschinen der CI 2 s) | 0,2 bis 0,6 s, hochgerechnet aus dem mittleren von sieben Abschnitten zu 30 s: Auf den geteilten Macs der CI braucht zeitweise auch ein Node, das nur auf die Uhr sieht, ein Vielfaches. Die Grenze wächst dort in diesem Verhältnis mit, höchstens auf das Vierfache (`processorLimit`) |
@@ -492,8 +492,7 @@ höchstens 50 MB, Codex 33 MB (kurze Antworten ohne Befehle und Werkzeuge; Codex
 einen nachgestellten Server).
 
 **Verteilung.** `node scripts/build_desktop.mjs --pack` baut für das System, auf dem es
-läuft. Ohne die Umgebungsvariablen, die dort unter SIGNING stehen, taugen die Pakete
-nur zum Probieren.
+läuft. Diese Pakete dienen nur zum Testen.
 - Mac: ein DMG für Apple-Chips und Intel. Beide brauchen ihre eigene Hülle und
   Laufzeit. Den Chip muss niemand kennen. Die Grenzen für das gemeinsame Paket
   lassen gegenüber der Summe der beiden Downloads und Apps etwas Platz für die
@@ -529,7 +528,7 @@ nur zum Probieren.
   einschließlich G2, Gatekeeper und der Rechte je Prozessor. Die fertige Datei
   bleibt lokal unter `desktop/target/pack`. Eine Veröffentlichung ist ein eigener Schritt.
   Nur die eingebettete Node-Laufzeit erhält `allow-jit` auf beiden Mac-Typen.
-  Die App selbst braucht keine zusätzlichen Berechtigungen.
+  Die Hülle hat keine zusätzlichen Signaturberechtigungen.
   Beim Doppelklick prüft `desktop/src/system/mac_move.rs` die Signatur und
   Versionsnummer. Eine vorhandene App darf nur eine neuere Developer-ID-Fassung
   desselben Teams ersetzen. Provisorisch signierte Testkopien dürfen nur gleichartige
@@ -544,10 +543,9 @@ nur zum Probieren.
   kein Prozess mehr läuft, tauscht der Download nach einer Minute zurück.
   Unklare Sicherungen bleiben erhalten. Bei einem Hindernis nennt ein Fenster
   den nächsten Schritt. Aus dem Download selbst arbeitet die App nicht.
-- Windows: MSIX für den Microsoft Store, der es signiert und aktualisiert. Name und
-  Herausgeber kommen aus dem Partner Center. Ein eigenes Installationsprogramm gibt es
-  nicht: Unsigniert würde Windows davor warnen. Der Ordner aus
-  `desktop/target/app` läuft zum Probieren auch ohne Installation, dann ohne Autostart.
+- Windows: Das MSIX mit Testidentität dient der Installationsprobe auf GitHub.
+  Die Website bietet keinen Windows-Download an. Der Ordner aus `desktop/target/app`
+  läuft zum Probieren auch ohne Installation, dann ohne Autostart.
 - Eine eigene Aktualisierung hat die App nicht. Meldet der Server eine neuere Fassung,
   steht „Neue Version laden“ im Menü und öffnet `<Basis>/app?connect=desktop-update`.
 

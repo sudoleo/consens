@@ -17692,7 +17692,7 @@ Verteilung in [`docs/connect.md`](connect.md#einrichten-ohne-terminal-mac-und-wi
   `program.rs` setzt auf dem Mac `MallocSpaceEfficient=1` für Node, sofern die Umgebung nichts vorgibt.
   `desktop.mjs` entfernt die von der Hülle markierte Einstellung vor dem Start weiterer Programme.
   `.github/workflows/desktop.yml` baut und prüft auf beiden Systemen, nachts und auf Abruf.
-  Für das gemeinsame DMG verbindet `lipo` beide Hüllen und beide getrennt signierten
+  Für das gemeinsame DMG verbindet `lipo` vor dem Signieren beide Hüllen und beide
   Node-Fassungen. `desktop/mac/window.swift` und `window.py` legen den Finder-Hintergrund
   und das einzige App-Symbol fest. `mac_packages` prüft dasselbe Test-DMG auf
   beiden Prozessoren. `desktop/mac/package.mjs` erstellt das Bauprotokoll und prüft
