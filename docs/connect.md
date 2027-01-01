@@ -4022,13 +4022,21 @@ bleiben Zuordnung und Freigaben auch auf dem Rückweg erhalten. Bei neuen Anmeld
 stehen Mailadresse und Benutzerkennung im Feld `profile`. In 1.17.17 kann dann
 eine erneute Anmeldung und Zustimmung nötig sein. Wiederverwendbare Sitzungen werden geschlossen.
 
-Die Registrierungssperre nennt Prozessnummer, zufällige Kennung pro Zugriff und
-ein Merkmal des Prozessstarts. Hat das System dieselbe Nummer neu vergeben,
-darf das nächste Programm die verwaiste Sperre entfernen. Solange der Besitzer
-derselbe ist, geben weder Ruhezustand noch ein Zeitsprung die Sperre frei.
-Bei alten Sperren ohne Startmerkmal zählt zusätzlich, ob die Datei schon vor
-dem Systemstart bestand. Vor dem Übernehmen einer Erneuerung
-und vor dem Entfernen von Anmeldedaten prüft Connect Sperre und Registrierung.
+Die Registrierungssperre nennt Prozessnummer und zufällige Kennung pro Zugriff.
+Soweit verfügbar, speichert Connect getrennte Merkmale für Systemsitzung und
+Prozessstart. Eine frühere Sitzung erkennt es unter Linux an `boot_id`, auf dem
+Mac an `kern.bootsessionuuid` und unter Windows am Startzähler `BootId` in
+`PrefetchParameters`. Dann ist die Sperre schon vor der Prozessabfrage ungültig.
+Andernfalls vergleicht Connect auch bei verweigertem Zugriff den Prozessstart,
+soweit das System ihn verrät. Ruhezustand und Uhrsprünge geben eine Sperre mit
+Prozessnummer nicht frei. Für leere Sperren aus 1.17.17 gelten weiter 60 Sekunden.
+
+Bleibt der Besitzer unklar, wartet eine Erneuerung bis zu 45 Sekunden und meldet
+dann „beschäftigt“. In diesem Fall hilft es, ChatGPT abzumelden und wieder
+anzumelden. Nur die ausdrückliche Abmeldung darf nach der Wartezeit eine
+unveränderte Sperre mit unbekanntem Besitzer atomar ersetzen, wenn noch dieselbe
+Registrierung aktiv ist. Vor dem Übernehmen einer Erneuerung und vor dem
+Entfernen von Anmeldedaten prüft Connect Sperre und Registrierung.
 Zwischendateien der Erneuerung gehören zur einzelnen Registrierung. Beim Start
 und Abmelden räumt Connect unter der Sperre eindeutig eigene, inaktive Dateien
 auf. Scheitert das Abmelden, prüft das Programm die gespeicherte Anmeldung erneut.

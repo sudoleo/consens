@@ -31,6 +31,24 @@ export function treeOf(rows, root) {
   return rows.filter(({ pid }) => found.has(pid));
 }
 
+const uuid = value => /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(value) ? value.toLowerCase() : "";
+const linuxBoot = () => uuid(fs.readFileSync("/proc/sys/kernel/random/boot_id", "utf8").trim());
+
+/** A change of wall clock cannot distinguish a reboot from a sleeping owner. */
+export async function bootSession({ platform = process.platform, execute = run } = {}) {
+  try {
+    if (platform === "linux") return linuxBoot();
+    if (platform === "win32") {
+      const key = String.raw`HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management\PrefetchParameters`;
+      const { code, stdout } = await execute(system("reg"), ["query", key, "/v", "BootId"], { timeout: LOOK });
+      const value = /^\s*BootId\s+REG_DWORD\s+(0x[\da-f]+)\s*$/im.exec(stdout)?.[1];
+      return code === 0 && value ? value.toLowerCase() : "";
+    }
+    const { code, stdout } = await execute("/usr/sbin/sysctl", ["-n", "kern.bootsessionuuid"], { timeout: LOOK });
+    return code === 0 ? uuid(stdout.trim()) : "";
+  } catch { return ""; }
+}
+
 /** When a process began, as the system says it, "" for none: a number alone is given out again. */
 export async function birthOf(pid, { platform = process.platform, execute = run, stable = false } = {}) {
   if (!Number.isInteger(pid) || pid <= 0) return "";
@@ -40,13 +58,14 @@ export async function birthOf(pid, { platform = process.platform, execute = run,
     try {
       const row = fs.readFileSync(`/proc/${pid}/stat`, "utf8");
       const ticks = row.slice(row.lastIndexOf(")") + 2).split(" ")[19];
-      return ticks ? fs.readFileSync("/proc/sys/kernel/random/boot_id", "utf8").trim() + ":" + ticks : "";
+      const boot = linuxBoot();
+      return boot && /^\d+$/.test(ticks) ? boot + ":" + ticks : "";
     } catch { return ""; }
   }
   const time = stable ? "StartTime.ToUniversalTime().Ticks" : "StartTime.Ticks";
-  const { stdout } = platform === "win32" ? await execute(POWERSHELL, [...SHELL, `(Get-Process -Id ${pid} -ErrorAction SilentlyContinue).${time}`], { timeout: 2 * LOOK })
+  const { code, stdout } = platform === "win32" ? await execute(POWERSHELL, [...SHELL, `(Get-Process -Id ${pid} -ErrorAction SilentlyContinue).${time}`], { timeout: 2 * LOOK })
     : await execute("/bin/ps", ["-o", "lstart=", "-p", String(pid)], { env: { LC_ALL: "C", ...(stable && { TZ: "UTC" }) }, timeout: LOOK });
-  return stdout.trim();
+  return stable && code !== 0 ? "" : stdout.trim();
 }
 
 const WIDE = new Set(["*", "0.0.0.0", "::"]);

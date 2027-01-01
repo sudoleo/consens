@@ -15578,9 +15578,12 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   `App.chatGPTBusy` sperrt den Kontowechsel bei laufender Arbeit. `siwc.mjs` prüft Berechtigung und
   Modellzugriff vor dem atomaren Wechsel der Registrierung. Tokenhilfe und Websuche bleiben an die
   Registrierung der Sitzung gebunden. `refresh.lock` nennt Prozessnummer,
-  Zugriffskennung und ein Merkmal des Prozessstarts aus `listening.mjs::birthOf`.
-  Bei wiedervergebener Nummer erkennt `siwc.mjs` den fremden Prozess. Bei Sperren
-  ohne Startmerkmal prüft `paths.mjs::beforeBoot` die Zeit vor dem Systemstart.
+  Zugriffskennung und, soweit lesbar, Prozessstart und Systemsitzung.
+  `siwc.mjs` vergleicht zuerst die Sitzung (`listening.mjs::bootSession`),
+  dann auch bei `EPERM` den Prozessstart (`birthOf`). Fehlgeschlagene Abfragen
+  werden wiederholt. Nur leere Altsperren verfallen nach Dateialter.
+  Bei ungeklärtem Besitzer darf nur die Abmeldung nach 45 Sekunden dieselbe
+  Sperre bei unveränderter Registrierung atomar ersetzen.
   Erneuerungen prüfen Sperre und Registrierung auch nach einer Pause.
   Die erste Statusabfrage und die Abmeldung entfernen unter der Sperre inaktive
   eigene Registrierungsdateien. `profile` hält die Identität neuer Anmeldungen

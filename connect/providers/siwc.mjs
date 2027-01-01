@@ -9,8 +9,8 @@ import path from "node:path";
 import { createHash, createPublicKey, randomBytes, randomUUID, timingSafeEqual, verify } from "node:crypto";
 
 import { readAddress } from "../control.mjs";
-import { birthOf } from "../listening.mjs";
-import { beforeBoot, forgetIn, locked as exclusive, noSpace, readJson, replace, reserve, sweepUnfinished, writeJson } from "../paths.mjs";
+import { birthOf, bootSession } from "../listening.mjs";
+import { forgetIn, locked as exclusive, noSpace, readJson, replace, reserve, sweepUnfinished, writeJson, writePrivate } from "../paths.mjs";
 
 export const OPENAI = {
   issuer: "https://auth.openai.com",
@@ -54,72 +54,95 @@ const same = (a, b) => {
 
 /**
  * Different programs of ours (service, token helper, doctor) must not use the
- * same rotating token at once. `regardless` of a full disk is for signing out.
+ * same rotating token at once. Signing out must also work on a full disk.
  */
 const activeLocks = new Set();
 
-let ownStart;
+// Share concurrent lookups, but a failed or timed-out one must not last for the life of the service.
+function remember(lookup) {
+  let pending;
+  return () => pending ??= lookup().then(value => {
+    if (!value) pending = null;
+    return value;
+  });
+}
+
 async function started(pid) {
-  const birth = await birthOf(pid, { stable: true });
+  const birth = await birthOf(pid, { stable: true }).catch(() => "");
   return birth ? digest(birth) : "";
 }
 
-async function abandoned(file, owner, checked) {
-  const [number, , start] = owner.split(" ");
+const ownStart = remember(() => started(process.pid));
+const ownBoot = remember(bootSession);
+
+async function abandoned(file, owner, boot, checked) {
+  const [number, , start, session] = owner.split(" ");
+  if (boot && session !== boot && /^[0-9a-f]{16}$/.test(session)) return true;
   const pid = Number(number);
   if (!Number.isSafeInteger(pid) || pid <= 0) return Math.abs(Date.now() - fs.statSync(file).mtimeMs) > LOCK_STALE;
   if (pid === process.pid) return !activeLocks.has(owner);
-  // Only legacy locks lack a start identifier. A clock change says
-  // nothing about the life of a known owner.
-  if (!start && beforeBoot(fs.statSync(file).mtimeMs)) return true;
   try {
     process.kill(pid, 0);
   } catch (error) {
-    return error.code === "ESRCH";
+    if (error.code === "ESRCH") return true;
+    // EPERM can still allow a read of the process start.
   }
-  // One lookup per owner while waiting, not a PowerShell start on every poll.
-  if (!start || checked === owner) return false;
-  const current = await started(pid);
-  return Boolean(current && current !== start);
+  if (!start) return null;
+  // Do not launch PowerShell on every poll. A missing result is inconclusive.
+  if (checked.owner !== owner || (!checked.start && performance.now() >= checked.retry)) {
+    checked.start = await started(pid);
+    checked.owner = owner;
+    checked.retry = performance.now() + 1000;
+  }
+  return checked.start ? checked.start !== start : null;
 }
 
-async function locked(file, work, { regardless = false, wait = true } = {}) {
+async function locked(file, work, { signingOut, wait = true } = {}) {
+  const [start, session] = await Promise.all([ownStart(), ownBoot()]);
+  const boot = session && digest(session);
+  const mine = [process.pid, randomUUID(), start, boot].join(" ");
   const deadline = performance.now() + 45_000;
-  ownStart ??= started(process.pid);
-  const mine = [process.pid, randomUUID(), await ownStart].join(" ");
   const owner = () => {
     try { return fs.readFileSync(file, "utf8"); } catch { return null; }
   };
   const held = () => owner() === mine;
-  let checked;
+  const checked = {};
+  let first;
   for (;;) {
     try {
       fs.writeFileSync(file, mine, { flag: "wx", mode: 0o600 });
-      activeLocks.add(mine);
       break;
     } catch (error) {
       if (noSpace(error)) {
         // Exclusive creation can succeed before writing even the first byte fails.
         if (owner() === "") fs.unlinkSync(file);
-        if (regardless && !fs.existsSync(file)) return work(() => !fs.existsSync(file), false);
+        if (signingOut && !fs.existsSync(file)) return work(() => !fs.existsSync(file), false);
       }
       if (error.code !== "EEXIST") throw error;
       const other = owner();
+      if (first === undefined) first = other;
       try {
-        if (other !== null && await abandoned(file, other, checked)) {
+        const stale = other !== null && await abandoned(file, other, boot, checked);
+        if (stale) {
           // A second helper cleaning up the same crash must not remove the next owner's lock.
           exclusive(file, guarding => {
             if (guarding() && owner() === other) fs.unlinkSync(file);
           });
           continue;
         }
-        checked = other;
+        // Only explicit sign-out can retire an unverifiable owner after the entire wait.
+        // Leave no gap for a renewal of the same token between locks.
+        if (stale === null && signingOut && first === other && performance.now() >= deadline) {
+          exclusive(file, guarding => writePrivate(file, mine, () => signingOut() && guarding() && owner() === other));
+          break;
+        }
       } catch { /* released or still in use */ }
       if (!wait) return false;
       if (performance.now() > deadline) throw new SignInError("provider_busy");
       await new Promise(resolve => setTimeout(resolve, 100));
     }
   }
+  activeLocks.add(mine);
   try {
     return await work(held, true);
   } finally {
@@ -598,6 +621,6 @@ export class ChatGPTAccount {
       this.forgetAccount(current);
       if (hasLock && held()) this.sweep(held);
       return revoked;
-    }, { regardless: true });
+    }, { signingOut: () => registration === this.registration });
   }
 }

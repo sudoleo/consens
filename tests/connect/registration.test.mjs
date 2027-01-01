@@ -7,6 +7,7 @@ import { test } from "node:test";
 
 import { agree, departs } from "../../connect/agreed.mjs";
 import { Balancer } from "../../connect/balancer.mjs";
+import { birthOf, bootSession } from "../../connect/listening.mjs";
 import { locate, writeJson } from "../../connect/paths.mjs";
 import { Providers, RealChatGPT } from "../../connect/providers/index.mjs";
 import { ChatGPTAccount, PLAN_SCOPE } from "../../connect/providers/siwc.mjs";
@@ -305,11 +306,15 @@ test("a sleeping owner retains the registration lock, a dead owner releases it",
   assert.equal(await second.accessToken({ margin: 5000 }), "wrong");
 });
 
-test("the distributed program respects the approval boundary on rollback", { skip: !fs.existsSync(legacy) }, async t => {
-  const { paths, plans } = await setup(t);
+async function distributed(t) {
   const fixture = path.join(tempDir(t), "distributed.mjs");
   fs.writeFileSync(fixture, fs.readFileSync(legacy, "utf8") + "\nexport { RealChatGPT, Providers, Balancer, departs };");
-  const old = await import((await import("node:url")).pathToFileURL(fixture).href);
+  return import((await import("node:url")).pathToFileURL(fixture).href);
+}
+
+test("the distributed program respects the approval boundary on rollback", { skip: !fs.existsSync(legacy) }, async t => {
+  const { paths, plans } = await setup(t);
+  const old = await distributed(t);
   const file = path.join(paths.home, "balance.json");
   await new Balancer({ providers: plans, file }).set(true, "en");
   const order = await agree(plans, { plans: ["chatgpt"] });
@@ -393,11 +398,26 @@ for (const phase of ["startup", "logout"]) test("only inactive registrations of 
   assert.ok(!fs.existsSync(temporary));
 });
 
-for (const restart of [true, false]) test("a reused registration lock PID after " + (restart ? "reboot" : "a crash"), async t => {
+function denied(t, target) {
+  const { kill } = process;
+  let probes = 0;
+  t.mock.method(process, "kill", (pid, signal) => {
+    if (pid !== target || signal !== 0) return kill(pid, signal);
+    probes++;
+    throw Object.assign(new Error(), { code: "EPERM" });
+  });
+  return () => probes;
+}
+
+function skipWait(t) {
+  let elapsed = 0;
+  t.mock.method(performance, "now", () => elapsed += 46000);
+}
+
+for (const forbidden of [false, true]) test("reused PID in a lock without boot ID, EPERM " + forbidden, async t => {
   const { driver: { account } } = await setup(t);
-  const old = restart ? "legacy" : "owner different-start";
-  fs.writeFileSync(account.lockFile, process.ppid + " " + old);
-  if (restart) fs.utimesSync(account.lockFile, 1, 1);
+  fs.writeFileSync(account.lockFile, process.ppid + " owner different-start");
+  if (forbidden) denied(t, process.ppid);
   assert.equal(await account.cleanup(), true);
   account.post = async () => ({ access_token: "renewed" });
   assert.equal(await account.accessToken({ margin: 5000 }), "renewed");
@@ -405,28 +425,169 @@ for (const restart of [true, false]) test("a reused registration lock PID after 
   assert.equal(account.record(), null);
 });
 
-test("a live registration lock survives sleep and a clock change across processes", async t => {
-  const { driver: { account } } = await setup(t);
+async function renewingChild(t, account, failStart = false) {
   const child = spawn(process.execPath, ["--input-type=module", "-e", `
     import { ChatGPTAccount } from "./connect/providers/siwc.mjs";
+    import fs from "node:fs";
+    import child from "node:child_process";
+    import { syncBuiltinESMExports } from "node:module";
+    if (process.argv[2] === "fail") {
+      const { readFileSync } = fs, { spawn } = child;
+      fs.readFileSync = (file, ...args) => {
+        if (file === "/proc/" + process.pid + "/stat") throw new Error();
+        return readFileSync(file, ...args);
+      };
+      child.spawn = (cmd, args, opts) => cmd === "/bin/ps" || args.at(-1).includes("Get-Process")
+        ? spawn(process.execPath, ["-e", "process.exit(1)"], opts) : spawn(cmd, args, opts);
+      syncBuiltinESMExports();
+    }
     const account = new ChatGPTAccount(process.argv[1]);
     account.post = () => new Promise(resolve => {
       process.once("message", () => resolve({ access_token: "renewed" }));
       process.send("locked");
     });
     await account.accessToken({ margin: 5000 });
-  `, account.dir], { stdio: ["ignore", "ignore", "inherit", "ipc"] });
+  `, account.dir, failStart ? "fail" : "ok"], { stdio: ["ignore", "ignore", "inherit", "ipc"] });
   t.after(() => child.kill());
   await once(child, "message");
+  return child;
+}
+
+for (const operation of ["renew", "sign out", "renew without start"]) test(operation + " after reboot with an inaccessible reused PID", async t => {
+  const { driver: { account } } = await setup(t);
+  const fail = operation === "renew without start";
+  const child = await renewingChild(t, account, fail);
+  const lock = fs.readFileSync(account.lockFile, "utf8");
+  assert.equal(Boolean(lock.split(" ")[2]), !fail);
+  const exit = once(child, "exit");
+  child.kill("SIGKILL");
+  await exit;
+
+  // A fresh instance on a different boot. Leave the actual lock byte for byte as written.
+  t.mock.property(process, "platform", "linux");
+  const { readFileSync } = fs;
+  t.mock.method(fs, "readFileSync", (file, ...args) =>
+    file === "/proc/sys/kernel/random/boot_id" ? "11111111-2222-4333-8444-555555555555" : readFileSync(file, ...args));
+  const { ChatGPTAccount: Restarted } = await import("../../connect/providers/siwc.mjs?reboot");
+  const next = new Restarted(account.dir);
+  const probes = denied(t, child.pid);
+  skipWait(t);
+  if (operation !== "sign out") {
+    next.post = async () => ({ access_token: "renewed" });
+    assert.equal(await next.accessToken({ margin: 5000 }), "renewed");
+  } else {
+    await next.signOut({ attempts: 0 });
+    assert.equal(next.registration, null);
+  }
+  assert.equal(probes(), 0);
+});
+
+for (const fail of [false, true]) test("a live registration lock survives sleep and a clock change, failed start " + fail, async t => {
+  const { driver: { account } } = await setup(t);
+  const child = await renewingChild(t, account, fail);
   const owner = fs.readFileSync(account.lockFile, "utf8");
+  assert.equal(Boolean(owner.split(" ")[2]), !fail);
   fs.utimesSync(account.lockFile, 1, 1);
   const clock = Date.now();
   t.mock.method(Date, "now", () => clock + 365 * 86400_000);
   assert.equal(await account.cleanup(), false);
   Date.now.mock.restore();
+  if (!fail) {
+    denied(t, child.pid);
+    skipWait(t);
+    await assert.rejects(account.signOut({ attempts: 0 }), { code: "provider_busy" });
+  }
   assert.equal(fs.readFileSync(account.lockFile, "utf8"), owner);
   const exit = once(child, "exit");
   child.send("resume");
   assert.equal((await exit)[0], 0);
   assert.equal(await account.accessToken(), "renewed");
+});
+
+test("the 1.17.17 program and its empty lock still work on rollback", { skip: !fs.existsSync(legacy) }, async t => {
+  const { paths, driver: { account } } = await setup(t);
+  const old = await distributed(t);
+  const rollback = new old.RealChatGPT({ paths }).account;
+  account.post = async () => ({ access_token: "newer" });
+  await account.accessToken({ margin: 5000 });
+  assert.equal(await rollback.accessToken(), "newer");
+  rollback.post = async () => {
+    assert.equal(fs.readFileSync(account.lockFile, "utf8"), "");
+    assert.equal(await account.cleanup(), false);
+    return { access_token: "older" };
+  };
+  assert.equal(await rollback.accessToken({ margin: 5000 }), "older");
+  assert.equal(await account.accessToken(), "older");
+  fs.writeFileSync(account.lockFile, "");
+  assert.equal(await account.cleanup(), false);
+  fs.utimesSync(account.lockFile, 1, 1);
+  assert.equal(await account.cleanup(), true);
+});
+
+test("a failed start lookup is retried and a successful one is reused", async t => {
+  const { paths } = await setup(t);
+  t.mock.property(process, "platform", "linux");
+  const { readFileSync } = fs;
+  let calls = 0;
+  t.mock.method(fs, "readFileSync", (file, ...args) => {
+    if (file === "/proc/sys/kernel/random/boot_id") return "11111111-2222-4333-8444-555555555555";
+    if (file !== `/proc/${process.pid}/stat`) return readFileSync(file, ...args);
+    if (++calls === 1) throw new Error();
+    return "1 (node) S " + "0 ".repeat(18) + "123";
+  });
+  const { ChatGPTAccount: Retrying } = await import("../../connect/providers/siwc.mjs?retry");
+  const account = new Retrying(paths.chatgpt);
+  const owners = [];
+  account.post = async () => {
+    owners.push(fs.readFileSync(account.lockFile, "utf8").split(" "));
+    return { access_token: "renewed" };
+  };
+  for (let i = 0; i < 3; i++) await account.accessToken({ margin: 5000 });
+  assert.equal(calls, 2);
+  assert.ok(!owners[0][2] && owners[1][2] && owners[2][2] === owners[1][2]);
+  assert.ok(owners[0][3] && owners[0][3] === owners[1][3]);
+});
+
+test("only explicit sign-out can retire an unresolved owner after waiting", async t => {
+  const { driver: { account } } = await setup(t);
+  const owner = "2147483647 owner ";
+  fs.writeFileSync(account.lockFile, owner);
+  fs.utimesSync(account.lockFile, 1, 1);
+  denied(t, 2147483647);
+  skipWait(t);
+  account.post = assert.fail;
+  await assert.rejects(account.accessToken({ margin: 5000 }), { code: "provider_busy" });
+  assert.equal(fs.readFileSync(account.lockFile, "utf8"), owner);
+  assert.equal(account.record().access_token, "a");
+  await account.signOut({ attempts: 0 });
+  assert.equal(account.registration, null);
+});
+
+for (const changed of ["owner", "registration"]) test("a change of " + changed + " cancels recovery during sign-out", async t => {
+  const { driver: { account } } = await setup(t);
+  const owner = "2147483647 owner ";
+  fs.writeFileSync(account.lockFile, owner);
+  skipWait(t);
+  const other = new ChatGPTAccount(account.dir);
+  t.mock.method(process, "kill", () => {
+    if (changed === "owner") fs.writeFileSync(account.lockFile, "2147483647 another ");
+    else other.save(record("b"));
+    throw Object.assign(new Error(), { code: "EPERM" });
+  });
+  await assert.rejects(account.signOut({ attempts: 0 }), { code: "provider_busy" });
+  assert.equal(fs.readFileSync(account.lockFile, "utf8"), changed === "owner" ? "2147483647 another " : owner);
+  assert.equal(account.record().access_token, changed === "registration" ? "b" : "a");
+});
+
+test("only complete, successful system queries identify a boot or process", async () => {
+  const reply = (stdout, code = 0) => async () => ({ code, stdout });
+  const uuid = "11111111-2222-4333-8444-555555555555";
+  assert.equal(await bootSession({ platform: "darwin", execute: reply(uuid + "\n") }), uuid);
+  assert.equal(await bootSession({ platform: "darwin", execute: reply("unknown") }), "");
+  const counter = "\r\n    BootId    REG_DWORD    0xA1\r\n";
+  assert.equal(await bootSession({ platform: "win32", execute: reply(counter) }), "0xa1");
+  assert.equal(await bootSession({ platform: "win32", execute: reply(counter, 1) }), "");
+  for (const platform of ["darwin", "win32"]) {
+    assert.equal(await birthOf(42, { platform, stable: true, execute: reply("123", null) }), "");
+  }
 });
