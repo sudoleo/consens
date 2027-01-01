@@ -175,6 +175,7 @@ test("Windows verifies the local foreground before opening the system picker", a
   assert.ok(length < 32000);
   assert.match(script, /if .*owner[.]Activate.*[\s\S]*?away[\s\S]*?FolderChoice.*Pick/);
   assert.ok(script.includes("dialog.Show(owner)"));
+  assert.match(script, /[$]owner[.]Icon = .*FromBase64String[(][$]q.icon[)]/);
   assert.equal(result, "away");
 });
 
