@@ -201,12 +201,21 @@ export function recoverVolume(folder, files) {
   const owners = [];
   // hdiutil also reports dates and binary data that cannot be represented as JSON.
   const extract = key => run("plutil", ["-extract", key, "raw", "-o", "-", "-"], { input: plist });
-  const count = Number(extract("images"));
-  assert(Number.isSafeInteger(count));
-  for (let i = 0; i < count; i++) {
+  const count = key => {
+    const size = Number(extract(key));
+    assert(Number.isSafeInteger(size) && size >= 0);
+    return size;
+  };
+  const total = count("images");
+  for (let i = 0; i < total; i++) {
     const key = "images." + i;
-    const devices = JSON.parse(run("plutil", ["-extract", key + ".system-entities", "json", "-o", "-", "-"], { input: plist }));
-    if (devices.some(device => device["mount-point"] === volume)) owners.push(extract(key + ".image-path"));
+    const entries = key + ".system-entities";
+    const devices = count(entries);
+    for (let j = 0; j < devices; j++) {
+      const device = entries + "." + j;
+      if (!extract(device).split("\n").includes("mount-point")) continue;
+      if (extract(device + ".mount-point") === volume) owners.push(extract(key + ".image-path"));
+    }
   }
   if (owners.length) {
     assert(owners.length === 1 && files.includes(owners[0]), "Unbekanntes Volume. Bitte im Finder prüfen.");
