@@ -12,4 +12,6 @@ Am 01.01.2027 auch mit „another browser or rules run (11 earlier run(s) waitin
 
 Am 01.01.2027 auch bei neun wartenden Läufen. Die gemeinsame Statusdatei zeigte den aktiven Lauf mit Startzeit.
 
+Am 01.01.2027 stand bei acht früher eingereihten Läufen nach mehr als zehn Minuten weiter „another browser or rules run“. Die gemeinsame Statusdatei nannte die aktive Messung und deren Beginn.
+
 **Vorschlag:** Bei fehlender lokaler Angabe auch für weitere Wartende in der gemeinsamen Statusdatei nachsehen.
