@@ -16591,6 +16591,8 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   berechtigen nicht zum Fortsetzen.
   Beiseitegelegte Fassungen haben keine automatische Löschfrist. Unter Einstellungen → Verbindungen
   zeigt `connect-approve.js` ab `copies: 4` die Sicherungen des verbundenen Kontos.
+  Die Größe zählt den Inhalt einer mehrfach verlinkten Datei einmal, falls alle Namen in der
+  Freigabe enthalten sind. Ansonsten bleibt die Datei auf dem Laufwerk und zählt nicht mit.
   `POST /recovery` benötigt eine Unterschrift. `Recovery.review` in `connect/recovery.mjs` vergleicht
   bei ausdrücklicher Freigabe den Bestand mit der Vorschau dieses Browsers. Sie gilt einmalig
   für fünf Minuten. Die Seite erhält keine Pfade. `MergeFiles` registriert den Sicherungsordner

@@ -388,10 +388,10 @@ function standing(folder, repositories) {
 
 const linkTarget = (file, stat) => stat.isSymbolicLink() ? fs.readlinkSync(file, { encoding: "buffer" }) : null;
 
-export function fingerprint(name, stat, target) {
+export function fingerprint(name, stat, target, time = stat.ctimeNs) {
   const record = JSON.stringify(stat.isDirectory()
     ? [name, "dir", String(stat.ino), String(stat.mode)]
-    : [name, String(stat.ino), String(stat.mode), String(stat.size), String(stat.mtimeNs), String(stat.ctimeNs)]);
+    : [name, String(stat.ino), String(stat.mode), String(stat.size), String(stat.mtimeNs), String(time)]);
   return target ? Buffer.concat([Buffer.from(record), target]) : record;
 }
 
@@ -399,7 +399,7 @@ export function fingerprint(name, stat, target) {
  * A discard includes even what the file comparison omits. Keep only a digest
  * of the names, disk identities and contents. A link counts in its own right. Never accept a partial traversal.
  */
-function* scan(folder, roots = [""], indexes = new Set(), repositories = null, { entries, sums } = {}) {
+function* scan(folder, roots = [""], indexes = new Set(), repositories = null, { entries, sums, stamp = fingerprint } = {}) {
   const hash = createHash("sha256");
   const index = createHash("sha256");
   let count = 0, size = 0;
@@ -412,7 +412,7 @@ function* scan(folder, roots = [""], indexes = new Set(), repositories = null, {
     const stat = fs.lstatSync(file, { bigint: true });
     if (name) {
       const link = linkTarget(file, stat);
-      const record = fingerprint(name, stat, link);
+      const record = stamp(name, stat, link);
       const target = indexes.has(name) && stat.isFile() ? index : hash;
       target.update(record);
       const bytes = stat.isFile() ? yield* contentBlocks(folder, name) : "";
@@ -421,7 +421,7 @@ function* scan(folder, roots = [""], indexes = new Set(), repositories = null, {
         size += Number(stat.size);
         if (sums && sums.size < MAX_FILES) sums.set(posix(name), bytes);
       }
-      if (entries) entries.push({ name, record, bytes, directory: stat.isDirectory(), linked: stat.isSymbolicLink() || (stat.isFile() && stat.nlink !== 1n) });
+      if (entries) entries.push({ name, record, bytes, directory: stat.isDirectory() });
     } else if (!stat.isDirectory()) throw problem("folder_gone");
     if (stat.isDirectory()) {
       if (fs.realpathSync(file) !== file) throw problem("folder_gone");
@@ -1832,31 +1832,6 @@ export class Copies {
     fs.renameSync(path.join(folder, name), path.join(slot, "saved"));
   }
 
-  // Only another name for the very same installed file can receive late
-  // writes through an open handle. A lockfile alone says nothing about edits.
-  async sharedPackages(copy) {
-    const folder = path.join(copy.removing.slot, "files");
-    const modules = "node_modules";
-    if (!fs.existsSync(path.join(folder, modules)) || !this.here(copy)
-      || !(await this.repository.ignored(copy.project))?.includes(modules)) return;
-    let count = 0;
-    for (const todo = [modules]; todo.length;) {
-      const dir = todo.pop();
-      if (!sameFolder(copy.made, identityOf(folder)) || !straight(folder, path.join(dir, "_"))) return;
-      for (const entry of fs.readdirSync(path.join(folder, dir), { withFileTypes: true })) {
-        if (++count % 48 === 0) await setImmediate();
-        if (entry.name.startsWith(".")) continue;
-        const name = path.join(dir, entry.name);
-        if (entry.isDirectory()) todo.push(name);
-        if (!entry.isFile() || dir === modules || !straight(folder, name)) continue;
-        const file = path.join(folder, name), stat = fs.lstatSync(file, { bigint: true });
-        if (!stat.isFile() || stat.nlink < 2n || !stat.ino || !straight(copy.project, name)) continue;
-        const other = fs.lstatSync(path.join(copy.project, name), { bigint: true, throwIfNoEntry: false });
-        if (other?.isFile() && stat.dev === other.dev && stat.ino === other.ino && this.here(copy)) fs.unlinkSync(file);
-      }
-    }
-  }
-
   recovery() { return recoveryDir(this.dir); }
 
   /** The copy first: as long as it is written down, `tidy` finds what could not go. */
@@ -1874,7 +1849,6 @@ export class Copies {
         }
         if (fs.existsSync(copy.folder) || fs.existsSync(asideOf(copy.folder))) return this.defer(copy, "other");
       }
-      if (checked && copy?.tree && copy.removing?.slot) await this.sharedPackages(copy).catch(() => {});
       // One nobody let go of is only missing, and can come back: Git still has to know it then.
       if (copy?.tree && (!copy.ready || copy.going)) {
         if (copy.ready && fs.existsSync(copy.tree.git) && copy.removing?.git !== this.discardMark(copy, "")) return this.defer(copy, "changed");

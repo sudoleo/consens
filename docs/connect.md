@@ -2687,9 +2687,10 @@ Connect erneut. Solange im Projekt etwas von der gewählten Antwort fehlt:
 - **Platz freigeben.** Unter Einstellungen → Verbindungen zeigt ein zugelassener Browser
   ab `copies: 4` Größe, Zeitraum und Anzahl von Arbeitskopien, abgeschlossenen Git-Sicherungen,
   weiteren Fassungen und Restordnern an. Ab 1 GiB oder bei wenig freiem Platz erscheint ein Hinweis.
-  Die Summe der Dateigrößen kann vom belegten Platz abweichen. Ein zweiter Name derselben
-  installierten Datei im Projekt unter dem von Git ignorierten `node_modules` muss nicht mit
-  in der Sicherung bleiben. Unabhängige Dateien und versteckte Dateien bleiben erhalten.
+  Bei mehreren Namen derselben Datei zählt ihr Inhalt nur einmal, bei weiteren Namen außerhalb
+  der Sicherungen gar nicht. Das gilt auch für installierte Pakete. Die Namen bleiben erhalten,
+  damit offene Dateien beim Aktualisieren der Pakete weiterhin erreichbar sind. Eigenständige
+  Kopien und versteckte Dateien bleiben erhalten. Die tatsächliche Belegung kann abweichen.
   **Keine automatische Löschung.** Vor dem Löschen benötigte Dateien separat sichern und
   Programme schließen, die die Ordner noch verwenden. Nur die bestätigte Liste wird freigegeben.
   `POST /recovery` prüft die Unterschrift und gibt für die Liste eine einmalige Kennung aus.

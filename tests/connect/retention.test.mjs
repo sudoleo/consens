@@ -416,7 +416,7 @@ test("archive: a file opened in the saved folder is unaffected by startup", asyn
   assert.ok(has(dir, "late"));
 });
 
-test("storage: ignored packages shared with the project leave only private files", async t => {
+test("storage: private files and shared package names stay together", async t => {
   const { project, copies } = await setup(t);
   write(project, "node_modules/\n.env\n", ".gitignore");
   git(project, "add", ".gitignore");
@@ -434,7 +434,10 @@ test("storage: ignored packages shared with the project leave only private files
   await copies.drop(id, { checked: true });
   const saved = copies.recovery();
   assert.ok(has(saved, "personal") && has(saved, "authored"));
-  assert.ok(!has(saved, "installed"));
+  const slot = fs.readdirSync(saved).find(name => name.startsWith("copy-"));
+  const file = path.join(at(path.join(saved, slot, "files")), "index.js");
+  assert.equal(fs.statSync(file, { bigint: true }).ino, fs.statSync(path.join(at(project), "index.js"), { bigint: true }).ino);
+  assert.equal(read(file), "installed");
   assert.equal(read(path.join(at(project), "index.js")), "installed");
 });
 
