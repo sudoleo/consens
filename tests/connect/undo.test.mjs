@@ -677,9 +677,9 @@ function alone(files) {
   return { folder, id, turn, open, read, all: () => fs.readdirSync(folder, { recursive: true }).sort() };
 }
 
-test("cut off at any step, each file is whole, and chat, record and folder say the same after the next start", posix, async (t) => {
+test("cut off at any step, each file is whole, and chat, record and folder say the same after the next start", async (t) => {
   const files = { "a.txt": ["1", "2"], "gone.txt": ["1", null], "new/n.txt": [null, "2"] };
-  const steps = ["openSync", "writeFileSync", "fchmodSync", "fsyncSync", "renameSync", "linkSync", "unlinkSync", "rmSync", "rmdirSync", "mkdirSync"];
+  const steps = ["mkdtempSync", "copyFileSync", "openSync", "writeFileSync", "fchmodSync", "fsyncSync", "renameSync", "linkSync", "unlinkSync", "rmSync", "rmdirSync", "mkdirSync"];
   const kept = Object.fromEntries(steps.map((name) => [name, fs[name]]));
   t.after(() => Object.assign(fs, kept));
   // The program ends here, not the computer: waiting for the disk would only take time.
@@ -698,7 +698,7 @@ test("cut off at any step, each file is whole, and chat, record and folder say t
           if (dead) throw Object.assign(new Error("dead"), { code: "DEAD" });
           const done = real[name](...args);
           left -= 1;
-          dead = left === 0;
+          dead ||= left === 0;
           return done;
         };
       }
@@ -720,7 +720,7 @@ test("cut off at any step, each file is whole, and chat, record and folder say t
       assert.ok(!all().some((name) => path.basename(name).startsWith(".consens-")), at);
       // Nothing is lost for it: the same click goes on.
       assert.deepEqual(new Set((await undo.step(id, turn, { back })).map((file) => `${file.back} ${file.why}`)), new Set([`${back} undefined`]), at);
-      assert.deepEqual(all(), back ? ["a.txt", "gone.txt"] : ["a.txt", "new", "new/n.txt"], at);
+      assert.deepEqual(all(), back ? ["a.txt", "gone.txt"] : ["a.txt", "new", path.join("new", "n.txt")], at);
       fs.rmSync(folder, { recursive: true });
     }
   }

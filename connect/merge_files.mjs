@@ -60,13 +60,14 @@ export class MergeFiles {
     this.rows = rows;
     // Removing a linked worktree also removes its private Git directory.
     this.common = common;
-    this.dir = path.join(common, "consens-merge");
+    this.marker = path.join(common, "consens-merge");
+    this.dir = path.join(common, "consens-saved-" + randomBytes(8).toString("hex"));
     this.stage = path.join(this.dir, "new");
     this.old = path.join(this.dir, "old");
     this.original = path.join(this.dir, "original");
     this.undo = path.join(this.dir, "undo");
     this.index = path.join(git, "index");
-    if (exists(this.dir)) throw problem("merge_recover");
+    if (exists(this.marker)) throw problem("merge_recover");
   }
 
   async capture() {
@@ -83,6 +84,10 @@ export class MergeFiles {
   }
 
   async prepare(ask, head, next) {
+    // Windows can refuse to rename a directory containing an open file.
+    // Publish the location first so even an interrupted move is discoverable.
+    fs.writeFileSync(this.marker, path.basename(this.dir), { flag: "wx", mode: 0o600 });
+    sync(this.marker);
     fs.mkdirSync(this.dir, { mode: 0o700 });
     this.owned = true;
     // Test with our own files. A probe must never be another name for an
@@ -209,12 +214,14 @@ export class MergeFiles {
     }
     if (!this.rows.some(row => row.moved || row.installed)) {
       await fs.promises.rm(this.dir, { recursive: true, maxRetries: 3 });
-      return;
+    } else if (committed) {
+      const file = path.join(this.dir, "complete");
+      fs.writeFileSync(file, JSON.stringify({ saved: Date.now(), plan: contentOf(this.dir, "plan.json") }), { flag: "wx", mode: 0o600 });
+      sync(file);
+      syncDir(this.dir);
     }
-    // A successful merge can outlive an editor's last write. Keep the
-    // original inode, including when its bytes are already in Git.
-    const destination = path.join(this.common, "consens-saved-" + randomBytes(8).toString("hex"));
-    fs.renameSync(this.dir, destination);
+    if (fs.readFileSync(this.marker, "utf8") !== path.basename(this.dir)) throw problem("merge_recover");
+    fs.unlinkSync(this.marker);
     syncDir(this.common);
   }
 }

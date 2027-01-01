@@ -574,8 +574,10 @@ test("discarding a chat copy records its deletion with the chat, before the fold
     app.runs.projects.copies.drop = async () => {};
     await discard(post);
     await app.stop();
+    const { removing } = JSON.parse(fs.readFileSync(app.runs.projects.copies.path(id, "copy.json")));
+    assert.ok(fs.existsSync(path.join(removing.slot, "files")));
+    assert.ok(!fs.existsSync(folder));
     if (replace) {
-      fs.renameSync(folder, folder + "-moved");
       fs.mkdirSync(folder);
       fs.writeFileSync(path.join(folder, "new.bin"), Buffer.from([0, 255, 7]));
     }
@@ -1067,10 +1069,15 @@ test("two unfinished discards in the same chat both survive a restart", async t 
   assert.notEqual(first, second);
   await discard(post);
   await app.stop();
-  assert.ok(fs.existsSync(first) && fs.existsSync(second));
+  const recovery = app.runs.projects.copies.recovery();
+  const saved = fs.readdirSync(recovery).filter(name => name.startsWith("copy-")).map(name => path.join(recovery, name, "files"));
+  assert.equal(saved.length, 2);
+  assert.ok(saved.every(file => fs.existsSync(file)));
+  assert.ok(!fs.existsSync(first) && !fs.existsSync(second));
   const next = await computer(t, { server: plain, home, userHome: user });
   await until(() => !fs.existsSync(next.app.runs.projects.copies.path(id)) && !fs.existsSync(first));
   assert.deepEqual([first, second].map(folder => fs.existsSync(folder)), [false, false]);
+  assert.ok(saved.every(file => fs.existsSync(file)));
   await next.app.stop();
 });
 

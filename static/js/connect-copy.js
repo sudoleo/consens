@@ -410,7 +410,12 @@
 
   async function discard(chat, list) {
     const tree = App.connect.project(chat)?.tree === true || Boolean(treeOf(list?.found));
-    let done = await post(chat, "drop", {});
+    const request = async body => {
+      const timer = setTimeout(() => App.toast?.({ message: t("Checking changes…") }), 1500);
+      try { return await post(chat, "drop", body); }
+      finally { clearTimeout(timer); }
+    };
+    let done = await request({});
     let previous;
     while (done?.code === "copy_unsaved") {
       const { copy, seen, files, git } = done.data || {};
@@ -423,7 +428,7 @@
       if (previous) lines.push(previous === copy ? t("The copy or project has changed. Check again before discarding.") : t("This chat now has a different copy."));
       if (files) lines.push(tree ? counted(files, "1 file is only in this worktree and not committed.", "{count} files are only in this worktree and not committed.") : counted(files, "1 file is only in this copy.", "{count} files are only in this copy."));
       if (git) lines.push(t("Commits or unfinished Git operations may exist only in this copy."));
-      lines.push(done.data.savesFiles === true && (files || git) ? t("Connect saves files that exist only here in a separate folder. If it cannot verify or save everything, it keeps the copy.") : files || git ? t("They would be gone for good.") : tree ? t("The folder of the worktree goes. The chat will continue in the project.") : t("This will delete the copy. The chat will continue in the project."));
+      if (!Number.isSafeInteger(done.data.bytes) || files || git) lines.push(done.data.savesFiles === true && (files || git) ? t("Connect saves files that exist only here in a separate folder. If it cannot verify or save everything, it keeps the copy.") : files || git ? t("They would be gone for good.") : tree ? t("The folder of the worktree goes. The chat will continue in the project.") : t("This will delete the copy. The chat will continue in the project."));
       if (Number.isSafeInteger(done.data.bytes)) {
         lines.push(t("Connect sets the folder aside for at least 24 hours (about {size} MB). Files without a verified copy stay on this computer.", { size: Math.max(1, Math.ceil(done.data.bytes / 1048576)) }));
         if (done.data.dependencies) lines.push(t("This includes node_modules. Check the recovery folder before deleting any packages."));
@@ -431,7 +436,7 @@
       if (tree) lines.push(t("What is committed stays on its branch."));
       if (!await App.confirm({ title: t(tree ? "Discard the worktree?" : "Discard the copy?"), body: lines.join(" "), danger: true, confirmLabel: t("Discard") })) return;
       previous = copy;
-      done = await post(chat, "drop", { sure: true, copy, seen });
+      done = await request({ sure: true, copy, seen });
     }
     if (!done) return;
     if (done.said) {

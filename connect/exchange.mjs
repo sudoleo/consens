@@ -176,6 +176,7 @@ export function exchange(folder, name, from, to, { fresh, aside, recovery }) {
       fs.writeFileSync(probe, "", { flag: "wx", mode: 0o600 });
       try {
         fs.linkSync(probe, at(fresh));
+        if (!sameFile(at(fresh), probe)) throw Object.assign(new Error("changed"), { code: "EEXIST" });
         gone(at(fresh));
       } finally {
         if (versionAt(probe)?.sum === sumOf(Buffer.alloc(0))) gone(probe);
@@ -227,8 +228,9 @@ export function exchange(folder, name, from, to, { fresh, aside, recovery }) {
         const last = versionAt(at(aside));
         if (last?.stamp !== found.stamp || last?.sum !== found.sum) {
           if (to && alike(versionAt(at(base)), to)) {
-            fs.renameSync(at(base), at(fresh));
-            keep(at(fresh), recovery, name);
+            const saved = at(besides().aside);
+            fs.renameSync(at(base), saved);
+            keep(saved, recovery, name);
           }
           back(at, base, aside);
           return false;

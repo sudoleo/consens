@@ -201,7 +201,7 @@ test("boundary: a hard stop between index and branch leaves the previous bytes a
     await trees.merge(${JSON.stringify(project)}, ${JSON.stringify({ branch: "consens/work", commit: git(project, "rev-parse", "consens/work"), into: "main", head: was })});
   `;
   assert.throws(() => execFileSync(process.execPath, ["--input-type=module", "-e", program], { stdio: "pipe" }), error => error.status === 83);
-  const dir = path.join(project, ".git", "consens-merge"), plan = JSON.parse(read(dir, "plan.json"));
+  const dir = path.join(project, ".git", read(project, ".git/consens-merge")), plan = JSON.parse(read(dir, "plan.json"));
   assert.deepEqual([head(), plan.head, read(dir, "old/" + plan.files[0].slot), read(project)], [was, was, "base", "branch"]);
   assert.equal(execFileSync("git", ["show", ":a"], { cwd: project, env: { ...process.env, GIT_INDEX_FILE: path.join(dir, "index.before") } }).toString(), "base");
 });

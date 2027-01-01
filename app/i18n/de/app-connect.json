@@ -1693,7 +1693,7 @@
   "This drive can’t safely replace files. Use a project folder on a drive that supports hard links.": "Auf diesem Laufwerk kann Connect Dateien nicht sicher ersetzen. Verwende einen Projektordner auf einem Laufwerk, das Hardlinks unterstützt.",
   "Connect couldn’t safely replace {files}. Nothing was overwritten. Check those files in your project before trying again.": "Connect konnte folgende Dateien nicht sicher ersetzen – {files}. Nichts wurde überschrieben. Prüfe die Dateien im Projekt, bevor du es erneut versuchst.",
   "Checking file contents… You can keep using the chat.": "Connect prüft die Dateiinhalte. Du kannst im Chat weiterarbeiten.",
-  "Checking changes…": "Änderungen werden geprüft …",
+  "Checking changes…": "Änderungen werden geprüft…",
   "Checking files… You can keep using the chat.": "Connect prüft die Dateien. Du kannst im Chat weiterarbeiten.",
   "Connect sets the folder aside for at least 24 hours (about {size} MB). Files without a verified copy stay on this computer.": "Connect bewahrt den Ordner mindestens 24 Stunden auf (etwa {size} MB). Dateien ohne bestätigte zweite Fassung bleiben auf diesem Computer.",
   "This includes node_modules. Check the recovery folder before deleting any packages.": "Dazu gehört node_modules. Prüfe den Sicherungsordner, bevor du Pakete löschst.",

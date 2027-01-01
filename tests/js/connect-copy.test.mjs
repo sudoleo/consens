@@ -374,6 +374,21 @@ describe('a worktree', () => {
 describe('without the copy', () => {
   const shown = { copy: 'a'.repeat(16), seen: 'b'.repeat(64) };
 
+  it('only reads status after a slow discard and explains how long the folder stays', async () => {
+    const check = 'b'.repeat(32);
+    const { App, asked } = await boot({ follow: false, answer: (_, body) => {
+      if (body.check) return { status: 'success', saved: true, project: {} };
+      if (!body.sure) refuse('copy_unsaved', { ...shown, files: 0, git: false, savesFiles: true, bytes: 42 })();
+      return { status: 'working', check };
+    } });
+    await App.connectCopy.drop(CHAT);
+    expect(asked.map(call => call[3])).toEqual([{ wait: true }, { sure: true, ...shown, wait: true }, { check }]);
+    const message = App.confirm.mock.calls[0][0].body;
+    expect(message).toContain('24 hours');
+    expect(message).not.toContain('delete');
+    expect(App.toast.mock.calls[0][0].message).toContain('set aside');
+  });
+
   it('updates the panel without confirmation if the copy is already gone', async () => {
     const { App, asked } = await boot({ follow: false, answer: () => ({ status: 'success', project: { id: 'p', access: 'folder' } }) });
     await App.connectCopy.drop(CHAT);

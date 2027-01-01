@@ -25,8 +25,8 @@ jobs:
       - if: runner.os == 'Linux'
         run: |
           npm run build
-          git add -A static/dist
-          git diff --cached --binary -- static/dist > bundle.patch
+          git add -A static/dist app/services/workspace_vm/changes/bundle.mjs
+          git diff --cached --binary -- static/dist app/services/workspace_vm/changes/bundle.mjs > bundle.patch
       - if: runner.os == 'Linux'
         uses: actions/upload-artifact@v7
         with:
@@ -60,3 +60,18 @@ jobs:
           npm ci --ignore-scripts
           npm run build
           pwsh ./dev.ps1 check changed -Base 0f04e31ab
+  typical:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-15-intel, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: node tests/connect/measure_typical.mjs 1000 10000 50000

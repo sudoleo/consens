@@ -1014,9 +1014,11 @@ export class Api {
         return json(200, full);
       }
       item.quick ??= projects.copies.changes(copy, projects.permission(id), false, { preview: true }).catch(() => ({ files: [], left: 0 }));
-      const preview = await item.quick;
+      const preview = await Promise.race([item.quick, new Promise(resolve => {
+        timer = setTimeout(() => resolve({ files: [], left: 0 }), 800);
+      })]);
       if (this.store.get(id)?.twin?.id !== copy || !projects.there(id)) return refuse(409, "folder_gone");
-      return json(200, { ...preview, own: true, checking: true, delivery: "pending" });
+      return json(200, { ...preview, files: preview.files.map(({ seen, ...file }) => file), own: true, checking: true, delivery: "pending" });
     } finally { clearTimeout(timer); }
   }
 

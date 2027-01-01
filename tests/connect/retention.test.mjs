@@ -69,8 +69,8 @@ async function editor(t, file) {
   };
 }
 
-for (const action of ["merge", "discard", "automatic"]) test("retention: delayed save through a second process after " + action, async t => {
-  const { dir, project, folder, id, copies, save, merge } = await setup(t);
+for (const action of ["merge", "discard", "automatic", "folder"]) test("retention: delayed save through a second process after " + action, async t => {
+  const { dir, project, folder, id, copies, save, merge } = await setup(t, action === "folder");
   const merging = action === "merge";
   if (merging) save(folder);
   const flush = await editor(t, path.join(merging ? project : folder, "a"));
@@ -79,8 +79,30 @@ for (const action of ["merge", "discard", "automatic"]) test("retention: delayed
     const lost = await copies.unsaved(id, () => true, true, action === "automatic");
     assert.deepEqual([lost.files, lost.git], [0, false]);
     copies.prepareDiscard(id, lost.snapshot);
+    if (action !== "automatic") {
+      try { copies.park(id, lost); }
+      catch (error) {
+        assert.equal(process.platform, "win32");
+        assert.ok(["EACCES", "EBUSY", "EPERM"].includes(error.code), error.code);
+        copies.unpark(id);
+        await flush();
+        assert.equal(read(path.join(copies.get(id).folder, "a")), "late");
+        const updated = await copies.unsaved(id, () => true, true);
+        assert.equal(updated.files, 1);
+        copies.prepareDiscard(id, updated.snapshot);
+        copies.park(id, updated);
+        await copies.drop(id, { checked: true });
+        assert.ok(!fs.existsSync(folder));
+        assert.ok(has(copies.recovery(), "late"));
+        return;
+      }
+    }
     await copies.drop(id, { checked: true });
-    assert.ok(!fs.existsSync(folder));
+    if (fs.existsSync(folder)) {
+      assert.equal(process.platform, "win32");
+      assert.equal(action, "automatic");
+      assert.equal(JSON.parse(read(copies.path(id, "copy.json"))).pending, "unreadable");
+    }
   }
   await flush();
   await new Copies(copies).tidy(new Set());
