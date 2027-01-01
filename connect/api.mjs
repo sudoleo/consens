@@ -140,6 +140,7 @@ export class Api {
       ["POST", "/providers/gemini/login", this.signInToGemini],
       ["POST", "/providers/chatgpt/login", this.chatGPTLogin],
       ["POST", "/providers/claude/check", this.checkClaude],
+      ["POST", "/providers/claude/login", this.signInToClaude],
       ["GET", `/agent/chats/${chat}/live`, this.follow],
       ["POST", `/agent/chats/${chat}/requests/${part}/stop`, this.stop],
       ["POST", `/agent/chats/${chat}/requests/${part}/start`, this.startAnyway],
@@ -1668,6 +1669,14 @@ export class Api {
       plans.login(id);
     } else return refuse(422, "invalid_request");
     return json(202, {});
+  }
+
+  async signInToClaude(asked) {
+    this.access.admit(asked, { always: true });
+    if (Object.keys(asked.json).some(key => key !== "proof")) return refuse(422, "invalid_request");
+    if (!this.providers.allowed.includes("claude")) return refuse(403, "not_eligible");
+    const window = await this.providers.drivers.claude?.signIn?.serve(this.providers);
+    return json(200, { window: window || "unavailable" });
   }
 
   async checkClaude() {

@@ -497,6 +497,7 @@ def test_a_computer_that_repeats_its_goodbye_also_ends_a_line_left_open(server, 
 
 @pytest.mark.parametrize("path,data", [
     ("providers/chatgpt/login", {"action": "cancel", "id": "a" * 32}), ("providers/claude/check", {}),
+    ("providers/claude/login", {"proof": {"sign": "test"}}),
 ])
 def test_sign_in_controls_reach_only_the_owners_computer(server, path, data):
     computer = server.connected()

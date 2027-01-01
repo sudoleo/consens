@@ -18,6 +18,7 @@ import { CATALOG, PROVIDERS } from "./catalog.mjs";
 import { ChatGPTSession, findCodex, readChatGPTModels, readCodexUsage } from "./chatgpt.mjs";
 import { ClaudeSession, findClaude, readClaudeModels, readClaudeUsage } from "./claude.mjs";
 import { ClaudeAccount } from "./claude_account.mjs";
+import { ClaudeSignIn } from "../claude_window.mjs";
 import { findGemini, GeminiSession, geminiFailure, geminiStatus, readGeminiModels, readGeminiUsage } from "./gemini.mjs";
 import { lendKeys } from "./server_keys.mjs";
 import { ChatGPTAccount, unreachable } from "./siwc.mjs";
@@ -86,7 +87,7 @@ function claudeMarks(home = os.homedir()) {
 
 export class RealClaude {
   constructor({ paths, log = () => {}, find = findClaude }) {
-    Object.assign(this, { paths, log, find, program: null, guard: new Guard(), accounts: new ClaudeAccount(), installer: new ClaudeInstaller({ log, find }), keeper: new ClaudeKeeper({ log }) });
+    Object.assign(this, { paths, log, find, program: null, guard: new Guard(), accounts: new ClaudeAccount(), signIn: new ClaudeSignIn(), installer: new ClaudeInstaller({ log, find }), keeper: new ClaudeKeeper({ log }) });
   }
 
   async look() {

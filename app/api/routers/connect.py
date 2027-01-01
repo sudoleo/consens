@@ -472,7 +472,7 @@ def remove_computer(request: Request, device_id: str):
 def _sign_in_order(request: Request, device_id: str, provider: str, order: str):
     uid, providers = _allowed(request)
     if provider != "chatgpt":
-        # Claude is signed in to by its owner, in Claude Code itself.
+        # Starting Claude Code requires a signed request through the relay.
         raise _refused("not_found")
     if provider not in providers:
         raise _refused("disabled")
@@ -1413,10 +1413,10 @@ async def pass_through(request: Request, device_id: str, path: str):
     if len(body) > route.body_limit:
         return refuse("too_large")
     allowed = []
-    if route.pattern in ("providers/chatgpt/login", "providers/claude/check"):
+    if route.pattern in ("providers/chatgpt/login", "providers/claude/check", "providers/claude/login"):
         if target.split("/")[1] not in providers:
             return refuse("disabled")
-        if route.pattern == "providers/claude/check" or _fields(body).get("action") != "cancel":
+        if route.pattern != "providers/chatgpt/login" or _fields(body).get("action") != "cancel":
             await run_sync(_throttle, uid, route.pattern, 10)
     if route.answer == "stream" and route.body:
         payload = _fields(body)

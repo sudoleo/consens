@@ -160,6 +160,7 @@ ROUTES = (
     Route("POST", "providers/gemini/login", body="json"),
     Route("POST", "providers/chatgpt/login", body="json"),
     Route("POST", "providers/claude/check", body="json"),
+    Route("POST", "providers/claude/login", body="json"),
     # Working on real projects. None of these grants anything: that happens at
     # the computer, and it checks each signature itself (connect/access.mjs).
     Route("GET", "access", {"key": _KEY}),

@@ -122,7 +122,7 @@ def coordinates_of(value: object) -> int:
 
 def installs_of(value: object) -> int:
     """Which form of "put a plan's program on this computer" the program knows
-    (connect/vendor.mjs), 0 for none: 1 Claude Code, 2 also Google's, 3 signed updates and registration-bound sessions, 4 sign-in controls."""
+    (connect/vendor.mjs), 0 for none: 1 Claude Code, 2 also Google's, 3 signed updates and registration-bound sessions, 4 sign-in controls, 5 Claude Code in a terminal."""
     return value if type(value) is int and 0 < value < 100 else 0
 
 

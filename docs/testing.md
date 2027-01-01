@@ -1065,12 +1065,19 @@ Prüfungen und bewusst angeforderte vollständige Regressionen:
 | Push auf `main`, PR geöffnet/aktualisiert/wieder geöffnet | Python und JavaScript/Build, `dependency-audit`; keine Browser-/Emulator- oder Windows-Suite |
 | Geplant um 19:17 UTC auf `main` | `browser-and-rules` (in sechs parallelen Jobs), `windows-entry-points` und `dependency-audit` |
 | „Run workflow“ → `quick` (Standard) | Python und JavaScript/Build, `dependency-audit` |
-| „Run workflow“ → einzelne Suite | Nur `backend`, `frontend`, `browser-and-rules`, `windows-entry-points`, `dependency-audit` oder `ios` |
+| „Run workflow“ → einzelne Suite | Nur `backend`, `frontend`, `browser-and-rules`, `windows-entry-points`, `claude-window`, `dependency-audit` oder `ios` |
 | „Run workflow“ → `full` | Alle vier Testgruppen, `ios` und `dependency-audit` |
 
 [`desktop.yml`](../.github/workflows/desktop.yml) („Computer app“, über 20 min) läuft
 geplant um 18:47 UTC auf `main` und auf Abruf (`gh workflow run desktop.yml --ref <branch>`), nie bei
 Push oder PR. Die Tests aus `tests/connect/` laufen auf Linux trotzdem bei jedem Push (`tests.yml`).
+
+Für den sichtbaren Start von Claude Code prüft `gh workflow run tests.yml --ref <branch> -f suite=claude-window`
+gezielt die Konsolen auf Windows Server 2025 x64 und Windows 11 ARM64. Der Platzhalter in
+`tests/connect/claude_console.mjs` läuft im echten Terminal, auch bei einem Start aus einem Prozess
+ohne Terminal. Er prüft die Argumente, alle drei Terminalanschlüsse, das Benutzerprofil und das
+Aufräumen. Auf einem Mac öffnet `node tests/connect/claude_console.mjs` dafür zweimal kurz Terminal.
+Es wird kein Abo benötigt. Die Sichtbarkeit auf einem Windows-Desktop prüft man weiterhin von Hand.
 
 Für die Ersteinrichtung unter Windows läuft in diesem Workflow jede Nacht der Job
 `windows-plans` auf Windows Server 2025 x64 und Windows 11 ARM64. Einzeln starten

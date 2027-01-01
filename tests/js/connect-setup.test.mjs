@@ -1312,3 +1312,36 @@ it("a failed check is not a Claude sign-out and a late reply cannot reach anothe
   await new Promise(resolve => setImmediate(resolve));
   expect(dialog().textContent).not.toMatch(/keychain|Claude isn’t signed in/);
 });
+
+it("only a click in the current dialog can start Claude Code, with no path or arguments", async () => {
+  const mac = machine({ installs: 5 });
+  mac.providers.claude = { state: "signed_out", detail: "signed_out", path: "/not/from/the/page" };
+  const { App, open, button, dialog } = await wizard([mac]);
+  const approve = Promise.withResolvers();
+  App.connectAccess = { ready: () => approve.promise, of: () => null, refresh: async () => {} };
+  const sent = [];
+  App.connectKey = { sent: async ({ body, sign, line }) => {
+    sent.push({ body, sign, line });
+    return Response.json({ window: "opened" });
+  }};
+  open({ plan: "claude" });
+  expect(button("Sign in to Claude")).toBeTruthy();
+  expect(sent).toEqual([]);
+  button("Sign in to Claude").click();
+  App.modalDialog.close(dialog());
+  approve.resolve(true);
+  await new Promise(resolve => setImmediate(resolve));
+  expect(sent).toEqual([]);
+  open({ plan: "claude" });
+  button("Sign in to Claude").click();
+  await vi.waitFor(() => expect(button("Open again")).toBeTruthy());
+  expect(sent).toEqual([{ body: {}, sign: true, line: "POST /providers/claude/login" }]);
+});
+
+it.each(["claude_free", "claude_api"])("leaves a signed-in %s account to its owner", async detail => {
+  const mac = machine({ installs: 5 });
+  mac.providers.claude = { state: "signed_out", detail };
+  const { open, button } = await wizard([mac]);
+  expect(open({ plan: "claude" }).querySelector("code").textContent).toContain("auth login");
+  expect(button("Sign in to Claude")).toBeUndefined();
+});
