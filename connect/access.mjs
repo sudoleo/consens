@@ -90,7 +90,9 @@ export const keyed = (chat) => chat?.keyed === true || (chat?.project || OWN).ac
 /** A chat's project as the page gets it: never with its path, with whether the next message has to be signed, whether Full auto is on (runs.mjs `auto`) and whether the person allowed the cloud computer in it (cloud.mjs). */
 export const publicProject = (chat) => {
   const { id, name, access } = chat?.project || OWN;
-  return { id, name, access, ...(keyed(chat) ? { keyed: true } : {}), ...(chat?.allowed?.auto ? { auto: true } : {}), ...(chat?.allowed?.cloud ? { cloud: true } : {}), ...(access !== "own" && (chat?.twin || chat?.apart) ? { copy: true, ...(chat.twin?.tree ? { tree: true } : {}) } : {}) };
+  // A chat that includes unsigned messages cannot follow the default.
+  const off = chat?.autoOff || (chat?.turn_count && chat.signed !== true && !chat.allowed?.auto);
+  return { id, name, access, ...(keyed(chat) ? { keyed: true } : {}), ...(off ? { auto_off: true } : chat?.allowed?.auto ? { auto: true } : chat?.allowed?.follow ? { follow_auto: true } : {}), ...(chat?.allowed?.cloud ? { cloud: true } : {}), ...(access !== "own" && (chat?.twin || chat?.apart) ? { copy: true, ...(chat.twin?.tree ? { tree: true } : {}) } : {}) };
 };
 
 export class Access {
@@ -138,6 +140,9 @@ export class Access {
     const list = (value, good) => (Array.isArray(value) ? value.filter((entry) => entry && typeof entry === "object" && good(entry)) : []);
     this.known = {
       ...EMPTY, connection: typeof found?.connection === "string" ? found.connection : "", most: LEVELS.includes(found?.most) ? found.most : "",
+      // Only a choice made with an explicit confirmation covers every chat.
+      wholeConfirmed: found?.most === "all" && found.wholeConfirmed === true,
+      folderAuto: found?.most === "folder" && found.folderAuto === true,
       // A withdrawal followed by the same grant invalidates open confirmations.
       grantsVersion: typeof found?.grantsVersion === "string" ? found.grantsVersion : "",
       folders: list(found?.folders, ({ id, path: place }) => FOLDER_ID.test(id) && typeof place === "string" && path.isAbsolute(place)),
@@ -192,6 +197,20 @@ export class Access {
 
   get most() { return this.state.most; }
 
+  get fullAuto() {
+    const { most, wholeConfirmed, folderAuto } = this.state;
+    return (most === "all" && wholeConfirmed === true) || (most === "folder" && folderAuto === true);
+  }
+
+  /** A device can change the default only for folders already granted here. */
+  setFolderAuto(on, device = "") {
+    this.save(({ most, devices }) => {
+      if (most !== "folder" || typeof on !== "boolean" || (on && !devices.some(key => key.id === device))) no(409, "access_denied");
+      return { folderAuto: on };
+    });
+    if (!on) this.onLess();
+  }
+
   /** What is switched on of the person's own skills and servers, each with the print it had then (extras.mjs). */
   get tools() { return this.state.tools; }
 
@@ -206,7 +225,7 @@ export class Access {
     const known = devices.find(({ id }) => id === key);
     const waiting = this.asked().find(({ id }) => id === key);
     return {
-      most, asking: this.asking, now: this.now(), folders: listed.map((folder) => this.publicFolder(folder, listed)),
+      most, full_auto: this.fullAuto, asking: this.asking, now: this.now(), folders: listed.map((folder) => this.publicFolder(folder, listed)),
       chosen: chosen && folders.some(({ id, removed }) => id === chosen.id && !removed) ? chosen : null, commands,
       key: { id: key, state: known ? "allowed" : waiting ? "waiting" : "unknown", code: waiting?.code || "" },
       devices: [
@@ -480,13 +499,16 @@ export class Access {
 
   // At the computer ---------------------------------------------------------
 
-  grant(level) {
+  grant(level, folderAuto) {
     if (!LEVELS.includes(level)) return false;
     let less = false;
     if (this.question?.what === "access") this.question = null;
-    this.save(({ most }) => {
+    this.save(({ most, folderAuto: before }) => {
+      if (folderAuto !== undefined && (most !== "folder" || level !== "folder")) no(409, "access_denied");
       less = Boolean(most) && above(most, level);
-      return { most: level, declined: [], ...(less ? { grantsVersion: randomBytes(16).toString("hex") } : {}) };
+      const next = level === "folder" && (folderAuto === true || (folderAuto === undefined && before));
+      less ||= before && !next;
+      return { most: level, wholeConfirmed: level === "all", folderAuto: next, declined: [], ...(less ? { grantsVersion: randomBytes(16).toString("hex") } : {}) };
     });
     if (less) this.onLess();
     return true;
@@ -504,7 +526,7 @@ export class Access {
   begin(level, browser) {
     const given = readBrowser(browser);
     const now = this.clock();
-    this.save(() => ({ most: LEVELS.includes(level) ? level : "", devices: given ? [{ ...given, added_at: now, used_at: now }] : [], tools: [], declined: [] }), { anew: true });
+    this.save(() => ({ wholeConfirmed: level === "all", folderAuto: false, most: LEVELS.includes(level) ? level : "", devices: given ? [{ ...given, added_at: now, used_at: now }] : [], tools: [], declined: [] }), { anew: true });
   }
 
   /** Resolves to "" when the folder was taken, or why not: "missing", "blocked", "remote". */
@@ -549,7 +571,7 @@ export class Access {
   /** Everything a window or a terminal shows, with the full paths that never leave this computer. */
   local() {
     return {
-      most: this.most, question: this.asked() && this.question ? this.question.what : "", commands: this.commands, tool: this.question?.tool || null,
+      most: this.most, full_auto: this.fullAuto, question: this.asked() && this.question ? this.question.what : "", commands: this.commands, tool: this.question?.tool || null,
       folders: this.state.folders.filter((folder) => !folder.removed).map(({ id, path: place }) => ({ id, path: plainText(place, 500) })),
       devices: this.state.devices.map(({ id, name }) => ({ id, name: plainText(name) })),
       waiting: this.asked().map(({ id, name, code }) => ({ id, name, code })),

@@ -50,7 +50,9 @@ test("the whole computer is given by a second, explicit choice, and a folder tak
   const { app, server, project, click } = await screen(t);
   await ask(server, "access");
   await click({ button: 1 });
-  await click({ button: 1 });
+  const confirm = await click({ button: 1 });
+  assert.match(confirm.title, /\?$/);
+  assert.match(confirm.text, /[Aa]ll chats.*web addresses/);
   assert.equal(app.access.most, "all");
   await ask(server, "folder");
   assert.equal((await click({ path: project })).title, undefined, "the system's own window for folders");

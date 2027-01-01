@@ -378,8 +378,8 @@ const MESSAGES = {
   "window.all": ["Ganzer Computer", "Whole computer"],
   "window.confirm_all": ["Vollzugriff erlauben", "Allow full access"],
   "window.whole": [
-    "Chats dürfen überall Dateien lesen und ändern und mit deinen Rechten Befehle ausführen, ohne zu fragen.",
-    "Chats may read and change files anywhere and run commands with your permissions without asking.",
+    "Alle Chats dürfen mit deinen Rechten überall Dateien lesen und ändern, Befehle ausführen und Internetadressen aufrufen, ohne zu fragen. Wie du den Zugriff später änderst, steht in der Hilfe.",
+    "All chats can use your permissions to read and change files anywhere, run commands and open web addresses without asking. See Help to change access later.",
   ],
   "window.keep": ["Nichts ändern", "Change nothing"],
   "window.folder": ["In welchem Ordner darf consens arbeiten?", "Which folder may consens work in?"],

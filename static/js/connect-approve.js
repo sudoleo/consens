@@ -339,7 +339,10 @@
   function habits(device, parts) {
     const own = device.online && !device.updateRequired ? access.of(device.id) : null;
     if (own?.status !== "ready") return [];
-    return [usesIt(device, own, parts), balanceRow(device, parts), App.planLater?.row?.(device, parts), hurries(device, own, parts), App.computerLoad?.row?.(device, parts)].filter(Boolean);
+    const auto = own.most === "folder" && own.fullAuto != null && parts.switchRow(device, "auto", "Full auto",
+      "All chats can open web addresses and run commands even outside your folders without asking. You can turn this off in each chat.",
+      own.fullAuto, on => turn(device, own, "/access/auto", on));
+    return [auto, usesIt(device, own, parts), balanceRow(device, parts), App.planLater?.row?.(device, parts), hurries(device, own, parts), App.computerLoad?.row?.(device, parts)].filter(Boolean);
   }
 
   function balanceRow(device, parts) {
@@ -373,6 +376,7 @@
   }
 
   async function turn(device, own, path, on) {
+    if (on && path === "/access/auto" && own.key.state !== "allowed") return open(device.id);
     try {
       await App.connect.ask(device.id, "POST", path, { on }, { sign: on && own.key.state === "allowed" });
     } catch (error) {

@@ -77,7 +77,7 @@ With [[Whole computer]] on an approved device, describe the project. The agent c
 
 For project work, the agent selects the original folder. If it finds another chat’s copy first, it can still select the original. When the original is busy, consens can prepare a separate copy. To change only an existing copy, ask in the chat that owns it.
 
-Open (+) → [[Folder]] to check or narrow access. With restricted access or an older Connect, use the folder button beside (+) or at the top. Pick [[No folder]], an allowed folder or [[Whole computer]]. Another folder starts a new chat. To add one, use the computer's own browser → [[Choose a folder]] or [[Choose another folder]] and allow it there. On a phone choose from the list.
+Use the folder button beside (+) or at the top to check or narrow access. With an older Connect, look under (+) → [[Folder]] if the button is missing. Pick [[No folder]], an allowed folder or [[Whole computer]]. Another folder starts a new chat. To add one, use the computer's own browser → [[Choose a folder]] or [[Choose another folder]] and allow it there. On a phone choose from the list.
 
 If the folder was moved, renamed or deleted, choose another one; the chat's words stay readable.
 

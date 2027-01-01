@@ -126,7 +126,7 @@ export class Windows {
     const allow = this.text("allow");
     const folder = { text: [this.trouble, this.text("folder")].filter(Boolean).join(" "), button: allow };
     if (what === "folder") return { folder };
-    if (what === "whole") return { title: this.text("all"), text: this.text("whole"), buttons: [this.text("keep"), this.text("confirm_all")] };
+    if (what === "whole") return { title: this.text("confirm_all") + "?", text: this.text("whole"), buttons: [this.text("keep"), this.text("confirm_all")] };
     if (what === "device") return { title: this.text("device"), text: this.text("device_text", browser), buttons: [allow, this.text("deny")] };
     return { title: this.text("access"), text: this.text("access_text"), folder, buttons: [this.text("folders"), this.text("all"), this.text("keep")] };
   }

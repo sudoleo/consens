@@ -1138,7 +1138,7 @@
   // browser's signature. Once it is allowed there it signs whatever it says:
   // the computer alone knows for sure which chat needs it.
   const reaches = project => ["folder", "all"].includes(project?.access);
-  const inFiles = project => reaches(project) || project?.keyed === true || project?.auto === true;
+  const inFiles = project => reaches(project) || project?.keyed === true || project?.auto === true || project?.follow_auto === true;
   const signs = (device, project) => inFiles(project) || App.connectAccess?.of(device)?.key.state === "allowed";
 
   // {url, options, device, chat} of a plan chat's request, with `line`, `body`
@@ -1268,7 +1268,7 @@
   function readProject(raw) {
     if (!record(raw) || !LEVELS.includes(raw.access)) return null;
     return { id: /^[0-9a-f]{12}$/.test(raw.id) ? raw.id : "", name: text(raw.name), access: raw.access,
-      ...(raw.keyed === true ? { keyed: true } : {}), ...(raw.auto === true ? { auto: true } : {}), ...(raw.cloud === true ? { cloud: true } : {}), ...(raw.copy === true ? { copy: true, ...(raw.tree === true ? { tree: true } : {}) } : {}) };
+      ...(raw.keyed === true ? { keyed: true } : {}), ...(raw.auto_off === true ? { auto_off: true } : raw.auto === true ? { auto: true } : raw.follow_auto === true ? { follow_auto: true } : {}), ...(raw.cloud === true ? { cloud: true } : {}), ...(raw.copy === true ? { copy: true, ...(raw.tree === true ? { tree: true } : {}) } : {}) };
   }
 
   const amount = value => (Number.isSafeInteger(value) && value > 0 ? value : 0);
@@ -1460,7 +1460,7 @@
     if (project) projects.set(id, project);
     // Every surface that says it draws again: switched on another page, or the
     // open chat was drawn before the computer said where it works.
-    if (project && (before ? before.id !== project.id || Boolean(before.auto) !== Boolean(project.auto) : [App.agentChat?.openChat?.(), App.agentChat?.nextChat?.()].includes(id))) setTimeout(emit);
+    if (project && (before ? before.id !== project.id || before.auto_off !== project.auto_off || before.follow_auto !== project.follow_auto || Boolean(before.auto) !== Boolean(project.auto) : [App.agentChat?.openChat?.(), App.agentChat?.nextChat?.()].includes(id))) setTimeout(emit);
     return project;
   }
 

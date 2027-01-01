@@ -287,3 +287,20 @@ test("a path as people type it or drag it in", { skip: process.platform === "win
   assert.deepEqual(["/a\\ b/c ", "'/a b'", '"/a b"', "~/shop", "~", "sub", "..", "", "  "].map((given) => typedPath(given, at)), ["/a b/c", "/a b", "/a b", "/Users/x/shop", "/Users/x", "/w/sub", "/", "", ""]);
   assert.equal(typedPath("C:\\Users\\x", { ...at, platform: "win32" }).includes("C:\\Users\\x"), true);
 });
+
+test("the folder default requires a confirmed decision on this connection", async (t) => {
+  const { app: { access } } = await computer(t);
+  const request = { do: "grant", device: access.device, level: "folder", folder_auto: true, confirmed: true };
+  assert.equal(onlyLess(request, "all"), false);
+  assert.equal(await decideHere({ access }, request), "invalid");
+  access.begin("folder", null);
+  for (const change of [{ device: "" }, { confirmed: false }, { confirmed: "true" }, { folder_auto: "true" }]) {
+    assert.equal(await decideHere({ access }, { ...request, ...change }), "invalid");
+    assert.equal(access.fullAuto, false);
+  }
+  assert.equal(await decideHere({ access }, request), "");
+  access.load();
+  assert.equal(access.fullAuto, true);
+  assert.equal(await decideHere({ access }, { ...request, folder_auto: false, confirmed: false }), "");
+  assert.equal(access.fullAuto, false);
+});

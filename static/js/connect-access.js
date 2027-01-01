@@ -26,15 +26,16 @@
   const OWN = Object.freeze({ access: "own", id: "", name: "" });
 
   const svg = inner => `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${inner}</svg>`;
+  const drawing = d => svg(`<path d="${d}"/>`);
   const ICONS = {
-    folder: svg('<path d="M3.5 7.4a2 2 0 0 1 2-2h3.6a2 2 0 0 1 1.5.7l1 1.2h6.9a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"></path>'),
-    copy: svg('<path d="M9.5 8.5h9A1.5 1.5 0 0 1 20 10v9a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 8 19v-9a1.5 1.5 0 0 1 1.5-1.5zM16 5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16"></path>'),
-    all: svg('<path d="M5.5 5.5h13a1 1 0 0 1 1 1v9h-15v-9a1 1 0 0 1 1-1zM2.5 18.5h19"></path>'),
-    cloud: svg('<path d="M7 18.5a4.3 4.3 0 0 1-.5-8.6 5.8 5.8 0 0 1 11.2 1.3 3.7 3.7 0 0 1-.4 7.3z"></path>'),
-    network: svg('<circle cx="12" cy="12" r="8.5"></circle><path d="M3.5 12h17M12 3.5c2.6 2.4 3.6 5.4 3.6 8.5s-1 6.1-3.6 8.5c-2.6-2.4-3.6-5.4-3.6-8.5s1-6.1 3.6-8.5z"></path>'),
-    computer: svg('<path d="M20.5 10V6.5a2 2 0 0 0-2-2h-13a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2H11M8 20h3.5M14 11.5l2.2 8.5 1.6-3.2 3.2-1.6z"></path>'),
-    command: svg('<path d="M6 7.5l4.5 4.5L6 16.5M12.5 17H18"></path>'),
-    question: svg('<circle cx="12" cy="12" r="8.5"></circle><path d="M9.7 9.7a2.4 2.4 0 1 1 3.5 2.1c-.8.4-1.2.9-1.2 1.7M12 16.4v.1"></path>'),
+    folder: drawing("M5 5h4l3 2h7q2 0 2 2v8q0 2-2 2H5q-2 0-2-2V7q0-2 2-2Z"),
+    copy: svg('<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M5 16q-1 0-1-2V6q0-2 2-2h8q2 0 2 1"/>'),
+    all: drawing("M5 6h14v10H5zM3 19h18"),
+    cloud: drawing("M7 18a4 4 0 1 1 0-8 6 6 0 0 1 11 1 3.5 3.5 0 0 1 0 7z"),
+    network: svg('<circle cx="12" cy="12" r="8.5"/><ellipse cx="12" cy="12" rx="3.5" ry="8.5"/><path d="M4 12h16"/>'),
+    computer: drawing("M21 10V5H3v12h8M8 20h4M14 12l2 8 2-3 3-2z"),
+    command: drawing("M6 7.5l4.5 4.5L6 16.5M12.5 17H18"),
+    question: svg('<circle cx="12" cy="12" r="8.5"/><path d="M9.7 9.7a2.4 2.4 0 1 1 3.5 2.1q-1.2.6-1.2 1.7M12 16.4v.1"/>'),
   };
   function el(tag, className, words = "") {
     const node = document.createElement(tag);
@@ -103,6 +104,7 @@
       tools: App.connectTools?.read(raw?.tools) ?? null,
       // Whether the program finds a chat's folder by itself: then nobody has to see the choice (tucked).
       autoFolder: raw?.auto_folder === true,
+      fullAuto: typeof raw?.full_auto === "boolean" ? raw.full_auto : null,
       // Whether its chats go on by themselves after a limit (plan-later.js); null where nobody knows.
       goesOn: typeof raw?.later?.auto === "boolean" ? raw.later.auto : null,
       balance: connect.automatic?.read(raw?.balance),
@@ -149,7 +151,7 @@
       }
       own.loading = null;
       own.at = Date.now();
-      const seen = JSON.stringify([own.status, own.icons, own.most, own.asking, own.folders, own.key, own.devices, own.command, own.trouble, own.tools, own.goesOn, own.easy, own.fast, own.computer, own.balance, own.autoFolder]);
+      const seen = JSON.stringify([own.status, own.icons, own.most, own.asking, own.folders, own.key, own.devices, own.command, own.trouble, own.tools, own.goesOn, own.easy, own.fast, own.computer, own.balance, own.autoFolder, own.fullAuto]);
       if (own.seen !== seen) { own.seen = seen; connect.changed(); }
       watch();
       return ok;
@@ -214,7 +216,17 @@
   // An approved browser can let the agent locate a project. A folder chosen
   // for one chat is no reason to put the next unrelated task there.
   const finds = id => lane(id).autoFolder && lane(id).most === "all" && lane(id).key.state === "allowed";
+  // Only a computer that advertises its default understands the separate, revocable choice.
   function level(id, chat = "") {
+    const now = selected(id, chat), own = lane(id);
+    if (own.fullAuto == null) return now;
+    if (chat && (now.auto != null || now.auto_off)) return now;
+    if (!chat && once?.device === id && once.switched) return { ...now, auto: once.level.auto };
+    const { auto, follow_auto, ...rest } = now;
+    return own.fullAuto && allowed(id) ? { ...rest, follow_auto: true } : rest;
+  }
+
+  function selected(id, chat) {
     if (chat) return picks.get(chat) || connect.project(chat) || OWN;
     const own = lane(id);
     if (once && "until" in once && once.until !== App.runRegistry?.intent()) once = null;
@@ -233,12 +245,11 @@
   }
 
   // --- Full auto --------------------------------------------------------------
-  // Nobody is asked in the chat any more (docs/connect.md "Full Auto"). For a chat that has begun the computer keeps
-  // it; for a new one it is remembered here like the level, and goes with the first message (`project.auto`).
+  // A chat overrides the computer default. Older programs keep their own per-chat protocol.
 
   const planNow = () => connect.entry(App.agentChat?.pick?.())?.plan;
   // Only where a question could come at all. Not known yet: in a folder there is always one, for pages of the web.
-  const wouldAsk = (id, access, plan = planNow()) => Boolean(deviceOf(id)?.auto) && (access === "folder" || (access === "own" && lane(id).commands?.[plan]?.own === "asks"));
+  const wouldAsk = (id, access, plan = planNow()) => Boolean(deviceOf(id)?.auto) && (lane(id).fullAuto != null || access === "folder" || (access === "own" && lane(id).commands?.[plan]?.own === "asks"));
   // As it was last switched for a new chat. Until then it is on in a folder, but only where the person gave the AI the
   // whole computer: a command it runs unasked reaches as far.
   const startsAuto = (id, { access, auto }) => wouldAsk(id, access) && (auto ?? (access === "folder" && lane(id).most === "all"));
@@ -250,8 +261,9 @@
   async function setAuto(on, { device, chat } = place() || {}) {
     if (!device) return null;
     if (!chat) {
+      if (lane(device).fullAuto != null && once?.device !== device) once = { device, level: level(device), chat: "" };
       if (apiece && once?.device !== device) once = { device, along: true, level: { ...OWN }, chat: "" };
-      const now = level(device), { auto, ...rest } = once?.device === device ? once.level : now;
+      const now = level(device), { auto, follow_auto, ...rest } = once?.device === device ? once.level : now;
       if (once?.device === device) { Object.assign(once, { level: { ...rest, auto: on }, switched: true }); drafted(device); }
       else remember(device, { ...rest, auto: on });
       connect.changed();
@@ -261,7 +273,7 @@
     try {
       const data = await connect.ask(device, "PATCH", `/chats/${connect.chat(chat).chat}/auto`, { on }, { sign: on });
       const now = connect.learn(chat, data?.project), pick = picks.get(chat);
-      if (pick) picks.set(chat, { ...pick, auto: now?.auto === true });
+      if (pick) picks.set(chat, { ...pick, auto: now?.auto, auto_off: now?.auto_off, follow_auto: now?.follow_auto });
       connect.changed();
       return "";
     } catch (error) {
@@ -343,21 +355,20 @@
     try {
       const all = JSON.parse(sessionStorage.getItem(WORK_KEY) || "{}");
       let mode = copies.has(id) ? "apart" : staying().has(id) ? "project" : "";
-      const now = once?.device === id && !once.chat && !once.along && !("until" in once) && once.level.access === "folder" ? once.level : null;
+      const now = once?.device === id && !once.chat && !once.along && !("until" in once) && (once.level.access === "folder" || once.switched) ? once.level : null;
       // Chosen in another folder it says nothing about this one.
       if (mode && now && !fits(id, now.id)) mode = "";
-      if (mode || now) all[id] = { mode, base: mode && bases.get(id) || "", folder: now?.id || meant.get(id) || "", ...(now ? { once: now.name || "", ...(once.switched ? { auto: now.auto === true } : {}) } : {}) }; else delete all[id];
+      if (mode || now) all[id] = { mode, base: mode && bases.get(id) || "", folder: now?.id || meant.get(id) || "", ...(now ? { once: now.name || "", ...(now.access !== "folder" ? { access: now.access } : {}), ...(once.switched ? { auto: now.auto === true } : {}) } : {}) }; else delete all[id];
       sessionStorage.setItem(WORK_KEY, JSON.stringify(all));
     } catch (_) { /* this page remembers it */ }
   }
   function redraft() {
     try {
-      for (const [id, { mode, base, folder, once: name, auto }] of Object.entries(JSON.parse(sessionStorage.getItem(WORK_KEY) || "{}"))) {
+      for (const [id, { mode, base, folder, once: name, auto, access = "folder" }] of Object.entries(JSON.parse(sessionStorage.getItem(WORK_KEY) || "{}"))) {
         if (mode) said.add(id);
-        if (typeof folder === "string" && folder) {
-          meant.set(id, folder);
-          // Picked for this one chat only, so nothing else remembers it.
-          if (typeof name === "string") once = { device: id, level: { access: "folder", id: folder, name, ...(typeof auto === "boolean" ? { auto } : {}) }, ...(typeof auto === "boolean" ? { switched: true } : {}), chat: "" };
+        if (typeof folder === "string" && folder) meant.set(id, folder);
+        if (typeof name === "string" && typeof folder === "string" && ORDER.includes(access) && (folder || access !== "folder")) {
+          once = { device: id, level: { access, id: folder, name, auto }, switched: typeof auto === "boolean", chat: "" };
         }
         if (mode === "project") staying().add(id);
         else if (mode) { copies.add(id); if (typeof base === "string" && base) bases.set(id, base); }
@@ -416,10 +427,12 @@
     if (!only && finds(id) && access === "folder") {
       // A one-off choice, including the new chat opened from another chat's menu.
       if (!has || next.id !== has.id) once = { device: id, level: { ...next, auto }, ...(switched ? { switched } : {}), chat: "" };
-    } else if (!only) remember(id, { ...(access === "folder" ? next : { ...OWN, access }), auto });
+    } else if (!only) remember(id, { ...(access === "folder" ? next : { ...OWN, access }), ...(lane(id).fullAuto == null ? { auto } : {}) });
+    if (switched && !only) once = { device: id, level: { ...next, auto }, switched, chat: "" };
     // Another folder keeps how the chat is to work, but its branches are others.
     if (!chat) mean(id, next.id);
     if (has?.auto) next.auto = true;
+    if (has?.auto_off) next.auto_off = true;
     if (has && access === "folder" && next.id !== has.id) {
       // A chat stays in the folder it began in.
       App.agentChat.anotherChat?.();
@@ -537,7 +550,7 @@
     }
     const here = place();
     const now = level(id, here?.device === id ? here.chat : "");
-    if (now.access === "own" && !now.auto && !keyed(id)) return null;
+    if (now.access === "own" && !now.auto && !now.follow_auto && !keyed(id)) return null;
     const say = (message, action, label) => ({ message, action, label });
     if (rank(now.access) > rank(own.most)) return say(t("This chat may no longer work there. Choose its access again."), "access", "Choose access");
     if (now.access !== "own" && now.id && own.folders.some(item => item.id === now.id && item.gone)) {
@@ -566,18 +579,18 @@
     return now.access === "folder" && allowed(id) ? now.id : "";
   }
 
+  const messageLevel = ({ id, access, auto, follow_auto }) => ({ id, access, ...(follow_auto ? { follow_auto: true } : typeof auto === "boolean" ? { auto } : {}) });
+
   // For the body of POST /agent; undefined where the program knows no levels.
   async function forMessage(id, chat = "") {
     if (!able(id)) return undefined;
     if (lane(id).status !== "ready") await refresh(id, { force: true });
-    const now = level(id, chat);
-    return { id: now.id, access: now.access, ...(now.auto ? { auto: true } : {}) };
+    return messageLevel(level(id, chat));
   }
 
   // The same as far as it is known without asking (connect-outbox.js).
   function known(id, chat) {
-    const now = able(id) && (chat ? picks.get(chat) || connect.project(chat) : level(id));
-    return now ? { id: now.id, access: now.access, ...(now.auto ? { auto: true } : {}) } : undefined;
+    return able(id) && (!chat || picks.has(chat) || connect.project(chat)) ? messageLevel(level(id, chat)) : undefined;
   }
   // The first message of a new chat waits (connect-outbox.js) and has taken along what was chosen for it: what is
   // chosen from here on is for the next new chat. A level for once holds until another conversation is on the page.
@@ -615,7 +628,7 @@
         forgets(id);
       }
     }
-    if (has?.access === project.access && has.id === project.id && Boolean(has.auto) === Boolean(project.auto)) return;
+    if (has?.access === project.access && has.id === project.id && has.auto === project.auto && has.follow_auto === project.follow_auto) return;
     picks.set(chat, { ...project, name: lane(id).folders.find(item => item.id === project.id)?.name || "" });
   }
 
@@ -637,7 +650,7 @@
     const name = lane(id).folders.find(item => item.id === project.id)?.name || connect.project(chat)?.name || "";
     const arrived = connect.project(chat);
     if (!(project.access === "all" && !project.id && arrived?.access === "all" && arrived.id)) {
-      connect.learn(chat, { ...project, name, copy: arrived?.copy });
+      connect.learn(chat, { ...project, name, copy: arrived?.copy, auto_off: project.auto === false || arrived?.auto_off });
     }
     if (once?.chat === chat) once = null;
     begins.delete(chat);
@@ -798,13 +811,13 @@
       copy: deviceOf(device)?.copies && !deviceOf(device).autoWorkspace && now.access === "folder" && !has?.copy
         && !(chat ? App.chatProjects?.handsOut?.(chat) : App.chatProjects?.leads?.()) ? Boolean(ownCopy(device, chat, now)) : null,
       work: workOf(device, chat, now),
-      auto: wouldAsk(device, now.access) || now.auto ? now.auto === true : null, autoNote: autoWords(planNow()) };
+      auto: wouldAsk(device, now.access) || now.auto ? Boolean(now.auto || now.follow_auto) : null,
+      autoNote: autoWords(planNow()) };
   }
 
-  // The whole computer is open to the chat and its program finds the folder by itself. The choice then has no button of
-  // its own, only a row in the (+) menu; with any less access the button stays, for it says what the AI may not do.
+  // Only for a program that cannot switch off Full auto on the whole computer.
   function tucked(id, now) {
-    return now.access === "all" && finds(id);
+    return lane(id).fullAuto == null && now.access === "all" && finds(id);
   }
 
   // Where the next message works, in words. `open`: a new chat that has no folder yet, an invitation. `tucked`: said in
@@ -828,11 +841,10 @@
   const placeOf = (folders, { name, place, id }) => (folders.some(other => other.id !== id && other.name.toLowerCase() === name.toLowerCase()) ? place : "");
 
   // The three ways a new chat can work in its folder. Without Git, or before that is known, one of its own is a copy.
-  const WAYS = ({ branches: found }) => [
-    { mode: "auto", name: "Choose automatically", note: found !== null ? "In the project folder. While another chat works there, in a worktree of its own." : "In the project folder. While another chat works there, in a copy of its own." },
-    { mode: "project", name: "In the project folder", note: "Waits while another chat works there." },
-    found !== null ? { mode: "apart", name: "In a worktree of its own", note: found ? "On a branch of its own. It comes into the project once you merge it." : "On a branch of its own. In a folder without Git it is a copy." }
-      : { mode: "apart", name: "In a copy of its own", note: "The folder stays as it is until you take the changes over." },
+  const WAYS = ({ branches }) => [
+    { mode: "auto", name: "Choose automatically" },
+    { mode: "project", name: "In the project folder" },
+    { mode: "apart", name: branches !== null ? "In a worktree of its own" : "In a copy of its own" },
   ];
 
   // What a new worktree can begin with, what it begins with by itself first.
@@ -960,11 +972,18 @@
   // own and a helper's), each with its own `hold` and `decide`.
   function card(hold, { shell, status, actions, button, decide, provider, device = place()?.device, elsewhere = false }) {
     const { access } = hold;
-    const { card: node, body, alert, title } = shell(`agent-ask-card is-plain is-${access.kind}`, ICONS[access.kind]);
-    given(title).append(...(access.setup ? [t("May this project’s setup command run in the new worktree?")] : access.kind === "cloud" ? [t("May {provider} use your cloud computer?", { provider })] : access.kind === "computer" ? [t("May the AI use this computer itself?")] : access.kind === "network" ? around(access.whole ? "May the project load from the web, starting with {host}?" : access.loads ? "May the page {provider} has open load from {host}?" : access.page ? "May {provider} read pages from {host}?" : "May {provider} reach {host} with a command?", { provider, host: access.host })
+    const { card: node, body, alert, title } = shell(`agent-ask-card is-plain is-permission is-${access.kind}`, ICONS[access.kind]);
+    alert.prepend(given(el("span", "permission-source", "consens")));
+    given(title).append(...(access.once ? [t("Apply these changes to the project?")] : access.setup ? [t("May this project’s setup command run in the new worktree?")] : access.kind === "cloud" ? [t("May {provider} use your cloud computer?", { provider })] : access.kind === "computer" ? [t("May the AI use this computer itself?")] : access.kind === "network" ? around(access.whole ? "May the project load from the web, starting with {host}?" : access.loads ? "May the page {provider} has open load from {host}?" : access.page ? "May {provider} read pages from {host}?" : "May {provider} reach {host} with a command?", { provider, host: access.host })
       : [t(access.stays ? "May {provider} start this and leave it running?" : access.outside ? "May {provider} run this command outside the folder?" : "May {provider} run this command?", { provider })]));
+    if (access.kind === "network") body.append(el("p", "agent-hold-note", access.whole
+      ? "This lets the project load content from other websites in this chat."
+      : "A request to this address can send data from your computer."));
     if (access.why) alert.append(given(el("p", "agent-ask-request", access.why)));
     if (access.command) {
+      if (!access.setup && !access.stays) body.append(el("p", "agent-hold-note", access.once
+        ? "This changes the shared project and needs your approval each time."
+        : "This command can run with your permissions and reach files outside the folder."));
       const box = el("figure", "agent-hold-evidence");
       const words = given(el("pre", "agent-hold-evidence-text", visible(access.command)));
       words.tabIndex = 0;
@@ -993,8 +1012,10 @@
     if (access.stays) body.append(el("p", "agent-ask-request", "It runs without the usual limits until you stop it."));
     // One quiet choice beside yes and no: everything from here on, or where that cannot be had, this command.
     if (access.setup) body.append(el("p", "agent-hold-note", "It stands in the project and prepares each new worktree, for example by installing packages. The AI begins without it as well."));
-    const always = access.setup ? button("Always run it in this project", "text-link agent-hold-always", () => decide("always")) : hold.auto ? button(elsewhere ? "Don’t ask again in this task" : "Don’t ask again in this chat", "text-link agent-hold-always", () => decide("auto")) : access.kind === "command" && !access.stays && !access.once
-      ? button(elsewhere ? "Always allow in this task" : "Always allow in this chat", "text-link agent-hold-always", () => decide("always")) : null;
+    if (hold.auto && !access.setup && !access.once) body.append(el("p", "agent-hold-note",
+      "Full auto skips future command and address prompts until you turn it off at the folder button."));
+    const always = access.setup ? button("Always run it in this project", "text-link agent-hold-always", () => decide("always")) : hold.auto && !access.once ? button(elsewhere ? "Turn on Full auto for this task" : "Turn on Full auto for this chat", "text-link agent-hold-always", () => decide("auto")) : access.kind === "command" && !access.stays && !access.once
+      ? button(elsewhere ? "Always allow this command in this task" : "Always allow this command in this chat", "text-link agent-hold-always", () => decide("always")) : null;
     if (hold.proof && device) body.append(unprovenNote(device));
     body.append(status(), App.seenOrder(actions(no, always, yes), "(max-width: 640px)"));
     return node;

@@ -148,12 +148,11 @@ def test_an_answer_works_in_a_real_folder(browser, server, tmp_path):
         menu.locator('[data-key="all"]').click()
         assert person.sees(lambda now: now["question"]) == "access"
         person.does("grant", level="all", confirmed=True)
-        expect(chip).to_have_count(0, timeout=10000)
-        page.locator("#attachTrigger").click()
-        option = page.locator("#attachPlaceOption")
-        expect(option).to_contain_text("Ganzer Computer")
-        option.click()
+        expect(chip).to_contain_text("Ganzer Computer", timeout=10000)
+        # With the button still there, the open menu follows the grant.
+        expect(chip).to_have_attribute("aria-expanded", "true")
         settled(menu)
+        expect(menu.locator('[data-key="auto"]')).to_have_attribute("aria-checked", "true")
         menu.locator('[data-key="choose"]').click()
         assert person.sees(lambda now: now["question"]) == "folder"
         person.does("folder", path=str(project))
@@ -210,7 +209,7 @@ def test_an_answer_works_in_a_real_folder(browser, server, tmp_path):
         expect(current.locator(".agent-hold-evidence-text")).to_have_text("git push", timeout=20000)
         read_as_seen(current)
         desk.shot("letzte-frage")
-        current.get_by_role("button", name="In diesem Chat nicht mehr fragen").click()
+        current.get_by_role("button", name="Full Auto für diesen Chat einschalten").click()
         expect(answer).to_contain_text('allow={"action":"continue"}', timeout=20000)
         expect(answer).to_contain_text("from the fake plan.", timeout=20000)
         sends(page, "allow host page")

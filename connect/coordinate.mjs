@@ -295,7 +295,7 @@ export class Coordination {
     const chat = this.store.create({ title });
     const letter = { id: randomBytes(6).toString("hex"), kind: "task", to: chat.id, from: { chat: from, title: main.title || "" }, text: task, at: Date.now(), right };
     this.store.save({
-      ...chat, title_source: "generated", project, guide: main.guide, ...(auto ? { keyed: true, allowed: this.runs.withAuto(undefined, main.allowed.auto.device) } : {}),
+      ...chat, title_source: "generated", project, guide: main.guide, ...(auto ? { keyed: true, allowed: this.runs.withAuto(undefined, (main.allowed.auto || main.allowed.follow).device, Boolean(main.allowed.follow)) } : main.autoOff || run.fixedPermissions ? { autoOff: true } : {}),
       check: reader && [undefined, UNKNOWN].includes(agreed.who[reader]) ? undefined : main.check, started_by: { chat: from, wish, brings: true }, serves: [this.orderOf(run)], owes: [{ to: from, right, timezone, letters: [letter.id] }],
     });
     let code;

@@ -12218,7 +12218,10 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   `given`, wie eine verteilte Aufgabe steht, und `swap`, das ein Wort weich durch ein anderes ersetzt). Neue Zeilen kommen gestaffelt, Zeichen und Wörter blenden um, alles mit den Dauern von `App.motion`
   und ohne Bewegung, wenn die abgeschaltet ist. Welche Chats dazugehören, sagt
   `App.chatProjects.chatsOf(id)` aus dem, was `chat-list.js` zuletzt an `arrange` gab (Ereignis `consensio:projects`).
-  **Projektchat** ([Vertrag](connect.md#koordinierender-chat)): `leadOf(id)` ist der zuletzt benutzte Chat des Projekts mit
+  **Projektchat** ([Vertrag](connect.md#koordinierender-chat)) liest im Projekt und schreibt in seinem eigenen Ordner.
+  `Runs.opened` erlaubt dort nur abgesperrte Claude-Befehle (`confined`). ChatGPT erhält das an das Projekt gebundene
+  `read_file`. Änderungen gehen an `start_chat`, `merge_chat` erfordert auch mit Full Auto eine eigene Zustimmung.
+  Der Einstieg über `leadOf(id)` ist der zuletzt benutzte Chat des Projekts mit
   `coordinates`. Gibt es keinen, beginnt `startLead(id)` einen neuen Chat und merkt ihn vor; `leads()` sagt `agent-chat.js`, ob die nächste
   Nachricht ihn dazu macht (`config.coordinates` → `coordinates: true`). Das gilt nur, solange ein Modell eines Rechners mit der
   Fähigkeit `coordinates` und ein Ordner gewählt sind, ab `coordinates: 2` (`leadsAnywhere`) auch mit dem ganzen Rechner; sonst wird es ein gewöhnlicher Chat des Projekts. `canLead(id)` nennt den Rechner;
@@ -16131,9 +16134,12 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Entscheidung. Für einen verbundenen Mac erklären dieses Menü und der Einrichtungsschritt
   „Was auf deinem Mac passiert“, warum auch „node“ um Ordnerzugriff bitten kann.
   Maßgeblich ist das verbundene Gerät, unabhängig vom Browser des Chats.
-  Full Auto (`docs/connect.md` „Full Auto“) schaltet `setAuto` im Menü und `autoAt` an einer
-  Rückfrage (`decide("auto")` in `agent-chat.js` und `connect-hold.js`); vor dem ersten Senden steht es an der
-  gemerkten Stufe, ohne Wahl gilt `startsAuto`, und geht als `project.auto` mit.
+  [Full Auto](connect.md#full-auto) kommt von `Access.fullAuto` (`GET /access`, `full_auto`), bei „Ganzer Computer“
+  aus der bestätigten Wahl, bei „Deine Ordner“ aus dem Zugriffsfenster oder `connect-approve.js` (Einstellungen →
+  Verbindungen, `POST /access/auto`). `connect-access.js` übermittelt `project.follow_auto` in der unterschriebenen
+  Nachricht. `Runs.auto` prüft die Bindung bei jeder Anfrage, auch für Helfer und geplante Aufgaben.
+  `setAuto` im Menü und `autoAt` an einer Rückfrage setzen die einzelne Wahl (`project.auto` oder `auto_off`).
+  Ohne `full_auto` gilt das Protokoll für ältere Programme.
 - `connect-key.js` (`App.connectKey`): der Schlüssel dieses Browsers, einer je Konto,
   nicht auslesbar, in IndexedDB `consens-connect`; ohne IndexedDB hält er so lange wie
   die Seite (`lasting: false`). `sent` unterschreibt und wiederholt höchstens einmal, mit

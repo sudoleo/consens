@@ -455,8 +455,8 @@ export function planWindows(limits) {
 /** One running app-server for one chat. */
 export class ChatGPTSession {
   /** `token` resolves to the key of the sign-in, for the searches this program makes. Without it there are none. */
-  constructor({ command, codexHome, workspace, reads = [], tmp, model, effort, instructions, session, commands, access = "own", tools = null, servers = [], memory = null, review = false, mend = false, fast = () => false, tokenCommand, token = null, baseUrl = RESPONSES, log = () => {}, env = process.env, onExit = () => {}, onIdleLimits = () => {}, overrides = {}, patience, search = true, onSpent = null }) {
-    Object.assign(this, { workspace, reads, model, effort, instructions, commands, access, review, mend, log, onIdleLimits, onSpent, patience, fast, thread: session || "" });
+  constructor({ command, codexHome, workspace, reads = [], project = "", tmp, model, effort, instructions, session, commands, access = "own", tools = null, servers = [], memory = null, review = false, mend = false, fast = () => false, tokenCommand, token = null, baseUrl = RESPONSES, log = () => {}, env = process.env, onExit = () => {}, onIdleLimits = () => {}, overrides = {}, patience, search = true, onSpent = null }) {
+    Object.assign(this, { workspace, reads, project, model, effort, instructions, commands, access, review, mend, log, onIdleLimits, onSpent, patience, fast, thread: session || "" });
     this.unknown = new Unknown("chatgpt", log);
     // In a folder of the person's and in a review an address could carry away what was read, so nothing but OpenAI's copy of the web is looked at there.
     this.look = token && !mend && search ? (asked, more) => searchWeb(asked, { ...more, model, cached: review || access === "folder" || access === "read", token, base: baseUrl })
@@ -596,7 +596,7 @@ export class ChatGPTSession {
     }
     const withdrawn = new Promise((resolve) => { this.asked.set(id, resolve); });
     const result = turn?.hold ? await codexRequest(method, params || {}, {
-      folder: this.workspace, reads: this.reads, access: this.access, commands: this.commands, patches: this.patches, emit: turn.emit, there: turn.there, hold: turn.hold, withdrawn, tell: (text) => this.steer(turn, text).catch(() => {}),
+      folder: this.workspace, reads: this.reads, project: this.project, access: this.access, commands: this.commands, patches: this.patches, emit: turn.emit, there: turn.there, hold: turn.hold, withdrawn, tell: (text) => this.steer(turn, text).catch(() => {}),
     }).catch(() => null) : null;
     this.asked.delete(id);
     this.lines.send(result ? { id, result } : { id, error: { code: -32601, message: "not available" } });
@@ -681,7 +681,7 @@ export class ChatGPTSession {
     }
     const search = this.look ? [SEARCH_WEB] : [];
     // A review replaces what makes Codex a coding agent, and leaves no record.
-    const started = await this.request("thread/start", this.review ? { ...shared, developerInstructions: null, baseInstructions: this.instructions, ephemeral: true, dynamicTools: search } : this.mend ? { ...shared, ephemeral: true } : { ...shared, dynamicTools: [ASK_USER, ...(this.access === "read" ? [READ_FILE] : []), ...(this.memory ? [this.memory.tool] : []), ...search] });
+    const started = await this.request("thread/start", this.review ? { ...shared, developerInstructions: null, baseInstructions: this.instructions, ephemeral: true, dynamicTools: search } : this.mend ? { ...shared, ephemeral: true } : { ...shared, dynamicTools: [ASK_USER, ...(this.access === "read" ? [READ_FILE] : this.project ? [{ ...READ_FILE, description: "Read a UTF-8 file by path relative to the project folder. Use the returned offset for longer files." }] : []), ...(this.memory ? [this.memory.tool] : []), ...search] });
     this.agreed(started);
     this.thread = started.thread.id;
     await this.servers.started();

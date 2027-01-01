@@ -596,3 +596,34 @@ test("what Windows takes for the same name is locked as well", () => {
   for (const name of ["a.txt", "src", ".gitignore", "a~b.txt"]) assert.equal(lockedName(name, "win32"), false, name);
   assert.equal(lockedName("a:b.", "darwin"), false);
 });
+
+test("project commands require a working sandbox and cannot request an exception", async () => {
+  const base = tempDir();
+  const folder = path.join(base, "mine"), project = path.join(base, "project");
+  const options = { access: "folder", commands: "confined", folder, there: () => true, hold: () => assert.fail("no permission may lift the lock") };
+  const { sandbox } = claudeSettings({ ...options, workspace: folder, tmp: base, reads: [project] });
+  assert.equal(sandbox.enabled, true);
+  assert.equal(sandbox.failIfUnavailable, true);
+  assert.equal(sandbox.allowUnsandboxedCommands, false);
+  assert.ok(sandbox.filesystem.allowRead.includes(project));
+  assert.ok(sandbox.filesystem.denyWrite.includes(project));
+  assert.deepEqual(sandbox.network.allowedDomains, []);
+  const bash = input => claudePermission({ tool_name: "Bash", input }, options);
+  assert.equal((await bash({ command: "cd project; git log | head" })).behavior, "allow");
+  const outside = await bash({ command: "echo test", dangerouslyDisableSandbox: true });
+  assert.equal(outside.behavior, "deny");
+  assert.match(outside.message, /start_chat/);
+  assert.equal((await claudePermission({ tool_name: "Write", input: { file_path: path.join(project, "a") } }, options)).behavior, "deny");
+});
+
+test("the project reader works without a shell and rechecks access for every file", async () => {
+  const project = tempDir(), folder = tempDir();
+  fs.writeFileSync(path.join(project, "guide.txt"), "read here");
+  fs.writeFileSync(path.join(project, ".env"), "private");
+  const read = (file, there = true) => codexRequest("item/tool/call", { tool: "read_file", arguments: { path: file } }, {
+    access: "folder", folder, project, reads: [project], commands: "", there: () => there,
+  });
+  assert.equal((await read("guide.txt")).contentItems[0].text, "read here");
+  for (const file of [".env", "../guide.txt", path.join(project, "guide.txt")]) assert.equal((await read(file)).success, false);
+  assert.equal(await read("guide.txt", false), null);
+});
