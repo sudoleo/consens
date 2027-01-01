@@ -1308,16 +1308,23 @@ export class Api {
     const ways = (id) => Object.fromEntries(LEVELS.map((level) => [level, this.providers.commands(id, level) || "off"]));
     const shown = this.access.shown(KEY.test(key) ? key : "", Object.fromEntries(PROVIDERS.map((id) => [id, ways(id)])));
     const window = this.windows?.status || (!this.terminal ? this.access.windowStatus || "ready" : "");
-    return json(200, { ...(window && { access_window: window }), ...shown, folder_icons: true, auto_folder: true, tools: this.extras.shown(), later: { auto: this.later.auto }, easy: { on: this.easy.on }, fast: { on: this.fast.on }, balance: this.balancer.shown(), ...(this.runs.computer?.shown() ? { computer: this.runs.computer.shown() } : {}) });
+    const local = { retry: this.access.retry, running: this.runs.usingFolders, folder: this.windows?.folderStatus === "terminal" && !this.access.asking ? "ready" : this.windows?.folderStatus };
+    return json(200, { ...(window && { access_window: window, local }), ...shown, folder_icons: true, auto_folder: true, tools: this.extras.shown(), later: { auto: this.later.auto }, easy: { on: this.easy.on }, fast: { on: this.fast.on }, balance: this.balancer.shown(), ...(this.runs.computer?.shown() ? { computer: this.runs.computer.shown() } : {}) });
   }
 
   /** What a person at the computer has to type where no window opens. */
   typed(command) {
-    if (command === "access" && this.windows) return {};
+    if (["access", "folder"].includes(command) && this.windows) return {};
     return this.terminal && !this.windows?.able ? { command: `consens-connect ${command}` } : {};
   }
 
-  askAccess({ json: { what, tool } }) {
+  askAccess({ json: { what, tool, stop } }) {
+    if (what === "restrict") {
+      if (this.runs.usingFolders && stop !== true) return refuse(409, "busy");
+      this.access.restrict();
+      if (this.windows) this.windows.status = "ready";
+      return success({});
+    }
     if (what === "tool") {
       this.extras.ask(TOOL.test(tool) ? tool : "");
       return json(202, { asking: what, ...(this.terminal ? { command: "consens-connect asks" } : {}) });

@@ -1,5 +1,5 @@
 {
-  "sources": "fcdf454609e5",
+  "sources": "ccc2d8f40558",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -856,7 +856,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.4e7836bb975e.js",
+      "src": "/static/dist/app.f1a00fa551f7.js",
       "module": false,
       "defer": true
     }
@@ -1014,8 +1014,8 @@
     },
     {
       "name": "connect-setup",
-      "src": "/static/dist/later-connect-setup.2a717a619f95.js",
-      "style": "/static/dist/later-connect-setup.92316c43d267.css"
+      "src": "/static/dist/later-connect-setup.f01285d55492.js",
+      "style": "/static/dist/later-connect-setup.dea72a25c199.css"
     },
     {
       "name": "watches",
@@ -1056,7 +1056,7 @@
     },
     {
       "name": "connect-place",
-      "src": "/static/dist/later-connect-place.8b836a05eddb.js",
+      "src": "/static/dist/later-connect-place.13d9724af216.js",
       "style": "/static/dist/later-connect-place.86ae1b3ad035.css"
     },
     {
@@ -1161,7 +1161,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "a3ca19cf365f",
+      "hash": "bed9234929f9",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -1291,8 +1291,8 @@
   "previous_assets": [
     "app.c3edf6238877.css",
     "app.191ef8da20c3.css",
+    "app.4e7836bb975e.js",
     "app.241d03604aa0.js",
-    "app.7b14fc6b6a0a.js",
     "auth.827ae90e6211.js",
     "auth.3c2fb4d46f34.js",
     "demo.61fd576c8eaf.js",
@@ -1339,12 +1339,12 @@
     "later-connect-login.fba6a386e294.js",
     "later-connect-place.d48a10ac24ee.css",
     "later-connect-place.bac107f82a29.css",
+    "later-connect-place.8b836a05eddb.js",
     "later-connect-place.16ebd842bb86.js",
-    "later-connect-place.9064969411c8.js",
+    "later-connect-setup.92316c43d267.css",
     "later-connect-setup.5ca8c37165b9.css",
-    "later-connect-setup.8cf2fac5d47f.css",
+    "later-connect-setup.2a717a619f95.js",
     "later-connect-setup.6301f4f058bb.js",
-    "later-connect-setup.3dfdc212f3fc.js",
     "later-connect-strain.84ab788201ec.css",
     "later-connect-strain.028aaf6adb45.css",
     "later-connect-strain.30f0562461ee.js",

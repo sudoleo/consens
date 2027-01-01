@@ -1117,6 +1117,10 @@ export class Runs {
     }
   }
 
+  get usingFolders() {
+    return [...this.running.values()].some(run => !run.stopping && ["all", "folder"].includes(run.place?.access));
+  }
+
   /** What may no longer be done ends now, and what works in a folder that is no longer there: the provider program runs with the rights it was started with. */
   enforce() {
     this.endAuto();

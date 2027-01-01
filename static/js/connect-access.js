@@ -104,7 +104,7 @@
       tools: App.connectTools?.read(raw?.tools) ?? null,
       // Whether the program finds a chat's folder by itself: then nobody has to see the choice (tucked).
       autoFolder: raw?.auto_folder === true,
-      setups: raw?.setup_commands === true, accessWindow: raw?.access_window, needsConsent: raw?.needs_consent === true, originals: Array.isArray(raw?.originals) ? raw.originals : [],
+      local: raw?.local, setups: raw?.setup_commands === true, accessWindow: raw?.access_window, needsConsent: raw?.needs_consent === true, originals: Array.isArray(raw?.originals) ? raw.originals : [],
       fullAuto: raw?.consent === 2 && typeof raw.full_auto === "boolean" ? raw.full_auto : null,
       // Whether its chats go on by themselves after a limit (plan-later.js); null where nobody knows.
       goesOn: typeof raw?.later?.auto === "boolean" ? raw.later.auto : null,
@@ -152,7 +152,7 @@
       }
       own.loading = null;
       own.at = Date.now();
-      const seen = JSON.stringify([own.status, own.icons, own.most, own.asking, own.folders, own.key, own.devices, own.command, own.trouble, own.tools, own.goesOn, own.easy, own.fast, own.computer, own.balance, own.autoFolder, own.fullAuto, own.setups, own.accessWindow, own.needsConsent, own.originals]);
+      const seen = JSON.stringify([own.status, own.icons, own.most, own.asking, own.folders, own.key, own.devices, own.command, own.trouble, own.tools, own.goesOn, own.easy, own.fast, own.computer, own.balance, own.autoFolder, own.fullAuto, own.setups, own.accessWindow, own.needsConsent, own.originals, own.local]);
       if (own.seen !== seen) { own.seen = seen; connect.changed(); }
       watch();
       return ok;
@@ -173,6 +173,7 @@
         }
       } catch (_) { /* The same action stays in the menu. */ }
     }
+    if (own.asking || before.asking || before.most !== own.most || before.accessWindow !== own.accessWindow) own.trouble = "";
     if (before.asking && !own.asking) {
       const { wanted } = before;
       Object.assign(own, { wanted: "", command: "", tool: null });

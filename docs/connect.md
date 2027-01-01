@@ -168,6 +168,15 @@ schließen; die Texte der öffentlichen Seiten richten sich danach
 
    Der Installer übergibt bei einer bestehenden Verbindung den Code an
    `repair <code>`. Beim selben Konto bleibt die Verbindung erhalten.
+   Ist der Dienst beschäftigt, wartet die Einrichtung im selben Versuch.
+   `service_steps` vereinbart mit dem Server die Meldungen `busy` und `updating`
+   sowie die Abschlussgründe `offline`, `repair_failed` und `update`.
+   Bei einem Kontowechsel wartet die Einrichtung auf die automatische
+   Aktualisierung des Dienstes. Der Installer legt die geprüfte Fassung
+   bei älterer stabiler Auswahl für den nächsten Start als Probe bereit, wenn
+   der Dienst nicht läuft. Ein laufender Dienst verwaltet seine Aktualisierung selbst.
+   Kann der Dienst nicht selbst wechseln, führt die Seite durch den Neustart
+   nach Ende der Arbeit. Das bisherige Konto bleibt bis zur Zustimmung aktiv.
    Für ein anderes Konto nennt Connect beide Adressen und weist vor der
    Bestätigung darauf hin, dass der Wechsel laufende Antworten und Aufgaben
    unterbricht. Abbrechen oder Schließen lässt die bestehende Verbindung unberührt. Erst nach Zustimmung, Kopplung und gespeicherter Zugriffsstufe
@@ -4621,7 +4630,7 @@ Antwort an. Dort und im Fenster am Computer braucht es keine Unterschrift.
 ### Full Auto
 
 **Am Computer entscheiden.** Die Zugriffsfrage gilt für diese Verbindung und dieses Konto.
-Die lokale Bestätigung (`consent: 2`) umfasst alle Chats und geplanten Aufgaben, Befehle mit den Rechten
+Die lokale Bestätigung (`consent: 2`) setzt die Vorgabe für Chats und geplante Aufgaben und umfasst Befehle mit den Rechten
 der Person, Löschen und Datenversand ins Internet. „Ganzer Computer“ (`most: "all"`, `wholeConfirmed`)
 beinhaltet Full Auto. Bei „Deine Ordner“ (`folder`) braucht `folderAuto` eine eigene Bestätigung.
 Bei „Neuer Ordner“ (`own`) ist Full Auto auch als Einzelwahl und in geplanten Aufgaben aus. Erneutes Verbinden setzt die Wahl neu.
@@ -4632,6 +4641,7 @@ führt der Eintrag unter (+) direkt zur Auswahl. Die Wahl von Vollzugriff oder F
 Ein Klick auf die Stufe allein erteilt keine dieser Freigaben. Der lokale Auftrag enthält `confirmed: true`, `consent: 2`
 und die Gerätekennung. Nach der Wahl gilt der gespeicherte Wert. Im Terminal muss auch das laufende Programm
 `full_auto: true` melden, bevor es Erfolg anzeigt.
+Besondere Schutzregeln und abweichende Einstellungen je Chat bleiben wirksam. Eine ältere gespeicherte Stufe ohne Bestätigungsmerkmal genügt für die gemeinsame Freigabe nicht.
 
 **Je Chat.** Der Ordnerknopf und (+) zeigen den Schalter auch im vorbereiteten Projekt und bei „Ganzer Computer“.
 Bei der ersten Nachricht und in bestehenden Chats übermittelt die Seite `project.follow_auto: true`, wenn
@@ -4758,8 +4768,17 @@ die Angaben zum Fenster, dann gilt der bisherige Weg.
 Alle drei Stufen sind wählbar, auch „Neuer Ordner“. Die Stufe „Deine Ordner“
 und die Auswahl eines konkreten Ordners im Chat sind zwei Schritte.
 Bei „Deine Ordner“ lässt sich Full Auto nach einer eigenen Bestätigung einschalten.
-Das Mac-Programm öffnet für einzelne Ordner und wartende Geräte zusätzlich
-Systemdialoge. Für diese Fragen bleibt unter Windows der Terminalweg.
+Die Ordnerwahl läuft auf dem Mac im NSOpenPanel und unter Windows im
+Explorer-Dialog IFileDialog. Nur die Person wählt den Pfad. Wenn der Dialog
+nicht starten kann, bietet der Chat den Terminalweg an. Für wartende Geräte
+gibt es auf dem Mac einen weiteren Systemdialog.
+`local.folder` meldet den Stand der Ordnerwahl, `local.running` laufende
+Antworten mit Ordnerzugriff und `local.retry` den frühesten nächsten Versuch
+in Millisekunden seit 1970. Zwei bewusste Absagen in einer Stunde begrenzen
+weitere Fragen. Drei unbeantwortete Fenster innerhalb von zehn Minuten führen
+zu einer Minute Pause. Auch dann kann die Seite über `POST /access/ask` mit
+`what: "restrict"` auf „Neuer Ordner“ einschränken. Bei laufenden Antworten
+mit mehr Zugriff zeigt sie die Folge an und sendet `stop: true` mit.
 
 **Die App** bekommt im Zustand (eine Zeile JSON je Änderung):
 

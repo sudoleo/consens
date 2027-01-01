@@ -54,7 +54,7 @@ it("has the switch for fast answers only where the program knows it and ChatGPT 
 it("asks only the computer for access, describes the result and leaves older versions alone", async () => {
   const own = { status: "ready", most: "own", folders: [], devices: [], key: {} };
   const askThere = vi.fn();
-  const { window: { App }, document } = loadScripts(["static/js/app-core.js", "static/js/connect-scene.js", "static/js/connect-approve.js"], {
+  const { window: { App }, document } = loadScripts(["static/js/app-core.js", "static/js/app-text.js", "static/js/connect-scene.js", "static/js/connect-approve.js"], {
     before(win) {
       win.App = { connect: { subscribe() {}, deviceName: () => "Office PC" }, connectAccess: { of: () => own, refresh() {}, askThere } };
     },
@@ -81,6 +81,11 @@ it("asks only the computer for access, describes the result and leaves older ver
   own.asking = "access";
   expect(rows()[0].textContent).toMatch(/consens window/);
   own.asking = "";
+  own.local = { retry: Date.now() + 1800000 };
+  own.most = "all";
+  const at = new Date(Math.ceil(own.local.retry / 1000) * 1000);
+  expect(rows()[0].textContent).toContain(`again at ${App.format.time(at)}:${String(at.getSeconds()).padStart(2, "0")}.Use only a new folder`);
+  own.local = {};
   for (const [status, message] of [["away", /Unlock/], ["timeout", /Time ran out/], ["cancelled", /unchanged/]]) {
     own.accessWindow = status;
     expect(rows()[0].textContent).toMatch(message);

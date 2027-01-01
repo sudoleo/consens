@@ -11,6 +11,9 @@ from test_phase4_frontend import _json, phase4_server  # noqa: F401
     (PHONE_DARK, "Windows", "timeout", "Die Zeit ist abgelaufen"),
     (DESKTOP, "Mac", "unavailable", "Dieser Computer war nicht erreichbar"),
     (DESKTOP, "Windows", "cancelled", "Verbindung abgebrochen"),
+    (DESKTOP, "Windows", "update", "Aktualisierung erforderlich"),
+    (DESKTOP, "Mac", "offline", "Dieser Computer ist offline"),
+    (DESKTOP, "Windows", "repair_failed", "Die Verbindung ließ sich nicht reparieren"),
 ])
 def test_local_pairing_questions(browser, phase4_server, view, platform, reason, outcome):
     state = {"status": "waiting"}
@@ -26,13 +29,14 @@ def test_local_pairing_questions(browser, phase4_server, view, platform, reason,
         number = dialog.locator(".connect-number strong")
         expect(number).to_have_text(re.compile(r"\d{4} \d{4}"))
         digits = number.inner_text()
-        for step, words in [("checking", "Verbindung wird geprüft"), ("window", "Auf deinem " + ("Mac" if platform == "Mac" else "PC")),
+        for step, words in [("checking", "Verbindung wird geprüft"), ("busy", "consens arbeitet noch"),
+                            ("updating", "consens wird aktualisiert"), ("window", "Auf deinem " + ("Mac" if platform == "Mac" else "PC")),
                             ("access_window", "Wähle im Fenster"), ("all_window", "Bestätige den Vollzugriff"),
                             ("all_terminal", "im Terminal" if platform == "Mac" else "in PowerShell")]:
             state["step"] = step
             page.evaluate("window.dispatchEvent(new Event('focus'))")
             expect(dialog).to_contain_text(words, timeout=8000)
-            expect(dialog).to_have_attribute("data-step", "2" if step in ("checking", "window") else "3")
+            expect(dialog).to_have_attribute("data-step", "2" if step in ("checking", "busy", "updating", "window") else "3")
             expect(dialog.locator(".connect-command")).to_have_count(0)
             if step == "window":
                 expect(number).to_have_text(digits)
@@ -44,6 +48,14 @@ def test_local_pairing_questions(browser, phase4_server, view, platform, reason,
         page.evaluate("window.dispatchEvent(new Event('focus'))")
         expect(dialog.get_by_role("heading")).to_have_text(outcome)
         shot(page, f"pair-{platform}-{reason}")
+        if reason == "repair_failed":
+            expect(dialog.get_by_role("link", name="Automatischen Start prüfen")).to_have_attribute("href", "/help/connect#background")
+            return
+        if reason == "update":
+            expect(dialog.get_by_role("button", name="Neue Zeile holen")).to_have_count(0)
+            dialog.get_by_role("button", name="consens aktualisieren").click()
+            expect(dialog.get_by_role("heading")).to_have_text("Aktualisierung abschließen")
+            shot(page, f"pair-{platform}-restart")
         dialog.get_by_role("button", name="Neue Zeile holen").click()
         expect(dialog.get_by_role("button", name="Zeile kopieren")).to_be_enabled()
         assert not opened

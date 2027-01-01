@@ -56,19 +56,21 @@ If copying fails, press Command+C or Ctrl+C on the selected line. Find Terminal 
 
 At [[Everything is ready]] check the computer, account, model and plan. [[Get started]] selects it and focuses the chat without sending. If the plan changes, check and confirm again. If offline, reconnect and choose [[Check again]]. See [[Check and repair connection]] in [[Connections]].
 
+With two ready plans, the first choice checks account and model and opens the chat. Setup waits for running work. If switching requires an update, finish work before restarting. The old account stays connected.
+
 With [[Both plans]] choose the first model. From Claude instructions go back or use ChatGPT if ready. At a limit, wait until the time shown or choose another ready plan. For an empty list use [[Reload models]].
 
 ## What the AI may do on the computer {#plan-access}
 words: permission, access level, Zugriff, Rechte, which files, welche Dateien, sicher, safe, no folder, your folders, whole computer, ganzer Computer, Ordner freigeben, allow folder, ändern, limit access, was darf der auf meinem Rechner, kann der alles lesen, can it read my files, darf er auf meine Fotos, access to everything, einschränken, nur einen Ordner erlauben, mehr Rechte geben, allow more, dangerous, gefährlich, löscht er was
 needs: own_plans
-If the access request below an answer fails to load, choose [[Retry]]. This only loads the question. To grant access choose [[Allow and continue]] and confirm on the computer if asked.
+[[Retry]] reloads a missing access request. To grant it, choose [[Allow and continue]] and confirm at the computer if asked.
 
 There are three levels, chosen on the computer itself:
 - [[New folder]] gives each chat a folder of its own for your attachments. Full Auto stays off here. Commands you approve can reach other files.
 - [[Your folders]] lets you choose project folders. To use [[Full auto]] for all chats, confirm it separately on the computer.
-- [[Whole computer]] lets chats run commands with your permissions and open web addresses without asking after you confirm Full Auto. Commands can delete files even outside your folders and send data over the internet.
+- [[Whole computer]]: by default, the AI can read, change and delete files with your permissions, run commands and send data over the internet without asking. This includes scheduled tasks. Safeguards still apply.
 
-In [[Settings]] → [[Connections]], choose [[Change access]] for the computer. Choose a level in the consens window on that computer. To limit it again, choose [[New folder]]. [[Whole computer]] and switching on [[Full auto]] for [[Your folders]] need a second confirmation. This also applies to scheduled tasks. The website can only ask. If nobody answers, unlock the computer and try again there. {% set apps = downloads() %}{% if apps.mac is defined %}In the Mac app you can also choose Access from the consens icon in the menu bar. {% endif %}{% if apps.windows is defined %}In the Windows app you can also choose Access from the consens icon in the taskbar. {% endif %}With older programs or without a desktop see /help/connect#files.
+In [[Settings]] → [[Connections]], choose [[Change access]]. The website can only request more access. Confirm in the consens window on the computer. [[Whole computer]] and [[Full auto]] for [[Your folders]] need a second confirmation. To restrict immediately, choose [[Use only a new folder]]. Replies needing more access stop. Saved folders stay inactive. End remote sessions before confirming. If nobody answers, unlock the computer and retry there. {% set apps = downloads() %}{% if apps.mac is defined %}In the Mac app you can also choose Access from the consens icon in the menu bar. {% endif %}{% if apps.windows is defined %}In the Windows app you can also choose Access from the consens icon in the taskbar. {% endif %}With older programs or without a desktop see /help/connect#files.
 
 ## Choose the folder of a chat {#plan-folder}
 words: working directory, Projektordner, Ordner wählen, choose folder, change folder, where does it work, Arbeitsordner, repo, repository, anderer Ordner, in welchem Ordner arbeitet er, falscher Ordner, which directory, anderes Projekt öffnen, mein Repo auswählen, work in my repo, Verzeichnis, Ordner wechseln
@@ -77,7 +79,7 @@ With [[Whole computer]] on an approved device, describe the project. The agent c
 
 For project work, the agent selects the original folder. If it finds another chat’s copy first, it can still select the original. When the original is busy, consens can prepare a separate copy. To change only an existing copy, ask in the chat that owns it.
 
-Use the folder button or (+) → [[Full auto]] to check or narrow access. With an older Connect, look under (+) → [[Folder]]. Pick [[New folder]], an allowed folder or [[Whole computer]]. Another folder starts a new chat. To add one, use the computer's own browser → [[Choose a folder]] or [[Choose another folder]] and allow it there. On a phone choose from the list.
+Use the folder button or (+) → [[Full auto]] to check or narrow access. With an older Connect, look under (+) → [[Folder]]. Pick [[New folder]], an allowed folder or [[Whole computer]]. Another folder starts a new chat. To add one, use the computer's own browser → [[Choose a folder]] or [[Choose another folder]] and select it in the Mac or Windows folder picker. If no window is available, follow the instructions in the chat. On a phone choose from the list.
 
 If the folder was moved, renamed or deleted, choose another one; the chat's words stay readable.
 

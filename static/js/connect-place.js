@@ -57,9 +57,13 @@
   // What to do at the computer, right under the row that asked for it. The
   // line is this page's own: a computer's reply is never shell input.
   function todo(at, what) {
-    const words = access.waiting(at.device, what);
+    const folder = what === "folder" && at.own.local?.folder;
+    const words = access.waiting(at.device, what) || (folder === "away" ? t("Unlock the computer and try again there.")
+      : folder === "timeout" ? t("Time ran out. Try again at the computer.")
+        : folder === "failed" ? t("Couldn’t open the folder. Try again on your computer.")
+          : folder === "cancelled" ? t("No folder selected. You can try again.") : "");
     if (!words) return [];
-    if (!at.own.command || at.own.asking !== what) return [given(el("p", "place-todo", words))];
+    if ((!at.own.command && folder !== "terminal") || at.own.asking !== what) return [given(el("p", "place-todo", words))];
     const where = connect.systemOf(connect.devices().find(item => item.id === at.device)?.platform), vars = { computer: connect.deviceName(at.device) };
     const box = el("div", "place-todo"), line = given(el("code", "", access.line(at.device, what)));
     const copy = el("button", "place-copy", "Copy the command");
@@ -265,7 +269,7 @@
     if (at.work) void askBranches(at.device, at.now.id);
     // Drawn anew only when something in it is new: under a finger nothing may be exchanged for the same.
     const { folders, asking, command, trouble, wanted, status, most, icons } = at.own;
-    const state = JSON.stringify([at.device, at.chat, at.now, at.copy, at.work, at.auto, at.autoNote, at.plan, at.fixed, at.own.fullAuto, at.own.accessWindow, at.own.originals, services(at.chat), at.has, folders, asking, command, trouble, wanted, status, most, icons]);
+    const state = JSON.stringify([at.device, at.chat, at.now, at.copy, at.work, at.auto, at.autoNote, at.plan, at.fixed, at.own.fullAuto, at.own.accessWindow, at.own.originals, services(at.chat), at.has, folders, asking, at.own.local?.folder, command, trouble, wanted, status, most, icons]);
     if (state === drawn) return;
     drawn = state;
     const focused = document.activeElement?.closest?.("[data-key]")?.dataset.key, top = menu.scrollTop;

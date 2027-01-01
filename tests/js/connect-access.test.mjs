@@ -1588,3 +1588,12 @@ it('explains what a command can do with the person’s permissions', async () =>
   const { App } = await boot({ auto: 1, access: { consent: 2, full_auto: true } });
   expect(App.connectAccess.here().autoNote).toMatch(/delete.*send data over the internet/);
 });
+
+it("clears a competing tab's message when its question is answered", async () => {
+  const { App, shown } = await boot({ access: { access_window: "open", most: "all" }, answer: path =>
+    path === "/access/ask" ? [409, { code: "busy" }] : null });
+  await App.connectAccess.askThere(DEVICE, "access");
+  Object.assign(shown, { access_window: "ready", most: "own" });
+  await App.connectAccess.refresh(DEVICE, { force: true });
+  expect(App.connectAccess.of(DEVICE).trouble).toBe("");
+});

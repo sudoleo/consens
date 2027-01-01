@@ -160,3 +160,12 @@ describe('the menu of places', () => {
     expect(menu().textContent).toContain('You choose new folders on Mac.');
   });
 });
+
+it("reports an unattended Windows folder picker and shows a command only on failure", () => {
+  const { at, menu, heard } = boot({ platform: "windows", own: { asking: "", local: { folder: "away" } } });
+  expect(menu().textContent).toContain("Unlock the computer");
+  expect(menu().querySelector("code")).toBeNull();
+  Object.assign(at.own, { asking: "folder", local: { folder: "terminal" } });
+  heard();
+  expect(menu().textContent).toContain("PowerShell");
+});

@@ -76,7 +76,7 @@ class Station(Computer):
     def list(self, key):
         self.key = key or self.key
         own = self.known if key else ""
-        return {"most": self.most, "needs_consent": self.needs_consent, **({"access_window": self.access_window} if hasattr(self, "access_window") else {}),
+        return {"most": self.most, "needs_consent": self.needs_consent, **({"access_window": self.access_window, "local": getattr(self, "local", {})} if hasattr(self, "access_window") else {}),
                 **({"full_auto": self.full_auto, "auto_folder": True, "consent": 2, "access_window": getattr(self, "access_window", "ready")} if self.full_auto is not None else {}), "asking": self.asking, "now": self.now(), "folders": self.folders,
                 **({"chosen": self.chosen} if self.chosen else {}), **({"tools": self.tools} if self.tools is not None else {}),
                 "commands": {plan: {"own": "contained", "folder": "contained", "all": "free"} for plan in ("claude", "chatgpt")},
@@ -128,6 +128,10 @@ class Station(Computer):
             found = re.search(r"key=([0-9a-f]{32})", request.url)
             return _json(route, self.list(found and found.group(1)))
         if path == "/access/ask":
+            if body["what"] == "restrict":
+                assert body["stop"] is True
+                self.most = "own"
+                return _json(route, {})
             self.asking = body["what"]
             self.asked += [body["tool"]] if "tool" in body else []
             return _json(route, {"asking": self.asking, **({"command": self.command} if self.command else {})}, 202)
@@ -1747,10 +1751,12 @@ def test_access_settings_request_a_local_choice(browser, phase4_server, view):
         page.locator("#settingsTabConnections").click()
         if view[0] < 700:
             page.locator('[data-settings-open-page="ownPlansSettings"]').click()
-        row = page.get_by_role("list", name="Zugriff", exact=True).locator(".connect-access-row").filter(has_text="Zugriff ändern")
+        access = page.get_by_role("list", name="Zugriff", exact=True)
+        row = access.locator(".connect-access-row").filter(has_text="Zugriff ändern")
         button = row.get_by_role("button", name="Zugriff ändern")
         expect(button).to_be_enabled()
         expect(row).to_contain_text("Neuer Ordner")
+        expect(access.get_by_role("button", name="Gespeicherte Ordner · derzeit inaktiv")).to_be_visible()
         picture(page, "zugriff-aendern", view)
         button.click()
         expect(row).to_contain_text("Fenster")
@@ -1761,8 +1767,14 @@ def test_access_settings_request_a_local_choice(browser, phase4_server, view):
         picture(page, "zugriff-abwesend", view)
         button.click()
         expect(row).to_contain_text("Fenster")
+        station.local = {"running": True, "retry": station.now() + 1800000}
         station.asking, station.access_window, station.most = "", "ready", "folder"
         expect(row).to_contain_text("Deine Ordner", timeout=8000)
-        assert [path for method, path in station.calls if method == "POST" and path.startswith("/access/")] == ["/access/ask"] * 2
+        expect(row).to_contain_text("Uhr")
+        expect(row).to_contain_text("Laufende Antworten")
+        picture(page, "zugriff-pause", view)
+        row.get_by_role("button", name="Auf „Neuer Ordner“ beschränken").click()
+        expect(row).to_contain_text("Neuer Ordner")
+        assert [path for method, path in station.calls if method == "POST" and path.startswith("/access/")] == ["/access/ask"] * 3
     finally:
         context.close()

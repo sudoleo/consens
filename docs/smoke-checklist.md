@@ -2824,11 +2824,20 @@ Automatisiert: `letters.test.mjs`, `test_connect_letters_real.py`. Mit echten Ab
       Freigaben prüfen. Nach Sperre, Benutzerwechsel oder Fokusverlust erneut
       auf die Klicksperre achten. Eine zweite Zeile ersetzt die erste Frage.
       Dasselbe Konto nur bei erreichbarem Dienst als verbunden anzeigen.
+      Bei Beschäftigung automatisch weiter, fehlende Verbindung und
+      Startfehler getrennt prüfen. Kontowechsel mit älterem Dienst erst
+      nach der Aktualisierung. Bei zwei bereiten Abos führt die erste
+      Auswahl nach Prüfung des Kontos und Modells direkt ins Eingabefeld.
 - [ ] Auf Mac und Windows unter Einstellungen → Verbindungen „Zugriff ändern“
       öffnen. Stufe und Zielkonto prüfen, bis „Ganzer Computer“ erhöhen und
       bis „Neuer Ordner“ einschränken. Full Auto für „Deine Ordner“ separat
       bestätigen und wieder ausschalten. Auch vom Telefon anfragen. Abbrechen,
       Sperre und Zeitablauf lassen die Stufe unverändert und erklären den nächsten Schritt.
+- [ ] Zweimal abwesend, danach erneut fragen. Nach zwei Absagen Uhrzeit
+      prüfen und noch während der Pause direkt auf „Neuer Ordner“ einschränken.
+      Hinweis nur bei betroffenen Antworten, gespeicherte Ordner als inaktiv.
+      Aus dem Chat die Mac- und Windows-Ordnerwahl öffnen, abbrechen und
+      erneut einen Beispielordner auswählen. Auch die zweite Ansicht prüfen.
 - [ ] Helle und dunkle Systemdarstellung, unter Windows auch hoher Kontrast
       und 150 % Skalierung. Titel „consens“, eigenes Zeichen, Knöpfe und
       längere Adressen vollständig lesbar. Keine Frage verdeckt die Zahl

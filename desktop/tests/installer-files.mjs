@@ -7,6 +7,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import test from "node:test";
 
+import { listen } from "../../connect/control.mjs";
 import { locate, readJson, writeJson } from "../../connect/paths.mjs";
 import { RELEASE_KEY } from "../../connect/release-key.mjs";
 import { Updater, supervise } from "../../connect/update.mjs";
@@ -21,7 +22,8 @@ for (const shell of windows ? ["powershell.exe", "pwsh.exe"] : ["/bin/sh", "pwsh
   const ps = shell !== "/bin/sh";
   test(shell + ": a verified launch survives all combinations of state, version and launcher", { timeout: 240_000 }, async t => {
     if (ps && !windows && !await exec(shell, ["-Version"]).catch(() => null)) return t.skip("no PowerShell");
-    const dir = tempDir(), root = path.join(dir, "Profile with space", ".consens");
+    // PowerShell expands short names in the Windows temp directory before the worker starts.
+    const dir = fs.realpathSync.native(tempDir()), root = path.join(dir, "Profile with space", ".consens");
     const paths = locate({ CONSENS_HOME: root });
     const app = new Updater({ paths });
     const { privateKey, publicKey } = generateKeyPairSync("ed25519");
@@ -61,6 +63,15 @@ for (const shell of windows ? ["powershell.exe", "pwsh.exe"] : ["/bin/sh", "pwsh
       if (state === "missing") fs.rmSync(file, { force: true });
       else fs.writeFileSync(file, state === "damaged" ? "incomplete" : data);
     };
+    const stable = { version: saved.version, sha256: saved.sha256 };
+    writeJson(paths.device, { account: "test@example.com", token: "old", key: "ab".repeat(12) });
+    writeJson(app.stateFile, stable);
+    seed(app.launcher, "present", previous);
+    const worker = await listen(paths, {});
+    try {
+      await exec(shell, args, { env, timeout: 30_000 });
+      assert.deepEqual(app.state, stable, "a running worker chooses the update itself");
+    } finally { worker.close(); }
     for (const paired of [false, true]) {
       const device = paired ? { account: "test@example.com", token: "old", key: "ab".repeat(12) } : { revoked: true };
       writeJson(paths.device, device);
@@ -71,15 +82,15 @@ for (const shell of windows ? ["powershell.exe", "pwsh.exe"] : ["/bin/sh", "pwsh
         seed(app.launcher, launcher, previous);
         const { stdout } = await exec(shell, args, { env, timeout: 30_000 }).catch(async error => {
           const version = ps && await exec(shell, ["-NoProfile", "-Command", "$PSVersionTable.PSVersion.ToString()"]).catch(() => null);
-          const reason = [shell, version?.stdout.trim(), process.arch, what, error.code, error.stderr].filter(Boolean).join(" ");
+          const reason = [shell, version?.stdout?.trim(), process.arch, what, error.code, error.stderr].filter(Boolean).join(" ");
           if (process.env.GITHUB_ACTIONS) console.error("::error::" + reason.replace(/[\r\n]+/g, " "));
           throw new Error(reason, { cause: error });
         });
         assert.ok(stdout.includes("verified " + (paired ? "status" : "pair")), what + stdout);
-        const expected = paired && state === "present" && (version === "present" || launcher === "present") ? previous : bytes;
-        assert.deepEqual(fs.readFileSync(app.launcher), expected, what);
+        const recoverable = paired && state === "present" && (version === "present" || launcher === "present");
+        assert.deepEqual(fs.readFileSync(app.launcher), recoverable ? previous : bytes, what);
         assert.equal(await supervise({ updater: app, start(selected) {
-          assert.deepEqual(fs.readFileSync(selected ? app.file(selected) : app.launcher), expected, what);
+          assert.deepEqual(fs.readFileSync(selected ? app.file(selected) : app.launcher), bytes, what);
           return { ended: Promise.resolve(0) };
         } }), 0, what);
         assert.deepEqual(readJson(paths.device), device);

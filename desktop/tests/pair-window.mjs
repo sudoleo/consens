@@ -98,7 +98,7 @@ for (const lang of ["de", "en"]) {
         const pair = Object.assign(new PairQuestions({ lang }), { name: mac ? "Safari" : "Edge", number: kind.endsWith("legacy") ? "" : "4186 0927",
           account: "alex@example.org", previous: kind.startsWith("switch") ? "kim@example.org" : "" });
         if (kind === "saved") pair.folders = [mac ? "/Users/Alex/Studio" : "C:\\Users\\Alex\\Studio"];
-        if (["change", "off", "auto", "whole"].includes(kind)) Object.assign(pair, { changing: true, most: "folder", auto: kind === "off" });
+        if (["change", "off", "auto", "whole"].includes(kind)) Object.assign(pair, { changing: true, running: kind === "change", most: "folder", auto: kind === "off" });
         const question = pair.question(["change", "off", "saved"].includes(kind) ? "access" : kind === "whole" ? "all" : kind);
         assert.match(question.title, /\?$/);
         assert.ok(question.buttons.every(b => b.label && !/^(?:yes|no|ja|nein|ok)$/i.test(b.label)));
@@ -177,3 +177,73 @@ public static class Check {
   assert.equal(await result, "match");
   done();
 });
+
+// Capture only the dialog owned by this test process on a disposable runner.
+const preview = String.raw`
+  [DllImport("user32")] static extern bool GetWindowRect(IntPtr window, out System.Drawing.Rectangle bounds);
+  [DllImport("user32")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint pid);
+  static void Preview(IntPtr window) {
+    System.Drawing.Rectangle r;
+    uint pid;
+    GetWindowThreadProcessId(window, out pid);
+    if (pid != Process.GetCurrentProcess().Id || !GetWindowRect(window, out r)
+        || window != GetForegroundWindow() || !IsWindowVisible(window)) throw new Exception("dialog");
+    using (var picture = new System.Drawing.Bitmap(r.Width - r.X, r.Height - r.Y)) {
+      using (var g = System.Drawing.Graphics.FromImage(picture))
+        g.CopyFromScreen(r.X, r.Y, 0, 0, picture.Size);
+      if (GetForegroundWindow() != window) throw new Exception("foreground");
+      var first = picture.GetPixel(0, 0);
+      for (int y = 0; y < picture.Height; y += 7)
+        for (int x = 0; x < picture.Width; x += 7)
+          if (picture.GetPixel(x, y) != first) {
+            picture.Save(Environment.GetEnvironmentVariable("PAIR_PREVIEW"), System.Drawing.Imaging.ImageFormat.Png);
+            return;
+          }
+      throw new Exception("empty preview");
+    }
+  }`;
+
+for (const kind of ["switch", "access", "folder-de", "folder-en"]) {
+  test("local session and process for " + kind, { skip: process.env.RUNNER_ENVIRONMENT !== "github-hosted" || !(mac || process.platform === "win32") }, async t => {
+    const { Computer } = await import("../../connect/computer.mjs");
+    const { prompting } = await import("../../connect/local_prompt.mjs");
+    const { say } = await import("../../connect/text.mjs");
+    const fs = await import("node:fs");
+    const path = await import("node:path");
+    const { tmpdir } = await import("node:os");
+    const dir = fs.mkdtempSync(path.join(tmpdir(), "local-window-"));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const lang = kind.endsWith("en") ? "en" : "de";
+    const folder = kind.startsWith("folder");
+    const q = new PairQuestions({ lang, account: "alex@example.org", previous: kind === "switch" ? "kim@example.org" : "", number: "4186 0927" });
+    const question = folder ? { folder: { text: say("window.folder", lang), button: say("window.allow", lang) } } : q.question(kind);
+    const stop = new AbortController();
+    const worker = new Computer({ dir });
+    worker.start = worker.send = () => assert.fail("unexpected dispatch");
+    let opened = false;
+    const answer = await openPairWindow(question, { dir, signal: AbortSignal.any([stop.signal, AbortSignal.timeout(20000)]), startup: 16000,
+      ready: async () => {
+        opened = true;
+        assert.ok(prompting(dir));
+        for (const action of ["click", "key", "type"]) await assert.rejects(worker.ask(action, {}), { code: "persons" });
+        stop.abort();
+      },
+      start(file, args, opts) {
+        if (!mac && folder) {
+          const script = Buffer.from(args.at(-1), "base64").toString("utf16le")
+            .replace("System.Windows.Forms -TypeDefinition", "System.Windows.Forms,System.Drawing -TypeDefinition")
+            .replace("public static class FolderChoice {", "public static class FolderChoice {" + preview)
+            // Let the Explorer controls finish painting on the dialog thread.
+            .replace("age.Start();", "if (opening.ElapsedMilliseconds < 1000) return; age.Start(); Preview(window);")
+            .replace(/if \(-not \[Environment\]::UserInteractive.*$/m, "")
+            .replace("if (![LocalSeat]::Active", "if (-not [Environment]::UserInteractive -or $session -eq 0) { [Console]::WriteLine('away'); exit }\nif (![LocalSeat]::Active");
+          args[args.length - 1] = Buffer.from(script, "utf16le").toString("base64");
+        }
+        return spawn(file, args, { ...opts, env: { ...process.env, PAIR_PREVIEW: path.resolve("pair-" + kind + ".png") }, stdio: ["pipe", "pipe", "inherit"] });
+      } });
+    assert.ok(!prompting(dir));
+    if (answer === "away" || (!folder && answer === null && !mac)) return t.skip("no active local desktop");
+    assert.ok(opened);
+    assert.equal(answer, "cancel");
+  });
+}
