@@ -1350,6 +1350,7 @@
     if (room) foot.append(valueRow('This chat', window.App.t('{share} full', { share: room.words }), 'context', () => enterOwnLevel(select, state, 'context')));
     if (part) {
       const left = window.App.connect.leftOf(part.device, side.plan);
+      if (!left && side.plan === 'chatgpt' && !part.kind) foot.append(el('p', 'model-picker-plan-note', 'Usage unknown'));
       foot.append(left ? valueRow(left.words, '', 'limits', openLimits, left.full) : usageLink(side.usage));
     }
     if (foot.childElementCount) state.menu.append(foot);
@@ -1998,7 +1999,7 @@
       }
       const limits = own && nativeLimits();
       if (limits) all.push({ section: true, children: [limits] });
-      const way = !hasRail(select) && window.App.planOffer?.row();
+      const way = window.App.planOffer?.row();
       if (way) all.push({ section: true, children: [{ title: t(way.label), symbol: "laptopcomputer", run: () => way.run(state.displayButton) }] });
 
       // What is left decides which one to take. In a chat that a choice would
@@ -2316,6 +2317,7 @@
       window.App.connectContext.draw(place);
       syncCustomModelPicker(select);
     } else { state.view = 'overview'; drawPlanSide(select, state); }
+    if (state.view === 'overview' && primary === select) renderConnectRow(select, state);
     setInRail(primary, owner);
   }
 

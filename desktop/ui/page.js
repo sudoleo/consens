@@ -37,8 +37,13 @@
 
   // Kept when the state is told again: it is the person's, not the app's.
   let picked = -1;
+  let forChoices = "";
   function choices(view, go) {
-    if (!view.choices[picked]) picked = view.choices.findIndex((choice) => choice.command === view.button.command);
+    const scope = JSON.stringify([view.name, view.button.command, view.choices.map((choice) => choice.command)]);
+    if (scope !== forChoices) {
+      picked = view.choices.findIndex((choice) => choice.command === view.button.command);
+      forChoices = scope;
+    }
     const group = make("div", "choices", ...view.choices.map((choice) => {
       const one = make("button", "choice", make("span", "", make("b", "", choice.title), make("small", "", choice.text)), icon("check"));
       one.type = "button";
@@ -52,9 +57,24 @@
         one.setAttribute("aria-checked", String(at === index));
         one.tabIndex = at === index ? 0 : -1;
       });
-      if (go.dataset.command) go.dataset.command = view.choices[index].command;
+      if (!view.busy) {
+        const choice = view.choices[index];
+        if (choice.confirm) delete go.dataset.command;
+        else go.dataset.command = choice.command;
+      }
       if (focus) all[index].focus();
     };
+    // Only the second button can send the command. Keep the keyboard on
+    // Cancel so a held key cannot approve both steps.
+    go.addEventListener("click", () => {
+      const choice = view.choices[picked];
+      if (!choice.confirm || view.busy) return;
+      window.show({
+        ...view, title: choice.title, text: choice.text, careful: true, choices: [], more: null,
+        button: { text: choice.confirm, command: choice.command }, confirming: true,
+      });
+      document.querySelector(".cancel")?.focus();
+    });
     group.setAttribute("role", "radiogroup");
     if (view.busy) group.inert = true;
     group.addEventListener("click", (event) => {
@@ -108,6 +128,7 @@
     main.setAttribute("role", "dialog");
     main.setAttribute("aria-label", view.title.replace("\n", " "));
     if (view.careful) main.dataset.careful = "";
+    if (view.confirming) main.dataset.confirming = "";
     return main;
   }
 
@@ -166,11 +187,13 @@
 
   document.addEventListener("click", (event) => {
     // A real click only: nothing in the page may press "Connect" by itself.
+    if (event.detail > 1 && event.target.closest("[data-confirming]")) return;
     const command = event.isTrusted && event.target.closest("[data-command]")?.dataset.command;
     if (command) send(`do ${command}`);
   });
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape") send("close");
+    if (event.repeat && event.target.closest("[data-confirming]")) event.preventDefault();
     // The return key belongs to whatever is being typed; the space bar still presses the button.
     if (event.key === "Enter" && event.target.closest("[data-careful]")) event.preventDefault();
   });

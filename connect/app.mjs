@@ -3,7 +3,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { Access } from "./access.mjs";
+import { Access, Refusal } from "./access.mjs";
+import { Doctor } from "./repair.mjs";
 import { Api } from "./api.mjs";
 import { Awake } from "./awake.mjs";
 import { Browser } from "./browser.mjs";
@@ -136,12 +137,21 @@ export class App {
     } });
     this.changes = new Changes({ dir: paths.changes, home: this.access.home, kept: (chat) => this.store.path(chat, "changes"), undo: (chat) => this.store.path(chat, "undo"), log });
     this.lookup = new Lookup({ home: this.access.home, log });
-    this.providers = new Providers({ drivers, paths, scope: device.key, log, session: (id, owner) => this.runs.session(id, owner), onChange: () => this.changed() });
+    this.providers = new Providers({ drivers, paths, scope: device.key, log,
+      busy: () => this.chatGPTBusy(), switched: () => this.runs.closeWarm(),
+      session: (id, owner) => this.runs.session(id, owner), onChange: () => this.changed() });
     this.runs = new Runs({
       store: this.store, live: this.live, drivers, files: paths.files, tmp: () => { tmp ||= freshTmp(paths); return tmp; }, log, awake: () => awake.hold(),
       access: this.access, extras: this.extras, changes: this.changes, profile: () => this.profile(), commands: (id, access) => this.providers.commands(id, access), refused: (id, model) => this.providers.refusal(id, model), freeAgain: (id, said) => this.providers.freeAgain(id, said),
       offers: () => this.providers.offers(), limited: (id, refusedAt, manual) => this.providers.helperLimited(id, refusedAt, manual), label: (id, model) => this.providers.label(id, model),
-      onOutcome: (id, result, since) => this.providers.outcome(id, result, since), onLimits: (id, windows) => this.providers.report(id, windows), onChange: () => this.onChange(),
+      onOutcome: (id, result, since) => this.providers.outcome(id, result, since), onLimits: (id, windows) => this.providers.report(id, windows), onChange: () => {
+        this.onChange();
+        const busy = this.chatGPTBusy();
+        if (busy !== this.lastBusy) {
+          this.lastBusy = busy;
+          this.link?.announce();
+        }
+      },
       copies: (repository) => new Copies({ dir: this.copies, files: paths.files, repository, log }),
       send: (message) => this.link.send(message),
     });
@@ -234,19 +244,28 @@ export class App {
     this.runs.standing.goesOn = (id) => this.coordination.goesOn(id);
     this.windows = windows ? new Windows({ access: this.access, decide: (request) => this.person(request), log, ...windows }) : null;
     this.api = new Api({
-      store: this.store, live: this.live, runs: this.runs, reviews, checks: this.checks, providers: this.providers, access: this.access, extras: this.extras, schedules, planned: this.planned, changes: this.changes, lookup: this.lookup, repository, pulls, hosting: this.hosting, load: this.load, gauges: new Gauges({ strain: this.strain }), fast: this.fast, easy: this.easy, goEasy: (on) => this.goEasy(on), holding: () => this.holding, balancer: this.balancer, spent: this.spent, later: this.later, fixer: this.fixer, letters: this.letters, coordination: this.coordination, search, install: (plan) => this.installProgram(plan, awake), signIn: (verify) => this.providers.drivers.gemini?.signIn?.serve(this.providers, verify), terminal, windows: this.windows, log,
+      store: this.store, live: this.live, runs: this.runs, reviews, checks: this.checks, providers: this.providers, access: this.access, extras: this.extras, schedules, planned: this.planned, changes: this.changes, lookup: this.lookup, repository, pulls, hosting: this.hosting, load: this.load, gauges: new Gauges({ strain: this.strain }), fast: this.fast, easy: this.easy, goEasy: (on) => this.goEasy(on), holding: () => this.holding, balancer: this.balancer, spent: this.spent, later: this.later, fixer: this.fixer, letters: this.letters, coordination: this.coordination, search, install: (plan, action, accepted, target) => this.installProgram(plan, awake, action, accepted, target), signIn: (verify) => this.providers.drivers.gemini?.signIn?.serve(this.providers, verify), terminal, windows: this.windows, log,
       forgetSessions: (folder, sessions) => Object.values(drivers).forEach((driver) => driver.forget?.(folder, sessions)),
     });
+    this.api.doctor = new Doctor(this, { terminal, service: ownName?.service });
     this.link = new Link({
       url: `${device.base.replace(/^http/, "ws")}/connect/ws`, token: device.token, name: device.name, platform: PLATFORM,
-      api: this.api, providers: () => this.providers.shown(), simulator: () => this.simulators.there, log, ...link,
+      api: this.api, providers: () => {
+        this.lastBusy = this.chatGPTBusy();
+        return Object.fromEntries(Object.entries(this.providers.shown()).map(([id, status]) =>
+          [id, { ...status, host: terminal ? "terminal" : "desktop" }]));
+      }, simulator: () => this.simulators.there, log, ...link,
       on: {
         welcome: (message) => this.welcome(message),
         down: () => { this.downSince = Date.now(); this.unreached = 0; this.note(this.farewell); },
         bye: (reason) => this.bye(reason),
         login: () => this.providers.login(),
         logout: () => this.logout(),
-        refresh: () => this.providers.seen(),
+        refresh: () => {
+          // A title or suggestion can finish after the answer's last status change.
+          if (this.chatGPTBusy() !== this.lastBusy) this.link.announce();
+          return this.providers.seen();
+        },
         memory: () => { this.runs.outdated(); this.runs.refreshProfile(); },
         helper: (message) => this.runs.consens.heard(message),
         beside: ({ chat }) => this.coordination.placed(chat),
@@ -363,6 +382,13 @@ export class App {
     this.onWelcome({ version, minimum });
   }
 
+  chatGPTBusy() {
+    const { runs } = this;
+    return Boolean(runs.naming?.open.size || runs.suggesting?.open.size || this.extras.logins.current?.provider === "chatgpt"
+      || [...runs.running.values()].some(run => run.provider === "chatgpt"
+        || (run.check?.provider === "chatgpt" && (!run.watch?.stopped || run.watch.session))));
+  }
+
   /** A program that is still open would keep using the sign-in it has. Resolves to whether OpenAI confirmed the end. */
   async logout() {
     for (const run of [...this.runs.running.values()]) {
@@ -389,10 +415,16 @@ export class App {
     }
   }
 
-  async installProgram(id, awake) {
+  async installProgram(id, awake, action, accepted, target) {
+    const installer = this.providers.drivers[id]?.installer;
+    if (!installer || !this.providers.allowed.includes(id)) throw new Refusal(409, "program_changed");
     const free = awake.hold();
-    await this.providers.drivers[id]?.installer?.serve(this.providers);
-    free();
+    try {
+      await installer.serve(this.providers, action, accepted, target);
+    } catch (error) {
+      if (error.code === "program_changed") throw new Refusal(409, error.code);
+      throw error;
+    } finally { free(); }
   }
 
   bye(reason) {

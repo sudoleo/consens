@@ -82,19 +82,19 @@ def test_open_for_everyone_it_is_linked_and_indexed(client, switches, chatgpt, c
 
 @pytest.mark.parametrize("systems", DOWNLOADS)
 @pytest.mark.parametrize("prefix, load, line", [
-    ("", ("Download the app", "Open it and confirm"), ("Copy the line", "Paste it and confirm")),
-    ("/de", ("Programm laden", "Öffnen und bestätigen"), ("Zeile kopieren", "Einfügen und bestätigen"))])
+    ("", "Download the app", "Copy the line"),
+    ("/de", "Programm laden", "Zeile kopieren")])
 def test_the_first_steps_are_the_way_there_is(client, switches, downloads, prefix, load, line, systems):
     switches("all", "all", "all")
     downloads(*systems)
     steps = between(client.get(prefix + "/help/connect").text, '<ol class="guide-steps">', '<li id="signin">')
     for system, terminal in (("mac", "Terminal"), ("windows", "PowerShell")):
         there = system in systems
-        assert re.findall(rf'<h3 class="on-{system}">(.+?)</h3>', steps) == list(load if there else line)
+        assert re.findall(rf'<h3 class="on-{system}">(.+?)</h3>', steps) == [load if there else line]
         words = " ".join(re.findall(rf'<p class="on-{system}">(.+?)</p>', steps))
         assert (f"“{terminal}”" in words or f"„{terminal}“" in words) is not there
         shown = set(re.findall(rf"connect/(\w+)-{system}-", steps))
-        assert shown == ({"load", "confirm"} if there else {"line", "terminal"})
+        assert shown == ({"load"} if there else {"line"})
     assert ("Microsoft Store" in steps) is ("windows" in systems)
 
 
@@ -152,7 +152,7 @@ def test_claude_stands_there_by_name_alone(client, switches, chatgpt, claude, pl
     assert "claude.png" not in page and "Continue with Claude" not in page and "Sign in with Claude" not in page
     if "Claude" in plans:
         assert "consens is independent of Anthropic." in page and 'id="claude_missing"' in page
-        assert "sign in there with Anthropic" in page
+        assert "sign in with Anthropic" in page
 
 
 @pytest.mark.parametrize("main, chatgpt, readers", [
@@ -172,7 +172,8 @@ def test_whoever_has_it_first_can_read_it_and_nobody_else(client, switches, monk
                 assert "noindex" in seen.headers["x-robots-tag"] and "no-store" in seen.headers["cache-control"]
                 # On a computer where nobody is signed in this page is not found, the app asks for the sign-in.
                 phone = seen.text.split('id="phone"')[1].split("</div>")[0]
-                assert "help/connect" not in phone and "consens.io/app" in phone and 'data-link="/app#connect"' in phone
+                target = "/app?lang=de#connect" if path.startswith("/de/") else "/app#connect"
+                assert "help/connect" not in phone and "consens.io/app" in phone and f'data-link="{target}"' in phone
 
     def unreadable(_token):
         raise AuthenticationUnavailable()
@@ -204,7 +205,7 @@ def test_account_requirements_are_visible_before_download(client, switches, chat
 def test_both_languages(client, switches):
     switches("all", "all", claude="all")
     english, german = client.get("/help/connect").text, client.get("/de/help/connect").text
-    assert "Connect in three steps" in english and "Verbinden in drei Schritten" in german
+    assert "Connect in four steps" in english and "Verbinden in vier Schritten" in german
     assert "-en-light.avif" in english and "-de-light.avif" in german and "-en-light.avif" not in german
     assert 'hreflang="de" href="https://www.consens.io/de/help/connect"' in english
 
@@ -304,11 +305,11 @@ def test_every_picture_exists_with_its_size(client, switches, downloads, chatgpt
     sizes = json.loads((ROOT / "static/help/connect/sizes.json").read_text("utf-8"))
     names = {name.rsplit("-", 2)[0] for name in sizes}
     # These show a plan, so one of the wrong plan must never stand in for a missing one.
-    planned = {"load-mac", "load-windows", "signin-mac", "signin-windows", "models", "usage"}
+    planned = {"finish-mac", "finish-windows", "load-mac", "load-windows", "signin-mac", "signin-windows", "models", "usage"}
     alone = planned | {"phone", "check-wide", "check-phone"}
     first = {f"{name}-{system}" for name in ("load", "confirm", "line", "terminal") for system in ("mac", "windows")}
     base = alone | first
-    assert names == base | {f"{name}-both" for name in planned} | {f"{name}-claude" for name in alone}
+    assert names == {"choose-both"} | base | {f"{name}-both" for name in planned} | {f"{name}-claude" for name in alone}
     assert set(sizes) == {f"{name}-{language}-{theme}" for name in names for language in ("en", "de") for theme in ("light", "dark")}
     for name in sizes:
         assert (ROOT / f"static/help/connect/{name}.avif").stat().st_size < 60_000, name
@@ -319,13 +320,13 @@ def test_every_picture_exists_with_its_size(client, switches, downloads, chatgpt
     # Each system has the two pictures of its own way.
     base -= {f"{name}-{system}" for system in ("mac", "windows") for name in (("line", "terminal") if system in systems else ("load", "confirm"))}
     alone, planned = alone & base, planned & base
-    assert len(pictures) == 2 * len(base) == 2 * len(shown)
+    assert len(pictures) == 2 * (len(base) + (len(plans) == 2)) == 2 * len(shown)
     if plans == {"ChatGPT"}:
         assert shown == base
     elif plans == {"Claude"}:
         assert shown == {f"{name}-claude" for name in alone} | base - alone
     else:
-        assert shown == {f"{name}-both" for name in planned} | base - planned
+        assert shown == {"choose-both"} | {f"{name}-both" for name in planned} | base - planned
 
 
 def test_a_busy_computer_is_explained_as_the_program_works():
@@ -333,3 +334,64 @@ def test_a_busy_computer_is_explained_as_the_program_works():
     guide = (ROOT / "templates/help_connect.html").read_text(encoding="utf-8")
     busy = re.search(r'<p id="busy">(.+?)</p>', guide).group(1)
     assert "no fixed limit" in busy and "memory" in busy and "starts by itself" in busy
+
+
+@pytest.mark.parametrize("systems", DOWNLOADS)
+def test_setup_troubleshooting_links_and_handbook_follow_the_available_downloads(client, switches, downloads, systems):
+    from app.services import handbook
+    switches("all", "all", "all")
+    downloads(*systems)
+    guide = client.get("/help/connect").text
+    for anchor in ("login", "browser", "installation", "background", "models_missing", "openai", "claude_login", "copy_line"):
+        assert f'id="{anchor}"' in guide
+    assert "use the link below the button" not in guide
+    assert "privaterelay.appleid.com" in guide
+    german = client.get("/de/help/connect").text
+    assert 'href="/app?lang=de#connect"' in german and 'data-link="/de/help/connect"' in german
+    assert ('href="#remove_line"' if systems else 'href="#remove"') in guide.split('id="copy_line">')[1].split('</p>')[0]
+    text = handbook.text_of(handbook.sections()["connect-computer"], handbook.Reader())
+    assert ("Microsoft Store" in text) == ("windows" in systems)
+    assert ("Mac download" in text) == ("mac" in systems)
+    assert "PowerShell" in text and "Terminal" in text
+    read = lambda section: handbook.text_of(handbook.sections()[section], handbook.Reader())
+    assert ("Microsoft Store" in read("finish-plan-setup")) == ("windows" in systems)
+    assert ("Mac download" in read("finish-plan-setup")) == ("mac" in systems)
+    assert ("Command and Space to open consens" in read("computer-offline")) == ("mac" in systems)
+    assert ("search for consens in Start" in read("computer-offline")) == ("windows" in systems)
+    assert ("menu bar" in read("plan-access")) == ("mac" in systems)
+    assert ("taskbar" in read("plan-access")) == ("windows" in systems)
+    assert ("menu bar" in guide) == ("mac" in systems)
+    assert ("taskbar" in guide) == ("windows" in systems)
+    if not systems:
+        assert "desktop program" not in guide and "small app" not in read("desktop-app")
+
+
+def test_the_intel_link_is_explained_only_when_it_exists(client, switches, downloads):
+    switches("all", "all", "all")
+    downloads("mac", "mac_intel")
+    assert "use the link below the button" in client.get("/help/connect").text
+
+
+@pytest.mark.parametrize("access", ["all", "testers"])
+def test_setup_privacy_and_admin_counts_in_both_languages(client, switches, access):
+    switches(access, "all", "all")
+    for lang, words, privacy in (("en", "First successful plan answer", "furthest step"), ("de", "Erste erfolgreiche Abo-Antwort", "den am weitesten erreichten Schritt")):
+        headers = {"Accept-Language": lang}
+        admin = client.get("/admin", headers=headers).text
+        assert words in admin
+        assert ("Ablehnung in der App" if lang == "de" else "decline in the app") in admin
+        assert ("keine Personen" if lang == "de" else "not people") in admin
+        assert ("Kopplung fehlgeschlagen" if lang == "de" else "Pairing failed") in admin
+        assert privacy in client.get("/privacy", headers=headers).text
+
+
+@pytest.mark.parametrize("prefix, furthest", [("", "furthest step"), ("/de", "den am weitesten erreichten Schritt")])
+def test_guide_shows_the_four_steps_and_privacy_explains_exits(client, switches, prefix, furthest):
+    switches("all", "all", "all")
+    page = client.get(prefix + "/help/connect").text
+    steps = between(page, '<ol class="guide-steps">', '</ol>')
+    assert len(re.findall(r'<li(?: id="[^"]+")?>', steps)) == 4
+    for word in (["Weiter mit ChatGPT", "Loslegen", "Dieses Gerät", "Erlauben"] if prefix else
+                 ["Continue with ChatGPT", "Get started", "This device", "Allow"]):
+        assert word in page
+    assert furthest in client.get(prefix + "/privacy").text

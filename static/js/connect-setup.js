@@ -31,6 +31,9 @@
   const DOWNLOAD_MS = 15 * 60 * 1000;
   // Who has loaded the program here, and when: begun().
   const START_KEY = "consensio.connectStart.v1";
+  const RESUME_KEY = "consensio.connectSetup.v1";
+  const detailText = key => Object.hasOwn(App.connectDetails, key) ? App.connectDetails[key] : "";
+  const MAX_COMPUTERS = 5;
   // After that a phone still waits for the computer, only less often.
   const WISH_POLL_MS = 60000;
   const t = (text, vars) => App.t(text, vars);
@@ -49,7 +52,7 @@
       awake: "Your Mac has to be on and online for answers.",
       keys: "Your sign-ins stay on your Mac", running: "The menu bar shows what is running.",
       signing: "Sign-in open on your Mac", line: "Connect your Mac in the terminal",
-      where: "Open Terminal: press Command and Space, type “Terminal”, press Return. Paste this line there, press Return and confirm your account.",
+      where: "Paste this line in Terminal, press Return and confirm your account.",
     },
     windows: {
       download: "Get it from the Microsoft Store", other: "Download for Mac", here: "Connect this PC", ask: "Connect this PC to consens?", asked: "Only do this if you have just opened consens on your PC.",
@@ -61,7 +64,7 @@
       awake: "Your PC has to be on and online for answers.",
       keys: "Your sign-ins stay on your PC", running: "The taskbar shows what is running.",
       signing: "Sign-in open on your PC", line: "Connect your PC with PowerShell",
-      where: "Open PowerShell: press the Windows key, type “PowerShell”, press Enter. Paste this line there, press Enter and confirm your account.",
+      where: "Paste the line in PowerShell, press Enter and confirm your account. Command Prompt (cmd) won’t work.",
     },
     linux: {
       download: "", other: "", here: "Connect this computer", ask: "Connect this computer to consens?", asked: "Only do this if you have just opened consens on your computer.",
@@ -132,35 +135,104 @@
 
   // --- The set-up --------------------------------------------------------------
 
-  // `view`: the picture the user chose (invite, what, wait, line); what the
+  // `scope`: what to set up, including "both". `plan`: which one to start with.
+  // `view`: what the user chose (plans, invite, what, wait, line); what the
   // computer reports goes over it. `known`: the computers that stood there
   // when another one was asked for. `arrived`: when the computer came.
   // `decide`: takes the answer to "Connect this Mac to consens?".
   // `doing`: per plan {device, what, at, seen, done}, what a computer was asked to do
   // for it ("install", "login"), and whether it has been at it. It is only ever replaced, FRESH shares it.
-  const FRESH = { view: "invite", from: "", plan: "", device: "", known: null, asked: {}, doing: {}, error: "", update: "", welcome: false,
-    started: false, arrived: 0, loadedAt: 0, handing: null, decide: null, mail: "", wishedAt: 0 };
+  const FRESH = { view: "invite", from: "", plan: "", device: "", known: null, asked: {}, doing: {}, error: "", update: "", updateAt: 0, chooseDevice: false, scope: "", full: false,
+    recheck: false, started: false, arrived: 0, loadedAt: 0, handing: null, decide: null, mail: "", wishedAt: 0 };
   // `build`: the program that was downloaded last, a key of connect.app().
   const flow = { ...FRESH, platform: platformHere(), build: "", pairing: null, making: false };
   let ui = null;
   let timer = 0;
   let setupRun = 0;
+  let downloadedPlan = "";
+  let account = connect.user?.();
+  let checking = false;
+  const sameUser = uid => uid && uid === connect.user() && uid === window.auth?.currentUser?.uid;
+  const step = name => App.connectFunnel?.step(name);
+
+  function progress(name, number) {
+    if (!ui.dialog.open) return;
+    if (number >= 2 && flow.scope) step("plan_chosen");
+    if (computer() && number && (computer().online || computer().awaiting === "access")) {
+      step("computer_connected");
+      if (computer().online && name !== "access" && accessKnown()) step("access_decided");
+      if (number === 4) step("provider_ready");
+    }
+    const error = issue(name);
+    if (error) App.connectFunnel?.error?.(error);
+  }
+
+  function requested() {
+    const allowed = connect.allowed();
+    if (flow.scope === "both" && allowed.some(id => id === "chatgpt" || id === "claude")) return allowed.filter(id => id === "chatgpt" || id === "claude");
+    return allowed.includes(flow.scope) ? [flow.scope] : allowed;
+  }
+
+  function accessKnown() {
+    const access = App.connectAccess?.of(flow.device);
+    return !access || access.status === "ready" && Boolean(access.most);
+  }
+
+  function needsApproval() {
+    return App.connectAccess?.of(flow.device)?.status === "ready" && App.connectAccess.blocker?.(flow.device)?.action === "approve";
+  }
+
+  function issue(name) {
+    if (rollback() || slowUpdate()) return "download";
+    if (name === "away" || flow.recheck) return "offline";
+    if ((name === "line" && expired()) || name === "interrupted" || name === "full" || flow.error && (name === "line" || flow.handing)) return "pairing";
+    if (!computer()?.online) return "";
+    if (App.connectAccess?.of(flow.device)?.status === "failed") return "access";
+    if (name === "access") return "";
+    if (name === "switchFailed") return "provider";
+    for (const plan of requested()) {
+      if (flow.asked[plan]?.device === flow.device) continue;
+      const now = planState(plan);
+      if (now.state === "limited" && !usable(plan)) return "limit";
+      if (now.state === "ready" && !now.models?.length) return "models";
+      if (now.state === "error" || detailText(now.detail) || ["not_eligible", "provider_error", "disk_full"].includes(now.detail)) return "provider";
+    }
+    return flow.error ? "provider" : "";
+  }
 
   const computer = () => connect.devices().find(device => device.id === flow.device) || null;
   const planState = plan => computer()?.providers[plan] || { state: "absent", detail: "", plan: "" };
-  const usable = plan => ["ready", "limited"].includes(planState(plan).state);
-  // The plan that was asked for comes first.
-  const order = () => [flow.plan, ...connect.allowed()].filter((plan, index, all) => plan && all.indexOf(plan) === index);
+  function pick(plan) {
+    if (!plan || !computer()?.online || computer().awaiting === "access" || !accessKnown() || !connect.allowed().includes(plan)) return null;
+    if (plan === "chatgpt" && changingAccount(flow.device)) return null;
+    return connect.firstReady([plan], flow.device);
+  }
+  const usable = plan => Boolean(pick(plan));
+  function selected(ready) {
+    return flow.plan ? ready.includes(flow.plan) && flow.plan : ready.length === 1 && ready[0];
+  }
   const system = () => (computer() ? connect.systemOf(computer().platform) : flow.platform);
   const say = () => WORDS[system()];
 
   // Which picture is due follows from what is known, never from a counter.
   function viewNow() {
-    if (flow.handing) return flow.decide ? "ask" : "joining";
-    if (flow.update) return handheld() ? "elsewhere" : flow.view === "wait" ? "wait" : connect.app(flow.platform) ? "update" : "line";
+    if (!connect.allowed().length) return "unavailable";
+    if (flow.view === "expired") return "expired";
+    if (flow.handing) return flow.full ? "full" : flow.decide ? "ask" : "joining";
+    if (!flow.update && flow.view === "plans" && !flow.device) return "plans";
+    if (flow.chooseDevice && !flow.device && candidates().length) return "computers";
+    if (!flow.device && (flow.full || !flow.update && !handheld() && connect.devices().length >= MAX_COMPUTERS && !flow.pairing && !flow.loadedAt)) return "full";
+    if (flow.update) {
+      if (rollback()) return "rollback";
+      if (handheld()) return "elsewhere";
+      if (flow.view === "wait" || flow.view === "line") return flow.view;
+      return "update";
+    }
     const device = computer();
     if (device) {
-      if (flow.welcome) return "welcome";
+      if (device.awaiting === "access" || (device.online && undecided())) return "access";
+      if (device.online && (!accessKnown() || needsApproval() && requested().every(usable))) return "access";
+      if (device.online && requested().includes("chatgpt") && switchResult(device)) return "switchFailed";
       if (device.online && flow.plan === "claude" && connect.allowed().includes("claude")
         && programWay(device, "claude", programState("claude"))?.[0] === "instructions") return "claude";
       if (device.online && flow.plan === "gemini") {
@@ -174,19 +246,62 @@
     return handheld() ? "phone" : flow.view;
   }
 
-  // The computer the set-up goes on with: the one named, else one that is
-  // reachable; none while another one is to be added.
+  const sameSystem = item => connect.systemOf(item.platform) === flow.platform;
+  const candidates = () => flow.update ? connect.devices().filter(sameSystem) : connect.devices();
+  const rollback = () => flow.update && connect.devices().find(item => item.id === flow.update && item.rollback &&
+    (!item.availableVersion || item.availableVersion === item.rollback));
+  const slowUpdate = () => Boolean(flow.update && Date.now() - flow.updateAt >= 120000);
+
+  // Optional updates have availableVersion only while the older program is
+  // online. A missing line during the restart is not evidence of success.
+  function checkUpdate() {
+    const devices = candidates();
+    if (flow.update === "update") {
+      if (devices.length !== 1) { flow.chooseDevice = devices.length > 1; return; }
+      flow.update = devices[0].id;
+      flow.chooseDevice = false;
+    }
+    const target = devices.find(item => item.id === flow.update);
+    if (!target?.online || target.updateRequired || target.availableVersion || rollback()) return;
+    callOff();
+    Object.assign(flow, { update: "", view: "invite", from: "", device: target.id });
+  }
+
   function adoptComputer() {
+    if (flow.update) { checkUpdate(); return; }
+    if (flow.full && connect.devices().length < MAX_COMPUTERS) {
+      flow.full = false;
+      if (flow.handing) decided(true);
+    }
     const devices = connect.devices();
     if (flow.device && connect.status() === "ready" && !devices.some(device => device.id === flow.device)) {
-      Object.assign(flow, { device: "", asked: {}, doing: {}, welcome: false, started: false, arrived: 0, known: devices.map(item => item.id) });
+      if (ui?.name === "access" && ui.awaiting === flow.device) {
+        Object.assign(flow, { device: "", view: "interrupted", known: devices.map(item => item.id), chooseDevice: false, arrived: 0 });
+        return;
+      }
+      Object.assign(flow, { device: "", asked: {}, doing: {}, started: false, arrived: 0, known: devices.map(item => item.id), chooseDevice: true });
     }
-    // A terminal line belongs to one pairing. Another window may be
+    // A terminal line belongs to just one pairing. Another tab can be
     // connecting a different computer to this account at the same time.
-    if (flow.device || flow.update || flow.view === "line" || flow.handing) return;
-    const found = flow.known ? devices.find(device => !flow.known.includes(device.id)) : devices.find(device => device.online)
-      || (flow.plan && devices.length === 1 ? devices[0] : null);
-    if (found) flow.device = found.id;
+    if (flow.device || ["plans", "line", "expired"].includes(flow.view) || flow.handing || flow.chooseDevice) return;
+    const possible = flow.known ? devices.filter(item => !flow.known.includes(item.id)) : devices;
+    // Only the deliberate handoff from a phone waits for an unnamed computer.
+    if (possible.length > 1 || (possible.length && flow.known && !waitsHere())) flow.chooseDevice = true;
+    else if (possible.length && (flow.known || possible[0].online || flow.plan || possible[0].awaiting)) flow.device = possible[0].id;
+  }
+
+  function drawComputers() {
+    const rows = node("div", "connect-computers");
+    for (const device of candidates()) {
+      const use = button("connect-btn is-light", undefined, () => {
+        if (flow.update) update(device.id);
+        else open({ plan: flow.plan, scope: flow.scope, device: device.id, chooseDevice: true });
+      });
+      use.append(data("span", "", device.name));
+      rows.append(use);
+    }
+    return [body(headline("Which computer?"), lead(flow.update ? "Choose the computer to update." : "The browser will open on the computer you choose."), rows,
+      !flow.update && end(big(handheld() ? "Connect another computer" : WORDS[flow.platform].here, () => open({ plan: flow.plan, scope: flow.scope, another: true }))))];
   }
 
   function build() {
@@ -198,24 +313,50 @@
     const close = button("connect-round connect-close", undefined, () => App.modalDialog.close(dialog));
     close.setAttribute("aria-label", "Close");
     close.append(scene.icon("close"));
-    const back = button("connect-round connect-back", undefined, () => go(flow.from || "invite"));
+    const back = button("connect-round connect-back", undefined, backOne);
     back.setAttribute("aria-label", "Back");
     back.append(scene.icon("back"));
     const frame = node("div", "connect-frame");
     const live = node("p", "visually-hidden");
     live.setAttribute("role", "status");
     sheet.append(back, frame, close, live);
+    App.connectAccount?.attach(dialog, sheet);
     dialog.append(sheet);
     document.body.append(dialog);
     ui = { dialog, sheet, frame, back, close, live, view: null, key: "", name: "" };
+    // Zoom and a wrapping account footer can shrink the visible frame
+    // without another focus event.
+    if (typeof ResizeObserver === "function") new ResizeObserver(() => {
+      const active = document.activeElement;
+      if (dialog.open && ui.view?.contains(active) && active.hasAttribute("data-main")) {
+        active.scrollIntoView({ block: "nearest", inline: "nearest" });
+      }
+    }).observe(frame);
     App.modalDialog.bind(dialog, { onClose: closed });
+  }
+
+  function backOne() {
+    if (ui.name === "claude" && flow.scope === "both") {
+      flow.plan = "";
+      draw();
+    } else if (ui.name === "what" || ui.name === "line") {
+      callOff();
+      go(flow.from || "invite");
+    } else if (ui.name === "wait") go("invite");
+    else if (flow.device && flow.chooseDevice) {
+      Object.assign(flow, { device: "", asked: {}, doing: {} });
+      go("invite");
+    } else {
+      flow.device = "";
+      go("plans");
+    }
   }
 
   function go(view) {
     flow.from = view === "what" || view === "line" ? viewNow() : "";
     flow.view = view;
     flow.error = "";
-    if (view === "line") pair();
+    if (view === "line" && viewNow() === "line") pair();
     draw();
     poll();
   }
@@ -238,38 +379,67 @@
     motion.finished.then(() => old.remove(), () => old.remove());
   }
 
+  function stepNumber(name) {
+    if (flow.update || flow.handing || name === "unavailable" || name === "expired") return 0;
+    if (name === "plans") return 1;
+    if (!computer()) return 2;
+    return name === "connected" && requested().every(usable) ? 4 : 3;
+  }
+
+  function stepLabel(number) {
+    const label = node("div", "connect-progress");
+    label.append(data("span", "", t("Step {step} of 4", { step: number })));
+    const track = node("span", "connect-track");
+    track.setAttribute("aria-hidden", "true");
+    for (let i = 1; i <= 4; i++) track.append(node("span", i <= number ? "is-done" : ""));
+    label.append(track);
+    return label;
+  }
+
   function draw() {
-    if (!ui) return;
+    if (!ui || (connect.user && !account)) return;
     adoptComputer();
     checkLogin();
-    if (ui.dialog.open) greet();
     const name = viewNow();
+    ui.awaiting = computer()?.awaiting === "access" ? flow.device : "";
     const view = VIEWS[name];
-    const key = `${name} ${JSON.stringify(view.key?.() ?? "")}`;
-    ui.back.hidden = !(name === "what" || (name === "line" && flow.from));
+    const number = stepNumber(name);
+    progress(name, number);
+    const repair = App.connectDoctor?.open && issue(name) && (computer() || connect.devices().find(item => item.id === flow.update));
+    const key = JSON.stringify([name, number, flow.scope, repair?.id, view.key?.()]);
+    ui.back.hidden = !(name === "claude" && flow.scope === "both" || name === "what" || name === "line" && flow.from || name === "wait" && !flow.update ||
+      !flow.update && !flow.handing && (flow.device && flow.chooseDevice || number === 2 && connect.allowed().length > 1 && name !== "line"));
     if (ui.key !== key) {
       const active = document.activeElement;
       const held = ui.dialog.contains(active) && active !== ui.dialog && active !== ui.close;
       const focus = held ? active.dataset.focus || "" : "";
-      const moved = ui.name !== name;
       ui.key = key;
       ui.name = name;
       ui.dialog.dataset.view = name;
       const element = node("div", "connect-view");
+      ui.dialog.dataset.step = String(number);
+      if (number) element.append(stepLabel(number));
       element.append(...view.draw());
+      if (repair) element.querySelector(".connect-body")?.append(foot(doctor(repair)));
       show(element);
+      view.refresh?.(element);
       if (ui.dialog.open) {
         if (held || document.activeElement === document.body) {
-          (focus && element.querySelector(`[data-focus="${focus}"]`) || focusTarget())?.focus({ preventScroll: true });
+          const matching = focus && Array.from(element.querySelectorAll("[data-focus]")).find(el => el.dataset.focus === focus && !el.disabled && !el.hidden);
+          (matching || focusTarget())?.focus();
         }
-        if (moved) ui.live.textContent = element.querySelector("#connectTitle")?.textContent || "";
       }
-    }
-    view.refresh?.(ui.view);
+    } else view.refresh?.(ui.view);
+    const announcement = [ui.view.querySelector(".connect-progress span")?.textContent,
+      ui.view.querySelector("#connectTitle")?.textContent].filter(Boolean).join(". ");
+    if (ui.live.textContent !== announcement) ui.live.textContent = announcement;
+    if (ui.dialog.open && !flow.handing && !flow.update) rememberProgress(false);
   }
 
   function focusTarget() {
-    return ui.view?.querySelector("[data-main]:not([disabled]):not([hidden])") || ui.view?.querySelector("button:not([disabled]):not([hidden]), a[href]") || ui.close;
+    return ui.view?.querySelector("input:checked") || ui.view?.querySelector(".connect-choices input") ||
+      ui.view?.querySelector("[data-main]:not([disabled]):not([hidden])") ||
+      ui.view?.querySelector("button:not([disabled]):not([hidden]):not([tabindex='-1']), a[href]") || ui.close;
   }
 
   // --- The parts of a picture
@@ -319,8 +489,89 @@
   }
 
   function invitation() {
-    const plans = connect.allowed();
+    const plans = flow.view === "plans" ? connect.allowed() : requested();
     return plans.length > 1 ? connect.ofSeveral("Use your Claude and ChatGPT plans in consens", "Use your own plans in consens") : (PROVIDERS[plans[0]] || PROVIDERS.chatgpt).invite;
+  }
+
+  function drawPlans() {
+    const choices = node("fieldset", "connect-choices");
+    choices.setAttribute("aria-labelledby", "connectTitle");
+    const next = big("Continue", () => {
+      const choice = choices.querySelector("input:checked")?.value;
+      if (!choice) return;
+      flow.scope = choice;
+      flow.plan = choice === "both" ? "" : choice;
+      go("invite");
+    });
+    const allowed = connect.allowed();
+    const options = allowed.slice().sort((a, b) => Number(b === "chatgpt") - Number(a === "chatgpt"));
+    if (options.includes("claude") && options.includes("chatgpt")) options.splice(2, 0, "both");
+    for (const plan of options) {
+      const label = node("label", "connect-option");
+      const input = Object.assign(node("input"), { type: "radio", name: "connect-plan", value: plan, checked: flow.scope === plan });
+      const words = node("span", "connect-plan-words");
+      const both = plan === "both";
+      words.append(node("strong", "", both ? "Both plans" : PROVIDERS[plan].name),
+        node("small", "", both ? "Choose your first model in the last step." : PROVIDERS[plan].requirement));
+      const logos = node("span", "connect-logos");
+      logos.classList.toggle("is-both", both);
+      for (const id of both ? options.filter(id => id === "chatgpt" || id === "claude") : [plan]) logos.append(scene.logo(id));
+      label.append(logos, words, input);
+      label.classList.toggle("is-selected", input.checked);
+      input.addEventListener("change", () => {
+        for (const option of choices.children) option.classList.toggle("is-selected", option === label);
+        flow.scope = plan;
+        flow.plan = both ? "" : plan;
+        rememberProgress(false);
+        next.disabled = false;
+      });
+      choices.append(label);
+    }
+    next.disabled = !choices.querySelector("input:checked");
+    return [body(headline(invitation()), choices, end(next))];
+  }
+
+  function doctor(device) {
+    return action(device, "doctor", "Check and repair connection",
+      event => App.connectDoctor.open({ device: device.id, opener: event.currentTarget }));
+  }
+
+  function drawFull() {
+    const rows = node("ul", "connect-plans");
+    for (const device of connect.devices()) {
+      const row = node("li", "connect-plan");
+      const words = node("span", "connect-plan-words");
+      words.append(data("strong", "", device.name), node("small", "", device.online ? "Reachable" : "Not reachable"));
+      row.append(words, action(device, "disconnect", "Disconnect", async () => {
+        const run = setupRun;
+        await disconnect(device);
+        if (run !== setupRun) return;
+        flow.error = settings.error;
+        flow.full = connect.devices().length >= MAX_COMPUTERS;
+        if (!flow.full && viewNow() === "line") pair();
+        draw();
+      }));
+      rows.append(row);
+    }
+    return [body(headline("Five computers connected"), lead("Disconnect one to make room for this computer."), rows,
+      flow.error && stateLine("off", flow.error))];
+  }
+
+  function helpBox(label, ...parts) {
+    const help = node("details", "connect-signin-help");
+    help.append(node("summary", "connect-link", label), ...parts.filter(Boolean));
+    return help;
+  }
+
+  function systemHelp() {
+    if (!connect.app(flow.platform)) return null;
+    if (flow.platform === "mac") return helpBox("Apple chip or Intel?",
+      lead("Open the Apple menu and choose About This Mac. Look for Chip (Apple) or Processor (Intel)."),
+      !connect.app("mac_intel") && lead("For Intel, use the terminal line."));
+    if (flow.platform === "windows") return helpBox("Windows x64 or ARM64?",
+      lead("In Settings, open System, then About. System type shows x64 or ARM64. The Store chooses the right one."),
+      lead("If the Store is blocked, try PowerShell. If your organization blocks scripts, ask your IT team."));
+    return null;
   }
 
   // A file for the Mac; for Windows a page of the Store, which stands beside
@@ -333,6 +584,9 @@
 
   // The one main way for this system: the download where there is a program
   // for it, else the line for the terminal.
+  function terminalWay() {
+    return quiet("Rather in the terminal", () => go("line"), "terminal");
+  }
   function wayIn() {
     const words = say(), href = connect.app(flow.platform);
     return href ? big(words.download, () => downloading(flow.platform), { icon: "download", href }) : big(words.here, () => go("line"));
@@ -349,15 +603,19 @@
     return other;
   }
   function begin() {
-    try { localStorage.setItem(START_KEY, JSON.stringify({ uid: window.auth?.currentUser?.uid || "", at: Date.now() })); } catch (_) { /* no storage: the page asks */ }
+    flow.loadedAt = Date.now();
+    try {
+      localStorage.setItem(START_KEY, JSON.stringify({ uid: window.auth?.currentUser?.uid || "", scope: flow.update ? "" : flow.scope, at: flow.loadedAt }));
+      if (!flow.update) App.connectFunnel?.defer?.(flow.loadedAt + DOWNLOAD_MS);
+    } catch (_) { /* no storage: the page asks */ }
   }
   function downloading(build) {
     flow.build = build;
-    flow.loadedAt = Date.now();
     begin();
-    App.trackAppEvent?.("app_connect_download");
+    if (!flow.update) step("download");
     // The click itself starts the download first.
-    setTimeout(() => go("wait"), 0);
+    const run = setupRun;
+    setTimeout(() => { if (run === setupRun && ui.dialog.open) go("wait"); }, 0);
   }
 
   // `pressed` runs with the tap, before the sheet or the clipboard.
@@ -380,15 +638,18 @@
   // The link by email, to the account's own address: nobody types one.
   async function mailLink() {
     if (flow.mail === "sending") return;
+    const run = setupRun;
     const before = flow.mail;
     Object.assign(flow, { mail: "sending", error: "" });
     if (!before) draw();
     try {
       await connect.request("POST", "/agent/connect/setup-mail", {});
+      if (run !== setupRun) return;
       flow.mail = "sent";
       wished();
       if (before) ui.live.textContent = t("The email is on its way.");
     } catch (error) {
+      if (run !== setupRun) return;
       flow.mail = before;
       if (error?.name === "AbortError") return;
       flow.error = refusal(error);
@@ -401,24 +662,63 @@
   // the set-up by itself (plan-offer.js).
   function wished() {
     flow.wishedAt = Date.now();
-    App.planOffer?.want();
+    App.planOffer?.want(flow.scope);
   }
   const waitsHere = () => handheld() && Boolean(App.planOffer?.wish());
 
   function plansOnScreen() {
-    const ready = connect.allowed().filter(usable);
-    return computer() ? ready : connect.allowed();
+    const plans = requested();
+    const ready = plans.filter(usable);
+    return ready.length ? ready : plans;
   }
 
   const VIEWS = {
+    unavailable: {
+      draw: () => [body(headline("Your own plans aren’t available for this account yet."), end(big("Close", () => App.modalDialog.close(ui.dialog))))],
+    },
+    plans: { key: () => connect.allowed(), draw: drawPlans },
+    full: { key: () => [flow.error, settings.busy, connect.devices().map(({ id, name, online }) => [id, name, online])], draw: drawFull },
+    computers: { key: () => [flow.update, candidates().map(({ id, name }) => [id, name])], draw: drawComputers },
+    expired: {
+      draw: () => [body(headline("The connection request expired"),
+        lead("We couldn’t confirm the connection. Check your computer in Settings under Connections."),
+        end(big("Set up the connection again", () => open({ another: true, scope: flow.scope }))))],
+    },
+    interrupted: {
+      draw: () => [body(headline("The connection was interrupted"),
+        lead("Get a new line to reconnect. Your chats are still there."),
+        end(big("Get a new line", () => go("line"))))],
+    },
+    access: {
+      key: () => [flow.device, computer().name, computer().awaiting, App.connectAccess?.of(flow.device)?.status, undecided(), needsApproval()],
+      draw() {
+        const waitingThere = computer().awaiting === "access" || undecided();
+        if (!waitingThere && needsApproval()) {
+          const device = flow.device;
+          return [scene.stage({ platform: system(), low: true }), body(headline("Allow this device"),
+            lead(t("Allow this device on {computer} once.", { computer: computer().name })),
+            end(big("Allow this device", () => App.connectAccess.ready(device))))];
+        }
+        const failed = !waitingThere && App.connectAccess?.of(flow.device)?.status === "failed";
+        const refresh = () => App.connectAccess?.refresh(flow.device, { force: true });
+        if (!waitingThere && !failed) App.connectAccess?.refresh(flow.device);
+        const explanation = undecided() ? App.connectAccess.undecided(flow.device) : t("Choose on {computer} what the AI may work with.", { computer: computer().name });
+        return [scene.stage({ platform: system(), low: true }), body(headline(waitingThere ? "Choose access on your computer" : "Checking access"),
+          waitingThere && foot(data("span", "", explanation)), failed && lead("Access couldn’t be checked. Check the connection on your computer."),
+          end(failed ? big("Try again", refresh) : waiting(say().waiting)))];
+      },
+    },
     invite: {
       key: () => [connect.allowed(), flow.platform, programs()],
       draw() {
         const words = say();
         const other = { mac: "windows", windows: "mac" }[flow.platform];
-        return [scene.stage({ platform: flow.platform, plans: connect.allowed() }), body(headline(invitation()), lead(connect.requirements()),
-          end(wayIn(), foot(otherMac(), quiet(words.what, () => go("what"), "what"),
-            other && !otherMac() && connect.app(other) ? quiet(words.other, () => { flow.platform = other; draw(); }, "other") : null)))];
+        const app = connect.app(flow.platform);
+        return [scene.stage({ platform: flow.platform, plans: requested(), low: true }),
+          body(headline(flow.scope === "both" ? "Connect your computer" : invitation()), lead(app ? "Open the app and confirm your account there." : "One line installs consens and connects this computer."),
+            systemHelp(), end(wayIn(), foot(otherMac(), app && terminalWay()),
+              foot(quiet(words.what, () => go("what"), "what"),
+                other && connect.app(other) ? quiet(words.other, () => { flow.platform = other; draw(); }, "other") : null)))];
       },
     },
     what: {
@@ -443,21 +743,29 @@
       },
     },
     wait: {
-      key: () => [flow.platform, flow.build, programs()],
+      key: () => [flow.platform, flow.build, programs(), slowUpdate()],
       draw() {
         const words = say();
         const again = toProgram(node("a", "connect-link", words.again), connect.app(flow.build) || connect.app(flow.platform));
         again.dataset.focus = "again";
-        again.addEventListener("click", begin);
+        again.addEventListener("click", () => { begin(); rememberProgress(false); });
         return [scene.stage({ platform: flow.platform, cursor: true }), body(headline(words.get),
           lead(flow.update ? "It takes the place of the old version. Then it goes on here by itself." : words.open),
-          end(waiting(words.waiting), foot(again, otherMac())))];
+          slowUpdate() && lead("Open the app again on your computer. If it still doesn’t connect, try the terminal."),
+          end(waiting(words.waiting), foot(again, otherMac(), terminalWay())))];
       },
     },
     line: { key: () => [flow.update], draw: drawLine, refresh: refreshLine },
+    rollback: {
+      key: () => [rollback().version, rollback().rollback],
+      draw: () => [body(headline("The update couldn’t start"), lead(rollbackText(rollback())),
+        end(big("Close", () => App.modalDialog.close(ui.dialog))))],
+    },
     update: {
       key: () => [flow.platform, programs()],
-      draw: () => [scene.stage({ platform: flow.platform }), body(headline(say().update), lead(say().newer), end(wayIn(), foot(otherMac())))],
+      draw: () => [scene.stage({ platform: flow.platform }), body(headline(say().update),
+        lead(connect.app(flow.platform) ? say().newer : "Get a new terminal line to update Connect. Your chats and sign-ins stay."),
+        end(connect.app(flow.platform) ? wayIn() : big("Get a new line", () => go("line")), foot(otherMac(), connect.app(flow.platform) && terminalWay())))],
     },
     // On a phone there is nothing to download: the link goes to the computer.
     elsewhere: {
@@ -468,7 +776,7 @@
     phone: {
       key: () => [connect.allowed(), connect.mail(), flow.mail, flow.error],
       draw() {
-        const stage = scene.stage({ platform: "", plans: connect.allowed() });
+        const stage = scene.stage({ platform: "", plans: requested(), low: true });
         const said = flow.error ? node("span", "is-error", flow.error) : null;
         if (flow.mail === "sent") {
           return [stage, body(headline("Open the email on your computer"),
@@ -502,44 +810,42 @@
       draw() {
         const help = system() === "windows" && node("details", "connect-signin-help");
         if (help) help.append(node("summary", "connect-link", "PC already on?"),
-          commandBox("Open the consens app on your PC. If you set it up in PowerShell, run this line there and leave the window open.",
+          commandBox(connect.app("windows") ? "Open the consens app on your PC. If you set it up in PowerShell, run this line there and leave the window open."
+            : "Run this line in PowerShell and leave the window open.",
             '& "$HOME/.consens/bin/consens-connect.cmd" run', "run"));
         return [scene.stage({ platform: system(), plans: connect.allowed(), away: true }),
           body(headline(t("{computer} isn’t reachable", { computer: computer().name })), lead("Wake it up, then it goes on here by itself."), help,
             end(waiting(say().waiting), foot(connect.guide() && link("connect-link", "More about this", connect.guide("device_offline")),
-              quiet("Connect another computer", event => open({ opener: event.currentTarget, plan: flow.plan, another: true }), "another"))))];
+              quiet("Connect another computer", event => open({ opener: event.currentTarget, plan: flow.plan, scope: flow.scope, another: true }), "another"))))];
       },
     },
     claude: {
-      key: () => [flow.device, system(), computer().name],
+      key: () => [flow.device, system(), computer().name, planState("claude").path, planState("claude").detail, usable("chatgpt")],
       draw: () => [scene.stage({ platform: system(), plans: ["claude"], low: true }),
-        body(headline("Sign in to Claude"), terminalSignIn("claude"),
-          end(foot(node("span", "", "After you sign in, this window updates automatically."),
+        body(headline("Sign in to Claude"), detailText(planState("claude").detail) &&
+          lead(detailText(planState("claude").detail)), terminalSignIn("claude"),
+          end(flow.scope === "both" && usable("chatgpt") && usePlan("chatgpt"),
+            foot(node("span", "", "After you sign in, this window updates automatically."),
             link("connect-link", "Show how", PROVIDERS.claude.signIn))))],
     },
     google: {
-      key: () => [flow.device, system(), programState("gemini").state, programState("gemini").detail, flow.error],
+      key: () => [flow.device, system(), programState("gemini").state, programState("gemini").detail, planState("gemini").path, computer().name, flow.error],
       draw: drawGoogle,
     },
     verify: {
       key: () => [flow.device, computer().name, planState("gemini").detail, flow.error],
       draw: drawVerification,
     },
+    switchFailed: {
+      key: () => [flow.device, planState("chatgpt").account, switchResult(computer()), planState("chatgpt").busy],
+      draw: drawSwitchFailure,
+    },
     connected: {
-      key: () => [flow.device, system(), computer().installs, undecided(), Boolean(flow.asked.chatgpt), flow.error, connect.allowed().map(plan => {
-        const { state, detail, plan: tariff, account, unheard } = programState(plan);
-        return [plan, state, detail, tariff, account, unheard];
+      key: () => [flow.device, flow.plan, computer().name, system(), computer().installs, computer().availableVersion, App.connectAccess?.of(flow.device)?.key?.state, undecided(), Boolean(flow.asked.chatgpt), flow.error, flow.recheck, planState(flow.plan).subscription, connect.allowed().map(plan => {
+        const { state, detail, plan: tariff, account, unheard, modelsStale, busy, target } = programState(plan);
+        return [plan, state, detail, tariff, account, unheard, modelsStale, busy, target, pick(plan)?.id, pick(plan)?.label, connect.leftOf?.(computer(), plan)?.words, connect.blocked?.(computer(), plan)?.words];
       })],
       draw: drawConnected,
-    },
-    // OpenAI asks for one message after the first sign-in: whose plan this is
-    // and where its usage is managed.
-    welcome: {
-      draw: () => [scene.stage({ platform: system(), plans: ["chatgpt"], check: true }), body(headline("You’re using your ChatGPT plan"),
-        lead(App.tokenBudget?.view?.()?.state === "out"
-          ? t("Messages to ChatGPT count towards your plan. From {time} other AIs can check answers too.", { time: App.tokenBudget.resetInfo().clock })
-          : "Messages to ChatGPT count towards your plan. Below each answer you can have other AIs check it."),
-        end(big("Got it", () => App.modalDialog.close(ui.dialog)), foot(link("connect-link", "Manage usage", PROVIDERS.chatgpt.usage))))],
     },
   };
 
@@ -565,13 +871,19 @@
     if (way) return planRowIn(plan, provider.detail === "account_unnamed" ? "The account can’t be identified" : hint, way);
     const guide = href ? link("connect-link connect-plan-link", "Show how", href) : node("span");
     if (href) guide.setAttribute("aria-label", [PROVIDERS[plan].name, t("Show how")].join(": "));
-    return planRowIn(plan, hint, guide);
+    const row = planRowIn(plan, hint, guide);
+    if (plan === "claude" && ["update_required", "update_failed"].includes(provider.detail)) {
+      row.querySelector(".connect-plan-words").append(node("small", "", App.connectDetail?.(plan, "update_manual") || detailText("update_manual")));
+    }
+    return row;
   }
   function programRow(plan, { state, detail, unheard }) {
     const { program, setup, signIn } = PROVIDERS[plan];
-    if (unheard) return ["The consens app there is out of date", null];
+    if (unheard) return ["Connect on that computer is out of date", null];
     if (plan === "gemini" && verifying({ state, detail })) return ["Google needs verification", null];
     if (detail === "not_eligible") return ["Not with this account", null];
+    const explanation = App.connectDetail(plan, detail, state) || detailText(detail);
+    if (explanation) return [explanation, state === "signed_out" ? signIn : setup];
     if (state === "absent") return [t("{program} is missing", { program }), setup];
     if (detail === "update_required") return [t("{program} is out of date", { program }), setup];
     if (state === "error") return ["Doesn’t work right now", null];
@@ -579,12 +891,24 @@
     return ["Not signed in yet", signIn];
   }
   // What `device` can do itself for a plan that isn't ready: [what, label of the button], or null.
+  function canUpgrade(device) {
+    const current = device.version, target = device.availableVersion;
+    if (![current, target].every(v => /^\d+\.\d+\.\d+$/.test(v))) return false;
+    const before = current.split(".").map(Number);
+    const diff = target.split(".").map((part, i) => Number(part) - before[i]);
+    return diff.find(value => value !== 0) > 0;
+  }
   function programWay(device, plan, { state, detail, unheard }) {
     const { installs, signsIn } = PROVIDERS[plan];
-    if (unheard || detail === "update_required") return null;
+    if (unheard || detail === "claude_broken") return null;
+    if (plan === "claude" && ["update_required", "update_failed"].includes(detail)) {
+      if (device.installs >= 3) return ["update", "Update"];
+      return canUpgrade(device) ? ["upgrade", "Update Connect"] : null;
+    }
+    if (detail === "update_required") return null;
     if (state === "absent") return device.installs >= installs ? ["install", "Install"] : null;
     // Signing in to Claude happens on the computer. No login request goes to Connect.
-    if (plan === "claude" && state === "signed_out" && (!detail || detail === "signed_out")) return ["instructions", "Sign in"];
+    if (plan === "claude" && state === "signed_out" && (!detail || ["signed_out", "claude_api", "claude_free", "login_expired", "browser_failed", "network_unreachable"].includes(detail))) return ["instructions", "Sign in"];
     if (!(device.installs >= signsIn)) return null;
     if (state === "signing_in") return ["login", "Open again"];
     if (plan === "gemini" && verifying({ state, detail })) return ["continue", "Continue"];
@@ -606,9 +930,9 @@
     const help = node("details", "connect-signin-help");
     if (failed) help.append(node("summary", "connect-link", "Sign in with a command"), terminalSignIn("gemini"));
     return [scene.stage({ platform: system(), plans: ["gemini"], low: true }),
-      body(headline(signing ? say().signing : "Connect Gemini"),
-        lead(failed ? "Sign in to Google again. If Google asks you to verify your account, finish that step first."
-          : "Google calls the app Antigravity. Choose the Google account you use for Gemini, then return here."),
+      body(headline(signing ? say().signing : "Connect Gemini"), targetName(),
+        lead(detailText(detail) || (failed ? "Sign in to Google again. If Google asks you to verify your account, finish that step first."
+          : "Google calls the app Antigravity. Choose the Google account you use for Gemini, then return here.")),
         failed && help, flow.error && foot(node("span", "is-error", flow.error)), end(action))];
   }
 
@@ -626,20 +950,20 @@
       : closed ? t("Open Google’s verification page on {computer}. After verification, come back here and sign in again.", { computer: computer().name })
       : t("Follow Google’s instructions in the browser on {computer}. If you see a QR code, scan it with your phone.", { computer: computer().name });
     return [scene.stage({ platform: system(), plans: ["gemini"], low: true }),
-      body(headline(title), lead(how),
+      body(headline(title), targetName(), lead(how),
         !expired && !pending && !closed && lead("Then come back here and sign in again with the same Google account."),
         flow.error && foot(node("span", "is-error", flow.error)),
         end(closed ? big("Open verification", reopen) : big("Sign in again", again),
           !expired && foot(closed ? quiet("Sign in again", again, "login-gemini") : quiet("Open verification", reopen, "verify-gemini"))))];
   }
 
-  const MISSED = { provider_busy: "{maker} isn’t reachable right now.", disk_full: "There’s no space left on this computer." };
   const FAILED = "That didn’t work. Try again.";
 
   // What was asked for, done by `device` with the maker's own program. It takes
   // that only from a browser that was allowed there.
-  async function start(device, plan, what) {
+  async function start(device, plan, what, target) {
     flow.error = "";
+    if (what === "upgrade") return update(device);
     if (what === "continue" || what === "instructions") {
       flow.plan = plan;
       draw();
@@ -650,16 +974,25 @@
     if (plan === "gemini" || plan === "claude") flow.plan = plan;
     const before = flow.doing;
     const verify = what === "verify";
-    if (!verify) flow.doing = { ...before, [plan]: { device, what, at: Date.now() } };
+    const installing = what === "install" || what === "update";
+    const payload = installing ? { action: what, ...(what === "update" && { target }) } : verify ? { verify: true } : {};
+    if (!verify) flow.doing = { ...before, [plan]: { device, what: installing ? "install" : what, at: Date.now() } };
     draw();
     try {
-      await connect.ask(device, "POST", `/providers/${plan}/${verify ? "login" : what}`, verify ? { verify: true } : {}, { sign: true });
+      const endpoint = installing ? "install" : verify ? "login" : what;
+      await connect.ask(device, "POST", `/providers/${plan}/${endpoint}`, payload, { sign: true });
+      if (run !== setupRun) return;
       await connect.load({ force: true });
     } catch (error) {
       if (error?.name === "AbortError") return;
       if (run !== setupRun || device !== flow.device) return;
       flow.doing = { ...flow.doing, [plan]: before[plan] };
-      flow.error = App.connectAccess?.unproven(device, error?.code) || refusal(error);
+      if (error?.code === "program_changed") {
+        // A list requested before the conflict cannot confirm the new action.
+        await connect.load({ force: true, afterPairing: true });
+        if (run !== setupRun || device !== flow.device) return;
+        flow.error = "The installation changed. Check the program and choose again.";
+      } else flow.error = App.connectAccess?.unproven(device, error?.code) || refusal(error);
     }
     draw();
     poll(POLL_MS);
@@ -687,6 +1020,16 @@
           : "Paste this line into Terminal on {computer}. Press Enter and sign in with your Claude plan in the browser.", { computer: computer().name })]
       : [windows ? '$env:Path += ";$env:LOCALAPPDATA\\agy\\bin"; agy login' : 'PATH="$HOME/.local/bin:$PATH" agy login', // i18n-ignore
         windows ? "The sign-in didn’t work. On the computer, this line in PowerShell does it too." : "The sign-in didn’t work. On the computer, this line in Terminal does it too."];
+    const path = planState(plan).path;
+    // Smart quotes are delimiters too in PowerShell. A path from a
+    // computer must never introduce a second command in the user's shell.
+    if (path && !/[\x00-\x1f\x7f\u2028\u2029]/.test(path) && (windows ? /^[a-z]:[\\/]/i : /^\//).test(path)) {
+      const literal = windows ? path.replace(/['‘’‚‛]/g, "$&$&") : path.replaceAll("'", "'\\''");
+      const quoted = windows ? `& '${literal}'` : `'${literal}'`;
+      const npm = windows && plan === "claude" && /[\\/]@anthropic-ai[\\/]claude-code[\\/]cli\.js$/i.test(path);
+      const command = npm ? "& node '" + literal + "'" : quoted; // i18n-ignore
+      return commandBox(words, command + (plan === "claude" ? " auth login" : " login"), plan); // i18n-ignore
+    }
     return commandBox(words, line, plan);
   }
 
@@ -695,78 +1038,264 @@
     const snippet = node("div", "memory-snippet connect-command");
     const code = data("code", "", line);
     snippet.append(code);
-    const copy = button("connect-btn is-quiet is-small", "Copy the line", () => App.copyText(code.textContent, copy));
+    const copy = button("connect-btn is-quiet is-small", "Copy the line", () => copyLine(code, copy, box));
     copy.dataset.focus = `copy-${plan}`;
-    box.append(node("p", "connect-lead", words), snippet, copy);
+    box.append(node("p", "connect-lead", words), snippet, copy, terminalHelp(false));
     return box;
   }
 
   // Where a program comes from: the one on its way, else all that can be put there.
   function origin(plans) {
     const now = plans.filter(plan => programState(plan).state === "installing"), [one, more] = now.length ? now : plans;
-    return more ? t("The programs come straight from {maker} and {other}, for your user account only.", { maker: PROVIDERS[one].maker, other: PROVIDERS[more].maker })
-      : t("{program} comes straight from {maker}, for your user account only.", PROVIDERS[one]);
+    return more ? t("The programs come straight from {maker} and {other}.", { maker: PROVIDERS[one].maker, other: PROVIDERS[more].maker })
+      : t("{program} comes straight from {maker}.", PROVIDERS[one]);
+  }
+
+  const targetName = () => data("p", "connect-lead", computer().name);
+
+  async function reloadModels() {
+    const run = setupRun;
+    flow.error = "";
+    if (!await connect.load({ force: true }) && run === setupRun) flow.error = "Couldn’t load the models. Check your connection and try again.";
+    if (run === setupRun) draw();
+  }
+
+  function approval() {
+    const key = App.connectAccess?.of(flow.device)?.key;
+    if (!key || key.state === "allowed") return null;
+    const id = flow.device;
+    return foot(quiet("Allow this device", () => App.connectAccess.ready(id), "approve"));
+  }
+
+  function choosePlan(plan) {
+    if (!ui?.dialog.open) return false;
+    if (usable(plan)) {
+      if (flow.scope !== "both" || !requested().every(usable) || switchResult(computer())) flow.scope = plan;
+      flow.plan = plan;
+    }
+    draw();
+    return true;
+  }
+  function usePlan(plan) {
+    return quiet(t("Use {provider}", { provider: PROVIDERS[plan].name }), () => choosePlan(plan), `use-${plan}`);
+  }
+
+  const busyReason = "ChatGPT is still working. Wait for it to finish before switching accounts.";
+  const legacyNotice = "To switch accounts with this version of Connect, sign out of ChatGPT first and then sign in again.";
+  // A lost login request leaves no trace at the provider. Keep the unresolved
+  // choice separate from the current view, even when visiting another computer.
+  const SWITCH_KEY = "consensio.connectSwitch.v1";
+  let switches;
+  function pendingSwitches() {
+    if (!switches) {
+      switches = new Map();
+      try {
+        const saved = JSON.parse(sessionStorage.getItem(SWITCH_KEY));
+        if (saved?.uid && sameUser(saved.uid)) switches = new Map(saved.entries);
+      } catch (_) { /* The tab still keeps the choice in memory. */ }
+    }
+    return switches;
+  }
+  function markSwitch(device, value) {
+    const entries = pendingSwitches();
+    if (value) entries.set(device, value);
+    else if (!entries.delete(device)) return;
+    if (!sameUser(account)) return;
+    try {
+      if (entries.size) sessionStorage.setItem(SWITCH_KEY, JSON.stringify({ uid: account, entries: [...entries] }));
+      else sessionStorage.removeItem(SWITCH_KEY);
+    } catch (_) { /* Storage is optional. */ }
+  }
+
+  function switchResult(device) {
+    const provider = device.providers.chatgpt;
+    if (!provider || changingAccount(device.id) || !["ready", "limited"].includes(provider.state)) return null;
+    const pending = pendingSwitches().get(device.id);
+    const result = provider.attempt || (["browser_failed", "login_expired", "provider_busy", "not_eligible", "cancelled"].includes(provider.detail)
+      ? { detail: provider.detail, at: 0 } : null);
+    if (pending?.kept != null) {
+      if (pending.kept === result?.at) return null;
+      markSwitch(device.id, null);
+      return result;
+    }
+    if (pending && switched(pending, provider)) {
+      markSwitch(device.id, null);
+      return result;
+    }
+    return result || pending;
+  }
+  function switched(before, now) {
+    return Boolean(now.signIn && before.signIn !== now.signIn || now.subscription && before.subscription !== now.subscription);
+  }
+  function retained(provider) {
+    return provider.account ? t("You’re still logged in as {account}.", { account: provider.account }) : t("You’re still logged in to your previous account.");
+  }
+  function switchReason(result) {
+    if (result.detail === "provider_busy") return busyReason;
+    if (result.result === "canceled" || result.detail === "cancelled") return "The account switch was canceled.";
+    if (result.result === "rejected" || result.detail === "not_eligible") return "The new account couldn’t be used.";
+    return App.connectDetail?.("chatgpt", result.detail) || detailText(result.detail) || "The account switch failed.";
+  }
+  function drawSwitchFailure() {
+    const result = switchResult(computer()), provider = planState("chatgpt");
+    const retry = big("Retry", () => login("chatgpt", flow.device), { focus: "login" });
+    retry.disabled = Boolean(provider.busy);
+    const keep = quiet("Keep using this account", () => {
+      markSwitch(flow.device, provider.attempt || result.at === 0 ? { kept: result.at } : null);
+      renderSettings();
+      draw();
+    }, "keep");
+    return [scene.stage({ platform: system(), plans: ["chatgpt"], low: true }),
+      body(headline("ChatGPT account unchanged"), lead(retained(provider)), lead(provider.busy ? busyReason : switchReason(result)),
+        end(retry, foot(keep, flow.scope === "both" && usable("claude") && usePlan("claude"))))];
+  }
+
+  function drawReady(plans) {
+    if (flow.recheck) return [body(headline("Check the connection"), targetName(),
+      lead("The connection couldn’t be checked. Try again."), end(big("Check again", goOn)))];
+    const chosen = selected(plans);
+    const other = chosen && flow.scope === "both" && plans.find(plan => plan !== chosen);
+    const rows = node("ul", "connect-plans");
+    for (const plan of chosen ? [chosen] : plans) {
+      const current = planState(plan);
+      const model = pick(plan);
+      const left = connect.leftOf?.(computer(), plan);
+      const done = node("span", "connect-ready");
+      done.append(scene.icon("ready"), node("span", "", "Ready to use"));
+      const item = planRowIn(plan, "", chosen ? done : usePlan(plan));
+      const words = item.querySelector(".connect-plan-words");
+      words.querySelector("small").replaceWith(data("small", "", model.label || model.id));
+      words.append(data("small", "", current.account || t(tariffOf(current))));
+      if (current.modelsStale) words.append(node("small", "", App.connectDetail(plan, "models_stale")));
+      if (left?.words) words.append(data("small", "", left.words));
+      else if (plan === "chatgpt") words.append(node("small", "", "Usage unknown"));
+      rows.append(item);
+    }
+    const chatgpt = chosen === "chatgpt";
+    const provider = planState("chatgpt");
+    const retry = plans.includes("chatgpt") && computer().installs >= 3 && !provider.busy && !provider.modelsStale
+      && !switchResult(computer()) && detailText(provider.detail);
+    const note = chatgpt && !retry && !welcomed() ? (App.tokenBudget?.view?.()?.state === "out"
+      ? t("Messages to ChatGPT count towards your plan. From {time} other AIs can check answers too.", { time: App.tokenBudget.resetInfo().clock })
+      : "Messages to ChatGPT count towards your plan. Below each answer you can have other AIs check it.") : "";
+    const which = chosen ? chatgpt ? "You’re using your ChatGPT plan" : t("Your first question uses your {provider} plan.", { provider: PROVIDERS[chosen].name })
+      : "Which plan do you want to start with?";
+    return [scene.stage({ platform: system(), plans: chosen ? [chosen] : plans, check: true, low: true }),
+      body(headline("Everything is ready"), targetName(), lead(which), rows, flow.error && lead(flow.error), note && foot(node("span", "", note)),
+        retry && foot(node("span", "is-error", retry), quiet("Other account", () => login("chatgpt", flow.device), "login")), approval(),
+        end(chosen ? big("Get started", goOn) : null, chosen && foot(chatgpt && link("connect-link", "Manage usage", PROVIDERS.chatgpt.usage),
+          other ? usePlan(other) : node("span", "", "Type your first question in the chat."))))];
   }
 
   function drawConnected() {
     App.connectAccess?.refresh(flow.device).then(() => { if (undecided() && !timer) poll(); });
     const words = say();
-    const plans = connect.allowed();
+    const wanted = requested();
+    if (wanted.every(usable)) return drawReady(wanted);
+    const alternatives = wanted.some(plan => ["limited", "ready", "error"].includes(planState(plan).state));
+    const plans = alternatives ? [...wanted, ...connect.allowed().filter(id => !wanted.includes(id) && usable(id))] : wanted;
     const ready = plans.filter(usable);
+    const chosen = !flow.scope && ready.length === 1 && ready[0];
     const rows = node("ul", "connect-plans");
     let signIn = null, note = flow.error, guide = "";
     const coming = [];
     for (const plan of plans) {
       const { state, detail, plan: tariff, account } = planState(plan);
-      if (usable(plan)) {
-        const done = node("span", "connect-ready");
-        done.append(scene.icon("ready"), node("span", "", state === "limited" ? "Used up" : "Ready to use"));
-        done.classList.toggle("is-limited", state === "limited");
-        rows.append(planRowIn(plan, tariffOf({ plan: tariff, account }), done));
+      if (plan === "chatgpt" && changingAccount(flow.device)) {
+        rows.append(planRowIn(plan, words.signing, quiet("Open again", () => login(plan, flow.device), "login")));
+      } else if (usable(plan)) {
+        let done = node("span", "connect-ready");
+        done.append(scene.icon("ready"), node("span", "", "Ready to use"));
+        if (!chosen) done = usePlan(plan);
+        const hint = App.connectDetail(plan, planState(plan).modelsStale ? "models_stale" : detail);
+        rows.append(planRowIn(plan, hint || tariffOf({ plan: tariff, account }), done));
+      } else if (state === "limited" || state === "ready") {
+        const blocked = connect.blocked(computer(), plan);
+        const reason = blocked?.words || App.connectDetail(plan, detail) || App.connectDetails.models_empty;
+        rows.append(planRowIn(plan, reason, blocked ? node("span") : quiet("Reload models", reloadModels, `reload-${plan}`)));
       } else if (PROVIDERS[plan].program) {
-        const now = programState(plan), { maker, setup } = PROVIDERS[plan];
+        const now = programState(plan), { setup } = PROVIDERS[plan];
         const [what, label] = programWay(computer(), plan, now) || [];
-        const way = what && button("connect-btn is-quiet is-small", label, () => start(flow.device, plan, what));
+        const way = what && button("connect-btn is-quiet is-small", label, () => start(flow.device, plan, what, now.target));
         if (way) { way.dataset.focus = `${what}-${plan}`; way.setAttribute("aria-label", [PROVIDERS[plan].name, t(label)].join(": ")); }
         rows.append(programRowIn(plan, now, way));
         if (now.state === "signing_in") write(rows.lastChild.querySelector("small"), words.signing);
-        if (now.state === "absent" && now.detail && !note) { note = MISSED[now.detail] ? t(MISSED[now.detail], { maker }) : FAILED; guide = setup; }
-        if (what === "install" || now.state === "installing") coming.push(plan);
+        if (now.state === "absent" && now.detail && !note) {
+          if (["provider_busy", "disk_full"].includes(now.detail)) guide = way && setup;
+          else if (!App.connectDetail?.(plan, now.detail) && !detailText(now.detail)) { note = FAILED; guide = way && setup; }
+        }
+        if (what === "install" || what === "update" || now.state === "installing") coming.push(plan);
       }
-      else if (state === "installing") rows.append(planRowIn(plan, "Being set up", spinner()));
+      else if (state === "installing") rows.append(planRowIn(plan, "Downloading Codex (about 150 MB)…", spinner()));
       else if (state === "signing_in" || flow.asked[plan]) rows.append(planRowIn(plan, words.signing, quiet("Open again", () => login(plan, flow.device), "login")));
       else if (detail === "not_eligible") rows.append(planRowIn(plan, "OpenAI hasn’t enabled this account for consens", quiet("Other account", () => login(plan, flow.device), "login")));
       else {
-        signIn = big("Continue with ChatGPT", () => login(plan, flow.device), { logo: plan, light: ready.length > 0, focus: "login" });
-        if ((state === "error" || detail === "provider_error") && !note) note = "That didn’t work. Try again.";
+        signIn = big("Continue with ChatGPT", () => login(plan, flow.device), { logo: plan, light: Boolean(chosen), focus: "login" });
+        if (!note) note = App.connectDetail(plan, detail, state) || (state === "error" || detail === "provider_error" ? FAILED : "");
       }
     }
-    const said = note ? foot(node("span", "is-error", note), guide && link("connect-link", "Show how", guide))
-      : foot(coming.length ? node("span", "", origin(coming)) : undecided() ? data("span", "", App.connectAccess.undecided(flow.device)) : node("span", "", words.awake));
-    return [scene.stage({ platform: system(), plans: plansOnScreen(), check: true, low: plans.length > 2 }),
-      body(headline(ready.length > 1 && ready.length === plans.length ? "Everything is ready" : words.connected),
-        rows.childElementCount ? rows : lead("You sign in directly with OpenAI. consens never sees your password."), ready.length ? signIn : null,
-        end(ready.length ? big("Get started", goOn) : signIn, said))];
+    const said = note || guide ? foot(note && node("span", "is-error", note), guide && link("connect-link", "Show how", guide))
+      : foot(coming.length ? node("span", "", origin(coming)) : node("span", "", signIn ? "If needed, your computer downloads Codex (about 150 MB)." : words.awake));
+    return [scene.stage({ platform: system(), plans: plansOnScreen(), check: true, low: true }),
+      body(headline(words.connected),
+        targetName(),
+        rows.childElementCount ? rows : lead("You sign in directly with OpenAI. consens never sees your password."), chosen ? signIn : null,
+        approval(), end(chosen ? big(t("Use {provider}", { provider: PROVIDERS[chosen].name }), () => {
+          flow.plan = flow.scope = chosen;
+          draw();
+        }) : signIn, said))];
   }
 
-  function goOn() {
+  async function goOn() {
+    if (checking) return;
+    const choice = selected(requested().filter(usable));
+    if (flow.recheck || connect.fresh && (!connect.fresh() || navigator.onLine === false)) {
+      const run = setupRun, id = flow.device;
+      const model = pick(choice)?.id, { account: address, subscription } = planState(choice);
+      const legacy = choice === "chatgpt" && computer()?.installs < 3;
+      checking = true;
+      const loaded = await connect.load({ force: true });
+      checking = false;
+      if (run !== setupRun || id !== flow.device) return;
+      const retry = flow.recheck;
+      flow.recheck = !loaded;
+      if (choice !== selected(requested().filter(usable))) { draw(); return; }
+      const now = planState(choice);
+      // With installs >= 3, Connect stops publishing an email-based subscription for an untouched old registration.
+      const upgraded = legacy && computer()?.installs >= 3 && !now.subscription && !now.signIn;
+      const changed = model !== pick(choice)?.id || address !== now.account || (!upgraded && subscription !== now.subscription);
+      if (changed) flow.error = "Your plan has changed. Check it before you start.";
+      if (changed || retry || !loaded) { draw(); return; }
+    }
+    if (viewNow() !== "connected") { draw(); return; }
+    if (!choice || needsApproval() || !requested().every(usable)) { draw(); return; }
+    flow.plan = choice;
     flow.started = true;
-    // On a phone only for the sign-in that was asked for there: the computer
-    // greets for its own.
-    if (usable("chatgpt") && !welcomed() && (!handheld() || flow.asked.chatgpt)) { markWelcomed(); flow.welcome = true; draw(); return; }
+    if (choice === "chatgpt" && !welcomed()) markWelcomed();
     App.modalDialog.close(ui.dialog);
   }
+
+  const changingAccount = id => flow.asked.chatgpt?.device === id && flow.asked.chatgpt.switching;
 
   // The list can still show the previous failure just after a retry.
   function checkLogin() {
     const attempt = flow.asked.chatgpt;
     if (!attempt) return;
     if (attempt.device !== flow.device) { delete flow.asked.chatgpt; return; }
-    const { state, detail } = planState("chatgpt");
+    const provider = planState("chatgpt");
+    const { state, detail, attempt: result } = provider;
+    if (attempt.switching && result && result.at !== attempt.previous) {
+      delete flow.asked.chatgpt;
+      return;
+    }
     if (state === "signing_in" || state === "installing") {
       attempt.seen = true;
       attempt.at = Date.now();
-    } else if (!usable("chatgpt")) {
+    } else if (["ready", "limited"].includes(state)) {
+      const changed = provider.account !== attempt.account || switched(attempt, provider);
+      if (attempt.switching && !result && (changed || attempt.seen && !detail)) markSwitch(attempt.device, null);
+      if (!attempt.switching || attempt.seen || changed || Date.now() - attempt.at >= PLACING_MS) delete flow.asked.chatgpt;
+    } else {
       // After a successful login the computer briefly reports signed_out
       // without a reason while it reads the new account.
       const failed = (detail || state === "error") && (attempt.seen || detail !== attempt.detail);
@@ -776,8 +1305,16 @@
 
   async function login(plan, device) {
     flow.error = "";
-    const attempt = { device, detail: planState(plan).detail, at: Date.now() };
+    if (device !== flow.device || !ui.dialog.open || !computer()?.online) return;
+    flow.plan = plan;
+    if (!flow.scope) flow.scope = plan;
+    const { state, detail, account, subscription, signIn, busy, attempt: previous } = planState(plan);
+    if (busy && (changingAccount(device) || ["ready", "limited"].includes(state))) return;
+    const attempt = { device, detail, account, subscription, signIn, previous: previous?.at, switching: ["ready", "limited"].includes(state) || changingAccount(device), at: Date.now() };
+    // Opening the browser again while signing in must keep the original account markers.
+    if (["ready", "limited"].includes(state)) markSwitch(device, { at: attempt.at, subscription, signIn });
     flow.asked[plan] = attempt;
+    renderSettings();
     draw();
     try {
       await connect.request("POST", `/agent/connect/devices/${encodeURIComponent(device)}/providers/${plan}/login`);
@@ -785,7 +1322,12 @@
       if (error?.name === "AbortError") return;
       if (flow.asked[plan] !== attempt) return;
       delete flow.asked[plan];
-      flow.error = refusal(error);
+      if (attempt.switching) {
+        const pending = pendingSwitches().get(device);
+        if (pending && detailText(error?.code)) pending.detail = error.code;
+      }
+      else flow.error = refusal(error);
+      renderSettings();
     }
     draw();
     poll(POLL_MS);
@@ -798,6 +1340,44 @@
   }
 
   // --- The line for the terminal ----------------------------------------------------
+
+  async function copyLine(code, trigger, host, pairing = null) {
+    if (await App.copyText(code.textContent, trigger) !== false) {
+      if (pairing && pairing === flow.pairing) taken();
+      return;
+    }
+    if (!code.isConnected || !ui.dialog.open || pairing && pairing !== flow.pairing) return;
+    const range = document.createRange();
+    range.selectNodeContents(code);
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    const help = host.querySelector(".connect-copy-help") || node("p", "connect-copy-help");
+    help.setAttribute("role", "status");
+    help.textContent = t(system() === "mac" ? "The line is selected. Press Command+C to copy it." : "The line is selected. Press Ctrl+C to copy it.");
+    code.parentElement.after(help);
+  }
+
+  function terminalHelp(install) {
+    const windows = system() === "windows";
+    const where = windows ? "Press the Windows key, search for PowerShell and open it. Command Prompt (cmd) won’t work."
+      : system() === "mac" ? "Press Command and Space for Spotlight. Type Terminal and press Return." : "Open your system’s terminal.";
+    const remove = windows ? '& "$HOME/.consens/bin/consens-connect.cmd" uninstall' : "~/.consens/bin/consens-connect uninstall"; // i18n-ignore
+    return helpBox(install ? "What does this line do?" : "Where do I paste the line?", lead(where),
+      install && lead("The line installs consens and Node.js in your user folder so the AI can use your plan on this computer. You decide what it can access."),
+      windows && lead("If scripts are blocked by your organization, ask your IT team."),
+      install && lead("To remove it later, run this command and choose whether to keep your chats."),
+      install && data("samp", "connect-uninstall", remove));
+  }
+
+  function freshLine() {
+    const pairing = flow.pairing;
+    flow.pairing = null;
+    if (pairing && !expired(pairing)) cancelCode(pairing);
+    pair();
+    draw();
+    focusTarget()?.focus();
+  }
 
   let line = null;
   function drawLine() {
@@ -829,28 +1409,42 @@
     const snippet = node("div", "memory-snippet connect-command");
     const code = data("code");
     snippet.append(code);
-    const copy = big("Copy the line", () => { taken(); App.copyText(code.textContent, copy.lastChild); }, { focus: "copy" });
+    const copy = big("Copy the line", () => copyLine(code, copy.lastChild, snippet.parentElement, flow.pairing), { focus: "copy" });
     code.addEventListener("copy", taken);
     const number = node("p", "connect-number");
     number.append(data("strong"), node("span", "", "The same number appears on your computer. Allow this device there only if they match."));
-    const again = big("Get a new line", () => { pair(); draw(); focusTarget()?.focus({ preventScroll: true }); }, { focus: "copy" });
+    const again = big("Get a new line", freshLine, { focus: "copy" });
+    const used = quiet("Code already used?", freshLine, "new-line");
+    const help = node("div", "connect-line-help");
     const state = stateLine("waiting", "");
     state.lastChild.setAttribute("data-i18n-skip", "");
-    line = { tabs, radios, title, where, snippet, code, number, copy, again, state };
-    return [body(title, tabs, where, snippet, number, end(copy, again, state))];
+    line = { tabs, radios, title, where, snippet, code, number, copy, again, state, used, help };
+    return [body(title, tabs, where, snippet, number, help, end(copy, again, foot(state, used)))];
   }
 
   function refreshLine() {
     const { tabs, radios, title, where, snippet, code, number, copy, again, state } = line;
+    const arriving = copy.disabled && document.activeElement === radios.find(el => el.tabIndex === 0);
     const index = PLATFORMS.findIndex(([id]) => id === flow.platform);
     tabs.style.setProperty("--segment", String(index));
     radios.forEach((radio, at) => { radio.setAttribute("aria-checked", String(at === index)); radio.tabIndex = at === index ? 0 : -1; });
-    write(title, flow.update ? WORDS[flow.platform].update : WORDS[flow.platform].line);
+    write(title, expired() ? "This line is no longer valid." : flow.update ? WORDS[flow.platform].update : WORDS[flow.platform].line);
     write(where, WORDS[flow.platform].where);
     const command = flow.pairing?.commands?.[flow.platform] || "";
     const over = expired();
     // The place of the line is kept while the first one is on its way.
-    code.textContent = command || " ";
+    if (code.textContent !== (command || " ")) {
+      code.textContent = command || " ";
+      code.tabIndex = command ? 0 : -1;
+      code.scrollTop = 0;
+      snippet.parentElement.querySelector(".connect-copy-help")?.remove();
+    }
+    if (line.help.dataset.system !== system()) {
+      line.help.dataset.system = system();
+      line.help.replaceChildren(terminalHelp(true));
+    }
+    const replacing = document.activeElement === copy || document.activeElement === line.used;
+    line.used.hidden = !command || over || Boolean(flow.error);
     snippet.classList.toggle("is-over", over);
     // Its place too is kept until the code is here.
     number.hidden = !window.crypto?.subtle || Boolean(command && !flow.pairing.number);
@@ -858,8 +1452,12 @@
     number.classList.toggle("is-over", over);
     number.firstChild.textContent = flow.pairing?.number || " ";
     copy.hidden = over || Boolean(flow.error);
+    copy.toggleAttribute("data-main", !copy.hidden);
+    again.toggleAttribute("data-main", copy.hidden);
     copy.disabled = !command;
     again.hidden = !over && !flow.error;
+    if (arriving && command && !copy.hidden) copy.focus();
+    if (replacing && !again.hidden) again.focus();
     state.dataset.tone = flow.error || over ? "off" : "waiting";
     const minutes = flow.pairing ? Math.max(1, Math.ceil((flow.pairing.ends - Date.now()) / 60000)) : 0;
     const text = flow.error ? t(flow.error) : over ? t("This line is no longer valid.")
@@ -875,12 +1473,22 @@
   // start; a server that does not know keys yet refuses the field, not the code.
   async function newPairing(body = {}) {
     App.connectDesktop?.cancelReturn();
-    const make = more => connect.request("POST", "/agent/connect/pairings", { ...body, ...more });
-    const key = await App.connectKey?.of(connect.user());
+    const uid = connect.user();
+    const check = () => {
+      if (!sameUser(uid)) throw new DOMException("Account changed", "AbortError"); // i18n-ignore
+    };
+    const make = more => {
+      check();
+      return connect.request("POST", "/agent/connect/pairings", { ...body, ...more });
+    };
+    check();
+    const key = await App.connectKey?.of(uid);
     if (!key) return make();
     try {
       const made = await make({ key: { spki: key.spki, name: App.connectKey.name() } });
-      return { ...made, number: await App.connectKey.number(made?.code, key.id) };
+      const number = await App.connectKey.number(made?.code, key.id);
+      check();
+      return { ...made, number };
     } catch (error) {
       if (error?.status !== 422) throw error;
       return make();
@@ -890,14 +1498,14 @@
   // A code that is still valid serves again when the window comes back (callOff).
   async function pair() {
     if (flow.making || (flow.pairing && !expired())) return;
-    const attempt = {};
+    const attempt = { uid: connect.user() };
     flow.making = attempt;
     flow.error = "";
     flow.pairing = null;
     try {
       const made = await newPairing();
       if (flow.making !== attempt) {
-        if (made?.pairing_id) cancelCode(made);
+        if (made?.pairing_id && sameUser(attempt.uid)) cancelCode(made);
         return;
       }
       if (!made?.pairing_id || !made.commands) throw new Error("That didn’t work. Try again.");
@@ -905,7 +1513,12 @@
       if (ui && !ui.dialog.open) callOff();
     } catch (error) {
       if (flow.making !== attempt || error?.name === "AbortError") return;
-      flow.error = refusal(error);
+      if (error?.code === "too_many_computers") {
+        await connect.load({ force: true });
+        if (flow.making !== attempt) return;
+        flow.full = connect.devices().length >= MAX_COMPUTERS;
+      }
+      flow.error = flow.full ? "" : refusal(error);
     } finally {
       if (flow.making === attempt) flow.making = false;
     }
@@ -916,7 +1529,11 @@
   // Closed without having taken the line along: nobody can use its code, so
   // the server forgets it. One that was copied may be on its way into a
   // terminal at that moment and stays.
-  function taken() { if (flow.pairing) flow.pairing.taken = true; }
+  function taken() {
+    if (!flow.pairing || expired()) return;
+    flow.pairing.taken = true;
+    step("line");
+  }
   function cancelCode(pairing) {
     connect.request("DELETE", `/agent/connect/pairings/${encodeURIComponent(pairing.pairing_id)}`).catch(() => { /* it ends by itself */ });
   }
@@ -940,7 +1557,7 @@
     clearTimeout(timer);
     timer = 0;
     if (!ui || flow.handing || (settled() && !flow.update && !(ui.dialog.open && undecided()))) return;
-    if (codeOut() && flow.pairing.finished) return;
+    if (codeOut() && flow.pairing.finished && !flow.update) return;
     const open = ui.dialog.open;
     const recent = at => !flow.device && Date.now() - at < DOWNLOAD_MS;
     const started = codeOut() || Object.values(flow.asked).some(Boolean) || Object.values(flow.doing).some(one => one && !one.done) || recent(flow.loadedAt) || recent(flow.wishedAt);
@@ -954,8 +1571,9 @@
     const had = flow.device;
     const pairing = flow.pairing;
     let wait = null;
-    if (codeOut()) {
-      if (pairing.checking || pairing.finished) return;
+    if (flow.update && codeOut() && !pairing.finished) await connect.load({ force: true });
+    if (codeOut() && !pairing?.finished) {
+      if (pairing !== flow.pairing || pairing.checking) return;
       pairing.checking = true;
       try {
         const found = await connect.request("GET", `/agent/connect/pairings/${encodeURIComponent(pairing.pairing_id)}`);
@@ -993,9 +1611,6 @@
       await connect.load({ force: true });
       if (undecided()) await App.connectAccess.refresh(flow.device, { force: true });
     }
-    // The new version is there: the window goes on with this computer.
-    const updated = flow.update && connect.devices().find(device => device.id === flow.update && device.online && !device.updateRequired);
-    if (updated) Object.assign(flow, { update: "", view: "invite", device: updated.id });
     adoptComputer();
     if (!had && flow.device) came();
     draw();
@@ -1005,11 +1620,13 @@
   function came() {
     Object.assign(flow, { arrived: Date.now(), loadedAt: 0, wishedAt: 0, mail: "", known: null });
     if (handheld()) App.planOffer?.settle();
-    App.trackAppEvent?.("app_connect_computer");
+    if (computer()?.online || computer()?.awaiting === "access") step("computer_connected");
     App.haptic?.("success");
     if (ui.dialog.open) return;
+    rememberProgress(false);
+    const { device, plan, scope } = flow;
     App.toast?.({ message: t("{computer} is connected", { computer: computer()?.name || t("Your computer") }),
-      action: { label: "Continue", onAction: () => open({ device: flow.device }) } });
+      action: { label: "Continue", onAction: () => open({ device, plan, scope }) } });
   }
 
   function decided(yes) {
@@ -1020,11 +1637,17 @@
 
   function closed() {
     setupRun++;
+    checking = false;
     decided(false);
     callOff();
-    const first = flow.started && connect.firstReady(order(), flow.device);
-    if (flow.started || flow.update || flow.handing) Object.assign(flow, FRESH, { asked: {} });
+    const first = flow.started && pick(flow.plan);
+    if (first) step("setup_done");
+    App.connectFunnel?.close?.();
+    if (account && !flow.handing && !flow.update && sameUser(account)) rememberProgress(Boolean(first));
+    if (flow.started || flow.update || flow.handing) Object.assign(flow, FRESH, { asked: {}, platform: platformHere() });
     if (first) {
+      const settingsDialog = document.getElementById("systemPromptModal");
+      if (settingsDialog?.open) App.modalDialog.close(settingsDialog);
       App.agentChat?.choosePlan?.(first);
       document.getElementById("questionInput")?.focus({ preventScroll: true });
     }
@@ -1034,31 +1657,110 @@
   function appear(opener = null) {
     setupRun++;
     adoptComputer();
-    greet();
     draw();
-    return App.modalDialog.open(ui.dialog, { opener, focus: focusTarget });
+    const shown = App.modalDialog.open(ui.dialog, { opener, focus: focusTarget });
+    progress(ui.name, Number(ui.dialog.dataset.step));
+    if (shown && !flow.handing && !flow.update) rememberProgress(false);
+    return shown;
   }
 
-  // `plan`: the one asked for; `device`: the computer it runs on; `another`:
-  // a further computer; `terminal`: the line instead of the download; `fresh`:
-  // the program has just connected and came back here.
-  function open({ opener = null, plan = "", device = "", another = false, terminal = false, fresh = false } = {}) {
+  // The tab remembers the choice, never commands, codes or sign-in data.
+  function rememberProgress(done) {
+    if (!account || !sameUser(account) || flow.view === "expired") return;
+    try {
+      if (done) sessionStorage.removeItem(RESUME_KEY);
+      else {
+        const { scope, plan, device, known, view, platform, build, loadedAt, chooseDevice } = flow;
+        sessionStorage.setItem(RESUME_KEY, JSON.stringify({ uid: connect.user(), scope, plan, device, known, view, platform, build, loadedAt, chooseDevice }));
+      }
+    } catch (_) { /* A closed dialog also keeps its flow in memory. */ }
+  }
+
+  function resume() {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(RESUME_KEY) || "null");
+      if (saved?.uid && saved.uid === connect.user() && PLATFORMS.some(([id]) => id === saved.platform)) return saved;
+    } catch (_) { /* Storage is optional. */ }
+    return flow;
+  }
+
+  // Explicit links, a device from a pairing, and Settings take precedence
+  // over anything this tab remembers.
+  function open({ opener = null, plan = "", scope = plan, device = "", another = false, terminal = false, fresh = false, freshLink = false, chooseDevice = false, switching = false } = {}) {
     if (!connect.allowed().length || !App.modalDialog) return false;
     App.connectDesktop?.cancelReturn();
     build();
     decided(false);
     if (!handheld()) App.planOffer?.opened();
-    Object.assign(flow, { plan, device: device || "", known: another ? connect.devices().map(item => item.id) : null, welcome: false, started: false,
+    const continuing = !(device || plan || scope || another || terminal || fresh || freshLink || chooseDevice);
+    if (!continuing) {
+      callOff();
+      // Reopening the terminal deliberately can reuse a copied, live line in this tab.
+      const pairing = terminal && !another && !flow.update && flow.view === "line" && !expired() ? flow.pairing : null;
+      Object.assign(flow, FRESH, { asked: {}, pairing, build: "" });
+      ui.key = "";
+    }
+    const saved = continuing ? resume() : null;
+    if (saved?.view === "wait" && saved.loadedAt) {
+      try {
+        const marker = JSON.parse(localStorage.getItem(START_KEY));
+        if (marker?.at === saved.loadedAt && sameUser(marker.uid) && Date.now() - marker.at < DOWNLOAD_MS) {
+          App.connectFunnel?.resume?.(true);
+          App.connectFunnel?.defer?.(marker.at + DOWNLOAD_MS);
+        }
+      } catch (_) { /* no storage */ }
+    }
+    step("opened");
+    const allowed = connect.allowed();
+    if (fresh && device) {
+      const download = resume();
+      scope = downloadedPlan || (Date.now() - download.loadedAt < DOWNLOAD_MS ? download.scope : "");
+    }
+    downloadedPlan = "";
+    if (saved && !flow.handing && !flow.update) {
+      scope = saved.scope;
+      plan = saved.plan;
+      device = saved.device;
+      chooseDevice = Boolean(saved.chooseDevice);
+      flow.platform = saved.platform;
+      flow.build = saved.build;
+      flow.loadedAt = Number(saved.loadedAt) || 0;
+      flow.view = ["plans", "wait"].includes(saved.view) ? saved.view : "invite";
+      if (saved.view === "line") {
+        // Only a live pairing in this tab can identify the returning computer.
+        if (flow.pairing && !expired()) flow.view = "line";
+        else {
+          flow.pairing = null;
+          flow.from = "";
+          chooseDevice = Boolean(connect.devices().length);
+        }
+      }
+    } else {
+      flow.platform = platformHere();
+      flow.loadedAt = 0;
+      flow.view = "invite";
+      flow.from = "";
+    }
+    if (scope !== "both" && !allowed.includes(scope)) scope = "";
+    if (!allowed.includes(plan)) plan = allowed.includes(scope) ? scope : "";
+    if (!scope && allowed.length === 1) scope = allowed[0];
+    const known = another || !connect.devices().length ? connect.devices().map(item => item.id)
+      : Array.isArray(saved?.known) ? saved.known : null;
+    Object.assign(flow, { plan, scope, chooseDevice, device: device || "", known, started: false, full: false,
       update: "", error: "", handing: null, arrived: fresh ? Date.now() : 0 });
-    if (flow.view === "what") flow.view = "invite";
+    if (!device && !scope && !terminal && !fresh && (another || !connect.devices().length || chooseDevice)) flow.view = "plans";
+    if (switching) {
+      const { account, subscription, signIn, attempt } = planState("chatgpt");
+      flow.asked.chatgpt = { device, switching: true, account, subscription, signIn, previous: attempt?.at, at: Date.now() };
+    }
+
     // A provider opened from Limits must not resume a stale PowerShell pairing.
-    if (device || fresh || (plan && !terminal && !another && connect.devices().length)) Object.assign(flow, { view: "invite", from: "" });
+    if (device || fresh || (plan && !continuing && !terminal && !another && connect.devices().length)) Object.assign(flow, { view: "invite", from: "" });
     else if (terminal) Object.assign(flow, { view: "line", from: "" });
     // The download of a moment ago is still what is waited for.
-    if (flow.view === "wait" && Date.now() - flow.loadedAt > DOWNLOAD_MS) flow.view = "invite";
+    if (flow.view === "wait" && (!connect.app(flow.build) || Date.now() - flow.loadedAt > DOWNLOAD_MS)) flow.view = "invite";
     adoptComputer();
-    if (viewNow() === "line") pair();
-    App.trackAppEvent?.("app_connect_opened");
+    if (terminal && viewNow() === "line") pair();
     const shown = appear(opener);
     connect.load({ force: true }).then(() => { draw(); poll(); });
     return shown;
@@ -1071,22 +1773,57 @@
     App.connectDesktop?.cancelReturn();
     build();
     decided(false);
-    const here = connect.devices().filter(item => item.updateRequired && connect.systemOf(item.platform) === platformHere());
-    const stale = connect.devices().find(item => item.id === device) || (!device && here.length === 1 && here[0]);
-    Object.assign(flow, FRESH, { asked: {}, update: device || stale?.id || "update", platform: stale ? connect.systemOf(stale.platform) : platformHere() });
-    if (viewNow() === "line") pair();
-    return appear();
+    callOff();
+    const target = connect.devices().find(item => item.id === device);
+    Object.assign(flow, FRESH, { asked: {}, update: device || "update", updateAt: Date.now(), platform: target ? connect.systemOf(target.platform) : platformHere() });
+    checkUpdate();
+    const shown = appear();
+    poll(POLL_MS);
+    return shown;
   }
 
   // Whether this account loaded the program in this browser a moment ago. It
   // counts once: the next call may come from somebody else's link.
   function begun() {
     try {
-      const { uid, at } = JSON.parse(localStorage.getItem(START_KEY) || "null") || {};
+      const { uid, at, scope } = JSON.parse(localStorage.getItem(START_KEY) || "null") || {};
       localStorage.removeItem(START_KEY);
       const age = Date.now() - Number(at);
-      return Boolean(uid) && uid === window.auth?.currentUser?.uid && age >= 0 && age < DOWNLOAD_MS;
+      const valid = Boolean(uid) && uid === window.auth?.currentUser?.uid && age >= 0 && age < DOWNLOAD_MS;
+      if (valid && scope) {
+        App.connectFunnel?.resume?.(true);
+        downloadedPlan = scope;
+        Object.assign(flow, { scope, loadedAt: at });
+        rememberProgress(false);
+      }
+      return valid;
     } catch (_) { return false; }
+  }
+
+  // The first tab sees the one-off download marker being consumed. It no
+  // longer owns either the dialog or the count while the program returns.
+  window.addEventListener("storage", event => {
+    if (event.key !== START_KEY || event.newValue !== null || !flow.loadedAt || flow.view !== "wait") return;
+    let marker;
+    try { marker = JSON.parse(event.oldValue); } catch (_) { return; }
+    if (!marker || marker.at !== flow.loadedAt || !sameUser(marker.uid)) return;
+    App.connectFunnel?.handOff?.();
+    App.modalDialog.close(ui.dialog);
+    rememberProgress(true);
+    clearTimeout(timer);
+    Object.assign(flow, FRESH, { asked: {}, pairing: null });
+  });
+
+  function expiredReturn() {
+    build();
+    const scope = resume().scope;
+    Object.assign(flow, FRESH, { view: "expired", asked: {}, pairing: null, scope });
+    appear();
+  }
+
+  function resumeHandover() {
+    const saved = resume();
+    App.connectFunnel?.resume?.(Boolean(saved.scope && Date.now() - saved.loadedAt < DOWNLOAD_MS));
   }
 
   // The program on this computer asks for its code (desktop-pairing.js): the
@@ -1097,52 +1834,52 @@
     App.connectDesktop?.cancelReturn();
     build();
     decided(false);
+    callOff();
+    step("opened");
     const answer = ask ? new Promise(resolve => { flow.decide = resolve; }) : true;
     Object.assign(flow, FRESH, { asked: {}, handing: run, decide: flow.decide, platform: platformHere() });
     if (ui.dialog.open) draw(); else appear();
-    if (!await answer) return false;
+    const token = ++setupRun;
+    const active = () => token === setupRun && ui.dialog.open && flow.handing === run && connect.allowed().length > 0;
+    if (!await answer || !active()) return false;
+    if (connect.status() === "loading") await connect.load();
+    if (!active()) return false;
+    if (connect.devices().length >= MAX_COMPUTERS) {
+      flow.full = true;
+      const room = new Promise(resolve => { flow.decide = resolve; });
+      draw();
+      if (!await room || !active()) return false;
+    }
     draw();
-    try { await run(); } catch (error) {
-      if (error?.name === "AbortError") return true;
+    try { await run(active); } catch (error) {
+      if (!active() || error?.name === "AbortError") return false;
       flow.error = refusal(error);
       draw();
     }
-    return true;
+    return active();
   }
 
-  // --- Said once: whose plan this is ----------------------------------------------
-  // At the end of the set-up; a sign-in that finished while the window was
-  // closed gets it here.
 
-  // The account remembers it. Until its values are here, nobody knows.
+  // The account remembers the OpenAI welcome only once the user starts.
   function welcomed() {
     return App.userSettings.get("plan_welcomed") === true || !App.userSettings.status().loaded;
   }
   function markWelcomed() {
     App.userSettings.set("plan_welcomed", true);
   }
-  // Where ChatGPT is the only plan, nothing is left to do after its sign-in:
-  // the greeting comes at once, without "Get started" in between.
-  function greet() {
-    if (flow.welcome || flow.update || flow.handing || handheld() || !computer()?.online || welcomed()
-      || connect.allowed().join() !== "chatgpt" || !usable("chatgpt")) return;
-    markWelcomed();
-    Object.assign(flow, { welcome: true, started: true });
-  }
-  function welcome() {
-    if (!ui || ui.dialog.open || !flow.asked.chatgpt || welcomed() || !usable("chatgpt") || document.querySelector("dialog[open]")) return;
-    markWelcomed();
-    Object.assign(flow, { welcome: true, started: true, plan: "chatgpt", asked: {} });
-    appear();
-  }
-
   // --- Settings › Connections ----------------------------------------------------------
   // One quiet group per computer, built from the rows of the set-up. A row says
   // the one thing that matters; what is behind it opens under it.
 
   const settings = { busy: "", renaming: "", error: "", open: "" };
 
+  function rollbackText(device) {
+    return t("Version {failed} didn’t start. Version {version} is running again. Leave consens open. It will retry automatically after a day.",
+      { failed: device.rollback, version: device.version });
+  }
+
   function versionLabel(device) {
+    if (device.rollback && (!device.availableVersion || device.availableVersion === device.rollback)) return rollbackText(device);
     const current = t("Version {version}", { version: device.version });
     if (!device.online || !device.availableVersion) return current;
     const version = device.availableVersion, held = menuOpen?.device === device.id && menuOpen.holding;
@@ -1222,7 +1959,7 @@
     if (settings.renaming === device.id) words.append(renameField(device));
     else words.append(data("h5", "connect-device-name", device.name));
     const seen = Date.parse(device.lastSeen);
-    const line = stateLine(device.updateRequired ? "off" : device.online ? "on" : "away", device.updateRequired ? "Out of date" : device.online ? "Reachable"
+    const line = stateLine(device.updateRequired ? "off" : device.online ? "on" : "away", device.awaiting === "access" ? "Waiting for access" : device.updateRequired ? "Out of date" : device.online ? "Reachable"
       : Number.isFinite(seen) ? t("Last reachable {when}", { when: App.format.relative(seen) }) : "Not reachable");
     if (device.updateRequired) line.append(action(device, "update", "Update", () => update(device.id)));
     words.append(line);
@@ -1236,6 +1973,7 @@
     head.append(words, more);
     const parts = { openRow: foldRow, switchRow, node, data, action, rerender: renderSettings };
     item.append(head, group("", connect.allowed().map(plan => planItem(device, plan))));
+    if (App.connectDoctor?.open) item.append(doctor(device));
     for (const [title, rows] of [["Access", App.connectApprove?.rows(device, parts)], ["Behavior", App.connectApprove?.habits(device, parts)]]) {
       if (rows?.length) item.append(group(title, rows));
     }
@@ -1294,18 +2032,27 @@
   // Ready: the row opens its details. Otherwise it names what is missing and
   // the one way on. While the computer is away nobody knows what is left.
   function planItem(device, plan) {
+    if (plan === "chatgpt" && flow.asked.chatgpt?.device === device.id && (changingAccount(device.id) || device.providers[plan]?.detail === "not_eligible")) {
+      return planRowIn(plan, "Waiting for your sign-in", spinner());
+    }
     const provider = device.providers[plan];
     const { state, detail } = provider;
     const signedIn = ["ready", "limited"].includes(state);
     const tariff = tariffOf(provider);
     if (!device.online || device.updateRequired) return planRowIn(plan, signedIn ? tariff : "Not signed in yet", node("span"));
-    if (signedIn) return openRow(device, plan, tariff);
+    if (signedIn) {
+      const outcome = plan === "chatgpt" && switchResult(device);
+      const note = plan === "chatgpt" && provider.busy ? busyReason
+        : outcome ? [retained(provider), t(switchReason(outcome))].join(" ")
+        : App.connectDetail?.(plan, provider.modelsStale ? "models_stale" : detail) || detailText(detail);
+      return openRow(device, plan, note || tariff);
+    }
     const way = label => action(device, `login-${plan}`, label, event => open({ opener: event.currentTarget, plan, device: device.id }),
       "connect-btn is-quiet is-small");
     if (PROVIDERS[plan].program) {
       const [what, label] = programWay(device, plan, provider) || [];
-      const row = programRowIn(plan, provider, what && way(what === "install" ? "Set up" : label));
-      if (what === "install" || (state === "signed_out" && (!detail || detail === "signed_out"))) {
+      const row = programRowIn(plan, provider, what && way(what === "install" && state === "absent" ? "Set up" : label));
+      if (what === "install" && state === "absent" || (state === "signed_out" && (!detail || detail === "signed_out"))) {
         row.querySelector(".connect-plan-words").append(node("small", "", PROVIDERS[plan].requirement));
       }
       return row;
@@ -1360,6 +2107,11 @@
     value.append(node("span", "", left?.words || (provider.state === "limited" ? "Used up" : "")), scene.icon("chevron"));
     row.append(...planCells(plan, tariff, value));
     item.append(row);
+    const legacy = plan === "chatgpt" && device.installs < 3;
+    const upgrade = legacy && canUpgrade(device);
+    if (legacy && !provider.busy && !switchResult(device)) {
+      row.querySelector(".connect-plan-words").append(node("small", "", upgrade ? "Update Connect before switching accounts." : legacyNotice));
+    }
     if (!shown) return item;
     const details = node("div", "connect-plan-details");
     details.id = `connect-details-${key}`;
@@ -1372,7 +2124,14 @@
     }
     const ways = node("div", "connect-plan-ways");
     ways.append(link("connect-link", "Manage usage", PROVIDERS[plan].usage));
-    if (plan === "chatgpt") ways.append(action(device, "switch", "Use another account", event => switchAccount(device.id, event.currentTarget)), action(device, "logout", "Sign out", () => signOut(device)));
+    if (plan === "chatgpt") {
+      if (!legacy || upgrade) {
+        const change = action(device, "switch", upgrade ? "Update Connect" : "Use another account", event => switchAccount(device.id, event.currentTarget));
+        if (provider.busy) change.disabled = true;
+        ways.append(change);
+      }
+      ways.append(action(device, "logout", "Sign out", () => signOut(device)));
+    }
     details.append(...[facts.childElementCount ? facts : null, ways].filter(Boolean));
     item.append(details);
     return item;
@@ -1494,39 +2253,31 @@
   }
 
   async function disconnect(device) {
+    const owner = connect.user();
     const guide = connect.guide("remove");
     const agreed = await App.confirm({ title: t("Disconnect {computer}?", { computer: device.name }), danger: true, confirmLabel: "Disconnect",
       body: "Its chats disappear from this list and stay on the computer. A running answer stops.",
-      ...(guide && { link: { href: guide, label: "Remove the app" } }) });
-    if (agreed && await change(device, "DELETE", "", undefined, "The computer couldn’t be disconnected. Try again.")) {
+      ...(guide && { link: { href: guide, label: connect.app(connect.systemOf(device.platform)) ? "Remove the app" : "How to uninstall it" } }) });
+    if (agreed && owner === connect.user() && await change(device, "DELETE", "", undefined, "The computer couldn’t be disconnected. Try again.")) {
       App.toast?.({ message: t("{computer} is disconnected", { computer: device.name }) });
     }
   }
 
   async function signOut(device) {
+    const user = connect.user();
     const agreed = await App.confirm({ title: "Sign out of ChatGPT?", confirmLabel: "Sign out",
       body: t("ChatGPT models are then no longer available through {computer}. Your chats stay.", { computer: device.name }) });
-    if (agreed) await change(device, "POST", "/providers/chatgpt/logout", undefined, "Signing out didn’t work. Try again.");
+    if (agreed && sameUser(user)) await change(device, "POST", "/providers/chatgpt/logout", undefined, "Signing out didn’t work. Try again.");
   }
 
-  // Out of one account and to OpenAI's page for the next, in one go.
   async function switchAccount(id, opener = null) {
-    const known = () => connect.devices().find(item => item.id === id);
-    const device = known();
-    if (!device?.providers.chatgpt) return;
-    const agreed = await App.confirm({ title: "Use another ChatGPT account?", confirmLabel: "Continue",
-      body: t("consens signs out of ChatGPT, and OpenAI’s page opens on {computer}. Choose the account there. Your chats stay.", { computer: device.name }) });
-    if (!agreed) return;
-    if (!await change(device, "POST", "/providers/chatgpt/logout", undefined, "Signing out didn’t work. Try again.")) {
-      App.toast?.({ message: settings.error, tone: "error" });
-      return;
-    }
-    // Asked for while it still signs out, OpenAI would hear of the last account once more.
-    for (let i = 0; i < 20 && ["ready", "limited"].includes(known()?.providers.chatgpt.state); i += 1) {
-      await new Promise(resolve => setTimeout(resolve, 700));
-      await connect.load({ force: true });
-    }
-    open({ opener, plan: "chatgpt", device: id });
+    const user = connect.user();
+    const device = connect.devices().find(item => item.id === id);
+    if (!device?.providers.chatgpt || device.providers.chatgpt.busy) return;
+    if (device.installs < 3) return canUpgrade(device) ? update(id) : undefined;
+    const agreed = await App.confirmConnectSwitch(device.name);
+    if (!agreed || user !== connect.user() || !connect.devices().some(item => item.id === id && item.online && item.installs >= 3 && !item.providers.chatgpt?.busy)) return;
+    open({ opener, plan: "chatgpt", device: id, switching: true });
     login("chatgpt", id);
   }
 
@@ -1534,15 +2285,39 @@
 
   connect.subscribe(event => {
     if (event?.account) {
+      const previous = account;
+      account = connect.user?.();
+      if (previous && previous !== account) {
+        switches = null;
+        try { sessionStorage.removeItem(SWITCH_KEY); } catch (_) { /* no storage */ }
+        if (App.planOffer?.forgetSetup) App.planOffer.forgetSetup();
+        else {
+          try { sessionStorage.removeItem(RESUME_KEY); } catch (_) { /* no storage */ }
+          try { localStorage.removeItem(START_KEY); } catch (_) { /* no storage */ }
+        }
+      }
+      decided(false);
       clearTimeout(timer);
-      Object.assign(flow, FRESH, { asked: {}, pairing: null, making: false });
+      downloadedPlan = "";
+      Object.assign(flow, FRESH, { asked: {}, pairing: null, making: false, platform: platformHere() });
       Object.assign(settings, { busy: "", renaming: "", error: "", open: "" });
       closeMenu();
-      if (ui?.dialog.open) App.modalDialog.close(ui.dialog);
+      if (ui) {
+        if (ui.dialog.open) {
+          flow.handing = true;
+          App.modalDialog.close(ui.dialog);
+        }
+        ui.frame.replaceChildren();
+        ui.live.textContent = "";
+        Object.assign(ui, { key: "", view: null, name: "", awaiting: "" });
+        line = null;
+      }
+      document.querySelector("#ownPlansSettings .connect-settings")?.replaceChildren();
     }
+    checkLogin();
     renderSettings();
     if (ui?.dialog.open) draw();
-    else { checkLogin(); welcome(); waitHere(); }
+    else waitHere();
     openFromAddress();
   });
 
@@ -1560,10 +2335,16 @@
   }
 
   // The link a phone hands over opens the set-up on the computer.
-  function openFromAddress() {
+  async function openFromAddress() {
     if (window.location.hash !== "#connect" || !connect.allowed().length || connect.status() !== "ready") return;
+    // The computer list and the account wish arrive independently after sign-in.
+    const uid = account;
+    const pending = App.userSettings?.ready?.();
+    if (pending) await pending;
+    if (uid !== account || window.location.hash !== "#connect" || !connect.allowed().length) return;
     window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
-    open();
+    const wish = App.userSettings?.status?.().loaded && App.planOffer?.wish?.();
+    open({ freshLink: true, scope: !wish?.opened && wish?.scope || "", chooseDevice: connect.devices().length > 0 });
   }
 
   function comeBack() {
@@ -1582,7 +2363,7 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", watch, { once: true });
   else watch();
 
-  App.connectSetup = Object.freeze({ open, update, switchAccount, handOver, begun, newPairing });
+  App.connectSetup = Object.freeze({ open, openFromAddress, update, switchAccount, usePlan: choosePlan, handOver, begun, resumeHandover, expiredReturn, newPairing, cancelCode });
   // What the computers said before this file was here.
   if (connect.status() === "ready") {
     renderSettings();

@@ -227,6 +227,7 @@ class Line:
         self.loop = asyncio.get_running_loop()
         self.exchanges: dict[int, Exchange] = {}
         self.version = ""
+        self.rollback: dict | None = None
         self.providers: dict = {}
         # Whether its program knows consens' models as helpers (connect_helpers.py).
         self.helpers = False

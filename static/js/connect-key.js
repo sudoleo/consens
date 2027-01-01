@@ -17,10 +17,10 @@
   // device id -> how far its clock is ahead of this one, once it has said so.
   const ahead = new Map();
 
-  function store(mode, work) {
+  function store(mode, work, existing = false) {
     return new Promise((resolve, reject) => {
       const opening = window.indexedDB.open(DB, 1);
-      opening.onupgradeneeded = () => opening.result.createObjectStore(STORE);
+      opening.onupgradeneeded = () => existing ? opening.transaction.abort() : opening.result.createObjectStore(STORE);
       opening.onerror = opening.onblocked = () => reject(opening.error || new Error("No storage"));
       opening.onsuccess = () => {
         const db = opening.result;
@@ -33,14 +33,15 @@
     });
   }
 
-  async function make(uid) {
+  async function make(uid, existing) {
     const subtle = window.crypto?.subtle;
     if (!subtle) return null;
     let pair = null, lasting = true;
     try {
-      pair = await store("readonly", (all, give) => { const asked = all.get(uid); asked.onsuccess = () => give(asked.result); });
+      pair = await store("readonly", (all, give) => { const asked = all.get(uid); asked.onsuccess = () => give(asked.result); }, existing);
     } catch (_) { lasting = false; }
     if (!pair?.privateKey) {
+      if (existing) return null;
       const fresh = await subtle.generateKey(CURVE, false, ["sign"]);
       pair = { publicKey: fresh.publicKey, privateKey: fresh.privateKey };
       // Read again in the writing transaction: two tabs end up with one key.
@@ -67,9 +68,10 @@
 
   // The key of an account, made on first use. null: this browser has no
   // WebCrypto. `lasting` false: a private window, where it ends with the page.
-  function of(uid) {
+  function of(uid, { existing = false } = {}) {
     if (!uid) return Promise.resolve(null);
     if (!keys.has(uid)) {
+      if (existing) return make(uid, true).catch(() => null);
       const making = make(uid).catch(() => null);
       keys.set(uid, making);
       making.then(key => { if (!key && keys.get(uid) === making) keys.delete(uid); });

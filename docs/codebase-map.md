@@ -721,7 +721,7 @@ Threadpool aus. `async def` bleibt nur für echte Await-Pfade (Mail, explizites
 | `auth.py` | `/register`, `POST /auth/email-link/account` und `POST /auth/email-link` (seit 2026-11-16: wessen Link, ohne ihn zu verbrauchen; dann Code aus der Anmeldemail → Firebase-Custom-Token; siehe „Anmelden per E-Mail-Link“ in §4), `/confirm-registration` (setzt nach verifiziertem Login zusätzlich eine kurzlebige HttpOnly-Session für private servergerenderte Seiten), `DELETE /auth/session` (lokales Logout-Cleanup). `/register` gibt für Neuanlage, Bestand und Create-Race exakt `{"status":"check_inbox"}` zurück, nie UID/E-Mail/Custom-Token. Das optionale Feld `password_setup` (nur gesetzt von einer auf dem iPhone-Home-Bildschirm abgelegten App, siehe „Anmelden per E-Mail-Link“ in §4) verlangt statt des Anmeldelinks die Passwort-Setup-Mail; Antwort und Grenzen bleiben gleich. Unbekannte Adressen erhalten ein serverseitig zufälliges, dem anonymen Aufrufer unbekanntes Übergangspasswort; neue und bestehende Adressen bekommen danach dieselbe Art Mail: seit 2026-11-16 einen Anmeldelink mit EINEM Knopf (`registration.deliver_sign_in_email` → `sign_in_links.issue` + `mailer.build_sign_in_message`; Wortlaut „Welcome …/Confirm and log in“ für Konten ohne ersten Login, `needs_password_setup`, sonst „Your login link …/Log in“). Sie verlangt eigenes SMTP und Firestore; fehlt eines oder scheitert der Versand, wird der Code verworfen und es geht der frühere Passwort-Setup-Weg raus: der Admin-SDK-Reset-Link (`continueUrl = {PUBLIC_SITE_URL}/app?setup=1`) in einer EIGENEN SMTP-Mail (`registration.send_own_setup_email` → `mailer.build_account_setup_message` „Finish setting up …“ bzw. `build_existing_account_message` „You already have an account“), sonst Firebases `PASSWORD_RESET`-Mail (lehnt Firebase die Continue-URL mit 400 ab, ohne sie). Grund für eigene Mails: Firebases Vorlage sagt „Reset your password“ und ist in diesem Projekt gesperrt. Die HTTP-Antwort bleibt in allen Fällen identisch. Neben dem IP-Limit (3/min) gehen pro Adresse höchstens 5 Setup-Mails je Stunde raus (prozesslokal über `api_uid_limiter`, Schlüssel = SHA-256 der Adresse); darüber antwortet `/register` gleich und versendet nichts, damit niemand über viele IPs ein fremdes Postfach flutet. Der Browser versucht keinen Login mit den eingesendeten Legacy-Credentials. Nur ein tatsächlich neues Konto löst den PII-freien Telegram-Admin-Alert aus. `/confirm-registration` prüft Revocation live und erkennt damit auch gerade neu angelegte Google-Konten serverseitig; es läuft bei jedem Login und Seitenaufruf und ist deshalb nur gegen Fluten begrenzt (30/min pro IP). |
 | `firebase_auth_proxy.py` | Same-Origin-Proxy für Firebases Sign-in-Helfer: `GET/HEAD/POST /__/auth/*` und `GET /__/firebase/init.json` werden transparent an `https://<FIREBASE_PROJECT_ID>.firebaseapp.com` (überschreibbar per `FIREBASE_AUTH_PROXY_UPSTREAM`) weitergereicht (Firebase „redirect best practices“, Proxy-Option). Weitergereicht werden nur Request-Zeile, Content-Negotiation-Header und der Handler-Body, nie Cookies/Authorization; zurück nur Inhalts-/Cache-Header, kein `Set-Cookie`. `CustomSecurityMiddleware` lässt auf diesen Pfaden die App-CSP weg und setzt `X-Frame-Options: SAMEORIGIN` (das `/__/auth/iframe` rahmt die App selbst). Wirksam erst, wenn `FIREBASE_AUTH_DOMAIN` den App-Host nennt (siehe §7). Ohne Projekt-ID 404, Upstream-Fehler neutral 502. Unter `/__/auth/` nur schlichte Helfernamen (Segmente aus `[A-Za-z0-9_.-]`, kein `.`/`..`), sonst 404: Der Server dekodiert `%2F`, httpx löst Punkt-Segmente auf, `..%2F` holte sonst jede Seite der Hosting-Site ohne CSP. |
 | `users.py` | `/user_status`, `/usage` (kann die Kontoprüfung nicht gelesen werden – `AuthenticationUnavailable` –, antworten beide 503 mit `Retry-After`, nie 401: der Browser fragt dann nach, statt Agent für die Sitzung abzuschalten), `/usage/run/release`, `GET`/`PUT /api/my/memory` sowie `POST /api/my/memory/edit|undo` (User-Memory; Remember/Correct memory als eine budgetierte Luna-Entscheidung über die gespeicherten Erinnerungen, siehe §3), `POST`/`DELETE /api/my/memory/items`, `GET /api/my/memory/changes` und `POST /api/my/memory/changes/{change_id}/undo` (gespeicherte Einzel-Erinnerungen mit Gruppe und ihr Verlauf, siehe §3 „Agent-Memory“ und „Gedächtnis als ein Profil“), `GET`/`PATCH /api/my/settings` (Kontoeinstellungen, siehe §4 „Kontoeinstellungen“), `GET /api/my/usage` (Seite Nutzung: Listenpreise aus `app/services/api_prices.json` und die Nutzung der consens-Modelle in Anfragen und Tokens, nie in Geld; `usage_overview.py`), `PUT /api/my/dictation-consent` und `POST /api/my/dictation` (siehe „Diktieren“), `POST /api/my/ai-consent` (Zustimmung zur Weitergabe an KI-Anbieter, siehe §4 „Auth / Usage / Tier“), `/delete_account`, `/track-interest`. `/delete_account` legt vor jeder Löschung einen persistenten, fail-closed Auftrag über `FirestoreAccountDeletion` an. Die idempotente Kaskade umfasst API-Zugang/Telegram, alle Nutzer-Subcollections, Chats, Waitlist/Feedback, Pending Results, Persistence-Guards/Votes, Watches/Briefs, Follow-Challenges/E-Mail-Follows, eigene Shares über deren bestehende Hard-Delete-Kaskade, Profil und Firebase Auth. Jeder Bereich wird separat quittiert und bei Fehlern vom fünfminütigen Maintenance-Loop erneut versucht; bis dahin lautet die Antwort ehrlich `202 cleanup_pending`, erst der vollständige Abschluss ergibt 200. Owner-gebundene Create/Update/Delete-Transaktionen lesen den Account-Tombstone als ersten Teil derselben Mutation; nur interne Cleanup-Kaskaden verwenden explizite Bypässe. Dadurch können bereits authentifizierte, verspätete Requests keinen zuvor quittierten Bereich neu befüllen. `/track-interest` ist der idempotente Pro-Beta-Zugangsrequest (ein Pending-Dokument pro UID, kein Billing); aktive Pro-Konten werden abgewiesen. **Seit 2026-07-25 ruft die App diesen Endpunkt nicht mehr auf** — es wird nichts mehr angeboten, das man anfragen könnte; der Endpunkt bleibt nur bestehen, damit vorhandene Waitlist-Dokumente nicht verwaisen. |
-| `connect.py` | Eigene Claude- und ChatGPT-Abos ([`docs/connect.md`](connect.md)): `/agent/connect` mit Kopplung, Umbenennen, Trennen, An-/Abmelden bei ChatGPT und Link per Mail (`setup-mail`), `/connect/pair` (samt `/inspect`), `/connect/profile`, `DELETE /connect/device` (der Computer trennt sich selbst), der WebSocket `/connect/ws` und das Durchreichen `/connect/d/{device_id}/{path}`. Nur `Authorization`, nie das Session-Cookie. Siehe §4 „Eigene Abos (connect)“. |
+| `connect.py` | Eigene Claude- und ChatGPT-Abos ([`docs/connect.md`](connect.md)): `/agent/connect` mit Kopplung, Umbenennen, Trennen, An-/Abmelden bei ChatGPT und Link per Mail (`setup-mail`), `/connect/pair` (samt `/inspect` und `/decline`), `POST /connect/device/pairing` (Zugriffsfrage und Abschluss), `/connect/profile`, `DELETE /connect/device` (der Computer trennt sich selbst), der WebSocket `/connect/ws` und das Durchreichen `/connect/d/{device_id}/{path}`. Nur `Authorization`, nie das Session-Cookie. Siehe §4 „Eigene Abos (connect)“. |
 | `connect_images.py` | `/connect/images`: Bilder, die ein verbundener Rechner für einen Chat machen lässt, mit dessen Token ([`docs/connect.md`](connect.md#bilder)). |
 | `connect_cloud.py` | `GET /connect/cloud/{helfer}/files/{datei}`: Dateien, die ein Auftrag vom Cloud-Rechner mitbringt, für den verbundenen Rechner, mit dessen Token ([`docs/connect.md`](connect.md#der-cloud-rechner-als-helfer)). |
 | `connect_chats.py` | `POST /connect/chats`: Die KI eines Chats auf einem verbundenen Rechner sucht und liest die Chats des Kontos, mit dessen Token und nur während einer erlaubten Antwort ([`docs/connect.md`](connect.md#chats-die-bei-consens-liegen)). |
@@ -753,7 +753,7 @@ entfernt.
 
 | Router | Zweck (Auswahl an Pfaden) |
 |---|---|
-| `admin.py` | `/api/admin/shares` (Filter `reported` = `reports_count > 0` nach Report-Anzahl bzw. `all` = neueste zuerst, jeweils in der Firestore-Abfrage vor dem Limit; `cursor`/`limit`, Antwort mit `has_more`/`next_cursor`, UI mit „Load more“), `/api/admin/shares/{id}/moderate`, `DELETE /api/admin/shares/{id}` (sofortiger Hard-Delete inklusive Watch/History/Followern), `/api/admin/models` (GET/POST; enthält auch die validierte `memory_edit`-Konfiguration), API-Key-Ausgabe/-Liste/-Widerruf unter `/api/admin/api-keys`, Kontostufen unter `/api/admin/account-tier` (GET Lookup per UID/E-Mail, PUT setzen) und `/api/admin/account-tiers` (Liste + Audit), `/api/admin/watches` (cursor-paginierte Diagnose-Liste mit `limit`, `next_cursor`, `has_more`; im API-Tab zusätzlich als gefilterte Liste „Former Publisher pages“ der Legacy-Publisher-Watches), `/api/admin/watches/{id}/run` (fällig stellen + Scheduler sofort wecken), `POST /api/admin/watches/{id}/status` (`{status: active|paused}` über `watch_service.set_watch_status_admin`; „Pause watch“/„Resume watch“/„Pause all watches“ in derselben Liste), `/api/admin/watches/test-email` (SMTP-Test an die verifizierte Admin-Adresse), SEO-Puls unter `GET /api/admin/seo` (Status aus einem Dokument), `PUT /api/admin/seo/config` (`{enabled}`), `POST /api/admin/seo/run` (erzwungener Lauf, 6/Stunde, 409 bei laufendem Lease) und `POST /api/admin/seo/shares/{share_id}/keep` (wieder indexieren + von späteren Sweeps ausnehmen; siehe §4 „SEO-Puls“; die beiden Watch-Listen teilen sich beim Laden einen `/api/admin/watches`-Request), `/api/admin/benchmark/runs` (Liste) + `/api/admin/benchmark/runs/{run_id}` (Detail, liest Firestore-publizierte kompakte Benchmark-Reports mit lokalem Disk-Fallback über `benchmark/report_reader.py`), `GET /api/admin/overview` (`{agent_days, attention}`: die Agent-Turns der letzten 14 Tage und „Needs you“ als `[{kind, count}]`, frisch gelesen über `ops_snapshot.read_attention`), `GET /api/admin/agent-watches` (jede Agent-Watch mit Besitzer-Adresse und den Urteilen `failing`/`overdue` des Servers), Widget-Tokens unter `POST`/`GET /api/admin/ops-tokens` und `DELETE /api/admin/ops-tokens/{id}` (seit 2026-12-21, nur die eigenen). Alle hinter `is_user_admin`; einzig `GET /api/admin/ops-snapshot` (seit 2026-12-21) nimmt statt des Firebase-Logins einen Widget-Token `cns_ops_…`, dessen Konto bei jeder Anfrage noch Admin sein muss (§4 „Das Widget des Inhabers“). |
+| `admin.py` | `/api/admin/shares` (Filter `reported` = `reports_count > 0` nach Report-Anzahl bzw. `all` = neueste zuerst, jeweils in der Firestore-Abfrage vor dem Limit; `cursor`/`limit`, Antwort mit `has_more`/`next_cursor`, UI mit „Load more“), `/api/admin/shares/{id}/moderate`, `DELETE /api/admin/shares/{id}` (sofortiger Hard-Delete inklusive Watch/History/Followern), `/api/admin/models` (GET/POST; enthält auch die validierte `memory_edit`-Konfiguration), API-Key-Ausgabe/-Liste/-Widerruf unter `/api/admin/api-keys`, Kontostufen unter `/api/admin/account-tier` (GET Lookup per UID/E-Mail, PUT setzen) und `/api/admin/account-tiers` (Liste + Audit), `/api/admin/watches` (cursor-paginierte Diagnose-Liste mit `limit`, `next_cursor`, `has_more`; im API-Tab zusätzlich als gefilterte Liste „Former Publisher pages“ der Legacy-Publisher-Watches), `/api/admin/watches/{id}/run` (fällig stellen + Scheduler sofort wecken), `POST /api/admin/watches/{id}/status` (`{status: active|paused}` über `watch_service.set_watch_status_admin`; „Pause watch“/„Resume watch“/„Pause all watches“ in derselben Liste), `/api/admin/watches/test-email` (SMTP-Test an die verifizierte Admin-Adresse), SEO-Puls unter `GET /api/admin/seo` (Status aus einem Dokument), `PUT /api/admin/seo/config` (`{enabled}`), `POST /api/admin/seo/run` (erzwungener Lauf, 6/Stunde, 409 bei laufendem Lease) und `POST /api/admin/seo/shares/{share_id}/keep` (wieder indexieren + von späteren Sweeps ausnehmen; siehe §4 „SEO-Puls“; die beiden Watch-Listen teilen sich beim Laden einen `/api/admin/watches`-Request), `/api/admin/benchmark/runs` (Liste) + `/api/admin/benchmark/runs/{run_id}` (Detail, liest Firestore-publizierte kompakte Benchmark-Reports mit lokalem Disk-Fallback über `benchmark/report_reader.py`), `GET /api/admin/connect-funnel` (Einrichtungen nach System, Schritt und Abbrüchen der letzten 14 UTC-Tage, fehlende Werte bleiben leer), `GET /api/admin/overview` (`{agent_days, attention}`: die Agent-Turns der letzten 14 Tage und „Needs you“ als `[{kind, count}]`, frisch gelesen über `ops_snapshot.read_attention`), `GET /api/admin/agent-watches` (jede Agent-Watch mit Besitzer-Adresse und den Urteilen `failing`/`overdue` des Servers), Widget-Tokens unter `POST`/`GET /api/admin/ops-tokens` und `DELETE /api/admin/ops-tokens/{id}` (seit 2026-12-21, nur die eigenen). Alle hinter `is_user_admin`; einzig `GET /api/admin/ops-snapshot` (seit 2026-12-21) nimmt statt des Firebase-Logins einen Widget-Token `cns_ops_…`, dessen Konto bei jeder Anfrage noch Admin sein muss (§4 „Das Widget des Inhabers“). |
 
 **Zentrale Templates** (`templates/`, gerendert mit `Jinja2Templates`):
 `landing.html` (Marketing), `index.html` (die App — Haupt-Markup; die
@@ -1313,7 +1313,22 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `#appBootstrapConfig`, initialisiert die bisherigen read-only `window.*`-
   Configwerte sowie den sicheren Umami-Wrapper (bis zu 20 Ereignisse warten auf
   das Skript) und stellt Agent-/Auth-/Skeleton-
-  First-Paint ohne Inline-Skript her. Bereits aufgeloeste Auth-Zustaende werden
+  First-Paint ohne Inline-Skript her. Das mit `connect-setup` geladene
+  `connect-funnel.js` führt alle neun Schritte über `App.connectFunnel.step(name)`
+  zusammen und gibt jedes Ereignis höchstens einmal an `App.trackAppEvent` weiter.
+  Der einmalige Downloadvermerk übergibt die Zählung an den zweiten Tab
+  (`handOff/resume`). Solange der Downloadvermerk gültig ist, bleibt der
+  Vorgang beim Schließen des Ausgangsdialogs offen (`defer`). Ein weiter
+  geöffneter Tab meldet den Abbruch nach Ablauf, sofern er die Übergabe
+  bis dahin nicht abgegeben hat. Ablehnungen im Programm ohne Rückkehr
+  fehlen in der Zählung. `trackAnswer` zählt nach Abschluss separat nur die
+  erste erfolgreiche eigene Abo-Antwort. Beim Schließen vor Abschluss zählt
+  der am weitesten erreichte Schritt. Die Route lehnt Abbrüche nach Abschluss
+  ab und begrenzt auf 30 je IP und 120 insgesamt pro Minute je Limiter.
+  Nach den Filtern von Umami lässt `consensioBeforeSend` nur Systemgruppe, Schritt
+  und ggf. Fehlergruppe an `POST /api/connect-funnel` durch. `connect_funnel.py`
+  erhöht Tageszähler in `ops_metrics/connect-YYYY-MM-DD` (UTC). Details und Grenzen
+  in `docs/analytics.md`. Bereits aufgeloeste Auth-Zustaende werden
   nicht durch gecachte Token/Skeletons ueberschrieben. `css/skeleton.css` liefert
   gemeinsame Light-/Dark-Platzhalter fuer Account, Chatliste und wartende
   Modellantworten in `/app`: formgetreue Zeilen,
@@ -14196,12 +14211,21 @@ vollständigen Laufs entsprechen, das Limit dem gewünschten Tagesvolumen.
   (`firebase_auth_proxy.py`): dann `signInWithRedirect`, Rückkehr über
   `sessionStorage["consensio.googleRedirectPending"]` + `getRedirectResult`.
   Ein blockiertes Popup fällt in diesem Fall automatisch auf den Redirect
-  zurück. Nach Popup-/E-Mail-Login lädt die Seite unter ihrer eigenen URL neu
+  zurück. Wo das nicht geht, wechselt der Dialog bei einem blockierten Google-
+  oder Apple-Fenster zur E-Mail-Anmeldung. Erst der Klick verschickt eine Mail.
+  Nach Popup-/E-Mail-Login lädt die Seite unter ihrer eigenen URL neu
   (Deep-Links wie `/app/watches` bleiben, eine Gast-Demo verschwindet);
   `onIdTokenChanged` schließt ein offenes Modal für jeden bestätigten Nutzer.
 - **Anmelden per E-Mail-Link (seit 2026-11-16, `app/services/sign_in_links.py`):**
   Die Mail aus `/register` trägt `{PUBLIC_SITE_URL}/app#signin=<code>`
-  (`secrets.token_urlsafe(32)`, 43 Zeichen). Firestore
+  (`secrets.token_urlsafe(32)`, 43 Zeichen). Bei `POST /register` mit dem
+  optionalen `connect: "setup"` hängt die Mail `&connect=<Unixsekunden>` ans
+  Fragment. Beim Passwort-Rückweg steht stattdessen `#connect=<Unixsekunden>`.
+  `?lang=de` bzw. `?lang=en` vor dem Fragment nimmt die Sprache der Einrichtung mit.
+  `App.connectTarget()` akzeptiert das Ziel zehn Minuten, unabhängig von der
+  Lebensdauer des Codes. Nur der Bildschirm wechselt. Ist schon ein bestätigtes
+  Konto angemeldet, öffnet sich die Einrichtung für dieses Konto mit der Wahl,
+  es zu wechseln. Firestore
   `sign_in_links/{sha256(code)}` hält `uid`, `email_hash`, `created_at` und
   `expires_at` (+60 min), nie den Code. Das Fragment geht mit keinem Request
   mit (Zugriffslog, Mail-Scanner; Umami läuft mit `data-exclude-hash`);
@@ -14539,7 +14563,7 @@ nie; siehe „Anweisung an die Prüfer“ in §4),
 nach der ersten fertigen Gegenprüfung durch consens-Modelle, danach bleibt der Satz unter
 dem Knopf weg),
 `plan_offer` (`{days: 1..3, last}`: an wie vielen Tagen das Angebot des eigenen
-Abos unter dem leeren Kontingent stand), `plan_wish` (`{day, opened}`: der Tag, an
+Abos unter dem leeren Kontingent stand), `plan_wish` (`{day, opened, scope?}` mit optionaler Abo-Wahl: der Tag, an
 dem jemand die Einrichtung am Handy wollte; `opened`, sobald sie sich am Computer
 einmal von selbst geöffnet hat), `plan_hint_hidden` (der Hinweis auf dem Startbildschirm
 wurde weggeklickt) und `plan_welcomed` (OpenAIs einmaliges Willkommen
@@ -15547,6 +15571,46 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   `PLANS` ist die eine Liste der Anbieter am Server (Schalter und Familie). Das Programm hat seine in
   `connect/providers/catalog.mjs`, die Seite ihre in `connect.js`; `tests/test_connect_plans.py` hält alle drei
   gleich. Ein Programm von früher übergeht in `welcome` einen Anbieter, den es nicht kennt.
+- Anbieterstatus (`connect/providers/index.mjs`, `connect_state.providers_of`) enthält den Pfad von
+  Claude Code oder Gemini nur auf der offenen Leitung des eigenen Kontos. `connect._note_seen` entfernt
+  ihn und die kurzlebige Claude-Kennung `target` vor dem Speichern. Bei `limited` zählt `resets_at` in Unix-Millisekunden, beim ChatGPT-Download
+  nennt `download_mb` die ungefähre Größe. Nach der Anmeldung kommen Status und Modellliste gemeinsam.
+  `App.chatGPTBusy` sperrt den Kontowechsel bei laufender Arbeit. `siwc.mjs` prüft Berechtigung und
+  Modellzugriff vor dem atomaren Wechsel der Registrierung. Tokenhilfe und Websuche bleiben an die
+  Registrierung der Sitzung gebunden. `refresh.lock` nennt Prozessnummer,
+  Zugriffskennung und, soweit lesbar, Prozessstart und Systemsitzung.
+  `siwc.mjs` vergleicht zuerst die Sitzung (`listening.mjs::bootSession`),
+  dann auch bei `EPERM` den Prozessstart (`birthOf`). Fehlgeschlagene Abfragen
+  werden wiederholt. Nur leere Altsperren verfallen nach Dateialter.
+  Bei ungeklärtem Besitzer darf nur die Abmeldung nach 45 Sekunden dieselbe
+  Sperre bei unveränderter Registrierung atomar ersetzen.
+  Erneuerungen prüfen Sperre und Registrierung auch nach einer Pause.
+  Die erste Statusabfrage und die Abmeldung entfernen unter der Sperre inaktive
+  eigene Registrierungsdateien. `profile` hält die Identität neuer Anmeldungen
+  getrennt von Altfreigaben. Der lokale Kontoschlüssel trennt Benutzer und Workspaces auch
+  für `agreed.mjs`, `balancer.mjs` und den Verbrauch. Ohne eindeutige Zuordnung zählt die einzelne
+  Registrierung. Bei alten ChatGPT-Anmeldungen ohne `subscription` trennt `limits.js`
+  die Rechner. Codex 0.179.0 meldet bei `account/read` keine Workspace-ID.
+  Der zusätzliche Abruf liefert dann keinen Messwert. Schritt 4, Modellwähler
+  und Limitkarte zeigen bei fehlenden ChatGPT-Werten „Verbrauch unbekannt“.
+  Nach Ablauf des letzten Fensters liefert `limits.js` für ChatGPT leere Zeilen.
+  `quota-panel.js` zeigt damit auch am Handy einen Strich und spricht den Hinweis.
+  `connect.resetOf` bestimmt, ob eine befristete Sperre noch gilt.
+  Bei einer Ablehnung ohne Rücksetzzeit blendet `connect.usage` ältere Schätzungen aus.
+  Vor dem Speichern einer Anmeldung vergleicht `ChatGPTAccount.signIn` unter der
+  Registrierungssperre die aktive Registrierung mit der beim Start des Versuchs.
+  `runs.mjs` speichert `refused_owner` nur lokal im Helferchat. `helpers.mjs` prüft die Ablehnung
+  bei der Fortsetzung gegen das aktive Konto. `attempt` meldet einen gescheiterten Wechsel unabhängig vom aktiven Konto,
+  `models_stale` kennzeichnet die letzte bestätigte Liste desselben Kontos.
+  Mit `installs: 3` prüft `vendor.mjs` die signierte Aktion, das aufgelöste Ziel, die Version und den
+  Installationsweg. Einrichtung und Diagnose unterschreiben für Claude-Updates
+  das angezeigte `target` mit. `vendor.mjs` bindet es für bis zu 15 Minuten an
+  den lokalen Befund. Änderungen führen vor dem Start zu `409 program_changed`.
+  Die Diagnose liest nach einer Reparatur alle Zeilen des Anbieters neu und nutzt
+  bei Bedarf die Offlinehilfe passend zu `host`. `App.connectDetail(plan, detail, state)` übersetzt die
+  Kennungen. Fehlt das Programm, beschreibt `provider_busy` die Erreichbarkeit beim Download.
+  [Vertrag](connect.md#rechner-verbinden), Tests in `tests/connect/registration.test.mjs`,
+  `onboarding.test.mjs`, `vendor.test.mjs`, `test_connect_state.py` und `tests/js/connect-doctor.test.mjs`.
 - Obergrenze (`connect_hub.most_lines`, `CONNECT_MAX_LINES`, Standard 300): `Hub.has_room`
   vor jedem Lesezugriff, `Hub.register` mit dem letzten Wort, Absage `bye busy`.
   `Hub.turn` lässt die Rechner nacheinander ein (`ADMIT_SECONDS`). Prüfungen beim
@@ -15554,8 +15618,13 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   allein, fragt `_watch` ohne Thread. Messung: `docs/connect.md` „Obergrenze“.
 - Kopplung und Token (`connect_devices.py`): Code und Token nur als SHA-256, alles
   Anlegen und Löschen in einer Transaktion mit `connect_device_slots/{uid}` und dem
-  Lösch-Tombstone. Entfernen und Selbsttrennung löschen dabei den zugehörigen
-  Kopplungserfolg. `pairing_status` meldet auch bei älteren Einträgen ohne
+  Lösch-Tombstone. Der Server ordnet Codes beim Erstellen. Beim Einlösen
+  verfallen ältere offene Codes. `guided` reserviert erst einen Platz, das Terminal
+  meldet `awaiting: "access"` alle 20 s über `/connect/device/pairing` und die
+  Geräteliste zeigt es bis zur Entscheidung. Erst `{}` am selben Endpunkt aktiviert
+  den Token und löst die Mail aus. Nach 75 s ohne Meldung entfernen Status, Liste,
+  nächste Kopplung oder Wartung den Eintrag. Ältere Programme koppeln direkt.
+  Entfernen und Selbsttrennung löschen dabei den zugehörigen Kopplungserfolg. `pairing_status` meldet auch bei älteren Einträgen ohne
   Geräteslot `expired`. Kontolöschung: Bereich `connect_devices`, trennt auch offene
   Leitungen. `cns_dev_` steht in `agent_memory._SECRET_PATTERNS` und
   `telegram_notifier._SECRET_PATTERNS`. Neuer Rechner: Mail
@@ -15904,6 +15973,11 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   der freigeschalteten Anbieter aus `PROVIDERS[plan].requirement`. Die Modellauswahl zeigt sie
   je Anbieter, wenn kein konkreter Hinweis zum Verbinden vorliegt. Die Freigabe zur Nutzung
   in consens prüft OpenAI bei der Anmeldung, unabhängig vom Zugang zu Codex selbst.
+- `connect-doctor.js` (`App.connectDoctor.open({ device, opener })`, `later`: `connect-doctor`) zeigt
+  die Prüfung für genau eine Rechnerkennung oder den letzten bekannten Stand mit Starthilfe.
+  `GET /agent/connect?diagnosis=1` löst keine Anbieterabfrage aus. `connectKey.of(uid, { existing: true })`
+  legt dabei keinen Schlüssel an. Die Freigabe läuft über `connectApprove`. Der Supportbericht besteht
+  aus bekannten Kennungen und Zuständen, nie aus Rohdaten. Tests in `tests/js/connect-doctor.test.mjs` und `tests/e2e/test_connect_doctor.py`.
 - `connect-setup.js` (`App.connectSetup`, `later`: `connect-setup`): Einrichten, neue
   Fassung, Settings › Connections, „Installieren“ für Claude Code und Googles `agy`, „Anmelden“ für Gemini (`start`, am Rechner
   `connect/vendor.mjs`; `docs/connect.md` „Claude Code einrichten“, „Gemini einrichten“); `connect-scene.js` zeichnet dazu.
@@ -15911,6 +15985,52 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   kopierbaren lokalen Zeile. Nur der Nutzer startet die Anmeldung. Ein einzelner bekannter
   Rechner bleibt beim Aufruf für ein Abo auch offline das Ziel, bis jemand einen anderen wählt.
   Rückmeldungen gelten nur für den laufenden Dialog und den gewählten Rechner.
+  Bei `#connect` mit bekannten Computern, mehreren möglichen Zielen und neu
+  erschienenen Geräten ohne eigene Kopplung fragt der Dialog nach. Die
+  gewollte Handyübergabe erkennt er am Einrichtungswunsch. Der fokussierte
+  Knopf scrollt im Dialog über den Kontofuß. Bei Ablauf der Zeile wechseln
+  Überschrift, Statusansage und Fokus zur Ersatzaktion. `connect.js` übernimmt `awaiting`, den Programmpfad `path`
+  und `resets_at` als `resetsAt`. Zum Start prüft `firstReady` genau das gewählte
+  Abo und den Rechner erneut. Ein Wechsel von Modell, Adresse oder
+  `subscription` bei dieser Prüfung verlangt eine neue Bestätigung. Entfällt
+  beim Umstieg auf `installs >= 3` nur die aus der E-Mail abgeleitete Kennung
+  einer unveränderten ChatGPT-Altanmeldung, genügt der erste Klick. Nach
+  einem Ladefehler bietet Schritt 4 `Check again` an. `handOver` übergibt die Gültigkeitsprüfung an
+  `desktop-pairing.js`, das nach Abbruch einen verspäteten Code verwirft.
+  Freiwillige Updates prüfen am selben Computer auch `availableVersion`.
+  Der Worker übermittelt den Rückfall im optionalen `hello.update`. Nur die laufende
+  `Line.rollback` hält ihn vor. `GET /agent/connect` zeigt ihn einen Tag lang an.
+  `connect-details.js` teilt die Anbietertexte und die Bestätigung für den
+  ChatGPT-Kontowechsel zwischen Einrichtung und Diagnose. Verschwindet ein
+  Rechner während `awaiting: "access"`, bietet der Dialog eine neue Kopplung an.
+  Der Dialog leitet seine vier Schritte aus Abo-Auswahl (`flow.scope`),
+  Kopplung, Zugriff und verfügbaren Modellen ab. `flow.plan` bestimmt das
+  Startmodell. `usePlan(plan)` übernimmt eine Wahl aus der Diagnose, wenn
+  der Dialog offen ist. Erst „Loslegen“ prüft den Stand auf Aktualität,
+  übernimmt das Modell und schließt auch die Einstellungen. Der Tab hält
+  die Auswahl bei jedem Übergang und beim Schließen pro Konto in
+  `consensio.connectSetup.v1`, ohne Code und ohne Kontoadresse. Die Rückkehr
+  aus der App nutzt die Abo-Auswahl aus dem einmaligen Downloadvermerk.
+  Der Ausgangstab entfernt die Warteansicht beim Verbrauch über Konto und
+  Downloadzeit auch ohne geladenen Dialog (`plan-offer.js`). Offene ChatGPT-
+  Wechsel hält `consensio.connectSwitch.v1` im Tab pro Konto und Gerät mit
+  Zeitpunkt, bisheriger Abo-Kennung und Anmeldekennung, ohne Mailadresse oder Code.
+  `sign_in` identifiziert die Registrierung auch nach Neuladen und fehlt in Firestore.
+  Eine neue Anmeldung löst den offenen Wechsel auch bei gleichem Abo auf.
+  Beim ausdrücklichen Behalten merkt sich der Tab nur den Zeitpunkt des quittierten
+  Versuchs. Eine weitere Ablehnung wird wieder angezeigt.
+  `planOffer.row` bleibt auch im Modellwähler mit Abo-Spalten erreichbar.
+  Eine gespeicherte Terminalansicht ohne aktive Kopplung fordert keinen Code an.
+  Abmelden und Kontowechsel löschen Dialoginhalt und lokale Vermerke.
+  `newPairing` prüft das auslösende Konto auch nach der Schlüsselbereitstellung
+  und beim Kompatibilitätsversuch. `installs >= 3` signalisiert Anbieterupdates,
+  signierte Aktionswahl und geschützte ChatGPT-Wechsel. Der Dialog wertet
+  `attempt` getrennt vom weiter gültigen Anbieterstatus aus und sperrt den
+  Wechsel bei `busy`. Der direkte Wechsel in den Einstellungen und auf der Limitkarte
+  setzt `installs >= 3` voraus. Bei `models_stale` bleibt die Liste mit Hinweis nutzbar.
+  Auf `program_changed` folgt eine neue Wahl.
+  `connectAccount.attach`, `connectFunnel.step/error/close` und der Aufruf
+  `connectDoctor.open({device, opener})` (Geräte-ID) sind optional.
   Beim Öffnen des Rechnermenüs lädt die Seite den Stand erneut und aktualisiert auch die
   eingeblendete Versionsnummer. `GET /agent/connect` übernimmt sie bei verbundenen Geräten
   direkt aus `Line.version` des aktuellen WebSockets, bei getrennten aus der Datenbank.
@@ -15923,7 +16043,16 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   `POST /providers/gemini/login` an (`{verify: true}` zum Öffnen, niemals eine Adresse). Ob dies ein Telefon
   ist, sagt schon der Start (`App.connect.handheld`). `connect-desktop.js` nimmt
   `/app?connect=…` an, das `app-bootstrap.js` vorher liest und aus der Adresse nimmt.
-  Der Start prüft den Aufruf und bewahrt ihn über die Anmeldung im Tab auf.
+  Ohne Port und State bedeutet `?connect=desktop` wie `#connect` nur den
+  frischen Dialog über `openFromAddress`, auch bei Hashwechsel. Eine bestätigte
+  Sitzung verwirft das Ziel eines Anmeldelinks. `plan-offer.js` öffnet beim Gast die Anmeldung, ohne
+  `plan_wish` ins nächste Konto mitzunehmen. `continueSignedIn` lädt die Seite
+  mit `#connect` neu. `connect-account.js` zeigt die aktuelle Adresse im
+  Dialog und bietet über `App.switchConnectAccount` die vollständige Abmeldung
+  mit anschließender Einrichtung an.
+  Der Start prüft einen lokalen Aufruf mit Port und State und bewahrt ihn
+  zehn Minuten über die Anmeldung im Tab auf. Bei einem ausdrücklich gewählten
+  Kontowechsel kann nur der noch gültige Aufruf wieder aufgenommen werden.
   Erst für ein berechtigtes Konto lädt er die Übergabe und die Rückkehr mit
   `connect-setup` nach (`desktop-pairing.js`, `App.desktopPairing.run`).
   Ein Kontowechsel während des Ladens oder der Bestätigung verwirft den Aufruf.
@@ -15940,7 +16069,8 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   den Desktop-Rückweg (`?connect=done` in `desktop-pairing.js`). Beide Abläufe
   bleiben an das Konto und die erste gemeldete Geräte-ID gebunden. Bei
   `expired`, einer abweichenden Geräte-ID oder einem Kontowechsel enden
-  die Versuche sofort. Eine andere Einrichtung bricht den Desktop-Rückweg
+  die Versuche sofort. Bei `expired` bietet `expiredReturn` eine erneute
+  Einrichtung an, ohne einen anderen Rechner auszuwählen. Eine andere Einrichtung bricht den Desktop-Rückweg
   über `App.connectDesktop.cancelReturn` ab.
   `App.connect.disconnected` meldet bestätigte
   Trennungen über den BroadcastChannel `consens-connect` an die Tabs desselben
@@ -15983,7 +16113,12 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   einen neuen Chat mit (`connectAccess.without`, `holdsBack`). Abmelden löscht den Schlüssel
   und die Freigabe auf erreichbaren Computern (`connectAccess.leave`, in `firebase.js`
   vor `signOut`, höchstens 3 s).
-- `connect-more.js` (`App.connectMore.under(body, turn)`, gerufen von `connect-access.js changes`): die Karte, mit der
+- `connect-more-gate.js` (`App.connectMore.under(body, turn)`, gerufen von `connect-access.js changes`)
+  lädt nur bei einer Zugriffsfrage `connect-more.js` (`later`: `connect-more`, `App.connectMoreCard`).
+  Bei Ladefehler bleibt unter derselben Antwort ein Knopf für den erneuten
+  Ladeversuch. Er vergibt keine Rechte. Während Gerätefreigabe und Auswahl
+  sperrt `connect-more.js` den Erlauben-Knopf für diese Antwort.
+  Gehören Konto und Antwort beim Eintreffen noch zusammen, erscheint die Karte, mit der
   die KI nach dem ganzen Computer fragt ([Vertrag](connect.md), „Mehr Zugriff“). Nur unter der neuesten fertigen Antwort
   und nur, solange der Chat weniger darf. `liveTurn.take` entfernt die Karte beim Wechsel in den Verlauf.
   Eine ausstehende Bestätigung gilt nur für die anfragende Antwort. Vor dem Ausblenden der Karte prüft `goOn` die
@@ -16244,6 +16379,11 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `connect/instructions.mjs` unterscheidet den lokalen Git-Zugang von der GitHub-Verbindung
   des Cloud-Arbeitsplatzes (`AGENT_GITHUB_PROMPT`).
 - Beim Verbinden im Terminal prüft `startPaired` in `cli.mjs` den lokalen Start von Connect.
+  Beim Kontowechsel zählen nur ein anderer Prozess und die neue Gerätekennung
+  aus `work.mjs`. Fehlt sie in einer älteren Fassung, prüft `pairedStatus`
+  die an den gespeicherten Token gebundene Freigabe zwischen zwei Statusabfragen
+  desselben Prozesses. Der Ersatzstart im Terminal bestätigt die Verbindung
+  erst bei `welcome` und nennt bei einem Fehler den Reparaturbefehl.
   Unter Windows übernimmt bei fehlendem Start der Aufseher im PowerShell-Fenster.
   Antwortet der lokale Prozess ohne Verbindung zum Server, versucht er es selbst weiter.
 - `cli.mjs` (Befehle, Aufseher `run`) startet `work.mjs`, dieses `app.mjs`:
@@ -16286,14 +16426,38 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   mit privaten Rechten wieder an. Das gilt für Chats, Zusammenfassungen, Prüfungen, Korrekturen und
   Anmeldungen. `process.mjs` erkennt zurückgebliebene Prozesse am zugehörigen Pfad.
   Auch der längste Unterpfad für Claude Code muss auf dem Mac in 33 Zeichen passen.
+- `static/connect/install.sh` und `install.ps1` prüfen Betriebssystem,
+  Architektur, Speicher und Schreibrechte vor dem Download. Sie installieren Node
+  neben der bisherigen Fassung, prüfen das signierte Paket und schalten den
+  Starter atomar um. Der Platzbedarf hängt von der vorhandenen Laufzeit ab.
+  Nur markierte Arbeitsordner beendeter Installer werden aufgeräumt. Ohne aktive
+  Verbindung gilt das geprüfte Paket. Bei Reparaturen dient die gespeicherte
+  Prüfsumme zum Wiederherstellen der Startdatei. `connect/service.mjs` prüft
+  über `inspect()` den geladenen Befehl und `CONSENS_HOME`. Bei Arbeit oder einem
+  belegten Kontrollsocket ohne Status meldet `repair()` den Grund `busy`.
+  Scheitert das Entfernen, bleibt die Installation für den nächsten Versuch erhalten.
+  Der Installer weist vor dem Kontowechsel auf die Unterbrechung laufender Arbeit hin.
+  Scheitert der Dienststart danach, startet `cli.mjs` Connect im Terminal.
+  `scripts/build_connect.mjs --check --release` prüft Signatur und Quellstand,
+  Versionsfolge und Prüfsumme gegen `scripts/connect-release.json`,
+  beide Installationsprüfungen und mit `scripts/check_connect_install.mjs` die
+  gespeicherte Standardfreigabe. Die Installationsprobe im Desktop-Workflow
+  benutzt ein Pseudoterminal und echte Dienste auf Wegwerfrechnern.
 - `update.mjs` prüft das signierte Connect-Paket und vor dem Start die gespeicherte
   Prüfsumme. In `app/current.json` bezeichnet `trial` den Probelauf und `pending` einen
-  noch offenen Austausch der Startdatei nach `welcome`. Erst nach dem Austausch
+  noch offenen Austausch der Startdatei nach `welcome`. Beide Merkmale bleiben
+  bis zur Bestätigung gesetzt, damit auch die Aufseher von 1.17.13 und 1.17.17
+  nach einem Absturz zurückkehren können. Erst nach dem Austausch
   bestätigt `settle` die Fassung. Das erste `welcome` beendet über IPC die
-  Zeitgrenze des Aufsehers unabhängig vom freien Speicherplatz.
+  Zeitgrenze des Aufsehers unabhängig vom freien Speicherplatz. Die einzige
+  Vorgängerkopie bleibt bis zur Bestätigung erhalten. Ein Absturz vor dem
+  Abschluss führt auch bei `pending` zurück, `ALREADY` lässt den Stand unverändert.
   `work.mjs` wiederholt einen offenen Abschluss und
   prüft `App.idle` vor Abruf und Neustart. Der lokale Befehl `status` unterscheidet den
   letzten Versuch von der letzten erfolgreichen Prüfung (`update` am Kontrollsocket).
+  Nach einem fehlgeschlagenen Probelauf stehen dort `result: "rolled_back"`,
+  `rolledBackFrom` und `rolledBackAt`. Bei vollem Datenträger kann die überprüfte
+  vorherige Fassung den Rückfall nach ihrem Start nachtragen.
   Siehe [Updates](connect.md#das-programm-im-einzelnen) und `tests/connect/update.test.mjs`.
 - Beim Abschluss zählt die gespeicherte Turn-Datei. `ChatStore.keep` schreibt sie
   vor `chat.json`. Scheitert nur Letzteres, holt `flush` es nach. Nach einem Neustart
@@ -16800,11 +16964,16 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   über `computer_source.mjs`) und `computer_tool.mjs` (`look_at_computer`, `use_computer`: Rückfrage, Vorrang des Nutzers, eine Maus, auf dem Mac möglichst hinter seinem Fenster), `computer_leave.mjs` (`ComputerLeave`: der Schalter, `POST /connect/d/{device}/computer`)
   ([Vertrag](connect.md#den-computer-bedienen)). `own_name.mjs` (`OwnName`, `moveService`, `askAnew`) bringt einen alten Dienst von
   „node“ zu „consens“. Tests: `tests/connect/{computer,own_name}.test.mjs`, echt `{computer,computer_form,own_name}.real.mjs`.
-- `doctor.mjs` (`examine`) prüft die Einstellungen und die Verbindung getrennt. Es misst mit
+- `doctor.mjs` (`diagnose`, für das Terminal `examine`) prüft die Einstellungen und die Verbindung getrennt. Es misst mit
   `gauges.mjs` (`diskSpace`) den freien Platz für Connect-Daten, Chatverläufe des verbundenen Kontos
   und Arbeitsdateien [am jeweiligen Speicherort](connect.md#das-programm-im-einzelnen).
   Für die Anbieter nutzt es den Dienststatus oder bei gestopptem Dienst nur lokale Hinweise.
-  Tests in `tests/connect/doctor.test.mjs` und `tests/connect/install.test.mjs`.
+  `repair.mjs` (`Doctor`) verbindet diese Prüfung in `app.mjs` mit `api.mjs`. Die Freigabeliste in
+  `app/services/connect_paths.py` erlaubt `GET /doctor?key=&id=` und `POST /doctor/repair`.
+  Der Rechner verlangt für jede Reparatur eine Unterschrift und prüft vor der Ausführung den aktuellen
+  Zustand, die Kopplung, den Anbieter und laufende Aufgaben. Langsame Reparaturen bleiben je Anbieter
+  gesperrt, die Seite fragt nur diesen Anbieter nach. [Vertrag](connect.md#verbindung-prüfen-und-reparieren).
+  Tests in `tests/connect/{doctor,repair,install}.test.mjs` und `tests/test_connect_line.py`.
 - `gauges.mjs` (`Gauges.now()`): wie viel von Prozessor, Speicher und Platte frei ist, für `GET /load`
   ([Vertrag](connect.md#auslastung)). Misst nur auf Frage, einmal für alle; den Speicher liest es bei `strain.mjs`.
 - `engines.mjs` (`made(names)`): welche Ordner neben einem Projekt eine Spiel-Engine oder Bauwerkzeuge selbst füllen
@@ -17079,7 +17248,9 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   einer laufenden Prüfung führt bei Misserfolg zu genau einer Folgeprüfung,
   sobald der Rechner frei ist. Wiederholte und ältere Meldungen verkürzen die Frist nicht.
 - `scripts/build_connect.mjs` baut daraus `static/connect/consens-connect-<version>.mjs`
-  und `manifest.json`. Beide sind eingecheckt. Einmal vor dem
+  und `manifest.json`. Das Manifest nennt nur die aktuelle Fassung. Die vorige
+  Paketdatei bleibt für laufende Downloads unter derselben URL eingecheckt.
+  Einmal vor dem
   Veröffentlichen erzeugt `npm run build:connect` beide Dateien neu und signiert das Manifest ([Ablauf](connect.md)); dazwischen sind sie älter
   als `connect/`. Bau und `--check` prüfen die Signatur mit dem eingebauten öffentlichen Schlüssel, `--check --release` auch den Stand. Auch unter Windows muss das
   Programm `connect/simulator.swift` einbetten, damit es als Einzeldatei startet.
@@ -17456,6 +17627,11 @@ Verteilung in [`docs/connect.md`](connect.md#einrichten-ohne-terminal-mac-und-wi
   Fenster zeigen, `words.rs` hat die Texte in beiden Sprachen; sie stehen nicht in
   `app/i18n/de`. Alles, was nur ein System kann, steht in `src/system/`, der Umzug nach
   Programme samt Update und Rückweg in `mac_move.rs`.
+  `mac_adoption.rs` verlangt vor einer Übernahme den aktiven Autostart und hält
+  die plist des zugehörigen LaunchAgent bereit, bis das Programm antwortet.
+  `stay.rs` meldet `autostart on|off|unknown` und quittiert `adopted` nur bei
+  aktivem Autostart. `desktop/tests/installation.mjs` prüft beide Terminalinstaller
+  auf frischen Rechnern (Job `installation` in `desktop.yml`).
   Die Freigabe in `desktop/ui/page.js` begrenzt die Fensterhöhe auf die
   verfügbare Bildschirmhöhe abzüglich 60 Punkten. Bei Platzmangel schrumpfen zuerst
   das Logo und die Abstände, dann die sichtbare Höhe des Befehls. Bei weniger als
@@ -17467,7 +17643,19 @@ Verteilung in [`docs/connect.md`](connect.md#einrichten-ohne-terminal-mac-und-wi
   `connect/arrival.mjs` (Rückweg aus dem Browser). Wer dort ein Feld oder einen Befehl
   ändert, ändert `state.rs` und `view.rs` mit.
 - `connect/pair.mjs` hält für parallele Terminalfenster die Kennung des aktuellen
-  Kopplungsversuchs in `pairing.json`. Unter dem Lock von `device.json` müssen
+  Kopplungsversuchs mit Serverreihenfolge und ggf. vorläufigem Token in
+  `pairing.json`. Der nächste Versuch räumt diesen nach Abbruch auf.
+  Desktop-Fragen binden `confirm` und `decline` an die Versuch-ID, der Stopp
+  aus `cli.mjs` gilt nur dem bisherigen Gerät. Die erste Auswahl ist `own`,
+  `all` verlangt eine zweite Bestätigung. Auch nachträgliche Freigaben prüft
+  `person.mjs` auf Bestätigung und passende Verbindung. Ohne Code repariert
+  `repair` nur den Dienst. Mit Installationscode prüft `pair.mjs` das Konto.
+  Nur nach einem ausdrücklichen Ja und gespeicherter neuer Freigabe ersetzt
+  der Installer die Verbindung. Vor der Übernahme eines Dienstes prüft die
+  Desktop-App `status.busy`. Bei unbekannter oder laufender Arbeit braucht sie
+  die ausdrückliche Bestätigung der Unterbrechung. Sonst prüft `work.mjs`
+  nochmals beim Stopp, ob es noch frei ist. Der Desktopstatus enthält
+  `autostart` und `update.available`. Unter dem Lock von `device.json` müssen
   Versuch und bisherige Verbindung noch stimmen, sonst gibt das Programm den
   verspätet ausgestellten Token zurück. Trennen und Widerruf beenden auch eine
   noch laufende Bestätigung. Nach `bye revoked` bleibt der alte `Link` beendet.
@@ -18871,13 +19059,16 @@ lesen und die neuen Einträge daraufsetzen (nur hinzufügen):
   (§4 „Eigene Abos (connect)“): `schema_version`, `uid`, `device_id` (16 hex),
   `name`, `platform`, `arch`, `version`, `created_at`, `last_seen_at`,
   `providers` (Stand der Abos, nie ein Chat), `access` (kann das Programm an echten
-  Projekten arbeiten). Trennen und Kontolöschung löschen
-  das Dokument. `connect_pairings/{sha256(code)}` — `uid`, `pairing_id`,
-  `created_at`, `expires_at`, bei Codes für die App `challenge`, `key` (öffentlicher Schlüssel und Name des
-  Browsers, der verbindet; nur für den Rechner); weg nach Gebrauch, beim Abbruch, nach
-  Ablauf (wenn die Seite fragt, sonst stündlich in `retention_maintenance.py`) oder mit
-  einer der nächsten Kopplungen. `connect_device_slots/{uid}` — `devices {device_id: token_hash}`,
-  `pairings`, `updated_at`: hält die Grenzen bei parallelen Anlagen. Nur der
+  Projekten arbeiten), gegebenenfalls `pending` bis zur Entscheidung.
+  Trennen und Kontolöschung löschen das Dokument.
+  `connect_pairings/{sha256(code)}` — `uid`, `pairing_id`, `order`,
+  `created_at`, `expires_at`, optional `challenge` und `key` (öffentlicher Schlüssel
+  und Name des Browsers). Ablehnen löscht den offenen Code. Nach Gebrauch,
+  Verdrängung oder erkanntem Ablauf bleibt kurz der Grund `reason` ohne Browserdaten.
+  Die stündliche `retention_maintenance.py` entfernt abgelaufene Einträge.
+  `connect_device_slots/{uid}` — `devices {device_id: token_hash}`,
+  `pairings` (mit `order`, ggf. `pending`, `awaiting` und Frist), `updated_at`,
+  ggf. `pending_until` zur Bereinigung. Hält die Grenzen bei parallelen Anlagen. Nur der
   Server liest und schreibt (Test in `tests/rules/`).
 - `push_devices/{uid}` — `schema_version`, `devices {id: {transport, endpoint, p256dh, auth |
   token, environment, seen_at}}` (id = SHA-256 der Adresse), höchstens 10; gelesen nur, wenn etwas verschickt

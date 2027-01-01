@@ -2428,7 +2428,36 @@ function renderOverview() {
     renderDbReads();
 }
 
+function renderConnectFunnel(data) {
+    const table = document.getElementById('setupCounts');
+    const systems = table.querySelectorAll('[data-system]');
+    const exits = document.getElementById('setupExits');
+    const list = exits.querySelector('ul');
+    list.replaceChildren();
+    for (const row of table.querySelectorAll('[data-milestone]')) {
+        const step = row.dataset.milestone;
+        row.querySelectorAll('td').forEach(cell => cell.remove());
+        for (const column of systems) {
+            const counts = data?.[column.dataset.system];
+            const cell = row.insertCell();
+            const value = counts?.steps?.[step];
+            cell.textContent = Number.isSafeInteger(value) ? String(value) : '—';
+            const reasons = Object.entries(counts?.exits?.[step] || {});
+            if (!reasons.length) continue;
+            const item = document.createElement('li');
+            cell.title = reasons.map(([reason, count]) => exits.dataset[reason] + ' × ' + count).join(', ');
+            item.textContent = [column.textContent, row.cells[0].textContent, cell.title].join(' · ');
+            list.append(item);
+        }
+    }
+    exits.hidden = !list.children.length;
+    document.getElementById('setupUnavailable').hidden = data != null;
+}
+
 async function loadOverview() {
+    if (document.getElementById('setupCounts')) {
+        shareAdminRequest('GET', '/api/admin/connect-funnel').then(renderConnectFunnel, () => renderConnectFunnel(null));
+    }
     document.getElementById('overviewDate').textContent = new Date().toLocaleDateString('en-GB',
         { weekday: 'long', day: 'numeric', month: 'long' });
     try {

@@ -299,6 +299,18 @@ def admin_save_prompt_config(request: Request, data: AdminPromptConfigRequest):
         raise HTTPException(status_code=503, detail="Prompt configuration could not be saved. Reload to check the saved revision before retrying.") from None
 
 
+@router.get("/api/admin/connect-funnel")
+@limiter.limit("30/minute")
+def admin_connect_funnel(request: Request):
+    from app.services import connect_funnel
+    _require_admin(request, {})
+    try:
+        return connect_funnel.recent(db_firestore)
+    except Exception as exc:
+        logging.warning("Setup counts unavailable category=%s", safe_exception(exc))
+        raise HTTPException(status_code=503, detail="Setup counts are unavailable.") from None
+
+
 @router.get("/api/admin/overview")
 @limiter.limit("30/minute")
 async def admin_get_overview(request: Request):

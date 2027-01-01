@@ -4,7 +4,7 @@
  * what was clicked, one word per line. Everything that decides is here.
  *
  *   program to app   one JSON object per line, the whole state, on every change
- *   app to program   COMMANDS below, "confirm <level>", "stop_run <chat> <request>",
+ *   app to program   COMMANDS below, "confirm <level> <id> [confirmed]", "stop_run <chat> <request>",
  *                    "power mains|battery" and "person <JSON>" (person.mjs)
  *
  * These lines run over the pipes between the two, not over the socket in
@@ -13,6 +13,7 @@
  * taken away. When the app is gone its pipe closes, and this program ends as well.
  */
 import fs from "node:fs";
+import { randomUUID } from "node:crypto";
 import path from "node:path";
 import readline from "node:readline";
 
@@ -20,10 +21,11 @@ import { App, accessOf, beginAccess } from "./app.mjs";
 import { Arrival } from "./arrival.mjs";
 import { listen, taken, tell } from "./control.mjs";
 import { logger, survive } from "./log.mjs";
-import { PAIR_ERRORS, checkBase, cleanCode, forgetToken, leaving, pair, readDevice, release, unwritten } from "./pair.mjs";
+import { PAIR_ERRORS, checkBase, cleanCode, connectedAs, forgetToken, leaving, pair, readDevice, release, unwritten } from "./pair.mjs";
 import { besides, decideHere, onlyLess } from "./person.mjs";
 import { changeSettings, readJson } from "./paths.mjs";
-import { run } from "./process.mjs";
+import { POWERSHELL, run } from "./process.mjs";
+import { show } from "./window.mjs";
 import { findClaude } from "./providers/claude.mjs";
 import { setPower } from "./resources.mjs";
 import { forgetHistory } from "./spent.mjs";
@@ -38,14 +40,31 @@ const COMMANDS = ["connect", "confirm", "decline", "pause", "resume", "disconnec
 const PATIENCE = 10_000;
 const CHAT = /^[0-9a-f]{32}$/;
 
+/** Older services cannot say whether it is safe to stop. Closing the prompt always keeps them. */
+async function confirmHandover() {
+  const de = language() === "de";
+  const title = de ? "Connect in der App übernehmen?" : "Move Connect to the app?";
+  const text = de ? "Die Übernahme beendet laufende Antworten und Projekte. Trotzdem jetzt übernehmen?"
+    : "Moving now will stop any running replies and projects. Continue?";
+  if (process.platform === "darwin") {
+    const { said } = show({ title, text, buttons: de ? ["Abbrechen", "Jetzt übernehmen"] : ["Cancel", "Move now"] });
+    return (await said)?.button === 1;
+  }
+  if (process.platform !== "win32") return false;
+  const script = `Add-Type -AssemblyName PresentationFramework; [Windows.MessageBox]::Show('${text}', '${title}', 'YesNo', 'Warning', 'No')`;
+  const result = await run(POWERSHELL, ["-NoProfile", "-NonInteractive", "-Command", script], { timeout: 120_000 });
+  return result.code === 0 && result.stdout.trim() === "Yes";
+}
+
 export class Desktop {
-  constructor({ paths, entry, base, service, drivers, send, open = openPage, log = logger(paths), patience = PATIENCE, app = {} }) {
-    Object.assign(this, { paths, entry, base: checkBase(base), service, send, open, log, patience, options: app });
+  constructor({ paths, entry, base, service, drivers, send, open = openPage, log = logger(paths), patience = PATIENCE, confirmInterruption = confirmHandover, app = {} }) {
+    Object.assign(this, { paths, entry, base: checkBase(base), service, send, open, log, patience, confirmInterruption, options: app });
     this.drivers = drivers || realDrivers({ paths, log, entry });
     this.app = null;
     this.attempt = null;
     this.outdated = false;
     this.newest = "";
+    this.autostart = null;
     this.shown = 0;
     this.revoked = false;
     this.spent = "";
@@ -56,7 +75,7 @@ export class Desktop {
     this.order = Promise.resolve();
     this.decided = null;
     /** What became of the last code from a terminal: "open", "done", "declined" or an error. */
-    this.typed = { attempt: 0, state: "" };
+    this.typed = { attempt: "", state: "" };
   }
 
   /** Resolves to false when another desktop app is at work here already. */
@@ -69,24 +88,46 @@ export class Desktop {
     }
     // An installation from the terminal: from now on the app does its work, with the same chats and the same connection.
     const served = this.service.ours();
+    if (served && this.service.prepareAdoption && !await this.service.prepareAdoption()) return false;
+    if (!other && await taken(this.paths)) return false;
+    if (other) {
+      const idle = other.busy === false && !other.update?.holding?.answers;
+      if (!idle && !await this.confirmInterruption()) return false;
+      const reply = await tell(this.paths, `stop ${JSON.stringify({ pid: other.pid, idle })}`, { timeout: 5000 });
+      if (!reply || reply.error) return false;
+    }
     if (served) {
       // Written down first: whatever ends this program now, the app still hears that it has to begin with the computer.
       this.set("adopt", true);
-      await this.service.remove();
+      try {
+        await this.service.remove();
+      } catch (error) {
+        this.set("adopt", false);
+        this.log("handover_failed", { error: error.code || error.name });
+        return false;
+      }
     }
-    if (other) await tell(this.paths, "stop", { timeout: 5000 });
     // One that ends lets go of its place last, and one that hangs keeps it.
     for (let i = 0; (other || served) && i < 100 && await taken(this.paths); i += 1) await new Promise((resolve) => { setTimeout(resolve, 100); });
     this.door = await listen(this.paths, {
-      status: () => ({ host: "desktop", pid: process.pid, version: VERSION, online: Boolean(this.app?.link.up), stopping: Boolean(this.app?.runs.consens.stopping), keptOther: this.app?.runs.projects.made?.keptOther, allowed: this.app?.providers.allowed || [], providers: this.app?.providers.shown() || {}, pairing: this.typed }),
+      status: () => ({ host: "desktop", autostart: this.autostart, update: { available: this.newest }, pid: process.pid, version: VERSION, online: Boolean(this.app?.link.up), stopping: Boolean(this.app?.runs.consens.stopping), keptOther: this.app?.runs.projects.made?.keptOther, allowed: this.app?.providers.allowed || [], providers: this.app?.providers.shown() || {}, pairing: this.typed }),
       login: () => { this.app?.providers.login(); return { started: Boolean(this.app) }; },
       logout: async () => ({ revoked: this.app ? await this.app.logout() : false }),
       refresh: async () => { await this.app?.providers.seen(); return {}; },
       // `consens-connect pair` in a terminal.
-      connect: (request) => this.connectWith(cleanCode(request?.code)),
+      connect: (request) => {
+        if (!request?.cancel) return this.connectWith(cleanCode(request?.code));
+        // A terminal can withdraw its own question until the person answers.
+        if (this.attempt?.typed?.attempt === request.cancel && this.attempt.step !== "connecting") this.decline();
+        return {};
+      },
       show: () => { this.shown += 1; this.tell(); return {}; },
       person: (request) => this.asked(request),
-      stop: () => { setTimeout(() => this.finish(0), 50); return {}; },
+      stop: (request) => {
+        if (request?.device) return { error: "window" };
+        setTimeout(() => this.finish(0), 50);
+        return {};
+      },
     });
     if (!this.door) return false;
     // From now on a yes is given in this app's window only (control.mjs `appSetUp`).
@@ -232,9 +273,9 @@ export class Desktop {
         return { chat, request, provider, since: startedAt, title: temporary ? "" : title || "", waiting: waits(run) };
       }),
       // What the person can decide here (app.mjs `local`), and how the last thing they decided went.
-      person: app ? app.local() : null, decided: this.decided,
+      person: app ? { ...app.local(), device: app.device.id } : null, decided: this.decided,
       limited: connection !== "limited" ? null : this.limit(),
-      pairing: attempt && { step: attempt.step, account: attempt.account, browser: attempt.browser, error: attempt.error },
+      pairing: attempt && { id: attempt.id, step: attempt.step, account: attempt.account, browser: attempt.browser, error: attempt.error },
       newest: this.newest, shown: this.shown,
     };
   }
@@ -273,9 +314,14 @@ export class Desktop {
   }
 
   receive(line) {
-    const [command, value, request] = String(line).trim().split(" ");
+    const [command, value, request, confirmation] = String(line).trim().split(" ");
     if (command === "person") return this.person(JSON.parse(String(line).trim().slice(7)));
-    if (command === "confirm") return this.confirm(value);
+    if (command === "confirm") return this.confirm(value, request, confirmation);
+    if (command === "decline") return this.attempt?.id === value && this.decline();
+    if (command === "autostart") {
+      this.autostart = value === "on" ? true : value === "off" ? false : null;
+      return;
+    }
     if (command === "stop_run" && CHAT.test(value || "")) {
       // A chat can have an answer and the review of an earlier one at once. An older app names only the chat.
       const wanted = request || this.app?.runs.of(value)[0]?.request;
@@ -334,7 +380,7 @@ export class Desktop {
   connectWith(code) {
     if (!code) return { error: "invalid" };
     if (this.attempt && this.attempt.step !== "failed") return { error: "busy" };
-    const typed = { attempt: this.typed.attempt + 1, state: "open" };
+    const typed = { attempt: randomUUID(), state: "open" };
     this.typed = typed;
     this.pairing({ step: "checking", typed }, async () => ({ code }));
     return { attempt: typed.attempt };
@@ -342,7 +388,7 @@ export class Desktop {
 
   /** `source` resolves to the code. */
   async pairing(more, source) {
-    const attempt = { arrival: null, step: "", account: "", browser: "", level: "", error: "", decide: () => {}, ...more };
+    const attempt = { id: randomUUID(), arrival: null, step: "", account: "", browser: "", level: "", error: "", decide: () => {}, ...more };
     const now = (change) => { Object.assign(attempt, change); this.tell(); };
     const { arrival, typed } = attempt;
     const previous = this.device;
@@ -353,11 +399,13 @@ export class Desktop {
       const { code, verifier } = await source(now);
       if (this.attempt !== attempt) return;
       // Without a readable code there is nobody to ask for one: "" would make `pair` ask in a terminal.
-      const device = await pair({
+      const pending = pair({
         paths: this.paths, code: code || "-", verifier, base: this.base, ask: async () => null,
         current: () => this.attempt === attempt,
         confirm: (account, browser) => (this.attempt === attempt ? new Promise((resolve) => { now({ step: "confirm", account, browser: typed ? "" : browser, decide: resolve }); }) : false),
       });
+      attempt.pending = pending;
+      const device = await pending;
       if (!device) over("declined");
       else forgetHistory(this.paths, previous, this.log);
       if (this.attempt !== attempt) return;
@@ -366,7 +414,12 @@ export class Desktop {
         arrival?.settle({ over: true });
       } else {
         const paired = await this.next(async () => {
-          // What still works for the connection before ends first, and what that one was allowed is over.
+          if (this.attempt !== attempt || this.device?.token !== previous?.token || !connectedAs(this.paths, device)) {
+            if (this.attempt === attempt) this.decline();
+            if (connectedAs(this.paths, device)) this.forget(device);
+            await release(device);
+            return;
+          }
           await this.close();
           // Otherwise it stays in the list at consens as one more computer, which is never there.
           if (previous) release(previous);
@@ -408,9 +461,9 @@ export class Desktop {
     this.tell();
   }
 
-  /** `level` is what the person chose in the same window. An app that does not ask leaves it open, and the page asks later. */
-  confirm(level = "") {
-    if (this.attempt?.step !== "confirm") return;
+  confirm(level, id, confirmation) {
+    if (this.attempt?.step !== "confirm" || this.attempt.id !== id) return;
+    if (!["own", "folder", "all"].includes(level) || (level === "all" && confirmation !== "confirmed")) return;
     this.attempt.step = "connecting";
     this.attempt.level = level;
     this.tell();
@@ -419,7 +472,7 @@ export class Desktop {
 
   /** Also closes the window after an error, and takes back an attempt that still waits for the browser. */
   decline() {
-    if (this.attempt?.step !== "connecting") this.cancelPairing(true);
+    this.cancelPairing(true);
   }
 
   // A disconnect also ends a yes whose answer is still on its way.
@@ -485,8 +538,9 @@ export class Desktop {
 
   async stop() {
     clearTimeout(this.later);
+    const pending = this.attempt?.pending;
     this.cancelPairing();
-    await this.app?.stop();
+    await Promise.allSettled([pending, this.app?.stop()]);
     this.door?.close();
   }
 }

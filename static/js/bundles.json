@@ -434,6 +434,10 @@
           "note": "App.agentWatch: shared Watch state and report actions. Loads the editor only for an answer with a proposal."
         },
         {
+          "file": "static/js/connect-details.js",
+          "note": "App.connectDetails: provider messages shared by connect-setup and connect-doctor."
+        },
+        {
           "file": "static/js/connect.js",
           "note": "App.connect: the user's own Claude and ChatGPT plans (docs/connect.md): what the page knows of the connected computers, the plan models of the picker, the card of a message that stopped there, and the one place that sends a plan chat's requests to its computer. Before agent-chat.js, chat-list.js and every module that asks it at runtime; firebase.js leaves the access in App.planAccess."
         },
@@ -450,8 +454,8 @@
           "note": "App.connectAccess: what the AI may touch on the user's computer (docs/connect.md \"An echten Projekten arbeiten\"): the button that says where a chat works (its menu is connect-place.js), what a message carries of it, the program's questions. Needs App.connect and App.connectKey at load; composer-collapse.js, native-chat.js, agent-chat.js and thread-history.js ask it at runtime."
         },
         {
-          "file": "static/js/connect-more.js",
-          "note": "App.connectMore: the card under an answer whose AI asks for the whole computer (connect/access_tool.mjs). Called by connect-access.js; needs App.connect and App.connectAccess at load, App.agentChat on a click."
+          "file": "static/js/connect-more-gate.js",
+          "note": "App.connectMore: loads the card only when the latest answer requests access to the whole computer."
         },
         {
           "file": "static/js/plan-offer.js",
@@ -1129,6 +1133,18 @@
       ]
     },
     {
+      "name": "connect-more",
+      "note": "App.connectMoreCard: the request for access to the whole computer. Needs App.connect and App.connectAccess at load, App.agentChat on a click.",
+      "provides": { "connectMoreCard": { "until": { "under": null } } },
+      "files": ["static/js/connect-more.js"]
+    },
+    {
+      "name": "connect-doctor",
+      "note": "App.connectDoctor.open({ device, opener }): read-only connection checks and individual fixes, opened from connect-setup.js.",
+      "provides": { "connectDoctor": { "waits": ["open"] } },
+      "files": ["static/js/connect-doctor.js"]
+    },
+    {
       "name": "connect-setup",
       "note": "The set-up of the user's own plans and their computers in Settings > Connections. plan-offer.js loads it by itself for a phone that waits for its computer and for the link #connect.",
       "opens": [
@@ -1144,7 +1160,15 @@
             "newPairing"
           ],
           "until": {
-            "begun": false
+            "begun": false,
+            "openFromAddress": false,
+            "usePlan": false
+          }
+        },
+        "connectFunnel": {
+          "until": {
+            "step": null,
+            "count": false
           }
         },
         "desktopPairing": {
@@ -1159,6 +1183,14 @@
         }
       },
       "files": [
+        {
+          "file": "static/js/connect-account.js",
+          "note": "App.connectAccount: the current account and the switch in the setup sheet. Uses firebase.js at click time."
+        },
+        {
+          "file": "static/js/connect-funnel.js",
+          "note": "App.connectFunnel: milestones of one setup through its first completed answer. App.trackAppEvent carries only categories."
+        },
         {
           "file": "static/js/desktop-pairing.js",
           "note": "App.desktopPairing: passes a code to the local program and confirms the returning computer. Uses App.connectSetup at runtime."

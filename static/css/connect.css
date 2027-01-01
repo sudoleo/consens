@@ -151,6 +151,7 @@ dialog.modal.connect-dialog > .modal-content.connect-sheet {
   padding: 8px 8px 24px;
   overflow: hidden auto;
   overscroll-behavior: contain;
+  scroll-padding-block: 60px 12px;
   scrollbar-width: none;
   background: var(--connect-surface);
 }
@@ -259,9 +260,100 @@ dialog.modal.connect-dialog .connect-wait { display: flex; align-items: center; 
 dialog.modal.connect-dialog > .modal-content.connect-sheet .connect-fact h3 { margin: 0 0 2px; color: var(--ink); font-size: 15px; font-weight: 600; line-height: 1.45; letter-spacing: -0.011em; text-align: left; }
 dialog.modal.connect-dialog .connect-fact p { margin: 0; color: var(--ink-3); font-size: 14.5px; line-height: 1.45; letter-spacing: -0.006em; text-align: left; }
 
+.connect-progress {
+  flex: none;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  height: 48px;
+  gap: 6px;
+  color: var(--ink-3);
+  font-size: 13px;
+  font-weight: var(--font-weight-medium);
+}
+/* Keep scrolling text below the fixed Back and Close controls. */
+@media (max-height: 640px) {
+  .connect-view > .connect-progress {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: var(--connect-surface);
+    box-shadow: 0 -8px var(--connect-surface);
+  }
+  .connect-view { scrollbar-width: thin; }
+}
+.connect-track { display: flex; gap: 4px; }
+.connect-track > span { width: 21px; height: 3px; border-radius: 2px; background: var(--line); }
+.connect-track > .is-done { background: var(--ink); }
+.connect-progress + .connect-body { padding-top: 12px; }
+.connect-progress ~ .connect-body .connect-plans { margin-top: 14px; }
+.connect-progress ~ .connect-body .connect-foot + .connect-foot { margin-top: 10px; }
+.connect-progress ~ .connect-body .connect-link::after { inset-block: -5px; }
+.connect-progress ~ .connect-body .connect-signin-help { margin-top: 10px; }
+.connect-progress ~ .connect-body .connect-signin-help[open] { padding-bottom: 12px; }
+.connect-dialog[data-step="4"] .connect-plan { min-height: 76px; }
+.connect-dialog[data-step="4"] .connect-stage { height: 94px; }
+.connect-dialog[data-step="4"] .connect-laptop { scale: 0.52; }
+.connect-dialog[data-step="4"] .connect-body { padding-top: 12px; }
+dialog.modal.connect-dialog[data-step="4"] > .connect-sheet .connect-lead { margin-top: 4px; }
+dialog.modal.connect-dialog[data-step="4"] .connect-foot { margin-top: 10px; }
+.connect-dialog[data-step="4"] .connect-plan-words small { margin: 0; }
+.connect-dialog[data-step="3"] .connect-stage.is-low { height: 112px; }
+.connect-dialog[data-step="3"] .connect-stage.is-low .connect-laptop { scale: 0.6; }
+.connect-dialog[data-step="3"] .connect-body { padding-top: 15px; }
+.connect-dialog[data-view="what"] .connect-facts { margin-top: 16px; gap: 12px; }
+.connect-dialog[data-step="4"] .connect-ready { flex-direction: column; font-size: 12px; }
+.connect-dialog[data-step="4"] .connect-end { padding-top: 12px; padding-bottom: 0; }
+.connect-choices { display: grid; gap: 10px; min-width: 0; padding: 0; margin: 22px 0 0; border: 0; }
+.connect-option {
+  display: flex;
+  align-items: center;
+  min-height: 80px;
+  gap: 14px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-sizing: border-box;
+  text-align: left;
+  cursor: pointer;
+}
+.connect-option.is-selected { border-color: var(--ink); background: var(--selected); }
+.connect-option input:focus-visible { outline: var(--focus-ring); outline-offset: 3px; }
+.connect-option input { width: 18px; height: 18px; flex: none; margin: 0; accent-color: var(--ink); cursor: pointer; }
+.connect-logos { display: grid; width: 40px; flex: none; }
+.connect-logos .connect-logo { grid-area: 1/1; width: 40px; height: 40px; }
+.connect-logos.is-both .connect-logo { width: 28px; height: 28px; border-radius: 8px; }
+.connect-logos .connect-logo + span { margin: 13px 0 0 13px; }
+.connect-logos .connect-logo img { width: 21px; height: 21px; }
+.connect-logos.is-both .connect-logo img { width: 16px; height: 16px; }
+.connect-dialog[data-view="plans"] .connect-end { padding-bottom: 0; }
+.connect-dialog[data-view="line"] .connect-body { padding-top: 6px; }
+.connect-dialog[data-view="line"] :is(.connect-platforms, .connect-command) { margin-top: 10px; }
+/* Long commands scroll inside the selectable code so the comparison number and Copy stay in view. */
+.connect-dialog[data-view="line"] .connect-command code {
+  max-height: calc(3lh + 18px);
+  padding-block: 0;
+  border-block: 9px solid transparent;
+  overflow-y: auto;
+}
+.connect-dialog[data-view="line"] .connect-foot { gap: 8px 14px; align-items: baseline; }
+.connect-dialog[data-view="line"] .connect-state { font-size: 13px; line-height: 18px; }
+.connect-dialog .connect-uninstall { display: block; margin-top: 6px; font-size: 13px; overflow-wrap: anywhere; user-select: all; }
+.connect-dialog .connect-copy-help { margin: 8px auto 0; font-size: 13px; color: var(--ink); }
+.connect-dialog .connect-command code { overflow-wrap: anywhere; white-space: pre-wrap; user-select: all; }
+.connect-dialog .connect-claude-signin { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.connect-device > .connect-link { margin: 8px 0; font-size: 13px; color: var(--ink-3); }
+@media (max-width: 360px) {
+  .connect-option { padding-inline: 10px; gap: 10px; }
+  .connect-dialog .connect-plan { gap: 8px; padding-inline: 10px; }
+  .connect-dialog .connect-plan > .connect-link { max-width: 42%; }
+}
+.connect-computers { display: grid; gap: 8px; margin-top: 20px; }
+.connect-computers .connect-btn { min-height: 48px; height: auto; padding-block: 10px; white-space: normal; overflow-wrap: anywhere; }
+.connect-view :is(.connect-lead, .connect-title, .connect-plan-words) { overflow-wrap: anywhere; }
 .connect-platforms { margin: 20px 0 0; }
 .connect-address { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
-dialog.modal.connect-dialog > .modal-content.connect-sheet .connect-platforms + .connect-lead { margin-top: 16px; }
+dialog.modal.connect-dialog > .modal-content.connect-sheet .connect-platforms + .connect-lead { margin-top: 10px; }
 .connect-command { margin-top: 16px; text-align: left; }
 .connect-command code { min-height: 58px; box-sizing: border-box; transition: opacity var(--dur-state) var(--ease-standard); }
 .connect-command.is-over code { opacity: 0.4; }
@@ -271,7 +363,7 @@ dialog.modal.connect-dialog > .modal-content.connect-sheet .connect-platforms + 
 .connect-signin-help summary::-webkit-details-marker { display: none; }
 .connect-claude-signin .connect-command { justify-self: stretch; margin-bottom: 12px; }
 .connect-claude-signin .connect-command code { min-height: 0; }
-dialog.modal.connect-dialog .connect-number { max-width: 336px; margin: 14px auto 0; color: var(--ink-3); font-size: 13px; line-height: 18px; text-wrap: balance; transition: opacity var(--dur-state) var(--ease-standard); }
+dialog.modal.connect-dialog .connect-number { max-width: 336px; margin: 10px auto 0; color: var(--ink-3); font-size: 13px; line-height: 18px; text-wrap: balance; transition: opacity var(--dur-state) var(--ease-standard); }
 .connect-number[hidden] { display: none; }
 .connect-number.is-waiting { opacity: 0; }
 .connect-number.is-over { opacity: 0.4; }
@@ -293,6 +385,18 @@ dialog.modal.connect-dialog .connect-number { max-width: 336px; margin: 14px aut
   .connect-view { padding-bottom: max(env(safe-area-inset-bottom, 0px), 34px); }
   .connect-stage { height: 214px; border-radius: 20px; }
   .connect-body { padding-inline: 16px; }
+}
+
+@media (max-height: 600px) {
+  dialog.modal.connect-dialog[data-view="line"] > .modal-content.connect-sheet h2.connect-title {
+    max-width: none;
+    font-size: 18px;
+  }
+  .connect-dialog[data-view="line"] .connect-command code { max-height: calc(2lh + 18px); }
+  .connect-dialog[data-view="line"] .connect-signin-help { margin-top: 6px; }
+  .connect-dialog[data-view="line"] .connect-end { padding-top: 10px; }
+  .connect-dialog[data-view="line"] .connect-foot { margin-top: 8px; }
+  .connect-dialog[data-view="line"] .connect-view { padding-bottom: max(env(safe-area-inset-bottom, 0px), 10px); }
 }
 
 /* ---- The card in the thread ---- */
@@ -705,4 +809,48 @@ button.connect-plan:focus-visible, .connect-add:focus-visible { outline: var(--f
   .model-picker-side[aria-selected="true"] { outline: 2px solid Highlight; outline-offset: -2px; }
   .model-picker-consens-mark { background: CanvasText; }
   .plan-card, dialog.modal.connect-dialog > .modal-content.connect-sheet { border: 1px solid CanvasText; }
+}
+
+/* Keep the space for the main action and the stage when the address fits. */
+dialog.modal.connect-dialog > .modal-content.connect-sheet.with-account {
+  height: auto;
+  max-height: calc(100dvh - 24px);
+}
+.with-account > .connect-frame { flex: 0 1 540px; }
+.connect-account {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 14px;
+  flex-wrap: wrap;
+  padding: 5px 16px max(5px, env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--line-soft);
+  font-size: 13px;
+  line-height: 1.35;
+}
+.connect-account[hidden] { display: none; }
+.connect-account bdi { color: var(--ink-2); overflow-wrap: anywhere; min-width: 0; }
+.connect-account .connect-relay { flex-basis: 100%; color: var(--ink-3); padding-bottom: 6px; }
+.connect-account button {
+  min-height: 44px;
+  font: inherit;
+  font-weight: 560;
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.connect-account button:focus-visible { outline: var(--focus-ring); }
+@media (max-width: 640px) {
+  dialog.modal.connect-dialog[data-presentation="sheet"] > .modal-content.connect-sheet.with-account {
+    height: auto;
+    max-height: calc(100% - env(safe-area-inset-top, 0px) - 24px);
+  }
+  .with-account > .connect-frame {
+    flex-basis: calc(548px + max(env(safe-area-inset-bottom, 0px), 10px));
+  }
 }

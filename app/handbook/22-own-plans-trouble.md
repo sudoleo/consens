@@ -1,6 +1,16 @@
 # Own Claude or ChatGPT plan: when something does not work
 Computer not reachable, signed out, limits, updates, folders, copies, and what the messages mean.
 
+## Check and repair a connection {#plan-diagnosis}
+words: Verbindung prüfen und reparieren, Diagnose, doctor, Start reparieren, Reparatur, Hintergrundstart, Anmeldeobjekte, IT, Bericht für den Support, connection check, repair startup, support report, reload model list
+needs: own_plans
+Open [[Settings]] → [[Connections]] for the computer or use [[Check and repair connection]] during setup. It checks the computer and the last sign-in, model list and limit reported for each plan. It does not send a question to a model. Expand [[Show all checks]] for details or to change the account. An unknown limit has no estimate.
+
+- Choose the button beside a problem. The result is checked again. If a task is running, wait for it to finish. For browser approval, compare the code on both devices and confirm only on the computer.
+- {% if downloads() %}For an installed app choose Start at login in its menu. {% endif %}For a terminal installation use [[Repair startup]] or [[Start service]]. If Connect is busy or unresponsive, wait for replies to finish before trying again.
+- If the program is too old for these checks, update it on the computer. If an access question is still open, answer it there first. If the pairing has expired, use [[Create a new connection]]. If setup reports an interrupted connection, choose [[Get a new line]].
+- A company network or policy may block a download or startup. [[Help for your IT team]] gives a text to copy. For an unexplained problem, [[View support report]] shows the complete report before [[Copy report]]. It leaves out names, addresses, keys, paths and chat content. Nothing is sent automatically.
+
 ## An answer could not start {#plan-not-started}
 words: konnte nicht beginnen, nichts gesendet, startet gar nicht, couldn't start, nothing was sent, not sent, computer busy, ausgelastet, dieser computer ist nicht mehr verbunden, no longer connected
 needs: own_plans
@@ -18,33 +28,35 @@ words: offline, asleep, nicht erreichbar, schläft, not connected, waiting for y
 needs: own_plans
 The computer must be on, awake and online; a closed laptop usually sleeps. Then:
 1. Wake it up and check its internet connection.
-2. Look for the consens icon in the menu bar or taskbar. If it is missing, open consens. If it says paused, resume.
-3. Connected in the terminal: restart the computer and sign in to it, or run `~/.consens/bin/consens-connect doctor`.
+2. Finish any open access question on that computer. Check the computer name in [[Settings]] → [[Connections]].
+{% set apps = downloads() %}
+3. In [[Check and repair connection]], look at the last known status. If the computer is unreachable the page cannot test it.{% if apps.mac is defined %} For the Mac app use Command and Space to open consens and check its menu bar icon.{% endif %}{% if apps.windows is defined %} For the Windows app search for consens in Start and check its taskbar icon.{% endif %}
+4. For a terminal installation, run the command shown in Terminal or PowerShell. On older versions use the Connect command with the argument run. If background startup fails, keep that window open. If Connect stops, run the repair command it shows. If repair fails, run the local doctor command. See /help/connect#background for manual startup.
 
 In a chat that already exists, a message written meanwhile waits in this browser and goes out when the computer is back and consens is open; after a day it no longer goes by itself. A new chat cannot be started there until then. In a hurry: ask a consens model. To keep it reachable while away, set the computer's energy settings so that it does not sleep.
 
 ## Signed out, or the wrong account {#plan-signed-out}
 words: signed out, abgemeldet, sign in again, login expired, falsches Konto, account not allowed, plan can't be used, work account, Firmenkonto, free account, Abo wird nicht erkannt, is signed out, falsches Konto angemeldet, mit dem falschen Konto, private statt Arbeit, wrong Claude account, privates Konto, Claude sagt abgemeldet, switch account, Schulkonto, nicht mehr eingeloggt, ausgeloggt
 needs: own_plans
-- ChatGPT: [[Settings]] → [[Connections]] → [[Sign in]]; the page opens on the computer. [[OpenAI hasn’t enabled this account for consens]] means the account or workspace did not grant plan usage. Try [[Other account]] if you have another eligible one.
-- Claude: open Claude Code on that computer and sign in there. A free Claude account or an API key is not enough.
-{% if has.gemini_plan %}- Gemini: [[Settings]] → [[Connections]] → Gemini. If [[Google needs verification]] appears, choose [[Continue]] and follow Google’s instructions on the connected computer. After verification, come back and choose [[Sign in again]] with the same account. If Google asks again, wait a little and try signing in again. [[Open verification]] is for an unfinished check. If Google keeps refusing access, check that you verified the same account you selected for Gemini.
+- For ChatGPT, choose [[Settings]] → [[Connections]] → [[Sign in]] → [[Continue with ChatGPT]]. OpenAI's page opens on the connected computer. [[OpenAI hasn’t enabled this account for consens]] can reflect a restriction on the account or workspace. Check the workspace. Wait until ChatGPT is idle before switching. If the switch fails, check the account shown before choosing [[Retry]] or [[Keep using this account]].
+- For Claude, run the sign-in line for the detected Claude Code installation on that computer. Choose a paid Claude plan. Claude Free, API keys and Console accounts do not qualify.
+{% if has.gemini_plan %}- For Gemini, open [[Settings]] → [[Connections]] → Gemini. At [[Google needs verification]], choose [[Continue]] and follow Google’s instructions on the connected computer. Return and choose [[Sign in again]] with the same account. If Google asks again, check the account and wait a little. [[Open verification]] resumes an unfinished check.
 {% endif %}
-- [[This {provider} plan can’t be used here]]: the provider does not allow this account in other apps. For an account from work or school ask the administrator, or use another account.
-- [[{provider} may be logged in with another account now]]: a planned message was held back so that it does not run on the wrong account. Check the account, then send again.
+- [[This {provider} plan can’t be used here]] means the provider does not allow this account in other apps. For a work or school account, ask the administrator or use another account.
+- [[{provider} may be logged in with another account now]] means a planned message was held back. Check the account, then send again.
 
 ## The limit of the plan is used up {#plan-limit-reached}
-words: usage limit reached, rate limit, Limit erreicht, aufgebraucht Abo, wann wieder frei, ChatGPT limit for each app, used up for now, weekly limit reached, Limit vom Abo erreicht, Claude sagt Limit, my Claude is maxed out, out of messages, Codex limit, wann geht Claude wieder
+words: usage limit reached, rate limit, Limit erreicht, aufgebraucht Abo, wann wieder frei, ChatGPT limit for each app, used up for now, weekly limit reached, Limit vom Abo erreicht, Claude sagt Limit, my Claude is maxed out, out of messages, Codex limit, wann geht Claude wieder, when the plan resets, reset time, nächstes Zeitfenster, anderes Abo nutzen
 needs: own_plans
-The message says when it is free again, if the provider names a time. Until then: one click lets the chat continue at that time, or go on with the other plan on the same computer, or ask a consens model. consens cannot raise the limit; it belongs to Anthropic{% if has.gemini_plan %}, OpenAI or Google{% else %} or OpenAI{% endif %}.
+If ChatGPT hasn’t reported a current allowance or the workspace is uncertain, setup, the model menu and Limits show [[Usage unknown]]. This also happens when the last measured period ends. The ring on your phone shows a dash. You can still use the plan unless ChatGPT reports a limit. A new refusal without a reset time takes precedence over older readings. In [[Check and repair connection]], look under the plan for the reset time. If the provider gives no time, the check says so. [[Choose another plan]] lets you switch without sending anything. Until then: one click lets the chat continue at that time, or go on with the other plan on the same computer, or ask a consens model. consens cannot raise the limit; it belongs to Anthropic{% if has.gemini_plan %}, OpenAI or Google{% else %} or OpenAI{% endif %}.
 
 [[Your ChatGPT limit for consens is used up]]: ChatGPT lets people set a limit for each app; it can be raised in the settings of ChatGPT, even if the plan itself still has room.
 
 ## Program or Claude Code out of date {#plan-update}
 words: update, version, veraltet, needs a newer, aktualisieren, neue Version, update needed, claude update, outdated, consens app out of date, zu alte Version, says outdated, muss ich updaten, warum kommt das Update nicht, update waits, wartet, Programm aktualisieren, how do I update, update Claude Code
 needs: own_plans
-- consens program: icon in the menu bar or taskbar → get the new version, or [[Settings]] → [[Connections]] → [[Update]] on that computer. Chats and sign-ins stay. Open the menu next to a connected computer to see its running version. If a newer version is available, the menu shows it too. Connect waits for answers and running projects to finish; the menu names what it is waiting for. End that, or leave it: the update then comes by itself. Reloading the page only refreshes the display.
-- Claude Code: open a terminal on that computer and run `claude update`.
+- consens program: {% if downloads() %}if installed as an app, use its icon → get the new version. Otherwise {% endif %}[[Settings]] → [[Connections]] → [[Update]] on that computer. Chats and sign-ins stay. Open the menu next to a connected computer to see its running version. If a newer version is available, the menu shows it too. Connect waits for answers and running projects to finish; the menu names what it is waiting for. End that, or leave it: the update then comes by itself. Reloading the page only refreshes the display. If the new program fails to start, Connect returns to its last working version. The update window shows which version is running again. Leave it running. It waits a day before retrying that same version.
+- Connect can update Claude Code automatically only for an unambiguous user installation. If the installation changed, check the program and choose again. If consens cannot identify its source, use the original installer or package manager on that computer. For the native installer run `claude update`. For Homebrew run `brew upgrade claude-code` or `brew upgrade claude-code@latest` for the latest channel. For WinGet use `winget upgrade Anthropic.ClaudeCode`. For a global npm installation use `npm install -g @anthropic-ai/claude-code@latest` with the original npm prefix.
 {% if has.gemini_plan %}- Antigravity CLI (Gemini): run `agy update` there.
 {% endif %}
 
@@ -78,12 +90,15 @@ needs: own_plans
 ## Setting it up fails {#plan-setup-trouble}
 words: pairing failed, line not valid, code expired, wrong account in window, installation failed, Einrichtung klappt nicht, five computers, Code ungültig, PowerShell error, can't install, Verbindung klappt nicht, Zeile funktioniert nicht, command does not work, Fehler beim Einrichten, installer fails, Fenster zeigt falsches Konto, hängt beim Verbinden, connection line expired, pairing
 needs: own_plans
-- The line or code is no longer valid: it lasts {{ pairing_minutes }} minutes and works once. Get a new one.
-- Already {{ computers }} computers: disconnect one first.
-- The window or terminal shows the wrong account: cancel (terminal: n), sign in to the right account in the browser, start again.
-- No space left, or the folder “.consens” in the user folder cannot be written: free some up or correct the rights.
-- Claude Code is missing: [[Set up]] → [[Install]], or install it oneself.
-- consens is unreachable: a company network may block it; try another network.
+- Each code works once for {{ pairing_minutes }} minutes. Get a new line if needed. At {{ computers }} computers disconnect one first. Wrong account? Cancel (n), sign in again in the browser and retry.
+- Policy can block PowerShell.{% if downloads().windows is defined %} Try the Microsoft Store.{% endif %} Ask IT if curl and wget are missing.
+- Use 64-bit Windows 10 1809+ or macOS 13.5+. Allow 512 MiB and write access to .consens in your user folder.
+- Use PowerShell, not cmd. Ask IT about downloads, policy blocks, firewall or proxy.
+- For locked files wait for antivirus. For invalid signatures or checksums download again from consens.io. Rerun interrupted setup. Pairing, settings and chats stay.
+- Check Windows Startup Apps or Mac Login Items and retry repair. For terminal installs leave `consens-connect run` open. {% if downloads().mac is defined %}If Mac takeover fails keep the service, move the app to Applications, allow Login Items and retry in its menu.{% endif %}
+- Even with the Claude app, missing Claude Code needs [[Set up]] → [[Install]]. Run the sign-in line there in PowerShell or Terminal. If ChatGPT’s first download stops, check network and space (150 MB).
+- Check the default browser there if sign-in did not open. Restart expired sign-ins.
+- If models failed to load, check the connection there and reopen [[Connections]]. If none are available, check the account and plan. A chat needs a model.
 
 ## Copies and projects cause trouble {#plan-copy-trouble}
 words: copy wasn't finished, too many copies, too large for copy, no space left, kein Speicherplatz, project not running, crashed, port taken, Kopie fehlgeschlagen, startet nicht, damaged file, disk full, Kopie kaputt, copy failed, Festplatte voll, no space, Server stürzt ab, Port belegt, port already in use

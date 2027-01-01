@@ -640,7 +640,7 @@ def test_connect_guide_fits_large_text_and_keeps_keyboard_focus_in_view(browser,
                     document.activeElement.blur();
                     window.scrollTo(0, 0);
                 }""", size)
-                steps.locator("li").first.locator("a:visible").first.focus()
+                steps.locator("#download a:visible").first.focus()
                 page.keyboard.press("Tab")
                 link = steps.locator('a[href="#files"]:visible').first
                 expect(link).to_be_focused()

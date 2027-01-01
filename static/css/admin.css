@@ -870,3 +870,11 @@ button.admin-row {
     .reasoning-budget-table td:nth-child(3)::before { content: 'Effective: '; }
     .admin-find { max-width: none; }
 }
+
+.setup-counts { max-width: 100%; overflow-x: auto; margin-block: 12px; }
+.setup-counts table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.setup-counts :is(th, td) { padding: 8px; text-align: right; border-bottom: 1px solid var(--line-soft); }
+.setup-counts th { font-weight: 520; }
+.setup-counts th:first-child { text-align: left; min-width: 124px; padding-left: 0; }
+.setup-counts thead { font-size: 13px; color: var(--ink-3); }
+#setupExits summary { cursor: pointer; }

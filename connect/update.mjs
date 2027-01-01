@@ -5,7 +5,7 @@
  *
  *   app/consens-connect.mjs        what the service starts: it only keeps a version running
  *   app/versions/<version>.mjs     the versions
- *   app/current.json               version and digest, trial until welcome, pending until installed
+ *   app/current.json               version and digest, trial until installed, pending after welcome
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -28,9 +28,14 @@ function contents(file) {
 }
 
 function complete(file, sha256) {
-  if (!sha256) return fs.statSync(file, { throwIfNoEntry: false })?.size > 0;
-  const bytes = contents(file);
-  return bytes?.length && digest(bytes) === sha256;
+  try {
+    if (!sha256) return fs.statSync(file, { throwIfNoEntry: false })?.size > 0;
+    const bytes = contents(file);
+    return bytes?.length && digest(bytes) === sha256;
+  } catch {
+    // A virus scanner may hold the file. It is not safe to start until verified.
+    return false;
+  }
 }
 
 const MAX_BUNDLE = 10 * 1024 * 1024;
@@ -39,6 +44,7 @@ const VERSION_FORM = /^\d{1,4}\.\d{1,4}\.\d{1,4}$/;
 const REFUSED_FOR = 24 * 60 * 60_000;
 /** The child's exit code for "start the version named in current.json". */
 export const RESTART = 75;
+export const ALREADY = 3;
 
 export function newer(version, than) {
   const [a, b] = [version, than].map((value) => (VERSION_FORM.test(value || "") ? value.split(".").map(Number) : null));
@@ -71,6 +77,16 @@ export class Updater {
     this.launcher = path.join(this.dir, "consens-connect.mjs");
     this.check = { result: "unknown", attemptedAt: null, confirmedAt: null, version: null };
     this.stateFile = path.join(this.dir, "current.json");
+    const state = this.state;
+    // Only the worker gets a base URL. A supervisor can itself be the previous
+    // version while starting a perfectly healthy trial.
+    if (base && (state.trial || state.pending) && state.previous === version && newer(state.version, version)) {
+      this.undoPending = state.version;
+      const now = Date.now();
+      this.check = { ...this.check, result: "rolled_back", attemptedAt: now, rolledBackAt: now, rolledBackFrom: state.version };
+    } else if (state.version === version && newer(state.refused, version) && Date.now() - state.refused_at < REFUSED_FOR) {
+      this.check = { ...this.check, result: "rolled_back", attemptedAt: state.refused_at, rolledBackAt: state.refused_at, rolledBackFrom: state.refused };
+    }
   }
 
   file(version) {
@@ -91,6 +107,7 @@ export class Updater {
 
   /** Resolves to true when a newer version is ready and this process should make room for it. */
   async fetch() {
+    if (this.undoPending && !this.settle()) return false;
     this.check = { ...this.check, result: "checking", attemptedAt: Date.now() };
     const confirmed = (result, version) => {
       this.check = { ...this.check, result, confirmedAt: Date.now(), version };
@@ -107,7 +124,7 @@ export class Updater {
       const state = this.state;
       const { refused, refused_at: refusedAt, sha256: saved } = state;
       if (!newer(version, this.version)) return confirmed(version === this.version ? "current" : "older", version);
-      if (refused === version && Date.now() - refusedAt < REFUSED_FOR) return confirmed("deferred", version);
+      if (refused === version && Date.now() - refusedAt < REFUSED_FOR) return confirmed("rolled_back", version);
       const bytes = await this.get(bundleName(version), MAX_BUNDLE);
       if (!bytes.length || bytes.length !== size || digest(bytes) !== sha256) throw new Error("checksum");
       const previous = !saved && contents(this.launcher);
@@ -129,11 +146,15 @@ export class Updater {
   /** The supervisor hears about the welcome separately, even if this write fails. */
   settle() {
     try {
+      if (this.undoPending) {
+        this.back({ version: this.undoPending, incomplete: true });
+        this.undoPending = null;
+      }
       const { state } = this;
       const legacy = state.previous && !state.sha256;
       if (state.version !== this.version || !(state.trial || state.pending || legacy)) return true;
       return locked(this.stateFile, (held) => {
-        const { version, previous, sha256, pending, previousSha256, previousPending, refused, refused_at } = this.state;
+        const { version, previous, sha256, trial, pending, previousSha256, previousPending, refused, refused_at } = this.state;
         if (version !== this.version) return true;
         const launcher = contents(this.launcher);
         let bytes = contents(this.file(version));
@@ -146,7 +167,11 @@ export class Updater {
         // Installations from an older supervisor have no saved digest.
         const installed = { version, previous, sha256: sha256 || digest(bytes), refused, refused_at };
         if (!launcher?.equals(bytes)) {
-          if (!pending) writeJson(this.stateFile, { ...installed, previousSha256, previousPending, pending: true }, held);
+          // On the first update the launcher may be the only copy of the previous release.
+          if (VERSION_FORM.test(previous) && previousSha256 && launcher && digest(launcher) === previousSha256
+            && !complete(this.file(previous), previousSha256)) writePrivate(this.file(previous), launcher, held);
+          // A supervisor from 1.17.13 through 1.17.17 hears welcome over IPC, but only rolls a crash back while trial is set.
+          if (!pending || !trial) writeJson(this.stateFile, { ...installed, previousSha256, previousPending, trial: true, pending: true }, held);
           writePrivate(this.launcher, bytes, held);
         }
         writeJson(this.stateFile, installed, held);
@@ -170,7 +195,11 @@ export class Updater {
     return locked(this.stateFile, (held) => {
       const { state } = this;
       if (version && version !== state.version) return false;
-      if (!state.trial && !(incomplete && state.pending)) return false;
+      if (state.pending ? !incomplete : !state.trial) return false;
+      if (state.pending && VERSION_FORM.test(state.previous) && state.previousSha256 && !complete(this.launcher, state.previousSha256)) {
+        const previous = contents(this.file(state.previous));
+        if (previous && digest(previous) === state.previousSha256) writePrivate(this.launcher, previous, held);
+      }
       const pending = state.previousPending;
       writeJson(this.stateFile, {
         version: state.previous, sha256: state.previousSha256, refused: state.version, refused_at: Date.now(),
@@ -187,12 +216,29 @@ export class Updater {
  * can acknowledge its connection over IPC before it has room to save it.
  */
 export async function supervise({ updater, start, trialTime = 3 * 60_000 }) {
+  let fallback;
+  // Even a disk that refuses the rollback record must not prevent a
+  // verified previous copy from starting.
+  const undo = (version, { silent = false } = {}) => {
+    try {
+      return updater.back({ version, incomplete: !silent });
+    } catch (error) {
+      updater.log("update_rollback_pending", { error: updateFailure(error) });
+      const state = updater.state;
+      if (state.version !== version || (state.pending ? silent : !state.trial)) return false;
+      if (!VERSION_FORM.test(state.previous) || !state.previousSha256) return false;
+      if (silent && !complete(updater.file(state.previous), state.previousSha256) && !complete(updater.launcher, state.previousSha256)) return false;
+      fallback = { version: state.previous, sha256: state.previousSha256 };
+      return true;
+    }
+  };
   for (;;) {
-    const { version, trial, pending, sha256 } = updater.state;
+    const { version, trial, pending, sha256 } = fallback || updater.state;
+    fallback = undefined;
     const own = VERSION_FORM.test(version || "") && complete(updater.file(version), sha256) ? version : null;
     if (!own && (!sha256 || !complete(updater.launcher, sha256))) {
       if (trial || pending) {
-        updater.back({ version, incomplete: true });
+        if (!undo(version)) return 1;
         continue;
       }
       if (sha256) {
@@ -203,32 +249,42 @@ export async function supervise({ updater, start, trialTime = 3 * 60_000 }) {
     let timer;
     let connected = false;
     let reverted = false;
-    const child = start(own, () => {
-      connected = true;
-      clearTimeout(timer);
-    });
+    let child;
+    try {
+      child = start(own, () => {
+        connected = true;
+        clearTimeout(timer);
+      });
+    } catch (error) {
+      if ((trial || pending) && undo(version)) continue;
+      throw error;
+    }
+    let retrying = false;
     const check = () => {
       if (connected) return;
       try {
-        reverted = updater.state.trial && updater.back({ version });
+        const state = updater.state;
+        if (!state.trial || state.pending || state.version !== version) return;
+        reverted = retrying ? undo(version, { silent: true }) : updater.back({ version });
       } catch (error) {
-        // Disconnecting the worker would end an answer even if it just got through.
+        // Give an in-flight welcome a chance before stopping a silent worker.
         updater.log("update_rollback_pending", { error: updateFailure(error) });
-        timer = setTimeout(check, trialTime);
-        return;
+        retrying = true;
       }
       if (reverted) child.stop();
+      else if (retrying) timer = setTimeout(check, trialTime);
     };
-    if (trial && own && !connected) timer = setTimeout(check, trialTime);
+    if (trial && !pending && own && !connected) timer = setTimeout(check, trialTime);
     const code = await child.ended;
     clearTimeout(timer);
-    if (reverted || code === RESTART) continue;
+    if (code === ALREADY) return code;
+    const state = updater.state;
+    const unconfirmed = (trial || pending) && state.version === version && (state.trial || state.pending);
+    if (reverted || (code === RESTART && !unconfirmed)) continue;
     // Somebody ended it on purpose. That says nothing about the version, which goes on proving itself next time.
     if (code === 0) return code;
-    if (updater.state.trial && updater.state.version === own) {
-      updater.back({ version });
-      continue;
-    }
+    // A welcome protects a living worker from the deadline. Only settle confirms it across a crash.
+    if (unconfirmed && undo(version)) continue;
     return code;
   }
 }

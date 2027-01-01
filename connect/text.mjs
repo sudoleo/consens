@@ -103,6 +103,10 @@ const MESSAGES = {
   "later.go_on": ["Das Limit ist wieder frei. Mach weiter.", "The limit is free again. Continue."],
   "pair.code": ["Code von consens.io: ", "Code from consens.io: "],
   "pair.code_form": ["Der Code hat zehn Zeichen, zum Beispiel K7QXM-3PRTA.", "The code has ten characters, for example K7QXM-3PRTA."],
+  "pair.switch": [
+    "Dieser Computer ist mit {previous} verbunden. Mit {account} kannst du deine Abos hier nutzen. Der Wechsel unterbricht laufende Antworten und Aufgaben. Deine Chats bleiben gespeichert. Jetzt wechseln? (j/n, Enter = nein) ",
+    "This computer is connected to {previous}. With {account} you can use your plans here. Switching interrupts running answers and tasks. Your chats stay saved. Switch now? (y/n, Enter = no) ",
+  ],
   "pair.other": [
     "Dieser Computer ist im Moment mit {account} verbunden. Diese Verbindung wird ersetzt, die Chats bleiben gespeichert.",
     "This computer is currently connected to {account}. That connection will be replaced, its chats stay stored.",
@@ -112,22 +116,34 @@ const MESSAGES = {
     "This consens account will then be able to use your plans through this computer:\n\n  {account}\n\nIs that your own account? Connect? (y/n) ",
   ],
   "pair.browser": [
-    "\nDiesen Browser gleich mit erlauben? {name}\nSag nur Ja, wenn auf consens.io vor dir dieselbe Zahl steht: {number}\nTippe j zum Erlauben oder n zum Überspringen (Enter = nein) ",
-    "\nAllow this browser right away? {name}\nSay yes only if consens.io in front of you shows the same number: {number}\nType y to allow or n to skip (Enter = no) ",
+    "\nVergleiche die Zahl für {name} mit der auf consens.io.\n\n  {number}\n\nStimmen die Zahlen überein? Mit j verbindest du diesen Computer und erlaubst den Browser. Mit n oder Enter brichst du ab. ",
+    "\nCompare the number for {name} with the one on consens.io.\n\n  {number}\n\nDo they match? Type y to connect this computer and allow the browser. Type n or press Enter to cancel. ",
   ],
-  "pair.browser_no": ["Dieser Browser ist noch nicht freigegeben. Auf consens.io kannst du ihn unter Einstellungen → Verbindungen → Dieses Gerät erlauben.", "This browser hasn’t been approved. You can allow it on consens.io under Settings → Connections → This device."],
+  "pair.browser_no": [
+    "Der Browser wurde nicht freigegeben. Hol dir auf consens.io eine neue Zeile und vergleiche die Zahlen noch einmal.",
+    "The browser wasn’t approved. Get a new line on consens.io and compare the numbers again.",
+  ],
   "pair.window": ["Bestätige die Verbindung jetzt in der consens-App auf diesem Computer.", "Now confirm the connection in the consens app on this computer."],
   "pair.busy": ["In der consens-App ist schon eine Verbindung offen. Schließ sie dort erst ab.", "A connection is already being set up in the consens app. Finish it there first."],
-  "pair.declined": ["Nicht verbunden. Es wurde nichts freigegeben.", "Not connected. Nothing was shared."],
+  "pair.cancelled": ["Verbindungsversuch abgebrochen. Hol dir auf consens.io unter Einstellungen → Verbindungen eine neue Zeile.", "Connection cancelled. Get a new line on consens.io under Settings → Connections."],
+  "pair.declined": ["Nicht verbunden. Melde dich auf consens.io mit dem richtigen Konto an und hol dir eine neue Zeile unter Einstellungen → Verbindungen.", "Not connected. Sign in to the right account on consens.io and get a new line under Settings → Connections."],
   "pair.no_terminal": [
-    "Zum Verbinden braucht es ein Terminal, in dem du antworten kannst. Starte dort: {command} pair",
-    "Connecting needs a terminal you can answer in. Run there: {command} pair",
+    "Hol dir auf consens.io eine neue Zeile und füge sie in ein Terminal ein, in dem du antworten kannst.",
+    "Get a new line on consens.io and paste it into a terminal where you can answer.",
   ],
   "pair.still": ["Dieser Computer bleibt mit {account} verbunden.", "This computer stays connected to {account}."],
   "pair.starting": ["Connect startet. Lass dieses Fenster noch offen.", "Starting Connect. Keep this window open for now."],
   "pair.foreground": [
-    "Windows hat den Hintergrundstart nicht bestätigt. Connect startet jetzt in diesem Fenster. Lass es offen und mach auf consens.io weiter.",
-    "Windows hasn’t confirmed the background start. Connect will run in this window. Leave it open and continue on consens.io.",
+    "Der Hintergrundstart wurde nicht bestätigt. Connect startet jetzt in diesem Fenster. Lass es vorerst offen.",
+    "Background startup wasn’t confirmed. Connect will run in this window. Keep it open for now.",
+  ],
+  "pair.running": [
+    "Verbunden. Lass dieses Fenster offen und mach auf consens.io weiter.",
+    "Connected. Leave this window open and continue on consens.io.",
+  ],
+  "pair.failed": [
+    "Connect läuft in diesem Fenster nicht mehr. Repariere den Hintergrundstart im Terminal mit {command} repair",
+    "Connect is no longer running in this window. To repair background startup, run {command} repair",
   ],
   "pair.done": ["Verbunden. Du kannst dieses Fenster schließen und auf consens.io weitermachen.", "Connected. You can close this window and continue on consens.io."],
   "pair.waiting": [
@@ -137,6 +153,22 @@ const MESSAGES = {
   "pair.no_service": [
     "Der automatische Start ließ sich hier nicht einrichten. Solange dieses Fenster offen bleiben kann, geht es so: {command} run",
     "Starting automatically could not be set up here. While this window can stay open, this works: {command} run",
+  ],
+  "repair.done": ["Der Hintergrundstart ist eingerichtet. Mach auf consens.io weiter.", "Background startup is set up. Continue on consens.io."],
+  "repair.missing": ["Installiere Connect über Einstellungen → Verbindungen auf consens.io erneut.", "Reinstall Connect from Settings → Connections on consens.io."],
+  "repair.not_running": ["Connect läuft nicht. Melde dich am Computer ab und wieder an.", "Connect isn’t running. Sign out of your computer and back in."],
+  "repair.failed": ["Der Hintergrundstart konnte nicht repariert werden. Prüfe deine Installation mit consens-connect doctor.", "Background startup couldn’t be repaired. Check the installation with consens-connect doctor."],
+  "error.expired_code": [
+    "Der Code ist abgelaufen. Hol dir auf consens.io eine neue Zeile.",
+    "This code has expired. Get a new line on consens.io.",
+  ],
+  "error.used_code": [
+    "Dieser Code wurde schon verwendet. Prüfe unter Einstellungen → Verbindungen, ob der Computer verbunden ist. Wenn er fehlt, hol dir eine neue Zeile.",
+    "This code has already been used. Check Settings → Connections for this computer. If it’s missing, get a new line.",
+  ],
+  "error.replaced_code": [
+    "Eine neuere Verbindung hat diesen Code ersetzt. Nutze die neueste Zeile auf consens.io.",
+    "A newer connection replaced this code. Use the latest line on consens.io.",
   ],
   "error.invalid_code": [
     "Dieser Code gilt nicht mehr. Hol dir auf consens.io einen neuen.",
@@ -199,7 +231,10 @@ const MESSAGES = {
   "state.installing": ["{name}: wird installiert.", "{name}: being installed."],
   "state.signing_in": ["{name}: Die Anmeldung im Browser läuft.", "{name}: the sign-in in the browser is open."],
   "state.error": ["{name}: antwortet gerade nicht richtig ({detail}).", "{name}: does not respond properly right now ({detail})."],
-  "state.update_required": ["Claude: Claude Code ist zu alt. Aktualisieren: claude update", "Claude: Claude Code is too old. Update it: claude update"],
+  "state.update_required": [
+    "Claude Code ist zu alt. Aktualisiere es auf diesem Computer über den Weg, auf dem du es installiert hast.",
+    "Claude Code is out of date. Update it on this computer using the same method you used to install it.",
+  ],
   "state.update_required.gemini": ["Gemini: Googles Programm agy ist zu alt. Aktualisieren: agy update", "Gemini: Google's program agy is too old. Update it: agy update"],
   "state.not_eligible": ["{name}: Dieses Abo lässt sich hier nicht nutzen.", "{name}: this plan cannot be used here."],
   "login.first": ["Das ChatGPT-Programm von OpenAI wird geladen, etwa 150 MB.", "Downloading OpenAI's ChatGPT program, about 150 MB."],
@@ -236,7 +271,7 @@ const MESSAGES = {
   3  Neuer Ordner: arbeiten nur im Ordner des Chats.
 
 Im einzelnen Chat kannst du immer weniger wählen, hier später ändern: consens-connect access
-1, 2 oder 3 (Enter = 1): `,
+1, 2 oder 3 (Enter = 3): `,
     `What may your chats do on this computer at most?
 
   1  Whole computer: work everywhere, without asking, with all the rights you have here.
@@ -244,7 +279,11 @@ Im einzelnen Chat kannst du immer weniger wählen, hier später ändern: consens
   3  New folder: work only in the chat's folder.
 
 In a single chat you can always choose less, and change this later: consens-connect access
-1, 2 or 3 (Enter = 1): `,
+1, 2 or 3 (Enter = 3): `,
+  ],
+  "access.confirm_all": [
+    "Mit „Ganzer Computer“ dürfen Chats überall Dateien ändern und Befehle mit deinen Rechten ausführen, ohne zu fragen. Vollzugriff erlauben? (j/n, Enter = nein) ",
+    "Whole computer lets chats change files anywhere and run commands with your permissions without asking. Allow full access? (y/n, Enter = no) ",
   ],
   "access.question": [
     `
@@ -316,6 +355,11 @@ In a single chat you can always choose less, and change this later: consens-conn
   ],
   "window.folders": ["Ordner auswählen …", "Choose a folder…"],
   "window.all": ["Ganzer Computer", "Whole computer"],
+  "window.confirm_all": ["Vollzugriff erlauben", "Allow full access"],
+  "window.whole": [
+    "Chats dürfen überall Dateien lesen und ändern und mit deinen Rechten Befehle ausführen, ohne zu fragen.",
+    "Chats may read and change files anywhere and run commands with your permissions without asking.",
+  ],
   "window.keep": ["Nichts ändern", "Change nothing"],
   "window.folder": ["In welchem Ordner darf consens arbeiten?", "Which folder may consens work in?"],
   "window.device": ["Dieses Gerät erlauben?", "Allow this device?"],
@@ -347,6 +391,61 @@ In a single chat you can always choose less, and change this later: consens-conn
   "asks.number": ["Nummer oder eigene Antwort: ", "Number or your own answer: "],
   "asks.numbers": ["Nummern mit Komma oder eigene Antwort: ", "Numbers with commas, or your own answer: "],
   "doctor.version": ["consens connect {version}, Node {node}, {system}", "consens connect {version}, Node {node}, {system}"],
+  "doctor.paired": ["Dieser Computer ist gekoppelt.", "This computer is paired."],
+  "doctor.approved": ["Ein Browser ist freigegeben.", "A browser is approved."],
+  "doctor.unapproved": ["Noch kein Browser freigegeben. In consens unter Einstellungen → Verbindungen anfragen und hier bestätigen.", "No approved browser yet. Ask in consens under Settings → Connections and confirm here."],
+  "doctor.waiting": ["Die Browserfreigabe wartet auf deine Bestätigung.", "Browser approval is waiting for your confirmation."],
+  "doctor.access_read": ["Die Browserfreigabe konnte nicht geprüft werden.", "Could not check browser approval."],
+  "doctor.program": ["Programmversion {version}.", "Program version {version}."],
+  "doctor.outdated": ["Version {version} läuft. Version {available} ist verfügbar.", "Running version {version}. Version {available} is available."],
+  "doctor.rollback": ["Das Update konnte nicht starten. Version {version} läuft weiter.", "The update could not start. Version {version} is still running."],
+  "doctor.update_failed": ["Das Update hat nicht geklappt. Versuche es noch einmal.", "The update failed. Try again."],
+  "doctor.auto": ["Die App startet beim Anmelden.", "The app starts when you log in."],
+  "doctor.no_auto": ["Aktiviere im Menü von consens „Beim Anmelden starten“.", "Turn on “Start at login” in the consens menu."],
+  "doctor.check_auto": ["Prüfe „Beim Anmelden starten“ im Menü von consens.", "Check “Start at login” in the consens menu."],
+  "doctor.other": ["Der Hintergrundstart gehört zu einer anderen Installation. Öffne diese Installation, um ihn dort zu ändern.", "Background startup belongs to another installation. Open that installation to change it."],
+  "doctor.busy": ["Connect ist noch beschäftigt oder reagiert gerade nicht. Warte, bis alle Antworten fertig sind, und versuche es noch einmal.", "Connect is busy or temporarily unresponsive. Wait for all replies to finish, then try again."],
+  "doctor.provider_busy": ["{name} ist beschäftigt. Warte, bis die laufende Arbeit beendet ist, und versuche es noch einmal.", "{name} is busy. Wait for the current work to finish and try again."],
+  "doctor.cancelled": ["Anmeldung bei {name} abgebrochen.", "Sign-in to {name} was canceled."],
+  "doctor.models_stale": ["Die letzte Modellliste von {name} ist eventuell veraltet. Versuche es später erneut.", "The last model list from {name} may be out of date. Try again later."],
+  "doctor.claude_broken": ["Die Verknüpfung zu Claude Code ist defekt. Repariere sie am Installationsort und prüfe erneut.", "The Claude Code link is broken. Repair it where you installed Claude Code and check again."],
+  "doctor.disabled": ["Erlaube den Hintergrundstart in den Anmeldeoptionen deines Computers.", "Allow background startup in your computer’s settings."],
+  "doctor.permission": ["Dein Benutzerkonto darf den Hintergrundstart nicht ändern. Bitte die Systemverwaltung um Freigabe.", "Your user account can’t change background startup. Ask your administrator for permission."],
+  "doctor.no_space": ["Mach Platz auf diesem Computer frei und versuche es erneut.", "Free up space on this computer and try again."],
+  "doctor.scheduler": ["Prüfe in der Windows-Aufgabenplanung, ob die Aufgabe für consens aktiviert ist.", "Check that the consens task is enabled in Windows Task Scheduler."],
+  "doctor.launchagent": ["Prüfe in den Systemeinstellungen unter Allgemein → Anmeldeobjekte, ob consens im Hintergrund laufen darf.", "Check System Settings → General → Login Items and allow consens to run in the background."],
+  "doctor.systemd": ["Prüfe, ob systemd in deiner Benutzersitzung läuft.", "Check that systemd is running in your user session."],
+  "doctor.not_running": ["Der Dienst läuft nicht. Starte ihn mit {command} repair.", "The service is not running. Start it with {command} repair."],
+  "doctor.sleep_unknown": ["Die Zeit bis zum Ruhezustand ist unbekannt.", "The sleep timer is unknown."],
+  "doctor.unknown": ["Unbekannt.", "Unknown."],
+  "doctor.installed": ["{name} ist installiert.", "{name} is installed."],
+  "doctor.missing": ["Das Programm für {name} fehlt.", "The program for {name} is missing."],
+  "doctor.download": ["Der Download für {name} ist fehlgeschlagen. Prüfe das Netz und versuche es erneut.", "The download for {name} failed. Check the network and try again."],
+  "doctor.compatible": ["{name} unterstützt diese Version.", "This version works with {name}."],
+  "doctor.update_required": ["Das Programm für {name} ist veraltet.", "The program for {name} is out of date."],
+  "doctor.update_manual": ["Aktualisiere {name} auf dem Weg, auf dem du es installiert hast.", "Update {name} the same way you installed it."],
+  "doctor.installing": ["Das Programm für {name} wird geladen.", "Downloading the program for {name}."],
+  "doctor.signing_in": ["Die Anmeldung bei {name} läuft.", "Signing in to {name}."],
+  "doctor.signed_in": ["Bei {name} angemeldet.", "Signed in to {name}."],
+  "doctor.signed_out": ["Bei {name} abgemeldet.", "Signed out of {name}."],
+  "doctor.not_eligible": ["Dieses Konto oder dieser Arbeitsbereich ist für {name} nicht freigeschaltet.", "This account or workspace cannot use {name} here."],
+  "doctor.plan_permission": ["Die Freigabe zur Nutzung des ChatGPT-Abos fehlt.", "Permission to use the ChatGPT plan is missing."],
+  "doctor.claude_missing": ["Claude Code fehlt. Installiere es auf diesem Computer.", "Claude Code is missing. Install it on this computer."],
+  "doctor.claude_api": ["Ein API-Schlüssel ist kein Claude-Abo.", "An API key is not a Claude plan."],
+  "doctor.claude_free": ["Claude Code braucht ein bezahltes Abo.", "Claude Code needs a paid plan."],
+  "doctor.account_unnamed": ["{name} meldet kein eindeutiges Konto. Melde dich dort neu an.", "{name} did not identify the account. Sign in there again."],
+  "doctor.verify": ["Google benötigt eine Bestätigung.", "Google needs verification."],
+  "doctor.login_expired": ["Die Anmeldung bei {name} ist abgelaufen.", "Your sign-in to {name} has expired."],
+  "doctor.browser_failed": ["Der Browser konnte die Anmeldung für {name} nicht öffnen.", "The browser could not open sign-in for {name}."],
+  "doctor.network_unreachable": ["{name} ist nicht erreichbar. Prüfe die Internetverbindung.", "Cannot reach {name}. Check the internet connection."],
+  "doctor.provider_error": ["Der Stand von {name} ist unbekannt. Prüfe ihn erneut.", "The status of {name} is unknown. Check again."],
+  "doctor.models": ["{name} meldet diese Anzahl an Modellen: {count}.", "Number of models reported by {name}: {count}."],
+  "doctor.models_empty": ["{name} meldet keine Modelle.", "{name} reports no models."],
+  "doctor.models_unavailable": ["Die Modellliste von {name} ließ sich nicht laden.", "Could not load the model list for {name}."],
+  "doctor.limit": ["Das Limit für {name} ist erreicht. {until}", "The limit for {name} has been reached. {until}"],
+  "doctor.available": ["Für {name} ist kein volles Zeitfenster gemeldet.", "No full usage window reported for {name}."],
+  "doctor.working": ["Die Reparatur läuft.", "Repair in progress."],
+  "doctor.repair_failed": ["Die Reparatur hat nicht geklappt.", "The repair failed."],
   "doctor.service_state": ["Letzte Meldung des Dienstes zu den Anbietern", "Last provider status reported by the service"],
   "doctor.home": ["Connect-Daten", "Connect data"],
   "doctor.chats": ["Chatverläufe", "Chat history"],
@@ -386,6 +485,10 @@ In a single chat you can always choose less, and change this later: consens-conn
     "This computer holds {count} chats from your plans. They exist only here. Delete them too? (y/n) ",
   ],
   "uninstall.kept": ["Die Chats bleiben in {folder}.", "The chats stay in {folder}."],
+  "uninstall.service": [
+    "Der Hintergrundstart ließ sich nicht entfernen. Die Installation bleibt erhalten. Versuche es mit {command} uninstall erneut.",
+    "Could not remove background startup. The installation is still in place. Try {command} uninstall again.",
+  ],
   "uninstall.done": ["consens connect ist entfernt.", "consens connect has been removed."],
   "uninstall.files": ["Deine Dateien in {folder} sind noch da.", "Your files in {folder} are still there."],
   "uninstall.listed": [
@@ -407,6 +510,7 @@ In a single chat you can always choose less, and change this later: consens-conn
   devices          freigegebene Geräte ansehen und wegnehmen
   commands on|off  Befehle auf diesem Computer erlauben oder abschalten
   doctor           prüfen, ob alles in Ordnung ist
+  repair           Hintergrundstart reparieren
   uninstall        alles wieder entfernen`,
     `consens connect connects your Claude and ChatGPT plans to consens.io.
 
@@ -421,6 +525,7 @@ In a single chat you can always choose less, and change this later: consens-conn
   devices          see approved devices and take them away
   commands on|off  allow or turn off commands on this computer
   doctor           check whether everything is in order
+  repair           repair background startup
   uninstall        remove everything again`,
   ],
 };

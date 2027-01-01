@@ -3,7 +3,7 @@ import hashlib
 import logging
 import re
 import time
-from typing import Optional
+from typing import Literal, Optional
 
 from firebase_admin import auth
 from fastapi import APIRouter, BackgroundTasks, Request, Body, HTTPException
@@ -48,6 +48,7 @@ class RegisterRequest(BaseModel):
     # saved to the iPhone home screen, whose own storage a link from the mail
     # (it opens Safari) never reaches.
     password_setup: bool = False
+    connect: Literal["setup"] | None = None
 
     @field_validator("email")
     @classmethod
@@ -129,13 +130,16 @@ async def register_user(
         # anonymous caller cannot distinguish them with a follow-up login.
         user, created = await asyncio.to_thread(find_or_provision_user, email)
         first = created or needs_password_setup(user)
+        mail_options = {"language": request_language(request)}
+        if data.connect:
+            mail_options["connect"] = data.connect
         if data.password_setup:
             background_tasks.add_task(
-                deliver_password_setup_email, email, setup=first, language=request_language(request),
+                deliver_password_setup_email, email, setup=first, **mail_options,
             )
         else:
             background_tasks.add_task(
-                deliver_sign_in_email, email, uid=user.uid, first=first, language=request_language(request),
+                deliver_sign_in_email, email, uid=user.uid, first=first, **mail_options,
             )
         if created:
             background_tasks.add_task(

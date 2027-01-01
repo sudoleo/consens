@@ -21,6 +21,8 @@ macro_rules! words {
 
 words! {
     connect_title: "Diesen {} mit\nconsens verbinden?", "Connect this {}\nto consens?";
+    right_account: "Falsches Konto? Brich ab, melde dich auf consens.io mit deinem Konto an und starte die Verbindung erneut.", "Wrong account? Cancel, sign in to your account on consens.io and start again.";
+    confirm_all: "Vollzugriff erlauben", "Allow full access";
     also_allowed: "Erlaubt auch diesen Browser:", "Also allows this browser:";
     connect: "Verbinden", "Connect";
     cancel: "Abbrechen", "Cancel";
@@ -91,6 +93,10 @@ words! {
     browser: "Weiter im Browser", "Continue in browser";
     newer: "Neue Version laden", "Get the new version";
     autostart: "Beim Anmelden starten", "Start at login";
+    handover: "Connect läuft weiter wie bisher", "Connect keeps running as before";
+    login_needed: "Autostart erlauben und erneut versuchen", "Allow login and try again";
+    move_first: "In Programme legen und dort öffnen", "Move to Applications and open there";
+    login_blocked: "Autostart gesperrt. Einstellungen prüfen", "Startup blocked. Check settings";
     quit: "Beenden", "Quit";
     chat: "Chat", "Chat";
 

@@ -403,3 +403,9 @@ def test_the_browser_keeps_and_checks_the_settings_the_server_stores():
     assert sorted(json.loads(const("HIGHLIGHT_FILTERS")) + ["none"]) == choices(fields["consensus_highlights"].annotation)
     definitions = re.search(r"const DEFINITIONS = Object\.freeze\(\{(.+?)\}\);", source, re.DOTALL).group(1)
     assert re.findall(r"^    (\w+):", definitions, re.MULTILINE) == list(user_settings.SETTING_NAMES)
+
+
+def test_setup_wish_carries_only_known_plan_choices():
+    for plan in ("chatgpt", "claude", "gemini", "both", "other"):
+        data = {"plan_wish": {"day": "2026-12-22", "opened": False, "scope": plan}}
+        assert user_settings.sanitize_settings(data) == ({} if plan == "other" else data)

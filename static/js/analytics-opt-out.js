@@ -48,6 +48,10 @@
     if ((window.navigator && window.navigator.webdriver) || /HeadlessChrome|PhantomJS|Lighthouse/i.test(agent) || botScreen(agent)) {
       return false;
     }
+    if (type === "event" && payload?.name?.startsWith("app_connect_") && window.App?.connectFunnel) {
+      const data = window.App.connectFunnel.count(payload.name, payload.data);
+      return data ? { ...payload, data, url: window.location.origin, referrer: "", title: "consens.io app" } : false;
+    }
     // A fragment can carry a question (/app#q=). app-bootstrap.js takes it
     // out of the address at once and data-exclude-hash should drop it, but
     // the script comes from Umami's servers and may change: none leaves here.

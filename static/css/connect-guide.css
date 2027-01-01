@@ -57,6 +57,10 @@
 .guide-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 40px 24px; margin: 28px 0 0; padding: 0; list-style: none; }
 .guide-steps > li { scroll-margin-top: 24px; }
 ol.guide-steps { counter-reset: step; }
+@media (min-width: 821px) {
+  ol.guide-steps { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+.guide .guide-confirm { max-width: 320px; margin-block: 16px; }
 ol.guide-steps > li { counter-increment: step; }
 .guide h3 { margin: 20px 0 6px; color: var(--heading); font-size: var(--font-size-lg); font-weight: var(--font-weight-semibold); letter-spacing: var(--tracking-tight); line-height: 1.3; }
 ol.guide-steps h3::before { content: counter(step) "\2002"; color: var(--muted); font-weight: var(--font-weight-regular); }

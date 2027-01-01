@@ -7,9 +7,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { iso, modelName } from "../frames.mjs";
+import { modelName } from "../frames.mjs";
 import { Guard, ownProxy } from "../guard.mjs";
-import { changeSettings, privateDir, readJson, writeJson, writePrivate } from "../paths.mjs";
+import { changeSettings, noSpace, privateDir, readJson, writeJson, writePrivate } from "../paths.mjs";
 import { commandMode, passedOn, validModel } from "../policy.mjs";
 import { run } from "../process.mjs";
 import { accountKey, maskAccount } from "../text.mjs";
@@ -20,13 +20,19 @@ import { ClaudeSession, findClaude, readClaudeModels, readClaudeUsage } from "./
 import { ClaudeAccount } from "./claude_account.mjs";
 import { findGemini, GeminiSession, geminiFailure, geminiStatus, readGeminiModels, readGeminiUsage } from "./gemini.mjs";
 import { lendKeys } from "./server_keys.mjs";
-import { ChatGPTAccount } from "./siwc.mjs";
+import { ChatGPTAccount, unreachable } from "./siwc.mjs";
 
 const EMPTY = { state: "absent", detail: "", account: "", plan: "", models: [], usage: [], usage_at: "" };
 const LOOK_AGAIN = 10_000;
 const USAGE_AGAIN = 60_000;
 const WINDOWS = ["five_hour", "seven_day"];
 const FULL_LOOK = 10 * 60_000;
+// Only Unix times in seconds or milliseconds. Refusals without a trustworthy time still count.
+function resetMillis(value) {
+  const ms = value >= 1e12 ? Number(value) : value * 1000;
+  return ms > 0 && ms < 4102444800000 ? ms : 0;
+}
+
 const LONGEST_TIMER = 2 ** 31 - 1;
 /** Before each time it is asked who is signed in, in ms. A program that is at work keeps touching the files looked at, so there has to be a moment between two of its writes. */
 const ASK_AGAIN = [0, 50, 200, 500];
@@ -35,6 +41,26 @@ const ASKED_ENOUGH = 3000;
 /** So often a look begins anew because somebody asked meanwhile who is signed in. */
 const LOOKS = 3;
 const GONE = ["signed_out", "absent"];
+const SETTING_UP = ["installing", "signing_in"];
+
+function withModels(status, models) {
+  return { ...status, detail: models.length ? "" : "models_empty", models };
+}
+
+function withoutModels(status, error) {
+  const offline = error.code === "network_unreachable" || unreachable(error);
+  return { ...status, detail: offline ? "network_unreachable" : "models_unavailable", models: [] };
+}
+
+function loginFailure(error) {
+  // The download wraps a network or filesystem error in the archive's own failure.
+  if (noSpace(error) || noSpace(error.cause)) return "disk_full";
+  if (unreachable(error) || unreachable(error.cause)) return "network_unreachable";
+  if (error.code === "busy") return "cancelled";
+  const known = ["plan_permission", "models_empty", "models_unavailable", "cancelled", "not_eligible", "provider_busy", "browser_failed", "login_expired", "network_unreachable", "disk_full"];
+  return known.includes(error.code) ? error.code : "provider_error";
+}
+
 /** Whose plan it is when nobody can say so. Nothing goes on with it, also not what began with it. */
 export const UNKNOWN = "?";
 
@@ -42,8 +68,8 @@ export const UNKNOWN = "?";
 export async function sandboxReady() {
   if (process.platform === "darwin") return fs.existsSync("/usr/bin/sandbox-exec");
   if (process.platform !== "linux") return false;
-  const { code } = await run("bwrap", ["--ro-bind", "/", "/", "--unshare-all", "true"], { timeout: 5000 });
-  const { code: socat } = await run("socat", ["-V"], { timeout: 5000 });
+  const { code } = await run("/usr/bin/bwrap", ["--ro-bind", "/", "/", "--unshare-all", "true"], { timeout: 5000 });
+  const { code: socat } = await run("/usr/bin/socat", ["-V"], { timeout: 5000 });
   return code === 0 && socat === 0;
 }
 
@@ -59,21 +85,33 @@ function claudeMarks(home = os.homedir()) {
 }
 
 export class RealClaude {
-  constructor({ paths, log = () => {} }) {
-    Object.assign(this, { paths, log, program: null, guard: new Guard(), accounts: new ClaudeAccount(), installer: new ClaudeInstaller({ log }), keeper: new ClaudeKeeper({ log }) });
+  constructor({ paths, log = () => {}, find = findClaude }) {
+    Object.assign(this, { paths, log, find, program: null, guard: new Guard(), accounts: new ClaudeAccount(), installer: new ClaudeInstaller({ log, find }), keeper: new ClaudeKeeper({ log }) });
   }
 
   async look() {
     // `pair` runs in the user's own terminal and knows a PATH the service does not get.
     const hint = readJson(this.paths.settings, {})?.claude;
-    this.program = await findClaude({ hint });
+    const program = this.program = await this.find({ hint });
+    if (!program?.outdated) this.installer.offerFor = null;
     // `missed`: why it could not be put here when somebody asked for it (vendor.mjs).
-    if (!this.program) return { ...EMPTY, detail: this.missed || "" };
-    if (this.program.outdated) return { ...EMPTY, state: "error", detail: "update_required" };
-    const status = await this.accounts.status(this.program.command, { anew: true });
-    const models = status.state === "ready" ? await readClaudeModels({ command: this.program.command }) : [];
-    if (!models) return { ...EMPTY, state: "signed_out", detail: "signed_out" };
-    return { ...EMPTY, ...status, models };
+    if (!program) return { ...EMPTY, detail: this.installer.brokenLink() ? "claude_broken" : this.missed || "claude_missing" };
+    const { command } = program;
+    if (program.outdated) {
+      const target = this.installer.offer(program);
+      const detail = program.installation ? (this.missed === "update_failed" ? this.missed : "update_required") : "update_manual";
+      return { ...EMPTY, path: command, state: "error", detail, ...(target && { target }) };
+    }
+    this.missed = "";
+    const status = { ...EMPTY, path: command, ...await this.accounts.status(command, { anew: true }) };
+    if (status.state !== "ready") return status;
+    try {
+      const models = await readClaudeModels({ command });
+      if (!models) return { ...EMPTY, path: command, state: "signed_out", detail: "signed_out" };
+      return withModels(status, models);
+    } catch (error) {
+      return withoutModels(status, error);
+    }
   }
 
   marks() {
@@ -171,17 +209,24 @@ export class RealChatGPT {
   }
 
   async look() {
-    const { state, detail, email, owner = accountKey(email) } = this.account.status();
+    if (!this.cleaned) this.cleaned = await this.account.cleanup().catch(() => false);
+    const record = this.account.record();
+    const { state, detail, email, owner = accountKey(email) } = this.account.status(record);
     const account = maskAccount(email);
-    if (state !== "ready") return { ...EMPTY, state, detail, account, owner };
+    if (state === "signed_out" && this.unsigned) return { ...EMPTY, state, detail: this.unsigned };
+    if (state !== "ready") return { ...EMPTY, state, detail: detail === "not_eligible" ? "plan_permission" : detail, account, owner };
+    const status = { ...EMPTY, state, account, owner, registration: record.registration, local: !record.registration };
     try {
-      const models = await readChatGPTModels(await this.account.accessToken());
-      return { ...EMPTY, state: "ready", account, owner, models };
+      const confirmed = this.confirmed;
+      this.confirmed = null;
+      const models = confirmed?.registration && confirmed.registration === this.account.registration
+        ? confirmed.models : await readChatGPTModels(await this.account.accessToken());
+      return withModels(status, models);
     } catch (error) {
-      const code = error.status === 401 ? "signed_out" : error.status === 403 ? "not_eligible" : error.code || "provider_busy";
-      if (code === "signed_out" || code === "not_eligible") return { ...EMPTY, state: code === "signed_out" ? code : "error", detail: code, account, owner };
-      // OpenAI cannot be reached right now, which says nothing about the sign-in.
-      return { ...EMPTY, state: "ready", account, owner, models: null };
+      const code = error.status === 401 ? "signed_out" : error.code || (error.status === 403 ? "not_eligible" : "");
+      if (["signed_out", "login_expired"].includes(code)) return { ...status, state: "signed_out", detail: code };
+      if (["not_eligible", "plan_permission"].includes(code)) return { ...status, state: "error", detail: code };
+      return withoutModels(status, error);
     }
   }
 
@@ -198,11 +243,24 @@ export class RealChatGPT {
     }
   }
 
-  async login(progress) {
-    progress("installing");
-    await this.program.ensure();
+  async login(progress, beforeCommit) {
+    if (!this.program.command) {
+      if (progress("installing") === false) return;
+      await this.program.ensure();
+    }
     if (progress("signing_in") === false) return;
-    await this.account.signIn(this.openPage);
+    let models;
+    const signed = await this.account.signIn(this.openPage, { another: true, beforeCommit, validate: async token => {
+      try {
+        models = await readChatGPTModels(token);
+      } catch (error) {
+        if (error.status === 403) throw Object.assign(error, { code: error.code || "not_eligible" });
+        if (unreachable(error)) throw error;
+        throw Object.assign(error, { code: error.status === 401 ? "login_expired" : "models_unavailable" });
+      }
+      if (!models.length) throw Object.assign(new Error("models"), { code: "models_empty" });
+    } });
+    if (models) this.confirmed = { registration: signed.registration, models };
   }
 
   reopen() {
@@ -223,22 +281,26 @@ export class RealChatGPT {
    * required"), and OpenAI offers nothing else.
    */
   async usage(_session, owner, signal) {
+    const { user, workspace } = this.account.record() || {};
+    if (!user || !workspace) return null;
     const command = await findCodex();
-    return command && !signal?.aborted && owner === this.whose().owner ? readCodexUsage({ command, owner, signal }) : null;
+    return command && !signal?.aborted && owner === this.whose().owner ? readCodexUsage({ command, user, workspace, signal }) : null;
   }
 
   async open({ workspace, reads, tmp, model, effort, commands, access, session, instructions, home, tools, servers, memory, review, mend, copy, onIdleLimits, search }) {
+    const registration = this.account.registration;
     const command = await this.program.ensure();
     // Asked here so that a sign-in that ended says so, instead of a program that cannot start.
-    await this.account.accessToken();
+    const token = () => this.account.accessToken({ registration });
+    await token();
     const codexHome = path.join(mend ? copy : home, "codex");
     if (mend && session) copyThread(path.join(home, "codex"), codexHome, session);
-    const shared = path.join(this.paths.chatgpt, "models_cache.json");
+    const shared = path.join(this.paths.chatgpt, `models-${registration}.json`);
     passOn(shared, path.join(codexHome, "models_cache.json"));
     const takeBack = lendKeys(path.join(this.paths.chatgpt, "servers.json"), codexHome, Boolean(!mend && servers?.length));
     const opened = new ChatGPTSession({
-      command, codexHome, workspace: mend ? privateDir(path.join(copy, "empty")) : workspace, tmp, model, effort: mend || review ? passedOn(effort, "") : effort, session, instructions, onIdleLimits, search, onSpent: this.onSpent, tokenCommand: this.tokenCommand,
-      token: () => this.account.accessToken(), log: this.log,
+      command, codexHome, workspace: mend ? privateDir(path.join(copy, "empty")) : workspace, tmp, model, effort: mend || review ? passedOn(effort, "") : effort, session, instructions, onIdleLimits, search, onSpent: this.onSpent, tokenCommand: [...this.tokenCommand, registration],
+      token, log: this.log,
       ...(mend ? { commands: "", mend } : { commands, access, reads, tools, servers, memory, review }),
       ...(mend || review ? {} : { fast: () => this.fast() }),
     });
@@ -259,8 +321,9 @@ export class RealGemini {
     this.program = await this.find();
     // `missed` and `unsigned`: why it could not be put here, or signed in to, when somebody asked for it (vendor.mjs).
     if (!this.program) return { ...EMPTY, detail: this.missed || "" };
-    if (this.program.outdated) return { ...EMPTY, state: "error", detail: "update_required" };
-    const status = { ...EMPTY, ...await geminiStatus(this.program.command) };
+    const { command } = this.program;
+    if (this.program.outdated) return { ...EMPTY, path: command, state: "error", detail: "update_required" };
+    const status = { ...EMPTY, path: command, ...await geminiStatus(command) };
     if (status.detail === "account_unnamed") this.log("account_unknown", { provider: "gemini" });
     if (status.state !== "ready") {
       if (status.detail !== "signed_out" || !this.unsigned) return status;
@@ -270,13 +333,13 @@ export class RealGemini {
     this.unsigned = "";
     this.signIn.forgetPage();
     try {
-      return { ...status, models: await readGeminiModels({ command: this.program.command, dir: this.paths.gemini }) };
+      return withModels(status, await readGeminiModels({ command, dir: this.paths.gemini }));
     } catch (error) {
       const code = geminiFailure(error);
-      if (code === "signed_out") return { ...EMPTY, state: code, detail: code };
+      if (code === "signed_out") return { ...EMPTY, path: command, state: code, detail: code };
       if (code === "not_eligible") return { ...status, state: "error", detail: code };
       this.log("look_failed", { provider: "gemini", code });
-      return { ...status, models: null };
+      return withoutModels(status, error);
     }
   }
 
@@ -306,8 +369,8 @@ export class RealGemini {
 
 export class Providers {
   /** `session(id, owner)` is a provider program that is running anyway for this account, or null. */
-  constructor({ drivers, paths, scope = "", session = () => null, onChange = () => {}, log = () => {} }) {
-    Object.assign(this, { drivers, paths, scope, session, onChange, log });
+  constructor({ drivers, paths, scope = "", busy = () => false, switched = () => {}, session = () => null, onChange = () => {}, log = () => {} }) {
+    Object.assign(this, { drivers, paths, scope, busy, switched, session, onChange, log });
     this.allowed = [];
     /** A computer can have fewer drivers than there are plans. */
     this.ids = PROVIDERS.filter((id) => drivers[id]);
@@ -325,6 +388,7 @@ export class Providers {
     this.looking = {};
     this.looked = {};
     this.freeAt = {};
+    this.resetAt = {};
     this.usedUpAt = {};
     this.acceptedSince = {};
     this.who = {};
@@ -399,8 +463,10 @@ export class Providers {
   async seen(only) {
     await Promise.all((only ? [only] : this.awake()).map((id) => {
       const since = Date.now() - (this.looked[id] || 0);
-      const settled = ["ready", "limited"].includes(this.states[id].state) && this.drivers[id].marks() === this.marks[id];
-      return since > (settled ? FULL_LOOK : LOOK_AGAIN) ? this.refresh(id) : this.looking[id];
+      const { state, models } = this.states[id];
+      const changed = this.drivers[id].marks() !== this.marks[id];
+      const settled = ["ready", "limited"].includes(state) && models.length && !this.states[id].models_stale;
+      return changed || since > (settled ? FULL_LOOK : LOOK_AGAIN) ? this.refresh(id) : this.looking[id];
     }));
   }
 
@@ -415,18 +481,24 @@ export class Providers {
     this.timers[id].unref();
   }
 
-  async refresh(only) {
+  /** Invalidate an earlier look before it can bring back the last account or reason. */
+  settingUp(id, state) {
+    this.inspected[id] = this.from(id).look;
+    this.set(id, { state, detail: "", attempt: undefined });
+  }
+
+  async refresh(only, { afterSetup = false } = {}) {
     await Promise.all((only ? [only] : this.awake()).map((id) => {
-      if (this.looking[id] && this.drivers[id].marks() === this.marks[id]) return this.looking[id];
-      const looking = this.look(id).finally(() => { if (this.looking[id] === looking) this.looking[id] = null; });
+      if (!afterSetup && this.looking[id] && this.drivers[id].marks() === this.marks[id]) return this.looking[id];
+      const looking = this.look(id, LOOKS, afterSetup).finally(() => { if (this.looking[id] === looking) this.looking[id] = null; });
       this.looking[id] = looking;
       return looking;
     }));
   }
 
-  async look(id, left = LOOKS) {
+  async look(id, left = LOOKS, afterSetup = false) {
     const before = this.states[id];
-    if (this.stopped || ["installing", "signing_in"].includes(before.state)) return;
+    if (this.stopped || (!afterSetup && SETTING_UP.includes(before.state))) return;
     const from = this.from(id);
     this.inspected[id] = from.look;
     this.marks[id] = from.marks;
@@ -437,25 +509,50 @@ export class Providers {
       this.log("look_failed", { provider: id, error: error.code || error.name });
       found = { ...EMPTY, state: "error", detail: "provider_error" };
     }
-    if (this.stopped || ["installing", "signing_in"].includes(this.states[id].state) || from.look < this.inspected[id]) return;
+    if (this.stopped || from.look < this.inspected[id] || (afterSetup && !this.allowed.includes(id))) return;
+    // The local keychain may still report "signed out" just after the browser succeeded.
+    // Only re-read status. Never launch another login or retry a refusal.
+    if (afterSetup && left > 1 && before.state === "signing_in" && found.detail === "signed_out" && !this.drivers[id].unsigned) {
+      await new Promise(resolve => setTimeout(resolve, ASK_AGAIN[LOOKS - left + 1]));
+      if (from.look === this.inspected[id] && this.allowed.includes(id)) await this.look(id, left - 1, true);
+      return;
+    }
     if (from.look < this.newest[id]) {
       // A newer identity check has no models. Ask again, but never publish the overtaken result.
-      if (left > 1) await this.look(id, left - 1);
+      if (left > 1) await this.look(id, left - 1, afterSetup);
+      else if (afterSetup && SETTING_UP.includes(this.states[id].state)) {
+        this.looked[id] = 0;
+        this.set(id, { ...EMPTY, state: "error", detail: "provider_busy", subscription: "" });
+      }
+      return;
+    }
+    // The user's own terminal can finish a login while auth status is answering.
+    if (left > 1 && found.state !== "ready" && from.marks !== this.drivers[id].marks()) {
+      await this.look(id, left - 1, afterSetup);
       return;
     }
     this.looked[id] = Date.now();
     const changed = this.named(id, found);
-    const reset = this.sameAccount(id, found, changed);
+    // Two ChatGPT registrations can name the same email in different workspaces.
+    const registered = afterSetup && id === "chatgpt";
+    if (registered && !changed) this.turns[id] = this.generation(id) + 1;
+    const reset = this.sameAccount(id, found, changed || (registered && !found.owner));
     this.told(id, found, from);
-    const { owner, ...status } = found;
+    const { owner, local, registration, ...status } = found;
+    const stale = Boolean(!reset && (owner || found.account) && before.models?.length && found.state === "ready"
+      && ["models_unavailable", "network_unreachable"].includes(found.detail));
+    if (found.state === "ready" && !found.models?.length && !found.detail) status.detail = found.models ? "models_empty" : "models_unavailable";
     // The local owner stays here. Two consens accounts or two providers cannot compare their tags.
-    const subscription = this.scope && owner && found.state === "ready"
+    const subscription = !local && this.scope && owner && found.state === "ready"
       ? createHmac("sha256", this.scope).update(`${id}:${owner}`).digest("hex").slice(0, 24) : "";
+    // A successful sign-in can keep the same workspace. The tab may have missed signing_in.
+    if (id === "chatgpt") status.sign_in = subscription && registration
+      ? createHmac("sha256", this.scope).update(`chatgpt.login:${registration}`).digest("hex").slice(0, 24) : undefined;
     // Not by its state before: an answer may have used the plan up during the look, and one look that failed knows nothing of the limit.
     const limited = found.state === "ready" && (this.freeAt[id] || 0) > Date.now();
     this.set(id, {
-      ...status, subscription, usage: reset ? [] : this.states[id].usage, usage_at: reset ? "" : this.states[id].usage_at,
-      models: found.models?.length ? found.models : found.state === "ready" && !reset ? before.models : [],
+      ...EMPTY, ...status, subscription, path: found.path, usage: reset ? [] : this.states[id].usage, usage_at: reset ? "" : this.states[id].usage_at,
+      models: stale ? before.models : found.models || [], models_stale: stale || undefined,
       ...(limited ? { state: "limited", detail: "limit_reached" } : {}),
     });
     this.first(id);
@@ -596,6 +693,7 @@ export class Providers {
     if (!gone && !other && !changed) return false;
     this.cancelPoll(id);
     this.freeAt[id] = 0;
+    this.resetAt[id] = 0;
     delete this.acceptedSince[id];
     if (known) this.remember(id, undefined);
     return true;
@@ -609,10 +707,20 @@ export class Providers {
       const old = before.find((entry) => entry.window === window);
       const now = windows.find((entry) => entry.window === window);
       if (!now) return old && !complete ? [old] : [];
-      const until = iso(now.resets_at) || (!complete && Date.parse(old?.resets_at) > Date.now() ? old.resets_at : null);
+      const reset = resetMillis(now.resets_at);
+      if (reset && reset <= Date.now()) return [];
+      const until = reset ? new Date(reset).toISOString() : !complete && Date.parse(old?.resets_at) > Date.now() ? old.resets_at : null;
       return [{ window, used: now.used, resets_at: until }];
     });
     const change = { usage, usage_at: new Date().toISOString() };
+    if ((this.freeAt[id] || 0) > Date.now()) {
+      const full = usage.filter(row => row.used >= 1).map(row => Date.parse(row.resets_at) || 0);
+      const until = Math.max(this.resetAt[id] || 0, ...full);
+      if (until > Date.now()) {
+        this.freeAt[id] = this.resetAt[id] = until;
+        this.freeLater(id);
+      }
+    }
     this.set(id, change);
     this.remember(id, { account, owner: this.who[id], ...change });
   }
@@ -665,6 +773,11 @@ export class Providers {
 
   set(id, change) {
     const next = { ...this.states[id], ...change };
+    if (!next.sign_in || next.state === "signed_out") delete next.sign_in;
+    if (!next.path || next.state === "absent") delete next.path;
+    if (!["update_required", "update_failed"].includes(next.detail)) delete next.target;
+    if (next.state === "limited" && this.resetAt[id] > Date.now()) next.resets_at = this.resetAt[id];
+    else delete next.resets_at;
     if (JSON.stringify(next) === JSON.stringify(this.states[id])) return;
     this.states[id] = next;
     this.onChange();
@@ -675,6 +788,9 @@ export class Providers {
    * before the plan was used up says nothing about whether it is free again.
    */
   outcome(id, result, since = Date.now()) {
+    // The previous account can finish an answer while the browser is open.
+    // Keep its limit for cancellation without making the account visible again.
+    const settingUp = SETTING_UP.includes(this.states[id].state);
     if (result.k === "done") {
       // The limit also holds while a look that failed hides it.
       const limited = this.states[id].state === "limited" || (this.freeAt[id] || 0) > Date.now();
@@ -682,11 +798,14 @@ export class Providers {
       // A late answer that began before a helper was refused cannot lift its saved limit.
       this.acceptedSince[id] = Math.max(this.acceptedSince[id] || 0, Math.min(since, Date.now()));
       this.freeAt[id] = 0;
-      this.set(id, { state: "ready", detail: "" });
+      this.resetAt[id] = 0;
+      if (!settingUp) this.set(id, { state: "ready", detail: "" });
     } else if (result.code === "limit_reached") {
       this.usedUpAt[id] = Date.now();
-      this.freeAt[id] = (this.freeAgain(id, result.resets_at) || Date.now() / 1000 + 30 * 60) * 1000;
-      this.set(id, { state: "limited", detail: "limit_reached" });
+      // The half-hour fallback is for local scheduling only. It is not a promise from the provider.
+      this.resetAt[id] = (this.freeAgain(id, result.resets_at) || 0) * 1000;
+      this.freeAt[id] = this.resetAt[id] || Date.now() + 30 * 60_000;
+      if (!settingUp) this.set(id, { state: "limited", detail: "limit_reached" });
       this.freeLater(id);
     } else if (["signed_out", "not_eligible"].includes(result.code)) this.refresh(id);
     else if (result.code === "program_outdated") this.drivers[id].keeper?.hurry();
@@ -694,7 +813,7 @@ export class Providers {
 
   /** When the full windows end, in ms. */
   fullUntil(id) {
-    return this.states[id].usage.filter(({ used }) => used >= 1).map(({ resets_at: at }) => Date.parse(at) || 0).filter((at) => at > Date.now());
+    return this.states[id].usage.filter(({ used }) => used >= 1).map(({ resets_at: at }) => Date.parse(at) || 0).filter((at) => at > Date.now() && at < 4102444800000);
   }
 
   /**
@@ -703,14 +822,19 @@ export class Providers {
    * A refusal can come without a time, or name the first of two.
    */
   freeAgain(id, said) {
-    return Math.ceil(Math.max((said || 0) * 1000, ...this.fullUntil(id)) / 1000) || null;
+    const latest = Math.max(resetMillis(said), resetMillis(this.resetAt[id]), ...this.fullUntil(id));
+    return latest > Date.now() ? Math.ceil(latest / 1000) : null;
   }
 
   /** null, or why this plan cannot be used. A used-up one may be tried: only the provider knows when it is free. */
   unready(id) {
     if (!this.allowed.includes(id)) return "not_eligible";
     const { state, detail } = this.states[id];
-    if (state === "error") return detail || "provider_error";
+    if (state === "error") {
+      if (detail === "plan_permission") return "not_eligible";
+      if (["update_manual", "update_failed"].includes(detail)) return "update_required";
+      return detail || "provider_error";
+    }
     return ["ready", "limited"].includes(state) ? null : "signed_out";
   }
 
@@ -769,36 +893,51 @@ export class Providers {
     return commandMode({ provider: id, access, sandbox: this.sandbox, allowed: readJson(this.paths.settings, {})?.commands?.[id] });
   }
 
+  failedLogin({ state, detail: was }, detail) {
+    this.log("login_failed", { code: detail });
+    const result = detail === "cancelled" ? "canceled" : ["plan_permission", "not_eligible", "provider_busy"].includes(detail) ? "rejected" : "failed";
+    const outcome = { result, detail, at: Date.now() };
+    if (["ready", "limited"].includes(state)) {
+      const limited = this.freeAt.chatgpt > Date.now();
+      const previous = limited ? "limit_reached" : state === "limited" ? "" : was;
+      this.set("chatgpt", { state: limited ? "limited" : "ready", detail: previous, attempt: outcome });
+    } else {
+      this.drivers.chatgpt.unsigned = detail;
+      this.set("chatgpt", { ...EMPTY, state: "signed_out", detail, subscription: "", attempt: outcome });
+    }
+  }
+
   async login() {
     // A page may ask for the next account while the last one is still signed out.
-    await this.leaving?.catch(() => {});
-    const { state } = this.states.chatgpt;
+    if (this.leaving) await this.leaving.catch(() => {});
+    const before = this.states.chatgpt, { state } = before;
     if (!this.allowed.includes("chatgpt") || state === "installing") return;
     if (state === "signing_in") {
       await this.drivers.chatgpt.reopen?.().catch(() => {});
       return;
     }
     const attempt = this.signing = Symbol();
-    this.inspected.chatgpt = this.from("chatgpt").look;
+    const check = () => {
+      if (this.busy()) throw Object.assign(new Error("busy"), { code: "provider_busy" });
+    };
+    this.drivers.chatgpt.unsigned = "";
     try {
+      check();
       await this.drivers.chatgpt.login((state) => {
         if (this.signing !== attempt) return false;
-        this.set("chatgpt", { state, detail: "" });
+        this.settingUp("chatgpt", state);
         return true;
-      });
+      }, check);
       if (this.signing !== attempt) return;
-      this.set("chatgpt", { state: "signed_out", detail: "" });
     } catch (error) {
       if (this.signing !== attempt) return;
       this.signing = null;
-      this.log("login_failed", { code: error.code || error.name });
-      const cancelled = ["cancelled", "busy"].includes(error.code);
-      this.set("chatgpt", { state: "signed_out", detail: cancelled ? "cancelled" : error.code === "not_eligible" ? "not_eligible" : "provider_error" });
+      this.failedLogin(before, loginFailure(error));
       return;
     }
     this.signing = null;
-    // A refresh from before the sign-in may still be waiting for its answer.
-    await this.look("chatgpt");
+    this.switched();
+    await this.refresh("chatgpt", { afterSetup: true });
   }
 
   async logout() {
@@ -808,6 +947,12 @@ export class Providers {
     this.leaving = leaving;
     try {
       return await leaving;
+    } catch (error) {
+      if (this.leaving === leaving) {
+        this.set("chatgpt", { state: "error", detail: loginFailure(error) });
+        await this.refresh("chatgpt");
+      }
+      throw error;
     } finally {
       if (this.leaving === leaving) this.leaving = null;
     }
@@ -815,20 +960,25 @@ export class Providers {
 
   async leave() {
     const revoked = await this.drivers.chatgpt.logout();
+    this.drivers.chatgpt.unsigned = "";
     const from = this.from("chatgpt");
     this.inspected.chatgpt = from.look;
     const gone = { ...EMPTY, state: "signed_out", subscription: "" };
     this.named("chatgpt", gone);
     this.sameAccount("chatgpt", gone);
     this.told("chatgpt", gone, from);
-    this.set("chatgpt", gone);
+    this.set("chatgpt", { ...gone, attempt: undefined });
     return revoked !== false;
   }
 
   /** For the line: only what the page shows, only the plans the server allows. */
   shown() {
     return Object.fromEntries(this.allowed.map(id => {
-      const current = this.states[id];
+      const current = id === "chatgpt" && this.busy() ? { ...this.states[id], busy: true } : this.states[id];
+      if (SETTING_UP.includes(current.state)) {
+        const download = id === "chatgpt" && current.state === "installing";
+        return [id, { ...EMPTY, state: current.state, ...(current.path ? { path: current.path } : {}), ...(download ? { download_mb: 150 } : {}) }];
+      }
       return [id, ["ready", "limited"].includes(current.state) ? current : { ...current, subscription: "", usage: [], usage_at: "" }];
     }));
   }

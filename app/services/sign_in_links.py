@@ -91,8 +91,10 @@ def _expired(record: dict, now: datetime) -> bool:
     return expires_at.astimezone(timezone.utc) <= now.astimezone(timezone.utc)
 
 
-def link_url(code: str) -> str:
-    return f"{SITE_URL}/app#signin={code}"
+def link_url(code: str, *, language: str = "", connect: str = "") -> str:
+    lang = f"?lang={language}" if connect == "setup" and language in {"de", "en"} else ""
+    goal = f"&connect={int(utcnow().timestamp())}" if connect == "setup" else ""
+    return f"{SITE_URL}/app{lang}#signin={code}{goal}"
 
 
 def issue(uid: str, email: str, *, db=None, now: datetime | None = None) -> str:

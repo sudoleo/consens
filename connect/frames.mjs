@@ -602,7 +602,7 @@ export function publicReview({ agent_review: { first, ...review }, assistant_res
 
 /** The turn as the page gets it. What only this program needs stays here. */
 export function publicTurn(turn) {
-  const { chat_id: _chat, provider: _provider, begun: _begun, resumed: _resumed, repeats: _repeats, recalled: _recalled, report_session: _reportSession, sent: _sent, stopped: _stopped, named: _named, brings: _brings, brought: _brought, attachments, ...shown } = turn;
+  const { chat_id: _chat, provider: _provider, begun: _begun, resumed: _resumed, repeats: _repeats, recalled: _recalled, report_session: _reportSession, refused_owner: _refusedOwner, sent: _sent, stopped: _stopped, named: _named, brings: _brings, brought: _brought, attachments, ...shown } = turn;
   // The helper window offers to resend only the person's own unread messages.
   if (shown.unread_notes) {
     shown.unread_notes = shown.unread_notes.filter(note => !note.from_agent);

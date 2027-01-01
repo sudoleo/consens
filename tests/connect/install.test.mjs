@@ -100,7 +100,7 @@ test("a code can be typed, and another account's connection is announced first",
   await assert.rejects(pair({ paths, code: "AAAAA-AAAAA", base: server.base, ask: async () => "j" }), { code: "invalid_code" });
 });
 
-test("a browser is approved in the terminal only with a yes beside its number, and connecting works without", async (t) => {
+test("a browser and the computer are approved in the terminal only with a yes beside the number", async (t) => {
   assert.equal(pairingNumber("K7QXM-3PRTA", "00112233445566778899aabbccddeeff"), "9470 9092", "the example in docs/connect.md");
   const browser = await Browser.make("Safari\u202e, Mac");
   const number = pairingNumber("K7QXM-3PRTA", browser.id);
@@ -112,8 +112,8 @@ test("a browser is approved in the terminal only with a yes beside its number, a
     const paths = place(t);
     const asked = [];
     const device = await pair({ paths, code: "k7qxm3prta", base: server.base, lang: "de", print: () => {}, ask: async (text) => { asked.push(text); return answers.shift() ?? null; }, ...more });
-    assert.equal(readDevice(paths)?.id, "d1", "connected all the same");
-    return [device.browser, asked];
+    assert.equal(readDevice(paths)?.id, device?.id);
+    return [device?.browser || null, asked];
   };
   const [approved, asked] = await connect(["j", "j"]);
   assert.equal(approved.id, browser.id);
@@ -137,7 +137,7 @@ test("connected anew: the program before ends first, and under the app nothing i
   const server = await FakeServer.open(t, { pages: { ...account(), "/connect/pair": () => { id += 1; return [201, { device_id: `d${id}`, token: TOKEN, account_key: KEY }]; } } });
   const paths = place(t);
   const type = typed(paths, server.base);
-  await type(["pair", "K7QXM-3PRTA", "--no-service"], ["j", "1"]);
+  await type(["pair", "K7QXM-3PRTA", "--no-service"], ["j", "1", "j"]);
   const now = () => accessOf(paths, readDevice(paths));
   assert.equal(now().most, "all");
 
@@ -213,12 +213,12 @@ test("after pairing, a Windows task that never starts falls back to this termina
 });
 
 test("installing again replaces the running service, and removing takes the file away", async (t) => {
-  for (const [platform, first] of [["darwin", "bootout"], ["linux", "--user daemon-reload"], ["win32", "/End"]]) {
+  for (const [platform, first] of [["darwin", "print-disabled"], ["linux", "--user daemon-reload"], ["win32", "/Create"]]) {
     const home = tempDir(t);
     const calls = [];
     const service = new Service({
       paths: locate({ CONSENS_HOME: home }), command: ["/node", "/x.mjs", "run"], home, platform, uid: 501,
-      execute: async (program, args) => { calls.push([program, ...args].join(" ")); return { code: 0 }; },
+      execute: async (program, args) => { calls.push([program, ...args].join(" ")); return { code: 0, stdout: args.includes("/Query") ? fs.readFileSync(service.file, "utf16le") : "" }; },
     });
     assert.equal(await service.install(), true);
     assert.match(calls[0], new RegExp(first));
@@ -277,6 +277,7 @@ test("from the code to the running program and away again, in the program as it 
   const running = tied(t, process.execPath, [CLI, "run"], { env });
   await until(async () => (await tell(paths, "status"))?.online, 15_000);
   assert.equal(server.headers.at(-1).authorization, `Bearer ${TOKEN}`);
+  assert.deepEqual(await tell(paths, 'stop {"device":"previous"}'), { error: "over" });
   const status = spawnSync(process.execPath, [CLI, "status"], { env, encoding: "utf8" });
   assert.match(status.stdout, /Verbunden mit someone@example\.com/);
   const second = spawnSync(process.execPath, [CLI, "run"], { env, encoding: "utf8" });
@@ -422,4 +423,172 @@ test("doctor finds deferred project copies even while the service is stopped", a
       assert.ok(!text.includes(paths.files));
     }
   }
+});
+
+test("repair in the terminal postpones a busy service without declaring success or suggesting another start", async t => {
+  const { main } = await import("../../connect/cli.mjs");
+  const paths = place(t);
+  writeJson(paths.device, { id: "original", token: TOKEN, account: "first@example.com", key: KEY, base: "http://127.0.0.1:8080" });
+  const door = await listen(paths, { status: () => ({ pid: 3, busy: true }) });
+  t.after(() => door.close());
+  t.mock.method(Service.prototype, "installed", () => false);
+  t.mock.method(Service.prototype, "install", () => assert.fail("busy service"));
+  for (const lang of ["de", "en"]) {
+    const lines = [];
+    const result = await main(["repair", "--home", paths.home], {
+      env: { LANG: lang, CONSENS_FILES: paths.files }, print: text => lines.push(text),
+    });
+    assert.equal(result, 1);
+    assert.deepEqual(lines, [say("doctor.busy", lang)]);
+  }
+});
+
+test("an installer line keeps the same account and switches only after an explicit yes and saved access", async t => {
+  const { main } = await import("../../connect/cli.mjs");
+  const paths = place(t);
+  const old = { id: "original", token: TOKEN, account: "first@example.com", key: KEY };
+  const key = "d1".repeat(12);
+  const next = { device_id: "new", token: "cns_dev_" + "b".repeat(43), account_key: key };
+  const pages = { "/connect/pair/inspect": { account: old.account }, "/connect/device": () => [204, ""],
+    "/connect/pair": () => [201, next] };
+  const server = await FakeServer.open(t, { pages });
+  writeJson(paths.device, { ...old, base: server.base });
+  const original = fs.readFileSync(paths.device);
+  const repairs = t.mock.method(Service.prototype, "repair", async () => ({ ok: true, reason: null }));
+  const lines = [];
+  const line = (...answers) => main(["repair", "K7QXM-3PRTA", "--home", paths.home, "--base", server.base, "--no-service"], {
+    env: { LANG: "en", CONSENS_FILES: paths.files }, print: text => lines.push(text), ask: async prompt => {
+      lines.push(prompt);
+      assert.equal(readDevice(paths).id, old.id);
+      assert.ok(!server.left.includes("Bearer " + old.token));
+      return answers.shift() ?? null;
+    },
+  });
+  assert.equal(await line(), 0);
+  assert.equal(repairs.mock.callCount(), 1);
+  pages["/connect/pair/inspect"] = { account: "next@example.com" };
+  for (const answer of ["", "no", null]) {
+    lines.length = 0;
+    assert.equal(await line(answer), 1);
+    assert.match(lines.join(" "), /first@example.com.*next@example.com.*switch/is);
+    assert.deepEqual(fs.readFileSync(paths.device), original);
+  }
+  assert.ok(!server.asked.includes("/connect/pair"));
+  assert.equal(await line("yes", null), 1);
+  const access = path.join(paths.accounts, key, "access.json");
+  fs.mkdirSync(access, { recursive: true });
+  assert.equal(await line("yes", ""), 1);
+  assert.ok(!server.left.includes("Bearer " + old.token));
+  assert.deepEqual(fs.readFileSync(paths.device), original);
+  fs.rmdirSync(access);
+  assert.equal(await line("yes", ""), 0);
+  assert.equal(readDevice(paths).id, next.device_id);
+  assert.equal(readJson(access).most, "own");
+  assert.equal(server.left.at(-1), "Bearer " + old.token);
+});
+
+test("the installer explains a running answer before an account change, Enter leaves it alone", async t => {
+  const { main } = await import("../../connect/cli.mjs");
+  const paths = place(t);
+  const server = await FakeServer.open(t, { pages: account("next@example.com", "d1".repeat(12)) });
+  const old = { id: "original", token: "cns_dev_" + "b".repeat(43), account: "first@example.com", key: KEY, base: server.base };
+  writeJson(paths.device, old);
+  let stops = 0;
+  const door = await listen(paths, {
+    status: () => ({ online: true, busy: true }),
+    stop: () => { stops++; setImmediate(() => door.close()); return {}; },
+  });
+  t.after(() => door.close());
+  for (const confirm of ["", "yes"]) {
+    const prompts = [], answers = [confirm, "3"];
+    const result = await main(["repair", "K7QXM-3PRTA", "--home", paths.home, "--base", server.base, "--no-service"], {
+      env: { LANG: "en", CONSENS_FILES: paths.files }, print() {}, ask: async prompt => { prompts.push(prompt); return answers.shift(); },
+    });
+    assert.equal(result, confirm ? 0 : 1);
+    assert.equal(stops, confirm ? 1 : 0);
+    assert.equal(readDevice(paths).id, confirm ? "d1" : old.id);
+    assert.match(prompts[0], /interrupt.*answer.*Enter = no/i);
+  }
+});
+
+test("after a switch a failed background start uses this terminal on every system", async () => {
+  for (const platform of ["darwin", "linux", "win32"]) {
+    for (const install of [async () => false, async () => true, async () => { throw new Error("unavailable"); }]) {
+      const start = status => startPaired({ service: { platform, install }, switching: true, wait: async () => {}, status });
+      assert.equal(await start(() => null), "foreground");
+      assert.equal(await start(() => ({ online: false })), "waiting");
+    }
+  }
+});
+
+async function switchInstaller(t, program, install) {
+  const { main } = await import("../../connect/cli.mjs");
+  const paths = place(t);
+  const pages = account("next@example.com", "d1".repeat(12));
+  const server = await FakeServer.open(t, { pages });
+  writeJson(paths.device, { id: "original", token: "cns_dev_" + "b".repeat(43), account: "first@example.com", key: KEY, base: server.base });
+  fs.mkdirSync(paths.app, { recursive: true });
+  fs.writeFileSync(path.join(paths.app, "consens-connect.mjs"), program);
+  t.mock.method(Service.prototype, "install", install);
+  const lines = [], answers = ["yes", "3"];
+  const run = () => main(["repair", "K7QXM-3PRTA", "--home", paths.home, "--base", server.base], {
+    env: { LANG: "en", CONSENS_FILES: paths.files }, print: line => lines.push(line), ask: async () => answers.shift(),
+  });
+  return { paths, pages, lines, run };
+}
+
+test("a delayed sign-out after the stop timeout cannot confirm the new account", async t => {
+  const { paths, pages, lines, run } = await switchInstaller(t, `
+    import fs from "node:fs";
+    const home = process.argv.at(-1);
+    fs.writeFileSync(home + "/started", JSON.parse(fs.readFileSync(home + "/device.json")).id);
+    process.send("welcome");
+  `, async () => false);
+  const old = await listen(paths, {
+    status: () => ({ pid: 123, online: true }),
+    stop: async () => { await sleep(5350); return {}; },
+  });
+  t.after(() => old.close());
+  pages["/connect/device"] = () => { setTimeout(() => old.close(), 500); return [204, ""]; };
+  assert.equal(await run(), 0);
+  assert.ok(!lines.includes(say("pair.done", "en")), lines.join("\n"));
+  assert.equal(lines.at(-1), say("pair.running", "en"));
+  assert.equal(fs.readFileSync(path.join(paths.home, "started"), "utf8"), "d1");
+});
+
+test("a queued Windows task and a crashing replacement leave repair instructions", async t => {
+  const { lines, run } = await switchInstaller(t, "process.exit(1)", async function () {
+    this.platform = "win32";
+    this.wait = async () => {};
+    return true;
+  });
+  assert.equal(await run(), 1);
+  assert.match(lines.at(-1), / repair\b/);
+  assert.doesNotMatch(lines.join("\n"), /continue on consens.io/i);
+});
+
+test("only a fresh online worker of the paired device confirms the switch", async () => {
+  const reports = [{ pid: 11, device: "next", online: true }, { pid: 12, device: "other", online: true },
+    { pid: 13, device: "next", online: false }, { pid: 13, device: "next", online: true }];
+  assert.equal(await startPaired({ service: { install: async () => true }, switching: true, previousPid: 11, device: "next",
+    status: () => reports.shift(), wait: async () => {} }), "done");
+  assert.equal(reports.length, 0);
+});
+
+test("a repaired installation can start its verified previous version for the new account", {
+  skip: !fs.existsSync("static/connect/consens-connect-1.17.17.mjs"),
+}, async t => {
+  const { paths, lines, run } = await switchInstaller(t, "process.exit(1)", async function () {
+    const home = path.dirname(paths.home);
+    const child = spawn(process.execPath, ["static/connect/consens-connect-1.17.17.mjs", "work"], {
+      env: { HOME: home, USERPROFILE: home, CONSENS_HOME: paths.home, CONSENS_FILES: paths.files, PATH: "" },
+      stdio: "ignore",
+    });
+    t.after(() => child.kill());
+    await until(async () => (await tell(paths, "status"))?.online);
+    this.wait = async () => {};
+    return true;
+  });
+  assert.equal(await run(), 0, lines.join("\n"));
+  assert.equal(lines.at(-1), say("pair.done", "en"));
 });

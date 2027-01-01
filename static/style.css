@@ -38,6 +38,7 @@
 @import url('./css/composer.css');
 /* The user's own Claude or ChatGPT plan (connect*.js). */
 @import url('./css/connect.css');
+@import url('./css/connect-doctor.css');
 @import url('./css/plan-hint.css');
 @import url('./css/tasks.css');
 /* The sidebar as an inbox (inbox.js); after the rows of tasks.css. */

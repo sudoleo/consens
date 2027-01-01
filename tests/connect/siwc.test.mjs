@@ -186,9 +186,9 @@ test("a closed page opens again, and its answer counts", async (t) => {
 });
 
 test("without an email, the verified subject distinguishes accounts without revealing it", async (t) => {
-  async function owner(sub) {
+  async function owner(sub, workspace = "workspace") {
     const { openai, account } = setup(t);
-    openai.claims = { email: "", sub };
+    openai.claims = { email: "", sub, chatgpt_account_id: workspace };
     await account.signIn(openai.browser());
     const status = account.status();
     assert.equal(status.email, "");
@@ -198,6 +198,8 @@ test("without an email, the verified subject distinguishes accounts without reve
   const first = await owner("User");
   assert.equal(await owner("User"), first);
   assert.notEqual(await owner("user"), first);
+  assert.notEqual(await owner("User", "second"), first);
+  assert.notEqual(await owner("User", ""), await owner("User", ""));
 });
 
 test("signing out during an exchange keeps its late reply from replacing the next account", async (t) => {
@@ -218,5 +220,46 @@ test("signing out during an exchange keeps its late reply from replacing the nex
   await account.signIn(openai.browser());
   held.resolve();
   await assert.rejects(old, { code: "cancelled" });
+  assert.equal(account.status().email, "second@example.org");
+});
+
+test("switching registrations discards the previous tokens only after the new sign-in succeeds", async t => {
+  const { openai, account } = setup(t);
+  account.save({ client_id: "previous", id_token: "hint", email: "old@example.org", access_token: "old",
+    refresh_token: "old-refresh", expires_at: Date.now() / 1000 + 3000, scopes: [PLAN_SCOPE] });
+  const old = account.file;
+  await assert.rejects(account.signIn(openai.browser({ error: "access_denied" }), { another: true }), { code: "cancelled" });
+  assert.equal(await account.accessToken(), "old");
+  await account.signIn(openai.browser(), { another: true });
+  assert.equal(openai.asked.client_id, "dynamic_agent_client");
+  assert.equal(await account.accessToken(), "access-0");
+  assert.ok(!fs.existsSync(old));
+  assert.ok(!fs.existsSync(account.renewed));
+});
+
+test("only an explicit expiration is reported as an expired login", async t => {
+  const { openai, account } = setup(t);
+  openai.expires = 10;
+  await account.signIn(openai.browser());
+  openai.refreshError = "refresh_token_expired";
+  await assert.rejects(account.accessToken());
+  assert.equal(account.status().detail, "login_expired");
+});
+
+test("two sign-ins sharing a folder cannot replace a registration chosen while the browser was open", async t => {
+  const { openai, dir, account } = setup(t);
+  await account.signIn(openai.browser());
+  const second = new ChatGPTAccount(dir, { endpoints, fetch: openai.fetch });
+  const ready = Promise.withResolvers(), resume = Promise.withResolvers();
+  const first = account.signIn(openai.browser(), { another: true, validate: async () => {
+    ready.resolve();
+    await resume.promise;
+  } });
+  await ready.promise;
+  openai.claims = { sub: "second", email: "second@example.org" };
+  const chosen = await second.signIn(openai.browser(), { another: true });
+  resume.resolve();
+  await assert.rejects(first, { code: "cancelled" });
+  assert.equal(account.registration, chosen.registration);
   assert.equal(account.status().email, "second@example.org");
 });

@@ -240,7 +240,7 @@ test("a program that still works for the connection before can write and grant n
   const written = fs.readFileSync(file, "utf8");
   assert.throws(() => app.access.grant("all"), { code: "access_denied" });
   assert.throws(() => app.access.removeFolder(folder), { code: "access_denied" });
-  assert.equal((await app.person({ do: "grant", level: "all" })).error, "over");
+  assert.equal((await app.person({ do: "grant", level: "all", confirmed: true })).error, "over");
   assert.notEqual((await browser.send(server, "POST /agent", inFolder(await newChat(server), "hi", folder))).status, 200);
   assert.equal(fs.readFileSync(file, "utf8"), written);
   assert.equal((await slow.finish()).frames.at(-1).data.code, "cancelled", "what still ran with the old rights ends");

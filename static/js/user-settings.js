@@ -366,7 +366,9 @@
 
   function planWishValue(value) {
     if (!isPlainObject(value) || !calendarDay(value.day)) return undefined;
-    return { day: value.day, opened: value.opened === true };
+    const { scope } = value;
+    if (scope !== undefined && !["chatgpt", "claude", "gemini", "both"].includes(scope)) return undefined;
+    return { day: value.day, opened: value.opened === true, ...(scope ? { scope } : {}) };
   }
 
   function jsonSetting(key, normalize) {
@@ -980,6 +982,7 @@
     start,
     stop,
     flush,
+    ready: () => session?.ready,
     status: () => ({
       uid: session?.uid || null,
       loaded: session?.loaded === true,

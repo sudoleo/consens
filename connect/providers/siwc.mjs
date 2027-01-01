@@ -9,7 +9,8 @@ import path from "node:path";
 import { createHash, createPublicKey, randomBytes, randomUUID, timingSafeEqual, verify } from "node:crypto";
 
 import { readAddress } from "../control.mjs";
-import { forgetIn, noSpace, readJson, replace, reserve, writeJson } from "../paths.mjs";
+import { birthOf, bootSession } from "../listening.mjs";
+import { forgetIn, locked as exclusive, noSpace, readJson, replace, reserve, sweepUnfinished, writeJson, writePrivate } from "../paths.mjs";
 
 export const OPENAI = {
   issuer: "https://auth.openai.com",
@@ -32,6 +33,10 @@ const UNUSABLE = new Set([
   "refresh_token_invalidated", "refresh_token_reused",
 ]);
 
+export function unreachable(error) {
+  return ["ENETUNREACH", "EHOSTUNREACH", "ENOTFOUND", "EAI_AGAIN", "ECONNREFUSED", "ENETDOWN"].includes(error?.cause?.code || error?.code);
+}
+
 /** `code` is one of our own words. Provider text never travels in it. */
 export class SignInError extends Error {
   constructor(code) {
@@ -49,31 +54,117 @@ const same = (a, b) => {
 
 /**
  * Different programs of ours (service, token helper, doctor) must not use the
- * same rotating token at once. `regardless` of a full disk is for signing out.
+ * same rotating token at once. Signing out must also work on a full disk.
  */
-async function locked(file, work, { regardless = false } = {}) {
-  const deadline = Date.now() + 45_000;
+const activeLocks = new Set();
+
+// Share concurrent lookups, but a failed or timed-out one must not last for the life of the service.
+function remember(lookup) {
+  let pending;
+  return () => pending ??= lookup().then(value => {
+    if (!value) pending = null;
+    return value;
+  });
+}
+
+async function started(pid) {
+  const birth = await birthOf(pid, { stable: true }).catch(() => "");
+  return birth ? digest(birth) : "";
+}
+
+const ownStart = remember(() => started(process.pid));
+const ownBoot = remember(bootSession);
+
+async function abandoned(file, owner, boot, checked) {
+  const [number, , start, session] = owner.split(" ");
+  if (boot && session !== boot && /^[0-9a-f]{16}$/.test(session)) return true;
+  const pid = Number(number);
+  if (!Number.isSafeInteger(pid) || pid <= 0) return Math.abs(Date.now() - fs.statSync(file).mtimeMs) > LOCK_STALE;
+  if (pid === process.pid) return !activeLocks.has(owner);
+  try {
+    process.kill(pid, 0);
+  } catch (error) {
+    if (error.code === "ESRCH") return true;
+    // EPERM can still allow a read of the process start.
+  }
+  if (!start) return null;
+  // Do not launch PowerShell on every poll. A missing result is inconclusive.
+  if (checked.owner !== owner || (!checked.start && performance.now() >= checked.retry)) {
+    checked.start = await started(pid);
+    checked.owner = owner;
+    checked.retry = performance.now() + 1000;
+  }
+  return checked.start ? checked.start !== start : null;
+}
+
+async function locked(file, work, { signingOut, wait = true } = {}) {
+  const [start, session] = await Promise.all([ownStart(), ownBoot()]);
+  const boot = session && digest(session);
+  const mine = [process.pid, randomUUID(), start, boot].join(" ");
+  const deadline = performance.now() + 45_000;
+  const owner = () => {
+    try { return fs.readFileSync(file, "utf8"); } catch { return null; }
+  };
+  const held = () => owner() === mine;
+  const checked = {};
+  let first;
   for (;;) {
     try {
-      fs.closeSync(fs.openSync(file, "wx", 0o600));
+      fs.writeFileSync(file, mine, { flag: "wx", mode: 0o600 });
       break;
     } catch (error) {
-      if (regardless && noSpace(error)) return work();
+      if (noSpace(error)) {
+        // Exclusive creation can succeed before writing even the first byte fails.
+        if (owner() === "") fs.unlinkSync(file);
+        if (signingOut && !fs.existsSync(file)) return work(() => !fs.existsSync(file), false);
+      }
       if (error.code !== "EEXIST") throw error;
-      let age = 0;
+      const other = owner();
+      if (first === undefined) first = other;
       try {
-        age = Date.now() - fs.statSync(file).mtimeMs;
-      } catch { /* released in between */ }
-      if (age > LOCK_STALE) fs.rmSync(file, { force: true });
-      else if (Date.now() > deadline) throw new SignInError("provider_busy");
-      else await new Promise((resolve) => { setTimeout(resolve, 100); });
+        const stale = other !== null && await abandoned(file, other, boot, checked);
+        if (stale) {
+          // A second helper cleaning up the same crash must not remove the next owner's lock.
+          exclusive(file, guarding => {
+            if (guarding() && owner() === other) fs.unlinkSync(file);
+          });
+          continue;
+        }
+        // Only explicit sign-out can retire an unverifiable owner after the entire wait.
+        // Leave no gap for a renewal of the same token between locks.
+        if (stale === null && signingOut && first === other && performance.now() >= deadline) {
+          exclusive(file, guarding => writePrivate(file, mine, () => signingOut() && guarding() && owner() === other));
+          break;
+        }
+      } catch { /* released or still in use */ }
+      if (!wait) return false;
+      if (performance.now() > deadline) throw new SignInError("provider_busy");
+      await new Promise(resolve => setTimeout(resolve, 100));
     }
   }
+  activeLocks.add(mine);
   try {
-    return await work();
+    return await work(held, true);
   } finally {
-    fs.rmSync(file, { force: true });
+    activeLocks.delete(mine);
+    try { if (held()) fs.rmSync(file, { force: true }); } catch {
+      // A scanner can prevent removal while the service itself stays alive.
+      try { if (held()) fs.truncateSync(file); } catch { /* retry when the file is free */ }
+    }
   }
+}
+
+function ensure(held) {
+  if (!held()) throw new SignInError("provider_busy");
+}
+
+const digest = value => createHash("sha256").update(JSON.stringify(value)).digest("hex").slice(0, 16);
+
+function identity(record) {
+  const { issuer, user, workspace, client_id: client } = record;
+  const { subject } = record.profile || record;
+  // A subject alone can span several workspaces. Keep an ambiguous grant local to its registration.
+  return digest(issuer && subject && workspace ? [issuer, subject, user, workspace] : [issuer, subject, client, record.registration]);
 }
 
 export class ChatGPTAccount {
@@ -83,7 +174,6 @@ export class ChatGPTAccount {
     this.request = request;
     this.attempt = null;
     this.lockFile = path.join(dir, "refresh.lock");
-    this.renewed = path.join(dir, "renewed.json");
     this.unsaved = null;
   }
 
@@ -92,29 +182,100 @@ export class ChatGPTAccount {
     return /^[a-f0-9]{16}$/.test(active?.account || "") ? path.join(this.dir, `${active.account}.json`) : null;
   }
 
+  get registration() {
+    const file = this.file;
+    return file && path.basename(file, ".json");
+  }
+
+  get renewed() {
+    return this.renewal(this.file);
+  }
+
+  renewal(file) {
+    return path.join(this.dir, file ? "renewed-" + path.basename(file) : "renewed.json");
+  }
+
+  // A renewal interrupted before its rename belongs only to the same registration.
+  pending(record, file = this.file) {
+    if (!record?.client_id) return null;
+    const names = [this.renewal(file)];
+    if (!record.registration) names.push(path.join(this.dir, "renewed.json"));
+    for (const name of names) {
+      const next = readJson(name, null, { damaged: null });
+      if (next?.client_id === record.client_id && next.registration === record.registration) return { name, next };
+    }
+    return null;
+  }
+
   /** Each token works once, so the newest place counts: memory, then what a full disk kept from moving, then the file. */
-  record() {
-    if (this.unsaved) return this.unsaved;
-    const record = this.file ? readJson(this.file, null, { damaged: null }) : null;
-    const renewed = record && readJson(this.renewed, null, { damaged: null });
-    return renewed?.client_id === record?.client_id ? renewed : record;
+  record(file = this.file) {
+    if (this.unsaved && this.unsavedFile === file) return this.unsaved;
+    const record = file ? readJson(file, null, { damaged: null }) : null;
+    return this.pending(record, file)?.next || record;
   }
 
-  /** Brings the newest tokens into their file. What a crash left half done is no JSON and goes. */
-  settle() {
+  settle(held = () => true) {
+    const file = this.file;
+    if (this.unsaved && this.unsavedFile !== file) this.unsaved = null;
+    const pending = file && this.pending(readJson(file, null, { damaged: null }), file);
+    ensure(held);
     if (this.unsaved) {
-      writeJson(this.file, this.unsaved);
-      fs.rmSync(this.renewed, { force: true });
+      writeJson(file, this.unsaved, held);
       this.unsaved = null;
-    } else if (this.file && readJson(this.renewed, null, { damaged: null })?.client_id) replace(this.renewed, this.file);
-    else fs.rmSync(this.renewed, { force: true });
+    } else if (pending) replace(pending.name, file);
+    for (const name of new Set([this.renewal(file), path.join(this.dir, "renewed.json")])) {
+      ensure(held);
+      fs.rmSync(name, { force: true });
+    }
   }
 
-  save(record) {
-    this.settle();
-    const account = createHash("sha256").update(record.client_id).digest("hex").slice(0, 16);
-    writeJson(path.join(this.dir, `${account}.json`), record);
-    writeJson(path.join(this.dir, "active.json"), { account });
+  // Only names and records that this program can identify as its own.
+  sweep(held) {
+    const current = this.registration;
+    const pointer = path.join(this.dir, "active.json");
+    if (!current && fs.existsSync(pointer)) return;
+    ensure(held);
+    sweepUnfinished(this.dir, /^(?:[a-f0-9]{16}|active)\.json$/);
+    for (const name of fs.readdirSync(this.dir)) {
+      const match = /^(renewed-)?([a-f0-9]{16})\.json$/.exec(name);
+      if (!match || match[2] === current) continue;
+      const file = path.join(this.dir, name);
+      try {
+        if (!fs.lstatSync(file).isFile()) continue;
+        const record = readJson(file, null, { damaged: null });
+        if (!record?.client_id || typeof record.client_id !== "string") continue;
+        const key = record.registration || createHash("sha256").update(record.client_id).digest("hex").slice(0, 16);
+        if (key === match[2] && held() && this.registration === current) fs.unlinkSync(file);
+      } catch { /* retry on the next start */ }
+    }
+  }
+
+  async cleanup() {
+    if (!fs.existsSync(this.dir)) return true;
+    return locked(this.lockFile, held => {
+      this.sweep(held);
+      return true;
+    }, { wait: false });
+  }
+
+  save(record, held = () => true) {
+    this.settle(held);
+    const previous = this.file;
+    // On rollback, a reader without workspace support must see neither an email nor a cross-workspace subject.
+    const { email, subject, ...grant } = record;
+    const account = randomBytes(8).toString("hex");
+    const next = path.join(this.dir, `${account}.json`);
+    writeJson(next, { ...grant, profile: record.profile || { email, subject }, registration: account }, held);
+    try {
+      writeJson(path.join(this.dir, "active.json"), { account }, held);
+    } catch (error) {
+      try { if (held()) fs.rmSync(next, { force: true }); } catch { /* never activated */ }
+      throw error;
+    }
+    if (previous && held()) {
+      try { fs.rmSync(previous, { force: true }); } catch { /* retry on the next start */ }
+    }
+    return account;
   }
 
   hostId() {
@@ -126,31 +287,32 @@ export class ChatGPTAccount {
     return id;
   }
 
-  status() {
-    const record = this.record();
-    if (!record?.refresh_token) return { state: "signed_out", detail: "signed_out", email: "" };
-    if (!record.scopes?.includes(PLAN_SCOPE)) return { state: "error", detail: "not_eligible", email: record.email };
-    // A verified subject can identify an account even without an email. Subjects are case sensitive.
-    const owner = !record.email && record.subject && createHash("sha256").update(JSON.stringify([record.issuer, record.subject])).digest("hex").slice(0, 16);
-    return { state: "ready", detail: "", email: record.email, ...(owner ? { owner } : {}) };
+  status(record = this.record()) {
+    if (!record?.refresh_token) return { state: "signed_out", detail: record?.expired ? "login_expired" : "signed_out", email: "" };
+    const { email } = record.profile || record;
+    if (!record.scopes?.includes(PLAN_SCOPE)) return { state: "error", detail: "not_eligible", email };
+    // Existing approvals stay valid for the untouched legacy registration only.
+    const owner = record.registration ? identity(record) : !record.email && record.subject && digest([record.issuer, record.subject]);
+    return { state: "ready", detail: "", email, ...(owner ? { owner } : {}) };
   }
 
   /**
    * Opens OpenAI's own page in the browser and waits for its answer on
    * 127.0.0.1. `open` gets the address; nothing else ever sees it.
    */
-  async signIn(open) {
+  async signIn(open, { another = false, validate, beforeCommit } = {}) {
     if (this.attempt) throw new SignInError("busy");
+    const initial = this.registration;
     // An account that may not be used here is not offered once more.
-    const known = this.status().detail === "not_eligible" ? null : this.record();
-    const attempt = { state: random(), nonce: random(), verifier: random(), known };
+    const known = another || this.status().detail === "not_eligible" ? null : this.record();
+    const attempt = { state: random(), nonce: random(), verifier: random(), known: known?.profile ? { ...known, ...known.profile } : known };
     this.attempt = attempt;
     let server;
     let timer;
     try {
       const callback = new Promise((resolve, reject) => {
         server = http.createServer((request, response) => this.answer(request, response, attempt, resolve));
-        timer = setTimeout(() => reject(new SignInError("cancelled")), ATTEMPT_TIMEOUT);
+        timer = setTimeout(() => reject(new SignInError("login_expired")), ATTEMPT_TIMEOUT);
         attempt.cancel = () => reject(new SignInError("cancelled"));
       });
       callback.catch(() => {});
@@ -161,14 +323,28 @@ export class ChatGPTAccount {
       if (attempt !== this.attempt) throw new SignInError("cancelled");
       attempt.redirect = `http://127.0.0.1:${server.address().port}${CALLBACK}`;
       attempt.address = this.authorizeUrl(attempt);
-      await open(attempt.address);
+      try {
+        await open(attempt.address);
+      } catch {
+        throw new SignInError("browser_failed");
+      }
       const query = await callback;
       if (query.get("error")) throw new SignInError(query.get("error") === "access_denied" ? "cancelled" : "provider_error");
       const record = await this.exchange(attempt, query);
       // Signing out may overtake the exchange after the browser has already answered.
-      if (attempt !== this.attempt) throw new SignInError("cancelled");
-      this.save(record);
-      return this.status();
+      if (!record.refresh_token) throw new SignInError("provider_error");
+      // The candidate stays in memory until its grant and model access have been confirmed.
+      if (validate) {
+        if (!record.scopes?.includes(PLAN_SCOPE)) throw new SignInError("plan_permission");
+        await validate(record.access_token);
+      }
+      // Another process can finish a sign-in while this browser is open.
+      const registration = await locked(this.lockFile, held => {
+        if (attempt !== this.attempt || initial !== this.registration) throw new SignInError("cancelled");
+        beforeCommit?.();
+        return this.save(record, held);
+      });
+      return { ...this.status({ ...record, registration }), registration };
     } finally {
       clearTimeout(timer);
       server?.close();
@@ -236,10 +412,16 @@ export class ChatGPTAccount {
     if (attempt !== this.attempt) throw new SignInError("cancelled");
     if (known?.subject && known.subject !== claims.sub) {
       // A client stays bound to its account. The next try gets one of its own.
-      this.forgetAccount();
+      await locked(this.lockFile, held => {
+        if (this.record()?.client_id === known.client_id && this.record()?.registration === known.registration) this.forgetAccount(held);
+      });
       throw new SignInError("provider_error");
     }
+    const auth = claims["https://api.openai.com/auth"];
+    const workspace = auth?.chatgpt_account_id ?? claims.chatgpt_account_id;
+    const user = auth?.chatgpt_user_id ?? claims.chatgpt_user_id;
     return this.withTokens({
+      workspace: typeof workspace === "string" ? workspace : "", user: typeof user === "string" ? user : "",
       email: typeof claims.email === "string" ? claims.email : "", issuer: claims.iss, subject: claims.sub,
       client_id: clientId, ext_agent_host_id: this.hostId(),
     }, tokens);
@@ -268,13 +450,13 @@ export class ChatGPTAccount {
         method: "POST", body: new URLSearchParams(fields), redirect: "error", signal: AbortSignal.timeout(30_000),
         headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
       });
-    } catch {
-      throw new SignInError("provider_busy");
+    } catch (error) {
+      throw new SignInError(unreachable(error) ? "network_unreachable" : "provider_busy");
     }
     const body = await response.json().catch(() => ({}));
     if (response.ok) return body;
     const code = typeof body.error === "string" ? body.error : body.error?.code;
-    if (UNUSABLE.has(code)) throw new SignInError("signed_out");
+    if (UNUSABLE.has(code)) throw new SignInError(code.endsWith("_expired") ? "login_expired" : "signed_out");
     throw new SignInError(response.status >= 500 || response.status === 429 ? "provider_busy" : "provider_error");
   }
 
@@ -282,7 +464,9 @@ export class ChatGPTAccount {
     try {
       const response = await this.request(url, { redirect: "error", signal: AbortSignal.timeout(30_000) });
       if (response.ok) return await response.json();
-    } catch { /* reported below */ }
+    } catch (error) {
+      if (unreachable(error)) throw new SignInError("network_unreachable");
+    }
     throw new SignInError("provider_busy");
   }
 
@@ -315,33 +499,55 @@ export class ChatGPTAccount {
   }
 
   /** A usable access token, renewed shortly before it expires. */
-  async accessToken({ margin = REFRESH_BEFORE } = {}) {
-    const usable = () => {
-      const record = this.record();
+  async accessToken({ margin = REFRESH_BEFORE, registration = this.registration } = {}) {
+    const bound = () => {
+      const file = this.file;
+      if (!file || registration !== path.basename(file, ".json")) throw new SignInError("signed_out");
+      return this.record(file);
+    };
+    const usable = (seconds = margin) => {
+      const record = bound();
       if (!record?.refresh_token) throw new SignInError("signed_out");
       if (!record.scopes?.includes(PLAN_SCOPE)) throw new SignInError("not_eligible");
       const left = record.expires_at - now();
       const early = record.earliest_refresh_at && record.earliest_refresh_at > now();
-      return left > margin || (left > 30 && early) ? record.access_token : null;
+      return left > seconds || (left > 30 && early) ? record.access_token : null;
     };
     const current = usable();
     if (current && !this.unsaved) return current;
     try {
-      return await locked(this.lockFile, async () => {
-        this.settle();
-        return usable() || await this.renew();
+      const token = await locked(this.lockFile, async held => {
+        const current = () => held() && this.registration === registration;
+        bound();
+        try {
+          this.settle(current);
+          const value = usable() || await this.renew(current);
+          ensure(current);
+          return value;
+        } catch (error) {
+          const record = bound();
+          ensure(current);
+          if (record?.refresh_token && record.expires_at - now() > 30) return record.access_token;
+          throw error;
+        }
       });
+      bound();
+      return token;
     } catch (error) {
-      const record = this.record();
-      if (record?.refresh_token && record.expires_at - now() > 30) return record.access_token;
-      throw noSpace(error) ? new SignInError("disk_full") : error;
+      if (!noSpace(error)) throw error;
+      // Even creating the lock can fail. Reading a still valid token needs no rotation.
+      const remaining = usable(30);
+      if (remaining) return remaining;
+      throw new SignInError("disk_full");
     }
   }
 
   /** The room for the new tokens comes first: once OpenAI has answered, the old one is spent. */
-  async renew() {
-    const record = this.record();
-    const room = reserve(this.file, this.renewed);
+  async renew(held) {
+    const file = this.file;
+    const record = this.record(file);
+    ensure(held);
+    const room = reserve(file, this.renewal(file));
     let next;
     try {
       next = this.withTokens(record, await this.post(this.endpoints.token, {
@@ -349,46 +555,56 @@ export class ChatGPTAccount {
         resource: this.endpoints.resource,
       }));
     } catch (error) {
+      ensure(held);
       room.drop();
-      if (error.code === "signed_out") this.forgetTokens();
+      if (["signed_out", "login_expired"].includes(error.code)) this.forgetTokens(error.code === "login_expired", held);
       throw error;
     }
+    ensure(held);
+    this.unsavedFile = file;
     this.unsaved = next;
     try {
       room.write(next);
       this.unsaved = null;
+      ensure(held);
       room.settle();
     } catch { /* stays where it is until the next call */ }
+    ensure(held);
     return next.access_token;
   }
 
   /** Signed out by the user: the next sign-in may be another account, which OpenAI does not offer to a client that names this one. */
-  forgetAccount() {
+  forgetAccount(held = () => true) {
     this.unsaved = null;
     const { file } = this;
-    for (const name of [file, this.renewed, path.join(this.dir, "active.json")]) if (name) fs.rmSync(name, { force: true });
+    for (const name of [file, this.renewed, path.join(this.dir, "renewed.json"), path.join(this.dir, "active.json")]) {
+      ensure(held);
+      if (name) fs.rmSync(name, { force: true });
+    }
   }
 
   /** The registration stays: signing in again reuses the issued client and this host's id. */
-  forgetTokens() {
+  forgetTokens(expired = false, held = () => true) {
     const record = this.record();
     if (!record) return;
-    const { client_id, email, issuer, subject, ext_agent_host_id } = record;
+    const { client_id, email, issuer, subject, profile, registration, ext_agent_host_id } = record;
     this.unsaved = null;
-    forgetIn(this.file, { client_id, email, issuer, subject, ext_agent_host_id });
+    ensure(held);
+    forgetIn(this.file, { client_id, email, issuer, subject, profile, registration, ext_agent_host_id, expired });
+    ensure(held);
     fs.rmSync(this.renewed, { force: true });
   }
 
   /** Resolves to false when OpenAI could not be reached and only this computer forgot the tokens. */
   async signOut({ attempts = 3, pause = 1000 } = {}) {
     this.cancel();
-    if (!this.record()?.refresh_token) {
-      this.forgetAccount();
-      return true;
-    }
-    return locked(this.lockFile, async () => {
+    if (!fs.existsSync(this.dir)) return true;
+    const registration = this.registration;
+    return locked(this.lockFile, async (held, hasLock) => {
+      const current = () => held() && registration === this.registration;
+      ensure(current);
       const record = this.record();
-      let revoked = false;
+      let revoked = !record?.refresh_token;
       for (let i = 0; i < attempts && !revoked; i += 1) {
         if (i) await new Promise((resolve) => { setTimeout(resolve, pause * 2 ** (i - 1)); });
         try {
@@ -402,8 +618,9 @@ export class ChatGPTAccount {
           if (response.status < 500 && !revoked) break;
         } catch { /* next attempt */ }
       }
-      this.forgetAccount();
+      this.forgetAccount(current);
+      if (hasLock && held()) this.sweep(held);
       return revoked;
-    }, { regardless: true });
+    }, { signingOut: () => registration === this.registration });
   }
 }

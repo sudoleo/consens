@@ -177,7 +177,9 @@
     usage.dataset.key = "usage:" + source.id;
     usage.setAttribute("aria-label", source.name + ": " + window.App.t("View usage"));
     usage.append(node("span", "", "View usage"), icon(OUT));
-    return usage;
+    var notes = node("span", "limits-notes", "Usage unknown");
+    notes.append(" ", usage);
+    return notes;
   }
 
   function drawSource(source) {
@@ -199,7 +201,9 @@
     if (source.plan !== "consens" && !source.rows.length) {
       var message = source.limited ? "Usage limit reached"
         : externalUsage ? "Check your remaining allowance in ChatGPT settings." : "No details yet";
-      group.append(node("span", "limits-notes", message));
+      var note = node("span", "limits-notes", message);
+      if (externalUsage && !source.limited) note.prepend(window.App.t("Usage unknown"), ". ");
+      group.append(note);
     }
     if (source.watches) {
       var watches = node("div", "limits-watches");
@@ -247,7 +251,7 @@
     dial.append(mark(source.plan));
     ring.append(dial, node("b", "", row ? row.left : share === 0 ? tokens().percentWords(0) : "–"), node("span", "limits-ring-name", source.name));
     ring.said = source.name + ": " + (row ? window.App.t("{share} left", { share: row.left })
-      : window.App.t(source.limited ? "Usage limit reached" : "No details yet"));
+      : window.App.t(source.limited ? "Usage limit reached" : source.plan === "chatgpt" ? "Usage unknown" : "No details yet"));
     return ring;
   }
   function drawCard(model, key) {

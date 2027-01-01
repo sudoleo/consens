@@ -1075,6 +1075,7 @@
   // can be reached, and its key with it (firebase.js performLogout).
   async function leave() {
     const uid = connect.user();
+    App.planOffer?.forgetSetup?.();
     const mine = [...lanes].filter(([id, own]) => own.key.id && own.key.state !== "unknown" && deviceOf(id)?.online);
     await Promise.allSettled(mine.map(([id, own]) => connect.ask(id, "DELETE", `/access/devices/${own.key.id}`)));
     try { localStorage.removeItem(PICK_KEY); localStorage.removeItem(DIRECT_KEY); sessionStorage.removeItem(WORK_KEY); localStorage.removeItem("consensio.planProject.v1"); localStorage.removeItem("consensio.planLeft.v1"); } catch (_) { /* no storage */ }

@@ -24,9 +24,9 @@
 
   // Telemetrie-Wrapper (Guard um window.trackUmamiEvent).
   function trackAppEvent(eventName, eventData = {}) {
-    if (typeof window.trackUmamiEvent === "function") {
-      window.trackUmamiEvent(eventName, eventData);
-    }
+    try {
+      window.trackUmamiEvent?.(eventName, eventData);
+    } catch (_) { /* A failed counter must not interrupt setup or answer delivery. */ }
   }
 
   // Core events (docs/analytics.md): one "ask" per sent question and one
@@ -58,6 +58,9 @@
     if (!context?.metadata || context.metadata.answerTracked) return;
     context.metadata.answerTracked = true;
     trackAppEvent("answer", { mode: analyticsMode(context), status });
+    if (status === "ok" && analyticsMode(context) === "agent" && window.App.connectFunnel && window.App.connect?.owns?.(context.config?.agentSettings?.model_id)) {
+      window.App.connectFunnel.step("first_answer");
+    }
   }
 
   function getSelectedModelCount() {

@@ -342,3 +342,14 @@ def test_benchmark_admin_reads_compact_report_and_handles_missing_ids(
             "/api/admin/benchmark/runs/" + identifier, headers=login("admin")
         )
         assert response.status_code == 404, response.text
+
+
+def test_connect_registration_accepts_only_a_known_goal(http_adapter, monkeypatch):
+    monkeypatch.setattr(auth_router, "is_password_setup_configured", lambda: True)
+    monkeypatch.setattr(auth_router, "find_or_provision_user", lambda _: (SimpleNamespace(uid="u"), False))
+    deliver = Mock()
+    monkeypatch.setattr(auth_router, "deliver_sign_in_email", deliver)
+    for goal in ("//example.test", "setup"):
+        answer = http_adapter.client.post("/register", json={"email": "reader@example.test", "connect": goal})
+        assert answer.status_code == (200 if goal == "setup" else 422)
+    assert deliver.call_args.kwargs["connect"] == "setup"

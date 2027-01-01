@@ -8,7 +8,7 @@ from test_connect_frontend import DARK, PHONE, VIEWS, chat_row, frame, phase4_se
 REASON = "Deine Fotos liegen unter ~/Bilder, also außerhalb des Ordners dieses Chats."
 
 
-def asked_for(browser, server, view, *, history=False, **more):
+def asked_for(browser, server, view, *, history=False, extra_routes=None, **more):
     project = {**FOLDERS[0], "access": "folder", "keyed": True}
     row = chat_row(1, "Kontaktseite mit Fotos", provider="claude", project=project)
     answer = turn(1, "Nimm meine Urlaubsfotos dafür.", "Die Seite steht. An die Fotos komme ich noch nicht heran.", "claude",
@@ -17,7 +17,7 @@ def asked_for(browser, server, view, *, history=False, **more):
     if history:
         answer["assistant_response"] = answer["consensus"] = ("Ein Abschnitt der Antwort.\n\n" * 36) + answer["consensus"]
     station = Station(chats=[row], turns={row["id"]: [answer]}, **more)
-    context, page, _ = start(browser, server, view, station)
+    context, page, _ = start(browser, server, view, station, extra=extra_routes)
     open_saved(page, ".access-wanted")
     return context, page, station
 
@@ -105,6 +105,7 @@ def test_the_computer_is_asked_where_it_never_said_yes(browser, phase4_server, v
         page.wait_for_timeout(300)
         picture(page, "20b-mehr-zugriff-am-computer", view)
         assert station.asking == "access" and fits(page)
+        expect(card.get_by_role("button", name="Erlauben und weitermachen")).to_be_disabled()
         asked = page.evaluate("() => (window.__asked || []).length")
         station.most, station.asking = "all", ""
         page.wait_for_function("before => (window.__asked || []).length > before", arg=asked, timeout=20_000)

@@ -2563,6 +2563,14 @@
   "the number shown must match, where do I check",
   "get a fresh pairing line"
  ],
+ "plan-switch-account": [
+  "Wie wechsle ich das ChatGPT-Konto auf meinem Mac?",
+  "Ist mein altes Abo noch aktiv, wenn ich bei OpenAI abbreche?",
+  "ChatGPT-Konto unverändert, was mache ich jetzt?",
+  "How do I use another ChatGPT account?",
+  "I cannot switch ChatGPT accounts while an answer is running",
+  "Warum fehlt Anderes Konto verwenden?"
+ ],
  "plan-sign-in": [
   "Wo logge ich mich mit meinem OpenAI-Konto ein?",
   "Claude Code installieren lassen",
@@ -2578,6 +2586,16 @@
   "is my Anthropic password shared with you",
   "the login page opened on the other screen",
   "authenticate Claude after pairing"
+ ],
+ "finish-plan-setup": [
+  "Welches Abo zählt für meine erste Frage?",
+  "Beide Abos sind bereit, womit starte ich?",
+  "Ich kann die Zeile nicht kopieren",
+  "Ich habe schon fünf Computer verbunden",
+  "Wo steht, ob mein Mac einen Intel-Prozessor hat?",
+  "What if the model list is empty during setup?",
+  "How do I choose which plan to start with?",
+  "I cannot paste the line into PowerShell"
  ],
  "plan-access": [
   "Kann die KI alle meine Dateien auf dem PC lesen?",
@@ -3047,6 +3065,14 @@
   "is my saved memory used in subscription chats",
   "project guidelines apply to local chats too",
   "rules file in a nested directory has no effect"
+ ],
+ "plan-diagnosis": [
+  "Wie prüfe und repariere ich die Verbindung?",
+  "Wie kann ich dem Support eine Diagnose schicken?",
+  "Wo kann ich die Modellliste neu laden?",
+  "Repair the background service",
+  "Can I copy a report for support?",
+  "Does checking my connection use my plan?"
  ],
  "computer-offline": [
   "Dein Computer ist nicht erreichbar",

@@ -39,6 +39,7 @@ from app.services.agent_budget_config import micro_eur
 from app.services.agent_memory import FirestoreAgentMemoryRepository
 from app.services.agent_tools import argument_schema
 from app.services.api_account_cleanup import ApiAccountInactive, FirestoreApiAccountCleanup
+from app.services import connect_funnel
 from app.services.connect_devices import (
     DEVICE_ID_RE, ConnectDeviceError, FirestoreConnectDevices, InvalidToken, hash_token,
 )
@@ -164,11 +165,22 @@ class PairingRequest(BaseModel):
 class CodeRequest(BaseModel):
     model_config = ConfigDict(extra="ignore", strict=True)
 
+    guided: bool = False
     code: str = Field(max_length=40)
     verifier: str | None = Field(default=None, max_length=100)
 
 
+class DeclineRequest(CodeRequest):
+    pairing_id: str = Field(pattern=r"^[0-9a-f]{32}$")
+
+
+class PairingProgress(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    awaiting: str | None = Field(default=None, pattern=r"^access$")
+
+
 class PairRequest(CodeRequest):
+    awaiting: str | None = Field(default=None, pattern=r"^access$")
     name: str = Field(default="", max_length=200)
     platform: str = Field(max_length=20)
     arch: str = Field(default="", max_length=20)
@@ -277,6 +289,8 @@ def list_computers(request: Request):
         # An open line passed the check with the version it has now.
         if line is not None and line.version and connect_state.outdated(line.version, before=PROGRAM_VERSION):
             row["available_version"] = PROGRAM_VERSION
+        if line is not None and line.rollback and line.rollback["rolledBackAt"] + 86_400_000 > time.time() * 1000:
+            row["update"] = line.rollback
         row.update(online=line is not None, access=line.access if line is not None else row["access"],
                    version=line.version if line is not None else row["version"],
                    update_required=line is None and connect_state.outdated(row["version"]),
@@ -309,7 +323,8 @@ def list_computers(request: Request):
                    **({"balance": line.balance} if line is not None and line.balance else {}),
                    # Its projects can be looked at from here: the program knows how, and there is a host for them.
                    **({"projects": True} if line is not None and line.projects and agent_apps.host() else {}))
-        if line is not None and time.monotonic() - line.refreshed >= REFRESH_SECONDS:
+        # Diagnostics must not launch provider programs or rotate a sign-in.
+        if line is not None and request.query_params.get("diagnosis") != "1" and time.monotonic() - line.refreshed >= REFRESH_SECONDS:
             # Whoever looks sees a sign-in made in a terminal a moment ago.
             line.refreshed = time.monotonic()
             hub.tell(uid, row["id"], {"t": "refresh"})
@@ -321,6 +336,22 @@ def list_computers(request: Request):
             # Whoever may use a plan may read its guide /help/connect, also before it is public (pages.py).
             # It has one for the plans with sentences of their own.
             **({"help": True} if connect_access.named(providers) else {})}
+
+
+@router.post("/api/connect-funnel", status_code=204)
+@limiter.limit("30/minute")
+@limiter.limit("120/minute", key_func=lambda: "connect-funnel")
+def count_setup(request: Request, data: connect_funnel.Event):
+    # The analytics request deliberately carries no credentials or referrer.
+    if (request.headers.get("dnt") == "1" or request.headers.get("sec-gpc") == "1"
+            or request.headers.get("sec-fetch-site", "same-origin") != "same-origin"):
+        return Response(status_code=204)
+    try:
+        connect_funnel.record(db_firestore, data)
+    except Exception as exc:
+        logging.warning("Setup count unavailable category=%s", safe_exception(exc))
+        return Response(status_code=503)
+    return Response(status_code=204)
 
 
 @router.post("/agent/connect/setup-mail")
@@ -340,9 +371,11 @@ def mail_setup_link(request: Request):
         raise _unavailable("setup mail", exc) from None
     if not recipient:
         raise HTTPException(status_code=409, detail="Your account has no email address.")
+    language = account_language.of(uid, db=db_firestore)
+    lang = f"?lang={language}" if language in {"de", "en"} else ""
     message = mailer.build_plan_setup_message(
         recipient=recipient, plans=connect_access.named(providers),
-        setup_url=f"{SITE_URL}/app#connect", language=account_language.of(uid, db=db_firestore))
+        setup_url=f"{SITE_URL}/app{lang}#connect", language=language)
     if not mailer.deliver_now(message):
         raise HTTPException(status_code=502, detail="The email couldn’t be sent right now. Try again in a moment.")
     return {"status": "sent"}
@@ -365,10 +398,18 @@ def create_pairing(request: Request, payload: PairingRequest | None = None):
         raise _unavailable("pairing", exc) from None
     # The configured address, never the request's Host header: it ends up in
     # a command the user runs.
-    unix = f"curl -fsSL {SITE_URL}/static/connect/install.sh | sh -s -- {code}"
-    return {**pairing, "code": code, "commands": {
-        "mac": unix, "linux": unix,
-        "windows": f"& ([scriptblock]::Create((irm {SITE_URL}/static/connect/install.ps1))) {code}"}}
+    script = f"{SITE_URL}/static/connect/install.sh"
+    unix = (
+        f"if command -v curl >/dev/null; then curl -fsSL {script} | sh -s -- {code}; "
+        f"elif command -v wget >/dev/null; then wget -qO- {script} | sh -s -- {code}; "
+        "else echo 'Bitte curl oder wget installieren. / Please install curl or wget.' >&2; fi"
+    )
+    windows = (
+        "if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') { "
+        "Write-Error 'PowerShell ist eingeschraenkt. Frage deine IT. / PowerShell is restricted. Ask IT.' "
+        f"}} else {{ & ([scriptblock]::Create((irm {SITE_URL}/static/connect/install.ps1))) {code} }}"
+    )
+    return {**pairing, "code": code, "commands": {"mac": unix, "linux": unix, "windows": windows}}
 
 
 @router.get("/agent/connect/pairings/{pairing_id}")
@@ -477,7 +518,8 @@ def inspect_code(request: Request, payload: CodeRequest):
     """Whose account a code belongs to, in full: the person at the computer
     decides by it, and a shortened address can be imitated."""
     try:
-        uid, key = devices.look(payload.code, verifier=payload.verifier)
+        info = devices.details(payload.code, verifier=payload.verifier, guided=payload.guided)
+        uid, key = info["uid"], info.get("key")
         if not _may_pair(uid):
             raise ConnectDeviceError("invalid_code")
         account = str(auth.get_user(uid).email or "").strip()
@@ -487,18 +529,36 @@ def inspect_code(request: Request, payload: CodeRequest):
         raise _unavailable("inspect", exc) from None
     if not account:
         raise _refused("invalid_code")
-    return {"account": account, **({"key": key} if key else {})}
+    detail = {"pairing_id": info["pairing_id"], "order": info.get("order", 0)} if payload.guided else {}
+    return {"account": account, **({"key": key} if key else {}), **detail}
+
+
+@router.post("/connect/pair/decline", status_code=204)
+@limiter.shared_limit("10/minute", scope="connect_pair")
+def decline_code(request: Request, payload: DeclineRequest):
+    try:
+        info = devices.details(payload.code, verifier=payload.verifier)
+        if info["pairing_id"] != payload.pairing_id:
+            raise ConnectDeviceError("invalid_code")
+        devices.cancel_pairing(info["uid"], payload.pairing_id)
+    except ConnectDeviceError as exc:
+        raise _refused(exc.code) from None
+    except Exception as exc:
+        raise _unavailable("decline", exc) from None
+    return Response(status_code=204)
 
 
 @router.post("/connect/pair", status_code=201)
 @limiter.shared_limit("10/minute", scope="connect_pair")
 def pair_computer(request: Request, payload: PairRequest, background_tasks: BackgroundTasks):
     """The computer's token. Its plaintext is in this answer and nowhere else, ever."""
+    guided = payload.guided or payload.awaiting is not None
     try:
         uid, device, token = devices.pair(
             payload.code, verifier=payload.verifier, name=payload.name, platform=connect_state.platform_of(payload.platform),
             arch=payload.arch if re.fullmatch(r"[A-Za-z0-9_-]{1,20}", payload.arch) else "",
-            version=connect_state.version_of(payload.version), allowed=_may_pair)
+            version=connect_state.version_of(payload.version), allowed=_may_pair,
+            guided=guided, awaiting=payload.awaiting)
     except ConnectDeviceError as exc:
         raise _refused(exc.code) from None
     except persistence_guard.AccountDeletionInProgress:
@@ -506,8 +566,27 @@ def pair_computer(request: Request, payload: PairRequest, background_tasks: Back
     except Exception as exc:
         raise _unavailable("pair", exc) from None
     logging.info("Connect computer paired device=%s platform=%s", device["id"], device["platform"] or "-")
-    background_tasks.add_task(_mail_new_computer, uid, device["name"])
-    return {"device_id": device["id"], "token": token, "account_key": connect_state.account_key(uid)}
+    if not guided:
+        background_tasks.add_task(_mail_new_computer, uid, device["name"])
+    return {"device_id": device["id"], "token": token, "account_key": connect_state.account_key(uid),
+            **({"pending": True} if guided else {})}
+
+
+@router.post("/connect/device/pairing", status_code=204)
+@limiter.limit("30/minute")
+def pairing_progress(request: Request, payload: PairingProgress, background_tasks: BackgroundTasks):
+    try:
+        token_hash = hash_token(_bearer(request.headers.get("authorization")))
+        done = devices.progress(token_hash, payload.awaiting)
+    except (InvalidToken, persistence_guard.AccountDeletionInProgress):
+        raise _refused("revoked") from None
+    except Exception as exc:
+        raise _unavailable("pairing progress", exc) from None
+    if not done:
+        raise _refused("revoked")
+    if not payload.awaiting:
+        background_tasks.add_task(_mail_new_computer, *done)
+    return Response(status_code=204)
 
 
 def _mail_new_computer(uid: str, name: str) -> None:
@@ -694,6 +773,7 @@ async def computer_line(websocket: WebSocket):
         return
     line = Line(websocket, device)
     line.version = version
+    line.rollback = connect_state.rollback_of(hello.get("update"))
     line.checks = connect_state.checks_of(hello.get("check"))
     line.chats = connect_state.chats_of(hello.get("chats"))
     line.providers, line.access, line.unsaved, line.checked = said["providers"], said["access"], said, since
@@ -1078,6 +1158,12 @@ async def _save(device, fields: dict) -> None:
 
 
 def _note_seen(device, fields: dict) -> None:
+    # Local paths and setup identifiers belong only on the owner's live connection.
+    if "providers" in fields:
+        fields = {**fields, "providers": {
+            name: {key: value for key, value in status.items() if key not in ("path", "target", "sign_in")}
+            for name, status in fields["providers"].items()
+        }}
     try:
         devices.seen(device.token_hash, **fields)
     except Exception as exc:

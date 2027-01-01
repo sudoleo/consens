@@ -42,6 +42,7 @@ PAIRING_ID_RE = re.compile(r"^[0-9a-f]{32}$")
 CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTVWXYZ"
 CODE_CHARS = 10
 PAIRING_TTL = timedelta(minutes=10)
+ACCESS_TTL = timedelta(seconds=75)
 MAX_DEVICES = 5
 MAX_OPEN_PAIRINGS = 3
 MAX_NAME_CHARS = 60
@@ -135,23 +136,27 @@ class FirestoreConnectDevices:
         def operation(transaction):
             persistence_guard.ensure_account_write_allowed(uid=uid, db=self._db, transaction=transaction)
             devices, pairings = _slots(self._slots_ref(uid).get(transaction=transaction))
+            self._expire_pending(transaction, devices, pairings, now)
             if len(devices) >= MAX_DEVICES:
                 raise ConnectDeviceError("too_many_computers")
+            # Server time can tie, including across simultaneous transactions.
+            order = max(int(now.timestamp() * 1_000_000), 1 + max((p.get("order", 0) for p in pairings.values()), default=0))
             live = [key for key, item in pairings.items() if _live(item, now)]
             waiting = sorted((key for key in live if pairings[key].get("code_hash")),
-                             key=lambda key: _as_utc(pairings[key]["expires_at"]))
+                             key=lambda key: (pairings[key].get("order", 0), _as_utc(pairings[key]["expires_at"])))
             # A code already used stays only as the answer to its page.
             keep = [key for key in live if key not in waiting] + waiting[-(MAX_OPEN_PAIRINGS - 1):]
             for key in set(pairings) - set(keep):
                 if pairings[key].get("code_hash"):
-                    transaction.delete(self._pairing_ref(pairings[key]["code_hash"]))
+                    self._retire(transaction, uid, pairings[key], "replaced_code" if key in live else "expired_code", now)
             transaction.set(self._pairing_ref(code_hash), {
-                "schema_version": 1, "uid": uid, "pairing_id": pairing_id, "created_at": now,
+                "schema_version": 1, "uid": uid, "pairing_id": pairing_id, "created_at": now, "order": order,
                 "expires_at": expires_at, **({"challenge": challenge} if challenge else {}),
                 **({"key": {"spki": browser["spki"], "name": clean_name(browser.get("name"))[:MAX_NAME_CHARS]}} if browser else {})})
             self._write_slots(transaction, uid, devices, {
                 **{key: pairings[key] for key in keep},
-                pairing_id: {"code_hash": code_hash, "expires_at": expires_at}}, now)
+                pairing_id: {"code_hash": code_hash, "expires_at": expires_at, "order": order,
+                             **({"challenge": challenge} if challenge else {})}}, now)
 
         self._transaction(operation)
         return ({"pairing_id": pairing_id, "expires_at": _iso(expires_at)},
@@ -163,11 +168,20 @@ class FirestoreConnectDevices:
 
     def look(self, code: object, *, verifier: str | None = None, now: datetime | None = None) -> tuple[str, dict | None]:
         """As ``inspect``, with the key of the browser that asked for the code."""
-        pairing = self._pairing(self._pairing_ref(hash_code(code)).get(), now or _utcnow(), verifier)
+        pairing = self.details(code, verifier=verifier, now=now)
         return pairing["uid"], pairing.get("key") if isinstance(pairing.get("key"), dict) else None
 
+    def details(self, code, *, verifier=None, now=None, guided=False):
+        return self._pairing(self._pairing_ref(hash_code(code)).get(), now or _utcnow(), verifier, guided)
+
+    def _retire(self, transaction, uid, item, reason, now):
+        # Keep a short-lived explanation, never the browser name or key.
+        transaction.set(self._pairing_ref(item["code_hash"]), {
+            "uid": uid, "reason": reason, "expires_at": max(item["expires_at"], now + PAIRING_TTL),
+            **({"challenge": item["challenge"]} if item.get("challenge") else {})})
+
     def pair(self, code: object, *, name: object, platform: str, arch: str, version: str,
-             verifier: str | None = None, allowed=None, now: datetime | None = None) -> tuple[str, dict, str]:
+             verifier: str | None = None, allowed=None, guided=False, awaiting=None, now: datetime | None = None) -> tuple[str, dict, str]:
         """Trade a code for a device: ``(uid, device, token)``. ``allowed``
         is asked with the account before anything is written."""
         code_ref = self._pairing_ref(hash_code(code))
@@ -175,7 +189,8 @@ class FirestoreConnectDevices:
         name = _name(name, "Computer")
         # Outside the transaction: it reads the account's role, which has no
         # place among the pairing's locks.
-        uid = self._pairing(code_ref.get(), now, verifier)["uid"]
+        inspected = self._pairing(code_ref.get(), now, verifier, guided)
+        uid = inspected["uid"]
         if allowed is not None and not allowed(uid):
             raise ConnectDeviceError("invalid_code")
         token = TOKEN_PREFIX + secrets.token_urlsafe(32)
@@ -183,29 +198,91 @@ class FirestoreConnectDevices:
         document = {
             "schema_version": 1, "uid": uid, "device_id": device_id, "name": name, "platform": platform,
             "arch": arch, "version": version, "created_at": now, "last_seen_at": None, "providers": {},
+            **({"pending": True} if guided else {}),
         }
 
         def operation(transaction):
-            pairing = self._pairing(code_ref.get(transaction=transaction), now, verifier)
+            pairing = self._pairing(code_ref.get(transaction=transaction), now, verifier, guided)
             persistence_guard.ensure_account_write_allowed(uid=uid, db=self._db, transaction=transaction)
             devices, pairings = _slots(self._slots_ref(uid).get(transaction=transaction))
-            if pairing["uid"] != uid or pairing["pairing_id"] not in pairings:
+            key = pairing["pairing_id"]
+            if pairing["uid"] != uid or key != inspected["pairing_id"] or key not in pairings:
                 raise ConnectDeviceError("invalid_code")
+            self._expire_pending(transaction, devices, pairings, now)
             if len(devices) >= MAX_DEVICES:
                 raise ConnectDeviceError("too_many_computers")
-            transaction.delete(code_ref)
+            item = pairings[key]
+            self._retire(transaction, uid, item, "used_code", now)
+            # A newer exchange wins against an old tab even if both inspected
+            # their codes while they were still valid. Never touch a live device.
+            for other, entry in list(pairings.items()):
+                if entry.get("code_hash") and entry.get("order", 0) < item.get("order", 0):
+                    self._retire(transaction, uid, entry, "replaced_code", now)
+                    del pairings[other]
             transaction.set(self._ref(token_hash), document)
-            # The page that shows the code still asks what became of it.
-            self._write_slots(transaction, uid, {**devices, device_id: token_hash}, {
-                **pairings, pairing["pairing_id"]: {
-                    "expires_at": pairings[pairing["pairing_id"]]["expires_at"], "device_id": device_id}}, now)
+            pairings[key] = {"expires_at": item["expires_at"], "device_id": device_id, "order": item.get("order", 0)}
+            if guided:
+                pairings[key].update(pending=True, expires_at=now + ACCESS_TTL, awaiting=awaiting)
+            self._write_slots(transaction, uid, {**devices, device_id: token_hash}, pairings, now)
 
         self._transaction(operation)
         return uid, public_device(document), token
 
+    def _expire_pending(self, transaction, devices, pairings, now):
+        for key, item in list(pairings.items()):
+            if item.get("pending") and not _live(item, now):
+                token_hash = devices.pop(item["device_id"], None)
+                if token_hash:
+                    transaction.delete(self._ref(token_hash))
+                del pairings[key]
+
+    def _fresh_slots(self, uid, now):
+        devices, pairings = _slots(self._slots_ref(uid).get())
+        if not any(item.get("pending") and not _live(item, now) for item in pairings.values()):
+            return devices, pairings
+
+        def operation(transaction):
+            current, entries = _slots(self._slots_ref(uid).get(transaction=transaction))
+            count = len(entries)
+            self._expire_pending(transaction, current, entries, now)
+            if len(entries) != count:
+                self._write_slots(transaction, uid, current, entries, now)
+            return current, entries
+
+        return self._transaction(operation)
+
+    def progress(self, token_hash: str, awaiting: str | None, *, now=None):
+        """Only the token awaiting its first decision can renew or finish it."""
+        now = now or _utcnow()
+
+        def operation(transaction):
+            ref = self._ref(token_hash)
+            data = ref.get(transaction=transaction).to_dict() or {}
+            if not data.get("pending"):
+                return None
+            uid, device_id = data["uid"], data["device_id"]
+            devices, pairings = _slots(self._slots_ref(uid).get(transaction=transaction))
+            item = next((p for p in pairings.values() if p.get("device_id") == device_id), None)
+            if devices.get(device_id) != token_hash or not item or not item.get("pending") or not _live(item, now):
+                return None
+            if awaiting:
+                if item.get("awaiting") != awaiting:
+                    return None
+                item["expires_at"] = now + ACCESS_TTL
+            else:
+                persistence_guard.ensure_account_write_allowed(uid=uid, db=self._db, transaction=transaction)
+                item.pop("pending")
+                item.pop("awaiting")
+                item["expires_at"] = now + PAIRING_TTL
+                transaction.update(ref, {"pending": False})
+            self._write_slots(transaction, uid, devices, pairings, now)
+            return uid, data["name"]
+
+        return self._transaction(operation)
+
     def pairing_status(self, uid: str, pairing_id: str, *, now: datetime | None = None) -> dict:
         uid = _validate_uid(uid)
-        devices, pairings = _slots(self._slots_ref(uid).get())
+        devices, pairings = self._fresh_slots(uid, now or _utcnow())
         item = pairings.get(str(pairing_id or ""))
         if item is None:
             # Pruned by a newer pairing, or never this account's: the same answer.
@@ -231,24 +308,29 @@ class FirestoreConnectDevices:
             code_hash = pairings.get(str(pairing_id or ""), {}).get("code_hash")
             if not code_hash:
                 return
-            del pairings[str(pairing_id)]
-            transaction.delete(self._pairing_ref(code_hash))
+            item = pairings.pop(str(pairing_id))
+            if _live(item, now):
+                transaction.delete(self._pairing_ref(code_hash))
+            else:
+                self._retire(transaction, uid, item, "expired_code", now)
             self._write_slots(transaction, uid, devices, pairings, now)
 
         self._transaction(operation)
 
     # --- devices ------------------------------------------------------------
 
-    def list(self, uid: str) -> list[dict]:
+    def list(self, uid: str, *, now=None) -> list[dict]:
         uid = _validate_uid(uid)
-        devices, _ = _slots(self._slots_ref(uid).get())
+        devices, pairings = self._fresh_slots(uid, now or _utcnow())
+        waiting = {p["device_id"] for p in pairings.values() if p.get("pending") and p.get("awaiting") == "access"}
         rows = []
         for snap in self._db.get_all([self._ref(token_hash) for token_hash in devices.values()]) if devices else ():
             data = (snap.to_dict() or {}) if snap.exists else {}
             if data.get("uid") == uid:
                 rows.append(data)
         rows.sort(key=lambda row: _iso(row.get("created_at")) or "")
-        return [public_device(row) for row in rows]
+        return [{**public_device(row), **({"awaiting": "access"} if row.get("pending") and row["device_id"] in waiting else {})}
+                for row in rows]
 
     def rename(self, uid: str, device_id: str, name: object) -> None:
         name = _name(name)
@@ -304,8 +386,9 @@ class FirestoreConnectDevices:
     def current(self, token_hash: str) -> AuthenticatedDevice:
         """The device behind a token hash as stored now: an open line asks
         again whether its computer was removed (in another process, too)."""
-        device = _authenticated(self._ref(token_hash).get(), token_hash)
-        if device is None:
+        snap = self._ref(token_hash).get()
+        device = _authenticated(snap, token_hash)
+        if device is None or (snap.to_dict() or {}).get("pending"):
             raise InvalidToken("Invalid token")
         return device
 
@@ -317,20 +400,27 @@ class FirestoreConnectDevices:
     # --- storage ------------------------------------------------------------
 
     @staticmethod
-    def _pairing(snap, now: datetime, verifier: str | None) -> dict:
+    def _pairing(snap, now: datetime, verifier: str | None, guided=False) -> dict:
         data = (snap.to_dict() or {}) if snap.exists else {}
-        if not data.get("uid") or not PAIRING_ID_RE.fullmatch(str(data.get("pairing_id") or "")) or not _live(data, now):
-            raise ConnectDeviceError("invalid_code")
         proof = hashlib.sha256(str(verifier or "").encode()).hexdigest()
         if data.get("challenge") and not hmac.compare_digest(str(data["challenge"]).encode(), proof.encode()):
             raise ConnectDeviceError("invalid_code")
+        if guided and data.get("reason") in ("used_code", "replaced_code", "expired_code"):
+            raise ConnectDeviceError(data["reason"])
+        if not data.get("uid") or not PAIRING_ID_RE.fullmatch(str(data.get("pairing_id") or "")):
+            raise ConnectDeviceError("invalid_code")
+        if not _live(data, now):
+            raise ConnectDeviceError("expired_code" if guided else "invalid_code")
         return data
 
     def _write_slots(self, transaction, uid, devices, pairings, now):
         pairings = {key: item for key, item in pairings.items()
                     if not item.get("device_id") or str(item["device_id"]) in devices}
+        # A single indexed deadline allows maintenance to find a crashed
+        # installer even when nobody opens the list again.
+        pending = [entry["expires_at"] for entry in pairings.values() if entry.get("pending")]
         transaction.set(self._slots_ref(uid), {"uid": uid, "devices": devices, "pairings": pairings,
-                                               "updated_at": now})
+                                               "updated_at": now, **({"pending_until": min(pending)} if pending else {})})
 
     def _ref(self, token_hash: str):
         return self._db.collection(DEVICES_COLLECTION).document(token_hash)
@@ -362,8 +452,13 @@ def cleanup_expired_pairings(db=None, *, now: datetime | None = None, max_docs: 
         from app.core.security import db_firestore
 
         db = db_firestore
+    now = now or _utcnow()
+    repo = FirestoreConnectDevices(db)
+    pending = db.collection(SLOTS_COLLECTION).where(filter=FieldFilter("pending_until", "<=", now)).limit(max_docs)
+    for snapshot in pending.stream():
+        repo._fresh_slots(snapshot.id, now)
     query = db.collection(PAIRINGS_COLLECTION).where(
-        filter=FieldFilter("expires_at", "<=", now or _utcnow())).limit(max_docs)
+        filter=FieldFilter("expires_at", "<=", now)).limit(max_docs)
     deleted = 0
     for snapshot in query.stream():
         snapshot.reference.delete()

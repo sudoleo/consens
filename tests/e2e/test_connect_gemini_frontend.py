@@ -224,7 +224,8 @@ def test_gemini_is_put_there_and_signed_in_to_from_here(browser, phase4_server, 
     now = lambda *said: station.devices[0]["providers"].update(gemini=gemini(*said))  # noqa: E731
     try:
         page.evaluate("id => { App.connectSetup.open({ device: id }); }", MAC)
-        expect(dialog).to_contain_text("Antigravity CLI kommt direkt von Google und wird nur für dein Benutzerkonto installiert.")
+        expect(dialog).to_contain_text("Antigravity CLI kommt direkt von Google.")
+        expect(dialog).not_to_contain_text("nur für dein Benutzerkonto")
         picture(page, "gemini-1-fehlt", view)
         assert not [call for call in station.calls if "gemini" in call[1]], "nothing before the click"
         # Refused once: said there, and the window goes on looking.
@@ -345,7 +346,8 @@ def test_two_programs_that_are_missing_share_one_line(browser, phase4_server):  
     dialog = page.locator("#connectDialog")
     try:
         page.evaluate("id => { App.connectSetup.open({ device: id }); }", MAC)
-        expect(dialog).to_contain_text("Die Programme kommen direkt von Anthropic und Google und werden nur für dein Benutzerkonto installiert.")
+        expect(dialog).to_contain_text("Die Programme kommen direkt von Anthropic und Google.")
+        expect(dialog).not_to_contain_text("nur für dein Benutzerkonto")
         expect(dialog.get_by_role("button", name=re.compile(": Installieren$"))).to_have_count(2)
         dialog.get_by_role("button", name="Gemini: Installieren").click()
         expect(dialog).to_contain_text("Antigravity CLI kommt direkt von Google")

@@ -14,21 +14,28 @@ import { forgetToken, readDevice } from "./pair.mjs";
 import { onlyLess } from "./person.mjs";
 import { CodexProgram } from "./programs.mjs";
 import { RealChatGPT, RealClaude, RealGemini } from "./providers/index.mjs";
-import { RESTART, Updater, newer } from "./update.mjs";
+import { ALREADY, RESTART, Updater, newer } from "./update.mjs";
 import { VERSION } from "./version.mjs";
 
 const LOOK_FOR_IDLE = 30_000;
 const ASK_AGAIN = 24 * 60 * 60_000;
-export const ALREADY = 3;
+export { ALREADY };
 
 /** The address carries the open sign-in, so it goes to the browser and nowhere else. */
 export function openPage(url, start = spawn) {
   const [program, args] = process.platform === "darwin" ? ["/usr/bin/open", [url]]
-    : process.platform === "win32" ? [system("rundll32"), ["url.dll,FileProtocolHandler", url]] : ["xdg-open", [url]];
+    : process.platform === "win32" ? [system("rundll32"), ["url.dll,FileProtocolHandler", url]] : ["/usr/bin/xdg-open", [url]];
   return new Promise((resolve, reject) => {
     const child = start(program, args, { stdio: "ignore", detached: true, windowsHide: true });
-    child.once("error", () => reject(Object.assign(new Error("browser"), { code: "provider_error" })));
-    child.once("spawn", () => { child.unref(); resolve(); });
+    const fail = () => reject(Object.assign(new Error("browser"), { code: "browser_failed" }));
+    // A launcher may keep running with the browser. Only wait for an immediate refusal.
+    const timer = setTimeout(() => { child.unref(); resolve(); }, 1000);
+    child.once("error", () => { clearTimeout(timer); fail(); });
+    child.once("exit", code => {
+      clearTimeout(timer);
+      if (code === 0) resolve();
+      else fail();
+    });
   });
 }
 
@@ -62,12 +69,22 @@ export async function work({ paths, entry, drivers, updateKey, pause = LOOK_FOR_
   const ended = new Promise((resolve) => { finish = resolve; });
   // Asked for the lock first: a second program must not touch the first one's running chats.
   const door = await listen(paths, {
-    status: () => ({ pid: process.pid, version: VERSION, listed: listedAs(), update: { ...updater.check, pending, ...(newer(announced, VERSION) ? { available: announced, holding: app?.holding } : {}) }, online: Boolean(app?.link.up), stopping: Boolean(app?.runs.consens.stopping), keptOther: app?.runs.projects.made?.keptOther, allowed: app?.providers.allowed || [], providers: app?.providers.shown() || {} }),
+    status: () => ({ pid: process.pid, device: device.id, busy: !app?.idle || Boolean(app.running.active.length), version: VERSION, listed: listedAs(), update: { ...updater.check, pending, ...(newer(announced, VERSION) ? { available: announced, holding: app?.holding } : {}) }, online: Boolean(app?.link.up), stopping: Boolean(app?.runs.consens.stopping), keptOther: app?.runs.projects.made?.keptOther, allowed: app?.providers.allowed || [], providers: app?.providers.shown() || {} }),
     login: () => { app.providers.login(); return { started: true }; },
     logout: async () => ({ revoked: await app.logout() }),
     refresh: async () => { await app.providers.refresh(); return {}; },
     person: async (request) => (appSetUp(paths) && !onlyLess(request, app.access.most) ? { ...await app.person({ do: "show" }), error: "window" } : app.person(request)),
-    stop: () => { setTimeout(() => finish(0), 50); return {}; },
+    stop: (request) => {
+      if (request?.pid && request.pid !== process.pid) return { error: "over" };
+      if (request?.device && request.device !== device.id) return { error: "over" };
+      if (request?.idle) {
+        if (!app?.idle || app.running.active.length) return { error: "busy" };
+        finish(0);
+        return {};
+      }
+      setTimeout(() => finish(0), 50);
+      return {};
+    },
   }, { again });
   if (!door) return ALREADY;
 
@@ -130,6 +147,7 @@ export async function work({ paths, entry, drivers, updateKey, pause = LOOK_FOR_
 
   app = new App({
     paths, device, log, openPage, ownName, windows: hasScreen() && !appSetUp(paths),
+    link: { update: () => updater.check },
     drivers: drivers || realDrivers({ paths, log, entry }),
     onWelcome: ({ version }) => {
       onConnected?.();

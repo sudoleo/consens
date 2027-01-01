@@ -597,7 +597,9 @@ test("a terminal lists them, switches one on after showing what starts, and anot
   assert.match((await type([]))[1], /off {2}docs {2}\(Tools \(MCP\), Claude Code\)[\s\S]*only for chats that may work on the whole computer/);
   const docs = await number("docs");
   assert.equal((await type(["on", docs], ["y"]))[0], 1, "nothing is granted yet");
-  await new Terminal({ paths, lang: "en", command: "consens-connect", home: user, print() {} }).access(["all"]);
+  const settings = { paths, lang: "en", command: "consens-connect", home: user, print() {} };
+  assert.equal(await new Terminal(settings).access(["all"]), 1);
+  assert.equal(await new Terminal({ ...settings, ask: async () => "yes" }).access(["all"]), 0);
   const [refused, text] = await type(["on", docs], ["n"]);
   assert.equal(refused, 0);
   assert.match(text, /docs-server --fast[\s\S]*It is given: DOCS_KEY[\s\S]*Turn on\?/);

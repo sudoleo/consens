@@ -5,7 +5,7 @@ import test from "node:test";
 
 import { main } from "../../connect/cli.mjs";
 import { listen } from "../../connect/control.mjs";
-import { examine } from "../../connect/doctor.mjs";
+import { describe, examine, planChecks } from "../../connect/doctor.mjs";
 import { locate, writeJson } from "../../connect/paths.mjs";
 import { ChatGPTAccount, PLAN_SCOPE } from "../../connect/providers/siwc.mjs";
 import { say } from "../../connect/text.mjs";
@@ -22,6 +22,14 @@ const nativeTempDir = () => fs.realpathSync.native(tempDir());
 const place = () => locate({ CONSENS_HOME: path.join(nativeTempDir(), "home"), CONSENS_FILES: path.join(nativeTempDir(), "files") });
 const disks = (lines) => lines.filter(([, key]) => key.startsWith("doctor.disk"));
 const link = (target, dir) => fs.symlinkSync(target, dir, process.platform === "win32" ? "junction" : "dir");
+
+test("an unreachable download is not a busy account in status or diagnostics", () => {
+  for (const id of ["claude", "gemini"]) {
+    const status = { state: "absent", detail: "provider_busy" };
+    assert.equal(describe(id, status)[0], "doctor.download");
+    assert.equal(planChecks(id, status)[0].key, "doctor.download");
+  }
+});
 
 test("doctor follows independent drives for Connect, chat history and working files without reading projects", async t => {
   const paths = place();
@@ -233,3 +241,52 @@ test("signing out says which sign-ins stay, of Google's only where that plan is 
     assert.deepEqual(output, said.map(key => say(key, "de")));
   }
 });
+
+test("the offline service can have no provider list yet", async t => {
+  const paths = place();
+  connected(paths);
+  const claude = path.join(paths.home, "test-claude");
+  fs.writeFileSync(claude, "");
+  writeJson(paths.settings, { claude });
+  new ChatGPTAccount(paths.chatgpt).save({ client_id: "one", refresh_token: "r", scopes: [PLAN_SCOPE] });
+  const result = await check(paths, { drivers: undefined, live: { online: false, allowed: [], providers: {} } });
+  assert.ok(result.some(([, key]) => key === "doctor.claude_found"));
+  assert.ok(result.some(([, key]) => key === "doctor.chatgpt_login"));
+  assert.doesNotMatch(JSON.stringify(result), /gemini/i);
+});
+
+test("login reports the failed attempt even if the account is still ready", async t => {
+  const paths = place();
+  let attempt;
+  const door = await listen(paths, {
+    status: () => ({ allowed: ["chatgpt"], providers: { chatgpt: { state: "ready", attempt } } }),
+    login: () => { attempt = { at: Date.now(), result: "failed", detail: "browser_failed" }; return { started: true }; },
+  });
+  t.after(() => door.close());
+  const output = [];
+  assert.equal(await main(["login"], { env: { CONSENS_HOME: paths.home, LANG: "de" }, print: line => output.push(line) }), 1);
+  assert.match(output.join(" "), /Browser/);
+});
+
+test("browser launch failure is reported even when the process started", async () => {
+  const { openPage } = await import("../../connect/work.mjs");
+  const { spawn } = await import("node:child_process");
+  await assert.rejects(openPage("unused", () => spawn(process.execPath, ["-e", "process.exit(1)"])), { code: "browser_failed" });
+});
+
+test("the system sleep query uses the system program", async () => {
+  const { sleepMinutes } = await import("../../connect/doctor.mjs");
+  await sleepMinutes({ platform: "linux", execute: async command => {
+    assert.equal(command, "/usr/bin/gsettings");
+    return { code: 0, stdout: "nothing" };
+  } });
+});
+
+for (const [status, reason] of [[{ attempt: { detail: "browser_failed" } }, "browser_failed"], [{ models_stale: true }, "models_stale"]]) {
+  test("one failed terminal check for " + reason, async () => {
+    const paths = place();
+    connected(paths);
+    const lines = await check(paths, { drivers: { chatgpt: { look: async () => ({ state: "ready", models: [{ id: "model" }], ...status }) } } });
+    assert.deepEqual(lines.filter(([, key]) => key === "doctor." + reason).map(([ok]) => ok), [false]);
+  });
+}

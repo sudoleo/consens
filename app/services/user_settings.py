@@ -98,6 +98,7 @@ class PlanWishSetting(_Strict):
 
     day: Day
     opened: bool = False
+    scope: Optional[Literal["chatgpt", "claude", "gemini", "both"]] = None
 
 
 class UserSettings(_Strict):

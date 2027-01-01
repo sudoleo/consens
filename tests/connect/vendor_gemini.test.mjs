@@ -43,14 +43,22 @@ function place(t, script, { curl = `cp "$(dirname "$0")/script" "$out"`, ...more
   fs.writeFileSync(path.join(bin, "script"), script);
   fs.writeFileSync(path.join(home, ".zshrc"), "alias agy=mine\n");
   fs.writeFileSync(path.join(bin, "curl"), `#!/bin/sh\necho "$@" >> "${home}/asked"\nwhile [ $# -gt 1 ]; do [ "$1" = -o ] && out="$2"; shift; done\n${curl}\n`, { mode: 0o755 });
+  const started = [];
+  const start = (command, args, options) => {
+    started.push(command);
+    if (command === "/usr/bin/curl") return spawn(path.join(bin, "curl"), args, options);
+    if (command === "/bin/bash") return spawn(command, args, options);
+    throw new Error("unexpected program");
+  };
   const env = { PATH: `${bin}:/usr/bin:/bin`, HOME: home, GEMINI_API_KEY: "secret" };
   const read = (name) => { try { return fs.readFileSync(path.join(home, name), "utf8"); } catch { return ""; } };
-  return { home, dir, read, installer: new GeminiInstaller({ home, env, find, dir, ...more }) };
+  return { home, dir, read, started, installer: new GeminiInstaller({ home, env, find, start, dir, ...more }) };
 }
 
 posix("Google's installer runs whole and once, and leaves the person's shell files as they are", async (t) => {
   const here = place(t, INSTALLS);
   await Promise.all([here.installer.install(), here.installer.install()]);
+  assert.deepEqual(here.started, ["/usr/bin/curl", "/bin/bash"]);
   assert.ok(await find(here));
   assert.equal(here.read("asked").trim().split("\n").length, 1);
   assert.ok(here.read("asked").includes("--proto =https --proto-redir =https") && here.read("asked").trim().endsWith(GEMINI_INSTALLER.posix));
@@ -125,7 +133,7 @@ posix("Connect ends only after half a program is gone, and not by itself meanwhi
 posix("why it did not work has a code the page has words for", async (t) => {
   const words = (said) => `#!/bin/bash\necho '${said}' >&2\nexit 1\n`;
   const cases = [
-    ["nobody answers", place(t, INSTALLS, { curl: "exit 6" }), "provider_busy"],
+    ["nobody answers", place(t, INSTALLS, { curl: "exit 6" }), "network_unreachable"],
     ["a page instead of the installer", place(t, "<!DOCTYPE html><p>Not here</p>"), "provider_busy"],
     ["the installer gets no program", place(t, words("Fatal: Failed to download release package from https://example.org.")), "provider_busy"],
     ["no space", place(t, words("curl: (23) No space left on device")), "disk_full"],
@@ -203,7 +211,8 @@ posix("a click opens Google's own sign-in, and nothing of what it prints is kept
   const here = signing(t, { signedOut: true });
   await here.providers.look("gemini");
   await here.press();
-  assert.deepEqual(here.states.map(([state]) => state), ["signed_out", "signing_in", "signed_out", "ready"]);
+  assert.deepEqual(here.states.map(([state]) => state), ["signed_out", "signing_in", "ready"]);
+  assert.equal(here.providers.shown().gemini.path, here.command);
   const [{ args, env }] = here.started();
   assert.deepEqual(args, ["login"]);
   assert.ok(!("GEMINI_API_KEY" in env));
@@ -273,7 +282,7 @@ posix("a sign-in that did not work says so until the next one, and one nobody fi
   const late = signing(t, { signedOut: true, login: "open" }, { limit: 300 });
   await late.providers.look("gemini");
   await late.press();
-  assert.deepEqual(late.states.at(-1), ["signed_out", "cancelled"]);
+  assert.deepEqual(late.states.at(-1), ["signed_out", "login_expired"]);
 });
 
 posix("asked again, the page opens anew, and closed plans leave nothing waiting", async (t) => {
@@ -313,6 +322,7 @@ posix("pressed twice, that account is let go of all the same", async (t) => {
     signal.addEventListener("abort", () => resolve({ code: null }), { once: true });
   }) });
   first.serve = here.driver.signIn.serve(here.providers);
+  await until(() => asked.length);
   await here.driver.signIn.serve(here.providers);
   await first.serve;
   assert.deepEqual(asked, ["logout", "logout", "login"]);
@@ -334,6 +344,7 @@ posix("the browser it opened stays open when the sign-in is ended", async (t) =>
 test("only an approved browser puts it there or opens the sign-in, and the page sees how it goes", async (t) => {
   const { app, server, browser } = await granted(t);
   const served = [];
+  app.providers.allowed.push("gemini");
   app.providers.drivers.gemini = { installer: { serve: async () => served.push("install"), end() {} }, signIn: { serve: (_, verify) => served.push(verify ? "verify" : "login"), stop() {} } };
   for (const address of ["/providers/gemini/install", "/providers/gemini/login"]) {
     const refused = await server.ask("POST", address, {});
@@ -345,4 +356,13 @@ test("only an approved browser puts it there or opens the sign-in, and the page 
   assert.equal((await server.ask("POST", address, await browser.sign(`POST ${address}`, { verify: true }))).status, 202);
   assert.deepEqual(served, ["install", "login", "verify"]);
   delete app.providers.drivers.gemini;
+});
+
+posix("a sign-in completed outside consens is kept on retry", async t => {
+  const here = signing(t, { status: "Signed in" });
+  await here.providers.look("gemini");
+  here.set({ status: "Signed in as person@example.org." });
+  await here.press();
+  assert.deepEqual(here.started(), []);
+  assert.equal(here.providers.states.gemini.state, "ready");
 });

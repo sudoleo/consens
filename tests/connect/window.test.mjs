@@ -46,9 +46,10 @@ test("a question of the page opens a window, and a folder picked in it is one th
   assert.equal(app.windows.now, null);
 });
 
-test("the whole computer is given by its button alone, and a folder takes nothing of it away", async (t) => {
+test("the whole computer is given by a second, explicit choice, and a folder takes nothing of it away", async (t) => {
   const { app, server, project, click } = await screen(t);
   await ask(server, "access");
+  await click({ button: 1 });
   await click({ button: 1 });
   assert.equal(app.access.most, "all");
   await ask(server, "folder");
@@ -116,4 +117,14 @@ test("only the service of a logged-in Mac has a screen", () => {
   assert.equal(hasScreen({ XPC_SERVICE_NAME: "io.consens.connect" }, "darwin"), true);
   assert.equal(hasScreen({ XPC_SERVICE_NAME: "0" }, "darwin"), false);
   assert.equal(hasScreen({ XPC_SERVICE_NAME: "io.consens.connect" }, "linux"), false);
+});
+
+test("the Mac's second question starts with no and nothing else counts as a yes", async t => {
+  const { app, server, click } = await screen(t);
+  await ask(server, "access");
+  await click({ button: 1 });
+  assert.equal(app.access.most, "");
+  const { buttons } = await click({ button: 0 });
+  assert.deepEqual(buttons, ["Change nothing", "Allow full access"]);
+  assert.equal(app.access.most, "");
 });

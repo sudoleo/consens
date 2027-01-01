@@ -8,6 +8,59 @@ Bot-Filter, Kampagnen-Parameter, `open_app`). App-Events laufen über
 `consensioBeforeSend` den Seitentitel (dort steht die Frage, `setAppTitle`)
 durch „consens.io app“ — Fragetexte gehen nie an Umami.
 
+## Ein eigenes Abo einrichten
+
+`connect-funnel.js` zählt pro geöffneter Einrichtung im selben Tab jeden Schritt
+einmal. Der Arbeitsspeicher der Seite hält den aktiven Vorgang und getrennt
+davon eine noch ausstehende erste erfolgreiche Abo-Antwort nach Abschluss
+(Agent, Status `ok`). Eine neue, abgebrochene Einrichtung löscht diese
+Erwartung nicht. Nach einem weiteren Abschluss zählt die nächste passende
+Antwort einmal. Updates zählen außerhalb der Einrichtung nicht mit.
+
+Bei der regulären Desktop-Übergabe verbraucht der zweite Tab den einmaligen
+Downloadvermerk des gleichen Kontos. Schließen und Neuladen des Ausgangstabs
+beenden die Übergabe nicht. Schließt jemand nur den Dialog, meldet der
+offene Tab nach Ablauf der 15 Minuten einen Abbruch, sofern das Programm die
+Übergabe nicht übernommen hat. Der Rückweg über das lokale Programm setzt
+die Zählung beim nächsten Schritt fort. Die lokale Seite bleibt bei einer
+Ablehnung im Programm außerhalb von consens.io. Ohne Rückkehr kann deshalb
+ein Abbruch fehlen. Es gibt keine eigene Messkennung. Ohne Downloadvermerk,
+bei Kontowechsel oder Gerätewechsel gibt es keine solche Zuordnung.
+Die Zahlen beschreiben Vorgänge und erreichte Schritte. Daraus lässt sich
+keine Abschlussquote pro Person ableiten. Die letzte Meldung beim Schließen
+eines Tabs ist nicht garantiert.
+
+| Umami-Ereignis | Schritt |
+|---|---|
+| `app_connect_opened` | `opened` |
+| `app_connect_plan_chosen` | `plan_chosen` |
+| `app_connect_download` | `download` (Klick) |
+| `app_connect_line` | `line` (Zeile übernommen) |
+| `app_connect_computer` | `computer_connected` |
+| `app_connect_access_decided` | `access_decided` |
+| `app_connect_provider_ready` | `provider_ready` |
+| `app_connect_setup_done` | `setup_done` |
+| `app_connect_first_answer` | `first_answer` |
+| `app_connect_exit` | am weitesten erreichter Schritt, dazu Fehlergruppe |
+
+Der Dialog meldet Schritte über `App.connectFunnel.step(name)`, Fehler über
+`error(code)` und das Schließen über `close()`. Nur Abbrüche vor dem Abschluss
+tragen die letzte Fehlergruppe seit dem letzten Schritt (`pairing`, `access`,
+`provider`, `models`, `offline`, `limit`, `download` oder `unknown`).
+`system` steht für den Browser (`windows`, `mac`, `linux`, `mobile`, `other`).
+
+Erst im vorhandenen Umami-Hook, nach den Ausschlüssen, gehen diese festen
+Werte an `POST /api/connect-funnel`, ohne Cookies, Anmeldung oder Referrer.
+Bei blockiertem Tracker, Widerspruch, DNT oder GPC zählt die Seite nichts.
+Der Server akzeptiert nur feste Kategorien und keine Abbrüche für
+`setup_done` oder `first_answer`. Pro Minute gelten 30 Meldungen pro
+IP und zusätzlich 120 insgesamt je Limiter-Instanz. Der Server erhöht in Firestore
+`ops_metrics/connect-YYYY-MM-DD` je System den UTC-Tageszähler
+`steps.<Schritt>` oder `exits.<Schritt>.<Fehlergruppe>`. Keine Einzelereignisse,
+Konto- oder Rechnerkennungen. `GET /api/admin/connect-funnel` summiert in der
+Admin-Übersicht die letzten 14 UTC-Tage einschließlich heute. Fehlendes steht
+als Strich da. Die anonymen Meldungen sind keine Abrechnungsdaten.
+
 ## Die Kern-Events (für Auswertungen und Funnels)
 
 Diese sechs reichen für fast jede Frage. Sie haben in jedem Modus dieselbe Form.

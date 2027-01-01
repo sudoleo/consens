@@ -2021,6 +2021,7 @@ export class Runs {
     // Written down together with the end of the turn: until then it counts as cut off.
     if (run.read) chat = seenThrough(chat, run.provider, turn.position);
     let failure = result.k === "done" ? null : result;
+    if (run.parent && failure?.code === "limit_reached") turn.refused_owner = run.who || run.entry?.who || this.gate.account(run.provider);
     run.found = { unseen: stillUnread(chat, turn), archived_at: chat.archived_at };
     if (run.missing) this.kept.after(run.chat, turn);
     let saved = this.close(chat, turn, failure, result.context);

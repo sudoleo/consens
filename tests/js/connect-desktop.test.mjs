@@ -14,6 +14,7 @@ afterEach(() => { ctx?.window.close(); ctx = null; vi.useRealTimers(); });
 function boot(arrived = null, { uid = 'u1', plans = ['claude'], made = { code: CODE, pairing_id: 'p1' }, stored = null, begun = true, agrees = true } = {}) {
   const seen = [];
   ctx = loadScripts(['static/js/connect-desktop.js', 'static/js/desktop-pairing.js'], { before(w) {
+    w.Date = Date;
     if (stored) w.sessionStorage.setItem('consensio.desktopCall.v1', JSON.stringify(stored));
     w.auth = { currentUser: uid ? { uid } : null };
     w.App = { takeDesktopCall: () => arrived, planAccess: { uid }, authState: { known: true, uid }, toast: vi.fn(), openAuthModal: vi.fn(),
@@ -26,7 +27,7 @@ function boot(arrived = null, { uid = 'u1', plans = ['claude'], made = { code: C
           await run().catch(error => seen.push(error.message));
           return true;
         }),
-        open: vi.fn(), update: vi.fn() } };
+        open: vi.fn(), update: vi.fn(), expiredReturn: vi.fn() } };
   } });
   return { w: ctx.window, App: ctx.window.App, desktop: ctx.window.App.connectDesktop, seen };
 }
@@ -62,6 +63,16 @@ describe('what an address may say', () => {
 });
 
 describe('loading the desktop dialog', () => {
+  it('discards a pending call when a mail link lands in an already confirmed session', async () => {
+    vi.useFakeTimers();
+    const { App, w, seen } = boot(null, { stored: { port: 49152, state: STATE, at: Date.now() } });
+    App.ignoredSignInLink = true;
+    await vi.advanceTimersByTimeAsync(10);
+    expect(App.connectSetup.handOver).not.toHaveBeenCalled();
+    expect(w.sessionStorage.getItem('consensio.desktopCall.v1')).toBeNull();
+    expect(seen).toEqual([]);
+  });
+
   it('needs no setup bundle for an ordinary visit, an invalid call or a guest', async () => {
     vi.useFakeTimers();
     for (const [arrival, uid] of [[null, 'u1'], [call({ port: ['80'] }), 'u1'], [call(), '']]) {
@@ -236,12 +247,13 @@ describe('the hand-over', () => {
     expect(App.toast).not.toHaveBeenCalled();
   });
 
-  it('stops silently on a confirmed expiry even after a transient failure', async () => {
+  it('offers a restart on a confirmed expiry even after a transient failure', async () => {
     const { App } = returning();
     App.connect.request.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ status: 'expired' });
     await vi.advanceTimersByTimeAsync(10000);
     expect(App.connect.request).toHaveBeenCalledTimes(2);
     expect(App.connect.load).not.toHaveBeenCalled();
+    expect(App.connectSetup.expiredReturn).toHaveBeenCalledTimes(1);
     expect(App.connectSetup.open).not.toHaveBeenCalled();
     expect(App.toast).not.toHaveBeenCalled();
   });
@@ -279,4 +291,53 @@ describe('the hand-over', () => {
     const update = boot({ connect: ['desktop-update'] });
     await vi.waitFor(() => expect(update.App.connectSetup.update).toHaveBeenCalledTimes(1));
   });
+});
+
+it("will not keep a future call or start one left open past its deadline", async () => {
+  vi.useFakeTimers();
+  const waiting = { port: 49152, state: STATE };
+  const future = boot(null, { stored: { ...waiting, at: Date.now() + 100000 } });
+  await vi.advanceTimersByTimeAsync(10);
+  expect(future.App.connect.request).not.toHaveBeenCalled();
+  future.w.close();
+  const { w, App, desktop } = boot(call(), { uid: "" });
+  await vi.advanceTimersByTimeAsync(610000);
+  w.auth.currentUser = { uid: "u" };
+  App.planAccess.uid = "u";
+  await desktop.check();
+  expect(App.connect.request).not.toHaveBeenCalled();
+});
+
+it('cancels the desktop target when a guest dismisses the login', async () => {
+  vi.useFakeTimers();
+  const { w, App, desktop } = boot(call(), { uid: '' });
+  await desktop.check();
+  desktop.cancelPending();
+  expect(w.sessionStorage.getItem('consensio.desktopCall.v1')).toBeNull();
+  w.auth.currentUser = { uid: 'later' };
+  App.planAccess.uid = 'later';
+  await desktop.check();
+  expect(App.connectSetup.handOver).not.toHaveBeenCalled();
+});
+
+it('keeps only the live desktop request through a confirmed account switch, without renewing its deadline', async () => {
+  vi.useFakeTimers();
+  const at = Date.now();
+  let resolve;
+  const agrees = new Promise(done => { resolve = done; });
+  const { w, App, desktop } = boot(call(), { begun: false, agrees });
+  const checking = desktop.check();
+  expect(App.connectSetup.handOver).toHaveBeenCalled();
+  const restore = desktop.afterSwitch();
+  App.connect.subscribe.mock.calls[0][0]({ account: true });
+  w.auth.currentUser = null;
+  resolve(false);
+  await checking;
+  expect(App.connect.request).not.toHaveBeenCalled();
+  expect(w.sessionStorage.getItem('consensio.desktopCall.v1')).toBeNull();
+  vi.setSystemTime(at + 120000);
+  expect(restore()).toBe(true);
+  expect(JSON.parse(w.sessionStorage.getItem('consensio.desktopCall.v1'))).toEqual({ at, port: 49152, state: STATE });
+  vi.setSystemTime(at + 600000);
+  expect(restore()).toBe(false);
 });

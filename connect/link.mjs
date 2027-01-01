@@ -158,8 +158,8 @@ export class Link {
    * `on` gets `welcome`, `bye`, `login`, `logout`, `refresh`, `memory`, `helper`, `up` and `down`.
    * `Socket` is the WebSocket class, so that tests can count and cut lines.
    */
-  constructor({ url, token, name, platform, api, providers, simulator = () => false, on = {}, log = () => {}, Socket = globalThis.WebSocket, times = {} }) {
-    Object.assign(this, { url, token, name, platform, api, providers, simulator, on, log, Socket });
+  constructor({ url, token, name, platform, api, providers, simulator = () => false, update = () => null, on = {}, log = () => {}, Socket = globalThis.WebSocket, times = {} }) {
+    Object.assign(this, { url, token, name, platform, api, providers, simulator, update, on, log, Socket });
     this.times = { silence: SILENCE, quiet: QUIET, firstWait: FIRST_WAIT, longestWait: LONGEST_WAIT, tick: TICK, handshake: HANDSHAKE, rest: REST, spread: SPREAD, full: FULL, longestFull: LONGEST_FULL, ...times };
     this.exchanges = new Map();
     this.socket = null;
@@ -214,8 +214,12 @@ export class Link {
     this.socket = socket;
     socket.onopen = () => {
       if (this.socket !== socket) return;
+      const update = this.update();
       this.send({
-        t: "hello", protocol: PROTOCOL, version: VERSION, name: this.name, platform: this.platform, providers: {}, consens_helpers: true, consens_images: true, consens_memory: true, consens_chats: true, consens_cloud: true, access: 2, check: 3, chats: 1, files: true, note_images: true, projects: 1, undo: 1, copies: 3, schedules: 4, later: 2, shorten: 1, guides: 1, coordinates: 2, installs: 2, git: 1, carried: 1, auto: 1, browser: 1, load: 2, usage: 2, warm: 1, balance: 1, ...(this.simulator() ? { simulator: 1 } : {}),
+        ...(update?.result === "rolled_back" ? { update: {
+          result: update.result, rolledBackFrom: update.rolledBackFrom, rolledBackAt: update.rolledBackAt,
+        } } : {}),
+        t: "hello", protocol: PROTOCOL, version: VERSION, name: this.name, platform: this.platform, providers: {}, consens_helpers: true, consens_images: true, consens_memory: true, consens_chats: true, consens_cloud: true, access: 2, check: 3, chats: 1, files: true, note_images: true, projects: 1, undo: 1, copies: 3, schedules: 4, later: 2, shorten: 1, guides: 1, coordinates: 2, installs: 3, git: 1, carried: 1, auto: 1, browser: 1, load: 2, usage: 2, warm: 1, balance: 1, ...(this.simulator() ? { simulator: 1 } : {}),
       });
     };
     socket.onmessage = ({ data }) => {

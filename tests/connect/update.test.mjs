@@ -14,8 +14,9 @@ import { FakeDriver } from "./fake_driver.mjs";
 import { listen, tell } from "../../connect/control.mjs";
 import { locate, readJson, writeJson } from "../../connect/paths.mjs";
 import { RESTART, Updater, newer, supervise, trusted } from "../../connect/update.mjs";
+import { RELEASE_KEY } from "../../connect/release-key.mjs";
 import { VERSION } from "../../connect/version.mjs";
-import { broken, bundle, describe } from "../../scripts/build_connect.mjs";
+import { broken, bundle, checkInstallation, describe } from "../../scripts/build_connect.mjs";
 import { FakeServer, connected, newChat, question, sleep, tempDir, until, tied } from "./helpers.mjs";
 
 const TOKEN = `cns_dev_${"a".repeat(43)}`;
@@ -292,7 +293,7 @@ test("a partial trial is never started or copied, even after a welcome", async (
       started.push(version);
       return { ended: Promise.resolve(0) };
     } });
-    assert.deepEqual(started, [null]);
+    assert.deepEqual(started, [welcomed ? old.version : null]);
     assert.equal(old.state.version, old.version);
     assert.equal(old.state.refused, next.version);
   }
@@ -414,6 +415,10 @@ test("an answer begun during a download finishes even when a queued request is s
   await until(() => server.page.mock.calls.some(({ arguments: [request] }) => request.url === file));
   const answer = server.request("POST", "/agent", question(chat, "hush"));
   await until(() => answer.text().includes("Hello"));
+  const live = await tell(paths, "status");
+  assert.equal(live.busy, true);
+  assert.deepEqual(await tell(paths, "stop " + JSON.stringify({ pid: live.pid, idle: true })), { error: "busy" });
+  assert.deepEqual(await tell(paths, "stop " + JSON.stringify({ pid: live.pid + 1 })), { error: "over" });
   const queued = server.request("POST", "/agent", waiting);
   await until(() => queued.text().includes("queued"));
   download.resolve();
@@ -431,7 +436,9 @@ test("an answer begun during a download finishes even when a queued request is s
   assert.equal(readJson(path.join(paths.app, "current.json")).trial, true);
 });
 
-function installed(t, base) {
+function installed(t, base, pinnedKey) {
+  const installer = path.join(tempDir(t), "install.sh");
+  fs.writeFileSync(installer, fs.readFileSync("static/connect/install.sh", "utf8").replace(RELEASE_KEY, pinnedKey));
   const dir = tempDir(t);
   const paths = locate({ CONSENS_HOME: path.join(dir, ".consens"), CONSENS_FILES: path.join(dir, "consens") });
   // Stands in for the pinned Node, which is too large to download in a test.
@@ -440,7 +447,7 @@ function installed(t, base) {
   fs.writeFileSync(path.join(paths.home, "node", "bin", "node"), `#!/bin/sh\n[ "$1" = --version ] && { echo v${pinned}; exit; }\nexec "${process.execPath}" "$@"\n`, { mode: 0o755 });
   const env = { PATH: "/usr/bin:/bin:/usr/sbin:/sbin", HOME: dir, CONSENS_HOME: paths.home, CONSENS_FILES: paths.files, LANG: "de_DE.UTF-8", CONSENS_BASE: base };
   const install = (...args) => new Promise((resolve) => {
-    const child = spawn("/bin/sh", ["static/connect/install.sh", ...args], { env, stdio: ["ignore", "pipe", "pipe"], detached: true });
+    const child = spawn("/bin/sh", [installer, ...args], { env, stdio: ["ignore", "pipe", "pipe"], detached: true });
     let text = "";
     for (const stream of [child.stdout, child.stderr]) stream.on("data", (chunk) => { text += chunk; });
     child.on("close", (code) => resolve({ code, text }));
@@ -450,9 +457,10 @@ function installed(t, base) {
 
 test("the install script checks the program and changes nothing when it is damaged", posix, async (t) => {
   const bytes = await bundle();
-  const pages = shop(describe(bytes), bytes);
+  const own = key(tempDir(t));
+  const pages = shop(describe(bytes, VERSION, own.file), bytes);
   const server = await FakeServer.open(t, { pages });
-  const { paths, install } = installed(t, server.base);
+  const { paths, install } = installed(t, server.base, own.key);
   // Without a terminal nobody can say yes, so it ends at the question.
   const first = await install("K7QXM-3PRTA");
   assert.match(first.text, /consens connect wird installiert/);
@@ -468,6 +476,11 @@ test("the install script checks the program and changes nothing when it is damag
     assert.ok(fs.statSync(named).mode & 0o100);
     assert.equal(ownName(node), named);
   }
+  const unsigned = describe(Buffer.from("process.exit(0)"));
+  Object.assign(pages, shop(unsigned, Buffer.from("process.exit(0)")));
+  assert.match((await install()).text, /Signatur/);
+  assert.ok(fs.readFileSync(path.join(paths.app, "consens-connect.mjs")).equals(bytes));
+  Object.assign(pages, shop(describe(bytes, VERSION, own.file), bytes));
   pages[`/static/connect/consens-connect-${VERSION}.mjs`] = () => [200, Buffer.concat([bytes, Buffer.from("//")])];
   const second = await install("K7QXM-3PRTA");
   assert.match(second.text, /Es wurde nichts verändert/);
@@ -483,7 +496,7 @@ test("the running program replaces itself, and comes back when the new one never
   const [now, next, broken] = [withKey(await bundle()), withKey(await bundle("99.0.1")), Buffer.from("process.exit(1);")];
   const pages = { ...shop(describe(now, VERSION, own.file), now), "/connect/profile": () => [200, {}] };
   const server = await FakeServer.open(t, { pages, providers: [] });
-  const { paths, env, install } = installed(t, server.base);
+  const { paths, env, install } = installed(t, server.base, own.key);
   await install("K7QXM-3PRTA");
   writeJson(paths.device, { id: "d", token: TOKEN, account: "a@example.com", key: "c0".repeat(12), base: server.base, name: "Test" });
   const running = tied(t, path.join(paths.home, "bin", "consens-connect"), ["run"], { env });
@@ -510,4 +523,251 @@ test("the running program replaces itself, and comes back when the new one never
   running.kill("SIGTERM");
   assert.equal(await ended, 0);
   assert.equal(await tell(paths, "status"), null);
+});
+
+test("the replacement worker reports the failed trial even before checking for another update", async t => {
+  const { paths, old, next } = await staged(t);
+  old.back();
+  const fallback = new Updater({ paths, base: old.base, version: old.version, key: old.key });
+  assert.equal(fallback.check.result, "rolled_back");
+  assert.equal(fallback.check.rolledBackFrom, next.version);
+  assert.equal(fallback.check.rolledBackAt, old.state.refused_at);
+  assert.equal(await fallback.fetch(), false);
+  assert.equal(fallback.check.result, "rolled_back");
+  assert.equal(fallback.check.version, next.version);
+});
+
+test("a full disk recording the crash cannot keep the last verified program from starting", async t => {
+  const { old, next } = await staged(t);
+  failOnce(t, file => file === old.stateFile);
+  const started = [];
+  assert.equal(await supervise({ updater: old, start(version) {
+    started.push(version);
+    return { ended: Promise.resolve(version ? 1 : 0) };
+  } }), 0);
+  assert.deepEqual(started, [next.version, null]);
+});
+
+test("a locked trial and a synchronous spawn error both leave the verified launcher running", async t => {
+  for (const kind of ["locked", "spawn"]) {
+    const { old, next } = await staged(t);
+    const read = fs.readFileSync;
+    const mock = t.mock.method(fs, "readFileSync", (file, ...args) => {
+      if (kind === "locked" && file === next.file(next.version)) throw Object.assign(new Error(), { code: "EBUSY" });
+      return read(file, ...args);
+    });
+    let fallback = false;
+    assert.equal(await supervise({ updater: old, start(version) {
+      if (version) throw Object.assign(new Error(), { code: "EACCES" });
+      fallback = true;
+      return { ended: Promise.resolve(0) };
+    } }), 0);
+    mock.mock.restore();
+    assert.ok(fallback);
+    assert.equal(old.state.refused, next.version);
+  }
+});
+
+test("a broken candidate requesting its own restart cannot loop forever", async t => {
+  const { old, next } = await staged(t);
+  const started = [];
+  await supervise({ updater: old, start(version) {
+    started.push(version);
+    return { ended: Promise.resolve(version && started.length < 3 ? RESTART : 0) };
+  } });
+  assert.deepEqual(started, [next.version, null]);
+});
+
+test("even when the disk stays full, a previous worker sees the refused trial and will not fetch it again", async t => {
+  const { paths, old, next } = await staged(t);
+  const lock = t.mock.method(fs, "writeFileSync", () => { throw Object.assign(new Error(), { code: "ENOSPC" }); });
+  const result = await supervise({ updater: old, start(version) {
+    if (version) return { ended: Promise.resolve(1) };
+    const restored = new Updater({ paths, base: old.base, version: old.version, key: old.key });
+    assert.equal(restored.check.rolledBackFrom, next.version);
+    assert.equal(restored.check.result, "rolled_back");
+    return { ended: Promise.resolve(0) };
+  } });
+  lock.mock.restore();
+  assert.equal(result, 0);
+});
+
+test("an existing connection survives the installer, even with a release without a repair command", posix, async t => {
+  const own = key(tempDir(t));
+  const bytes = Buffer.from(`
+    if (process.argv[2] === "--version") console.log("${VERSION}");
+    else if (process.argv[2] === "repair") { console.log("help text"); process.exit(2); }
+    else if (process.argv[2] === "status") console.log("still running");
+    else process.exit(3);
+  `);
+  const server = await FakeServer.open(t, { pages: shop(describe(bytes, VERSION, own.file), bytes) });
+  const { paths, install } = installed(t, server.base, own.key);
+  connected(paths);
+  const device = fs.readFileSync(paths.device);
+  const result = await install("K7QXM-3PRTA");
+  assert.equal(result.code, 0, result.text);
+  assert.match(result.text, /still running/);
+  assert.doesNotMatch(result.text, /help text/);
+  assert.deepEqual(fs.readFileSync(paths.device), device);
+});
+
+test("a silent trial with no space left gets a last chance for a welcome, then the verified worker resumes", async t => {
+  const { old, next } = await staged(t);
+  const started = [];
+  const child = Promise.withResolvers();
+  const lock = t.mock.method(fs, "writeFileSync", () => { throw Object.assign(new Error(), { code: "ENOSPC" }); });
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const result = supervise({ updater: old, trialTime: 50, start(version) {
+    started.push(version);
+    return version ? { ended: child.promise, stop: () => child.resolve(1) } : { ended: Promise.resolve(0) };
+  } });
+  t.mock.timers.tick(50);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(started, [next.version]);
+  t.mock.timers.tick(50);
+  await new Promise(resolve => setImmediate(resolve));
+  lock.mock.restore();
+  assert.deepEqual(started, [next.version, null]);
+  assert.equal(await result, 0);
+});
+
+for (const phase of ["trial", "pending"]) {
+  test("a crashed " + phase + " after welcome gives way to the verified predecessor", async t => {
+    const { old, next } = await staged(t);
+    if (phase === "pending") {
+      failOnce(t, file => file === next.launcher);
+      assert.equal(next.settle(), false);
+    }
+    const starts = [];
+    const result = await supervise({ updater: old, start(version, welcome) {
+      starts.push(version);
+      assert.ok(starts.length <= 3);
+      welcome();
+      return { ended: Promise.resolve(version === next.version ? 1 : 0) };
+    } });
+    assert.equal(result, 0);
+    assert.deepEqual(starts, [next.version, phase === "pending" ? old.version : null]);
+    assert.equal(old.state.refused, next.version);
+  });
+
+  test("a second supervisor leaves the " + phase + " untouched", async t => {
+    const { old, next } = await staged(t);
+    if (phase === "pending") {
+      failOnce(t, file => file === next.launcher);
+      assert.equal(next.settle(), false);
+    }
+    const before = fs.readFileSync(old.stateFile);
+    assert.equal(await supervise({ updater: old, start(version) {
+      assert.equal(version, next.version);
+      return { ended: Promise.resolve(3) };
+    } }), 3);
+    assert.deepEqual(fs.readFileSync(old.stateFile), before);
+  });
+}
+
+test("a crash after the launcher rename still has a verified predecessor", async t => {
+  const { old, next } = await staged(t);
+  failOnce(t, file => file === next.stateFile && fs.readFileSync(next.launcher, "utf8") === "new program");
+  assert.equal(next.settle(), false);
+  assert.ok(old.state.pending);
+  const started = [];
+  assert.equal(await supervise({ updater: old, start(version) {
+    started.push(version);
+    return { ended: Promise.resolve(version === old.version ? 0 : 1) };
+  } }), 0);
+  assert.deepEqual(started, [next.version, old.version]);
+  assert.equal(fs.readFileSync(old.launcher, "utf8"), "old program");
+});
+
+test("release check uses both installer guards and the access saved by the bundled CLI", async () => {
+  const out = tempDir();
+  const own = key(out);
+  const trusts = manifest => trusted(manifest, own.key);
+  const install = name => path.join(out, "install." + name);
+  for (const ext of ["ps1", "sh"]) fs.writeFileSync(install(ext), fs.readFileSync("static/connect/install." + ext, "utf8").replace(RELEASE_KEY, own.key));
+  const publish = bytes => {
+    const manifest = describe(bytes, VERSION, own.file);
+    writeJson(path.join(out, "manifest.json"), manifest);
+    fs.writeFileSync(path.join(out, manifest.file), bytes);
+  };
+  const bytes = await bundle();
+  publish(bytes);
+  assert.throws(() => checkInstallation(out, trusts, { version: VERSION, sha256: "0".repeat(64) }), /higher version/);
+  const previous = { version: "0.0.1" };
+  checkInstallation(out, trusts, previous);
+  const unsafe = String(bytes).replace(/(answer\.trim\(\) === "2" \? "folder" : )"own"/, '$1"all"');
+  assert.ok(unsafe !== String(bytes));
+  publish(Buffer.from(unsafe));
+  assert.throws(() => checkInstallation(out, trusts, previous), /Enter must grant only New folder/);
+  publish(bytes);
+  fs.writeFileSync(install("ps1"), fs.readFileSync(install("ps1"), "utf8").replace(own.key, RELEASE_KEY));
+  assert.throws(() => checkInstallation(out, trusts, previous), /signature checks differ/);
+});
+
+for (const v of ["1.17.13", "1.17.17"]) {
+  const file = "static/connect/consens-connect-" + v + ".mjs";
+  test("the " + v + " supervisor can return to the verified launcher after an incomplete first update", { skip: !fs.existsSync(file) }, async t => {
+    const dir = tempDir(t), paths = locate({ CONSENS_HOME: dir });
+    const packaged = path.join(dir, "distribution.mjs");
+    fs.writeFileSync(packaged, fs.readFileSync(file, "utf8") + "\nexport { supervise, Updater };");
+    const legacy = await import((await import("node:url")).pathToFileURL(packaged).href);
+    const old = new legacy.Updater({ paths });
+    const next = new Updater({ paths, version: "2.0.0" });
+    const bytes = Buffer.from("candidate");
+    fs.mkdirSync(path.dirname(next.file(next.version)), { recursive: true });
+    fs.copyFileSync(file, next.launcher);
+    fs.writeFileSync(next.file(next.version), bytes);
+    writeJson(next.stateFile, { version: next.version, previous: v, trial: true,
+      sha256: describe(bytes).sha256, previousSha256: describe(fs.readFileSync(file)).sha256 });
+    const starts = [];
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const code = await legacy.supervise({ updater: old, start(version, connected) {
+        starts.push(version);
+        if (version === v) return { ended: Promise.resolve(0) };
+        connected();
+        failOnce(t, file => file === next.launcher);
+        assert.equal(next.settle(), false);
+        return { ended: Promise.resolve(1) };
+      } });
+      if (!code) break;
+    }
+    assert.deepEqual(starts, [next.version, v]);
+    assert.equal(next.state.refused, next.version);
+  });
+}
+
+test("the builder keeps the previous manifest's download through repeated builds", t => {
+  const dir = tempDir(t), own = key(dir);
+  const out = path.join(dir, "static", "connect");
+  fs.mkdirSync(path.join(dir, "scripts"));
+  fs.mkdirSync(path.join(dir, "connect"));
+  fs.symlinkSync(path.resolve("node_modules"), path.join(dir, "scripts", "node_modules"), "junction");
+  for (const file of ["scripts/build_connect.mjs", "connect/update.mjs", "connect/log.mjs", "connect/paths.mjs"]) {
+    fs.copyFileSync(file, path.join(dir, file));
+  }
+  fs.writeFileSync(path.join(dir, "scripts", "connect-release.json"), '{"version":"0.0.0"}');
+  fs.writeFileSync(path.join(dir, "connect", "release-key.mjs"), `export const RELEASE_KEY = "${own.key}";`);
+  fs.writeFileSync(path.join(dir, "connect", "cli.mjs"), 'import { VERSION } from "./version.mjs"; console.log(VERSION);');
+  const build = version => {
+    fs.writeFileSync(path.join(dir, "connect", "version.mjs"), `export const VERSION = "${version}";`);
+    const result = spawnSync(process.execPath, ["scripts/build_connect.mjs"], {
+      cwd: dir, env: { ...process.env, CONSENS_CONNECT_SIGNING_KEY: own.file }, encoding: "utf8",
+    });
+    assert.equal(result.status, 0, result.stderr);
+    const manifest = JSON.parse(fs.readFileSync(path.join(out, "manifest.json")));
+    assert.equal(manifest.version, version);
+    assert.ok(trusted(manifest, own.key));
+    return manifest;
+  };
+  const first = build("0.0.1"), second = build("0.0.2");
+  const check = manifest => {
+    assert.deepEqual(describe(fs.readFileSync(path.join(out, manifest.file)), manifest.version, own.file), manifest);
+  };
+  check(first);
+  assert.deepEqual(build("0.0.2"), second);
+  check(first);
+  const third = build("0.0.3");
+  check(second);
+  check(third);
+  assert.ok(!fs.existsSync(path.join(out, first.file)));
 });

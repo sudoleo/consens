@@ -228,7 +228,7 @@ def test_a_code_made_for_one_program_works_for_no_other(db, repo):
 
 def test_open_codes_and_computers_are_capped(db, repo):
     codes = [repo.create_pairing(UID, now=NOW + timedelta(seconds=index))[1] for index in range(5)]
-    assert len([path for path in db.documents if path[0] == connect_devices.PAIRINGS_COLLECTION]) == 3
+    assert len([path for path, data in db.documents.items() if path[0] == connect_devices.PAIRINGS_COLLECTION and "pairing_id" in data]) == 3
     assert code_of(repo.inspect, codes[0], now=NOW) == "invalid_code" and repo.inspect(codes[-1], now=NOW) == UID
     for index in range(connect_devices.MAX_DEVICES - 1):
         connect(repo, now=NOW, name=f"Computer {index}")
@@ -438,7 +438,7 @@ def test_the_setup_link_goes_to_the_accounts_own_address_alone(setup_mail):
     assert mail["To"] == f"{UID}@example.com" and mail["Subject"] == "Dein Link für den Computer"
     plain = mail.get_body(("plain",)).get_content()
     # The address alone: no code, no token, nothing that signs anybody in.
-    assert [word for word in plain.split() if word.startswith("http")] == [f"{setup_mail.router.SITE_URL}/app#connect"]
+    assert [word for word in plain.split() if word.startswith("http")] == [f"{setup_mail.router.SITE_URL}/app?lang=de#connect"]
     assert "ChatGPT-Abo" in plain and "Claude" not in str(mail)
 
 
@@ -465,3 +465,79 @@ def test_a_setup_link_that_was_not_sent_is_no_success(setup_mail, monkeypatch):
     assert setup_mail.ask().status_code == 502
     monkeypatch.setattr(setup_mail.router.mailer, "is_configured", lambda: False)
     assert setup_mail.ask().status_code == 503
+
+
+def test_provider_setup_paths_and_reset_times_are_bounded_and_scoped():
+    def state(name="claude", **fields):
+        return connect_state.providers_of({name: fields})[name]
+
+    for plan, path in [("claude", "/Users/Büro O'Neil/claude"), ("gemini", r"C:\Program Files\Büro\agy.exe")]:
+        assert state(plan, state="signed_out", path=path)["path"] == path
+    for bad in ["claude", "/tmp/bad\nline", "/tmp/bad\x7f", "/tmp/\u202eexe", "/" + "a" * 2048, None]:
+        assert "path" not in state(state="ready", path=bad)
+    assert "path" not in state("chatgpt", state="ready", path="/private/claude")
+    assert "path" not in state(state="absent", path="/private/claude")
+    at = 1800000000000
+    assert state(state="limited", resets_at=at)["resets_at"] == at
+    assert "resets_at" not in state(state="ready", resets_at=at)
+    for bad in [True, -1, 1800000000, 10**80, "now"]:
+        assert "resets_at" not in state(state="limited", resets_at=bad)
+    assert state("chatgpt", state="installing", download_mb=150)["download_mb"] == 150
+    assert "download_mb" not in state("chatgpt", state="ready", download_mb=150)
+    assert state(state="signed_out", detail="claude_free")["detail"] == "claude_free"
+    assert not state("chatgpt", state="signed_out", detail="claude_free")["detail"]
+    assert state("gemini", state="ready", detail="models_empty")["detail"] == "models_empty"
+
+
+@pytest.mark.parametrize("old_first", [False, True])
+def test_an_old_code_or_a_late_cancellation_never_changes_the_new_computer(repo, old_first):
+    before, old = repo.create_pairing(UID, now=NOW)
+    after, new = repo.create_pairing(UID, now=NOW)
+    if old_first:
+        _, _, prior = repo.pair(old, now=NOW, **MACHINE)
+    _, current, token = repo.pair(new, now=NOW, **MACHINE)
+    if old_first:
+        repo.leave(connect_devices.hash_token(prior), now=NOW)
+    else:
+        assert code_of(repo.pair, old, now=NOW, guided=True, **MACHINE) == "replaced_code"
+    repo.cancel_pairing(UID, before["pairing_id"], now=NOW)
+    assert repo.list(UID) == [current]
+    assert repo.authenticate(token).device_id == current["id"]
+    assert repo.pairing_status(UID, after["pairing_id"], now=NOW)["device_id"] == current["id"]
+
+
+def test_a_pending_computer_lives_through_reading_but_not_a_crash(repo):
+    pair, code = repo.create_pairing(UID, now=NOW)
+    _, device, token = repo.pair(code, now=NOW, guided=True, awaiting="access", **MACHINE)
+    key = connect_devices.hash_token(token)
+    with pytest.raises(InvalidToken):
+        repo.authenticate(token)
+    assert repo.list(UID, now=NOW + timedelta(seconds=40))[0]["awaiting"] == "access"
+    assert repo.progress(key, "access", now=NOW + timedelta(seconds=40))
+    assert repo.list(UID, now=NOW + timedelta(seconds=90))[0]["id"] == device["id"]
+    late = NOW + timedelta(minutes=3)
+    assert repo.list(UID, now=late) == []
+    assert not repo.progress(key, None, now=late)
+    assert repo.pairing_status(UID, pair["pairing_id"], now=late) == {"status": "expired"}
+    assert len([connect(repo, now=late) for _ in range(5)]) == 5
+
+
+def test_a_guided_pairing_distinguishes_expired_used_and_displaced_codes(repo):
+    codes = [repo.create_pairing(UID, now=NOW)[1] for _ in range(4)]
+    assert code_of(repo.pair, codes[0], now=NOW, guided=True, **MACHINE) == "replaced_code"
+    assert code_of(repo.pair, codes[1], now=NOW + timedelta(minutes=10), guided=True, **MACHINE) == "expired_code"
+    repo.pair(codes[-1], now=NOW, **MACHINE)
+    assert code_of(repo.pair, codes[-1], now=NOW, guided=True, **MACHINE) == "used_code"
+    assert code_of(repo.inspect, codes[-1], now=NOW) == "invalid_code"
+
+
+def test_maintenance_reclaims_only_abandoned_registrations(db, repo):
+    _, old_code = repo.create_pairing(UID, now=NOW)
+    _, old, _ = repo.pair(old_code, now=NOW, guided=True, awaiting="access", **MACHINE)
+    _, code = repo.create_pairing(UID, now=NOW)
+    _, current, token = repo.pair(code, now=NOW, guided=True, awaiting="access", **MACHINE)
+    assert repo.progress(connect_devices.hash_token(token), None, now=NOW)
+    connect_devices.cleanup_expired_pairings(db, now=NOW + timedelta(minutes=3))
+    assert not repo.owns(UID, old["id"])
+    assert repo.owns(UID, current["id"])
+    assert repo.authenticate(token).device_id == current["id"]

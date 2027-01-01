@@ -121,6 +121,8 @@ export class Api {
       ["POST", "/usage/history", this.usageHistory],
       ["GET", "/load", this.free],
       ["GET", "/holding", this.shownHolding],
+      ["GET", "/doctor", this.diagnose],
+      ["POST", "/doctor/repair", this.repair],
       ["POST", "/load", this.shownLoad],
       ["POST", "/load/free", this.freeLoad],
       ["POST", "/load/easy", this.spare],
@@ -1126,6 +1128,15 @@ export class Api {
   /** What an update still waits for (work.mjs). */
   shownHolding() { return json(200, this.holding()); }
 
+  async diagnose({ query }) {
+    return json(200, await this.doctor.read(query.get("id") || "", query.get("key") || ""));
+  }
+
+  async repair(asked) {
+    this.access.admit(asked, { always: true });
+    return json(200, await this.doctor.repair(asked.json.id, asked.json.target));
+  }
+
   /** The person wants this computer spared (easy.mjs). On, others wait for it, so where browsers are approved one of them has to say so. */
   spare(asked) {
     const { on } = asked.json;
@@ -1623,9 +1634,16 @@ export class Api {
   }
 
   /** Puts a program on this computer, so only an approved browser asks for it. How it goes, the state of the provider says. */
-  installProgram(asked) {
+  async installProgram(asked) {
     this.access.admit(asked, { always: true });
-    this.install(asked.plan);
+    const { proof, ...body } = asked.json;
+    const action = Object.keys(body).length ? body.action : "install";
+    const keys = action === "update" && asked.plan === "claude" ? ["action", "target"] : ["action"];
+    if (!["install", "update"].includes(action) || Object.keys(body).some(key => !keys.includes(key))) return refuse(422, "invalid_request");
+    // Acknowledge only after the program was rechecked. The download can outlive the request.
+    await new Promise((resolve, reject) => {
+      this.install(asked.plan, action, resolve, body.target).then(resolve, reject);
+    });
     return json(202, {});
   }
 

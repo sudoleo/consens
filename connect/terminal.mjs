@@ -26,7 +26,7 @@ export function typedPath(given, { cwd = process.cwd(), home = os.homedir(), pla
 
 export class Terminal {
   /** `say(key, values)` prints, `ask(question)` resolves to null where nobody can answer. */
-  constructor({ paths, lang, print, ask, command, home, cwd }) {
+  constructor({ paths, lang, print, ask = async () => null, command, home, cwd }) {
     Object.assign(this, { paths, lang, print, ask, command, home, cwd });
   }
 
@@ -64,9 +64,10 @@ export class Terminal {
 
   async access([level]) {
     let wanted = level;
+    const device = readDevice(this.paths);
+    const now = wanted === undefined || wanted === "all" ? await this.tell({ do: "show" }) : null;
+    if ((wanted === undefined || wanted === "all") && !now) return 1;
     if (wanted === undefined) {
-      const now = await this.tell({ do: "show" });
-      if (!now) return 1;
       this.say("access.now", { level: this.text(`level.${now.most || "none"}`) });
       const answer = await this.ask(this.text("access.question"));
       if (answer === null) return 1;
@@ -80,7 +81,17 @@ export class Terminal {
       this.say("access.usage");
       return 2;
     }
-    const done = await this.tell({ do: "grant", level: wanted });
+    const whole = wanted === "all";
+    if (whole && (now.window || appSetUp(this.paths))) {
+      this.say("person.window");
+      return 1;
+    }
+    if (whole && !YES.test(await this.ask(this.text("access.confirm_all")))) {
+      this.say("cancelled");
+      return 1;
+    }
+    if (readDevice(this.paths)?.token !== device?.token) return 1;
+    const done = await this.tell({ do: "grant", level: wanted, device: device?.id, confirmed: whole });
     if (!done || !this.well(done)) return 1;
     this.say("access.now", { level: this.text(`level.${wanted}`) });
     if (wanted === "folder" && !done.folders.length) this.say("folder.hint");

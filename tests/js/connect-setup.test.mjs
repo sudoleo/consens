@@ -1,4 +1,4 @@
-import { expect, it, vi } from "vitest";
+import { expect, it, vi, onTestFinished } from "vitest";
 import { loadScripts } from "./helpers/appWindow.mjs";
 import { pressKey } from "./helpers/composition.mjs";
 
@@ -8,7 +8,7 @@ it.each([{ isComposing: true }, { isComposing: false, keyCode: 229 }])(
     const request = vi.fn();
     const { window, document } = loadScripts([
       "static/js/app-core.js", "static/js/modal-dialog.js", "static/js/popover.js",
-      "static/js/connect-scene.js", "static/js/connect-setup.js",
+      "static/js/connect-scene.js", "static/js/connect-details.js", "static/js/connect-setup.js",
     ], {
       body: '<dialog><div id="ownPlansSettings"></div></dialog>',
       before(win) {
@@ -55,12 +55,13 @@ function setup(plan = "chatgpt") {
       chatgpt: { name: "ChatGPT", family: "openai" },
       gemini: { name: "Gemini", program: "Antigravity CLI", installs: 2, signsIn: 2, setup: "https://example.org" },
     },
+    firstReady: ([id], key) => devices.find(item => item.id === key)?.providers[id]?.state === "ready" ? { id } : null,
     allowed: () => [plan], devices: () => devices, status: () => "ready", handheld: () => true,
     systemOf: () => "mac", title: (node, text) => Object.assign(node, { textContent: text }),
     subscribe(fn) { changed = fn; }, load: vi.fn(async () => true), request: vi.fn(), ask: vi.fn(),
   };
   const { window, document } = loadScripts([
-    "static/js/app-core.js", "static/js/modal-dialog.js", "static/js/connect-scene.js", "static/js/connect-setup.js",
+    "static/js/app-core.js", "static/js/modal-dialog.js", "static/js/connect-scene.js", "static/js/connect-details.js", "static/js/connect-setup.js",
   ], { before(win) { win.App = { connect, userSettings: { get: () => true } }; } });
   const open = device => window.App.connectSetup.open({ device });
   open("mac");
@@ -100,6 +101,7 @@ it("replaces the old app warning with Install once the updated computer reports 
   devices[0].installs = 1;
   changed();
   expect(dialog.textContent).toContain("out of date");
+  expect(dialog.textContent).not.toContain("consens app");
   delete provider.unheard;
   devices[0].installs = 2;
   changed();
@@ -135,7 +137,7 @@ it("waits through ChatGPT's account check after retrying with another account", 
   provider.account = "second";
   changed();
   expect(dialog.textContent).toContain("second");
-  expect(dialog.textContent).not.toContain("first");
+  expect(dialog.querySelector(".connect-plans").textContent).not.toContain("first");
 });
 
 it("starts Gemini once on the selected computer after approval in the open setup", async () => {
@@ -151,7 +153,7 @@ it("names what an update waits for, and keeps the general sentence for an older 
   const device = { id: "mac", name: "Laptop", online: true, version: "1.17.4", availableVersion: "1.17.5", providers: { chatgpt: { state: "ready" } } };
   const ask = vi.fn();
   const { document } = loadScripts([
-    "static/js/app-core.js", "static/js/modal-dialog.js", "static/js/popover.js", "static/js/connect-scene.js", "static/js/connect-setup.js",
+    "static/js/app-core.js", "static/js/modal-dialog.js", "static/js/popover.js", "static/js/connect-scene.js", "static/js/connect-details.js", "static/js/connect-setup.js",
   ], {
     body: '<dialog><div id="ownPlansSettings"></div></dialog>',
     before(win) {
@@ -186,13 +188,14 @@ it("takes a Windows user from an offline PC to Claude sign-in without another pa
   const connect = {
     PROVIDERS: { claude: { name: "Claude", program: "Claude Code", signIn: "https://example.org", installs: 1 },
       chatgpt: { name: "ChatGPT", family: "openai" } },
+    firstReady: ([id]) => pc.providers[id].state === "ready" ? { id } : null,
     allowed: () => ["claude", "chatgpt"], devices: () => [pc], status: () => "ready", handheld: () => false,
     systemOf: platform => platform, title: (node, text) => Object.assign(node, { textContent: text }),
     subscribe(fn) { refresh = fn; }, load: vi.fn(async () => true), request: vi.fn(), ask: vi.fn(),
     guide: () => "", ofSeveral: name => name, app: () => null, leftOf: () => null,
   };
   const { window, document } = loadScripts([
-    "static/js/app-core.js", "static/js/modal-dialog.js", "static/js/connect-scene.js", "static/js/connect-setup.js",
+    "static/js/app-core.js", "static/js/modal-dialog.js", "static/js/connect-scene.js", "static/js/connect-details.js", "static/js/connect-setup.js",
   ], {
     body: '<div id="ownPlansSettings"></div>',
     before(win) { win.App = { connect, copyText: vi.fn(), userSettings: { get: () => true } }; },
@@ -220,4 +223,1039 @@ it("takes a Windows user from an offline PC to Claude sign-in without another pa
   expect(dialog.textContent).toContain("Everything is ready");
   expect(connect.request).not.toHaveBeenCalled();
   expect(connect.ask).not.toHaveBeenCalled();
+});
+
+const available = id => ({ state: "ready", models: [{ id, label: id.toUpperCase() }] });
+const machine = (more = {}) => ({ id: "mac", name: "Kitchen Mac", platform: "macos", online: true, version: "1.1.0",
+  providers: { claude: available("opus"), chatgpt: available("gpt") }, ...more });
+
+async function wizard(devices, { hash = "", welcomed = false, settings = false, apps = { mac: "/test.dmg" }, plans = ["claude", "chatgpt"] } = {}) {
+  const calls = [];
+  const { window: w, document } = loadScripts([
+    "static/js/app-core.js", "static/js/modal-dialog.js", "static/js/connect.js", "static/js/connect-desktop.js", "static/js/connect-funnel.js",
+    "static/js/connect-scene.js", "static/js/connect-details.js", "static/js/connect-setup.js", "static/js/desktop-pairing.js",
+  ], { body: settings ? '<div id="ownPlansSettings"></div>' : "", before(win) {
+    win.history.replaceState(null, "", "/app" + hash);
+    win.auth = { currentUser: { uid: "u", getIdToken: async () => "test" } };
+    win.App = { agentChat: { choosePlan: vi.fn() }, userSettings: { status: () => ({ loaded: true }), get: () => welcomed, set: () => { welcomed = true; } },
+      withRequestDeadline: run => run(new AbortController().signal), readJson: response => response.json(), confirm: async () => true };
+    win.fetch = vi.fn(async (url, init) => {
+      calls.push(init.method + " " + url);
+      return Response.json({ devices, providers: plans, apps });
+    });
+  } });
+  const { App } = w;
+  App.connect.setAccess("u", Object.fromEntries(plans.map(plan => [plan, true])));
+  const refresh = () => App.connect.load({ force: true });
+  await refresh();
+  onTestFinished(() => new Promise(resolve => setImmediate(resolve)));
+  const dialog = () => document.querySelector("#connectDialog");
+  const open = options => { App.connectSetup.open(options); return dialog(); };
+  const button = name => [...dialog().querySelectorAll("button:not([hidden])")].find(el => el.textContent === name || el.lastChild?.textContent === name);
+  return { w, App, document, dialog, open, refresh, button, calls };
+}
+
+it("starts the ChatGPT plan just connected even when Claude is first in the provider list", async () => {
+  const mac = machine();
+  mac.providers.chatgpt = { state: "signed_out" };
+  const { App, open, button, refresh } = await wizard([mac]);
+  open({ device: mac.id });
+  button("Continue with ChatGPT").click();
+  mac.providers.chatgpt = available("gpt");
+  await refresh();
+  button("Get started").click();
+  expect(App.agentChat.choosePlan.mock.calls[0][0].model_id).toBe("plan:chatgpt:gpt");
+});
+
+it("asks which ready plan to start and does not greet a Claude user with ChatGPT", async () => {
+  const { App, open, button } = await wizard([machine()]);
+  const dialog = open({ device: "mac" });
+  expect(dialog.textContent).toContain("Which plan do you want to start with?");
+  expect(button("Get started")).toBeUndefined();
+  dialog.querySelector("[data-focus=use-claude]").click();
+  button("Get started").click();
+  expect(App.agentChat.choosePlan.mock.calls[0][0].plan).toBe("claude");
+});
+
+it("keeps both plans selectable before starting even after a ChatGPT sign-in", async () => {
+  const mac = machine();
+  mac.providers.chatgpt = { state: "signed_out" };
+  const { App, open, button, refresh } = await wizard([mac]);
+  const dialog = open({ device: mac.id, scope: "both" });
+  button("Continue with ChatGPT").click();
+  mac.providers.chatgpt = available("gpt");
+  await refresh();
+  expect(dialog.textContent).toContain("You’re using your ChatGPT plan");
+  dialog.querySelector("[data-focus=use-claude]").click();
+  expect(dialog.querySelector("[data-focus=use-chatgpt]")).toBeTruthy();
+  expect(dialog.textContent).toContain("OPUS");
+  button("Get started").click();
+  expect(App.agentChat.choosePlan.mock.calls[0][0].model_id).toBe("plan:claude:opus");
+});
+
+it("withdraws a greeting if the chosen plan stops working and never substitutes another", async () => {
+  const mac = machine();
+  const { App, open, button, refresh } = await wizard([mac]);
+  const dialog = open({ plan: "chatgpt" });
+  expect(dialog.textContent).toContain("You’re using your ChatGPT plan");
+  mac.providers.chatgpt.state = "limited";
+  await refresh();
+  expect(dialog.textContent).not.toContain("You’re using your ChatGPT plan");
+  App.modalDialog.close(dialog);
+  expect(App.agentChat.choosePlan).not.toHaveBeenCalled();
+});
+
+it("explains an empty model list, reloads it and starts only with a real model", async () => {
+  const mac = machine();
+  mac.providers.chatgpt.models = [];
+  const { open, button, calls } = await wizard([mac], { plans: ["chatgpt"], welcomed: true });
+  const dialog = open({ device: "mac" });
+  expect(dialog.textContent).not.toMatch(/Everything is ready|Get started/);
+  expect(dialog.textContent).toContain("No models");
+  await new Promise(resolve => setImmediate(resolve));
+  const count = calls.length;
+  mac.providers.chatgpt = available("gpt");
+  button("Reload models").click();
+  await vi.waitFor(() => expect(button("Get started")).toBeTruthy());
+  expect(calls.length).toBeGreaterThan(count);
+});
+
+it.each(["usage", "resets_at"])("shows a real reset from %s and offers another ready plan explicitly", async field => {
+  const mac = machine(), later = Date.now() + 3600000;
+  Object.assign(mac.providers.chatgpt, { state: "limited", resets_at: later,
+    usage: field === "usage" ? [{ window: "five_hour", used: 1, resets_at: new Date(later + 600000).toISOString() }] : [] });
+  const { App, open, button } = await wizard([mac]);
+  const dialog = open({ plan: "chatgpt" });
+  expect(dialog.textContent).not.toMatch(/Everything is ready|Get started/);
+  expect(dialog.textContent).toContain(App.format.time(later + (field === "usage" ? 600000 : 0)));
+  dialog.querySelector("[data-focus=use-claude]").click();
+  button("Get started").click();
+  expect(App.agentChat.choosePlan.mock.calls[0][0].plan).toBe("claude");
+});
+
+it.each([1, 2])("asks before using one of %i existing computers from the setup link", async count => {
+  const pcs = Array.from({ length: count }, (_, n) => machine({ id: "pc" + n, platform: "windows", name: "Studio " + n,
+    providers: { chatgpt: { state: "signed_out" } } }));
+  const { button, dialog, calls } = await wizard(pcs, { hash: "#connect", plans: ["chatgpt"] });
+  expect(button("Continue with ChatGPT")).toBeUndefined();
+  expect(dialog().textContent).toContain("Connect this Mac");
+  button("Studio 0").click();
+  expect(dialog().textContent).toContain("Studio 0");
+  button("Continue with ChatGPT").click();
+  await vi.waitFor(() => expect(calls).toContain("POST /agent/connect/devices/pc0/providers/chatgpt/login"));
+});
+
+it("clears the previous refusal in Settings as well as setup as soon as the other account is requested", async () => {
+  const mac = machine();
+  mac.providers.chatgpt = { state: "error", detail: "not_eligible", account: "old…@example.org" };
+  const { document, open, button } = await wizard([mac], { settings: true });
+  open({ plan: "chatgpt" });
+  button("Other account").click();
+  expect(document.body.textContent).not.toMatch(/old…|hasn’t enabled/);
+});
+
+it("switches accounts without signing out first or showing the old account during the request", async () => {
+  const mac = machine({ installs: 3 });
+  mac.providers.chatgpt.account = "old…@example.org";
+  const { App, calls, document } = await wizard([mac], { settings: true });
+  void App.connectSetup.switchAccount("mac");
+  await new Promise(resolve => setImmediate(resolve));
+  expect(calls.filter(call => call.includes("/providers/"))).toEqual(["POST /agent/connect/devices/mac/providers/chatgpt/login"]);
+  expect(document.body.textContent).not.toContain("old…");
+});
+
+it.each(["already", "optional", "required"])("recognizes the right updated Mac (%s)", async mode => {
+  const mac = machine({ available_version: mode === "optional" ? "1.2.0" : "", update_required: mode === "required" });
+  const { App, dialog, refresh } = await wizard([mac]);
+  App.connectSetup.update();
+  if (mode !== "already") {
+    expect(dialog().dataset.view).toBe("update");
+    mac.online = false;
+    mac.available_version = "";
+    await refresh();
+    expect(dialog().dataset.view).toBe("update");
+    Object.assign(mac, { online: true, update_required: false, version: "1.2.0" });
+    await refresh();
+  }
+  expect(dialog().dataset.view).toBe("connected");
+});
+
+it("provides an exit from waiting for a stalled desktop update", async () => {
+  const { w, App, dialog, refresh } = await wizard([machine({ available_version: "1.2.0" })]);
+  App.connectSetup.update();
+  dialog().addEventListener("click", event => event.preventDefault());
+  dialog().querySelector("[data-main]").click();
+  await new Promise(resolve => setTimeout(resolve, 10));
+  const then = w.Date.now();
+  vi.spyOn(w.Date, "now").mockReturnValue(then + 125000);
+  await refresh();
+  expect(dialog().textContent).toContain("Open the app again");
+});
+
+it("waits for the access question even after the initial grace period", async () => {
+  const mac = machine({ online: false, awaiting: "access" });
+  const { open, refresh } = await wizard([mac]);
+  const dialog = open({ device: mac.id });
+  expect(dialog.textContent).toContain("Choose on Kitchen Mac");
+  expect(dialog.textContent).not.toContain("reachable");
+  Object.assign(mac, { online: true, awaiting: "" });
+  await refresh();
+  expect(dialog.textContent).toContain("Everything is ready");
+});
+
+it.each([
+  ["mac", "/opt/C'ode $(whoami)/claude", "'/opt/C'\\''ode $(whoami)/claude' auth login"],
+  ["windows", "C:\\User's Files\\$HOME\\claude.exe", "& 'C:\\User''s Files\\$HOME\\claude.exe' auth login"],
+])("quotes the reported Claude path on %s and refreshes it", async (platform, path, command) => {
+  const mac = machine({ platform });
+  mac.providers.claude = { state: "signed_out", path };
+  const { open, refresh } = await wizard([mac]);
+  const dialog = open({ plan: "claude" });
+  expect(dialog.querySelector("code").textContent).toBe(command);
+  mac.providers.claude.path = "bad\nline";
+  await refresh();
+  expect(dialog.querySelector("code").textContent).toContain(".local/bin/claude");
+});
+
+it.each(["closed", "replaced"])("discards a late desktop pairing after setup is %s", async mode => {
+  const { w, App, dialog, open } = await wizard([]);
+  const pending = Promise.withResolvers(), keep = vi.fn();
+  App.connectDesktop.go = vi.fn();
+  w.fetch.mockReturnValueOnce(pending.promise);
+  const run = App.desktopPairing.run({ call: { port: 49152, state: "a".repeat(64) }, current: () => true, keep });
+  dialog().querySelector("[data-main]").click();
+  await vi.waitFor(() => expect(w.fetch).toHaveBeenCalledWith("/agent/connect/pairings", expect.objectContaining({ method: "POST" })));
+  if (mode === "closed") App.modalDialog.close(dialog());
+  else open({ another: true });
+  pending.resolve(Response.json({ pairing_id: "fresh", code: "ABCDE-23456" }));
+  await run;
+  expect(App.connectDesktop.go).not.toHaveBeenCalled();
+  expect(keep).toHaveBeenLastCalledWith(null);
+  expect(w.fetch).toHaveBeenCalledWith("/agent/connect/pairings/fresh", expect.objectContaining({ method: "DELETE" }));
+});
+
+it("resumes the selected plan, measures each step once and uses only the model shown for the first question", async () => {
+  const devices = [];
+  const { App, open, button, refresh } = await wizard(devices);
+  const events = [];
+  App.trackAppEvent = (name, data) => events.push([name, data.step]);
+  const dialog = open();
+  expect(dialog.dataset.step).toBe("1");
+  dialog.querySelector("input[value=chatgpt]").click();
+  button("Continue").click();
+  expect(dialog.dataset.step).toBe("2");
+  expect(dialog.querySelector("a[data-main]").getAttribute("href")).toBe("/test.dmg");
+  expect(button("Rather in the terminal")).toBeTruthy();
+  App.modalDialog.close(dialog);
+  expect(events.pop()[0]).toBe("app_connect_exit");
+  events.length = 0;
+  open();
+  expect(dialog.dataset.step).toBe("2");
+  devices.push(machine({ online: false, awaiting: "access" }));
+  await refresh();
+  expect(dialog.dataset.view).toBe("computers");
+  button("Kitchen Mac").click();
+  expect(dialog.dataset.step).toBe("3");
+  Object.assign(devices[0], { online: true, awaiting: "" });
+  devices[0].providers.chatgpt = { state: "installing" };
+  await refresh();
+  expect(dialog.textContent).toContain("150 MB");
+  expect(button("Get started")).toBeUndefined();
+  devices[0].providers.chatgpt = { ...available("gpt"), account: "m…@example.org" };
+  await refresh();
+  await refresh();
+  expect(dialog.dataset.step).toBe("4");
+  for (const word of ["m…@example.org", "Kitchen Mac", "GPT", "Ready to use", "ChatGPT plan"]) expect(dialog.textContent).toContain(word);
+  button("Get started").click();
+  expect(App.agentChat.choosePlan.mock.calls[0][0].model_id).toBe("plan:chatgpt:gpt");
+  expect(events.map(([, step]) => step)).toEqual(["opened", "plan_chosen", "computer_connected", "access_decided", "provider_ready", "setup_done"]);
+});
+
+it("retains a selected computer when a second is online and the dialog reopens", async () => {
+  const { App, open, button } = await wizard([machine(), machine({ id: "two", name: "Study" })]);
+  const dialog = open({ device: "two", plan: "chatgpt" });
+  App.modalDialog.close(dialog);
+  open();
+  expect(dialog.textContent).toContain("Study");
+  expect(dialog.dataset.step).toBe("4");
+  button("Get started").click();
+  expect(App.agentChat.choosePlan.mock.calls[0][0].device_id).toBe("two");
+});
+
+it("offers repair only when available, bound to the right computer in Settings and setup", async () => {
+  const { App, open, document, refresh } = await wizard([machine({ online: false })], { settings: true });
+  const dialog = open({ device: "mac" });
+  expect(document.querySelector("[data-focus=doctor-mac]")).toBeNull();
+  App.connectDoctor = { open: vi.fn() };
+  await refresh();
+  for (const host of [dialog, document.querySelector("#ownPlansSettings")]) {
+    const opener = host.querySelector("[data-focus=doctor-mac]");
+    opener.click();
+    expect(App.connectDoctor.open).toHaveBeenLastCalledWith({ device: "mac", opener });
+  }
+});
+
+it("offers device approval after a skipped browser question without requesting it automatically", async () => {
+  const { App, open, button } = await wizard([machine()]);
+  App.connectAccess = { of: () => ({ status: "ready", most: "own", key: { state: "unknown" } }), ready: vi.fn(), refresh: async () => true };
+  open({ device: "mac" });
+  expect(App.connectAccess.ready).not.toHaveBeenCalled();
+  button("Allow this device").click();
+  expect(App.connectAccess.ready).toHaveBeenCalledExactlyOnceWith("mac");
+});
+
+it("offers to remove one of five computers, cancels and then asks again before deleting", async () => {
+  const devices = Array.from({ length: 5 }, (_, i) => machine({ id: "pc" + i, name: "Desk " + i }));
+  const { App, open, calls } = await wizard(devices);
+  App.confirm = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+  const dialog = open({ another: true, plan: "chatgpt" });
+  const remove = () => dialog.querySelector("[data-focus=disconnect-pc1]").click();
+  remove();
+  await new Promise(resolve => setImmediate(resolve));
+  expect(calls.some(call => call.startsWith("DELETE"))).toBe(false);
+  remove();
+  await vi.waitFor(() => expect(calls).toContain("DELETE /agent/connect/devices/pc1"));
+  expect(App.confirm).toHaveBeenCalledTimes(2);
+  expect(dialog.dataset.view).toBe("invite");
+});
+
+it("keeps a failed copy selectable and replaces a reported used code immediately", async () => {
+  const { App, open, w, button, calls } = await wizard([], { plans: ["chatgpt"] });
+  let n = 0;
+  const list = w.fetch.getMockImplementation();
+  w.fetch.mockImplementation((url, init) => {
+    if (url === "/agent/connect/pairings") {
+      calls.push("pair");
+      return Response.json({ pairing_id: "p" + (++n), commands: { mac: "command " + n } });
+    }
+    return list(url, init);
+  });
+  App.copyText = async () => false;
+  const dialog = open({ terminal: true });
+  await vi.waitFor(() => expect(dialog.querySelector("code").textContent).toBe("command 1"));
+  button("Copy the line").click();
+  await vi.waitFor(() => expect(w.getSelection().toString()).toBe("command 1"));
+  button("Code already used?").click();
+  await vi.waitFor(() => expect(dialog.querySelector("code").textContent).toBe("command 2"));
+  expect(calls.filter(item => item === "pair")).toHaveLength(2);
+});
+
+it.each(["mac", "windows"])("explains how to choose the right build and remove the terminal installation on %s", async platform => {
+  const { open, button } = await wizard([], { plans: ["chatgpt"], apps: { mac: "/test.dmg", mac_intel: "/intel.dmg", windows: "/store" } });
+  const dialog = open();
+  if (platform === "windows") button("Download for Windows").click();
+  expect(dialog.textContent).toContain(platform === "mac" ? "About This Mac" : "ARM64");
+  button("Rather in the terminal").click();
+  expect(dialog.querySelector("samp").textContent).toBe(platform === "mac" ? "~/.consens/bin/consens-connect uninstall"
+    : '& "$HOME/.consens/bin/consens-connect.cmd" uninstall');
+  expect(dialog.textContent).toContain(platform === "mac" ? "Spotlight" : "cmd");
+});
+
+it("waits for explicit browser approval if it is required to send a question", async () => {
+  const { App, open, button, refresh } = await wizard([machine()]);
+  const key = { state: "unknown" };
+  App.connectAccess = { of: () => ({ status: "ready", most: "all", key }), ready: vi.fn(), refresh: async () => true,
+    blocker: () => key.state === "allowed" ? null : { action: "approve" } };
+  const dialog = open({ device: "mac", plan: "chatgpt" });
+  expect(dialog.textContent).not.toContain("Everything is ready");
+  button("Allow this device").click();
+  expect(App.connectAccess.ready).toHaveBeenCalledOnce();
+  key.state = "allowed";
+  await refresh();
+  expect(dialog.dataset.step).toBe("4");
+});
+
+it("keeps the existing ChatGPT account visible with a retry after the browser failed to open", async () => {
+  const mac = machine();
+  mac.providers.chatgpt.detail = "browser_failed";
+  const { open, button, App, calls } = await wizard([mac]);
+  const dialog = open({ plan: "chatgpt" });
+  expect(dialog.textContent).toContain("The browser didn’t open");
+  expect(button("Get started")).toBeUndefined();
+  button("Retry").click();
+  await vi.waitFor(() => expect(calls).toContain("POST /agent/connect/devices/mac/providers/chatgpt/login"));
+  expect(App.agentChat.choosePlan).not.toHaveBeenCalled();
+});
+
+it("never silently adopts an existing computer after going back from the computer chooser", async () => {
+  const { dialog, button } = await wizard([machine()], { hash: "#connect" });
+  expect(dialog().dataset.step).toBe("1");
+  dialog().querySelector("input[value=chatgpt]").click();
+  button("Continue").click();
+  expect(dialog().dataset.view).toBe("computers");
+  button("Kitchen Mac").click();
+  expect(dialog().dataset.step).toBe("4");
+  dialog().querySelector(".connect-back").click();
+  expect(dialog().dataset.view).toBe("computers");
+});
+
+it("does not fetch a desktop pairing at the computer limit before a confirmed disconnect", async () => {
+  const devices = Array.from({ length: 5 }, (_, i) => machine({ id: "pc" + i, name: "Desk " + i }));
+  const { App, dialog } = await wizard(devices);
+  const hand = vi.fn();
+  const outcome = App.connectSetup.handOver(hand);
+  await new Promise(resolve => setImmediate(resolve));
+  expect(hand).not.toHaveBeenCalled();
+  expect(dialog().dataset.view).toBe("full");
+  dialog().querySelector("[data-focus=disconnect-pc1]").click();
+  expect(await outcome).toBe(true);
+  expect(hand).toHaveBeenCalledOnce();
+});
+
+it("continues on the paired computer after a copied line was used while the window was closed", async () => {
+  const devices = [];
+  const { w, App, open, button, dialog } = await wizard(devices);
+  const list = w.fetch.getMockImplementation();
+  let made = 0;
+  App.copyText = async () => true;
+  w.fetch.mockImplementation((url, init) => {
+    if (url === "/agent/connect/pairings") return Response.json({ pairing_id: "p" + (++made), commands: { mac: "show" } });
+    if (url === "/agent/connect/pairings/p1") return Response.json({ status: "connected", device_id: "mac" });
+    return list(url, init);
+  });
+  open({ plan: "chatgpt", terminal: true });
+  await vi.waitFor(() => expect(dialog().querySelector("code").textContent).toBe("show"));
+  button("Copy the line").click();
+  await new Promise(resolve => setImmediate(resolve));
+  App.modalDialog.close(dialog());
+  devices.push(machine());
+  w.dispatchEvent(new w.Event("focus"));
+  await vi.waitFor(() => expect(App.connect.devices()).toHaveLength(1));
+  open();
+  expect(dialog().dataset.step).toBe("4");
+  expect(dialog().textContent).toContain("ChatGPT plan");
+  expect(made).toBe(1);
+});
+
+it("does not mistake the only visible computer for a different one during a voluntary update", async () => {
+  const mac = machine({ available_version: "1.2.0" }), second = machine({ id: "two", name: "Study" });
+  const computers = [mac, second];
+  const { App, button, dialog, refresh } = await wizard(computers);
+  App.connectSetup.update();
+  expect(dialog().dataset.view).toBe("computers");
+  button("Kitchen Mac").click();
+  computers.shift();
+  await refresh();
+  expect(dialog().dataset.view).toBe("update");
+  computers.push(machine({ version: "1.2.0" }));
+  await refresh();
+  expect(dialog().textContent).toContain("Kitchen Mac");
+  expect(dialog().textContent).not.toContain("Study");
+});
+
+it("keeps the download choice for the desktop return without persisting the pairing secret", async () => {
+  const devices = [];
+  const { dialog, open, App, w, refresh, button } = await wizard(devices);
+  open({ plan: "chatgpt" });
+  dialog().addEventListener("click", event => event.preventDefault());
+  dialog().querySelector("a[data-main]").click();
+  await new Promise(resolve => setImmediate(resolve));
+  expect(App.connectSetup.begun()).toBe(true);
+  await App.connectSetup.handOver(async () => {});
+  devices.push(machine());
+  await refresh();
+  open({ device: "mac", fresh: true });
+  expect(dialog().textContent).toContain("ChatGPT plan");
+  expect(w.sessionStorage.getItem("consensio.connectSetup.v1")).not.toMatch(/pairing|commands|account/);
+  button("Get started").click();
+  expect(App.agentChat.choosePlan.mock.calls[0][0].plan).toBe("chatgpt");
+});
+
+it("resumes a closed setup across page loads in the same tab for this account only", async () => {
+  const key = "consensio.connectSetup.v1";
+  const first = await wizard([]);
+  first.App.modalDialog.close(first.open({ plan: "chatgpt" }));
+  const saved = first.w.sessionStorage.getItem(key);
+  const next = await wizard([]);
+  next.w.sessionStorage.setItem(key, saved);
+  expect(next.open().dataset.step).toBe("2");
+  expect(JSON.parse(saved).uid).toBe("u");
+  const other = await wizard([]);
+  other.w.sessionStorage.setItem(key, JSON.stringify({ ...JSON.parse(saved), uid: "other" }));
+  expect(other.open().dataset.step).toBe("1");
+});
+
+it("offers repair for the selected computer when its update stalls", async () => {
+  const { w, App, dialog, refresh } = await wizard([machine({ available_version: "1.2.0" })]);
+  App.connectDoctor = { open: vi.fn() };
+  App.connectSetup.update("mac");
+  const now = w.Date.now() + 121000;
+  const clock = vi.spyOn(w.Date, "now").mockReturnValue(now);
+  try {
+    await refresh();
+    dialog().querySelector("[data-focus=doctor-mac]").click();
+    expect(App.connectDoctor.open).toHaveBeenCalledWith(expect.objectContaining({ device: "mac" }));
+  } finally { clock.mockRestore(); }
+});
+
+it("drops a terminal code if another setup replaces the dialog before the response", async () => {
+  const { w, open } = await wizard([]);
+  const pending = Promise.withResolvers(), list = w.fetch.getMockImplementation();
+  w.fetch.mockImplementation((url, init) => url === "/agent/connect/pairings" ? pending.promise : list(url, init));
+  open({ terminal: true });
+  await vi.waitFor(() => expect(w.fetch).toHaveBeenCalledWith("/agent/connect/pairings", expect.objectContaining({ method: "POST" })));
+  const dialog = open({ another: true });
+  pending.resolve(Response.json({ pairing_id: "stale", commands: { mac: "unused" } }));
+  await new Promise(resolve => setImmediate(resolve));
+  expect(w.fetch).toHaveBeenCalledWith("/agent/connect/pairings/stale", expect.objectContaining({ method: "DELETE" }));
+  expect(dialog.dataset.step).toBe("1");
+});
+
+it("clears the repair prompt for the previous OpenAI refusal during a new login", async () => {
+  const mac = machine();
+  mac.providers.chatgpt = { state: "error", detail: "not_eligible" };
+  const { App, open, button } = await wizard([mac]);
+  App.connectDoctor = { open: vi.fn() };
+  const dialog = open({ plan: "chatgpt" });
+  expect(dialog.querySelector("[data-focus=doctor-mac]")).toBeTruthy();
+  button("Other account").click();
+  expect(dialog.querySelectorAll("[data-focus=doctor-mac]").length).toBe(0);
+});
+
+it("never declares success when the account loses plan access during setup", async () => {
+  const plans = ["chatgpt"];
+  const { open, button, refresh } = await wizard([machine()], { plans });
+  const dialog = open({ plan: "chatgpt" });
+  expect(button("Get started")).toBeTruthy();
+  plans.pop();
+  await refresh();
+  expect(dialog.textContent).not.toContain("Everything is ready");
+  expect(button("Get started")).toBeUndefined();
+  expect(dialog.textContent).toContain("Your own plans aren’t available for this account yet.");
+});
+
+it("immediately explains a rollback on the selected computer and clears it after a successful update", async () => {
+  const update = { result: "rolled_back", rolledBackFrom: "1.2.0", rolledBackAt: Date.now() };
+  const mac = machine({ available_version: "1.2.0" });
+  const { App, dialog, refresh } = await wizard([mac, machine({ id: "two", update })]);
+  App.connectSetup.update("mac");
+  expect(dialog().dataset.view).toBe("update");
+  mac.update = update;
+  await refresh();
+  expect(dialog().dataset.view).toBe("rollback");
+  expect(dialog().textContent).toContain("Version 1.2.0 didn’t start. Version 1.1.0 is running again.");
+  expect(dialog().textContent).toContain("retry automatically after a day");
+  Object.assign(mac, { version: "1.2.0", update: undefined, available_version: "" });
+  await refresh();
+  expect(dialog().dataset.view).toBe("connected");
+});
+
+it("offers a new line when the program dies at the access question, without adopting a different computer", async () => {
+  const devices = [machine({ online: false, awaiting: "access" }), machine({ id: "another" })];
+  const { open, button, refresh, calls } = await wizard(devices);
+  const dialog = open({ device: "mac", plan: "claude" });
+  expect(dialog.dataset.view).toBe("access");
+  devices.shift();
+  await refresh();
+  expect(dialog.dataset.view).toBe("interrupted");
+  button("Get a new line").click();
+  await vi.waitFor(() => expect(calls).toContain("POST /agent/connect/pairings"));
+});
+
+it.each([
+  ["claude", "absent", "claude_missing"], ["claude", "signed_out", "claude_free"], ["claude", "signed_out", "claude_api"],
+  ["claude", "error", "update_manual"], ["claude", "error", "update_failed"], ["claude", "signed_out", "login_expired"],
+  ["chatgpt", "ready", "models_empty"], ["chatgpt", "ready", "models_unavailable"], ["claude", "ready", "network_unreachable"],
+  ["chatgpt", "ready", "browser_failed"], ["chatgpt", "signed_out", "plan_permission"],
+])("explains %s %s %s with the diagnostic message", async (plan, state, detail) => {
+  const mac = machine();
+  mac.providers[plan] = { state, detail, models: detail === "browser_failed" ? available("gpt").models : [] };
+  const { App, open } = await wizard([mac]);
+  expect(open({ device: mac.id, plan }).textContent).toContain(App.connectDetails[detail]);
+});
+
+it.each([["claude", "Anthropic"], ["gemini", "Google"]])("explains an unreachable %s download in setup and settings", async (plan, maker) => {
+  const mac = machine({ installs: 3 });
+  mac.providers[plan] = { state: "absent", detail: "provider_busy" };
+  const { App, open, document } = await wizard([mac], { settings: true, plans: [plan] });
+  const dialog = open({ device: mac.id, plan });
+  for (const view of [dialog, document.querySelector("#ownPlansSettings")]) {
+    expect(view.textContent).toContain(maker + " isn’t reachable right now.");
+    expect(view.textContent).not.toContain("current work");
+  }
+  expect(dialog.querySelector("a.connect-link").href).toBe(App.connect.PROVIDERS[plan].setup);
+  expect(App.connect.blocked(App.connect.devices()[0], plan).words).toContain(maker + " isn’t reachable right now.");
+  expect(App.connectDetail(plan, "provider_busy", "signed_out")).toContain("current work");
+});
+
+it("does not keep a provider executable in the browser after the dialog closes", async () => {
+  const mac = machine();
+  const path = "/Users/Private/claude";
+  mac.providers.claude = { state: "signed_out", path };
+  const { App, open, w } = await wizard([mac]);
+  const dialog = open({ plan: "claude" });
+  expect(dialog.textContent).toContain(path);
+  App.modalDialog.close(dialog);
+  for (const storage of [w.localStorage, w.sessionStorage]) expect(JSON.stringify(storage)).not.toContain(path);
+});
+
+const setupKey = "consensio.connectSetup.v1";
+
+it.each(["key", "retry"])("checks the requesting account before pairing after %s", async phase => {
+  const { w, App, calls } = await wizard([]);
+  const pending = Promise.withResolvers();
+  App.connectKey = { of: async () => phase === "key" ? pending.promise : { spki: "public" }, name: () => "tab" };
+  if (phase === "retry") w.fetch.mockReturnValueOnce(pending.promise);
+  const started = App.connectSetup.newPairing();
+  if (phase === "retry") await vi.waitFor(() => expect(w.fetch.mock.calls.at(-1)[0]).toBe("/agent/connect/pairings"));
+  w.auth.currentUser = { uid: "other", getIdToken: async () => "other" };
+  App.connect.setAccess("other", { claude: true });
+  pending.resolve(phase === "key" ? null : Response.json({}, { status: 422 }));
+  await expect(started).rejects.toMatchObject({ name: "AbortError" });
+  expect(calls).not.toContain("POST /agent/connect/pairings");
+});
+
+it("removes account-specific setup, hidden paths and download state on account change", async () => {
+  const mac = machine();
+  mac.providers.claude = { state: "signed_out", path: "/Users/Private/claude" };
+  const { App, w, open, document } = await wizard([mac]);
+  App.modalDialog.close(open({ plan: "claude" }));
+  w.localStorage.setItem("consensio.connectStart.v1", JSON.stringify({ uid: "u", at: Date.now() }));
+  App.connect.setAccess("", {});
+  expect(document.body.textContent).not.toContain("/Users/Private/");
+  expect(w.sessionStorage.getItem(setupKey)).toBeNull();
+  expect(w.localStorage.getItem("consensio.connectStart.v1")).toBeNull();
+});
+
+it("restores selection before closing in every step, drops a stale line and never saves its code", async () => {
+  const a = await wizard([]);
+  const d = a.open();
+  d.querySelector("input[value=chatgpt]").click();
+  const saved = () => a.w.sessionStorage.getItem(setupKey);
+  expect(JSON.parse(saved())?.scope).toBe("chatgpt");
+  a.button("Continue").click();
+  expect(JSON.parse(saved()).view).toBe("invite");
+  a.button("Rather in the terminal").click();
+  const mac = machine({ awaiting: "access" });
+  const b = await wizard([mac]);
+  b.w.sessionStorage.setItem(setupKey, saved());
+  const dialog = b.open();
+  expect(["computers", "access"]).toContain(dialog.dataset.view);
+  if (b.button("Kitchen Mac")) b.button("Kitchen Mac").click();
+  expect(dialog.dataset.step).toBe("3");
+  expect(JSON.parse(b.w.sessionStorage.getItem(setupKey))).toMatchObject({ device: "mac", scope: "chatgpt" });
+  mac.awaiting = "";
+  await b.refresh();
+  expect(dialog.dataset.step).toBe("4");
+  const c = await wizard([mac]);
+  c.w.sessionStorage.setItem(setupKey, b.w.sessionStorage.getItem(setupKey));
+  expect(c.open().textContent).toContain("ChatGPT plan");
+  expect(b.calls).not.toContain("POST /agent/connect/pairings");
+});
+
+it("announces the final step even if only the step number and heading change", async () => {
+  const mac = machine();
+  mac.providers.chatgpt = { state: "signed_out" };
+  const { open, refresh } = await wizard([mac]);
+  const d = open({ plan: "chatgpt" });
+  mac.providers.chatgpt = available("gpt");
+  await refresh();
+  expect(d.querySelector("[role=status]").textContent).toMatch(/Step 4 of 4.*Everything is ready/);
+});
+
+it("keeps keyboard focus on the line and labels confirmed expiry as a pairing failure", async () => {
+  const { w, App, open, button, document } = await wizard([]);
+  const events = [];
+  App.trackAppEvent = (name, data) => events.push(data);
+  const list = w.fetch.getMockImplementation();
+  w.fetch.mockImplementation((url, init) => url.endsWith("/pairings") ? Response.json({ pairing_id: "p", commands: { mac: "secret" } }) :
+    url.endsWith("/pairings/p") ? Response.json({ status: "expired" }) : list(url, init));
+  const d = open({ plan: "chatgpt" });
+  button("Rather in the terminal").focus();
+  button("Rather in the terminal").click();
+  await vi.waitFor(() => expect(d.querySelector("code").textContent).toBe("secret"));
+  expect(document.activeElement).toBe(button("Copy the line"));
+  expect(w.sessionStorage.getItem(setupKey)).not.toContain("secret");
+  d.querySelector("code").dispatchEvent(new w.Event("copy"));
+  w.dispatchEvent(new w.Event("focus"));
+  await vi.waitFor(() => expect(d.textContent).toContain("no longer valid"));
+  expect(document.activeElement).toBe(button("Get a new line"));
+  expect(d.querySelector("[role=status]").textContent).toContain("no longer valid");
+  App.modalDialog.close(d);
+  expect(events.at(-1)).toMatchObject({ step: "line", error: "pairing" });
+});
+
+it("returns from the Claude instructions to both plans and lets diagnostics select a usable alternative", async () => {
+  const mac = machine({ installs: 3 });
+  mac.providers.claude = { state: "signed_out" };
+  const { open, App, button } = await wizard([mac]);
+  const d = open({ scope: "both", device: "mac" });
+  button("Sign in").click();
+  expect(d.dataset.view).toBe("claude");
+  expect(button("Use ChatGPT")).toBeTruthy();
+  expect(d.querySelector(".connect-back").hidden).toBe(false);
+  d.querySelector(".connect-back").click();
+  expect(d.dataset.view).toBe("connected");
+  expect(App.connectSetup.usePlan("chatgpt")).toBe(true);
+  expect(d.dataset.step).toBe("4");
+  expect(App.agentChat.choosePlan).not.toHaveBeenCalled();
+  App.modalDialog.close(d);
+  expect(App.connectSetup.usePlan("chatgpt")).toBe(false);
+});
+
+it.each(["install", "update"])("signs only the selected %s and asks again after the installation changes", async action => {
+  const mac = machine({ installs: 3 });
+  const target = "a".repeat(32);
+  mac.providers.claude = action === "install" ? { state: "absent" } : { state: "error", detail: "update_required", target };
+  const { App, open, w, button } = await wizard([mac]);
+  const sent = [];
+  App.connectKey = { sent: async ({body, sign, line}) => {
+    sent.push({body, sign, line});
+    mac.providers.claude = action === "install" ? { state: "error", detail: "update_required" } : { state: "absent" };
+    throw Object.assign(new Error(), {code:"program_changed", status:409});
+  }};
+  const d = open({plan:"claude"});
+  expect(d.textContent).not.toContain("for your user account only");
+  button(action === "install" ? "Install" : "Update").click();
+  await vi.waitFor(() => expect(sent).toEqual([{ body: action === "install" ? {action} : {action, target}, sign: true, line: "POST /providers/claude/install" }]));
+  await vi.waitFor(() => expect(button(action === "install" ? "Update" : "Install")).toBeTruthy());
+  expect(d.textContent).toContain("changed");
+  expect(w.fetch.mock.calls.filter(([url]) => url.includes("/install"))).toHaveLength(0);
+});
+
+it.each(["1.0.0", "1.1.0", "1.2.0"])("only offers a real Connect upgrade before a legacy account switch (%s)", async version => {
+  const mac = machine({ installs: 2, available_version: version });
+  const { App, calls, document } = await wizard([mac], { settings: true });
+  const upgrade = version === "1.2.0";
+  expect(document.body.textContent).toContain(upgrade ? "Update Connect" : "sign out of ChatGPT first");
+  await App.connectSetup.switchAccount("mac");
+  expect(calls.some(s => s.includes("/login"))).toBe(false);
+  expect(document.body.textContent).not.toContain("Use another account");
+  mac.providers.claude = { state: "error", detail: "update_required" };
+  await App.connect.load({force:true});
+  App.connectSetup.open({plan:"claude"});
+  expect(document.getElementById("connectDialog").textContent).toContain(upgrade ? "Update Connect" : "where you installed it");
+});
+
+it("retains a stale list without presenting it as an account failure, then clears the warning", async () => {
+  const mac = machine({ installs: 3 });
+  const { App, document, open, refresh } = await wizard([mac], { settings: true });
+  const dialog = open({ plan: "chatgpt" });
+  const notice = App.connectDetail("chatgpt", "models_stale");
+  for (const stale of [true, false]) {
+    Object.assign(mac.providers.chatgpt, { models_stale: stale, detail: stale ? "models_unavailable" : "" });
+    await refresh();
+    for (const view of [dialog, document.querySelector("#ownPlansSettings")]) expect(view.textContent.includes(notice)).toBe(stale);
+    expect(dialog.textContent).not.toMatch(/Other account|couldn’t send/);
+    expect(dialog.dataset.step).toBe("4");
+  }
+});
+
+it.each(["canceled", "rejected", "failed"])("reports a %s switch beside the retained account in both places", async result => {
+  const mac = machine({ installs: 3 });
+  mac.providers.chatgpt.account = "m…@example.org";
+  const { App, dialog, button, document, refresh } = await wizard([mac], { settings: true });
+  await App.connectSetup.switchAccount("mac");
+  mac.providers.chatgpt.state = "signing_in";
+  await refresh();
+  mac.providers.chatgpt.state = "ready";
+  await refresh();
+  Object.assign(App.connect.devices()[0].providers.chatgpt, { attempt: {result, detail: result === "failed" ? "browser_failed" : "", at: Date.now()} });
+  App.connect.changed();
+  expect(dialog().textContent).not.toMatch(/Everything is ready|Get started/);
+  expect(dialog().textContent).toContain("still logged in as m…@example.org");
+  expect(document.querySelector("#ownPlansSettings").textContent).toContain("still logged in as m…@example.org");
+  expect(button("Retry")).toBeTruthy();
+  button("Keep using this account").click();
+  expect(dialog().dataset.step).toBe("4");
+});
+
+it("prevents a switch during ChatGPT work and immediately redraws Settings on success", async () => {
+  const mac = machine({ installs: 3 });
+  const { App, document, calls, refresh } = await wizard([mac], {settings:true});
+  const provider = App.connect.devices()[0].providers.chatgpt;
+  provider.busy = true;
+  App.connect.changed();
+  await App.connectSetup.switchAccount("mac");
+  expect(calls.some(s => s.includes("/login"))).toBe(false);
+  expect(document.querySelector("#ownPlansSettings").textContent).toContain("ChatGPT is still working");
+  provider.busy = false;
+  await App.connectSetup.switchAccount("mac");
+  mac.providers.chatgpt.state = "signing_in";
+  await refresh();
+  Object.assign(mac.providers.chatgpt, {state:"ready", account:"next"});
+  await refresh();
+  expect(document.querySelector("#ownPlansSettings").textContent).not.toContain("Waiting for your sign-in");
+});
+
+it("closes Settings, focuses the chat and never starts with a stale offline computer", async () => {
+  const mac = machine();
+  const { document, App, open, button, w } = await wizard([mac]);
+  document.body.innerHTML = '<dialog id="systemPromptModal"></dialog><textarea id="questionInput"></textarea>';
+  const settings = document.querySelector("dialog");
+  App.modalDialog.open(settings);
+  const d = open({ plan: "chatgpt" });
+  await new Promise(resolve => setImmediate(resolve));
+  const original = w.Date.now();
+  const clock = vi.spyOn(w.Date, "now").mockReturnValue(original + 10000);
+  try {
+    mac.online = false;
+    button("Get started").click();
+    await vi.waitFor(() => expect(d.dataset.view).toBe("away"));
+    expect(App.agentChat.choosePlan).not.toHaveBeenCalled();
+    mac.online = true;
+    await App.connect.load({force:true});
+    button("Get started").click();
+    expect(settings.open).toBe(false);
+    expect(document.activeElement.id).toBe("questionInput");
+  } finally { clock.mockRestore(); }
+});
+
+it("starts the reported Windows Claude npm entry with Node and never reinstalls a broken copy", async () => {
+  const pc = machine({platform:"windows", installs:3});
+  const path = "C:/Developer's/@anthropic-ai/claude-code/cli.js";
+  pc.providers.claude = {state:"signed_out", path};
+  const { open, button, refresh, App } = await wizard([pc]);
+  const d = open({plan:"claude"});
+  expect(d.querySelector("code").textContent).toBe("& node 'C:/Developer''s/@anthropic-ai/claude-code/cli.js' auth login");
+  App.connectDetail = (plan, key) => key === "claude_broken" ? "Repair Claude Code" : "";
+  pc.providers.claude = {state:"absent", detail:"claude_broken"};
+  await refresh();
+  expect(button("Install")).toBeUndefined();
+  expect(d.textContent).toContain("Repair Claude Code");
+});
+
+it("waits for the account wish before opening a direct setup link on a computer", async () => {
+  const { App, w, dialog } = await wizard([]);
+  const loaded = Promise.withResolvers();
+  let wish;
+  App.userSettings.ready = () => loaded.promise;
+  App.planOffer = { wish: () => wish, opened: vi.fn() };
+  w.history.replaceState(null, "", "/app#connect");
+  App.connectSetup.openFromAddress();
+  expect(dialog()?.open).not.toBe(true);
+  wish = {scope:"both", opened:false};
+  loaded.resolve(true);
+  await vi.waitFor(() => expect(dialog()?.dataset.view).toBe("invite"));
+  expect(dialog().textContent).toContain("Connect your computer");
+});
+
+it("does not mistake an unconfirmed download or offline machine for a connected computer", async () => {
+  const { open, App } = await wizard([machine({online:false})]);
+  const events = [];
+  App.trackAppEvent = (name, data) => events.push(data.step);
+  open({plan:"chatgpt"});
+  expect(events).not.toContain("computer_connected");
+});
+
+it("requires a deliberate click before generating an update line", async () => {
+  const { App, dialog, calls, button } = await wizard([machine({update_required:true})], {apps:{}});
+  App.connectSetup.update();
+  expect(dialog().dataset.view).toBe("update");
+  expect(calls).not.toContain("POST /agent/connect/pairings");
+  button("Get a new line").click();
+  await vi.waitFor(() => expect(calls).toContain("POST /agent/connect/pairings"));
+});
+
+it("keeps status failures visible instead of committing the selected model", async () => {
+  const { open, App, w, button } = await wizard([machine()]);
+  const d = open({plan:"chatgpt"});
+  await new Promise(resolve => setImmediate(resolve));
+  const clock = vi.spyOn(w.Date, "now").mockReturnValue(w.Date.now() + 10000);
+  try {
+    w.fetch.mockRejectedValueOnce(new Error("offline"));
+    button("Get started").click();
+    await vi.waitFor(() => expect(d.textContent).toContain("connection couldn’t be checked"));
+    expect(d.textContent).not.toMatch(/Everything is ready|Ready to use|Get started/);
+    expect(d.querySelector("[role=status]").textContent).toContain("Check the connection");
+    expect(d.ownerDocument.activeElement).toBe(button("Check again"));
+    button("Check again").click();
+    await vi.waitFor(() => expect(button("Get started")).toBeTruthy());
+    expect(d.open).toBe(true);
+    expect(App.agentChat.choosePlan).not.toHaveBeenCalled();
+  } finally { clock.mockRestore(); }
+});
+
+it.each(["cancel", "failed"])("counts a direct desktop request ending with %s once", async outcome => {
+  const { App, dialog } = await wizard([]);
+  const events = [];
+  App.trackAppEvent = (name, data) => events.push([name, data]);
+  const pending = App.connectSetup.handOver(async () => { throw new Error("offline"); }, { ask: outcome === "cancel" });
+  if (outcome === "failed") await pending;
+  App.modalDialog.close(dialog());
+  await pending;
+  expect(events.map(([event]) => event)).toEqual(["app_connect_opened", "app_connect_exit"]);
+  expect(events[1][1]).toMatchObject({ step: "opened", error: outcome === "failed" ? "pairing" : "unknown" });
+});
+
+it("clears even an unconfirmed selection when a fresh link replaces step one", async () => {
+  const { open, button, App, w, calls } = await wizard([]);
+  const d = open();
+  d.querySelector("input[value=claude]").click();
+  w.history.replaceState(null, "", "/app#connect");
+  await App.connectSetup.openFromAddress();
+  expect(d.querySelector("input:checked")?.value).toBeUndefined();
+  expect(button("Continue").disabled).toBe(true);
+  expect(calls).not.toContain("POST /agent/connect/pairings");
+});
+
+it("asks about a computer that appeared after opening the invitation", async () => {
+  const devices = [];
+  const { open, button, refresh } = await wizard(devices);
+  const d = open({ plan: "chatgpt" });
+  devices.push(machine());
+  await refresh();
+  expect(d.dataset.view).toBe("computers");
+  button("Connect this Mac").click();
+  expect(d.dataset.view).toBe("invite");
+  devices.push(machine({id: "pc", name: "Study"}));
+  await refresh();
+  expect(d.dataset.view).toBe("computers");
+});
+
+it("checks a switch lost in transit after reload, only on that computer and until confirmed", async () => {
+  const mac = machine({ installs: 3 });
+  mac.providers.chatgpt.account = "saved…@example.org";
+  const devices = [mac, machine({ id: "pc" })];
+  const a = await wizard(devices);
+  const fetch = a.w.fetch.getMockImplementation();
+  a.w.fetch.mockImplementation((url, init) => url.endsWith("/login") ? Promise.reject(new TypeError()) : fetch(url, init));
+  await a.App.connectSetup.switchAccount("mac");
+  await vi.waitFor(() => expect(a.dialog().dataset.view).toBe("switchFailed"));
+  const saved = { ...a.w.sessionStorage };
+  expect(JSON.stringify(saved)).not.toMatch(/saved…|@|code|commands/);
+  const b = await wizard(devices);
+  Object.assign(b.w.sessionStorage, saved);
+  expect(b.open().dataset.view).toBe("switchFailed");
+  expect(b.open({ device: "pc", plan: "chatgpt" }).dataset.step).toBe("4");
+  expect(b.open({ device: "mac", plan: "chatgpt" }).dataset.view).toBe("switchFailed");
+  b.button("Keep using this account").click();
+  expect(b.dialog().dataset.step).toBe("4");
+  const c = await wizard(devices);
+  Object.assign(c.w.sessionStorage, { ...b.w.sessionStorage });
+  expect(c.open().dataset.step).toBe("4");
+});
+
+it("requires a second confirmation when only the subscription changed", async () => {
+  const mac = machine();
+  mac.providers.chatgpt.subscription = "a".repeat(24);
+  const { open, App, w, button } = await wizard([mac]);
+  const d = open({ plan: "chatgpt" });
+  await new Promise(resolve => setImmediate(resolve));
+  mac.providers.chatgpt.subscription = "b".repeat(24);
+  const clock = vi.spyOn(w.Date, "now").mockReturnValue(w.Date.now() + 10000);
+  try {
+    button("Get started").click();
+    await new Promise(resolve => setImmediate(resolve));
+    expect(App.agentChat.choosePlan).not.toHaveBeenCalled();
+    expect(d.textContent).toContain("plan has changed");
+    button("Get started").click();
+    expect(App.agentChat.choosePlan).toHaveBeenCalledTimes(1);
+  } finally { clock.mockRestore(); }
+});
+
+it.each(["close", "pagehide"])("keeps a desktop download open across %s until the second tab finishes", async action => {
+  const a = await wizard([]), events = [];
+  a.App.trackAppEvent = (name, data) => events.push(name);
+  const d = a.open({ plan: "chatgpt" });
+  d.addEventListener("click", event => event.preventDefault());
+  d.querySelector("a[data-main]").click();
+  await vi.waitFor(() => expect(d.dataset.view).toBe("wait"));
+  if (action === "close") a.App.modalDialog.close(d);
+  a.w.dispatchEvent(new a.w.PageTransitionEvent("pagehide"));
+  const b = await wizard([machine()]);
+  b.App.trackAppEvent = a.App.trackAppEvent;
+  Object.assign(b.w.localStorage, { ...a.w.localStorage });
+  expect(b.App.connectSetup.begun()).toBe(true);
+  b.open({device: "mac", fresh: true});
+  b.button("Get started").click();
+  expect(events.filter(name => name === "app_connect_setup_done")).toHaveLength(1);
+  expect(events.filter(name => name === "app_connect_opened")).toHaveLength(1);
+  expect(events).not.toContain("app_connect_exit");
+});
+
+it("clears a pending switch for a newly reported workspace and never restores it for a different owner", async () => {
+  const mac = machine({ installs: 3 });
+  mac.providers.chatgpt.subscription = "a".repeat(24);
+  const a = await wizard([mac]);
+  await a.App.connectSetup.switchAccount("mac");
+  const key = "consensio.connectSwitch.v1";
+  const saved = JSON.parse(a.w.sessionStorage.getItem(key));
+  expect(saved.uid).toBe("u");
+  const b = await wizard([mac]);
+  b.w.sessionStorage.setItem(key, JSON.stringify({ ...saved, uid: "other" }));
+  expect(b.open({ plan: "chatgpt" }).dataset.step).toBe("4");
+  mac.providers.chatgpt.subscription = "b".repeat(24);
+  const c = await wizard([mac]);
+  c.w.sessionStorage.setItem(key, JSON.stringify(saved));
+  expect(c.open({ plan: "chatgpt" }).dataset.step).toBe("4");
+  expect(c.w.sessionStorage.getItem(key)).toBeNull();
+  a.App.connect.setAccess("", {});
+  expect(a.w.sessionStorage.getItem(key)).toBeNull();
+});
+
+it("resuming the waiting view after a reload still leaves the handover to the app", async () => {
+  const a = await wizard([]);
+  const d = a.open({ plan: "chatgpt" });
+  d.addEventListener("click", event => event.preventDefault());
+  d.querySelector("a[data-main]").click();
+  await vi.waitFor(() => expect(d.dataset.view).toBe("wait"));
+  const b = await wizard([]), events = [];
+  b.App.trackAppEvent = name => events.push(name);
+  Object.assign(b.w.localStorage, { ...a.w.localStorage });
+  Object.assign(b.w.sessionStorage, { ...a.w.sessionStorage });
+  b.App.modalDialog.close(b.open());
+  b.w.dispatchEvent(new b.w.PageTransitionEvent("pagehide"));
+  expect(events).toEqual([]);
+});
+
+it.each(["", "a".repeat(24)])("recognizes a completed sign-in across reload with an earlier subscription of %s", async subscription => {
+  const mac = machine({ installs: 3 });
+  const provider = mac.providers.chatgpt;
+  Object.assign(provider, { subscription, sign_in: subscription && "1".repeat(24) });
+  const a = await wizard([mac]);
+  await a.App.connectSetup.switchAccount("mac");
+  const saved = { ...a.w.sessionStorage };
+  expect(saved["consensio.connectSwitch.v1"]).toBeTruthy();
+  Object.assign(provider, { subscription: "a".repeat(24), sign_in: "2".repeat(24) });
+  const b = await wizard([mac]);
+  Object.assign(b.w.sessionStorage, saved);
+  expect(b.open({ plan: "chatgpt" }).dataset.step).toBe("4");
+  expect(b.w.sessionStorage.getItem("consensio.connectSwitch.v1")).toBeNull();
+});
+
+it("remembers which failed attempt the user accepted across a reload, without hiding the next one", async () => {
+  const mac = machine({ installs: 3 });
+  const a = await wizard([mac]);
+  await a.App.connectSetup.switchAccount("mac");
+  mac.providers.chatgpt.attempt = { result: "rejected", detail: "not_eligible", at: Date.now() };
+  await a.refresh();
+  expect(a.dialog().dataset.view).toBe("switchFailed");
+  a.button("Keep using this account").click();
+  const b = await wizard([mac]);
+  Object.assign(b.w.sessionStorage, { ...a.w.sessionStorage });
+  expect(b.open({ plan: "chatgpt" }).dataset.step).toBe("4");
+  mac.providers.chatgpt.attempt.at++;
+  await b.refresh();
+  expect(b.dialog().dataset.view).toBe("switchFailed");
+});
+
+it("starts after an upgrade drops the old email-based tag of the unchanged ChatGPT registration", async () => {
+  const mac = machine({ installs: 2 });
+  mac.providers.chatgpt.subscription = "a".repeat(24);
+  const { open, App, w, button } = await wizard([mac]);
+  open({ plan: "chatgpt" });
+  await new Promise(resolve => setImmediate(resolve));
+  mac.installs = 3;
+  delete mac.providers.chatgpt.subscription;
+  const clock = vi.spyOn(w.Date, "now").mockReturnValue(w.Date.now() + 10000);
+  try {
+    button("Get started").click();
+    await new Promise(resolve => setImmediate(resolve));
+    expect(App.agentChat.choosePlan).toHaveBeenCalledTimes(1);
+  } finally { clock.mockRestore(); }
+});
+
+it("distinguishes missing ChatGPT usage from a new refusal after an old window expired", async () => {
+  const mac = machine();
+  mac.providers.chatgpt.usage = [{ window: "five_hour", used: 1, resets_at: new Date(Date.now() - 60000).toISOString() }];
+  const { open, button, refresh } = await wizard([mac]);
+  const dialog = open({ plan: "chatgpt" });
+  expect(dialog.dataset.step).toBe("4");
+  expect(dialog.textContent).toContain("Usage unknown");
+  Object.assign(mac.providers.chatgpt, { state: "limited", detail: "limit_reached" });
+  await refresh();
+  expect(dialog.textContent).toContain("Used up for now.");
+  expect(dialog.textContent).not.toMatch(/Usage unknown|Everything is ready|Get started/);
+  expect(button("Get started")).toBeUndefined();
 });

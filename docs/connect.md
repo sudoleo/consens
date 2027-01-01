@@ -132,35 +132,93 @@ schließen; die Texte der öffentlichen Seiten richten sich danach
    `{key: {spki, name}}` kann der Browser am neuen Rechner gleich mit
    [freigegeben](#unterschrift) werden. Im Terminal gehört dazu die
    [Zahl](#die-zahl-beim-verbinden), die die Seite neben der Zeile zeigt.
-2. Das Installationsskript lädt Node und das Programm nach `~/.consens`, prüft
-   SHA-256 und startet `consens-connect pair <code>`. Ohne Code fragt das
-   Programm im Terminal danach. Befehle:
-   - macOS, Linux: `curl -fsSL <Basis>/static/connect/install.sh | sh -s -- <code>`
-   - Windows (PowerShell): `& ([scriptblock]::Create((irm <Basis>/static/connect/install.ps1))) <code>`
+2. Die Skripte in `static/connect` prüfen vor dem ersten Paket die Plattform,
+   den Prozessor, den nötigen Platz und die Schreibrechte für Programm,
+   Starter und Node. Windows braucht ab 10 Version 1809 ein 64-Bit-System
+   (x64 oder ARM64), macOS mindestens 13.5. Bei emulierter Shell entscheidet
+   der Prozessor des Systems. Wenn der Store gesperrt ist, funktioniert der
+   PowerShell-Weg unabhängig davon, soweit ihn die IT erlaubt. Eine falsche
+   Shell oder eine Richtlinie kann schon den Aufruf des Skripts verhindern.
+   Die Zeile prüft vor dem Laden den Sprachmodus von PowerShell. Unter macOS
+   und Linux verwendet sie curl oder wget und erklärt, wenn beide fehlen.
+
+   Bei vorhandenem passendem Node reserviert die Platzprüfung 24 MiB für
+   Connect und den Austausch der Dateien. Fehlt auf dem Mac die passende
+   Kopie mit eigenem Namen, kommt deren Größe dazu. Bei einem neuen Node
+   rechnet die Prüfung für Download und Entpacken mit insgesamt 448 MiB auf
+   dem Mac, 320 MiB auf Linux und 192 MiB auf Windows. Vorher räumt sie nur
+   Arbeitsordner mit eigener, zum Ordner passender Markierung und beendeter
+   Prozessnummer auf. Alte unmarkierte Ordner bleiben liegen.
+
+   Node kommt mit der im Skript festgelegten SHA-256-Prüfsumme nach
+   `~/.consens/node/<Paketname>`. Ein vorhandenes ausführbares Node derselben
+   Fassung und Architektur darf bleiben, auch im Ordner einer älteren Installation.
+   Die Skripte prüfen das Connect-Paket mit dem öffentlichen Ed25519-Schlüssel
+   aus `connect/release-key.mjs`, Größe, SHA-256 und einem Versionsaufruf.
+   Erst danach ersetzen sie den Starter atomar. Der Dienst kann bis dahin
+   und während einer laufenden Sitzung weiter seinen bisherigen Pfad benutzen.
+   Ein Abbruch hinterlässt höchstens Dateien neben dem laufenden Programm.
+   Die Deinstallation nimmt alle Laufzeitfassungen unter `node/` mit.
+
+   Ohne Kopplung ersetzt das geprüfte Paket die Startdatei. Eine veraltete
+   Versionsauswahl gilt dann nicht mehr. Bei einer Reparatur zählt die
+   gespeicherte Prüfsumme. Eine intakte Versionsdatei kann die Startdatei
+   wiederherstellen, sonst hilft das geprüfte Paket. Chats, Freigaben,
+   Kopplung und Einstellungen bleiben dabei erhalten.
+
+   Der Installer übergibt bei einer bestehenden Verbindung den Code an
+   `repair <code>`. Beim selben Konto bleibt die Verbindung erhalten.
+   Für ein anderes Konto nennt das Terminal beide Adressen und weist vor der
+   Bestätigung darauf hin, dass der Wechsel laufende Antworten und Aufgaben
+   unterbricht. Enter oder ein fehlendes Terminal lassen alles beim alten
+   Konto. Erst nach Zustimmung, Kopplung und gespeicherter Zugriffsstufe
+   ersetzt das Programm die Verbindung. Der Installer merkt sich vor dem Wechsel
+   die Prozessnummer. „Verbunden“ setzt die neue Kopplung und die Bestätigung
+   des Servers voraus. Meldet sich noch das alte Programm, wartet der Installer
+   auf die Freigabe des Kontrollsockets. Startet der Dienst nach dem Wechsel
+   nicht, übernimmt das Terminal. Erst nach der Bestätigung geht es im Browser
+   weiter. Scheitert auch dieser Start, nennt das Terminal den Befehl für die
+   Reparatur und endet mit einem Fehler. Ohne Code repariert `repair` nur
+   den Dienst. Kennt eine ältere signierte Fassung diesen Befehl noch nicht,
+   zeigt der Installer `status`. Ohne Verbindung startet `pair <code>`.
 
    macOS führt ein Programm ohne App in „Datenschutz & Sicherheit“ unter seinem Dateinamen. Deshalb
-   legt das Skript dort eine Kopie von Node als `node/bin/consens` an (auf APFS ohne eigenen Platz, mit
+   legt das Skript dort eine Kopie von Node als `bin/consens` neben Node an (auf APFS ohne eigenen Platz, mit
    der Unterschrift von Node), und der Dienst startet sie (`connect/listed.mjs`). Eine ältere Installation
    läuft weiter als „node“, bis jemand das Skript neu ausführt oder die KI den [Computer bedienen](#den-computer-bedienen)
    soll: Mit dem Namen gelten die Freigaben nicht mehr, und danach soll macOS nur fragen, wenn jemand davor sitzt. Den geltenden Namen erfährt das Modell mit
    „Ganzer Computer“ und Full Auto, damit es den richtigen Schalter nennt. Windows kennt solche Schalter für
    Programme nicht.
-3. `POST /connect/pair/inspect {code, verifier?}` → `{account, key?}` mit der **vollen** Adresse
-   des Kontos und dem Schlüssel aus Schritt 1. Das Programm zeigt sie ganz und fragt „Diesen Computer mit …
-   verbinden?“. Ohne Bestätigung passiert nichts: sonst könnte jemand ein Opfer
-   mit einem fremden Code dazu bringen, seinen Computer dem Angreifer zu öffnen,
-   und eine gekürzte Adresse ließe sich nachahmen.
-4. `POST /connect/pair {code, verifier?, name, platform, arch, version}` →
-   `{device_id, token, account_key}`. Der Rechner legt die Chats unter `account_key`
-   ab (fest je Konto, aus ihm folgt kein Konto), nicht unter der Adresse: Die kann
-   sich ändern. Token `cns_dev_` + `token_urlsafe(32)`, gespeichert als
-   SHA-256, nur einmal gezeigt, höchstens 5 Rechner je Konto.
+3. `POST /connect/pair/inspect {code, verifier?, guided: true}` liefert
+   `{account, key?, pairing_id, order}`. Vor der Entscheidung zeigt das Programm
+   die **volle** Adresse des consens-Kontos. Wer das falsche Konto sieht, bricht ab,
+   meldet sich auf consens.io mit dem richtigen Konto an und beginnt erneut.
+   Bei Ablehnung löscht `POST /connect/pair/decline {code, verifier?, pairing_id}`
+   genau diesen offenen Code. Eine bestehende Verbindung und die Chats bleiben.
+4. `POST /connect/pair {code, verifier?, name, platform, arch, version, guided: true, awaiting?}`
+   liefert `{device_id, token, account_key, pending: true}`. Unter `account_key`
+   liegen die Chats eines Kontos auch nach einer Änderung der Adresse.
+   Token `cns_dev_` + `token_urlsafe(32)`, gespeichert als SHA-256, nur einmal gezeigt.
+   Höchstens fünf Rechner je Konto, auch während der Auswahl.
 5. `GET /agent/connect/pairings/{pairing_id}` meldet der Seite
-   `waiting | connected | expired` samt `device_id`.
+   `waiting | connected | expired` samt `device_id` bei `connected`. Das Terminal
+   schickt bei Schritt 4 `awaiting: "access"` mit. Solange die Frage offen ist,
+   steht dieses Feld am Rechner in `GET /agent/connect`. Das Programm erneuert
+   die vorläufige Anmeldung alle 20 s über `POST /connect/device/pairing` mit
+   Geräte-Token und `{awaiting: "access"}`. Nach 75 s ohne Nachricht verfällt sie.
+   Das App-Fenster fragt bereits vor Schritt 4 nach der Stufe.
+6. Erst `POST /connect/device/pairing` mit `{}` schaltet den Geräte-Token für
+   die Leitung frei, entfernt `awaiting` und veranlasst die Mail. Eine späte
+   Erneuerung hat dann keine Wirkung mehr. Bei Abbruch gibt das Programm den
+   vorläufigen Token über `DELETE /connect/device` zurück. Bei einem Absturz
+   räumen Geräteliste, Kopplungsstatus, nächste Kopplung oder stündliche Wartung auf.
+   Ältere Programme ohne `guided` und `awaiting` schließen die Kopplung in Schritt 4 ab.
 
-Ein Programm aus dem Terminal, das hier noch mit der vorigen Verbindung läuft, endet,
-bevor die neue etwas erteilt. Läuft die App, übernimmt sie die neue Verbindung und fragt
-selbst nach der Stufe; das Terminal erteilt dann nichts.
+`order` legt die Reihenfolge der Codes fest. Beim Einlösen verfallen ältere offene
+Codes des Kontos. Der Rechner merkt sich den Versuch in `pairing.json` und prüft
+vor dem Wechsel auch die bisherige Verbindung. Ein neuer Versuch räumt eine
+unterbrochene Anmeldung weg. Der Stopp für einen alten Dienst nennt dessen Geräte-ID.
+Läuft die App, fragt ihr Fenster nach der Stufe. Das Terminal wartet auf diese Entscheidung.
 
 ### Die Zahl beim Verbinden
 
@@ -182,15 +240,17 @@ Probe: Code `K7QXM-3PRTA`, `key` `00112233445566778899aabbccddeeff` → `9470 90
   Gib diesen Browser dort nur frei, wenn sie übereinstimmt.“ Ohne `key` (kein WebCrypto) zeigt
   sie keine.
 - Das Terminal fragt zweimal: erst nach dem Konto, dann nach dem Browser mit Name und
-  Zahl. Nur ein ausdrückliches Ja gibt ihn frei. Verbunden ist der Computer auch ohne;
-  der Browser fragt dann später wie jedes andere [Gerät](#unterschrift).
+  Zahl. Nur ein ausdrückliches Ja setzt die Kopplung fort. Nein, Enter oder eine
+  ungültige Antwort brechen ab. Der Browser erhält keine Freigabe. Mit einer neuen
+  Zeile auf consens.io lässt sich der Vergleich wiederholen.
 - Das Fenster der App braucht die Zahl nicht: Sie hat den Browser auf diesem Computer
   selbst geöffnet und nimmt den Code nur mit ihrem eigenen `state` und `verifier`.
 
-Ungültiger, abgelaufener und verbrauchter Code geben dieselbe Antwort (404,
-`invalid_code`). Grenze: 10 Versuche je Minute und Adresse, für `inspect` und
-`pair` zusammen. Der sechste Rechner bekommt 409 `too_many_computers`. Für jeden
-neuen Rechner geht eine Mail an das Konto.
+Mit `guided` unterscheidet der Server `expired_code`, `used_code` und `replaced_code`
+(404), solange er den Grund noch kennt. Sonst und für ältere Programme gilt
+`invalid_code`. Bei allen vier hilft eine neue Zeile. Für `inspect`, `decline` und
+`pair` zusammen gelten zehn Versuche je Minute und Adresse. Der sechste Rechner
+bekommt 409 `too_many_computers`. Dann erst einen alten Rechner in den Einstellungen entfernen.
 
 `DELETE /connect/device` (Geräte-Token) → 204: Der Computer trennt sich selbst.
 Eintrag und Token sind sofort weg, eine offene Leitung endet mit `bye revoked`. Auch
@@ -215,7 +275,7 @@ dort nicht angeboten: Fenster und Anleitung führen auf diesem System über die 
 das Terminal. Die Adresse für Intel zählt nur zusammen mit der für den Mac.
 
 `POST /agent/connect/setup-mail` schickt den Weg vom Handy zum Computer: eine Mail
-mit `<Basis>/app#connect`. Sie geht nur an die Adresse des angemeldeten Kontos, die
+mit `<Basis>/app?lang=de#connect` bzw. `?lang=en#connect`. Sie geht nur an die Adresse des angemeldeten Kontos, die
 Anfrage nennt keine, und der Link enthält kein Geheimnis. Grenze: 3 in zehn Minuten,
 10 am Tag. 409 ohne Adresse, 502 wenn der Versand scheitert, 503 ohne Mailversand;
 `mail` in `GET /agent/connect` sagt der Seite vorher, ob es ihn gibt.
@@ -229,22 +289,58 @@ Notiz]` und, solange der Agent das Gedächtnis ändern darf, `memory` mit den Ke
 und `memory_update: {prompt, description, schema}` ([Gedächtnis](#gedächtnis)). Ist es gerade nicht
 lesbar, 503: Er arbeitet mit dem weiter, was er weiß.
 
-`Device` = `{id, name, platform, version, online, last_seen_at, update_required, access,
+`Device` = `{id, name, platform, version, online, last_seen_at, update_required, access, awaiting?: "access",
 providers: {claude: Provider, chatgpt: Provider, gemini: Provider}}`
 
-`Provider` = `{state, detail, account, subscription?, plan, models, usage, usage_at}`
+`Provider` = `{state, detail, account, subscription?, sign_in?, plan, models, usage, usage_at, path?, target?, resets_at?, download_mb?, busy?, attempt?, models_stale?, host?}`
 - `state`: `absent` (Programm fehlt) | `installing` | `signed_out` |
   `signing_in` | `ready` | `limited` | `error`
-- `detail`: Code aus der Liste unten oder leer, nie Freitext des Anbieters. Nur für Gemini bei
-  `signed_out` auch `account_unnamed` und die Bestätigungscodes unter [Gemini einrichten](#gemini-einrichten).
-- `account`: gekürzt (`max…k@g…l.com`, bei höchstens sieben Zeichen `m…k@…`), schon auf dem Rechner gekürzt; ohne `…`
-  verwirft der Server es
+- `detail` enthält nur bekannte Kennungen. Für die Einrichtung gibt es zusätzlich
+  `browser_failed`, `login_expired`, `network_unreachable`, `models_empty` (keine verwendbaren Modelle)
+  und `models_unavailable` (keine lesbare Liste). Bei Claude kommen `claude_missing`, `claude_broken`, `claude_free`,
+  `claude_api`, `update_manual` und `update_failed` dazu, bei ChatGPT `plan_permission`, bei Gemini
+  im Zustand `signed_out` auch `account_unnamed` und die Bestätigungscodes unter [Gemini einrichten](#gemini-einrichten).
+- `host` unterscheidet den Dienst im Terminal von der Desktop-App (`terminal` oder `desktop`).
+  ChatGPT meldet mit `busy: true`, dass der Kontowechsel warten muss. Der letzte erfolglose Versuch
+  steht bis zum nächsten Versuch in `attempt: {result, detail, at}`. `result` ist `canceled`, `failed`
+  oder `rejected`, `at` die Unix-Zeit in Millisekunden. `state` gilt weiter für das aktive Konto.
+- Nur bei Claude und Gemini nennt `path` das tatsächlich gefundene Programm. Der Server verwirft relative
+  Pfade, Steuerzeichen und Werte über 1024 Zeichen. Der Pfad bleibt auf der offenen Leitung des eigenen
+  Kontos und fehlt in Firestore und im Protokoll. Die Oberfläche muss ihn für die jeweilige Shell als
+  einzelnes Argument schützen, auch bei Leerzeichen, Umlauten und Apostrophen.
+  Bei einem möglichen Claude-Update steht zusätzlich `target` auf der offenen
+  Leitung. Diese zufällige Kennung aus 32 kleinen Hex-Zeichen gilt höchstens
+  15 Minuten für das gefundene Programm, seine Version und seinen Paketmanager.
+- Bei `limited` gibt `resets_at` den bekannten Zeitpunkt in Unix-Millisekunden an. Auch ein später
+  gemeldetes volles Fenster zählt. Die halbe Stunde, die das Programm bei unbekannter Zeit intern
+  wartet, wird nie als Zeitpunkt ausgegeben. Ein bereits abgelaufenes Fenster
+  hebt eine neue Ablehnung ohne Rücksetzzeit nicht auf. Die Zeit in `usage[].resets_at` bleibt eine ISO-Zeit.
+- Bei ChatGPT heißt `installing`, dass das Zusatzprogramm noch fehlt. `download_mb` ist dessen ungefähre
+  Downloadgröße. Vor dem Auspacken prüft das Programm die fest hinterlegte Prüfsumme. Ein abgerissener
+  Download räumt seinen Arbeitsordner weg und die nächste Anmeldung kann ihn erneut starten.
+- `account` kürzt der Rechner auf ein oder drei Zeichen vor dem Auslassungszeichen und höchstens
+  einen letzten Buchstaben. Der Server prüft auch den gekürzten Host, etwa bei `max…k@g…l.com`.
 - `subscription` ist bei bekannter Identität eine Kennung mit 24 kleinen Hex-Zeichen.
   Connect kürzt dafür den HMAC-SHA-256 über Anbieter und lokalen Kontoschlüssel mit
   `account_key` als Schlüssel. Sie gilt nur innerhalb eines consens-Kontos. Ohne
-  E-Mail kann ChatGPT die lokale Kennung aus bestätigtem Aussteller und Subject bilden.
+  E-Mail kann ChatGPT ebenfalls eine Kennung bilden. Die lokale Identität gehört zum bestätigten
+  Benutzer und Workspace. Fehlt die eindeutige Zuordnung, gilt sie für genau eine Registrierung.
+  Eine Altanmeldung ohne Workspace behält beim Update ihre lokalen Freigaben.
+  Ohne `subscription` zeigt die Verbrauchsansicht die Rechner einzeln an.
+- `sign_in` kennzeichnet bei ChatGPT die bestätigte Anmeldung innerhalb eines consens-Kontos.
+  Der Rechner bildet die 24 kleinen Hex-Zeichen mit demselben Verfahren über
+  `chatgpt.login:` und die lokale Registrierungskennung. Eine neue Anmeldung
+  ändert `sign_in` auch bei gleichem Workspace. Eine Token-Erneuerung oder ein
+  Neustart lässt die Kennung unverändert. Sie bleibt auf der offenen Leitung.
+  Der Tab vergleicht sie nach einem Wechsel mit seinem gespeicherten Stand.
+  Die Bestätigung des bisherigen Kontos gilt nur für den angezeigten Versuch.
 - `plan`: kurzes Wort (`max`, `plus`) oder leer
 - `models`: `[{id, label, efforts: [..], default}]`, höchstens 30
+- Nach dem Anmelden liest das Programm Zustand und Modelle zusammen neu. Solange es darauf wartet, bleibt
+  `signing_in` sichtbar. Eine verspätete Antwort von davor zählt nicht. Auch bei `ready` kann die Liste leer
+  sein. Bei einem vorübergehenden Abruffehler bleibt die letzte bestätigte Liste desselben Kontos
+  mit `models_stale: true` erhalten. Bei einer leeren oder veralteten Liste prüft das Programm auf
+  Nachfrage schon nach zehn Sekunden erneut.
 - `usage`: `[{window: "five_hour"|"seven_day", used: 0..1, resets_at}]`
 - `usage_at`: ISO-Zeit, zu der das Programm diesen Stand gehört hat, oder leer. Beides
   übersteht einen Neustart des Programms und geht mit dem Abmelden oder einem anderen
@@ -253,40 +349,78 @@ providers: {claude: Provider, chatgpt: Provider, gemini: Provider}}`
 
 ## Einrichten ohne Terminal (Mac und Windows)
 
-Der Weg für alle, die kein Terminal kennen: je Fenster ein Satz und ein Knopf. Die
-Zeile fürs Terminal bleibt für Linux und Fachleute hinter einem Link.
+Der Dialog zeigt vier Schritte. Die Einrichtung und die Diagnose erklären die
+Anbieterkennungen mit denselben Texten aus `connect-details.js`. Auch bei
+`ready` kann der Kontowechsel gescheitert oder die Modellliste leer sein.
+Nach einer abgebrochenen Zugriffsfrage bietet der Dialog eine neue Zeile an.
+Wer schon einen Anbieter oder Computer gewählt hat, setzt dort fort.
+Die Schritte folgen dem tatsächlichen Stand des Computers.
 
-1. consens: „Claude und ChatGPT mit deinem eigenen Abo“, Knopf zum Laden der App.
-2. consens wartet und geht von selbst weiter.
-3. Der Nutzer öffnet die App. Sie würfelt ein Geheimnis (`verifier`), dessen SHA-256
-   (hex) `state` ist, lauscht auf
-   `127.0.0.1:<port>` und öffnet `<Basis>/app?connect=desktop&port=<port>&state=<state>`
-   im Browser. Die Seite holt mit dem angemeldeten Konto einen Code
-   (`POST /agent/connect/pairings` mit `state` als `challenge`) und leitet das Fenster auf
-   `http://127.0.0.1:<port>/pair?code=<code>&state=<state>`. Die App nimmt nur ihren
-   eigenen `state`, einmal, höchstens 10 Minuten lang, zeigt die **volle**
-   Kontoadresse und die drei Stufen („Ganzer Computer“ ist gewählt) und koppelt erst nach
-   „Verbinden“. Den Browser, der dabei gleich freigegeben wird, nennt es mit. Das Fenster zu
-   schließen heißt nein. Danach leitet sie den Browser auf `<Basis>/app?connect=done`. `port` ist
-   eine Zahl von 1024 bis 65535, `state` 32 bis 64 Zeichen aus `A-Za-z0-9_-`; die
-   Seite baut die Adresse selbst und leitet nirgendwo anders hin. Den alten Namen
-   `connect=mac` nimmt sie weiter an, ebenso einen anders geformten `state` älterer
-   Apps; deren Code ist nicht gebunden.
+1. ChatGPT, Claude oder beide auswählen. Bei nur einem freigeschalteten Anbieter
+   steht die Wahl schon fest. Gemini erscheint nur bei Freischaltung.
+2. Der Browser erkennt das System. Wenn `connect.app` einen Download nennt, führt
+   der Hauptknopf zur App, sonst zur Zeile. „Lieber im Terminal“ bleibt beim
+   Download und beim Warten erreichbar. Die Hilfe erklärt Chip, Systemtyp,
+   PowerShell, Spotlight, Inhalt und Entfernen der Installation. Bei gesperrter
+   Zwischenablage markiert die Seite die Zeile. Ein verbrauchter oder abgelaufener
+   Code lässt sich sofort durch eine neue Zeile ersetzen. Bei fünf Computern bietet
+   der Dialog das Trennen eines Computers mit Rückfrage an.
+3. Die App fragt am Computer nach Konto und Zugriff. Die Seite wartet auf die
+   Entscheidung, erkennt vorhandene Anmeldungen und bietet die fehlenden Schritte an.
+   Falls Codex fehlt, lädt der Computer bei der ChatGPT-Anmeldung rund 150 MB.
+   Eine ausgelassene Browserfreigabe lässt sich nachholen. Installieren und
+   Freigeben erfordern jeweils eine Entscheidung.
+4. „Alles bereit“ zeigt den Computer, das Konto soweit bekannt, das Modell und
+   die Verfügbarkeit. Bei „Beide Abos“ lässt sich das erste Modell auch nach der
+   Anmeldung bei ChatGPT noch wechseln. „Loslegen“ setzt es für die erste Frage
+   und fokussiert das Eingabefeld. Es sendet nichts.
 
-   So eine Adresse kann jeder verlinken. Ohne Klick holt die Seite deshalb nur dann
-   einen Code, wenn dieses Konto in diesem Browser in den letzten 15 Minuten die App
-   geladen hat (`consensio.connectStart.v1`, gilt einmal). Sonst fragt sie „Diesen Mac
-   mit consens verbinden?“, und erst der Knopf holt ihn. „Abbrechen“ vergisst den Aufruf.
-   Der Code steht nur in der Weiterleitung auf den eigenen Computer: Die App antwortet
-   dort immer mit einer Umleitung auf eine Adresse ohne ihn und mit
-   `Referrer-Policy: no-referrer`, und die Seite ersetzt ihren Eintrag im Verlauf.
-4. consens: „Dein Computer ist verbunden“, je Anbieter „Bereit“ oder „Anmelden“.
+Beim Schließen merkt sich der Tab die Auswahl für das angemeldete Konto
+(`consensio.connectSetup.v1`). Er speichert dafür weder die Zeile noch den Code.
+Der einmalige Downloadvermerk trägt die Abo-Auswahl zum Rückweg von der App.
+
+**Übergabe an die App**
+
+Beim Öffnen würfelt die App ein Geheimnis (`verifier`), dessen SHA-256
+(hex) `state` ist, lauscht auf
+`127.0.0.1:<port>` und öffnet `<Basis>/app?connect=desktop&port=<port>&state=<state>`
+im Browser. Die Seite holt mit dem angemeldeten Konto einen Code
+(`POST /agent/connect/pairings` mit `state` als `challenge`) und leitet das Fenster auf
+`http://127.0.0.1:<port>/pair?code=<code>&state=<state>`. Die App nimmt nur ihren
+eigenen `state`, einmal, höchstens 10 Minuten lang, zeigt die **volle**
+Kontoadresse und die drei Zugriffsstufen. „Neuer Ordner“ ist gewählt. „Ganzer Computer“
+verlangt nach „Verbinden“ eine eigene Bestätigung. Das Fenster nennt auch den Browser,
+der bei erfolgreicher Kopplung freigegeben wird. Das Fenster zu
+schließen heißt nein. Danach leitet sie den Browser auf `<Basis>/app?connect=done`. `port` ist
+eine Zahl von 1024 bis 65535, `state` 32 bis 64 Zeichen aus `A-Za-z0-9_-`. Die
+Seite baut die Adresse selbst und leitet nirgendwo anders hin. Den alten Namen
+`connect=mac` nimmt sie weiter an, ebenso einen anders geformten `state` älterer
+Apps. Deren Code ist nicht gebunden.
+
+So eine Adresse kann jeder verlinken. Ohne Klick holt die Seite deshalb nur dann
+einen Code, wenn dieses Konto in diesem Browser in den letzten 15 Minuten die App
+geladen hat (`consensio.connectStart.v1`, gilt einmal). Sonst fragt sie „Diesen Mac
+mit consens verbinden?“, und erst der Knopf holt ihn. „Abbrechen“ vergisst den Aufruf.
+Der Code steht nur in der Weiterleitung auf den eigenen Computer. Die App antwortet
+dort immer mit einer Umleitung auf eine Adresse ohne ihn und mit
+`Referrer-Policy: no-referrer`, und die Seite ersetzt ihren Eintrag im Verlauf.
+Der Rückweg setzt die Einrichtung am gekoppelten Computer fort.
 
 Am Mac lädt der Hauptknopf die App für Apple-Chips (`apps.mac`), ein kleiner Link
 darunter die für Intel (`apps.mac_intel`): Der Browser verrät den Chip nicht. Unter
 Windows führt der Knopf in den Store. `/app?connect=desktop-update` zeigt dasselbe
 Fenster für eine neue Fassung; meldet sich der Computer damit, geht es von selbst
-weiter. Am Handy gibt es dort nur den Link zum Verschicken.
+weiter. Auch bei einem freiwilligen Update merkt sich das Fenster den Computer
+und wartet, bis er online ist und keine neuere Version mehr angeboten wird.
+Bei mehreren Computern desselben Systems fragt es nach. Nach einem Rückfall
+meldet der Worker bereits in `hello.update` das Ergebnis `rolled_back`,
+`rolledBackFrom` und `rolledBackAt` (Millisekunden). Die Seite sieht die drei
+Felder über `GET /agent/connect` nur auf der offenen Leitung und für einen Tag.
+Sie zeigt sofort die weiterlaufende Version und wann der nächste Versuch folgt.
+Ältere Programme und Server lassen die Angabe weg. Nach zwei Minuten
+zeigt es einen nächsten Schritt. Am Handy gibt es dort nur den Link zum Verschicken.
+Ein Abbruch während der Codevergabe verhindert die Weiterleitung und verwirft
+den ungenutzten Code.
 
 **Die App** (`desktop/`) ist ein Symbol in der Menüleiste oder neben der Uhr und die
 sichtbare Kontrolle: Punkt mit Zustand, was gerade läuft samt „Stopp“, Rückfragen einer
@@ -302,22 +436,36 @@ Sie besteht aus zwei Prozessen und enthält keine zweite Logik:
 - Das Programm aus `connect/` läuft in mitgeliefertem Node als `consens-connect
   desktop`. Über seine Ausgabe schreibt es bei jeder Änderung den ganzen Zustand als
   eine Zeile JSON (`connect/desktop.mjs`, `desktop/src/state.rs`), über die Eingabe
-  liest es ein Wort je Zeile: `connect`, `confirm`, `decline`, `pause`, `resume`,
+  liest es einen Befehl je Zeile: `connect`, `confirm <level> <id> [confirmed]`,
+  `decline <id>`, `pause`, `resume`,
   `disconnect`, `signin`, `seen`, `folder`, `web`, `download`, `adopted`,
   `person <JSON>` ([Am Computer entscheiden](#am-computer-entscheiden)),
   `stop_run <chat> <request>` (ohne `request` von älteren Hüllen: der erste Lauf des Chats),
-  `power mains|battery`. Endet die Eingabe, endet das Programm. Stürzt es ab, startet
+  `power mains|battery`, `autostart on|off|unknown`. Der lokale `status` der App
+  enthält `autostart` (true, false oder null) und `update.available` (Version oder leer).
+  Endet die Eingabe, endet das Programm. Stürzt es ab, startet
   die Hülle es neu, mit wachsendem Abstand bis 60 s.
 
 Die Seite im Fenster kommt aus der App, kann nichts laden und darf nur um das bitten,
 was sie gerade zeigt; Klicks eines Skripts zählen nicht. Token und Code verlassen den
 Computer nicht über sie.
 
-Findet die App eine Installation aus dem Terminal, entfernt sie deren Dienst und
-arbeitet mit denselben Chats und derselben Verbindung weiter. Weil dieser Dienst mit dem
-Computer begann, merkt sich das Programm die Übernahme (`adopt` in `settings.json`, noch
-bevor es ihn entfernt) und meldet sie, bis die Hülle ihren eigenen Autostart eingetragen
-hat und `adopted` antwortet.
+Die App arbeitet mit denselben Chats und derselben Verbindung weiter. Auf dem Mac
+prüft die Hülle vor der Übernahme eines eigenen LaunchAgent die Zuordnung zu
+`CONSENS_HOME` und den tatsächlichen Status des Anmeldeobjekts. Ohne Freigabe
+bleibt der alte Dienst in Betrieb, das Menü bietet einen neuen Versuch an.
+Die Hülle übergibt den bestätigten Pfad als `CONSENS_ADOPT`. Bei laufender
+Arbeit oder einer Fassung ohne Auskunft darüber fragt die App ausdrücklich,
+ob sie laufende Antworten und Projekte beenden darf. Abbrechen behält den
+Dienst. Ein zunächst freier Prozess prüft beim Stopp noch einmal, ob eine
+Antwort oder ein Projekt begonnen hat. Ein belegter Socket ohne Antwort
+verhindert die Übernahme. Das Programm merkt sich die Übergabe über `adopt`
+in `settings.json`. Eine ältere Hülle darf ohne Kennung keinen neuen
+Kopplungsversuch bestätigen oder ablehnen. Hülle und Programm zusammen aktualisieren.
+Die plist bleibt bis zur ersten Meldung der gekoppelten App erhalten. Endet
+der Start davor, lädt die Hülle den unveränderten Dienst wieder. Nur bei
+aktivem Autostart quittiert die Hülle mit `adopted`. Für die Diagnose meldet sie
+`autostart on|off|unknown` beim Start und bei Änderungen im Menü.
 
 **Autostart** trägt die App erst nach dem Verbinden ein und beim Trennen wieder aus
 oder nach der Übernahme einer solchen Installation (macOS `SMAppService`, Windows `StartupTask` des Pakets); im Menü lässt er sich
@@ -387,7 +535,7 @@ vor dem Server den Close-Code verschlucken. Eine neue Verbindung desselben
 Rechners ersetzt die alte.
 
 Rechner → Server
-- `hello {protocol: 2, version, name, platform, providers, access, check, files?: true, consens_helpers?: true, consens_images?: true, consens_memory?: true, consens_chats?: true, consens_cloud?: true, projects?: 1, undo?: 1, copies?: 2, schedules?: 3, later?: 2, shorten?: 1, guides?: 1, coordinates?: 1, installs?: 2, git?: 1, carried?: 1, auto?: 1, browser?: 1, simulator?: 1, load?: 1, usage?: 2, warm?: 1}`
+- `hello {protocol: 2, version, name, platform, providers, access, check, files?: true, consens_helpers?: true, consens_images?: true, consens_memory?: true, consens_chats?: true, consens_cloud?: true, projects?: 1, undo?: 1, copies?: 2, schedules?: 3, later?: 2, shorten?: 1, guides?: 1, coordinates?: 1, installs?: 3, git?: 1, carried?: 1, auto?: 1, browser?: 1, simulator?: 1, load?: 1, usage?: 2, warm?: 1}`
   (`access`: [Stufen](#an-echten-projekten-arbeiten), `check`: [Prüfer](#prüfer), `files`:
   [Dateien mit `@`](#dateien-mit-), `projects`: [Laufende Projekte](#laufende-projekte),
   `undo`: [Zurücknehmen](#zurücknehmen), `copies`: [Ein Chat in eigener Kopie](#ein-chat-in-eigener-kopie),
@@ -396,7 +544,8 @@ Rechner → Server
   `later`: [Weitermachen, sobald es wieder geht](#weitermachen-sobald-es-wieder-geht), `shorten`: [Lange Chats](#lange-chats),
   `guides`: [Projekte von consens](#projekte-von-consens),
   `coordinates`: [Koordinierender Chat](#koordinierender-chat),
-  `installs`: [Claude Code einrichten](#claude-code-einrichten) (1), dazu [Gemini einrichten](#gemini-einrichten) (2), `auto`: [Full Auto](#full-auto),
+  `installs`: [Claude Code einrichten](#claude-code-einrichten) (1), dazu [Gemini einrichten](#gemini-einrichten) (2),
+  signierte Aktionswahl, Anbieterupdate und sicherer Kontowechsel (3), `auto`: [Full Auto](#full-auto),
   `browser`: [Der Browser neben dem Chat](#der-browser-neben-dem-chat),
   `simulator`: [Der Simulator](#der-simulator), nur von einem Mac mit Xcode, `load`: [Auslastung](#auslastung) (1), dazu
   [Rechner schonen](#rechner-schonen) (2), `balance`: [Abos von selbst ausgleichen](#abos-von-selbst-ausgleichen),
@@ -560,6 +709,7 @@ Oberfläche sie zeichnet. Ein Chat hat genau einen Listeneintrag; `{chat}` und
   [Wenn der Rechner kämpft](#wenn-der-rechner-kämpft)
 - `GET /holding` → `{answers, chats: [{id, title}], projects: [Name], more, viewing, other}`: worauf ein
   Update noch wartet („Updates“ unter [Das Programm im Einzelnen](#das-programm-im-einzelnen))
+- `GET /doctor?key=&id=` und `POST /doctor/repair {id, target?, proof}`: [Verbindung prüfen und reparieren](#verbindung-prüfen-und-reparieren)
 - `GET /load` → `{cpu, memory: {free, total, state}, disk: {free, total, low}}`: [Auslastung](#auslastung)
 - `POST /agent/chats/{chat}/shorten {client_request_id, model_id}` → SSE: siehe [Lange Chats](#lange-chats).
   `model_id` ist das Modell der letzten Antwort: Der Server prüft daran, ob dieses Abo freigegeben ist
@@ -3860,8 +4010,38 @@ Registrierung, `agent_name_hint` = `consens`; eine Registrierung gehört für im
 vergisst „Abmelden“ sie, sonst böte OpenAI nur dasselbe Konto wieder an; „Erneut öffnen“ zeigt die Seite der laufenden
 Anmeldung noch einmal), eigenes Berechtigungsprofil (der
 eingebaute Modus `workspace-write` liest den ganzen Computer). Den Token holt Codex
-über einen Befehl (`auth.command` → `consens-connect token`), nicht aus seiner
-Umgebung: Auf dem Mac kann jedes Programm desselben Nutzers die Umgebung der
+über einen Befehl (`auth.command` → `consens-connect token <Registrierungskennung>`).
+Der Hilfsprozess und die Websuche prüfen bei jedem Abruf die Registrierung der Sitzung.
+Ein Wechsel wartet auf laufende Arbeit, auch auf Prüfer, Helfer und Hintergrundaufgaben.
+Die neue Anmeldung bleibt bis zur Prüfung der Freigabe und der Modellliste getrennt.
+Ein Wechsel gilt nur für die beim Öffnen des Browsers aktive Registrierung.
+Hat ein anderer Prozess inzwischen ein Konto gewählt, bleibt dessen Wahl erhalten.
+Connect schreibt eine eigene Datei, ersetzt dann `active.json` atomar und räumt danach auf.
+Die vorige Fassung kann den Token weiterhin lesen. Bei unveränderter Altanmeldung
+bleiben Zuordnung und Freigaben auch auf dem Rückweg erhalten. Bei neuen Anmeldungen
+stehen Mailadresse und Benutzerkennung im Feld `profile`. In 1.17.17 kann dann
+eine erneute Anmeldung und Zustimmung nötig sein. Wiederverwendbare Sitzungen werden geschlossen.
+
+Die Registrierungssperre nennt Prozessnummer und zufällige Kennung pro Zugriff.
+Soweit verfügbar, speichert Connect getrennte Merkmale für Systemsitzung und
+Prozessstart. Eine frühere Sitzung erkennt es unter Linux an `boot_id`, auf dem
+Mac an `kern.bootsessionuuid` und unter Windows am Startzähler `BootId` in
+`PrefetchParameters`. Dann ist die Sperre schon vor der Prozessabfrage ungültig.
+Andernfalls vergleicht Connect auch bei verweigertem Zugriff den Prozessstart,
+soweit das System ihn verrät. Ruhezustand und Uhrsprünge geben eine Sperre mit
+Prozessnummer nicht frei. Für leere Sperren aus 1.17.17 gelten weiter 60 Sekunden.
+
+Bleibt der Besitzer unklar, wartet eine Erneuerung bis zu 45 Sekunden und meldet
+dann „beschäftigt“. In diesem Fall hilft es, ChatGPT abzumelden und wieder
+anzumelden. Nur die ausdrückliche Abmeldung darf nach der Wartezeit eine
+unveränderte Sperre mit unbekanntem Besitzer atomar ersetzen, wenn noch dieselbe
+Registrierung aktiv ist. Vor dem Übernehmen einer Erneuerung und vor dem
+Entfernen von Anmeldedaten prüft Connect Sperre und Registrierung.
+Zwischendateien der Erneuerung gehören zur einzelnen Registrierung. Beim Start
+und Abmelden räumt Connect unter der Sperre eindeutig eigene, inaktive Dateien
+auf. Scheitert das Abmelden, prüft das Programm die gespeicherte Anmeldung erneut.
+Eine im Helferchat gespeicherte Limitablehnung zählt nur für das damalige Konto.
+Der Token bleibt außerhalb der Umgebung. Auf dem Mac kann jedes Programm desselben Nutzers die Umgebung der
 anderen lesen.
 
 **Tempo.** Der Prozess für den letzten Chat bleibt nach einer Antwort 10 Minuten
@@ -4478,8 +4658,12 @@ Das schützt davor, dass die KI oder eine Webseite sich selbst Rechte gibt. Ein 
 ohnehin mit den vollen Rechten des Nutzers läuft, kann eine lokale App nie aufhalten, und
 nichts hier verspricht das.
 
-`pair` fragt nach der Adresse des Kontos auch nach
-der Stufe (Enter = „Ganzer Computer“).
+`pair` fragt nach dem Konto und gegebenenfalls dem Zahlenvergleich nach der Stufe.
+Enter wählt „Neuer Ordner“ (3). Auch eine ungültige Auswahl bleibt bei dieser Stufe.
+Ohne Terminal zum Antworten bricht die Kopplung ab. „Ganzer Computer“ (1) braucht
+eine zweite, ausdrücklich bestätigte Frage, auch bei `access all`. Enter heißt dort Nein.
+Bei `access` behält Enter die bestehende Auswahl. `repair` ohne Code versucht für eine bestehende
+Terminalinstallation den Hintergrundstart wiederherzustellen. Es koppelt keinen Rechner.
 
 **Kleine Fenster ohne die App** (`connect/window.mjs`). Am Mac zeigt das im Terminal eingerichtete
 Programm, was die Seite fragt, selbst: Zugriff, Ordner und ein wartendes Gerät, über `osascript` und die
@@ -4487,6 +4671,7 @@ Dialoge des Systems. Das gilt nur für den Dienst von launchd (`hasScreen`), ein
 Programm hat sein Terminal.
 - Das Fenster nimmt die Tastatur nicht weg, wählt nichts vor, und ein Ja zählt erst nach 0,6 s. Es
   schließt sich, wenn sich die Frage erledigt hat oder das Programm endet.
+- „Ganzer Computer“ öffnet eine zweite Frage. Erst „Vollzugriff erlauben“ gibt ihn frei.
 - Beim Zugriff führt „Ordner auswählen …“ gleich in die Ordnerauswahl. Der gewählte Ordner erteilt die
   Stufe `folder` mit, die Seite nimmt ihn aus `chosen` und fragt nicht noch einmal.
 - Rückfragen zu Befehlen und Werkzeugen bleiben auf der Seite und im Terminal.
@@ -4495,9 +4680,9 @@ Programm hat sein Terminal.
 **Die App** bekommt im Zustand (eine Zeile JSON je Änderung):
 
 ```
-pairing: {step: "confirm", account, browser, error}   // browser: Name des Browsers, der gleich freigegeben ist, oder ""
+pairing: {id, step: "confirm", account, browser, error}   // browser: Name des Browsers, der gleich freigegeben ist, oder ""
 running: [{…, waiting: true | false}]                 // wartet auf einen Menschen
-person: null | {most, question: "" | "access" | "folder" | "commands" | "tool",
+person: null | {device, most, question: "" | "access" | "folder" | "commands" | "tool",
   commands: ["claude" | "chatgpt"],                   // wessen Befehle `question: "commands"` meint, sonst leer
   tool: null | {id, print, kind, name, source, place, text, given, only, on, changed}, // worum es bei `question: "tool"` geht
   folders: [{id, path}], devices: [{id, name}], waiting: [{id, name, code}],
@@ -4505,12 +4690,14 @@ person: null | {most, question: "" | "access" | "folder" | "commands" | "tool",
 decided: null | {do, error, count}                    // wie die letzte Entscheidung ausging
 ```
 
-Sie schreibt dafür `confirm all|folder|own` (ohne Stufe bleibt sie offen, und die Seite
-fragt später) und `person <JSON>` in einer Zeile:
+Die App antwortet mit `confirm <level> <id>` oder `decline <id>` für genau diesen Versuch.
+Nur `confirm all <id> confirmed` nach einer zweiten Frage erlaubt Vollzugriff. Dabei
+steht der Fokus auf Abbrechen und Enter erteilt keine Erlaubnis. Für spätere
+Entscheidungen schreibt sie `person <JSON>` in einer Zeile:
 
 | `do` | dazu | Wirkung |
 |---|---|---|
-| `grant` | `level` | so weit dürfen die Chats höchstens; niedriger gilt sofort |
+| `grant` | `level`, `device`, für `all` auch `confirmed: true` | Höchststufe der angegebenen Verbindung, niedriger gilt sofort |
 | `folder` | `path` | Ordner aus dem Dialog des Systems freigeben |
 | `remove`, `forget` | `id` | Ordner bzw. Gerät wegnehmen |
 | `commands` | `ids` | Ja zu `question: "commands"`: Befehle genau der Anbieter erlauben, die das Fenster nannte (`commands`); fragt die Frage inzwischen nach anderen, `over` |
@@ -4521,15 +4708,17 @@ fragt später) und `person <JSON>` in einer Zeile:
 
 `error`: leer, `missing`, `blocked`, `remote` (Ordner), `over` (hat sich erledigt),
 `invalid`, `disk_full`, `failed`, im Terminal auch `window` (das geht nur im Fenster der App). Ein Fenster öffnet sich bei `question`, bei `waiting`
-und, wenn `most` leer ist, einmal nach dem Update. Eine Rückfrage steht immer auch auf
+und, wenn `most` leer ist, einmal nach dem Update. Schließen setzt dann `own`
+mit `first: true`, solange dieselbe Verbindung noch keine Stufe hat. Eine Rückfrage steht immer auch auf
 der Seite. Schließt jemand ein Fenster zu `question` oder `waiting`, ist das `decline`.
 
 Koppelt jemand im Terminal, geht dasselbe Fenster auf, mit der Adresse des Kontos und
 leerem `browser`: Dabei wird kein Browser freigegeben. War der Computer schon verbunden, steht
 `pairing` neben dem gefüllten `account` der bisherigen Verbindung, und die endet erst mit dem Ja.
-Scheitert es (`failed`), räumt `decline` den Versuch weg und lässt sie, wie sie ist. Ließ sich nach
+Scheitert es (`failed`), räumt `decline <id>` den Versuch weg und lässt sie, wie sie ist. Ließ sich nach
 dem Ja die Stufe nicht eintragen, steht der Grund in `error`, und verbunden ist dann keiner. Wie es
-ausging, liest das Terminal aus `status` (`pairing: {attempt, state}`).
+ausging, liest das Terminal aus `status` (`pairing: {attempt, state}`). Bei Strg+C
+zieht es die eigene offene Frage über `connect {"cancel": "<attempt>"}` zurück.
 
 **Die Fenster der App** (`desktop/src/questions.rs`, `view.rs`), immer nur eines:
 
@@ -5627,6 +5816,46 @@ Parts of the running project, as its page shows them:
   hinterlassen. React 19 kennt nur die Datei, die Zeile fehlt dann. Vom Pfad geht nur der Teil im Projekt mit.
 - Alles ist Text einer fremden Seite: gekürzt, ohne Steuerzeichen, jede Zeile mit `|` davor.
 
+## Verbindung prüfen und reparieren
+
+`doctor.mjs` liefert die gemeinsamen Prüfungen für Terminal und Seite. `GET /doctor` antwortet mit
+`{checks: [{id, state, key, values, repair?, target?}]}`. Der Zustand ist `ok`, `warn`, `fail` oder `info`.
+Der optionale Parameter `key` nennt den Browser wie bei `GET /access`. Ohne ihn bestätigt der Rechner
+keine Freigabe für diese Seite. `id` grenzt eine Nachfrage auf eine Prüfung oder einen Anbieter ein.
+Die laufende Leitung belegt die Erreichbarkeit. Das Terminal kann auch ohne Leitung fragen und nennt
+zusätzlich die lokal zurückgehaltenen Projektkopien. Ihre Namen und die Kontoadresse bleiben dort.
+
+Die Prüfung liest die Kopplung, die letzte Versionsmeldung, den Zustand des Dienstes bzw. den von der
+Desktop-App gemeldeten Autostart, die Browserfreigabe, freien Platz und Ruhezustand am Netzteil.
+Je freigeschaltetem Abo zeigt sie Installation, Versionsverträglichkeit, Anmeldung, Modelle und Limit.
+Es zählt nur eine vom Anbieter gemeldete Zeit. Die Prüfung startet kein Anbieterprogramm, holt keine
+Zugangsdaten und verbraucht kein Abo. `GET /agent/connect?diagnosis=1` liest die Rechnerliste, ohne die
+gewöhnliche Nachricht `refresh` auszulösen. Im Terminal melden ein fehlgeschlagener
+Kontowechsel und eine veraltete Modellliste den Fehler jeweils einmal mit
+Ausrufezeichen und Rückgabewert 1, auch bei weiter nutzbarem Konto.
+
+`POST /doctor/repair {id, target?, proof}` verlangt immer die [Unterschrift](#unterschrift) eines erlaubten
+Browsers. `repair.mjs` prüft die Kennung und den aktuellen Stand. `service` fragt `Service.repair()`,
+`<anbieter>.install` den eigenen Installer, `.update` den Aktualisierer des Anbieters, `.models` und
+`.refresh` die Statusabfrage dieses Anbieters, `.login` und `chatgpt.switch` die Anmeldung.
+Der Browser liefert weder einen Befehl noch einen Pfad. Ein Klick ändert nie die Zugriffsstufe.
+Keine Reparatur beendet eine Antwort. Ein blockierter ChatGPT-Wechsel meldet `provider_busy`
+am Anmeldeversuch, andere Reparaturen bei Arbeit `409 busy`, bei unbekannter Kennung
+`422 invalid_request`. Eine erledigte Reparatur gibt die geprüfte Zeile zurück. Bleibt ein Download
+oder eine Anmeldung offen, kommt der Zwischenstand. Die Seite liest jeweils alle Zeilen dieses
+Anbieters nach. Bei einem Verbindungsabbruch wechselt sie zur Offlinehilfe. Diese zeigt für ältere
+Programme `run` und `doctor`. Hinweise zur Desktop-App erscheinen nur bei bekannter Desktop-Installation
+und passendem Download. Die Kontoprüfung nennt mit `checked_at` den Stand des letzten Abrufs.
+Für `claude.update` unterschreibt der Browser auch `target` aus der angezeigten Versionszeile.
+Bei Claude Code nutzt die Reparatur den Installer, wenn er den ursprünglichen Installationsweg
+eindeutig erkennt. Andernfalls bleibt es bei der Anleitung. Die Seite wählt keinen Paketmanager aus.
+
+Einige Kennungen führen stattdessen zur vorhandenen Oberfläche. `approve` öffnet den Zahlenvergleich
+mit Bestätigung auf dem Rechner. `settings` nennt die Systemeinstellung für den App-Start.
+`pair` und `update` führen zur Einrichtung. Für Claude Code bleibt die Anmeldung auf dem Rechner.
+`.another` gibt ein verfügbares Abo zuerst an den offenen Dialog (`connectSetup.usePlan`).
+Andernfalls wählt die Seite das Abo oder öffnet die Auswahl. Es geht keine Nachricht hinaus.
+
 ## Das Programm im Einzelnen
 
 **Auf der Platte** (`~/.consens`): `node/`, `app/` (Programm und seine Fassungen),
@@ -5767,11 +5996,16 @@ selbst im Takt: Claude Code holt den Stand dann selbst (`get_usage` des Agent-SD
 als vorläufig bezeichnet), ohne ein Modell zu fragen. Läuft schon eines, antwortet
 dieses, sonst eines, das danach endet. Bei ChatGPT gibt die Anmeldung für fremde Programme
 den Stand nicht her (Codex verweigert damit `account/rateLimits/read`). Hat der Nutzer aber
-Codex selbst installiert und ist dort mit **demselben Konto** angemeldet, fragt das Programm
+Codex selbst installiert und lassen sich Benutzer und Workspace **beide** eindeutig zuordnen, fragt das Programm
 dieses Codex, im gleichen Takt wie Claude: unverändert gestartet als `codex app-server`, in
 seinem eigenen Ordner, nur mit `account/read` und `account/rateLimits/read`, ohne Modell und ohne
-Kosten. Antworten laufen darüber nie. Ein anderes Konto oder ein API-Schlüssel zählt nicht. Ohne
-eigenes Codex bleibt der Verweis auf die [Verbrauchsseite](https://chatgpt.com/settings/usage).
+Kosten. Antworten laufen darüber nie. Codex 0.179.0 liefert in
+[`account/read`](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/app-server-protocol/schema/typescript/v2/GetAccountResponse.ts)
+die Benutzerkennung `userId`, im
+[Konto](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/app-server-protocol/schema/typescript/v2/Account.ts)
+aber nur den Namen des Workspace. Name und Mailadresse reichen für die Zuordnung nicht aus.
+Ohne Messwert meldet die Oberfläche fehlende Angaben und verlinkt auf die
+[Verbrauchsseite](https://chatgpt.com/settings/usage).
 Auch nach dem Ende einer Antwort zählt eine Meldung des noch aktiven Programms.
 Hat sich inzwischen jemand anderes angemeldet, zählt nichts mehr, was eine Antwort des vorigen
 Kontos meldet, weder Fenster noch Limit (`Runs.current`). Das gilt auch nach der Rückkehr
@@ -5795,8 +6029,15 @@ nicht, und aus dem Abo ablesen darf man sie nicht. In einem laufenden Strom komm
 Sharing usage limit“), und Codex fragt trotzdem fünfmal nach. `chatgpt.mjs` erkennt ihn beim ersten Mal, bricht ab und
 endet mit `limit_reached` ohne `resets_at`; die Karte führt zur
 [Verbrauchsseite](https://chatgpt.com/settings/usage), wo man es ändern kann, und zu „Anderes Konto verwenden“.
-Das meldet ab und öffnet gleich OpenAIs Seite für das nächste Konto (`connectSetup.switchAccount`, auch in den
-Einstellungen); kommt die Anmeldung an, während das Abmelden noch läuft, wartet das Programm darauf.
+„Anderes Konto“ ruft nur `/providers/chatgpt/login` auf. Die Anmeldung beginnt mit
+[`dynamic_agent_client`](https://developers.openai.com/siwc/token-sharing-open-source/profiles-and-sessions)
+ohne Kontohinweise, auch wenn erst der Abruf der Modelle mit 403 endete. Die Kennung des Computers bleibt.
+Erst nach Prüfung der neuen Anmeldung wechselt der aktive Eintrag unter derselben Sperre wie die
+Token-Erneuerung. Die alte lokale Token-Datei geht dann weg. Bei Abbruch bleibt ein nutzbares Konto erhalten.
+Ein ausdrückliches Abmelden ist ein getrennter Auftrag, der den Zugang bei OpenAI widerruft.
+Ein fehlender Scope oder `chatpass_v2_scope_not_authorized` ergibt `plan_permission`.
+[OpenAI unterscheidet bei einer Ablehnung](https://developers.openai.com/siwc/token-sharing-open-source/errors-and-recovery)
+Konto, Workspace und Richtlinie nicht verlässlich. Dafür bleibt `not_eligible`.
 
 **Volle Platte.** Läuft das Programm schon, zeigt es die Chats weiter; eine neue Frage
 endet mit `disk_full`. Startet es erst, wartet es, bis Platz für seine Sperre ist. Trennen geht
@@ -5848,10 +6089,20 @@ Fehlt es, holt „Installieren“ es auf den Rechner (`connect/vendor.mjs`):
 - **Stand:** `installing`, danach der gewöhnliche. Geht es nicht, wieder `absent` mit dem Grund in
   `detail`: `provider_busy` (Anthropic nicht erreichbar), `disk_full`, `provider_error`,
   `cancelled` (15 Minuten oder das Programm ging zu). Der Grund bleibt bis zum nächsten Versuch.
-- **Anmelden bleibt zwischen dem Nutzer und Claude Code.** Die Seite zeigt auch bei
-  bereits installiertem Claude Code die Zeile für `auth login` mit dem Pfad der Standardinstallation,
-  weil ein offenes Terminal den Namen unter Umständen noch nicht kennt. Sie
-  startet Claude Code nicht und sieht nur, wann es angemeldet ist.
+- **Anmelden bleibt zwischen dem Nutzer und Claude Code.** Der Dienst prüft den bei der Kopplung
+  gemerkten Ort, die native Installation, PATH, beide [Homebrew-Pfade](https://docs.brew.sh/FAQ),
+  [globale npm-Installationen](https://docs.npmjs.com/cli/v11/configuring-npm/folders/) und unter Windows
+  auch die Links und [Paketordner von WinGet](https://learn.microsoft.com/en-us/windows/package-manager/winget/settings).
+  Die erste geeignete Fassung liefert `path` für die Zeile mit
+  [`auth login`](https://code.claude.com/docs/en/cli-reference). Nur der Nutzer führt sie aus.
+- **Aktualisieren** unterschreibt `{action: "update", target}`, Installieren `{action: "install"}`.
+  Der leere Auftrag älterer Seiten gilt nur für die Erstinstallation. Bei einer fehlenden
+  oder abgelaufenen Kennung und bei einer Änderung von Ziel, Version oder Installationsweg
+  kommt vor dem Start `409 program_changed`. Eine neue Statusabfrage ersetzt keine Bestätigung.
+  Automatisch aktualisieren lässt sich nur eine bekannte Benutzerinstallation. Native Installationen
+  nutzen `update`, Pakete ihren eigenen Homebrew-Kanal, das zugehörige Node und npm unter demselben
+  Präfix oder WinGet im Benutzerbereich. Bei unklarer Zuordnung oder systemweiter Installation
+  bleibt es bei `update_manual`. Ist das Programm danach noch zu alt, folgt `update_failed`.
 - **Fähigkeit.** `hello` trägt `installs` (ab 1), `GET /agent/connect` reicht die Zahl weiter, solange
   der Rechner verbunden ist. Ohne sie zeigt die Seite wie bisher den Weg zur Anleitung.
 
@@ -6052,6 +6303,19 @@ Aufseher. Ein Absturz startet neu, ein gewolltes Ende nicht. Endet der Aufseher,
 die Fassung unter ihm. Nur während eine Antwort
 läuft, hält das Programm den Computer wach.
 
+`Service.inspect()` und `Service.repair()` in `connect/service.mjs` liefern
+`{ok, reason}`. Ein laufendes Programm bleibt bei der Reparatur aktiv.
+Bei laufender Arbeit oder ausbleibender Statusantwort trotz belegtem Socket
+meldet die Reparatur `busy` und kann später wiederholt werden. Die Prüfung
+vergleicht den geladenen Startbefehl und das Home-Verzeichnis mit der Installation.
+Verweigert das Betriebssystem das Entfernen, bleiben Registrierung und Programm
+für einen weiteren Versuch mit `uninstall` erhalten.
+Ohne laufendes Programm muss der lokale Kontrollsocket nach dem Einrichten
+antworten. Eine angenommene Windows-Aufgabe allein reicht nicht. Bei einer
+Sperre Autostart bzw. Anmeldeobjekte prüfen, bei Firmenrichtlinien die IT
+fragen. Bis dahin kann `consens-connect run` im offenen Terminal laufen.
+Eine andere Installation und eine eingerichtete App haben Vorrang.
+
 **Weckzeiten** (`connect/clock.mjs`, `clock.json` im Ordner des Kontos): Wer im Programm eine
 braucht, meldet eine Art mit `clock.on(kind, { ring, missed, turned })` und stellt sie mit
 `clock.set({ id, kind, at, grace, data })`. Sie übersteht Schlaf und Neustart und klingelt höchstens
@@ -6090,12 +6354,26 @@ Aufseher prüft sie vor dem Start. Erreicht der Probelauf (`trial`) nicht binnen
 drei Minuten `welcome`, läuft wieder die alte Fassung. Das laufende Programm
 meldet dem Aufseher die erste Verbindung direkt über den Prozesskanal. So endet
 die Frist auch, wenn der Datenträger nicht einmal Platz für die Sperrdatei hat.
-Ein fehlgeschlagener Rückfall bei laufendem Prozess wird nach drei Minuten
-erneut versucht, solange die Verbindung ausbleibt. Ein älterer Aufseher kennt
+Scheitert das Speichern des Rückfalls, bekommt das Programm noch einmal
+drei Minuten für die Bestätigung. Bleibt es stumm und stimmt die Prüfsumme
+der alten Fassung, startet diese auch bei voller Platte. Ein älterer Aufseher kennt
 nur die Bestätigung über die Datei. Ein neuer Versuch mit
-derselben Version folgt frühestens nach einem Tag. Nach `welcome` bleibt ein
-ausstehender Dateitausch als `pending` vermerkt, damit der Aufseher den erreichten
-Dienst weiterlaufen lässt. Connect ersetzt die Startdatei atomar, bestätigt dann
+derselben Version folgt frühestens nach einem Tag. Die zurückgekehrte Fassung
+meldet im lokalen Status `update.result = "rolled_back"`, `rolledBackFrom` und
+`rolledBackAt` (Millisekunden). Das gilt auch bei gesperrter Kandidatin oder
+wenn deren Start synchron scheitert. Lässt sich nach dem Ende des Prozesses
+der Rückfall nicht speichern, startet der Aufseher die vorherige Fassung
+nur mit passender Prüfsumme. Sie holt den Eintrag bei der nächsten Bestätigung
+nach. Nach `welcome` bleibt ein
+ausstehender Dateitausch als `pending` vermerkt. Bis der Austausch bestätigt ist,
+bleibt auch `trial` gesetzt. So können die Aufseher aus 1.17.13 und 1.17.17 nach
+einem Absturz dieselbe Rückfallentscheidung treffen. Sie beenden die Zeitgrenze
+für den laufenden Prozess bereits mit der Meldung über den Prozesskanal. Endet ein noch unbestätigter Probelauf oder eine
+Fassung im Zustand `pending` mit einem Fehler, kehrt der Aufseher sofort zur
+geprüften Vorgängerfassung zurück. Das gilt auch nach `welcome`. Ein normaler
+Stopp und ein zweiter Aufseher mit `ALREADY` lassen den Stand unverändert.
+Ist die Startdatei noch die einzige Kopie des Vorgängers, sichert Connect
+sie vor dem Austausch. Connect ersetzt die Startdatei atomar, bestätigt dann
 die Fassung und räumt erst danach ältere Dateien auf. Bei einem Schreibfehler
 wiederholt es den Abschluss nach 30 Sekunden, beim nächsten `welcome` oder
 nach dem Neustart. Bis der Austausch gelingt, merkt sich Connect die höchste
@@ -6124,13 +6402,65 @@ jeden Abruf Pflicht.
    müssen alle Rechner das Installationsskript noch einmal ausführen.
 2. **Einmal vor dem Veröffentlichen, nicht nach jeder Änderung:** `connect/version.mjs` erhöhen, dann `npm run build:connect` und die Dateien einchecken. Der Bau nutzt
    `CONSENS_CONNECT_SIGNING_KEY` oder die Datei `~/.consens-release/connect-signing-key.pem` außerhalb des Projekts.
+   Der Bau hält Version und Prüfsumme getrennt vom Paket in
+   `scripts/connect-release.json` fest. Die Datei gehört zum selben Commit.
+   Bau und Freigabeprüfung verlangen für andere Bytes eine höhere Version.
    Für unveränderte Bytes bleibt die gültige Signatur erhalten. Ohne gültige Signatur bricht der Bau vor dem Schreiben ab.
+   Das Manifest verweist nur auf die neue Datei. Auch die unmittelbar zuvor
+   ausgelieferte Paketdatei einchecken und unter ihrer URL erreichbar halten.
+   Ein Rechner mit dem vorigen Manifest kann so den Download beenden. Ein
+   erneuter Bau derselben Version behält diesen Vorgänger.
    Bis dahin liegt in `static/connect` die letzte veröffentlichte Fassung, auch wenn `connect/` schon weiter ist. Die Version
    steigt nur zusammen mit dem Bau, denn der Server nennt sie den Rechnern.
    `node scripts/build_connect.mjs --check` läuft mit den Tests und prüft mit dem öffentlichen Schlüssel, dass die Fassung dort
    vollständig, signiert und die genannte ist. `--check --release` verlangt auch, dass sie dem Stand von `connect/`
-   entspricht. Das gehört vor jeden Deploy.
-3. Mit dem Deploy nennt der Server die Version aus `connect/version.mjs` jedem Rechner.
+   entspricht. Die Prüfung lässt beide Installer denselben Prüfschritt verwenden
+   und führt die geprüfte Fassung mit einem Testkonto ohne Dienst aus. Enter
+   muss in der Zugriffsdatei `own` („Neuer Ordner“) speichern.
+3. **Vor der Freigabe des Onboardings** eine höhere Fassung als 1.17.17
+   zusammen mit den passenden Desktop-Paketen vorbereiten. 1.17.17 nimmt bei
+   Enter Vollzugriff an. In alten Terminalfassungen ausdrücklich **3** wählen.
+   `node scripts/build_connect.mjs --check --release` und die Installationsprobe
+   mit dem Freigabestand ausführen. Desktop-Hülle und Programm als Einheit prüfen.
+4. Signierte Desktop-Downloads bereitstellen und prüfen. Nur die tatsächlich
+   verfügbaren Fassungen anbieten. Server, Oberfläche, Anleitung, beide Installer,
+   Manifest und das dazugehörige signierte Programm gemeinsam freigeben.
+   Erst dann nennt der Server die Version aus `connect/version.mjs` jedem Rechner.
+   Die ausgelieferten URLs und die Einrichtung anschließend mit einem neuen
+   Profil kontrollieren.
+5. Zusätzlich vor dem Wechsel auf einem bereits gekoppelten Testrechner einen
+   Tab öffnen, das bisherige Manifest sichern und eine Antwort starten. Nach
+   dem Wechsel die darin genannte Datei abrufen und die Prüfsumme vergleichen.
+   Im alten Tab muss die Antwort zu Ende laufen. Das Programm wartet auch auf
+   laufende Projekte. Sobald der Rechner frei ist, die neue Version und die
+   Verbindung zum selben Konto prüfen. Im offenen Tab eine weitere Nachricht
+   senden. Alte Installationsaufträge dürfen kein Update eines Anbieterprogramms
+   erlauben. Dann neu laden und die Bestätigung für den Kontowechsel prüfen.
+
+**Rückweg.** Scheitert der Probelauf, den automatischen Rückfall auf die
+geprüfte vorige Fassung kontrollieren. Nach einer abgeschlossenen Installation
+bleibt das Programm auch bei einem Server-Rollback auf dem Rechner. Der Updater
+lehnt ältere Manifeste ab. Den letzten funktionierenden, für die Freigabe
+geeigneten Quellstand mit einer nochmals höheren Versionsnummer bauen und
+signieren. Freigabeprüfung und Installationsprobe wiederholen und Paket,
+Manifest und Versionsmeldung gemeinsam ausliefern. Auf dem bereits umgestellten
+Rechner die neue Nummer und eine Antwort im bestehenden Chat prüfen.
+
+**Installationsprobe** in `.github/workflows/desktop.yml`: nachts oder mit
+dem Eingabefeld `installation` auf Windows x64 und ARM64 sowie Intel-Mac
+und Apple-Chip. `desktop/tests/installation.mjs` braucht einen frischen
+GitHub-Rechner, denn es legt für dessen Benutzer wirklich den Dienst an.
+Die Pakete aus dem Checkout sind mit einem Wegwerfschlüssel signiert.
+Kopplung, Download und Updates laufen gegen einen lokalen Testserver.
+Der ungültige Code muss mit genau seiner Fehlermeldung und Exitcode 1 enden.
+Die erfolgreiche Installation läuft im Pseudoterminal bis zum Dienststart.
+Die Probe bestätigt das Testkonto und drückt bei der Zugriffsfrage Enter.
+Sie liest die gespeicherte Zugriffsstufe und prüft die Online-Verbindung.
+Beim Wechsel zu einem anderen Konto muss Enter die bestehende Kopplung
+und den laufenden Prozess erhalten. Ein eigener Test prüft, dass das
+Pseudoterminal unerwartete Abbrüche meldet und sich danach beendet.
+`desktop/tests/installer-files.mjs` prüft zusätzlich je Shell je 27 Kombinationen
+der drei Dateien mit und ohne Kopplung gegen ein kleines Testprogramm.
 
 **Eine neue Fassung von Codex oder Node**: Version und Prüfsummen in
 `connect/programs.mjs` bzw. in beiden Installationsskripten. Bei Codex und bei der
@@ -6339,6 +6669,17 @@ Rechner verbunden ist. Tests: `tests/connect/carried.test.mjs`, `tests/test_carr
 
 ## Oberfläche
 
+`App.connectDoctor.open({ device, opener })` lädt Skript und Stil erst beim Öffnen.
+`device` ist die Kennung, das Fenster bleibt bei diesem Rechner. Die Seite zeigt zuerst
+die offenen Punkte. Wenn alles stimmt, genügt ein Satz. Unter „Alle Prüfungen anzeigen“
+stehen die Einzelheiten. Bei einem älteren Programm bleiben Rechnerstatus und Updateweg sichtbar.
+Ist der Rechner weg, stehen dort die letzte Meldung und der Weg zum Starten auf seinem System.
+Bei `awaiting: "access"` hat die offene Frage am Rechner Vorrang.
+Der Text für die IT und der Bericht für den Support lassen sich erst nach dem Aufklappen kopieren.
+Der Bericht wird aus einer festen Liste von Prüfungen, Gründen und Zuständen sowie System und
+Versionsnummer gebildet. Keine Protokolle, Namen, IDs des Rechners, Pfade oder Originalfehlermeldungen.
+
+
 - Modellauswahl, sobald ein Abo verbunden ist: ein Fenster, zwei Spalten. Links
   Claude, ChatGPT und consens als Zeichen, rechts sofort die Modelle, dazu Denkstufe
   und das knappste Limit („39 % übrig“, öffnet die Übersicht „Limits“). Der Kopf nennt Abo und Rechner („Läuft auf MacBook Pro“). Ein
@@ -6461,7 +6802,8 @@ Rechner verbunden ist. Tests: `tests/connect/carried.test.mjs`, `tests/test_carr
 - Einstellungen › Verbindungen hat je Computer die Zeile „Skills und Werkzeuge“, sobald dort etwas
   eingerichtet ist und der ganze Computer erlaubt ist (`connect-approve.js`, Daten aus `connect-tools.js`). Ausschalten wirkt
   sofort, Einschalten fragt am Computer. Im Eingabefeld ruft `/name` einen eingeschalteten Skill auf.
-- Claude nicht angemeldet: Die Anleitung zeigt unter Windows `& "$HOME/.local/bin/claude.exe" auth login`,
+- Bei der Claude-Anmeldung nutzt die Anleitung den vom Computer gemeldeten
+  absoluten Programmpfad aus `path` in einfachen Anführungszeichen. Ohne Pfad zeigt sie unter Windows `& "$HOME/.local/bin/claude.exe" auth login`,
   sonst `~/.local/bin/claude auth login`. Nach der Anmeldung aktualisiert sich der Stand von selbst.
 - Suche, Archiv, Mehrfachauswahl, Download, „In neuem Chat weitermachen“, der Stift an einer
   früheren Frage und „Nebenbei fragen“ gehen in Abo-Chats wie in allen anderen, auch gemischt
@@ -6502,7 +6844,11 @@ Rechner verbunden ist. Tests: `tests/connect/carried.test.mjs`, `tests/test_carr
   Fehlt die Kennung, bleibt jeder Rechner einzeln sichtbar, selbst bei gleicher gekürzter Adresse.
   Ist die Messung älter als 15 Minuten oder der Rechner aus, erscheint der Wert grau mit
   Uhrzeit. Bei ChatGPT steht sie in den Einstellungen immer da, weil nur eine
-  Antwort ihn erneuert. Öffnen fragt je Rechner höchstens alle 60 s
+  Antwort ihn erneuert. Sind alle ChatGPT-Zeitfenster abgelaufen, zeigen
+  Einrichtung, Modellwahl und Limits „Verbrauch unbekannt“. Der Handy-Ring
+  zeigt einen Strich und liest denselben Hinweis vor. Eine aktive Sperre
+  hat Vorrang. Ein noch gültiges Fenster bleibt sichtbar.
+  Öffnen fragt je Rechner höchstens alle 60 s
   (`POST /usage`). Fehlt ein Zeitfenster, fehlt seine Zeile. „Reicht so bis Mittwoch“
   steht nur da, wenn mindestens 15 % der Zeit und des Limits verbraucht sind und es
   mindestens ein Zehntel der Dauer vor dem Auffüllen endet. „Nutzung ansehen“ führt zur Seite [Nutzung](#nutzung).
@@ -6950,20 +7296,59 @@ Handy. Es steht in `static/js/plan-offer.js` (`App.planOffer`) und `plan-hint.js
   wenn ein Abo bereit ist, sonst mit dem Weg zu den Limits (`allowanceNotice` in `agent-chat.js`). Die Zeile
   hält Senden nicht auf: Ob das Kontingent reicht, entscheidet der Server.
 - **Modellauswahl.** Letzte Zeile nach einem Strich, bis ein Abo verbunden ist.
-- **`/app#connect`.** Der Weg aus Mail, Hilfe und Startseite. Angemeldet geht die
-  Einrichtung auf. Gäste melden sich zuerst an, die Adresse bleibt dabei stehen. Ein
-  Konto ohne offenen Anbieter bekommt einen Satz und die normale App.
+  Eine offene Wahl bleibt im selben Tab unter „Einrichtung fortsetzen“
+  erreichbar, selbst bei einem schon nutzbaren Abo. Der Tab merkt sich die
+  Wahl beim Wechsel jedes Schritts kontogebunden und ohne Code. Ohne laufende
+  Kopplung führt eine gespeicherte Terminalansicht zurück zur Rechnerwahl
+  oder Verbindung. Nur eine bewusste Auswahl fordert eine neue Zeile an.
+- **`/app#connect`.** Der Weg aus Mail, Hilfe und Startseite. Ebenso öffnet
+  `?connect=desktop` ohne Port und State nur die Einrichtung. Gäste melden sich
+  zuerst an. Für zehn Minuten kennt der Tab das Ziel, unabhängig von gespeicherten
+  Kontoeinstellungen. Eine zur Einrichtung angeforderte Anmeldemail trägt nur
+  das interne Ziel mit Zeitstempel im Fragment neben dem Anmeldecode. Auch ein
+  anderer Browser kommt damit nach der Bestätigung zur Einrichtung. Bei einer
+  bestätigten Sitzung verwirft der Browser das Anmeldeziel. Ein ausdrücklicher
+  Einrichtungslink beginnt frisch, auch bei einem Hashwechsel. Den lokalen
+  Aufruf der Desktop-App kennt nur der ursprüngliche Tab. Dorthin zurückkehren
+  oder die App erneut öffnen. Die Kopplungsregel oben bleibt unverändert.
+  Die Kontoadresse steht unten im Dialog. Bei falschem Konto dort wechseln,
+  ohne offenen Anbieter über die Meldung. Das meldet das Konto in allen Tabs ab
+  und entfernt die lokale Freigabe. Ein noch gültiger Desktop-Aufruf behält
+  seine ursprüngliche Frist.
+- **Hilfe.** `/help/connect#setup` und das Handbuch richten den Einstieg
+  nach `connect_access.app_downloads()` je System aus. Ohne Intel-Download
+  gilt für einen Intel-Mac die Terminalzeile. Zur Messung der einzelnen
+  Schritte siehe [Analytics](analytics.md#ein-eigenes-abo-einrichten).
 
 **Vom Handy zum Computer.** Am Handy lässt sich nichts installieren. „Link per Mail
 schicken“ (`setup-mail`, nur an die eigene Adresse) oder ohne Mailversand Teilen und
-Kopieren. Dabei merkt sich das Konto den Wunsch (`plan_wish`) 14 Tage: Die Einrichtung
+Kopieren. Das Konto merkt sich den Wunsch mit der Abo-Wahl in `plan_wish` für 14 Tage. Die Einrichtung
 öffnet sich am Computer einmal von selbst, wenn sonst kein Fenster offen ist, und das
 Handy wartet weiter, auch nach dem Neuladen. Kommt der Computer, geht es am Handy weiter
 und der Wunsch ist erledigt.
 
-**Fertig.** Mit ChatGPT als einzigem Abo folgt auf die Anmeldung direkt das Willkommen,
-um das OpenAI bittet (wessen Abo zählt, wo der Verbrauch steht), einmal je Konto
-(`plan_welcomed`). Fehlt danach noch die Zustimmung zur Weitergabe an KI-Anbieter, zeigt
+**Rechner und Abo.** Der Einrichtungslink fragt bei vorhandenen Computern, wo die
+Anmeldung geöffnet werden soll. Ein eigener Kopplungscode legt den Computer fest.
+Bei `awaiting: "access"` wartet die Seite auf die Entscheidung am Rechner.
+Nur ein verfügbares Modell auf genau diesem Computer erlaubt den Start. Bei
+mehreren bereiten Abos ohne ausdrückliche Wahl fragt der Dialog nach. Ist das
+Abo leer, zählt das späteste erschöpfte Zeitfenster, sonst `resets_at` des
+Anbieters in Millisekunden. Ein anderes Abo braucht einen Klick. Eine leere
+Modellliste lässt sich neu laden. Beim ChatGPT-Kontowechsel startet die Seite
+nur die Anmeldung und blendet die bisherigen Kontohinweise sofort aus.
+Laufende ChatGPT-Arbeit sperrt den Wechsel. Nach einem erfolglosen Wechsel
+zeigen Einstellungen und Einrichtung das bisherige Konto. Der Dialog bietet
+einen neuen Versuch oder das bewusste Weiternutzen an. Ab `installs: 3`
+werden Installieren und Aktualisieren als `{action: "install" | "update"}`
+signiert. Bei `program_changed` liest der Dialog den Stand neu und verlangt
+eine neue Wahl. Vor Claude-Updates oder ChatGPT-Kontowechseln auf älteren
+Rechnern bietet er ein verfügbares höheres Connect-Release an. Andernfalls
+erklärt er die manuelle Aktualisierung oder das Abmelderisiko.
+
+**Fertig.** Wählt der Nutzer ChatGPT, steht das Willkommen von OpenAI mit dem
+Hinweis auf den Verbrauch und seiner Verwaltung im letzten Schritt. „Loslegen“
+prüft einen veralteten Stand neu, bestätigt den Hinweis einmal je Konto
+(`plan_welcomed`), schließt die Einstellungen und fokussiert das Eingabefeld. Fehlt danach noch die Zustimmung zur Weitergabe an KI-Anbieter, zeigt
 der Dialog bei der ersten Abo-Nachricht nur diesen Schritt, mit einem eigenen Satz über
 den Weg über den Computer.
 

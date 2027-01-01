@@ -273,7 +273,7 @@ def test_sign_up_is_one_field_and_the_inbox_is_one_tap_away(browser, phase4_serv
         expect(page.locator("#authLead")).to_have_text("Open the link and you’re in.")
         expect(page.locator("#registrationSuccess")).not_to_contain_text("password", use_inner_text=True, ignore_case=True)
         expect(page.locator("#registrationSetupText")).to_be_hidden()
-        expect(page.locator("#registrationLoginButton")).to_be_hidden()
+        expect(page.locator("#registrationLoginButton")).to_have_text("Try another way to log in")
         expect(page.locator("#registrationSuccessEmail")).to_have_text("new.person@gmail.com")
         expect(page.locator("#registrationMailboxLink")).to_have_text("Open Gmail")
         expect(page.locator("#registrationMailboxLink")).to_have_attribute("href", "https://mail.google.com/mail/u/0/#inbox")

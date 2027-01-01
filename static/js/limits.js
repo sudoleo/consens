@@ -72,7 +72,7 @@
       const resetsAt = Date.parse(item.resetsAt);
       const window = { left: item.share, at: at || now, resetsAt, length };
       const empty = old ? 0 : pace(window);
-      return { ...row, share: item.share, left: item.left, state: old ? "old" : stateOf(item.share), pace: paceWords(empty, length, now),
+      return { ...row, resetsAt, share: item.share, left: item.left, state: old ? "old" : stateOf(item.share), pace: paceWords(empty, length, now),
         brief: item.full && briefly(item.full, resetsAt, now), ...(!old && lasts(window) ? { lasts: true } : {}) };
     });
   }
@@ -98,23 +98,26 @@
       if (known && known.measured !== measured) {
         if (!measured) continue;
       } else if (known && (at < known.at || (at === known.at && (!device.online || known.device.online)))) continue;
-      found.set(key, { device, provider, at, measured });
+      const limited = provider.state === "limited" && (plan !== "chatgpt" || (App.connect.resetOf(provider) || Infinity) > Date.now());
+      found.set(key, { device, provider, at, measured, limited });
     }
     return found;
   }
 
   function accounts(plan, now) {
     const list = [...measurements(plan).values()];
-    return list.map(({ device, provider, at }) => {
+    return list.map(({ device, provider, at, limited }) => {
       const old = !device.online || !at || now - at > OLD_MS;
       // Only an answer brings ChatGPT's state: it always says from when it is.
       const dated = rows => rows.length && (old || (plan === "chatgpt" && provider.usageAt));
       const tariff = provider.plan.replace(/^\w/, letter => letter.toUpperCase());
       const rows = rowsOf(device, plan, at, old, now);
+      // ChatGPT supplies a new reading only after another answer.
+      if (plan === "chatgpt" && rows.every(item => item.over)) rows.length = 0;
       return { id: `${plan}:${device.id}`, plan, device: device.id, name: App.connect.PROVIDERS[plan].name,
         about: [tariff, list.length > 1 ? device.name : "", dated(rows) ? asOf(at, now) : ""].filter(Boolean).join(" · "),
         where: list.length > 1 ? device.name : "", old: old && rows.length ? asOf(at, now) : "",
-        manage: App.connect.PROVIDERS[plan].usage, limited: provider.state === "limited", rows };
+        manage: App.connect.PROVIDERS[plan].usage, limited, rows };
     });
   }
 
@@ -140,14 +143,14 @@
     const provider = App.connect.PROVIDERS[plan].name;
     const selected = device && App.connect.devices().find(item => item.id === device);
     const key = selected && keyOf(selected, plan);
-    const found = key && measurements(plan).get(key)?.device;
+    const reading = key && measurements(plan).get(key);
+    const found = reading?.device;
     const at = found ? stateTime(found, plan) : 0;
     const old = !found?.online || !at || now - at > OLD_MS;
     const row = (found ? rowsOf(found, plan, at, old, now) : []).filter(item => !item.over).sort((a, b) => a.share - b.share)[0];
-    if (!row) return { share: null, state: "old", label: t("Nothing is known yet about the limits of your {provider} plan.", { provider }) };
+    if (!row) return { share: null, state: "old", label: reading?.limited ? t("Usage limit reached") : t("Nothing is known yet about the limits of your {provider} plan.", { provider }) };
     const vars = { provider, share: row.left };
-    const until = Date.parse(App.connect.usage(found, plan).find(item => item.window === row.id).resetsAt);
-    return { share: row.share, state: row.state, plan, provider, left: row.left, window: row.id, pot: `${plan}:${key}:${row.id}`, until, full: row.full, label: row.id === "five_hour" ? t("Your {provider} plan has {share} of its five-hour limit left.", vars)
+    return { share: row.share, state: row.state, plan, provider, left: row.left, window: row.id, pot: `${plan}:${key}:${row.id}`, until: row.resetsAt, full: row.full, label: row.id === "five_hour" ? t("Your {provider} plan has {share} of its five-hour limit left.", vars)
       : t("Your {provider} plan has {share} of its weekly limit left.", vars) };
   }
 

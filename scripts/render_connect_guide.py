@@ -165,7 +165,7 @@ class Shots:
         self.browser, self.url, self.t, self.desktop, self.keep, self.only = browser, url, helpers, desktop, keep, only
 
     def wants(self, name):
-        return not self.only or name.startswith(self.only)
+        return not self.only or name.startswith(tuple(self.only.split(",")))
 
     def computer(self, system="mac", state="ready", chat="", checked=False):
         t = self.t
@@ -221,12 +221,35 @@ class Shots:
         page.wait_for_timeout(500)
         save(page.locator(selector).first.screenshot(omit_background=True), name, self.keep)
 
+    def choice(self, name, language, theme):
+        if len(self.plans) == 1:
+            return
+        computer = self.computer()
+        computer.devices.clear()
+        with self.app(computer, language, theme) as page:
+            dialog = self.t.open_setup(page)
+            dialog.locator("input[value=both]").check()
+            self.take(page, name, "#connectDialog .connect-sheet")
+
+    def ready(self, name, system, language, theme):
+        computer = self.computer(system)
+        plan = "chatgpt" if "chatgpt" in self.plans else "claude"
+        scope = "both" if len(self.plans) > 1 else plan
+        with self.app(computer, language, theme, agent=WINDOWS if system == "windows" else "") as page:
+            dialog = self.t.open_setup(page, json.dumps({"plan": plan, "scope": scope}))
+            dialog.locator("[data-main]").first.wait_for()
+            self.take(page, name, "#connectDialog .connect-sheet")
+
     def setup(self, name, system, language, theme, connected):
         computer = self.computer(system, "signed_out")
         if not connected:
             computer.devices.clear()
+            computer.apps = {system: computer.apps[system]}
         with self.app(computer, language, theme, agent=WINDOWS if system == "windows" else "") as page:
-            self.t.open_setup(page)
+            dialog = self.t.open_setup(page)
+            if not connected and len(self.plans) > 1:
+                dialog.locator("input[value=both]").check()
+                dialog.locator("[data-main]").click()
             page.wait_for_function("() => document.querySelectorAll('.connect-view').length === 1")
             self.take(page, name, "#connectDialog .connect-sheet")
 
@@ -236,8 +259,7 @@ class Shots:
         computer.devices.clear()
         computer.apps = {}
         with self.app(computer, language, theme, agent=WINDOWS if system == "windows" else "") as page:
-            self.t.open_setup(page)
-            page.locator("#connectDialog [data-focus=main]").first.click()
+            self.t.open_setup(page, "{terminal:true}")
             page.locator("#connectDialog code").get_by_text("K7RQM").wait_for()
             page.wait_for_function("() => document.querySelectorAll('.connect-view').length === 1"
                                    " && /\\d{4} \\d{4}/.test(document.querySelector('.connect-number strong')?.textContent)")
@@ -334,9 +356,7 @@ class Shots:
         asked = [re.search(rf'"pair\.{key}": \[\s*("(?:[^"\\]|\\.)*"),\s*("(?:[^"\\]|\\.)*")', words) for key in ("confirm", "browser")]
         if len(said) != 2 or not all(asked):
             raise SystemExit("The installer or the program words its questions differently now.")
-        site = "https://www.consens.io/static/connect/install"
-        # The same code as in the window the line is copied from.
-        typed = f"curl -fsSL {site}.sh | sh -s -- K7RQM-4WXTH" if mac else f"& ([scriptblock]::Create((irm {site}.ps1))) K7RQM-4WXTH"
+        typed = self.t.setup_lines("K7RQM-4WXTH")[system]
         prompt = "name@MacBook-Pro ~ % " if mac else r"PS C:\Users\name> "
         shown = [prompt + typed, *(line[1 if german else 3] for line in said),
                  # What the AI may work with comes last and is a list of its own: the step names it.
@@ -369,7 +389,7 @@ BAR = ('<div class="bar">consens<svg viewBox="0 0 10 10" fill="none" stroke="cur
 # Terminal follows the look of the Mac, PowerShell is dark in either.
 TERMINAL = """
 body { margin: 0; }
-main { position: relative; box-sizing: border-box; width: 420px; height: 540px; overflow: hidden; border-radius: 8px; background: #0c0c0c; color: #e6e6e6; }
+main { position: relative; box-sizing: border-box; width: 420px; min-height: 540px; overflow: hidden; border-radius: 8px; background: #0c0c0c; color: #e6e6e6; }
 .mac main { border-radius: 26px; background: light-dark(#fff, #1e1e1e); color: light-dark(#1c1c1e, #ececec); }
 header { display: flex; align-items: center; height: 36px; background: #2b2b2b; font: 12px "Segoe UI", system-ui; }
 header b { display: flex; align-items: center; align-self: end; height: 29px; margin-left: 8px; padding: 0 14px; border-radius: 7px 7px 0 0; background: #0c0c0c; font-weight: 400; }
@@ -416,7 +436,9 @@ def main() -> None:
                 if shots.wants(name):
                     make(f"{name}-{language}-{theme}", *args, **options)
 
+            each("choose", shots.choice, language, theme, also=("both",))
             for system in ("mac", "windows"):
+                each(f"finish-{system}", shots.ready, system, language, theme)
                 each(f"load-{system}", shots.setup, system, language, theme, connected=False)
                 each(f"confirm-{system}", shots.window, system, language, theme, also=())
                 each(f"line-{system}", shots.line, system, language, theme, also=())

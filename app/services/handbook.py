@@ -166,8 +166,8 @@ class Reader:
 
 
 def text_of(section: Section, reader: Reader) -> str:
-    from app.services import handbook_figures
-    values = {"left": "", **handbook_figures.figures(), **reader.figures, "tier": reader.tier, "has": _Has(reader.has), "language": reader.language}
+    from app.services import connect_access, handbook_figures
+    values = {"downloads": connect_access.app_downloads, "left": "", **handbook_figures.figures(), **reader.figures, "tier": reader.tier, "has": _Has(reader.has), "language": reader.language}
     text = _template(section.body).render(values)
     return re.sub(r"\n{3,}", "\n\n", _NAME.sub(lambda found: f"“{_PLACE.sub('…', shown(found[1], reader.language))}”", text)).strip()
 

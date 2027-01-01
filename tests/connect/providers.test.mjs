@@ -494,6 +494,7 @@ test("only a paid Claude plan counts as signed in", posix, async (t) => {
 test("who is signed in is told without the rest of a look, and a look that began before says nothing against it", posix, async (t) => {
   const fake = program(t, "claude");
   const claudeCode = new RealClaude({ paths: locate({ CONSENS_HOME: tempDir(t) }) });
+  claudeCode.accounts.seal = async () => "";
   claudeCode.program = { command: fake.command };
   assert.equal((await claudeCode.whose()).owner, accountKey("someone@example.com"));
   let mark = 1;
@@ -710,6 +711,21 @@ test("OpenAI's program is only ever the pinned one", posix, async (t) => {
   await assert.rejects(wrong.own.ensure(), { code: "provider_error" });
   assert.deepEqual(fs.readdirSync(path.join(dir, "other")), []);
   await assert.rejects(make(good, () => { throw new Error("offline"); }, "third").own.ensure(), { code: "provider_busy" });
+  const interrupted = make(good, attempt => attempt > 2 ? new Response(archive) : new Response(new ReadableStream({
+    start(controller) { controller.enqueue(archive.subarray(0, 40)); },
+    pull(controller) { controller.error(Object.assign(new Error(), { code: "ENETUNREACH" })); },
+  })), "retry").own;
+  const driver = new RealChatGPT({ paths: locate({ CONSENS_HOME: tempDir(t) }), program: interrupted });
+  driver.account.signIn = t.mock.fn();
+  const plans = new Providers({ paths: driver.paths, drivers: { chatgpt: driver } });
+  plans.allowed = ["chatgpt"];
+  await plans.login();
+  assert.equal(driver.account.signIn.mock.callCount(), 0);
+  assert.deepEqual(fs.readdirSync(interrupted.dir), []);
+  assert.equal(plans.states.chatgpt.detail, "network_unreachable");
+  await plans.login();
+  assert.equal(driver.account.signIn.mock.callCount(), 1);
+  assert.deepEqual(fs.readdirSync(interrupted.dir), ["codex-1.2.3"]);
 });
 
 test("the computer stays awake once for all answers and only while there is one", () => {
@@ -857,12 +873,13 @@ test("a new ChatGPT chat inherits the model list, and a lost sign-in stops it be
   await assert.rejects(open("a"), { code: "signed_out" });
   writeJson(path.join(paths.chatgpt, "active.json"), { account: "0".repeat(16) });
   writeJson(path.join(paths.chatgpt, `${"0".repeat(16)}.json`), { client_id: "c", access_token: "x", refresh_token: "r", expires_at: Date.now() / 1000 + 9000, scopes: [PLAN_SCOPE] });
-  for (const chat of ["a", "b"]) {
+  for (const chat of ["a", "b", "c"]) {
+    if (chat === "c") driver.account.save({ client_id: "another", access_token: "y", refresh_token: "s", expires_at: Date.now() / 1000 + 9000, scopes: [PLAN_SCOPE] });
     const session = await open(chat);
     assert.equal((await session.ask("hi", collect())).k, "done");
     session.close();
   }
-  assert.deepEqual(fake.said().filter((line) => "cached" in line).map((line) => line.cached), [false, true]);
+  assert.deepEqual(fake.said().filter((line) => "cached" in line).map((line) => line.cached), [false, true, false]);
 });
 
 test("Claude Code's session is known before its answer ends", () => {

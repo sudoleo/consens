@@ -51,10 +51,11 @@ test("whatever comes back instead of the usage is no usage, and no error", posix
   assert.deepEqual(key.asked(), []);
 });
 
-const OWNER = accountKey("max@example.org");
+const identity = { user: "person", workspace: "workspace" };
 const signedIn = (account) => ({ result: { account, requiresOpenaiAuth: true } });
 const CODEX = {
-  "account/read": signedIn({ type: "chatgpt", email: "Max@example.org", planType: "plus" }),
+  // Only an extended response with an explicit workspace identifier can yield a reading.
+  "account/read": { result: { userId: "person", account: { type: "chatgpt", email: "Max@example.org", chatgptAccountId: "workspace", planType: "plus" }, requiresOpenaiAuth: true } },
   "account/rateLimits/read": { result: {
     rateLimits: { limitId: "codex_one_model", primary: { usedPercent: 99, windowDurationMins: 300, resetsAt: 1 }, secondary: null },
     rateLimitsByLimitId: { codex: { limitId: "codex", primary: { usedPercent: 12, windowDurationMins: 300, resetsAt: 1900000000 }, secondary: { usedPercent: 40, windowDurationMins: 10080, resetsAt: null } } },
@@ -76,7 +77,7 @@ test("the person's own Codex says what is used of the same ChatGPT plan, and no 
   const fake = codex(t, CODEX);
   const command = await findCodex({ home: fake.home, env: { PATH: "" } });
   assert.equal(command, fake.command);
-  assert.deepEqual(await readCodexUsage({ command, owner: OWNER }), [{ window: "five_hour", used: 0.12, resets_at: 1900000000 }, { window: "seven_day", used: 0.4, resets_at: null }]);
+  assert.deepEqual(await readCodexUsage({ command, ...identity }), [{ window: "five_hour", used: 0.12, resets_at: 1900000000 }, { window: "seven_day", used: 0.4, resets_at: null }]);
   assert.deepEqual(fake.said(), ["initialize", "initialized", "account/read", "account/rateLimits/read"]);
   assert.equal(fake.env().CODEX_HOME, undefined, "in the home it is signed in in");
 });
@@ -85,18 +86,19 @@ test("another account's Codex, one without a plan and one that says nothing coun
   for (const [answers, asked] of [
     [{ ...CODEX, "account/read": signedIn({ type: "chatgpt", email: "somebody@example.org" }) }, 3],
     [{ ...CODEX, "account/read": signedIn({ type: "chatgpt", email: null }) }, 3],
+    [{ ...CODEX, "account/read": signedIn({ type: "chatgpt", email: "Max@example.org", chatgptUserId: "person", chatgptAccountId: "elsewhere" }) }, 3],
     [{ ...CODEX, "account/read": signedIn({ type: "apiKey" }) }, 3],
     [{ ...CODEX, "account/read": signedIn(null) }, 3],
     [{ ...CODEX, "account/rateLimits/read": { error: { message: "no" } } }, 4],
     [{ ...CODEX, "account/rateLimits/read": { result: { rateLimits: { primary: null, secondary: null } } } }, 4],
   ]) {
     const fake = codex(t, answers);
-    assert.equal(await readCodexUsage({ command: fake.command, owner: OWNER }), null);
+    assert.equal(await readCodexUsage({ command: fake.command, ...identity }), null);
     assert.equal(fake.said().length, asked);
   }
-  assert.equal(await readCodexUsage({ command: codex(t, { ...CODEX, "account/read": signedIn({ type: "chatgpt", email: null }) }).command, owner: "" }), null);
-  assert.equal(await readCodexUsage({ command: codex(t, {}).command, owner: OWNER, timeout: 600 }), null);
-  assert.equal(await readCodexUsage({ command: "/nowhere/codex", owner: OWNER, timeout: 600 }), null);
+  assert.equal(await readCodexUsage({ command: codex(t, CODEX).command, user: "person", workspace: "" }), null);
+  assert.equal(await readCodexUsage({ command: codex(t, {}).command, ...identity, timeout: 600 }), null);
+  assert.equal(await readCodexUsage({ command: "/nowhere/codex", ...identity, timeout: 600 }), null);
 });
 
 test("an open Claude Code is asked instead of a new one, also in the middle of an answer", posix, async (t) => {
@@ -455,7 +457,7 @@ test("aborting a standalone poll ends the wait without a response from either pr
   const options = { signal: controller.signal, timeout: 60_000 };
   const pending = [
     readClaudeUsage({ ...options, command: one.command }),
-    readCodexUsage({ ...options, command: two.command, owner: OWNER }),
+    readCodexUsage({ ...options, command: two.command, ...identity }),
   ];
   // A file can already exist while its first JSON line is still being written.
   const logged = (command, file, request) => {
@@ -469,4 +471,12 @@ test("aborting a standalone poll ends the wait without a response from either pr
   }
   assert.deepEqual(await Promise.all(pending), [null, null]);
   assert.ok(!one.question());
+});
+
+test("Codex 0.179.0 names a user and a workspace label, leaving usage unknown", posix, async t => {
+  const result = { userId: identity.user, requiresOpenaiAuth: true,
+    account: { type: "chatgpt", email: "Max@example.org", workspaceName: identity.workspace, planType: "plus" } };
+  const fake = codex(t, { ...CODEX, "account/read": { result } });
+  assert.equal(await readCodexUsage({ command: fake.command, ...identity }), null);
+  assert.deepEqual(fake.said(), ["initialize", "initialized", "account/read"]);
 });

@@ -9,11 +9,11 @@ import { isMainThread } from "node:worker_threads";
 import { beginAccess } from "./app.mjs";
 import { appSetUp, taken, tell } from "./control.mjs";
 import { desktop } from "./desktop.mjs";
-import { describe, examine, plansOf } from "./doctor.mjs";
+import { describe, examine, plansOf, serviceProblem } from "./doctor.mjs";
 import { ownName } from "./listed.mjs";
 import { logger } from "./log.mjs";
 import { OwnName, moveService } from "./own_name.mjs";
-import { BASE, PAIR_ERRORS, askCode, askTerminal, forgetToken, pair, readDevice, release, unwritten, wasRevoked, yes } from "./pair.mjs";
+import { BASE, PAIR_ERRORS, askCode, askTerminal, connectedAs, forgetToken, pair, readDevice, release, unwritten, wasRevoked, yes } from "./pair.mjs";
 import { changeSettings, locate, readJson } from "./paths.mjs";
 import { commandMode } from "./policy.mjs";
 import { CATALOG, PROVIDERS } from "./providers/catalog.mjs";
@@ -52,21 +52,27 @@ export function options(argv) {
 
 // A successful schtasks /Run only means Windows queued the task. An offline
 // reply still proves that the local process started and owns the connection.
-export async function startPaired({ service, status, wait = sleep }) {
-  const windows = service.platform === "win32";
+export async function startPaired({ service, status, switching = false, previousPid, device, wait }) {
   const installed = await service.install().catch(error => {
-    if (!windows) throw error;
+    if (service.platform !== "win32" && !switching) throw error;
     return false;
   });
-  if (!installed) return windows ? "foreground" : "no_service";
+  const windows = service.platform === "win32";
+  const pause = wait || service.wait || sleep;
+  if (!installed && !switching) return windows ? "foreground" : "no_service";
+  // A stop can time out before the old program receives its revocation.
+  // Give it time to leave the socket before starting a replacement here.
   let live;
-  for (let i = 0; i < 60; i++) {
-    await wait(500);
-    live = await status();
+  for (let i = 0; i < (installed ? 60 : 10); i++) {
+    if (installed || i) await pause(500);
+    const reply = await status();
+    live = reply && !reply.stopping && (!previousPid || reply.pid !== previousPid)
+      && (!device || reply.device === device) ? reply : null;
     if (live?.online) return "done";
-    if (windows && !live && i >= 19) return "foreground";
+    if (!installed && (!reply || live)) break;
+    if (windows && !reply && i >= 19) return "foreground";
   }
-  return live ? "waiting" : "no_service";
+  return live ? "waiting" : switching ? "foreground" : "no_service";
 }
 
 class Cli {
@@ -84,37 +90,58 @@ class Cli {
     this.print(say(key, this.lang, { command: this.name, ...values }));
   }
 
-  async pair([code]) {
+  async pair([code], installing = false) {
+    const interrupted = new AbortController();
+    const stop = () => interrupted.abort();
     const ask = async (question) => {
-      const answer = await this.ask(question);
+      const answer = await this.ask(question, interrupted.signal);
       if (answer === null) this.unanswered = true;
       return answer;
     };
-    if (appSetUp(this.paths) || await this.hosted()) return this.pairInWindow(code, ask);
     let device;
     let previous;
+    let previousPid;
+    const signals = ["SIGINT", "SIGTERM", "SIGHUP"];
+    for (const signal of signals) process.once(signal, stop);
     try {
+      const desktop = appSetUp(this.paths);
+      const running = !desktop && await tell(this.paths, "status", { timeout: 3000 });
+      if (desktop || running?.host === "desktop") {
+        if (installing) return this.repair();
+        return await this.pairInWindow(code, ask, interrupted.signal);
+      }
+      previousPid = running?.pid;
       previous = readDevice(this.paths);
       const log = previous && logger(this.paths);
-      device = await pair({ paths: this.paths, code, base: this.flags.base || this.env.CONSENS_BASE || BASE, lang: this.lang, print: this.print, ask });
-      // The old pairing has ended even if the new access cannot be saved.
+      device = await pair({ paths: this.paths, code, installing, base: this.flags.base || this.env.CONSENS_BASE || BASE, lang: this.lang, print: this.print, ask,
+        onDecline: (reason) => { this.declined = reason; },
+        choose: () => this.first(ask), current: () => !interrupted.signal.aborted && !appSetUp(this.paths) });
+      if (device?.kept) {
+        this.say("pair.still", { account: previous.account });
+        return this.repair();
+      }
       if (device && previous) forgetHistory(this.paths, previous, log);
     } catch (error) {
       this.say(`error.${PAIR_ERRORS.includes(error.code) ? error.code : "network"}`, { home: this.paths.home });
+      if (installing && ["expired_code", "invalid_code", "used_code", "replaced_code"].includes(error.code)) return this.repair();
       const before = readDevice(this.paths);
       if (before) this.say("pair.still", { account: before.account });
       return 1;
+    } finally {
+      for (const signal of signals) process.off(signal, stop);
     }
     if (!device) {
-      this.say(this.unanswered ? "pair.no_terminal" : "pair.declined");
+      this.say(this.unanswered ? "pair.no_terminal" : this.declined || "pair.cancelled");
+      const kept = readDevice(this.paths);
+      if (kept) this.say("pair.still", { account: kept.account });
       return 1;
     }
-    const level = await this.first();
-    await this.quiet();
+    const { level } = device;
+    if (previous?.id && connectedAs(this.paths, device)) await this.quiet(previous.id);
     // Before anything connects: what an earlier connection was allowed is over. Without it there is no connection either.
     let failed = "";
     try {
-      if (!beginAccess(this.paths, device, level, device.browser)) failed = "network";
+      if (!(installing && previous) && !beginAccess(this.paths, device, level, device.browser)) failed = "network";
     } catch (error) {
       failed = unwritten(error).code;
     }
@@ -129,28 +156,63 @@ class Cli {
       this.say(`error.${failed}`, { home: this.paths.home });
       return 1;
     }
+    if (!connectedAs(this.paths, device)) return 1;
     this.say("access.now", { level: this.level(level) });
     if (level === "folder") this.say("folder.hint");
     const automatic = this.flags.service !== false && this.env.CONSENS_SERVICE !== "off";
     if (automatic) this.say("pair.starting");
     // This runs in the user's own terminal, whose PATH the service will not have.
     const claude = await findClaude({ hint: readJson(this.paths.settings, {})?.claude });
+    if (!connectedAs(this.paths, device)) return 1;
     if (claude) changeSettings(this.paths, (settings) => ({ ...settings, claude: claude.command }));
     if (!automatic) return 0;
-    const result = await startPaired({ service: this.service, status: () => tell(this.paths, "status", { timeout: 2000 }) });
+    const switching = Boolean(previous);
+    const status = () => this.pairedStatus(device, previousPid);
+    const result = await startPaired({ service: this.service, switching, previousPid, device: device.id, status });
     if (readDevice(this.paths)?.token !== device.token) return 1;
+    if (["foreground", "no_service"].includes(result) && this.service.reason) this.serviceProblem(this.service.reason);
     this.say(`pair.${result}`);
-    return result === "foreground" ? this.run() : 0;
+    if (result !== "foreground") return switching && result === "waiting" ? 1 : 0;
+    let online = false;
+    const exit = await this.supervise(() => {
+      if (!online && connectedAs(this.paths, device)) {
+        online = true;
+        this.say("pair.running");
+      }
+    }).catch(() => 1);
+    if (!exit && online) return 0;
+    // The queued task can win the race with the terminal.
+    if (exit === ALREADY) {
+      const live = await status();
+      if (live?.online && !live.stopping && live.pid !== previousPid && live.device === device.id && connectedAs(this.paths, device)) {
+        this.say("pair.done");
+        return 0;
+      }
+    }
+    this.say("pair.failed");
+    return exit || 1;
+  }
+
+  async pairedStatus(device, previousPid) {
+    const ask = command => tell(this.paths, command, { timeout: 2000 });
+    const live = await ask("status");
+    if (!live?.pid || live.pid === previousPid || live.device || live.host || !live.version) return live;
+    // A repair may retain a signed version whose status lacks a device ID.
+    // Access.most is empty if that worker no longer owns the stored token.
+    const access = await ask('person {"do":"show"}');
+    if (!access?.most || !connectedAs(this.paths, device)) return live;
+    const again = await ask("status");
+    return again?.pid === live.pid ? { ...again, device: device.id } : again;
   }
 
   /** The app connects, and its window asks whose account it is and what the chats may do. */
-  async pairInWindow(given, ask) {
+  async pairInWindow(given, ask, signal) {
     if (!await this.hosted()) {
       this.say("person.window");
       return 1;
     }
     const code = await askCode({ code: given, ask, print: this.print, lang: this.lang });
-    if (!code) {
+    if (!code || signal.aborted) {
       this.say(this.unanswered ? "pair.no_terminal" : "pair.declined");
       return 1;
     }
@@ -163,6 +225,11 @@ class Cli {
     let live;
     do {
       await sleep(500);
+      if (signal.aborted) {
+        await tell(this.paths, `connect ${JSON.stringify({ cancel: begun.attempt })}`, { timeout: 3000 });
+        this.say("pair.cancelled");
+        return 1;
+      }
       live = await tell(this.paths, "status", { timeout: 5000 });
     } while (live?.pairing?.attempt === begun.attempt && live.pairing.state === "open");
     const state = live?.pairing?.attempt === begun.attempt ? live.pairing.state : "network";
@@ -176,17 +243,19 @@ class Cli {
 
   async hosted() { return (await tell(this.paths, "status", { timeout: 3000 }))?.host === "desktop"; }
 
-  /** What this computer lets the chats do. Just Enter takes the first, any other word the least, "" stands for no answer. */
-  async first() {
-    const answer = await this.ask(say("access.first", this.lang));
-    return answer === null ? "" : { "": "all", 1: "all", 2: "folder", 3: "own" }[answer.trim()] || "own";
+  async first(ask) {
+    const answer = await ask(say("access.first", this.lang));
+    if (answer === null) return "";
+    if (answer.trim() === "1") return yes(await ask(say("access.confirm_all", this.lang))) ? "all" : "";
+    return answer.trim() === "2" ? "folder" : "own";
   }
 
   level(name) { return say(`level.${name || "none"}`, this.lang); }
 
   /** The program that still works for the connection before this ends. One that does not is refused by the file (access.mjs). */
-  async quiet() {
-    if (!await tell(this.paths, "stop", { timeout: 5000 })) return;
+  async quiet(device) {
+    const result = await tell(this.paths, `stop ${JSON.stringify({ device })}`, { timeout: 5000 });
+    if (!result || result.error) return;
     for (let i = 0; i < 100 && await taken(this.paths); i += 1) await sleep(100);
   }
 
@@ -204,13 +273,16 @@ class Cli {
 
   devices(rest) { return this.terminal.devices(rest); }
 
-  async run() {
+  run() { return this.supervise(); }
+
+  async supervise(onConnected) {
     if (!readDevice(this.paths)) {
       this.say(wasRevoked(this.paths) ? "status.revoked" : "unpaired");
       return 0;
     }
     const other = await tell(this.paths, "status", { timeout: 3000 });
     if (other) {
+      if (onConnected) return ALREADY;
       this.say("already");
       // The desktop app stays, so there is nothing to wait for.
       if (other.host === "desktop") return 0;
@@ -231,7 +303,10 @@ class Cli {
         child = spawn(process.execPath, [version ? updater.file(version) : this.entry, "work", "--home", this.paths.home], { stdio: ["ignore", "ignore", "ignore", "ipc"], windowsHide: true });
         const own = child;
         own.on("message", message => {
-          if (message === "welcome") connected();
+          if (message === "welcome") {
+            connected();
+            onConnected?.();
+          }
         });
         const ended = new Promise((resolve) => {
           own.once("error", () => resolve(1));
@@ -275,6 +350,7 @@ class Cli {
     const off = !live.online && readJson(this.paths.status, {}, { damaged: {} })?.reason === "disabled";
     this.say(live.online ? "status.online" : off ? "status.disabled" : "status.offline", { account: device.account });
     if (live.update?.pending) this.say("status.pending");
+    if (live.update?.result === "rolled_back") this.say("doctor.rollback", { version: live.version });
     if (live.update?.result === "failed") this.say("status.failed", { at: new Date(live.update.attemptedAt).toISOString() });
     if (live.update?.confirmedAt != null) this.say("status.confirmed", { at: new Date(live.update.confirmedAt).toISOString(), version: live.update.version });
     const { available, holding } = live.update || {};
@@ -298,7 +374,10 @@ class Cli {
       this.say("login.not_offered");
       return 1;
     }
-    await tell(this.paths, "login");
+    if (!await tell(this.paths, "login")) {
+      this.say("login.failed");
+      return 1;
+    }
     let shown = "";
     for (;;) {
       live = await tell(this.paths, "status");
@@ -309,6 +388,10 @@ class Cli {
         shown = state;
       }
       if (!["installing", "signing_in"].includes(state)) {
+        if (live?.providers.chatgpt?.attempt) {
+          this.say(...describe("chatgpt", live.providers.chatgpt));
+          return 1;
+        }
         if (state === "ready") this.say(...describe("chatgpt", live.providers.chatgpt));
         // Between the browser's answer and the first look at the plan it is neither.
         else if (state === "signed_out" && !detail) {
@@ -368,6 +451,33 @@ class Cli {
     return 0;
   }
 
+  serviceProblem(reason) {
+    const { key } = serviceProblem(reason);
+    // When the repair itself failed, suggesting the same command again would lead in circles.
+    if (reason === "missing" || reason === "not_running") this.say(`repair.${reason}`);
+    else this.say(key === "doctor.manual" ? "repair.failed" : key);
+  }
+
+  async repair([code] = []) {
+    if (!readDevice(this.paths)) {
+      this.say("unpaired");
+      return 1;
+    }
+    if (code) return this.pair([code], true);
+    if (appSetUp(this.paths) || await this.hosted()) {
+      this.serviceProblem("desktop");
+      return 1;
+    }
+    const result = await this.service.repair().catch(() => null);
+    if (result?.ok) {
+      this.say("repair.done");
+      return 0;
+    }
+    this.serviceProblem(result?.reason);
+    if (!["desktop", "busy"].includes(result?.reason)) this.say("pair.no_service");
+    return 1;
+  }
+
   async doctor() {
     const lines = await examine({ paths: this.paths, service: this.service, base: this.flags.base || this.env.CONSENS_BASE || BASE });
     for (const [good, key, values] of lines) {
@@ -385,9 +495,13 @@ class Cli {
     const count = countChats(this.paths);
     const chats = !count || yes(await this.ask(say("uninstall.chats", this.lang, { count })));
     const stays = await this.signInsStay();
-    const { signedIn, revoked, listed } = await uninstall({
+    const { signedIn, revoked, listed, serviceFailed } = await uninstall({
       paths: this.paths, service: this.service, account: new ChatGPTAccount(this.paths.chatgpt), claude: new RealClaude({ paths: this.paths }), chats,
     });
+    if (serviceFailed) {
+      this.say("uninstall.service");
+      return 1;
+    }
     this.say("uninstall.done");
     if (signedIn) this.say(revoked ? "logout.done" : "logout.local");
     stays();
@@ -398,9 +512,10 @@ class Cli {
   }
 
   /** For Codex, which asks here whenever it needs a fresh token. */
-  async token() {
+  async token([registration] = []) {
     try {
-      process.stdout.write(await new ChatGPTAccount(this.paths.chatgpt).accessToken());
+      if (!/^[0-9a-f]{16}$/.test(registration || "")) return 1;
+      process.stdout.write(await new ChatGPTAccount(this.paths.chatgpt).accessToken({ registration }));
       return 0;
     } catch (error) {
       process.stderr.write(`${error.code || "provider_error"}\n`);
@@ -419,7 +534,7 @@ class Cli {
   }
 }
 
-const COMMANDS = ["pair", "run", "work", "desktop", "status", "login", "logout", "access", "folder", "tools", "asks", "devices", "commands", "doctor", "uninstall", "token", "own-name", "version", "help"];
+const COMMANDS = ["pair", "run", "work", "desktop", "status", "login", "logout", "access", "folder", "tools", "asks", "devices", "commands", "doctor", "repair", "uninstall", "token", "own-name", "version", "help"];
 
 export async function main(argv, more = {}) {
   const { command, rest, flags } = options(argv);

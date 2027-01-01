@@ -24,13 +24,21 @@ pub enum Next {
 
 pub struct Program {
     input: Option<ChildStdin>,
+    #[cfg(target_os = "macos")]
+    pub adoption: Option<system::Adoption>,
     started: Instant,
     wait: Duration,
 }
 
 impl Program {
     pub fn new() -> Self {
-        Self { input: None, started: Instant::now(), wait: Duration::from_secs(1) }
+        Self {
+            input: None,
+            #[cfg(target_os = "macos")]
+            adoption: None,
+            started: Instant::now(),
+            wait: Duration::from_secs(1),
+        }
     }
 
     /// `tell` is called from other threads. Returns false when nothing could be started.
@@ -38,6 +46,11 @@ impl Program {
         self.started = Instant::now();
         let Some((node, entry)) = system::program() else { return false };
         let mut command = Command::new(node);
+        command.env_remove("CONSENS_ADOPT");
+        #[cfg(target_os = "macos")]
+        if let Some(adoption) = &self.adoption {
+            command.env("CONSENS_ADOPT", &adoption.file);
+        }
         // Return temporary allocations from loading the bundle to macOS. desktop.mjs keeps this local to Node.
         #[cfg(target_os = "macos")]
         if std::env::var_os("MallocSpaceEfficient").is_none() {
@@ -71,6 +84,10 @@ impl Program {
 
     pub fn ended(&mut self, code: Option<i32>) -> Next {
         self.input = None;
+        #[cfg(target_os = "macos")]
+        if let Some(adoption) = self.adoption.take() {
+            adoption.restore();
+        }
         if matches!(code, Some(0 | ALREADY)) {
             return Next::Quit;
         }

@@ -39,7 +39,7 @@ words: sign in, login, einloggen, anmelden, Google login, Apple login, mit Apple
 - email address and password;
 - [[Use an email link]], then [[Email me a link]]: a link by email, no password needed. (Not offered when consens.io was opened from the phone's home screen.)
 
-If the connection fails while resending an email link, [[Send the link again]] is available as soon as you are back online.
+Missing mail? Check spam and the address, then [[Send the link again]] after the countdown or [[Try another way to log in]]. An offline resend can be retried immediately. A setup link returns to the setup after login for ten minutes, even in another browser. For the desktop program use its original tab or open the program again. Check the email in setup. [[Switch account]] signs out all tabs and continues setup with a fresh login.
 
 An account without a password can set one through [[Forgot password?]]. All ways lead to the same account as long as the email address is the same. Whoever chooses “Hide My Email” at Apple gets another address and with it a separate account.
 
@@ -63,14 +63,14 @@ Or skip the password: [[Use an email link]] logs in with a link by email.
 words: Google window closed, popup blocked, pop-up, in-app browser, Instagram, Facebook, Snapchat, WhatsApp, Google Anmeldung geht nicht, Fenster blockiert, embedded browser, webview, Google Fenster geht nicht auf, weißes Fenster, Google Login klappt nicht, sign in with Google fails, geöffnet aus Instagram, Popup
 Usual reasons:
 - The page was opened inside another app (Instagram, Facebook, Snapchat and the like). Google does not allow logging in there. Open consens.io in Safari or Chrome: through the app's menu → “Open in browser”, or copy the link.
-- The browser blocked the Google window: allow pop-ups for consens.io and try again.
+- If the browser blocks the Google window, consens switches to a redirect where available or offers email.
 - The Google window was closed too early: start again.
 
 It works without Google too: enter the same email address and use [[Use an email link]] or, for a password, [[Forgot password?]].
 
 ## Apple login does not work {#apple-login-trouble}
 words: Apple window closed, Apple Anmeldung geht nicht, Apple Login klappt nicht, sign in with Apple fails, Apple Fenster, Hide My Email, E-Mail verbergen, private relay, Apple ID geht nicht, kein Apple Knopf
-- The Apple window was closed too early or blocked: allow pop-ups for consens.io and start again.
+- If the Apple window was closed, try again. A blocked window leads to a redirect where available or to email.
 - [[There is already an account with this email address. Log in the way you did before.]] Then use Google, the password or [[Use an email link]].
 - Chats are missing after logging in with Apple: “Hide My Email” makes a separate account. Log out and log in the way you did before.
 

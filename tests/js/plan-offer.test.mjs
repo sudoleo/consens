@@ -147,7 +147,7 @@ describe('/app#connect', () => {
     expect(logins).toHaveLength(1);
     expect(logins[0][3]).toEqual({ lead: 'Log in to connect your computer.' });
     expect(w.location.hash).toBe('#connect');
-    expect(App.userSettings.get('plan_wish')).toEqual({ day: '2026-12-22', opened: false });
+    expect(App.userSettings.get('plan_wish')).toBeUndefined();
   });
 
   it('says so to an account without plans', async () => {
@@ -155,4 +155,39 @@ describe('/app#connect', () => {
     expect(toasts).toEqual(['Your own plans aren’t available for this account yet.']);
     expect(w.location.hash).toBe('');
   });
+});
+
+it('retains the plan with the account wish and offers unfinished setup beside a ready plan', async () => {
+  const { App, w } = await boot({ devices: [computer({ chatgpt: plan() })], handheld: true });
+  App.planOffer.want('both');
+  expect(App.planOffer.wish().scope).toBe('both');
+  const key = 'consensio.connectSetup.v1';
+  w.sessionStorage.setItem(key, JSON.stringify({ uid: 'other', scope: 'chatgpt' }));
+  expect(App.planOffer.row()).toBeNull();
+  w.sessionStorage.setItem(key, JSON.stringify({ uid: 'u1', scope: 'chatgpt' }));
+  expect(App.planOffer.row()?.label).toBe('Continue setup');
+});
+
+it('drops all local setup markers on logout even before the dialog has loaded', async () => {
+  const { App, w } = await boot();
+  const keys = ['consensio.connectSetup.v1', 'consensio.desktopCall.v1'];
+  for (const key of keys) w.sessionStorage.setItem(key, 'saved');
+  w.localStorage.setItem('consensio.connectStart.v1', 'saved');
+  App.connect.setAccess('', {});
+  expect(keys.map(key => w.sessionStorage.getItem(key))).toEqual([null, null]);
+  expect(w.localStorage.getItem('consensio.connectStart.v1')).toBeNull();
+});
+
+it('retires only the matching waiting tab even before setup loads', async () => {
+  const { App, w } = await boot({ devices: [computer({ chatgpt: plan() })] });
+  const key = 'consensio.connectSetup.v1';
+  const consumed = (uid, at) => w.dispatchEvent(new w.StorageEvent('storage',
+    { key: 'consensio.connectStart.v1', oldValue: JSON.stringify({uid, at}) }));
+  w.sessionStorage.setItem(key, JSON.stringify({ uid:'u1', scope:'chatgpt', view:'wait', loadedAt:42 }));
+  consumed('u2', 42);
+  consumed('u1', 41);
+  expect(App.planOffer.row()?.label).toBe('Continue setup');
+  consumed('u1', 42);
+  expect(App.planOffer.row()).toBeNull();
+  expect(w.sessionStorage.getItem(key)).toBeNull();
 });

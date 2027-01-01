@@ -12,6 +12,8 @@ import logging
 import queue
 import re
 import socket
+import shutil
+import subprocess
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -37,7 +39,7 @@ from app.core.request_limits import RequestBodyLimitMiddleware
 from app.core import security
 from app.core.security import CustomSecurityMiddleware
 from app.core.site import SITE_URL
-from app.services import account_changes, account_deletion, account_tier, connect_access, connect_hub, connect_paths, connect_relay, live_board, push
+from app.services import account_changes, account_deletion, account_tier, connect_access, connect_hub, connect_paths, connect_relay, connect_state, live_board, push
 from app.services.agent_memory import FirestoreAgentMemoryRepository
 from app.services.api_account_cleanup import ApiAccountInactive
 from app.services.connect_devices import FirestoreConnectDevices
@@ -212,8 +214,11 @@ def message(**fields):
 def test_a_computer_is_connected_with_the_owners_full_address_and_they_get_a_mail(server):
     made = server.client.post("/agent/connect/pairings", headers=headers()).json()
     assert made["commands"]["mac"] == made["commands"]["linux"]
-    assert made["commands"]["mac"] == f"curl -fsSL {SITE_URL}/static/connect/install.sh | sh -s -- {made['code']}"
-    assert made["commands"]["windows"].endswith(f"{SITE_URL}/static/connect/install.ps1))) {made['code']}")
+    unix, windows = made["commands"]["mac"], made["commands"]["windows"]
+    for tool in ("curl -fsSL", "wget -qO-"):
+        assert f"{tool} {SITE_URL}/static/connect/install.sh | sh -s -- {made['code']}" in unix
+    assert f"{SITE_URL}/static/connect/install.ps1))) {made['code']}" in windows
+    assert windows.index("LanguageMode") < windows.index("[scriptblock]")
     asked = server.client.post("/connect/pair/inspect", json={"code": made["code"]})
     assert asked.json() == {"account": f"{UID}@example.com"} and asked.headers["cache-control"] == "private, no-store"
     paired = server.client.post("/connect/pair", json={"code": made["code"], "name": "Max' <b>Mac</b>", "platform": "darwin",
@@ -351,6 +356,26 @@ def test_guessing_codes_stops_after_ten_tries_over_both_routes(server):
     assert tries == [404] * 10
     assert server.client.post("/connect/pair", json=body).status_code == 429
     assert server.client.post("/connect/pair/inspect", json=body).status_code == 429
+
+
+def test_diagnostics_read_the_last_state_without_refresh_and_relay_only_their_own_fields(server):
+    computer = server.connected()
+    line = server.hub.get(UID, computer.id)
+    assert server.client.get("/agent/connect?diagnosis=1", headers=headers()).json()["devices"][0]["online"]
+    assert line.refreshed == 0
+    key = "a" * 32
+    call = server.ask(computer, "GET", f"doctor?key={key}&id=browser&token=secret")
+    request, body = computer.request()
+    assert request["query"] == {"key": key, "id": "browser"} and not body
+    computer.answer(request, {"checks": []})
+    assert call.result(5).json() == {"checks": []}
+    assert server.ask(computer, "POST", "doctor/repair", who=OTHER, json={}).result(5).status_code == 404
+    assert server.ask(computer, "GET", "doctor?key=invalid").result(5).status_code == 404
+    call = server.ask(computer, "POST", "doctor/repair", json={"id": "service", "proof": {}})
+    request, body = computer.request()
+    assert json.loads(body) == {"id": "service", "proof": {}}
+    computer.answer(request, {"code": "proof_required"}, status=403)
+    assert call.result(5).status_code == 403
 
 
 def test_the_list_shows_what_is_live_and_removing_ends_the_line_at_once(server):
@@ -1733,4 +1758,102 @@ def test_nothing_that_passes_is_stored_or_logged(server, caplog):
     for secret in (MARKER, CHAT, FILE, computer.token, "example.com", "MacBook"):
         assert secret not in caplog.text, secret
     assert MARKER not in repr(server.db.documents) and CHAT not in repr(server.db.documents)
-    assert {path[0] for path in server.db.documents if path not in before} <= {"connect_devices", "connect_device_slots"}
+    for path, data in server.db.documents.items():
+        if path not in before and path[0] == "connect_pairings":
+            assert set(data) == {"uid", "reason", "expires_at"}
+            assert data["uid"] == UID and data["reason"] == "used_code"
+        else:
+            assert path in before or path[0] in {"connect_devices", "connect_device_slots"}
+
+
+@pytest.mark.parametrize("guided", [True, False])
+def test_access_is_visible_while_the_terminal_is_open_and_a_late_ping_cannot_restore_it(server, guided):
+    client = server.client
+    made = client.post("/agent/connect/pairings", headers=headers()).json()
+    body = {"code": made["code"], "guided": True}
+    inspected = client.post("/connect/pair/inspect", json=body).json()
+    assert inspected["account"] == f"{UID}@example.com"
+    assert inspected["pairing_id"] == made["pairing_id"]
+    paired = client.post("/connect/pair", json={**body, "guided": guided, "platform": "mac", "version": "1.0.0", "awaiting": "access"}).json()
+    auth = {"Authorization": f"Bearer {paired['token']}"}
+
+    def row():
+        return client.get("/agent/connect", headers=headers()).json()["devices"][0]
+
+    assert row()["awaiting"] == "access" and not server.mails
+    assert client.post("/connect/device/pairing", headers=headers(), json={}).status_code == 401
+    assert client.post("/connect/device/pairing", headers=auth, json={"awaiting": "access"}).status_code == 204
+    assert client.post("/connect/device/pairing", headers=auth, json={}).status_code == 204
+    assert "awaiting" not in row()
+    assert client.post("/connect/device/pairing", headers=auth, json={"awaiting": "access"}).status_code == 401
+    assert "awaiting" not in row()
+    until(lambda: len(server.mails) == 1)
+    assert client.post("/connect/pair/inspect", json=body).json()["code"] == "used_code"
+
+
+def test_decline_checks_the_desktop_proof_and_ends_only_the_named_code(server):
+    client = server.client
+    verifier = "v" * 43
+    made = client.post("/agent/connect/pairings", headers=headers(), json={"challenge": hashlib.sha256(verifier.encode()).hexdigest()}).json()
+    another = client.post("/agent/connect/pairings", headers=headers()).json()
+    address = "/connect/pair/decline"
+    body = {"code": made["code"], "pairing_id": made["pairing_id"]}
+    assert client.post(address, json=body).status_code == 404
+    assert client.post(address, json={**body, "verifier": verifier, "pairing_id": another["pairing_id"]}).status_code == 404
+    assert client.post(address, json={**body, "verifier": verifier}).status_code == 204
+    assert client.post("/connect/pair/inspect", json={**body, "verifier": verifier}).status_code == 404
+    assert client.post("/connect/pair/inspect", json={"code": another["code"]}).status_code == 200
+    assert client.get("/agent/connect", headers=headers()).json()["devices"] == []
+
+
+def test_provider_path_only_reaches_the_owner_while_online(server, caplog):
+    path = f"/Users/{MARKER}/Büro/claude"
+    target = "ac" * 16
+    status = {"state": "error", "detail": "update_required", "path": path, "target": target}
+    sign_in = "ad" * 12
+    computer = server.connected(hello={"providers": {"claude": status, "chatgpt": {"state": "ready", "sign_in": sign_in}}})
+    own = server.client.get("/agent/connect", headers=headers()).json()
+    assert own["devices"][0]["providers"]["claude"]["path"] == path
+    assert own["devices"][0]["providers"]["claude"]["target"] == target
+    assert own["devices"][0]["providers"]["chatgpt"]["sign_in"] == sign_in
+    assert MARKER not in server.client.get("/agent/connect", headers=headers(OTHER)).text
+    until(lambda: server.repo.list(UID)[0]["providers"].get("claude"))
+    assert target not in str(server.repo.list(UID))
+    assert sign_in not in str(server.repo.list(UID))
+    assert MARKER not in str(server.repo.list(UID))
+    assert MARKER not in caplog.text
+    computer.send(t="providers", providers={"claude": {"state": "limited", "path": path, "resets_at": 1800000000000}})
+    until(lambda: server.hub.get(UID, computer.id).providers["claude"]["state"] == "limited")
+    assert server.client.get("/agent/connect", headers=headers()).json()["devices"][0]["providers"]["claude"]["resets_at"] == 1800000000000
+
+
+def test_rollback_only_on_the_live_line_never_in_the_database(server):
+    update = {"result": "rolled_back", "rolledBackAt": int(time.time() * 1000), "rolledBackFrom": "1.18.0"}
+    computer = server.connected(hello={"version": "1.17.17", "update": {**update, "extra": MARKER}})
+
+    def shown():
+        return server.client.get("/agent/connect", headers=headers()).json()["devices"][0]
+
+    assert shown()["update"] == update
+    line = server.hub.get(UID, computer.id)
+    line.rollback = {**update, "rolledBackAt": update["rolledBackAt"] - 86_400_000}
+    assert shown()["online"] and "update" not in shown()
+    line.rollback = update
+    computer.close()
+    until(lambda: not shown()["online"])
+    assert "update" not in shown()
+    assert "rolledBackFrom" not in str(server.db.documents)
+    for wrong in [[], None, {"result": "other"}, {**update, "rolledBackFrom": MARKER}, {**update, "rolledBackAt": True}]:
+        assert connect_state.rollback_of(wrong) is None
+
+def test_installation_line_explains_missing_tools_before_trying_to_download(server, tmp_path):
+    commands = server.client.post("/agent/connect/pairings", headers=headers()).json()["commands"]
+    if shell := shutil.which("sh"):
+        result = subprocess.run([shell, "-c", commands["mac"]], capture_output=True, text=True,
+                                env={"PATH": str(tmp_path)}, timeout=10)
+        assert "curl oder wget" in result.stderr
+    if powershell := shutil.which("pwsh") or shutil.which("powershell"):
+        script = "$ExecutionContext.SessionState.LanguageMode = 'ConstrainedLanguage'; " + commands["windows"]
+        result = subprocess.run([powershell, "-NoProfile", "-NonInteractive", "-Command", script],
+                                capture_output=True, text=True, timeout=15)
+        assert "PowerShell is restricted" in result.stderr and "InvalidOperation" not in result.stderr

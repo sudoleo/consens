@@ -28,3 +28,13 @@ it("works with a key for this page alone when the browser refuses to keep one", 
   expect(key.lasting).toBe(false);
   expect(kept.records.size).toBe(0);
 });
+
+it("checks browser approval without creating a key or caching a miss", async () => {
+  const kept = database();
+  const first = page(kept);
+  expect(await first.of("owner", { existing: true })).toBeNull();
+  expect(kept.records.size).toBe(0);
+  const key = await first.of("owner");
+  expect((await page(kept).of("owner", { existing: true })).id).toBe(key.id);
+  expect(kept.records.size).toBe(1);
+});

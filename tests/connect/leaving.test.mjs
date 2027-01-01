@@ -35,7 +35,10 @@ test("removing one installation leaves another one's service running", async (t)
     const calls = [];
     const at = (dir) => new Service({
       paths: locate({ CONSENS_HOME: path.join(home, dir) }), command: ["node", "x", "run"], home, platform, uid: 1,
-      execute: async (program, args) => { calls.push([program, ...args].join(" ")); return { code: 0, stdout: "" }; },
+      execute: async (program, args) => {
+        calls.push([program, ...args].join(" "));
+        return { code: 0, stdout: args.includes("/Query") ? fs.readFileSync(at(dir).file, "utf16le") : "" };
+      },
     });
     for (const dir of ["one", "two"]) fs.mkdirSync(path.join(home, dir));
     await at("two").install();

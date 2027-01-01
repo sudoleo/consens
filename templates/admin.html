@@ -80,6 +80,46 @@
                 </div>
             </div>
             <div class="admin-block">
+                <h2>{{ connect_text("Own plan setup") }}</h2>
+                <p class="admin-muted">{{ connect_text("Last 14 days (UTC). We count setup attempts, not people. The desktop app can continue setup in a second tab. If you decline in the app or close the tab during the handover, the exit may be missing. A dash means no measurement. Exits show the furthest step reached.") }}</p>
+                <div class="setup-counts" tabindex="0">
+                    <table id="setupCounts">
+                        <thead><tr>
+                            <th scope="col">{{ connect_text("Step") }}</th>
+                            <th scope="col" data-system="windows">Windows</th>
+                            <th scope="col" data-system="mac">Mac</th>
+                            <th scope="col" data-system="linux">Linux</th>
+                            <th scope="col" data-system="mobile">{{ connect_text("Mobile") }}</th>
+                            <th scope="col" data-system="other">{{ connect_text("Other") }}</th>
+                        </tr></thead>
+                        <tbody>
+                            <tr data-milestone="opened"><th scope="row">{{ connect_text("Setup opened") }}</th></tr>
+                            <tr data-milestone="plan_chosen"><th scope="row">{{ connect_text("Plan chosen") }}</th></tr>
+                            <tr data-milestone="download"><th scope="row">{{ connect_text("Download clicked") }}</th></tr>
+                            <tr data-milestone="line"><th scope="row">{{ connect_text("Terminal line copied") }}</th></tr>
+                            <tr data-milestone="computer_connected"><th scope="row">{{ connect_text("Computer connected") }}</th></tr>
+                            <tr data-milestone="access_decided"><th scope="row">{{ connect_text("Access decided") }}</th></tr>
+                            <tr data-milestone="provider_ready"><th scope="row">{{ connect_text("Provider ready") }}</th></tr>
+                            <tr data-milestone="setup_done"><th scope="row">{{ connect_text("Setup completed") }}</th></tr>
+                            <tr data-milestone="first_answer"><th scope="row">{{ connect_text("First successful plan answer") }}</th></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <details id="setupExits" hidden
+                    data-pairing="{{ connect_text('Pairing failed') }}"
+                    data-access="{{ connect_text('Access problem') }}"
+                    data-provider="{{ connect_text('Provider problem') }}"
+                    data-models="{{ connect_text('Models unavailable') }}"
+                    data-offline="{{ connect_text('Computer offline') }}"
+                    data-limit="{{ connect_text('Plan limit reached') }}"
+                    data-download="{{ connect_text('Download problem') }}"
+                    data-unknown="{{ connect_text('No error reported') }}">
+                    <summary>{{ connect_text("Exit details") }}</summary>
+                    <ul></ul>
+                </details>
+                <p id="setupUnavailable" hidden>{{ connect_text("Setup counts are unavailable.") }}</p>
+            </div>
+            <div class="admin-block">
                 <h2>Database reads</h2>
                 <p id="overviewReadsNote" class="admin-muted">Looking…</p>
                 <ul id="overviewReads" class="attention-list"></ul>

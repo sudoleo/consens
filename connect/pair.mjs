@@ -1,13 +1,16 @@
 /** Connects this computer to one consens account, after the person at it has seen whose account that is. */
 import fs from "node:fs";
+import path from "node:path";
 import os from "node:os";
 import readline from "node:readline/promises";
 import tty from "node:tty";
 import { createHash, randomUUID } from "node:crypto";
 import { spawnSync } from "node:child_process";
 
+import { Access } from "./access.mjs";
 import { PLATFORM } from "./app.mjs";
-import { accountDir, forgetIn, locked, noSpace, readJson, reserve, sweep, writeJson } from "./paths.mjs";
+import { accountDir, forgetIn, locked, noSpace, readJson, reserve, sweep, sweepUnfinished, writeJson } from "./paths.mjs";
+import { lives } from "./process.mjs";
 import { pairingNumber, readBrowser } from "./proof.mjs";
 import { say } from "./text.mjs";
 import { VERSION } from "./version.mjs";
@@ -39,7 +42,8 @@ export function computerName() {
  * Asks in the terminal itself: with `curl … | sh` the standard input is the
  * script. Returns null when there is no terminal to ask in.
  */
-export async function askTerminal(question) {
+export async function askTerminal(question, signal) {
+  if (signal?.aborted) return null;
   let input = process.stdin;
   let opened = false;
   if (!input.isTTY) {
@@ -50,7 +54,8 @@ export async function askTerminal(question) {
       return null;
     }
   }
-  const lines = readline.createInterface({ input, output: process.stdout });
+  const lines = readline.createInterface({ input, output: process.stdout, signal });
+  lines.once("SIGINT", () => lines.close());
   try {
     return await new Promise((resolve) => {
       lines.once("close", () => resolve(null));
@@ -80,7 +85,7 @@ async function post(base, address, body, request) {
 }
 
 /** What went wrong, in words the person can do something about. */
-export const PAIR_ERRORS = ["invalid_code", "too_many_computers", "rate_limited", "disk_full", "not_writable"];
+export const PAIR_ERRORS = ["invalid_code", "expired_code", "used_code", "replaced_code", "too_many_computers", "rate_limited", "disk_full", "not_writable"];
 
 export const unwritten = (error) => Object.assign(new Error("unwritten"), { code: noSpace(error) ? "disk_full" : "not_writable" });
 
@@ -105,93 +110,160 @@ const ACCOUNT_KEY = /^[0-9a-f]{24}$/;
 /** The account's own characters only: nothing that could rewrite the line it stands in. */
 export const plainAddress = (value) => (typeof value === "string" && /^[\x21-\x7e]{3,254}$/.test(value) && value.includes("@") ? value : "");
 
-/**
- * Resolves to the device, or null when the person said no; `browser` in it is
- * for `Access.begin` and not written down. A window asks with `confirm`, which
- * gets the account and the browser's name and resolves to true; it opened that
- * browser itself. A terminal asks with `ask`, and for the browser once more
- * with a number to compare, since anybody can send somebody a line to run.
- * `verifier` proves that the code was asked for by this very program (arrival.mjs).
- */
-export async function pair(options) {
-  const { paths, current = () => true } = options;
-  // Two terminals can have a question open at once. Only the latest attempt
-  // can replace the connection it started with, even across processes.
-  const attempt = randomUUID();
-  const mine = () => readJson(paths.pairing, null, { damaged: null }) === attempt;
-  let before;
+/** Only the server's acknowledgement of this token can end or extend its provisional registration. */
+async function progress({ base, token }, request, waiting) {
+  let response;
   try {
-    locked(paths.device, (held) => {
-      before = readDevice(paths)?.token;
-      writeJson(paths.pairing, attempt, held);
+    response = await request(`${base}/connect/device/pairing`, {
+      method: "POST", redirect: "error", signal: AbortSignal.timeout(8000),
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      body: JSON.stringify(waiting ? { awaiting: "access" } : {}),
     });
-  } catch (error) {
-    throw unwritten(error);
-  }
-  try {
-    return await complete(options, () => current() && mine() && readDevice(paths)?.token === before);
-  } finally {
-    try {
-      locked(paths.device, () => { if (mine()) sweep(paths.pairing); });
-    } catch { /* The next attempt replaces the mark. */ }
-  }
+  } catch { /* The lease runs out when the program cannot reach the server. */ }
+  if (!response?.ok) throw Object.assign(new Error("pending"), { code: response?.status === 401 ? "expired_code" : "network" });
 }
 
-async function complete({ paths, code, verifier, base = BASE, ask = askTerminal, confirm, print = console.log, request = globalThis.fetch, lang }, current) {
+/** A window asks for access together with the account. In a terminal the browser's
+ * number must match first; only then can the page see the open access question. */
+export async function pair({ paths, code, verifier, installing = false, base = BASE, ask = askTerminal, confirm, choose, print = console.log, onDecline = (key) => print(say(key, lang)),
+  request = globalThis.fetch, lang, current = () => true }) {
   const server = checkBase(base);
-  const wanted = await askCode({ code, ask, print, lang });
-  if (!wanted) return null;
-  const said = await post(server, "/connect/pair/inspect", { code: wanted, verifier }, request);
-  const account = plainAddress(said.account);
-  // The browser the code was asked for in. It may work here from the start (access.mjs).
-  let browser = readBrowser(said.key);
-  if (!account) throw Object.assign(new Error("account"), { code: "network" });
-  if (confirm) {
-    if (await confirm(account, browser?.name || "") !== true) return null;
-  } else {
-    const before = readJson(paths.device, null, { damaged: null });
-    if (before?.token && before.account !== account) print(say("pair.other", lang, { account: before.account }));
-    const answer = await ask(say("pair.confirm", lang, { account }));
-    if (!yes(answer)) return null;
-    if (browser && !yes(await ask(say("pair.browser", lang, { name: browser.name, number: pairingNumber(wanted, browser.id) })))) {
-      browser = null;
-      print(say("pair.browser_no", lang));
+  const mark = () => readJson(paths.pairing, null, { damaged: null });
+  const abandoned = mark();
+  // Even a retry with a spent code must give back the place left by a crash.
+  if (Number.isSafeInteger(abandoned?.pid) && abandoned.pid > 0 && !lives(abandoned.pid)) {
+    let releaseOld;
+    try {
+      releaseOld = locked(paths.device, () => {
+        if (mark()?.id !== abandoned.id) return false;
+        sweepUnfinished(paths.home, ["device.json", "pairing.json"]);
+        sweep(paths.pairing);
+        return abandoned.base === server && abandoned.token && abandoned.token !== readDevice(paths)?.token;
+      });
+    } catch (error) {
+      throw unwritten(error);
     }
+    if (releaseOld) await release(abandoned, request);
   }
-  let room;
+  const before = readDevice(paths);
+  const wanted = await askCode({ code, ask, print, lang });
+  if (!wanted || !current()) return null;
+  const proof = { code: wanted, verifier };
+  const said = await post(server, "/connect/pair/inspect", { ...proof, guided: true }, request);
+  const account = plainAddress(said.account);
+  const browser = readBrowser(said.key);
+  if (!account) throw Object.assign(new Error("account"), { code: "network" });
+
+  if (installing && before?.base === server && before.account.toLowerCase() === account.toLowerCase()) return { kept: true };
+
+  // An invalid or older code must not even displace a question. The order
+  // comes from the server, independent of when the inspection arrived.
+  const order = Number.isSafeInteger(said.order) ? said.order : 0;
+  const attempt = { id: randomUUID(), order, base: server, pid: process.pid };
+  const mine = () => mark()?.id === attempt.id;
+  const same = () => current() && readDevice(paths)?.token === before?.token;
+  const active = () => same() && mine();
+  let prior;
   try {
-    if (!current()) return null;
-    room = reserve(paths.device);
+    const claimed = locked(paths.device, (held) => {
+      if (!same()) return false;
+      sweepUnfinished(paths.home, ["device.json", "pairing.json"]);
+      prior = mark();
+      if (order && [prior, before].some((one) => one?.base === server && one.order >= order)) {
+        throw Object.assign(new Error("older"), { code: "replaced_code" });
+      }
+      writeJson(paths.pairing, attempt, held);
+      return true;
+    });
+    if (!claimed) return null;
   } catch (error) {
-    throw unwritten(error);
+    throw error.code === "replaced_code" ? error : unwritten(error);
   }
+  let room, device, timer;
+  let saved = false;
   try {
-    const { device_id: id, token, account_key: key } = await post(server, "/connect/pair", {
-      code: wanted, verifier, name: computerName(), platform: PLATFORM, arch: process.arch, version: VERSION,
+    // Includes an interrupted run. Never give up a token already made current.
+    if (prior?.base === server && prior.token && prior.token !== before?.token) await release(prior, request);
+    const decline = async () => {
+      if (said.pairing_id && mine()) {
+        await post(server, "/connect/pair/decline", { ...proof, pairing_id: said.pairing_id }, request).catch(() => {});
+      }
+      return null;
+    };
+    if (!active()) return decline();
+    if (confirm) {
+      if (await confirm(account, browser?.name || "") !== true) return decline();
+    } else {
+      const previous = readJson(paths.device, null, { damaged: null });
+      if (!installing && previous?.token && previous.account !== account) print(say("pair.other", lang, { account: previous.account }));
+      const question = installing && before ? say("pair.switch", lang, { previous: plainAddress(before.account), account }) : say("pair.confirm", lang, { account });
+      if (!yes(await ask(question))) {
+        onDecline("pair.declined");
+        return decline();
+      }
+      if (browser && !yes(await ask(say("pair.browser", lang, { name: browser.name, number: pairingNumber(wanted, browser.id) })))) {
+        onDecline("pair.browser_no");
+        return decline();
+      }
+    }
+    if (!active()) return decline();
+    try {
+      room = reserve(paths.device);
+    } catch (error) {
+      throw unwritten(error);
+    }
+    const name = computerName();
+    const { device_id: id, token, account_key: key, pending } = await post(server, "/connect/pair", {
+      ...proof, guided: true, ...(choose ? { awaiting: "access" } : {}), name, platform: PLATFORM, arch: process.arch, version: VERSION,
     }, request);
     if (!/^cns_dev_[A-Za-z0-9_-]{43}$/.test(token || "")) throw Object.assign(new Error("token"), { code: "network" });
-    // It names a folder here, so nothing but the agreed form gets through.
+    device = { id, token, account, key, base: server, name, ...(order ? { order } : {}) };
     if (!ACCOUNT_KEY.test(key)) throw Object.assign(new Error("account_key"), { code: "network" });
-    const device = { id, token, account, key, base: server, name: computerName() };
+    if (!active()) return null;
+    if (installing && before?.base === server && before.key === key) return { kept: true };
     try {
       room.write(device);
-      const saved = locked(paths.device, (held) => {
-        if (!current() || !held()) return false;
+      if (pending) locked(paths.device, (held) => {
+        if (active()) writeJson(paths.pairing, { ...attempt, token }, held);
+      });
+    } catch (error) {
+      throw unwritten(error);
+    }
+    if (!active()) return null;
+    if (pending && choose) {
+      timer = setInterval(() => {
+        if (active()) progress(device, request, true).catch(() => {});
+        else clearInterval(timer);
+      }, 20_000);
+    }
+    const level = choose && await choose();
+    clearInterval(timer);
+    if ((choose && !level) || !active()) return null;
+    if (pending) await progress(device, request, false);
+    try {
+      saved = locked(paths.device, (held) => {
+        if (!active() || !held()) return false;
+        if (installing && before) {
+          // A different account has its own access file. Prepare that before giving up the current connection.
+          if (before.key === key) throw new Error("account");
+          const file = path.join(accountDir(paths, key), "access.json");
+          new Access({ file, device: id, own: [paths.home, paths.files] }).begin(level, browser);
+        }
         room.settle();
         sweep(paths.left);
         return true;
       });
-      if (!saved) {
-        await release(device, request);
-        return null;
-      }
     } catch (error) {
-      await release(device, request);
       throw unwritten(error);
     }
-    return { ...device, dir: accountDir(paths, key), browser };
+    return saved ? { ...device, dir: accountDir(paths, key), browser, level } : null;
   } finally {
-    room.drop();
+    clearInterval(timer);
+    room?.drop();
+    if (device && !saved) await release(device, request);
+    try {
+      locked(paths.device, () => { if (mine()) sweep(paths.pairing); });
+    } catch { /* The next attempt replaces the mark. */ }
   }
 }
 

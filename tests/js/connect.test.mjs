@@ -24,7 +24,7 @@ afterEach(() => { contexts.splice(0).forEach(ctx => ctx.window.close()); vi.rest
 const settle = w => new Promise(done => { w.setTimeout(done, 20); });
 async function boot(devices = [computer()], { plans = { claude: true, chatgpt: true }, answer, list = {}, pick = null, chats = false } = {}) {
   const calls = [];
-  const ctx = loadScripts(['static/js/connect.js', ...(chats ? ['static/js/connect-chats.js'] : [])], {
+  const ctx = loadScripts(['static/js/connect-details.js', 'static/js/connect.js', ...(chats ? ['static/js/connect-chats.js'] : [])], {
     body: '<div id="bookmarksContainer"></div>',
     before(w) {
       w.auth = { currentUser: { uid: 'u1', getIdToken: async () => 'token' } };
@@ -482,6 +482,16 @@ describe('the pick', () => {
     expect(alone.connect.sendBlocker('plan:claude:m1').action).toBe('choose-model');
   });
 
+  it('keeps a new refusal without a reset time after an older full window', async () => {
+    const claude = { state: 'limited', detail: 'limit_reached', models: [model('m1')],
+      usage: [{ window: 'five_hour', used: 1, resets_at: iso(Date.now() - HOUR) }] };
+    const { connect } = await boot([computer({ providers: { claude } })]);
+    const device = connect.devices()[0];
+    expect(connect.blocked(device, 'claude')).toEqual({ kind: 'limited', words: 'Used up for now.' });
+    device.providers.claude.usage.push({ window: 'seven_day', left: 0.6, resetsAt: iso(Date.now() + HOUR) });
+    expect(connect.leftOf(device, 'claude')).toBeNull();
+  });
+
   it('is free again once the limit has been refilled', async () => {
     const { connect } = await boot([computer({ providers: { claude: { state: 'limited', models: [model('m1')],
       usage: [{ window: 'five_hour', used: 1, resets_at: iso(Date.now() - HOUR) }] } } })]);
@@ -552,7 +562,14 @@ describe('the card of a message that stopped', () => {
     const shared = card(connect, 'limit_reached', { plan: 'chatgpt' });
     expect(shared).toMatchObject({ title: 'Your ChatGPT limit for consens is used up', body: expect.not.stringMatching(/free again|signed in/) });
     expect(shared.actions.some(({ href }) => /chatgpt\.com/.test(href))).toBe(true);
-    expect(shared.actions).toContainEqual(['switch-account', 'Use another account']);
+    const change = ['switch-account', 'Use another account'];
+    expect(shared.actions).not.toContainEqual(change);
+    for (const [installs, busy, offered] of [[2, false, false], [3, true, false], [3, false, true]]) {
+      connect.devices()[0].installs = installs;
+      connect.devices()[0].providers.chatgpt.busy = busy;
+      const actions = card(connect, 'limit_reached', { plan: 'chatgpt' }).actions;
+      expect(actions.some(action => action[0] === change[0])).toBe(offered);
+    }
     connect.devices()[0].providers.chatgpt.account = 'c…o@g…l.com';
     expect(card(connect, 'limit_reached', { plan: 'chatgpt' }).body).toMatch(/^consens is signed in to ChatGPT as c…o@g…l\.com\. /);
   });
@@ -762,7 +779,7 @@ describe('the chats this browser remembers', () => {
   });
 
   it('of another account are never shown', async () => {
-    const ctx = loadScripts(['static/js/connect.js', 'static/js/connect-chats.js'], { body: '<div id="bookmarksContainer"></div>', before(w) {
+    const ctx = loadScripts(['static/js/connect-details.js', 'static/js/connect.js', 'static/js/connect-chats.js'], { body: '<div id="bookmarksContainer"></div>', before(w) {
       w.localStorage.setItem(KEY, JSON.stringify({ uid: 'someone', chats: [{ id: id(1), title: 'Theirs', time: iso(0), plan: 'claude' }] }));
       w.auth = { currentUser: { uid: 'u1', getIdToken: async () => 'token' } };
       w.App = { bookmarkUi: { addListRows: vi.fn() } };
@@ -1054,4 +1071,25 @@ describe("Automatic on the user's own plans", () => {
     expect(connect.automatic.pending(error, OWN)).toContain("another plan");
     expect(frame("error", { code: "limit_reached", balance: "other" }).balance).toBeUndefined();
   });
+});
+
+it("takes the latest confirmed limit, including when a full window is already over", async () => {
+  const at = Date.now() + HOUR;
+  for (const earlier of [at - 2 * HOUR, at - HOUR / 2]) {
+    const claude = { ...ready(), state: "limited", resets_at: at, usage: [{ window: "five_hour", used: 1, resets_at: iso(earlier) }] };
+    const { connect, w } = await boot([computer({ providers: { claude } })]);
+    const when = new Date(at).toDateString() === new Date().toDateString() ? w.App.format.time(at) : w.App.format.upcoming(at);
+    expect(connect.sendBlocker("plan:claude:m1")?.message).toContain(when);
+  }
+});
+
+it("reports sign-in outcomes separately and explains plan errors without claiming sign-out", async () => {
+  const attempt = { result: "rejected", detail: "provider_busy", at: Date.now() };
+  const chatgpt = { ...ready(), busy: true, attempt, models_stale: true };
+  for (const [detail, expected] of [["update_manual", "Update Claude Code"], ["claude_api", "a paid plan"], ["update_failed", "The update failed"], ["plan_permission", "Allow consens"]]) {
+    const plan = detail === "plan_permission" ? "chatgpt" : "claude";
+    const { connect } = await boot([computer({ installs: 3, providers: { chatgpt, [plan]: { ...chatgpt, state: "error", detail } } })]);
+    expect(connect.devices()[0]).toMatchObject({ installs: 3, providers: { chatgpt: { busy: true, attempt, modelsStale: true } } });
+    expect(connect.blocked(connect.devices()[0], plan).words).toContain(expected);
+  }
 });

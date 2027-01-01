@@ -176,7 +176,7 @@ class Program:
         """As a person does it: in a terminal, which asks for the account, this browser and the level."""
         done = subprocess.run(
             [sys.executable, str(ROOT / "tests/connect/terminal.py"), shutil.which("node"), str(self.entry), "pair", code],
-            input=b"j\nn\n3\n", capture_output=True, env=self.env, timeout=60, check=False)
+            input=b"j\nj\n3\n", capture_output=True, env=self.env, timeout=60, check=False)
         assert (self.home / "device.json").exists(), done.stdout.decode(errors="replace")[-600:]
 
     def start(self):
@@ -367,7 +367,7 @@ def test_an_own_plan_from_the_pairing_to_the_goodbye(browser, server, tmp_path):
         page = desk.page
 
         # Pairing, with the line from the page.
-        page.evaluate("() => { App.connectSetup.open({ terminal: true }); }")
+        page.evaluate("() => { App.connectSetup.open({ terminal: true, plan: 'claude' }); }")
         dialog = page.locator("#connectDialog")
         command = dialog.locator("code")
         expect(command).to_contain_text(re.compile(r"[0-9A-Z]{5}-[0-9A-Z]{5}"))

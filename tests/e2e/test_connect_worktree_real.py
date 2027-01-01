@@ -73,7 +73,7 @@ def test_from_the_choice_of_a_branch_to_the_merge(browser, server, shop, tmp_pat
     page = desk.page
     try:
         person = Person(server, tmp_path / "home", page.evaluate("() => App.connectSetup.newPairing()")["code"])
-        person.does("grant", level="all")
+        person.does("grant", level="all", confirmed=True)
         person.does("folder", path=str(shop))
         for _ in range(100):
             page.evaluate("() => App.connect.load({ force: true })")
