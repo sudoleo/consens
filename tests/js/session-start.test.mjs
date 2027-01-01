@@ -69,7 +69,7 @@ describe("a signed-in start", () => {
       requests.push({ url, token: token.replace("Bearer ", ""), answer: resolve, fail: reject });
     }));
     const auth = { currentUser: null };
-    const calls = { errors: 0 };
+    const calls = { errors: 0, followed: [] };
     const signIn = Function("window", "document", "fetch", "auth", "calls", "console", "localStorage", `
       const SIGNED_IN_RETURN = "";
       const keptPlanChats = ${keptPlanChats};
@@ -81,7 +81,7 @@ describe("a signed-in start", () => {
         clearAccountMenuDocumentListener = nothing, setBookmarksAccess = nothing, closeAuthModal = nothing,
         hideEmailVerificationGate = nothing, trackAppEvent = nothing, publishAuthState = nothing,
         saveKeptBookmarks = nothing, restoreRegistryRunRows = nothing, renderBookmarksLoadMore = nothing,
-        syncActiveBookmark = nothing, followAccount = nothing;
+        syncActiveBookmark = nothing, followAccount = uid => { calls.followed.push(uid); };
       const endedSession = { onPurpose: () => true, note: nothing, signedIn: nothing };
       const renderBookmarksLoadError = () => { calls.errors += 1; };
       const upsertBookmarkMeta = item => {
@@ -193,12 +193,23 @@ describe("a signed-in start", () => {
       expect(app.sent(LIST)).toHaveLength(2);
       app.sent(LIST)[1].fail(new TypeError("Failed to fetch"));
       await vi.advanceTimersByTimeAsync(5100);
-      expect(app.calls.errors).toBe(1);
+      expect([app.calls.errors, app.calls.followed]).toEqual([1, []]);
       app.sent(LIST)[2].answer(chats("a1"));
       await vi.advanceTimersByTimeAsync(120000);
+      // From then on it hears of the other devices, as after a start without trouble.
+      expect(app.calls.followed).toEqual(["a"]);
       expect(app.rows()).toEqual(["a1"]);
       expect(app.sent(LIST)).toHaveLength(3);
     } finally { vi.useRealTimers(); }
+  });
+
+  it("says whether the account or the connection kept it from starting", async () => {
+    const app = await page();
+    await app.startApp();
+    app.window.App.userError = { kind: error => (error?.message === "Failed to fetch" ? "unreachable" : "unknown") };
+    await app.become("a");
+    app.sent("/user_status")[0].fail(new TypeError("Failed to fetch"));
+    await vi.waitFor(() => expect(app.window.App.agentAccessCheck).toMatchObject({ uid: "a", failed: true, network: true }));
   });
 
   it("does not wait for a connection that went quiet", async () => {
@@ -210,7 +221,7 @@ describe("a signed-in start", () => {
       await vi.advanceTimersByTimeAsync(29000);
       expect(app.sent("/user_status")).toHaveLength(1);
       await vi.advanceTimersByTimeAsync(4000);
-      expect(app.window.App.agentAccessCheck).toMatchObject({ uid: "a", failed: true });
+      expect(app.window.App.agentAccessCheck).toMatchObject({ uid: "a", failed: true, network: false });
       expect(app.calls.errors).toBe(1);
       expect(app.sent("/user_status")).toHaveLength(2);
       expect(app.sent(LIST)).toHaveLength(2);

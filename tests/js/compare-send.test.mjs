@@ -98,6 +98,88 @@ describe("Compare: the one run the browser starts besides Agent", () => {
     dom.window.close();
   });
 
+  it.each(["read", "missing", "other words"])("waits for a file still being read and goes by itself, once (%s)", async what => {
+    const { window, document, dom } = boot();
+    const field = document.getElementById("questionInput"), read = Promise.withResolvers();
+    let importing = true;
+    window.App.attachments = { isImporting: () => importing, imported: () => read.promise };
+    window.updateQuestionInputAccess = vi.fn(() => true);
+    field.value = "What is this?";
+    const sent = window.sendQuestion();
+    await window.sendQuestion();
+    expect([window.App.sendWaits(), window.streamSSERequest.mock.calls.length, window.App.showPopup.mock.calls.length]).toEqual([true, 0, 0]);
+    if (what === "other words") field.value = "And this?";
+    importing = false;
+    read.resolve(what !== "missing");
+    await sent;
+    expect([window.App.sendWaits(), window.streamSSERequest.mock.calls.length]).toEqual([false, what === "read" ? 2 : 0]);
+    dom.window.close();
+  });
+
+  it.each([["behind it", "What is this? And that", "And that"], ["in it", "What was this?", "What was this?"]])("sends the message as it stood when Send was pressed (words written %s)", async (where, typed, left) => {
+    const { window, document, registry, dom } = boot();
+    const field = document.getElementById("questionInput"), read = Promise.withResolvers();
+    const write = value => { field.value = value; field.dispatchEvent(new window.Event("input", { bubbles: true })); };
+    let importing = true;
+    window.App.attachments = { isImporting: () => importing, imported: () => read.promise };
+    window.updateQuestionInputAccess = vi.fn(() => true);
+    const said = [];
+    let stands = "";
+    window.App.composerNotice = { show(words) { said.push(words); stands = words; }, clear() { stands = ""; }, current: () => stands };
+    write("What is this?");
+    const sent = window.sendQuestion();
+    await vi.waitFor(() => expect(window.App.sendWaits()).toBe(true));
+    write(typed);
+    importing = false;
+    read.resolve(true);
+    await sent;
+    await new Promise(resolve => setTimeout(resolve));
+    const goes = where === "behind it";
+    expect([registry.visible()?.question, field.value]).toEqual([goes ? "What is this?" : undefined, left]);
+    // What did not go says so.
+    expect(said.some(words => words.startsWith("You changed the message"))).toBe(!goes);
+    if (!goes) {
+      await window.sendQuestion();
+      expect([registry.visible()?.question, stands]).toEqual([left, ""]);
+    }
+    dom.window.close();
+  });
+
+  it("still goes when a picture is taken out while the others are being read", async () => {
+    const { window, document, registry, dom } = boot();
+    const field = document.getElementById("questionInput"), read = Promise.withResolvers();
+    window.App.attachments = { isImporting: () => true, imported: () => read.promise };
+    window.updateQuestionInputAccess = vi.fn(() => true);
+    field.value = "Compare [Image 1] [Image 2] ";
+    const sent = window.sendQuestion();
+    await vi.waitFor(() => expect(window.App.sendWaits()).toBe(true));
+    // As attachments.js unpoint() does it.
+    const without = text => text.replace("[Image 2] ", "");
+    window.App.repress(without);
+    field.value = without(field.value);
+    field.dispatchEvent(new window.Event("input", { bubbles: true }));
+    window.App.attachments.isImporting = () => false;
+    read.resolve(true);
+    await sent;
+    expect(registry.visible()?.question).toBe("Compare [Image 1]");
+    dom.window.close();
+  });
+
+  it("gives the words behind the message back when it does not go after all", async () => {
+    const { window, document, registry, dom } = boot();
+    const field = document.getElementById("questionInput"), read = Promise.withResolvers();
+    window.App.attachments = { isImporting: () => true, imported: () => read.promise };
+    window.updateQuestionInputAccess = vi.fn(() => false);
+    field.value = "One";
+    const sent = window.sendQuestion();
+    await vi.waitFor(() => expect(window.App.sendWaits()).toBe(true));
+    field.value = "One, two";
+    read.resolve(true);
+    await sent;
+    expect([registry.visible()?.question, field.value]).toEqual([undefined, "One, two"]);
+    dom.window.close();
+  });
+
   it("keeps a partial answer readable and fails only when no model answered", async () => {
     const { window, document, registry, dom } = boot();
     window.streamSSERequest.mockImplementation(async url => ({

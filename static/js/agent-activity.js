@@ -432,19 +432,21 @@
       || gapEl.textContent !== gap || (Boolean(timeEl.dataset.unit) && timeEl.dataset.unit !== slot) || noted);
     const from = resize ? view.title.getBoundingClientRect().width : 0;
     if (resize) cancelMotion(view.slotMotion);
-    if (verbEl.textContent !== window.App.t(verb)) verbEl.textContent = verb;
+    // In the page's language at once: the page would translate it only after
+    // this, and the glide would hold the narrower English words' width.
+    write(verbEl, verb);
     // While it works, the verb it will end with stands invisibly in the same
     // cell (agent-chat.css), so the field is as wide as the wider one; it is
     // no text of the title. Once it is over the clock is still and the field
     // takes its own words: "Fertig nach" kept the width of "Arbeitet seit",
     // a double gap before the time.
-    const paired = now && verb === SETTLED_VERBS.running ? SETTLED_VERBS.done : "";
+    const paired = now && verb === SETTLED_VERBS.running ? window.App.t(SETTLED_VERBS.done) : "";
     const holder = verbEl.parentElement;
     if (paired) {
       if (holder.dataset.ghost !== paired) holder.dataset.ghost = paired;
     } else if (holder.hasAttribute('data-ghost')) delete holder.dataset.ghost;
     if (gapEl.textContent !== gap) gapEl.textContent = gap;
-    if (timeEl.textContent !== window.App.t(time)) timeEl.textContent = time;
+    write(timeEl, time);
     if (timeEl.dataset.unit !== slot) timeEl.dataset.unit = slot;
     if (noted) writeNote(view, parts, by, forms, said, note?.open);
     if (!resize) return;
@@ -472,6 +474,10 @@
       { width: `${to}px`, minWidth: `${to}px`, overflow: 'clip', whiteSpace: 'nowrap' },
     ], settle) : null;
     if (!view.slotMotion) settle();
+  }
+  function write(node, words) {
+    const text = window.App.t(words);
+    if (node.textContent !== text) node.textContent = text;
   }
   // `now`: the phase of a running run, or null once it is over. While it
   // waits for the user the clock stands still.
@@ -541,7 +547,7 @@
             phrase.dataset.least = forms.least;
             phrase.classList.toggle('is-partial', forms.partial === true);
           }
-        } else phrase.textContent = part;
+        } else write(phrase, part);
         // The first phrase opens the line where the time gives way.
         if (!index) phrase.classList.add('is-first');
         if (index === open) phrase.classList.add('is-open');
@@ -1310,6 +1316,9 @@
   const between = (least, value, most) => Math.min(most, Math.max(least, value));
   const thoughtDwell = text => between(4000, text.length * 55, 9000);
   const stepDwell = text => between(STATUS_DWELL_MS, App.t(text).length * 55, 4000);
+  // The files of the message on their way, `at` the one of `of`.
+  const uploads = ({ at, of, pictures }) => (of < 2 ? pictures ? 'Uploading your picture…' : 'Uploading your file…'
+    : App.t(pictures ? 'Uploading picture {at} of {of}…' : 'Uploading file {at} of {of}…', { at, of }));
   const WAITS = new Set(['Analyzing your message…', 'Thinking…', 'Read by the agent']);
   function pace(view, id, text, dwell) {
     const lines = view.paced ||= new Map();
@@ -1377,7 +1386,8 @@
   // have none). While words arrive they are the sign of work, and an answer
   // that pauses for a breath must not make it flicker.
   const STILL_MS = 1200;
-  function follow(view, host, text, answerText, picture = false) {
+  // `cut`: no word can arrive, so there is no breath to wait for.
+  function follow(view, host, text, answerText, picture = false, cut = false) {
     const row = host.parentElement?.querySelector(':scope > .agent-answer-pending');
     if (!row) return;
     const now = performance.now();
@@ -1386,7 +1396,7 @@
     row.classList.toggle('is-under-picture', picture);
     if (view.stillText !== answerText) { view.stillText = answerText; view.stillSince = now; }
     clearTimeout(view.stillTimer);
-    const left = view.stillSince + STILL_MS - now;
+    const left = cut ? 0 : view.stillSince + STILL_MS - now;
     if (!text || left > 0) {
       if (!row.hidden) row.hidden = true;
       if (text) view.stillTimer = setTimeout(() => { if (view.running && host._agentActivity === view) say(); }, left);
@@ -3133,7 +3143,7 @@
   }
   function renderActivity(host, { events = [], usage = null, running = false, responding = false,
     status = "succeeded", truncated = false, finishReason = "", review = null, answerText = '', settings = null, elapsedMs = null,
-    highlights = [], steering = null, reactions = null, reconnecting = false, computer = '', vm = null, vmRestore = null, reviewEnded, refines = false,
+    highlights = [], steering = null, reactions = null, reconnecting = false, unreachable = false, uploading = null, computer = '', vm = null, vmRestore = null, reviewEnded, refines = false,
     reviewLive = false, runId = '', streamBody = null } = {}) {
     if (!host) return;
     // A reaction stands at the words it is about, never as a message of its own.
@@ -3318,14 +3328,16 @@
     // The start of a workspace has a countdown, every helper a clock of its own (helper-bar.js).
     const takesTime = calm && step && step === activeTool && !answerChecks.has(step.name) && !starting(step) && !helpers.length;
     // `computer`: the user's own plan answers there, and it is the one away.
-    const heading = running && reconnecting ? (computer ? App.t('Waiting for {computer}…', { computer }) : 'Reconnecting…')
+    // Nobody has to do anything, and the line says so. The computer is the one
+    // away only as long as this device itself is connected.
+    const heading = running && reconnecting ? (computer && !unreachable ? App.t('Waiting for {computer}…', { computer }) : 'No connection. Continues by itself…')
       : asking ? 'Waiting for you' : held ? 'Paused' : queued ? (
         latest.short === 'folder' ? 'Waiting for this folder to be free…'
           : latest.short === 'easy' ? 'Waiting because you’re going easy on your computer…'
           : latest.short === 'memory' ? 'Starts as soon as there is memory free…' : 'Starts as soon as there is room…'
       ) : waiting ? 'Waiting for available tokens…' : reviewStage || (retrying && notAnswering(settings)) || (compacting && 'Summarizing earlier messages…')
       || (step ? (calm || step === written ? timed(calmStep(step, Boolean(device)), takesTime ? stepTime(view, step) : '') : stepLabel(step)) : writing ? 'Writing answer…'
-        : awaitingReply ? 'Read by the agent' : opening ? 'Analyzing your message…' : 'Thinking…');
+        : awaitingReply ? 'Read by the agent' : opening ? (uploading ? uploads(uploading) : 'Analyzing your message…') : 'Thinking…');
     // A complete, checked answer whose run failed afterwards reads as done:
     // the same rule as failureNote.
     const settled = status === 'failed' && !running && answerText
@@ -3343,7 +3355,9 @@
       && Boolean(String(answerText || '').trim());
     // A separate line would collapse above an already readable answer
     // just as the first correction becomes tappable.
-    const inlinePhase = !held && !reconnecting && !waiting;
+    // Nor does a lost connection: over the answer its line would push down
+    // the words being read, and far from them nobody would see it.
+    const inlinePhase = !held && !waiting;
     // The answer stands and is checked while its run still counts: the head
     // reads as it will after the hand-over, with the time it stood at.
     const stands = answering && inlinePhase && refines && Boolean(review?.versions?.length);
@@ -3356,7 +3370,7 @@
     const followingReview = !running && reviewLive && !reviewEnded;
     const progressLabel = (answering || followingReview) && inlinePhase
       ? App.agentReview?.refiningProgress?.(review) : '';
-    view.liveVerb = queued ? HEAD_VERBS.queued : inlinePhase && answering && refines && !stands ? 'Writing' : '';
+    view.liveVerb = queued ? HEAD_VERBS.queued : inlinePhase && !reconnecting && answering && refines && !stands ? 'Writing' : '';
     const shownSettings = settings || events.findLast(item => item.settings)?.settings;
     const other = running ? '' : reroutedNote(shownSettings);
     const note = progressLabel ? { parts: [progressLabel] } : other ? { ...checkNote, parts: [...checkNote?.parts || [], other] } : checkNote;
@@ -3390,7 +3404,7 @@
       && (item.status === 'succeeded' || (item.status === 'running' && item.width && item.height)));
     const under = pictured && (!answering || !inlinePhase) && !saving && !reviewing;
     follow(view, host, under ? (activeTool?.name === 'create_image' && inlinePhase ? '' : heading)
-      : view.details.classList.contains('is-answering') ? (behind && inlinePhase ? calmStep(behind, Boolean(device)) : writing && inlinePhase ? 'Still writing…' : heading) : '', answerText, under);
+      : view.details.classList.contains('is-answering') ? (reconnecting ? heading : behind && inlinePhase ? calmStep(behind, Boolean(device)) : writing && inlinePhase ? 'Still writing…' : heading) : '', answerText, under, reconnecting);
     view.details.classList.toggle("is-refining", refining);
     if (view.details.dataset.status !== status) view.details.dataset.status = status;
     // Completion collapses a manually opened live history only offscreen
@@ -3469,7 +3483,7 @@
         // While it thinks, the thought itself is the sign of work.
         if (step || !thought) view.stepOver = 0;
         if (step || !thought) lines.push({ id: 'calm-status', kind: 'step', current: true, fade: true,
-          text: pace(view, 'calm-status', heading, WAITS.has(heading) ? WAIT_DWELL_MS : stepDwell(heading)) });
+          text: pace(view, 'calm-status', heading, WAITS.has(heading) || uploading ? WAIT_DWELL_MS : stepDwell(heading)) });
         else {
           const kept = lastStep(view);
           if (kept) lines.push({ id: 'calm-status', kind: 'step', current: false, fade: true, text: kept });
@@ -3489,7 +3503,7 @@
     // One that went back to the field is off the page. Read after all, it comes in anew.
     for (const id of view.placed) if (!messages.some(message => message.id === id)) view.placed.delete(id);
     if (pictured) lines = lines.filter(item => !['calm-thought', 'calm-status', 'waiting', 'comparison-highlight'].includes(item.id));
-    const standing = (answering || refining) && !held && !pictured && !telling && (reconnecting || waiting);
+    const standing = (answering || refining) && !held && !pictured && !telling && waiting;
     const firstWord = (!view.answered || view.writingSteps) && !writingSteps && !telling && !standing && !pictured
       && (answering || (!running && Boolean(answerText?.trim())))
       && !view.preview.hidden && !view.details.open && view.preview.childElementCount > (view.writingSteps ? 0 : 1);

@@ -522,6 +522,7 @@
 
   let noticeTimer = 0;
   let noticeFor = null;
+  let noticeWords = "";
   let noticeMotion = null;
   let noticeClosing = false;
 
@@ -560,7 +561,7 @@
       // A notice still folding away is taken over by this one: its fold
       // turns around instead of hiding the new words when it ends.
       const wasHidden = el.hidden || noticeClosing;
-      el.textContent = String(message || "");
+      el.textContent = noticeWords = String(message || "");
       el.dataset.tone = tone;
       el.hidden = !message;
       if (wasHidden && message) foldNotice(el, true);
@@ -587,9 +588,10 @@
       }
       noticeFor = null;
     },
+    // What show() was given: i18n.js translates the words on the page.
     current() {
       const el = document.getElementById("composerInputNotice");
-      return el && !el.hidden ? el.textContent : "";
+      return el && !el.hidden ? noticeWords : "";
     },
   };
   // Changing what the notice is about takes it away.

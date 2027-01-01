@@ -171,8 +171,8 @@ läuft im Hintergrund.
   Statt der Abdeckung stehen ab dem ersten Bild Modellname, Prüferzeile und
   Leiste vom letzten leeren Start. Gespeichert werden Sprache, Modell,
   Prüfertext, Anbieterkürzel, Gast und ob es den temporären Chat gibt, nie
-  ein Text, ein Chat oder ein Konto. `/app` beginnt nach einem Kaltstart
-  immer leer, deshalb gilt er auch nach einer Unterhaltung. An- oder
+  ein Text, ein Chat oder ein Konto. Er gilt auch nach einer Unterhaltung,
+  sobald der Chat darin nicht mehr von selbst aufgeht (`ChatMemory`). An- oder
   Abmeldung hinter einer anderen Ansicht und der Entwurf eines Gasts
   löschen ihn. `Shell.start` hält ihn, bis die Seite bereit ist und ein
   Modell nennt, dann wechselt alles in einem Schritt. Nennt sie keines,
@@ -322,6 +322,16 @@ sucht sie im Fenster):
   als dreimal (`Shell.endLimit`), lädt die App nicht weiter: Es steht „consens
   ist nicht erreichbar“ da, und **Erneut versuchen** öffnet den
   Startbildschirm statt desselben Chats.
+- **Beendet iOS die ganze App**, beginnt sie mit dem Chat, in dem sie verlassen
+  wurde, wenn das höchstens eine Stunde her ist (`ChatMemory`, UserDefaults
+  `consens.chat.v1`, nur Kennung und Zeit; `Shell.leftForeground` schreibt,
+  `Shell.start` liest). Danach, aus einem neuen Chat oder aus Watches steht
+  der leere Start da. Ein Widget-Link, „Neuer Chat“ am Symbol und eine
+  Mitteilung gehen vor. Gehört der Chat zu einem anderen Konto oder ist er
+  gelöscht, zeigt die Seite den Start (`chat-address.js`).
+  Solange ein Chat oder eine andere Seite unterwegs ist
+  (`Shell.opensElsewhere`), zeigt die App nur die Abdeckung und kein
+  Startfeld; Feld und Chat kommen zusammen.
 - **Tippen auf die Statusleiste** scrollt die Scroll-View der WebView nach
   oben (`scrollsToTop` bleibt an). Der Thread scrollt im Dokument, nicht in
   einem eigenen Kasten; ein innerer Scroll-Bereich (ein Blatt) folgt dem
@@ -1001,7 +1011,7 @@ App-Version**.
   `{version, can(name), saveFile(blob, name), openExternal(url),
   setAppearance('light'|'dark'), setNavigation({tab, visible, language}),
   signInWithGoogle(), webSignIn(url), haptic(kind),
-  share(content), ready(), pickFiles({source, count, maxBytes}),
+  share(content), ready(), pickFiles({source, count, maxBytes, onPicked}),
   sharedItems(action, id), widgetAccess({action, token})}`. Jede Methode gibt ein Promise; eine Absage
   wirft einen `Error` mit `.code`.
 - Steht die Brücke (`App.native` nicht `null`), trägt `<html>` die Klasse
@@ -1045,7 +1055,7 @@ App-Version**.
 | `share` | `{title?, text?, url?}` (Text oder Link nötig, Link nur `http(s)`) | `{completed}`: geteilt oder Sheet geschlossen | `App.share(...)`; im Browser `navigator.share` |
 | `shared-items` | `{action: "take"}`, `{action: "done", id}` oder `{action: "clear"}` | `take`: `{id, text?, files}` wie bei `pick-files`, ohne `id`, wenn nichts mehr wartet; sonst `{}` | `App.native.sharedItems(action, id)`; `native-shared.js` (oben, „Aus anderen Apps teilen“) |
 | `ready` | `{}` | `{}` | `native-bridge.js` sagt es selbst, sobald die Seite gemalt hat; die Abdeckung fällt |
-| `pick-files` | `{source, count, maxBytes}`: `source` `camera`, `photos` oder `files`, `count` 1–10, `maxBytes` bis 64 MB | `{files: [{name, mime, size, data?}]}`, leer, wenn die Person schließt; `data` Base64, fehlt über `maxBytes`; ohne Kamera `unsupported` | `App.native.pickFiles(...)` gibt `File`-Objekte; die Kacheln Kamera, Fotos und Dateien im (+)-Menü (unten, „Dateien auswählen“) |
+| `pick-files` | `{source, count, maxBytes}`: `source` `camera`, `photos` oder `files`, `count` 1–10, `maxBytes` bis 64 MB | `{files: [{name, mime, size, data?}]}`, leer, wenn die Person schließt; `data` Base64, fehlt über `maxBytes`; ohne Kamera `unsupported` | `App.native.pickFiles(...)` gibt `File`-Objekte; die Kacheln Kamera, Fotos und Dateien im (+)-Menü (unten, „Dateien auswählen“). Sobald die Auswahl schließt, sendet die App `consens-native:picked` mit `{files: [{name, mime}]}` (`PickedNames`); das Lesen und Umwandeln dauert länger |
 | `microphone` | keine Anfrage | keine | `NSMicrophoneUsageDescription` ist vorhanden. WebKit fragt beim Diktieren über `getUserMedia` nach der Freigabe. Alte Versionen ohne diese Fähigkeit zeigen kein Mikrofon. |
 | `keyboard` | keine Anfrage: die App sendet `consens-native:keyboard` | keine | `composer-keyboard.js` (oben, „Tastatur“); eine Anfrage ist `unsupported` |
 | `transparency` | keine Anfrage: die App sendet `consens-native:transparency` mit `{reduced, contrast}` nach jedem `ready` und bei jeder Änderung | keine | `native-bridge.js` setzt `html.no-glass` und `html.more-contrast` („Glas oder fest“); eine Anfrage ist `unsupported` |

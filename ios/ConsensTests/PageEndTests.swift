@@ -47,6 +47,21 @@ import WebKit
         #expect(shell.page.url == shell.config.home)
     }
 
+    /// iOS ends the whole app in the background, and somebody comes back to it.
+    @Test(arguments: [("chat-1", nil, "chat=chat-1"), ("", nil, nil), ("chat-1", Entrance.newChat, nil)])
+    func theAppOpensOnTheChatItWasLeftIn(chat: String, by way: Entrance?, fragment: String?) async throws {
+        let store = Preferences()
+        let (shell, server, window) = try await opened(store)
+        try await until { shell.phase == .ready }
+        try await name(chat, in: shell)
+        shell.leftForeground()
+        close(server, window)
+        let again = try self.shell(at: server, store)
+        again.start()
+        if let way { again.enter(way) }
+        #expect(again.start == nil && again.address.fragment() == fragment)
+    }
+
     @Test func aPageThatNeverStandsIsNotLoadedForEver() async throws {
         let (shell, server, window) = try await opened()
         defer { close(server, window) }
@@ -91,16 +106,16 @@ import WebKit
         try await until { left == nil && page == nil }
     }
 
-    private func shell(at server: LocalPages) throws -> Shell {
+    private func shell(at server: LocalPages, _ store: Preferences = Preferences()) throws -> Shell {
         try Shell(
             config: AppConfig(origin: URL(string: "http://127.0.0.1:\(server.port)")!),
             google: GoogleSignIn(clientID: "891742860423-abc123def456.apps.googleusercontent.com"),
-            store: Preferences(), widgetCredentials: Credentials())
+            store: store, widgetCredentials: Credentials())
     }
 
-    private func opened() async throws -> (Shell, LocalPages, UIWindow) {
+    private func opened(_ store: Preferences = Preferences()) async throws -> (Shell, LocalPages, UIWindow) {
         let server = try await LocalPages.start()
-        let shell = try shell(at: server)
+        let shell = try shell(at: server, store)
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
         window.rootViewController = UIHostingController(
