@@ -277,10 +277,16 @@ def test_a_change_of_the_persons_own_in_the_way_is_named_before_and_kept_after(b
     desk = Device(browser, server, DESKTOP, pictures, "echt-eigenes")
     page, person = desk.page, None
 
-    def shots(name, at):
+    opener, panel = page.locator("#connectPanelButton"), page.locator("#connectPanel")
+
+    def shots(name, at, *, details=False):
         for width, height in ((1440, 900), (390, 844), (320, 568)):
             page.set_viewport_size({"width": width, "height": height})
             page.wait_for_timeout(350)
+            if details and opener.get_attribute("aria-expanded") == "false":
+                opener.click()
+            if details:
+                expect(at.locator(".agent-changes-kind").first).to_be_visible()
             at.evaluate("node => node.scrollIntoView({ block: 'start' })")
             page.wait_for_timeout(250)
             assert page.evaluate("() => document.documentElement.scrollWidth <= document.documentElement.clientWidth"), "nothing stands out at the side"
@@ -309,15 +315,16 @@ def test_a_change_of_the_persons_own_in_the_way_is_named_before_and_kept_after(b
         (project / "preis.txt").write_text(theirs, encoding="utf-8")
         (project / "texte.txt").write_text(ground.replace("zeile 2\n", "zeile 2, von mir\n"), encoding="utf-8")
         page.locator(".several-take:visible").first.click()
-        unfold(page.locator(".several-missing"))
-        rows = page.locator(".several-missing .agent-changes-file")
+        page.locator("#connectPanelButton.is-asking").click()
+        panel.get_by_role("button", name="2 Dateien noch nicht im Projekt").click()
+        rows = panel.locator(".agent-changes-file")
         expect(rows).to_have_count(2, timeout=15000)
         expect(rows.nth(0).locator(".agent-changes-kind")).to_have_text("Auch im Projekt geändert")
         expect(rows.nth(1).locator(".agent-changes-kind")).to_have_count(0)
-        shots("vorher", page.locator(".several-missing"))
-        page.set_viewport_size({"width": 320, "height": 568})
+        shots("vorher", panel.locator(".agent-changes"), details=True)
         expect(rows.nth(0).locator(".agent-changes-kind")).to_be_visible()
-        page.set_viewport_size({"width": 1440, "height": 900})
+        panel.locator(".connect-panel-level:not([inert]) [data-close]").click()
+        expect(panel).to_be_hidden()
 
         # The AI takes its own version of both, and says nothing of it.
         sends(page, "carry")

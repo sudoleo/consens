@@ -103,7 +103,9 @@ def test_from_the_choice_of_a_branch_to_the_merge(browser, server, shop, tmp_pat
         expect(card.locator(".agent-hold-evidence-text")).to_have_text("echo bereit > .setup-lief", timeout=20_000)
         read_as_seen(card)
         looks(desk, "setup", lambda: card)
-        card.get_by_role("button", name="Ausführen", exact=True).click()
+        expect(card.get_by_role("button", name="In diesem Projekt immer ausführen", exact=True)).to_be_visible()
+        expect(card.get_by_role("button", name="Ohne diesen Befehl fortfahren", exact=True)).to_be_visible()
+        card.get_by_role("button", name="Einmal ausführen", exact=True).click()
         answer = page.locator("#agentAnswerBody")
         expect(answer).to_contain_text("from the fake plan.", timeout=20_000)
 
