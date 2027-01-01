@@ -6,7 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { Copies } from "../../connect/project.mjs";
-import { Recovery } from "../../connect/recovery.mjs";
+import { look } from "../../connect/recovery.mjs";
 import { Repository } from "../../connect/repository.mjs";
 
 for (const shared of [false, true]) {
@@ -43,7 +43,7 @@ for (const shared of [false, true]) {
     const head = git("rev-parse", "HEAD");
     await copies.trees.commit(folder, "work");
     const start = performance.now();
-    const result = await copies.trees.merge(project, { branch: tree.branch, commit: git("rev-parse", tree.branch), head, into: "main", recovery: copies.recovery() });
+    const result = await copies.trees.merge(project, { branch: tree.branch, commit: git("rev-parse", tree.branch), head, into: "main" });
     merge.push(Math.round(performance.now() - start));
     assert.equal(result.files, 2);
     const before = performance.now();
@@ -56,11 +56,9 @@ for (const shared of [false, true]) {
     assert.ok(!fs.existsSync(copies.path(id)));
     discard.push(Math.round(performance.now() - before));
   }
-  const recovery = new Recovery();
   const start = performance.now();
-  const { bytes, copies: kept, merges, ticket } = await recovery.review(copies, "device");
-  assert.deepEqual([kept, merges], [5, 5]);
-  console.log("typical", JSON.stringify({ shared, bytes, merge, discard, review: Math.round(performance.now() - start) }));
-  assert.equal((await recovery.review(copies, "device", ticket)).released, bytes);
+  const { bytes, count } = await look(copies);
+  assert.equal(count, 10);
+  console.log("typical", JSON.stringify({ shared, bytes, merge, discard, look: Math.round(performance.now() - start) }));
   fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
 }

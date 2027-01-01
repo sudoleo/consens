@@ -1,16 +1,21 @@
 /** A prepared Git index cannot lock out editors. Keep the actual originals
- * and the previous index until both Git updates have succeeded. A stopped
- * transaction is evidence for manual recovery, never a script to replay. */
+ * and the previous index, whatever becomes of the two Git updates.
+ *
+ * A merge that stopped halfway, at a full disk for example, is settled by the
+ * next one that looks at the repository (`settle`): it goes by what is on the
+ * disk and by a plan in the private folder. A repository can hold anything,
+ * so nothing found there alone ever moves a file of the project. */
 import fs from "node:fs";
 import path from "node:path";
 import { createHash, randomBytes } from "node:crypto";
 import { setImmediate } from "node:timers/promises";
 
 import { inside, restoreName } from "./exchange.mjs";
-import { identityOf } from "./identity.mjs";
-import { writeJson } from "./paths.mjs";
-import { parts } from "./repository.mjs";
-import { contentOf, copyPlain, openNoLinks } from "./workspace.mjs";
+import { identityOf, sameFolder } from "./identity.mjs";
+import { noSpace, readJson, writeJson } from "./paths.mjs";
+import { Names, parts } from "./repository.mjs";
+import { say } from "./text.mjs";
+import { backupSlot, contentOf, copyPlain, openNoLinks } from "./workspace.mjs";
 
 const problem = (code, name) => Object.assign(new Error(code), { code, files: name ? [name] : [] });
 const exists = file => fs.lstatSync(file, { throwIfNoEntry: false });
@@ -23,6 +28,17 @@ const syncDir = dir => {
   if (process.platform !== "win32") sync(dir);
 };
 const native = name => name.split("/").join(path.sep);
+const numberOf = file => {
+  const stat = fs.lstatSync(file, { bigint: true, throwIfNoEntry: false });
+  return stat?.ino ? stat.dev + ":" + stat.ino : "";
+};
+const MARKER = "consens-merge";
+/** What a merge keeps beside the project while it works. */
+const AREA = /^consens-saved-[0-9a-f]{16}$/;
+/** Backups that cannot leave the volume of their project, by the names they have in the private folder. */
+export const HOUSE = "consens-backups";
+/** No merge takes that long. Another program can have the number of one that died. */
+const AT_WORK = 60 * 60_000;
 
 function version(root, file, blob = "") {
   const handle = openNoLinks(root, file, fs.constants.O_RDONLY);
@@ -65,14 +81,20 @@ export function records(raw, project) {
   return result;
 }
 
+/** Whether the program that wrote this is at work with it right now. In this process the turn of the repository says so. */
+function working({ pid, started }) {
+  if (!Number.isInteger(pid) || pid <= 0 || pid === process.pid || Math.abs(Date.now() - started) > AT_WORK) return false;
+  try { process.kill(pid, 0); return true; }
+  catch (error) { return error.code === "EPERM"; }
+}
+
 export class MergeFiles {
-  constructor(project, git, rows, common = git) {
-    this.project = project;
-    this.git = git;
-    this.rows = rows;
+  /** `recovery`: the private folder for backups. `title`: of the chat, for whoever looks there. */
+  constructor(project, git, rows, common = git, { recovery, title = "", into = "" }) {
+    Object.assign(this, { project, git, rows, recovery, title, into });
     // Removing a linked worktree also removes its private Git directory.
     this.common = common;
-    this.marker = path.join(common, "consens-merge");
+    this.marker = path.join(common, MARKER);
     this.dir = path.join(common, "consens-saved-" + randomBytes(8).toString("hex"));
     this.stage = path.join(this.dir, "new");
     this.old = path.join(this.dir, "old");
@@ -95,16 +117,19 @@ export class MergeFiles {
     }
   }
 
-  async prepare(ask, head, next, recovery) {
+  async prepare(ask, head, next) {
     if (fs.statSync(this.project).dev !== fs.statSync(this.common).dev) throw problem("merge_volume");
+    const began = { pid: process.pid, started: Date.now() };
+    // Known before any of it takes room, so that even a part of it is found.
+    this.slot = backupSlot(this.recovery, { project: this.project, title: this.title, kind: "merge", folder: this.dir, ...began });
     fs.mkdirSync(this.dir, { mode: 0o700 });
     // Test exclusive publication before making changes. The same file
     // publishes the recovery location only once the plan is durable.
-    const marker = path.join(this.dir, "consens-merge");
-    fs.writeFileSync(marker, path.basename(this.dir), { flag: "wx", mode: 0o600 });
+    const marker = path.join(this.dir, MARKER);
+    fs.writeFileSync(marker, [path.basename(this.dir), began.pid, began.started].join("\n"), { flag: "wx", mode: 0o600 });
     sync(marker);
     try { fs.linkSync(marker, marker + ".link"); }
-    catch { throw problem("merge_volume"); }
+    catch (error) { throw noSpace(error) ? error : problem("merge_volume"); }
     fs.unlinkSync(marker + ".link");
     for (const dir of [this.stage, this.old, this.undo]) fs.mkdirSync(dir, { mode: 0o700 });
     const index = path.join(this.dir, "index.before");
@@ -123,6 +148,8 @@ export class MergeFiles {
     // before renaming anything, even if the directory update never lands.
     fs.mkdirSync(this.original, { mode: 0o700 });
     for (const [i, row] of this.rows.entries()) {
+      // A full disk must not stop the files halfway for want of a folder.
+      if (row.before) fs.mkdirSync(path.join(this.old, path.dirname(native(row.name))), { recursive: true, mode: 0o700 });
       if (row.before && !row.stored) {
         const saved = path.join(this.original, row.slot);
         await copyPlain(this.project, native(row.name), saved, Infinity);
@@ -132,12 +159,13 @@ export class MergeFiles {
       if (row.put) row.after = version(this.stage, native(row.name)).sum;
       if (i % 64 === 63) await setImmediate();
     }
-    const plan = path.join(this.dir, "plan.json");
-    fs.writeFileSync(plan, JSON.stringify({ head, next, project: this.project, git: this.git, before: this.before, after: this.after, files: this.rows }), { flag: "wx", mode: 0o600 });
+    const plan = path.join(this.slot, "plan.json");
+    writeJson(plan, { dir: this.dir, made: identityOf(this.dir), project: this.project, at: identityOf(this.project), git: this.git, into: this.into, head, next, before: this.before, after: this.after, lock: numberOf(this.index + ".lock"), files: this.rows });
     sync(plan);
+    syncDir(this.slot);
+    syncDir(this.recovery);
     syncDir(this.original);
     syncDir(this.dir);
-    if (recovery) this.register(recovery);
     fs.linkSync(marker, this.marker);
     this.owned = true;
     syncDir(this.common);
@@ -145,7 +173,7 @@ export class MergeFiles {
 
   async install() {
     for (const [i, row] of this.rows.entries()) {
-      const file = native(row.name), saved = path.join(this.old, row.slot);
+      const file = native(row.name), saved = path.join(this.old, file);
       try {
         inside(this.project, path.dirname(file), at => {
           const target = at(path.basename(file));
@@ -153,17 +181,16 @@ export class MergeFiles {
             if (exists(saved)) throw problem("merge_recover");
             fs.renameSync(target, saved);
             row.moved = true;
-            if (version(this.old, row.slot).sum !== row.before) throw problem("merge_open", row.name);
+            if (version(this.old, file).sum !== row.before) throw problem("merge_open", row.name);
           }
           if (row.put) {
             const source = path.join(this.stage, file);
             fs.linkSync(source, target);
-            row.installed = true;
             fs.unlinkSync(source);
           }
         }, !row.before);
       } catch (error) {
-        if (error.code === "merge_recover") throw error;
+        if (error.code === "merge_recover" || noSpace(error)) throw error;
         throw problem("merge_open", row.name);
       }
       if (i % 64 === 63) await setImmediate();
@@ -171,74 +198,156 @@ export class MergeFiles {
     syncDir(this.old);
     for (const [i, row] of this.rows.entries()) {
       if (i % 64 === 63) await setImmediate();
-      if (row.moved && version(this.old, row.slot).sum !== row.before) throw problem("merge_open", row.name);
+      if (row.moved && version(this.old, native(row.name)).sum !== row.before) throw problem("merge_open", row.name);
     }
   }
 
-  // Capture before inspecting, including while rolling back. A newer save at
-  // either name must survive, even when it is a prefix of our planned result.
-  restore(row) {
-    const file = native(row.name), saved = path.join(this.old, row.slot);
-    inside(this.project, path.dirname(file), at => {
-      const target = at(path.basename(file));
-      if (row.installed && exists(target)) {
-        const kept = path.join(this.undo, row.slot);
-        fs.renameSync(target, kept);
-        if (version(this.undo, row.slot).sum !== row.after) {
-          restoreName(kept, target);
-          throw problem("merge_recover");
-        }
-      }
-      if (row.moved) {
-        restoreName(saved, target);
-      }
-    });
-  }
-
-  restoreIndex() {
-    if (!this.after || contentOf(this.git, "index") === this.before) return;
-    const lock = this.index + ".lock", saved = path.join(this.dir, "index.after");
-    fs.copyFileSync(path.join(this.dir, "index.before"), lock, fs.constants.COPYFILE_EXCL);
+  /** Before the marker nothing of the project was moved. What was only laid out for it is no backup, and would take the room the next attempt needs. */
+  abandon() {
+    if (this.owned) return;
     try {
-      if (contentOf(this.git, "index") !== this.after || contentOf(this.git, "index.lock") !== this.before) throw problem("merge_recover");
-      fs.renameSync(this.index, saved);
-      if (contentOf(this.dir, "index.after") !== this.after) {
-        fs.linkSync(saved, this.index);
-        throw problem("merge_recover");
+      if (this.slot && exists(this.dir)) fs.rmSync(this.dir, { recursive: true, maxRetries: 3 });
+      if (this.slot) fs.rmSync(this.slot, { recursive: true, maxRetries: 3 });
+    } catch { /* it is registered, and stays visible */ }
+  }
+}
+
+// Capture before inspecting. A newer save at either name must survive, even
+// when it is a prefix of the planned result. Each step can be the last one of
+// a process, so where a file is says what was done with it.
+function restore(plan, row) {
+  const file = native(row.name);
+  const [source, saved, kept] = [path.join(plan.dir, "new", file), path.join(plan.dir, "old", file), path.join(plan.dir, "undo", row.slot)];
+  const fresh = exists(source);
+  if (!exists(saved) && !exists(kept) && (!row.put || (fresh && fresh.nlink === 1))) return;
+  const ours = () => {
+    try { return version(path.dirname(kept), row.slot).sum === row.after; }
+    catch (error) { if (error.code === "merge_open") return false; throw error; }
+  };
+  try {
+    inside(plan.project, path.dirname(file), at => {
+      const target = at(path.basename(file)), found = exists(target);
+      if (row.put && !exists(kept) && found?.isFile() && (!fresh || numberOf(source) === numberOf(target))) {
+        fs.renameSync(target, kept);
+        if (fresh) fs.unlinkSync(source);
       }
-      fs.linkSync(lock, this.index);
-    } finally { fs.unlinkSync(lock); }
+      if (exists(kept) && !exists(target) && !ours()) restoreName(kept, target);
+      if (exists(saved) && !exists(target)) restoreName(saved, target);
+      // A file with two names is taken for somebody else's the next time.
+      for (const one of [kept, saved]) if (numberOf(one) && numberOf(one) === numberOf(target)) fs.unlinkSync(one);
+    }, Boolean(exists(saved)));
+  } catch (error) {
+    // Something newer has the place, and the original stays in the backup.
+    if (!["EEXIST", "ENOENT", "ENOTDIR", "ELOOP", "link"].includes(error.code) && error.message !== "link") throw error;
   }
+}
 
-  // Only the private account can make an entry eligible for space release.
-  // Never discover deletion targets by searching an arbitrary repository.
-  register(root) {
-    const slot = fs.mkdtempSync(path.join(root, "merge-"));
-    writeJson(path.join(slot, "origin.json"), { folder: this.dir, made: identityOf(this.dir), saved: Date.now() });
+/** Puts the index of before back, but only in the place of the one this merge made. */
+async function restoreIndex(plan, git) {
+  const index = path.join(plan.git, "index"), lock = index + ".lock", before = path.join(plan.dir, "index.before"), after = path.join(plan.dir, "index.after");
+  if (!exists(before) || (exists(index) && contentOf(plan.git, "index") === plan.before)) return;
+  // A second name takes no room, unlike a copy.
+  try { fs.linkSync(before, lock); }
+  catch (error) { throw error.code === "EEXIST" ? problem("merge_pending") : error; }
+  try {
+    if (exists(index)) {
+      // Git writes new times into an index it only looked at.
+      const ours = contentOf(plan.git, "index") === plan.after || await git(plan.git, ["diff-index", "--cached", "--quiet", plan.next, "--"], { env: { GIT_INDEX_FILE: index } }).then(() => true, error => {
+        if (error.exit === 1) return false;
+        throw error;
+      });
+      if (!ours) return;
+      fs.renameSync(index, after);
+    }
+    fs.linkSync(lock, index);
+  } finally { fs.unlinkSync(lock); }
+  // An index with a second name is left out of a copy of the project.
+  fs.unlinkSync(before);
+}
+
+/** A lock of Git that this merge took and could not give back. Any other one is somebody's who is at work. */
+function unlock(plan) {
+  const lock = path.join(plan.git, "index.lock"), number = numberOf(lock);
+  if (number && [plan.lock, numberOf(path.join(plan.dir, "index.before")), numberOf(path.join(plan.git, "index"))].includes(number)) fs.renameSync(lock, path.join(plan.dir, "index.left"));
+}
+
+const gone = file => { try { fs.unlinkSync(file); } catch (error) { if (error.code !== "ENOENT") throw error; } };
+
+/** Every merge written down in the private folder: `{slot, record}`. */
+export function merges(recovery) {
+  return fs.readdirSync(recovery).flatMap(name => {
+    try {
+      const slot = path.join(recovery, name), record = readJson(path.join(slot, "record.json"));
+      return record?.kind === "merge" && AREA.test(path.basename(record.folder)) ? [{ slot, record }] : [];
+    } catch { return []; }
+  });
+}
+
+/** Lays the backup of a merge beside the others. The rename keeps every file, also for an editor that still writes to it. */
+export function shelve({ slot, record }) {
+  const { folder: dir } = record, common = path.dirname(dir);
+  if (!exists(dir) || !exists(slot) || working(record)) return;
+  const move = (to, details) => {
+    if (exists(path.join(dir, "old"))) fs.renameSync(path.join(dir, "old"), path.join(to, "files"));
+    fs.renameSync(dir, details);
+  };
+  try { move(slot, path.join(slot, "details")); }
+  catch (error) {
+    // A program on Windows can hold a file in it. The next look tries again.
+    if (error.code !== "EXDEV") return;
+    try {
+      const house = path.join(common, HOUSE);
+      fs.mkdirSync(house, { recursive: true, mode: 0o700 });
+      move(dir, path.join(house, path.basename(slot)));
+      // Somebody who looks into the folder of this backup finds the way.
+      fs.writeFileSync(path.join(slot, say("backups.place")), path.join(house, path.basename(slot)) + "\n", { mode: 0o600 });
+    } catch { /* it stays where it is */ }
   }
+}
 
-  async finish(committed) {
-    if (!this.owned) return;
-
-    if (!committed) {
-      let failed = false;
-      for (const [i, row] of this.rows.slice().reverse().entries()) {
+/**
+ * Brings the last merge of this repository to an end, inside its turn. Resolves
+ * to "" where there was none, "done" with everything in the branch, "back" with
+ * the project as it was, and "left" where somebody went on with the project
+ * meanwhile: then nothing in it is touched. Throws what the disk says, and the
+ * next call goes on from there. `git(dir, args, more)` asks Git.
+ */
+export async function settle(common, recovery, git) {
+  const marker = path.join(common, MARKER);
+  if (!exists(marker)) return "";
+  const [name, pid, started] = fs.readFileSync(marker, "utf8").split("\n");
+  if (!AREA.test(name)) throw problem("merge_recover");
+  if (working({ pid: Number(pid), started: Number(started) })) throw problem("merge_pending");
+  const dir = path.join(common, name), one = merges(recovery).find(({ record }) => record.folder === dir);
+  const plan = one && readJson(path.join(one.slot, "plan.json"), null, { damaged: null });
+  let state = "left";
+  // Without its plan, after somebody deleted that, or with other folders by now there is nothing to go by.
+  if (plan && plan.dir === dir && sameFolder(plan.made, identityOf(dir)) && ["", "old", "new", "undo"].every(sub => straight(path.join(dir, sub))) && exists(plan.git)) {
+    unlock(plan);
+    const names = new Names({ git: plan.git, common }), tip = names.commit("refs/heads/" + plan.into);
+    if (tip === plan.next || (tip !== plan.head && await git(common, ["merge-base", "--is-ancestor", plan.next, tip]).then(() => true, () => false))) state = "done";
+    else if (tip === plan.head && names.head.branch === plan.into && sameFolder(plan.at, identityOf(plan.project))) {
+      let trouble = null;
+      for (const [i, row] of plan.files.slice().reverse().entries()) {
         if (i % 64 === 63) await setImmediate();
-        if (!row.moved && !row.installed) continue;
-        try { this.restore(row); } catch { failed = true; }
+        try { restore(plan, row); } catch (error) { trouble ||= error; }
       }
-      try { this.restoreIndex(); } catch { failed = true; }
-      if (failed) throw problem("merge_recover");
+      await restoreIndex(plan, git).catch(error => { trouble ||= error; });
+      if (trouble) throw trouble;
+      state = "back";
     }
-    if (committed) {
-      const file = path.join(this.dir, "complete");
-      fs.writeFileSync(file, JSON.stringify({ saved: Date.now(), plan: contentOf(this.dir, "plan.json") }), { flag: "wx", mode: 0o600 });
-      sync(file);
-      syncDir(this.dir);
-    }
-    if (fs.readFileSync(this.marker, "utf8") !== path.basename(this.dir)) throw problem("merge_recover");
-    fs.unlinkSync(this.marker);
-    fs.unlinkSync(path.join(this.dir, "consens-merge"));
-    syncDir(this.common);
   }
+  gone(marker);
+  try {
+    gone(path.join(dir, MARKER));
+    syncDir(common);
+  } catch { /* the marker is gone, and only that counts */ }
+  if (one) shelve(one);
+  return state;
+}
+
+/** A folder that somebody put a link in the place of is no longer ours to work in. One that was deleted holds nothing. */
+function straight(dir) {
+  const stat = exists(dir);
+  return !stat || (stat.isDirectory() && fs.realpathSync(path.dirname(dir)) === path.dirname(dir));
 }

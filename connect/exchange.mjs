@@ -13,7 +13,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { createHash, randomBytes } from "node:crypto";
 
-import { openNoLinks, readPlain, written } from "./workspace.mjs";
+import { backupSlot, freeName, openNoLinks, readPlain, written } from "./workspace.mjs";
 
 /** Read into memory as a whole, one at a time. */
 export const MOST = 10 * 1024 * 1024;
@@ -134,17 +134,29 @@ export function restoreName(from, to) {
   if (sameFile(from, to)) gone(from);
 }
 
+/** `recovery`: `{root, project, title, chat, turn}`. All files of one step share the backup it gets here (`slot`). */
 function keep(file, recovery, name) {
   if (!recovery) return;
+  const { root, slot, ...more } = recovery;
   try {
-    const dir = fs.mkdtempSync(path.join(recovery.root || recovery, "exchange-"));
-    const { chat, turn } = recovery;
-    const record = { name, chat, turn, saved: Date.now(), sum: versionAt(file)?.sum };
-    fs.writeFileSync(path.join(dir, "name.json"), JSON.stringify(record), { flag: "wx", mode: 0o600 });
-    fs.renameSync(file, path.join(dir, "saved"));
+    if (!slot || !fs.existsSync(slot)) recovery.slot = backupSlot(root, { kind: "exchange", ...more });
+    fs.renameSync(file, freeName(path.join(recovery.slot, "files"), native(name)));
   } catch {
     // A disconnected or different volume leaves the file under its local name.
+    if (recovery.slot && recovery.slot !== slot) {
+      fs.rmSync(path.join(recovery.slot, "record.json"), { force: true });
+      hollow(recovery.slot);
+      delete recovery.slot;
+    }
   }
+}
+
+/** Takes away folders that stayed empty, and nothing else. */
+function hollow(dir) {
+  try {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) if (entry.isDirectory()) hollow(path.join(dir, entry.name));
+    fs.rmdirSync(dir);
+  } catch { /* something lies in it */ }
 }
 
 function sameFile(a, b) {

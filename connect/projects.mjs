@@ -51,8 +51,9 @@ import { noSpace } from "./paths.mjs";
 import { keepWhole, MOST_KEPT } from "./project.mjs";
 import { lies, realFolder, within } from "./places.mjs";
 import { sessionsOf } from "./store.mjs";
+import { say } from "./text.mjs";
 import { begin, entry } from "./undo.mjs";
-import { folded, removeWorkspace, written } from "./workspace.mjs";
+import { folded, removeWorkspace, safeName, written } from "./workspace.mjs";
 
 /** What a model gets of a copy with a question: files by name, and characters of their lines for all together. The rest can be read in the copy. */
 const MOST = { most: 200, room: 40_000 };
@@ -83,6 +84,8 @@ const standsAs = (root, dir) => {
 const modeOf = (base, before, mine) => (runs(before) === runs(mine) || (base?.mode !== undefined && runs(base) !== runs(before)) ? before.mode : mine.mode);
 /** Where a chat goes on, for its model: the branch it stood on, and the other one it is on `now` where that could not be had again. */
 const placed = (moved, { branch }, tree) => (tree.lost ? { ...moved, resumed: false, again: true, stands: undefined, unfound: branch } : { ...moved, stands: branch, ...(tree.branch === branch ? {} : { now: tree.branch }) });
+/** The folder for files that were only in a copy, by a name that says so. */
+const keptName = (title) => `${safeName(title, "Chat", 24)} ${say("folder.kept")}`;
 const EMPTY = { files: [], left: 0 };
 const KINDS = { added: "new", changed: "changed", deleted: "deleted" };
 const WHY = {
@@ -146,7 +149,13 @@ export class Projects {
   brings(chat) { return brings(chat) && !this.gitted(this.copies.projectOf(chat.twin.id)); }
 
   get copies() {
-    this.made = typeof this.made === "function" ? this.made(this.repository) : this.made;
+    if (typeof this.made === "function") {
+      this.made = this.made(this.repository);
+      this.made.titled = (id) => {
+        const chat = [...this.store.chats.values()].find((one) => copyOf(one) === id);
+        return this.store.get(chat?.parent?.chat)?.title || chat?.title || "";
+      };
+    }
     return this.made;
   }
 
@@ -383,7 +392,7 @@ export class Projects {
   /** The files only this copy has, in a folder of their own, while nothing began in the chat. Resolves to that folder, or to null, and then the copy stays. */
   async putAside(id, lost, { idle }) {
     const chat = this.store.get(id), copy = chat.twin.id;
-    const kept = await this.copies.setAside(copy, lost.rest, `${chat.title} Rest`);
+    const kept = await this.copies.setAside(copy, lost.rest, keptName(chat.title));
     if (!kept || !this.copies.secured(kept, this.copies.get(copy).folder)) return null;
     if (idle() && this.reached(id) && this.store.get(id)?.twin?.id === copy) return kept;
     if (kept.folder) await removeWorkspace(this.copies.files, kept.folder, kept.made, this.copies.recovery());
@@ -455,7 +464,7 @@ export class Projects {
     const look = (final) => this.copies.unsaved(copy, may, final, true).catch(() => null);
     const first = await look(false);
     if (!first || first.git || (first.names.length && !open)) return null;
-    const kept = await this.copies.setAside(copy, first.rest, `${title} Rest`);
+    const kept = await this.copies.setAside(copy, first.rest, keptName(title));
     if (!kept) return null;
     const last = await look(true);
     if (!this.copies.secured(kept, this.copies.get(copy).folder)) return null;
@@ -812,7 +821,7 @@ export class Projects {
         if (!this.reached(id)) no("access_denied");
         const commit = now.open ? await this.copies.trees.commit(folder, chat.title || now.branch, { seen: now.seen, at: now.commit, on: now.branch }) : now.commit;
         if (commit === now.commit && !now.commits) no("merge_unable");
-        const { commit: head, files } = await this.copies.trees.merge(project, { ...now, commit, recovery: this.copies.recovery() }).catch(async (error) => {
+        const { commit: head, files } = await this.copies.trees.merge(project, { ...now, commit, title: chat.title }).catch(async (error) => {
           // What was open is committed by now, and whoever asks how it stands is told that.
           const chat = this.store.get(id), stands = commit !== now.commit && chat.brought?.state === "branch" && await this.copies.stood(copy).catch(() => null);
           if (stands) this.store.keep({ ...this.store.get(id), brought: { ...chat.brought, commits: stands.commits, open: stands.open } });

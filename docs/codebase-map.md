@@ -16541,9 +16541,10 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   prüft `recheck` (`repository.mjs`) den Inhalt im privaten Index in einem Sammelaufruf. Das gilt für Status,
   Übernahme offener Dateien, Commit und Merge. `Trees.merge` bereitet nur den Index mit Git vor.
   `MergeFiles` (`merge_files.mjs`) führt den Austausch über offene Ordner, einen Wiederherstellungsplan im
-  Git-Verzeichnis und exklusive Dateinamen aus. `merge_staged` und `merge_recover` halten die Übernahme an.
+  privaten Konto und exklusive Dateinamen aus. `settle` bringt eine unterbrochene Übernahme zu Ende oder nimmt sie zurück,
+  vor jedem Merge, Commit und Verwerfen (`Trees.settled`, `Trees.mended`). `merge_staged`, `merge_full` und `merge_recover` halten die Übernahme an.
   `Copies.discardMark` prüft neben dem Inhalt der Arbeitskopie auch den externen Index und Branch.
-  `Projects.given` sichert noch benötigte Dateien auch bei einem bestätigten Verwerfen in einem Rest-Ordner
+  `Projects.given` sichert noch benötigte Dateien auch bei einem bestätigten Verwerfen in einem eigenen Ordner
   (`savesFiles`). `Copies.secured` prüft die Sicherung erneut, auch nach einem Neustart.
   `copy_uncertain` lässt die Kopie bestehen. `hasUnique` prüft auch ausgelassene Ordner.
   `Projects.leave` bindet das Entfernen beim Löschen des Chats an denselben Inhaltsvergleich.
@@ -16577,21 +16578,18 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   noch, stellt `Copies.unpark` sie zurück. `moved.discarded` oder `going` bestätigt die Freigabe.
   Bei nicht gewählten Antworten prüft `removeReady` den Stand gegen die gewählte Antwort oder das
   Projekt sowie den Git-Ausgangsstand. Über `.<name>.leaving` gelangt auch diese Kopie in das
-  private Kontoverzeichnis `recovery/copy-…/files`. Unfertige, nicht leere Ordner bleiben unter
-  `unfinished-…` erhalten (`workspace.mjs`, `Copies.sweep`). Ältere unvollständige Löschlisten
+  private Kontoverzeichnis `recovery/<Projekt> - <Datum> - <Chat> - …/files` (`workspace.mjs backupSlot`), ebenso unfertige,
+  nicht leere Ordner (`Copies.sweep`). Ältere unvollständige Löschlisten
   berechtigen nicht zum Fortsetzen.
-  Beiseitegelegte Fassungen haben keine automatische Löschfrist. Unter Einstellungen → Verbindungen
-  zeigt `connect-approve.js` ab `copies: 4` die Sicherungen des verbundenen Kontos.
-  Die Größe zählt den Inhalt einer mehrfach verlinkten Datei einmal, falls alle Namen in der
-  Freigabe enthalten sind. Ansonsten bleibt die Datei auf dem Laufwerk und zählt nicht mit.
-  `POST /recovery` benötigt eine Unterschrift. `Recovery.review` in `connect/recovery.mjs` vergleicht
-  bei ausdrücklicher Freigabe den Bestand mit der Vorschau dieses Browsers. Sie gilt einmalig
-  für fünf Minuten. Die Seite erhält keine Pfade. `MergeFiles` registriert den Sicherungsordner
-  im privaten Konto. Laufende Übernahmen und noch beanspruchte Arbeitskopien sind ausgenommen.
+  Connect löscht keine Sicherung. Unter Einstellungen → Verbindungen zeigt `connect-approve.js savedRow` ab `copies: 4`
+  Anzahl, Zeitraum und Dateigröße. `POST /recovery` (unterschrieben, `Api.backups`) fragt `connect/recovery.mjs`:
+  `look` misst und nennt Orte nur als Kennung, `open` öffnet einen davon im Dateimanager oder nennt nur den Pfad,
+  wenn der Klick von woanders kommt (`App.connect.sits`). `merge_files.mjs shelve` legt die Sicherung einer Übernahme
+  zu den anderen, auf einem anderen Laufwerk nach `.git/consens-backups`.
   `consens-merge` im gemeinsamen Git-Verzeichnis nennt den laufenden Vorgang.
-  Für die Weboberfläche liefert `Api.lacking` bei langen Vergleichen eine vorläufige Liste
+  Für die Weboberfläche liefert `Api.lacking` bei langen Vergleichen und `?preview=1` eine vorläufige Liste
   ohne Freigabe (`checking`). `Api.copyAction` liefert für Merge und Verwerfen mit `wait` bei Bedarf
-  eine Kennung. `connect-copy.js` fragt damit das Ergebnis signiert ab.
+  eine Kennung. `connect-copy.js` fragt damit das Ergebnis signiert ab. Seiten ohne `wait` bedient `Api.oldPage`.
 - `undo.mjs` (`Undo`) nimmt auf Klick zurück, was eine Antwort geändert hat, und stellt es wieder her
   ([Vertrag](connect.md#zurücknehmen)). `changes.mjs` legt dafür beide Versionen ab (`begin`, `entry`),
   `Runs.placeOf` sagt, wo der Chat arbeiten darf. `Runs.shared` liefert Schreibversuche und Befehle
@@ -16654,7 +16652,7 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Vor jedem Dateitausch wird auch die Quelle erneut geprüft. Bei Teilkonflikten enthält
   `taken.files` nur die tatsächlich übernommenen Änderungen.
   Bei Dateiübernahme und Rücknahme prüft `exchange.mjs` die Unterstützung für Hardlinks an einer
-  eigenen leeren Datei. `exchange` und `mend` behalten ersetzte Fassungen unter `recovery/exchange-…`
+  eigenen leeren Datei. `exchange` und `mend` behalten ersetzte Fassungen in einer Sicherung je Vorgang
   oder am lokalen Nebennamen.
   Wechselt der Chat mit einer von mehreren Antworten den Ordner (`Several.settle`), ziehen die Einträge
   mit (`moved`, `again`); `Several.settled` wartet vorher auf das, was im alten noch geschrieben wird.

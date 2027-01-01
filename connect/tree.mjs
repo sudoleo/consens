@@ -15,11 +15,12 @@ import os from "node:os";
 import path from "node:path";
 
 import { BRANCH, gitOf } from "./folder.mjs";
-import { MergeFiles, records } from "./merge_files.mjs";
+import { MergeFiles, records, settle } from "./merge_files.mjs";
+import { noSpace } from "./paths.mjs";
 import { childEnv } from "./policy.mjs";
 import { endTree } from "./process.mjs";
 import { COMMIT, hasRecovery, Names, output, parts, pending, QUIET, recheck, selfContained } from "./repository.mjs";
-import { contentOf, readPlain } from "./workspace.mjs";
+import { contentOf, readPlain, written } from "./workspace.mjs";
 
 /** Branches of this program's begin like this, so that everybody sees whose they are. */
 const OWN = "consens";
@@ -44,6 +45,9 @@ const WRITES = /^(?:gpg\.(?:.*\.)?(?:program|defaultkeycommand)$|merge\..*\.driv
 const HOOKS = ["pre-commit", "prepare-commit-msg", "commit-msg"];
 /** How `git status` calls a file two sides changed. */
 const UNMERGED = /^(?:DD|AU|UD|UA|DU|AA|UU)$/;
+
+/** Git in its own words, and in those of Windows. */
+const FULL = /no space left on device|disk quota exceeded|not enough space on the disk/i;
 
 const MOST_NAMED = 50;
 const FOLDED = { ä: "ae", ö: "oe", ü: "ue", ß: "ss" };
@@ -98,8 +102,9 @@ function madeIn(git, name) {
 }
 
 export class Trees {
-  constructor(repository) {
-    this.repository = repository;
+  /** `recovery()`: the private folder for what a merge replaces. */
+  constructor(repository, recovery) {
+    Object.assign(this, { repository, recovery });
     this.turns = new Map();
     this.hooks = new Map();
   }
@@ -142,6 +147,25 @@ export class Trees {
     } finally {
       if (this.turns.get(common) === over) this.turns.delete(common);
     }
+  }
+
+  /**
+   * Brings a merge to its end that a full disk or a hard stop left halfway
+   * (merge_files.mjs `settle`), within the turn of its repository.
+   */
+  async settled(common) {
+    try {
+      return await settle(common, this.recovery(), (...args) => this.git(...args));
+    } catch (error) {
+      if (error.code === "merge_pending") throw error;
+      this.repository.log(`merge: ${error.exit ?? error.code ?? error.name}`);
+      throw problem(noSpace(error) ? "merge_full" : "merge_recover");
+    }
+  }
+
+  /** The same for somebody who only looks at the repository. What is not over yet stays for the next one. */
+  async mended(common) {
+    if (fs.lstatSync(path.join(common, "consens-merge"), { throwIfNoEntry: false })) await this.alone(common, () => this.settled(common)).catch(() => {});
   }
 
   /** What a worktree of this project would begin with, `{git, common, commit}`, or null where it cannot have one. */
@@ -707,7 +731,7 @@ export class Trees {
     const to = await this.writer(folder);
     if (!to) throw problem("merge_unable");
     return this.alone(to.common, async () => {
-      if ([to.git, to.common].some(dir => fs.lstatSync(path.join(dir, "consens-merge"), { throwIfNoEntry: false }))) throw problem("merge_recover");
+      await this.settled(to.common);
       if (pending(to.git)) throw problem("merge_pending");
       const { commit, branch } = new Names(to).head;
       if (!commit || !branch) throw problem("merge_unable");
@@ -733,13 +757,15 @@ export class Trees {
         await recheck(ask, new Set(open.map(([, name]) => name)));
         // A commit of the working files cannot stand in for a different version
         // that is only staged. Keep both versions for the person to decide.
-        const staged = open.filter(([how, name]) => how !== "??" && how[0] !== " " && (how[1] !== " " || (how[0] === "D" && lies(name)))).map(([, name]) => name);
+        // A file that only got other capitals is still found by its old name on most Macs and Windows.
+        const named = (name) => written(folder, name.split("/").join(path.sep)) === name.split("/").join(path.sep);
+        const staged = open.filter(([how, name]) => how !== "??" && how[0] !== " " && (how[1] !== " " || (how[0] === "D" && lies(name) && named(name)))).map(([, name]) => name);
         if (staged.length) throw Object.assign(problem("merge_staged"), { files: staged.slice(0, MOST_NAMED) });
         // Where a folder took the place of a file, `add` would take all that lies in it. What is gone in the index already neither of the two would find.
         const gone = open.filter(([how, name]) => how[1] !== " " && how !== "??" && (!lies(name) || lies(name).isDirectory())).map(([, name]) => name);
         await given([...new Set(gone)], "rm", "--cached", "--force", "--quiet");
         // Git looks into each of the files again, also where the index seems to have it like this.
-        await given([...new Set(open.map(([, name]) => name))].filter((name) => lies(name) && !lies(name).isDirectory()), "add");
+        await given([...new Set(open.map(([, name]) => name))].filter((name) => lies(name) && !lies(name).isDirectory() && named(name)), "add");
         // Somebody can have saved a file between that look and this one.
         if (this.stamp(folder, await this.changes(folder)) !== stands) throw problem("merge_moved");
         const tree = (await ask("write-tree")).trim();
@@ -789,8 +815,9 @@ export class Trees {
    * Brings `branch`, as it stands at `commit`, into the one a project is on, as
    * `git merge` does: nothing else is brought there, and nobody's open or
    * ignored file is touched. `into` and `head` say what the person was shown of
-   * the project. Resolves to `{commit, files}`. An interrupted exchange can
-   * leave a recovery plan (`merge_recover`). Other reasons to stop include `merge_moved`, `merge_pending`,
+   * the project. Resolves to `{commit, files}`. One that
+   * could not be taken back whole says `merge_recover`, a full disk
+   * `merge_full`, and the next call goes on with it. Other reasons to stop include `merge_moved`, `merge_pending`,
    * `merge_conflict` or `merge_open`, both with `files`, or `merge_unable`
    * with Git's own words.
    *
@@ -798,13 +825,13 @@ export class Trees {
    * project before it knows that the branch can be moved, and goes into
    * whichever branch somebody switched to meanwhile.
    */
-  async merge(project, { branch, commit, into, head, recovery }) {
+  async merge(project, { branch, commit, into, head, title = "" }) {
     const to = await this.writer(project);
     if (!to) throw problem("merge_unable");
     return this.alone(to.common, async () => {
       const stands = () => { const names = new Names(to); return names.head.branch === into && names.head.commit === head && names.commit(`refs/heads/${branch}`) === commit; };
+      await this.settled(to.common);
       if (!stands()) throw problem("merge_moved");
-      if ([to.git, to.common].some(dir => fs.lstatSync(path.join(dir, "consens-merge"), { throwIfNoEntry: false }))) throw problem("merge_recover");
       if (pending(to.git)) throw problem("merge_pending");
       const is = (one, two) => to.ask("merge-base", "--is-ancestor", one, two).then(() => true, () => false);
       if (await is(commit, head)) return { commit: head, files: 0 };
@@ -817,7 +844,7 @@ export class Trees {
         next = (await to.ask("commit-tree", ...await this.signs(to.ask), "-p", head, "-p", commit, "-m", `Merge branch '${branch}' into ${into}`, made.tree)).trim();
       }
       const rows = records(await to.ask("diff", "--no-ext-diff", "--no-renames", "--raw", "--no-abbrev", "-z", head, next, "--"), project);
-      const files = rows.map(row => row.name), batch = new MergeFiles(project, to.git, rows, to.common);
+      const files = rows.map(row => row.name), batch = new MergeFiles(project, to.git, rows, to.common, { recovery: this.recovery(), title, into });
       const refuse = (names) => { if (names.length) throw Object.assign(problem("merge_open"), { files: names.slice(0, MOST_NAMED) }); };
       try {
         await this.moving(to, { branch: into, from: head, commit: next, why: `merge ${branch}: ${straight ? "Fast-forward" : "Merge made by consens."}` }, () => this.holding(to, async (ask) => {
@@ -830,19 +857,19 @@ export class Trees {
           const dirty = new Set(parts(await ask("diff-files", "--no-ext-diff", "--no-renames", "--name-only", "-z")));
           refuse(files.filter(name => dirty.has(name)));
           refuse(await this.covered(project, ask, rows.filter(row => !row.blob).map(row => row.name)));
-          await batch.prepare(ask, head, next, recovery);
+          await batch.prepare(ask, head, next);
           if (!stands()) throw problem("merge_moved");
           await batch.install();
         }));
       } catch (error) {
-        if (batch.owned) {
-          if (!stands()) throw problem("merge_recover");
-          try { await batch.finish(false); } catch { throw problem("merge_recover"); }
-        }
+        batch.abandon();
+        if (await this.settled(to.common) === "left") throw problem("merge_recover");
         if (error.code?.startsWith("merge_")) throw error;
+        if (noSpace(error) || FULL.test(error.said || "")) throw problem("merge_full");
         throw Object.assign(problem("merge_unable"), { files: [], said: error.said, cause: error });
       }
-      try { await batch.finish(true); } catch { throw problem("merge_recover"); }
+      // The branch has all of it. Whatever is left to clear up, the next one does.
+      await this.settled(to.common).catch(() => {});
       return { commit: next, files: files.length };
     });
   }

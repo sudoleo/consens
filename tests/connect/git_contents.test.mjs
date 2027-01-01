@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
+import { backup, backups } from "./backups.mjs";
 import { Copies } from "../../connect/project.mjs";
 import { Repository } from "../../connect/repository.mjs";
 
@@ -189,21 +190,24 @@ test("boundary: unpublished merge work remains recoverable if updating the branc
   assert.equal(git(project, "show", ":a"), "base");
 });
 
-test("boundary: a hard stop between index and branch leaves the previous bytes and a recovery plan", async t => {
-  const { project, save, head } = await setup(t);
+test("boundary: a hard stop between index and branch is taken back by the next look", async t => {
+  const { copies, project, save, head, merge } = await setup(t);
   save("branch");
-  const was = head();
+  const was = head(), recovery = copies.recovery();
   const program = `
     import { Trees } from "${new URL("../../connect/tree.mjs", import.meta.url)}";
     import { Repository } from "${new URL("../../connect/repository.mjs", import.meta.url)}";
-    const trees = new Trees(new Repository({ tmp: () => ${JSON.stringify(path.dirname(project))} }));
+    const trees = new Trees(new Repository({ tmp: () => ${JSON.stringify(path.dirname(project))} }), () => ${JSON.stringify(recovery)});
     trees.moving = async (_to, _spec, work) => { await work(); process.exit(83); };
     await trees.merge(${JSON.stringify(project)}, ${JSON.stringify({ branch: "consens/work", commit: git(project, "rev-parse", "consens/work"), into: "main", head: was })});
   `;
   assert.throws(() => execFileSync(process.execPath, ["--input-type=module", "-e", program], { stdio: "pipe" }), error => error.status === 83);
-  const dir = path.join(project, ".git", read(project, ".git/consens-merge")), plan = JSON.parse(read(dir, "plan.json"));
-  assert.deepEqual([head(), plan.head, read(dir, "old/" + plan.files[0].slot), read(project)], [was, was, "base", "branch"]);
-  assert.equal(execFileSync("git", ["show", ":a"], { cwd: project, env: { ...process.env, GIT_INDEX_FILE: path.join(dir, "index.before") } }).toString(), "base");
+  const { slot, record } = backup(recovery, "merge"), plan = JSON.parse(read(slot, "plan.json"));
+  assert.deepEqual([head(), plan.head, read(record.folder, "old/a"), read(project)], [was, was, "base", "branch"]);
+  await copies.trees.mended(path.join(project, ".git"));
+  assert.deepEqual([head(), read(project), git(project, "status", "--porcelain")], [was, "base", ""]);
+  await merge();
+  assert.equal(read(project), "branch");
 });
 
 test("boundary: a staged version after the discard preview keeps the worktree", async t => {
@@ -237,8 +241,7 @@ test("guard: a skipped build directory is not proof that its contents exist else
   assert.equal(lost.dependencies, true);
   copies.prepareDiscard(id, lost.snapshot);
   await copies.drop(id, { checked: true });
-  const dir = copies.recovery(), slot = fs.readdirSync(dir).find(name => name.startsWith("copy-"));
-  assert.equal(read(path.join(dir, slot, "files"), "node_modules/draft"), "only here");
+  assert.equal(read(backup(copies.recovery(), "copy").files, "node_modules/draft"), "only here");
 });
 
 test("guard: a staged file with a second version on disk cannot be discarded", async t => {
@@ -358,7 +361,7 @@ test("guard: deleting the chat does not authorize later additions to a folder co
 });
 
 test("guard: before a rename the recovery plan has the bytes Git converted", async t => {
-  const { project, save, merge } = await setup(t, "a text eol=crlf\n");
+  const { copies, project, save, merge } = await setup(t, "a text eol=crlf\n");
   const actual = "one\r\ntwo\r\nthree\r\nfour\r\n";
   write(project, actual);
   save("answer\n");
@@ -367,7 +370,7 @@ test("guard: before a rename the recovery plan has the bytes Git converted", asy
   t.mock.method(fs, "renameSync", (from, to) => {
     if (path.basename(path.dirname(to)) === "old") {
       const area = path.dirname(path.dirname(to));
-      const { files } = JSON.parse(read(area, "plan.json"));
+      const { files } = JSON.parse(read(backup(copies.recovery(), "merge").slot, "plan.json"));
       const saved = path.join(area, "original", files[0].slot);
       protectedAtRename = fs.existsSync(saved) && fs.readFileSync(saved, "utf8") === actual;
     }
@@ -459,41 +462,35 @@ test("guard: retiring a worktree keeps the original bytes from a merge into it",
     branch: other.tree.branch, commit: git(other.folder, "rev-parse", "HEAD"),
     head: git(folder, "rev-parse", "HEAD"), into: git(folder, "branch", "--show-current"),
   });
-  const dir = fs.readdirSync(area).find(name => name.startsWith("consens-saved-"));
-  assert.ok(dir);
-  const old = path.join(area, dir, "old", "0");
+  assert.ok(!fs.readdirSync(area).some(name => name.startsWith("consens-")));
+  const old = path.join(backup(copies.recovery(), "merge").files, "a");
   assert.equal(fs.readFileSync(old, "utf8"), before);
   fs.renameSync(folder, path.join(path.dirname(project), "moved"));
   assert.equal(await copies.release(id), true);
   assert.equal(fs.readFileSync(old, "utf8"), before);
 });
 
-for (const change of ["clean", "crlf", "lf", "late", "original", "index", "plan", "extra", "incomplete", "missing"]) {
-  test("retention: retiring merge files after restart, " + change, async t => {
-    const { project, copies, save, merge, trees } = await setup(t, change === "clean" ? "" : change === "lf" ? "a text eol=lf\n" : "a text eol=crlf\n");
+for (const change of ["clean", "crlf", "lf"]) {
+  test("retention: the backup of a merge has the exact bytes under their own name, " + change, async t => {
+    const { project, copies, save, merge } = await setup(t, change === "clean" ? "" : change === "lf" ? "a text eol=lf\n" : "a text eol=crlf\n");
     if (change !== "clean") write(project, "one\r\ntwo\r\nthree\r\nfour\r\n");
-    const common = path.join(project, ".git"), blob = git(project, "rev-parse", "HEAD:a");
+    const was = read(project);
     save("answer\n");
     await merge();
-    const dir = path.join(common, fs.readdirSync(common).find(n => n.startsWith("consens-saved-")));
-    const completed = JSON.parse(read(dir, "complete"));
     await copies.make(project, "second");
-    assert.ok(fs.existsSync(dir));
-    write(dir, JSON.stringify({ ...completed, saved: 1 }), "complete");
-    const victim = { late: "old/0", original: "original/0", plan: "plan.json", index: "index.before", extra: "new/late" }[change];
-    if (victim) write(dir, "different", victim);
-    if (change === "incomplete") fs.unlinkSync(path.join(dir, "complete"));
-    if (change === "missing") {
-      const file = path.join(common, "objects", blob.slice(0, 2), blob.slice(2));
-      fs.renameSync(file, file + "-elsewhere");
-    }
-    await copies.make(project, "later");
-    if (["clean", "crlf", "lf"].includes(change)) {
-      assert.equal(read(dir, "old/0"), change === "clean" ? "base" : "one\r\ntwo\r\nthree\r\nfour\r\n");
-    }
-    else {
-      assert.ok(fs.existsSync(path.join(dir, "old", "0")));
-      if (victim) assert.equal(read(dir, victim), "different");
-    }
+    await new Copies(copies).tidy(new Set());
+    const { files, name } = backup(copies.recovery(), "merge");
+    assert.equal(read(files), was);
+    assert.match(name, /^Shop - \d{4}-\d\d-\d\d \d\d\.\d\d - [0-9a-f]{8}$/);
+    assert.equal(backups(copies.recovery(), "merge").length, 1);
   });
 }
+
+test("boundary: renaming a file to other capitals is no second staged version", async t => {
+  const { folder, trees } = await setup(t);
+  git(folder, "mv", "a", "A");
+  write(folder, "also", "b");
+  await trees.commit(folder, "work");
+  assert.deepEqual(git(folder, "ls-tree", "--name-only", "HEAD").split("\n").filter(name => name !== ".gitignore"), ["A", "b"]);
+  assert.equal(git(folder, "status", "--porcelain"), "");
+});

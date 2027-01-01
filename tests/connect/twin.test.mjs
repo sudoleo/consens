@@ -9,6 +9,7 @@ import test from "node:test";
 import { besides } from "../../connect/exchange.mjs";
 import { MOST_TWINS } from "../../connect/projects.mjs";
 import { ChatStore } from "../../connect/store.mjs";
+import { backup, backups } from "./backups.mjs";
 import { computer, fullDisk, granted, held, newChat, question, until } from "./helpers.mjs";
 import { editor } from "./open_editor.mjs";
 import { Browser } from "./browser.mjs";
@@ -61,8 +62,7 @@ async function warning(post, body = {}) {
   return json;
 }
 function archived(app) {
-  const root = app.runs.projects.copies.recovery();
-  return path.join(root, fs.readdirSync(root).find(n => n.startsWith("copy-")), "files");
+  return backup(app.runs.projects.copies.recovery(), "copy").files;
 }
 async function discard(post) {
   const shown = await warning(post);
@@ -516,8 +516,7 @@ test("work outside the normal comparison invalidates a clean warning", async t =
   assert.equal(fs.readFileSync(path.join(dependencies, "only-here.txt"), "utf8"), "keep");
   assert.equal((await post("drop", consent(next))).status, 200);
   const root = app.runs.projects.copies.recovery();
-  const slot = fs.readdirSync(root).find(one => one.startsWith("copy-"));
-  assert.equal(fs.readFileSync(path.join(root, slot, "files", "node_modules", "only-here.txt"), "utf8"), "keep");
+  assert.equal(fs.readFileSync(path.join(backup(root, "copy").files, "node_modules", "only-here.txt"), "utf8"), "keep");
 });
 
 test("a repository within the project is never asked how it stands, and its copy goes only after a question", posix, async (t) => {
@@ -1089,7 +1088,7 @@ test("two unfinished discards in the same chat both survive a restart", async t 
   await discard(post);
   await app.stop();
   const recovery = app.runs.projects.copies.recovery();
-  const saved = fs.readdirSync(recovery).filter(name => name.startsWith("copy-")).map(name => path.join(recovery, name, "files"));
+  const saved = backups(recovery, "copy").map(({ files }) => files);
   assert.equal(saved.length, 2);
   assert.ok(saved.every(file => fs.existsSync(file)));
   assert.ok(!fs.existsSync(first) && !fs.existsSync(second));
@@ -1711,10 +1710,9 @@ for (const action of ["take", "undo"]) test("retention: delayed folder save thro
     .some(entry => entry.isFile() && fs.readFileSync(path.join(entry.parentPath, entry.name), "utf8") === "late");
   assert.ok(late());
   const copies = app.runs.projects.copies;
-  const dir = copies.recovery();
-  for (const name of fs.readdirSync(dir).filter(n => n.startsWith("exchange-"))) {
-    const file = path.join(dir, name, "name.json");
-    fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file)), saved: 1 }));
+  for (const { slot, name, record } of backups(copies.recovery(), "exchange")) {
+    assert.match(name, /^shop - /);
+    fs.writeFileSync(path.join(slot, "record.json"), JSON.stringify({ ...record, saved: 1 }));
   }
   await copies.tidy(new Set([...app.store.chats.values()].flatMap(chat => chat.twin ? [chat.twin.id] : [])));
   assert.ok(late());
@@ -1736,7 +1734,7 @@ test("retention: confirmed discard of more than 300 drafts keeps the entire fold
   assert.equal(done.status, 200);
   assert.equal(app.store.get(chat).twin, undefined);
   const root = app.runs.projects.copies.recovery();
-  const files = path.join(root, fs.readdirSync(root).find(one => one.startsWith("copy-")), "files");
+  const { files } = backup(root, "copy");
   for (let i = 0; i < 301; i++) assert.equal(fs.readFileSync(path.join(files, "file" + i), "utf8"), "unique " + i);
 });
 
@@ -1777,12 +1775,50 @@ test("compatibility: two clicks from a page without receipts share a pending mer
   assert.equal(calls, 1);
 });
 
-test("compatibility: a preview never promises automatic delivery", async t => {
-  const { app, changes } = await twin(t, {}, "hello", { prepare: at => committed(at(".")) });
+test("compatibility: a page without receipts hears that a long merge goes on, and then its outcome", async t => {
+  const { app, post } = await twin(t);
+  app.api.oldPageMs = 100;
+  const gate = Promise.withResolvers();
+  let calls = 0;
+  t.mock.method(app.runs.projects, "merge", async () => {
+    calls++;
+    await gate.promise;
+    throw Object.assign(new Error("merge_conflict"), { code: "merge_conflict", files: ["a.txt"] });
+  });
+  const shown = { branch: "work", commit: "a".repeat(40), open: 1, seen: "b".repeat(64), into: "main", head: "c".repeat(40) };
+  const waits = await post("merge", { shown });
+  assert.deepEqual([waits.status, waits.json.code], [409, "merge_pending"]);
+  gate.resolve();
+  await new Promise(resolve => setTimeout(resolve, 50));
+  assert.equal((await post("merge", { shown })).json.code, "merge_conflict");
+  assert.equal(calls, 1);
+  assert.equal((await post("merge", { shown })).json.code, "merge_conflict");
+  assert.equal(calls, 2, "only the outcome nobody heard of is kept");
+});
+
+test("compatibility: a page without receipts can discard a copy that takes long to check", async t => {
+  const { app, chat, post } = await twin(t);
+  app.api.oldPageMs = 100;
+  const gate = Promise.withResolvers(), { projects } = app.runs, rejoin = projects.rejoin.bind(projects);
+  const slow = t.mock.method(projects, "rejoin", async (...args) => { await gate.promise; return rejoin(...args); });
+  assert.equal((await post("drop", {})).json.code, "folder_busy");
+  gate.resolve();
+  const shown = await until(async () => { const { json } = await post("drop", {}); return json.code === "copy_unsaved" && json; });
+  slow.mock.restore();
+  app.api.oldPageMs = 10_000;
+  assert.equal((await post("drop", consent(shown))).status, 200);
+  assert.equal(app.store.get(chat).twin, undefined);
+});
+
+test("compatibility: a list still being checked goes only to a page that asks for it", async t => {
+  const { app, chat, server, changes } = await twin(t, {}, "hello", { prepare: at => committed(at(".")) });
   const gate = Promise.withResolvers();
   t.mock.method(app.runs.projects, "changes", () => gate.promise);
-  const pending = await changes();
-  gate.resolve({ files: [] });
+  const pending = (await server.ask("GET", `/agent/chats/${chat}/changes?preview=1`)).json;
+  const old = changes();
+  assert.equal(await Promise.race([old, new Promise(resolve => setTimeout(resolve, 1500, "waits"))]), "waits");
+  gate.resolve({ files: [], own: true });
+  assert.deepEqual(await old, { files: [], own: true });
   assert.equal(pending.checking, true);
   assert.equal(pending.delivery, undefined);
   assert.equal(pending.tree, undefined);
@@ -1796,62 +1832,59 @@ async function recovery(server, body = {}) {
   return reply;
 }
 
-test("storage: review the copy and separate drafts, then release exactly once", async t => {
-  const { server, plain, app, chat, post, project, read } = await twin(t, {}, save({ "a.txt": "my draft" }));
+test("backups: an approved browser learns how much there is, and where on a click", async t => {
+  const { server, plain, app, chat, post, read } = await twin(t, {}, save({ "a.txt": "my draft" }));
   await discard(post);
-  const rest = app.store.get(chat).moved.kept;
-  assert.equal(read("a.txt", rest), "my draft");
-  const shown = (await recovery(server)).json;
-  assert.equal(shown.copies, 1);
-  assert.equal(shown.rests, 1);
-  assert.ok(shown.bytes >= 16 && shown.first > 0 && shown.last >= shown.first);
-  assert.ok(!JSON.stringify(shown).includes(project));
-  const body = { release: shown.ticket };
-  assert.notEqual((await recovery(plain, body)).status, 200);
-  assert.notEqual((await recovery(server, { release: true })).status, 200);
-  assert.equal((await recovery(server, body)).json.released, shown.bytes);
-  assert.equal((await recovery(server, body)).status, 409);
-  assert.equal((await recovery(server)).json.bytes, 0);
-  assert.ok(!fs.existsSync(rest));
-  assert.equal(read("a.txt"), lines());
+  assert.equal(read("a.txt", app.store.get(chat).moved.kept), "my draft");
+  const shown = (await recovery(server)).json, root = app.runs.projects.copies.recovery();
+  assert.deepEqual([shown.count, shown.places.length], [1, 1]);
+  assert.ok(shown.bytes >= 8 && shown.first > 0 && shown.last >= shown.first);
+  assert.ok(!JSON.stringify(shown).includes(root));
+  const seen = [], open = shown.places[0].id;
+  app.api.show = async dir => { seen.push(dir); };
+  assert.deepEqual((await recovery(server, { open, here: true })).json, { status: "success", path: root, open: true });
+  // From a phone nothing opens on a computer nobody sits at.
+  assert.deepEqual((await recovery(server, { open })).json, { status: "success", path: root, open: false });
+  assert.deepEqual(seen, [root]);
+  // The page never names a place of its own.
+  assert.equal((await recovery(server, { open: root, here: true })).status, 422);
+  assert.equal((await recovery(server, { open: "0".repeat(32), here: true })).status, 404);
+  assert.notEqual((await recovery(plain, { open, here: true })).status, 200);
+  assert.deepEqual(seen, [root]);
+  const { name, files } = backup(root, "copy");
+  assert.match(name, /^shop - \d{4}-\d\d-\d\d \d\d\.\d\d - .+ - [0-9a-f]{8}$/);
+  assert.equal(fs.readFileSync(path.join(files, "a.txt"), "utf8"), "my draft");
+  assert.ok(fs.readdirSync(root).some(one => /^(?:Read me|Lies mich)\.txt$/.test(one)));
 });
 
-for (const how of ["edit", "additional", "link"]) test("storage: a new review is needed after " + how, async t => {
-  const { server, app, post, project, read } = await twin(t);
+test("backups: nothing of them is ever deleted, and the person may do it", async t => {
+  const { server, app, chat, post } = await twin(t);
   await discard(post);
-  const base = app.runs.projects.copies.recovery();
-  const slot = path.join(base, fs.readdirSync(base).find(n => n.startsWith("copy-")), "files");
-  const shown = (await recovery(server)).json;
-  const file = path.join(slot, "a.txt"), was = fs.statSync(file);
-  if (how === "edit") {
-    fs.writeFileSync(file, lines().replace("line", "note"));
-    fs.utimesSync(file, was.atime, was.mtime);
-  } else if (how === "additional") fs.writeFileSync(path.join(slot, "extra"), "new");
-  else fs.symlinkSync(project, path.join(slot, "elsewhere"), process.platform === "win32" ? "junction" : "dir");
-  assert.equal((await recovery(server, { release: shown.ticket })).status, 409);
-  assert.ok(fs.existsSync(file));
-  assert.equal(read("a.txt"), lines());
-  const again = (await recovery(server)).json;
-  assert.ok(again.bytes > 0);
-  assert.equal((await recovery(server, { release: again.ticket })).status, 200);
-  assert.equal(read("a.txt"), lines());
+  const { copies } = app.runs.projects, { slot } = backup(copies.recovery(), "copy");
+  for (const body of [{ release: "d".repeat(32) }, { release: true }]) await recovery(server, body);
+  await copies.tidy(new Set(), new Set(), Date.now() + 400 * 86400000);
+  assert.ok(fs.existsSync(slot));
+  fs.rmSync(slot, { recursive: true });
+  await copies.tidy(new Set());
+  const { status, json } = await recovery(server);
+  assert.deepEqual([status, json.count, json.bytes], [200, 0, 0]);
+  assert.equal(app.store.get(chat).twin, undefined);
 });
 
-test("storage: a merged Git backup is included and releasing it leaves Git usable", async t => {
-  const { server, post, changes, project } = await twin(t, {}, save({ "a.txt": "next\n" }), { prepare: at => {
+test("backups: a merge puts what it replaced beside the others", async t => {
+  const { app, server, post, changes, project } = await twin(t, {}, save({ "a.txt": "next\n" }), { prepare: at => {
     committed(at("."));
     git(at("."), "config", "user.name", "Test");
     git(at("."), "config", "user.email", "t@example.org");
   } });
-  let list;
-  await until(async () => !(list = await changes()).checking);
-  const merged = await post("merge", { shown: list.tree });
+  const merged = await post("merge", { shown: (await changes()).tree });
   assert.equal(merged.status, 200, JSON.stringify(merged.json));
   const saved = (await recovery(server)).json;
-  assert.equal(saved.merges, 1);
-  assert.ok(saved.bytes >= lines().length);
-  assert.equal((await recovery(server, { release: saved.ticket })).status, 200);
-  assert.equal(git(project, "show", "HEAD:a.txt").trim(), "next");
+  assert.deepEqual([saved.count, saved.places.length], [1, 1]);
+  const { files, record } = backup(app.runs.projects.copies.recovery(), "merge");
+  assert.equal(fs.readFileSync(path.join(files, "a.txt"), "utf8"), lines());
+  assert.ok(record.title);
+  assert.ok(!fs.readdirSync(path.join(project, ".git")).some(name => name.startsWith("consens-")));
 });
 
 test("storage: discard with a staged draft in a self-contained repository", async t => {
@@ -1861,7 +1894,7 @@ test("storage: discard with a staged draft in a self-contained repository", asyn
   fs.writeFileSync(path.join(copy(), "a.txt"), "working");
   await discard(post);
   const root = app.runs.projects.copies.recovery();
-  const saved = path.join(root, fs.readdirSync(root).find(n => n.startsWith("copy-")), "files");
+  const saved = backup(root, "copy").files;
   assert.equal(git(saved, "show", ":a.txt"), "staged");
   assert.equal(fs.readFileSync(path.join(saved, "a.txt"), "utf8"), "working");
 });
@@ -1915,23 +1948,6 @@ for (const state of ["merge", "staged"]) test("repeat: keep external working dat
     assert.equal(git(folder, "show", ":a.txt"), "staged");
     assert.equal(fs.readFileSync(path.join(folder, "a.txt"), "utf8"), "saved");
   } else assert.ok(fs.existsSync(path.join(dir, "MERGE_HEAD")));
-});
-
-test("repeat: a different browser and a new process need a separate review", async t => {
-  const { server, plain, app, post } = await twin(t);
-  await discard(post);
-  const shown = (await recovery(server)).json;
-  const other = await (await Browser.make()).approved(app);
-  assert.equal((await recovery(other.at(plain, {}), { release: shown.ticket })).status, 409);
-  const { Recovery } = await import("../../connect/recovery.mjs");
-  const copies = app.runs.projects.copies;
-  assert.equal(await new Recovery().review(copies, app.access.state.devices[0].id, shown.ticket), null);
-  const later = fs.mkdtempSync(path.join(copies.recovery(), "unfinished-"));
-  fs.mkdirSync(path.join(later, "files"));
-  fs.writeFileSync(path.join(later, "files", "other"), "new");
-  assert.equal((await recovery(server, { release: shown.ticket })).status, 409);
-  assert.ok(fs.existsSync(archived(app)));
-  assert.equal(fs.readFileSync(path.join(later, "files", "other"), "utf8"), "new");
 });
 
 for (const why of ["discard", "capacity", "age"]) test("capacity: an ignored file can move at the chat limit, " + why, async t => {

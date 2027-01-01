@@ -342,17 +342,19 @@
     return [usesIt(device, own, parts), balanceRow(device, parts), App.planLater?.row?.(device, parts), hurries(device, own, parts), App.computerLoad?.row?.(device, parts), savedRow(device, parts)].filter(Boolean);
   }
 
-  // Settings can redraw while a review or a confirmation is open.
-  // Never start a disk scan just because a hidden device row was rebuilt.
-  const space = new Map();
-  window.addEventListener("consensio:auth-state", () => space.clear());
+  // Settings can redraw at any moment. Never start a look at the disk just
+  // because a hidden device row was rebuilt.
+  const kept = new Map();
+  window.addEventListener("consensio:auth-state", () => kept.clear());
 
+  // What Connect put aside instead of deleting it (connect/recovery.mjs). The
+  // computer says where that is, and only on a click.
   function savedRow(device, { node, data, action, rerender }) {
     if (!device.recovery || access.of(device.id)?.key?.state !== "allowed") return null;
     const id = device.id, user = connect.user();
-    if (!space.has(id)) space.set(id, {});
-    const state = space.get(id);
-    const current = () => space.get(id) === state && connect.user() === user;
+    if (!kept.has(id)) kept.set(id, {});
+    const state = kept.get(id);
+    const current = () => kept.get(id) === state && connect.user() === user;
     const ask = async body => {
       let next = { ...body, wait: true };
       while (current()) {
@@ -364,78 +366,77 @@
       }
       throw new Error();
     };
-    const size = n => n >= 2 ** 30 ? t("{size} GiB", { size: (n / 2 ** 30).toLocaleString(document.documentElement.lang || undefined, { maximumFractionDigits: 2 }) })
+    const size = n => n >= 2 ** 30 ? t("{size} GiB", { size: (n / 2 ** 30).toLocaleString(document.documentElement.lang || undefined, { maximumFractionDigits: 1 }) })
       : t("{size} MiB", { size: Math.ceil(n / 2 ** 20) });
     const dates = info => {
       const date = value => new Date(value).toLocaleDateString(document.documentElement.lang || undefined);
       const first = date(info.first), last = date(info.last);
       return first === last ? first : first + " – " + last;
     };
-    const details = ({ copies, merges, versions, rests }) => [
-      copies && (copies === 1 ? t("1 working folder") : t("{count} working folders", { count: copies })),
-      merges && (merges === 1 ? t("1 Git backup") : t("{count} Git backups", { count: merges })),
-      versions && (versions === 1 ? t("1 other version") : t("{count} other versions", { count: versions })),
-      rests && (rests === 1 ? t("1 Rest folder") : t("{count} Rest folders", { count: rests })),
-    ].filter(Boolean).join(" · ");
-    async function run(release = false) {
+    // `place`: one of those the computer named. Without it the row only says how much there is.
+    async function run(place = "") {
       if (!current() || state.busy) return;
-      const shown = state.info;
-      state.busy = true;
+      state.busy = place ? "open" : "look";
       state.error = "";
-      if (!release) rerender();
+      rerender();
       try {
         if (!await access.ready(id) || !current()) return;
-        if (release) {
-          const yes = await App.confirm({ title: t("Free up {size} on {computer}?", { size: size(shown.bytes), computer: device.name }),
-            body: [dates(shown), details(shown), t("These backups will be permanently deleted. They may contain the only copy of your work. Save anything you need elsewhere and close programs using these folders first.")].join("\n\n"),
-            danger: true, confirmLabel: t("Delete backups") });
-          if (!yes || !current() || state.info !== shown) return;
-          rerender();
-          const result = await ask({ release: shown.ticket });
-          if (result?.released !== shown.bytes) throw new Error();
-          App.toast?.({ message: t("Backups deleted.") });
+        const answer = await ask(place ? { open: place, here: connect.sits(device) } : {});
+        if (place) {
+          if (typeof answer?.path !== "string") throw new Error();
+          state.shown = { path: answer.path, open: answer.open === true, here: connect.sits(device) };
+        } else {
+          if (!Number.isSafeInteger(answer?.bytes) || !Number.isSafeInteger(answer.count) || !Array.isArray(answer.places)) throw new Error();
+          state.info = answer;
         }
-        const info = await ask({});
-        if (!Number.isSafeInteger(info?.bytes) || info.bytes < 0 || !/^[a-f0-9]{32}$/.test(info.ticket)) throw new Error();
-        state.info = info;
-        state.at = Date.now();
-      } catch {
-        state.info = null;
-        state.error = t("Connect couldn’t confirm the result. Check the backups again.");
+      } catch (error) {
+        state.info = state.shown = null;
+        state.error = access.unproven(id, error?.code) || t(error?.code === "folder_gone" ? "This folder isn’t there anymore. Check again." : "Connect couldn’t check the backups. Try again.");
       } finally {
-        state.busy = false;
+        state.busy = "";
         if (current()) rerender();
       }
     }
 
     const item = node("li", "connect-plan-item"), row = node("div", "connect-plan connect-access-row connect-backups");
-    const words = node("span", "connect-plan-words"), info = state.info;
-    const label = info?.bytes ? t("Saved backups · {size}", { size: size(info.bytes) }) : t("Saved backups");
-    words.append(data("strong", "", label));
+    const words = node("span", "connect-plan-words"), { info, shown } = state;
+    words.append(node("strong", "", "Saved backups"));
     row.append(App.connectScene.icon("folder", "connect-icon connect-access-icon"), words);
     const note = value => words.append(data("small", "", value));
-    if (state.busy) note(t("Checking backups…"));
-    else {
-      if (state.error) note(state.error);
-      if (info) {
-        if (info.bytes) {
-          note(dates(info));
-          note(details(info));
-        } else if (!info.incomplete) note(t("No backups to clear."));
-        if (info.incomplete) note(t("Some folders couldn’t be checked. They’re excluded."));
-        if (info.low) note(t("Your computer is low on space."));
-        else if (info.bytes >= 2 ** 30) note(t("These backups take up a lot of space. Keep only what you need."));
-      }
-      const clear = Boolean(info?.bytes && Date.now() - state.at < 240000);
-      const button = action(device, "recovery", clear ? "Free up space" : "Check size", () => run(clear), "connect-btn is-quiet is-small");
+    if (state.busy === "look") note(t("Checking backups…"));
+    if (state.error) note(state.error);
+    if (info && !info.count) note(t("No backups yet."));
+    if (info?.count) {
+      note([info.count === 1 ? t("1 backup") : t("{count} backups", { count: info.count }), dates(info)].join(" · "));
+      note(t(info.partial ? "File size at least {size} in total" : "File size about {size} in total", { size: size(info.bytes) }));
+      if (info.low) note(t("Your computer is low on space."));
+    }
+    const press = (key, label, go) => {
+      const button = action(device, key, label, go, "connect-btn is-quiet is-small");
+      button.disabled = Boolean(state.busy);
       row.append(button);
-      if (!state.error && !clear && (!info || Date.now() - state.at > 60000) && window.IntersectionObserver) {
-        const observer = new IntersectionObserver(([entry]) => {
-          if (entry.isIntersecting || !item.isConnected) observer.disconnect();
-          if (entry.isIntersecting && item.isConnected) run();
-        });
-        observer.observe(item);
-      }
+    };
+    if (info?.count) for (const place of info.places) {
+      press(`recovery-${place.id}`, place.project ? t("Show backups of {project}", { project: place.project }) : "Show backups", () => run(place.id));
+    }
+    else if (!state.busy && (state.error || info || !window.IntersectionObserver)) press("recovery", "Check again", () => run());
+    if (shown) {
+      const where = node("div", "connect-backups-place"), path = data("code", "", shown.path);
+      path.translate = false;
+      const copy = node("button", "connect-btn is-quiet is-small", "Copy path");
+      copy.type = "button";
+      copy.addEventListener("click", () => App.copyText(shown.path, copy));
+      where.setAttribute("role", "status");
+      where.append(data("p", "", t(shown.open ? "The folder is open on {computer}. It’s here:" : shown.here ? "{computer} couldn’t open a window. The folder is here:" : "The folder is on {computer}. Open it there:", { computer: device.name })), path, copy,
+        node("p", "", "Each folder name shows the project, date and chat. consens deletes nothing here. Delete what you no longer need yourself and close programs using those files first."));
+      row.append(where);
+    }
+    if (!state.busy && !state.error && !info && window.IntersectionObserver) {
+      const observer = new IntersectionObserver(([entry]) => {
+        if (entry.isIntersecting || !item.isConnected) observer.disconnect();
+        if (entry.isIntersecting && item.isConnected) run();
+      });
+      observer.observe(item);
     }
     item.append(row);
     return item;

@@ -94,6 +94,7 @@ export function branchOf(folder, home = "") {
   return found ? headOf(found.git) : "";
 }
 
+const SHOWN_MS = 2000;
 /** Shows a folder in Finder, Explorer or what the desktop has. Named as the program to open it with, Finder never starts a folder that is an app. */
 export function showFolder(folder, run = spawn) {
   const [program, args] = process.platform === "darwin" ? ["/usr/bin/open", ["-a", "Finder", folder]]
@@ -101,7 +102,9 @@ export function showFolder(folder, run = spawn) {
   return new Promise((resolve, reject) => {
     const child = run(program, args, { stdio: "ignore", detached: true, windowsHide: true });
     child.once("error", reject);
-    child.once("spawn", () => { child.unref(); resolve(); });
+    // Without a desktop these programs end at once and say so, but for Windows, where the number means nothing. One that goes on has its window.
+    const timer = setTimeout(() => { child.unref(); resolve(); }, SHOWN_MS);
+    child.once("exit", (code) => { clearTimeout(timer); if (code && process.platform !== "win32") reject(new Error("closed")); else resolve(); });
   });
 }
 

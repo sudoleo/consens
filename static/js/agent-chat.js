@@ -1999,6 +1999,7 @@
     else if (action === 'not-later') App.planLater.drop(openChat());
     else if (action === 'status-retry') App.retryAccountStatus?.();
     else if (action === 'ask-consens') askConsens();
+    else if (action === 'backups') App.openSettings('ownPlansSettings');
     else if (action?.startsWith('ask-plan:')) askPlan(action.slice('ask-plan:'.length));
     else if (action === 'plans-reload') App.connect?.load?.({ force: true });
     else if (action === 'new-chat') anotherChat();

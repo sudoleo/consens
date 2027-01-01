@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { backups } from "./backups.mjs";
 import { Copies } from "../../connect/project.mjs";
 import { Repository } from "../../connect/repository.mjs";
 
@@ -47,9 +48,7 @@ for (const count of process.argv.slice(2).map(Number)) {
     const commit = git("rev-parse", tree.branch);
     const merged = await time("merge", () => copies.trees.merge(project, { branch: tree.branch, commit, head, into: "main" }));
     assert.equal(merged.files, changed);
-    const area = path.join(project, ".git");
-    const slot = fs.readdirSync(area).find(n => n.startsWith("consens-saved-") && !result[n] && fs.existsSync(path.join(area, n, "old", String(changed - 1))));
-    const saved = path.join(area, slot);
+    const { slot: saved } = backups(copies.recovery(), "merge").find(({ files }) => fs.readdirSync(files, { recursive: true, withFileTypes: true }).filter(e => e.isFile()).length === changed);
     result.mergeBytes = fs.readdirSync(saved, { recursive: true, withFileTypes: true }).filter(e => e.isFile()).reduce((sum, e) => sum + fs.statSync(path.join(e.parentPath, e.name)).size, 0);
     const first = await time("warn", () => copies.unsaved(id, () => true, false, true));
     await time("confirm", async () => {

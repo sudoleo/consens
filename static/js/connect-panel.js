@@ -725,9 +725,7 @@
     if (!project.copy && placeOf(view.chat)?.stands && placeOf(view.chat).stands !== placeOf(view.chat).goes) list.push({ key: "stands", glyph: "copy", words: App.t("Commits of the worktree are on the branch {branch}.", { branch: placeOf(view.chat).stands }) });
     for (const kept of placeOf(view.chat)?.rests || []) list.push({ key: `kept:${kept}`, glyph: "folder", words: App.t("The copy was cleared away. What only it had is in {folder}.", { folder: `consens/${kept}` }) });
     const here = App.connect.systemOf(navigator.userAgentData?.platform || navigator.platform || "");
-    // The window opens on that computer: of use only to whoever sits at it.
-    const sits = device?.online && !App.connect.handheld() && App.connect.systemOf(device.platform) === here && lane?.key.state === "allowed";
-    if (sits && placeOf(view.chat)?.here) list.push({ key: "open", glyph: "out", words: App.t(OPEN[here]), run: () => openFolder(view) });
+    if (App.connect.sits(device) && lane?.key.state === "allowed" && placeOf(view.chat)?.here) list.push({ key: "open", glyph: "out", words: App.t(OPEN[here]), run: () => openFolder(view) });
     if (App.connectCopy?.discarding?.(view.chat)) list.push({ key: "dropping", glyph: "copy", words: App.t("Checking files… You can keep working in other chats.") });
     else if (project.copy && device?.online && !view.running) list.push(missing
       ? { key: "replace", glyph: "copy", words: App.t("Create a new copy"), run: () => App.connectCopy.replace(view.chat) }

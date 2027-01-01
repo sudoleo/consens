@@ -1130,10 +1130,10 @@ Bericht, der sagt, wo die Änderungen sind (`placeTold`; `brought: {turn, state,
 - Eine gestoppte oder abgebrochene Antwort geht nirgendwohin. Nimmt der Nutzer eine Übernahme zurück, wartet dieser Chat ab da auf seinen Klick (`by_hand`).
 - Ab 24 Kopien kann eine ungenutzte automatische oder Aufgaben-Kopie sofort weichen, von der das Projekt alles hat (`Projects.spare`). Ist keine entbehrlich, arbeitet die Aufgabe im Ordner und stellt sich dort an.
 - **Alte Kopien gehen von selbst** (`Projects.outdated`, alle 10 Minuten eine, solange der Rechner Speicher hat). Automatische und Aufgaben-Kopien weichen, wenn ihr Chat einen Tag ruht und das Projekt alles hat, mit einer Übernahme, die sich noch zurücknehmen lässt, nach drei Tagen.
-  Nach drei Tagen weicht auch eine, die noch bis zu 300 Dateien und 50 MB für sich allein hat: Diese Dateien, auch von Git ignorierte, kommen vorher geprüft in einen Ordner `~/consens/<Titel> Rest-…` (`Copies.setAside`).
+  Nach drei Tagen weicht auch eine, die noch bis zu 300 Dateien und 50 MB für sich allein hat: Diese Dateien, auch von Git ignorierte, kommen vorher geprüft in einen Ordner `~/consens/<Titel> gesicherte Dateien-…` (englisch `saved files`) (`Copies.setAside`).
   `moved.kept` nennt ihn, die Leiste am Chat und das Modell sagen es weiter. Mehr als das, eine Verknüpfung oder Unlesbares lässt die Kopie stehen; einen Tag später wird sie wieder geprüft.
   Was in Git liegt, zählt nur dann als vorhanden, wenn das Git des Projekts selbst jeden Commit erreicht: jeder Name unter `refs/` außer `remotes`, Stashes und alles, worauf die Kopie seit ihrem Beginn stand (`Repository.held`). Es halten sie auch: ein Worktree, der dort erst entstand oder benutzt wurde (auch jeder Inhalt von `.claude/worktrees`), eine vorgemerkte Fassung, die in keiner Datei steht, und eine offene Änderung in einem Ordner, der nicht verglichen wird (etwa `Pods`). Übernommene Einträge unter `.git/worktrees` halten sie nicht, solange in der Kopie niemand sie angefasst hat, auch wenn das Projekt den Worktree inzwischen entfernt hat.
-  **Einen Worktree** hält nur, was in keinem Commit steht (`Trees.state`): eine offene Änderung oder Löschung, die das Projekt nicht hat, auch eine, die nur einen Commit des Branches zurücknimmt, eine vorgemerkte Fassung, die in keiner Datei steht, ein offener Merge, ein Commit auf keinem Branch, ein Repository oder Worktree darin, oder `git worktree lock` von Hand. Nach drei Tagen bekommen Commits ohne Branch (etwa nach einem Squash-Merge mit gelöschtem Branch) einen eigenen, `consens/<Thema>-kept` (`Copies.pin`), und der Worktree kann gehen; `moved.stands` nennt ihn. Eine Kopie bleibt auch, solange aus ihr begonnene Antworten mehrerer Modelle offen sind oder deren Worktrees noch stehen. Wenige kleine ignorierte Dateien (`.env`) kommen mit in den Rest-Ordner. Danach vergisst ihn das Repository (`git worktree remove`, nie `prune`), der Branch bleibt. Nur einer, den Connect selbst angelegt hat und mit dem seither nichts geschah (sein Log hat eine einzige Zeile, `Trees.log`), geht mit, wenn ein anderer Name denselben Commit hat und der Chat nicht darauf weitermacht (`Trees.forget`). Ein Branch mit Arbeit darauf bleibt wie bei T3 Code auch nach dem Merge. Ist etwas committet, das weder gepusht noch im Projekt ist, geht der Worktree erst nach drei Tagen.
+  **Einen Worktree** hält nur, was in keinem Commit steht (`Trees.state`): eine offene Änderung oder Löschung, die das Projekt nicht hat, auch eine, die nur einen Commit des Branches zurücknimmt, eine vorgemerkte Fassung, die in keiner Datei steht, ein offener Merge, ein Commit auf keinem Branch, ein Repository oder Worktree darin, oder `git worktree lock` von Hand. Nach drei Tagen bekommen Commits ohne Branch (etwa nach einem Squash-Merge mit gelöschtem Branch) einen eigenen, `consens/<Thema>-kept` (`Copies.pin`), und der Worktree kann gehen; `moved.stands` nennt ihn. Eine Kopie bleibt auch, solange aus ihr begonnene Antworten mehrerer Modelle offen sind oder deren Worktrees noch stehen. Wenige kleine ignorierte Dateien (`.env`) kommen mit in diesen Ordner. Danach vergisst ihn das Repository (`git worktree remove`, nie `prune`), der Branch bleibt. Nur einer, den Connect selbst angelegt hat und mit dem seither nichts geschah (sein Log hat eine einzige Zeile, `Trees.log`), geht mit, wenn ein anderer Name denselben Commit hat und der Chat nicht darauf weitermacht (`Trees.forget`). Ein Branch mit Arbeit darauf bleibt wie bei T3 Code auch nach dem Merge. Ist etwas committet, das weder gepusht noch im Projekt ist, geht der Worktree erst nach drei Tagen.
   Fehlt dem Projekt etwas, was dort committet ist, merkt sich der Chat `resume: {branch, commit, name, made, by}`: Seine nächste Nachricht bekommt am selben Ort wieder einen Worktree auf diesem Branch. Hat das Projekt den Branch inzwischen ganz, beginnt er beim Stand des Projekts. Steht unter dem Namen inzwischen ein anderer Branch, auch der eines anderen Chats (`by` nennt die Kopie, für die er angelegt wurde), bekommen die alten Commits einen neuen. Diese Commits bringt Connect danach nicht mehr als Dateien ins Projekt; dafür braucht es einen Push oder Merge. Ist kein Worktree mehr möglich, bekommt der Chat eine Kopie und hört, auf welchem Branch seine Commits liegen.
   Das gilt auch für Worktrees, die der Nutzer selbst gewählt hat (`apart: true`): Der Chat behält den Wunsch, und seine nächste Nachricht bekommt wieder einen, ohne eigene Commits beim Stand des Projekts (`moved.again`).
   Wird ein Chat gelöscht, geht sein Worktree sofort, wenn darin nichts offen ist; der Branch bleibt, sobald er eigene Commits hat (`Projects.parting`). Sonst überlebt der Ordner den Chat (`orphan: {at, title}` in `copy.json`) und geht nach drei Tagen nach derselben Regel (`Projects.abandoned`). Ist der Ordner weg, vergisst Git ihn erst nach 30 Tagen: Jemand kann ihn verschoben haben. Liegt er unter anderem Namen daneben, ist er gesperrt oder steht noch etwas Vorgemerktes oder ein Rebase aus, vergisst Git ihn gar nicht (`Trees.holds`).
@@ -2673,33 +2673,36 @@ Connect erneut. Solange im Projekt etwas von der gewählten Antwort fehlt:
   und kommen beim Abzweigen mit. Ist das Projekt danach nicht erreichbar, bleibt die Ablage
   liegen, und die Liste sagt nichts.
 - **Die Kopie einer gewählten Antwort bleibt, ein Worktree geht nach drei Tagen Ruhe** (`Projects.retire`), sobald dem
-  Projekt nichts mehr daraus fehlt; was nur dort steht, kommt in den Rest-Ordner (`rest` am Hauptchat). Die Ruhe zählt auch ab der letzten Übernahme, und ein
+  Projekt nichts mehr daraus fehlt; was nur dort steht, kommt in den Ordner mit den gesicherten Dateien (`rest` am Hauptchat). Die Ruhe zählt auch ab der letzten Übernahme, und ein
   Klick auf Zurücknehmen läuft nie gleichzeitig. Fehlt nichts mehr,
   wird sie nur nicht mehr verglichen (`settled`). Im Projekt kann das Ergebnis aus mehreren
   Fassungen zusammengesetzt sein, und nur in der Kopie steht diese eine noch ganz. Sie geht mit
   ihrem Chat (siehe unten).
 - **Ordner beiseitelegen.** Vor dem Freigeben des Chats hält Connect Ziel und Ordneridentität in
   `copy.json` fest. Es verschiebt den ganzen Ordner innerhalb desselben Laufwerks nach
-  `accounts/<Konto>/recovery/copy-…/files`. Ein Editor mit einer offenen Datei kann so noch in die
+  `accounts/<Konto>/recovery/<Projekt> - <Datum> - <Chat> - …/files`. Ein Editor mit einer offenen Datei kann so noch in die
   beiseitegelegte Fassung schreiben. Bleibt die Kopie beim Chat, stellt Connect sie bei einem
   Neustart zurück. `moved.discarded` oder `going` bestätigt die Freigabe.
   Für weitere Freigaben prüft `removeReady` den Ordner auch unter `.<name>.leaving`.
-  Unfertige Ordner mit Inhalt bleiben unter `unfinished-…` erhalten.
-- **Platz freigeben.** Unter Einstellungen → Verbindungen zeigt ein zugelassener Browser
-  ab `copies: 4` Größe, Zeitraum und Anzahl von Arbeitskopien, abgeschlossenen Git-Sicherungen,
-  weiteren Fassungen und Restordnern an. Ab 1 GiB oder bei wenig freiem Platz erscheint ein Hinweis.
-  Bei mehreren Namen derselben Datei zählt ihr Inhalt nur einmal, bei weiteren Namen außerhalb
-  der Sicherungen gar nicht. Das gilt auch für installierte Pakete. Die Namen bleiben erhalten,
-  damit offene Dateien beim Aktualisieren der Pakete weiterhin erreichbar sind. Eigenständige
-  Kopien und versteckte Dateien bleiben erhalten. Die tatsächliche Belegung kann abweichen.
-  **Keine automatische Löschung.** Vor dem Löschen benötigte Dateien separat sichern und
-  Programme schließen, die die Ordner noch verwenden. Nur die bestätigte Liste wird freigegeben.
-  `POST /recovery` prüft die Unterschrift und gibt für die Liste eine einmalige Kennung aus.
-  `release` mit dieser Kennung gilt fünf Minuten für denselben Browser und Connect-Prozess.
-  Bei einer Änderung des Bestands oder nach einem Abbruch die Übersicht erneut prüfen.
-  Connect folgt keinen Verknüpfungen und nimmt unklare Sicherungen von der Freigabe aus.
-  Bei weniger als 1 GiB freiem Platz legt Connect keine neue Kopie an. Speicherknappheit
-  verkürzt die Aufbewahrung nicht. Bei einer offenen alten Löschliste bleibt der Rest stehen.
+  Unfertige Ordner mit Inhalt kommen ebenso dorthin (`kind: "unfinished"` in `record.json`).
+- **Sicherungen anzeigen.** Connect löscht keine Sicherung, auch nicht auf Klick: Ein Programm kann noch in eine
+  Datei darin schreiben, und nur der Nutzer weiß, was er braucht. Jede Sicherung ist ein eigener Ordner unter
+  `accounts/<Konto>/recovery/` mit dem Namen `<Projekt> - <JJJJ-MM-TT HH.MM> - <Chat> - <Zufall>`
+  (`workspace.mjs backupSlot`). Die Dateien liegen darin mit ihren eigenen Namen unter `files/`, `record.json`
+  nennt Art (`kind`: `copy`, `unfinished`, `draft`, `exchange`, `merge`), Projekt, Chat und Zeit.
+  Mehrere Dateien eines Zurücknehmens teilen sich einen Ordner, weitere Fassungen heißen `name (2)`.
+  Die Sicherung einer Git-Übernahme zieht nach deren Ende durch Umbenennen dorthin um (`merge_files.mjs shelve`).
+  Liegt das Projekt auf einem anderen Laufwerk, bleibt sie unter `.git/consens-backups/`, denn eine Kopie
+  bekäme nicht mehr mit, was ein Editor noch in die alte Datei schreibt.
+  Unter Einstellungen → Verbindungen nennt ab `copies: 4` ein zugelassener Browser Anzahl, Zeitraum und
+  Dateigröße. Die Größe ist die Summe der Dateien, mehrfach verlinkte zählen einmal; was beim Löschen
+  frei wird, kann weniger sein und steht deshalb nirgends.
+  `POST /recovery` (unterschrieben) liefert `{count, bytes, partial, first, last, low, places: [{id, project}]}`.
+  `{open: <id>, here}` öffnet einen dieser Orte im Dateimanager des Rechners und liefert `{path, open}`.
+  Den Pfad bestimmt immer Connect, eine unbekannte Kennung ergibt 404 `folder_gone`. Mit `here: false`, vom
+  Handy oder einem anderen Rechner, geht kein Fenster auf, und die Seite zeigt nur den Pfad zum Kopieren.
+  Löscht der Nutzer dort selbst etwas, fehlt es beim nächsten Blick, mehr nicht.
+  Bei weniger als 1 GiB freiem Platz legt Connect keine neue Kopie an. Bei einer offenen alten Löschliste bleibt der Rest stehen.
 
 **Der Vergleich** (`Copies.changed`):
 
@@ -2828,31 +2831,34 @@ Ein Commit in einer Kopie bleibt in der Kopie, dort zählt sie `commits`; übern
 (`Projects.merge`, `Trees.commit`, `Trees.merge`). Beide Ordner sind solange reserviert. Offene Dateien des Worktrees werden zuerst committet, dann
 kommt der Branch in den Branch, auf dem das Projekt steht. Gepusht wird nichts. `git merge` selbst läuft nicht: Es ersetzt ignorierte Dateien und schreibt,
 bevor es weiß, ob es fertig wird. Das Programm berechnet das Ergebnis mit `merge-tree`, hält Index und Branch des Projekts fest und schreibt erst dann.
-Bei einem Fehler stellt Connect nur eindeutige Fassungen wieder her. Sonst bleibt der Wiederherstellungsordner erhalten.
+Bei einem Fehler stellt Connect nur eindeutige Fassungen wieder her. Was es nicht zurücklegt, bleibt in der Sicherung.
 Auf allen Systemen prüft Git im vorläufigen Index die Dateien am Inhalt (`recheck`, ein Sammelaufruf).
 Weichen die vorgemerkte und die gespeicherte Fassung voneinander ab, hält `merge_staged` den Commit an.
 Bei der Übernahme einer gewählten Antwort berücksichtigt `joinedText` durchgehend andere Zeilenenden nur
 für eine automatische CRLF-Ausgabe ohne entgegenstehende Git-Attribute. Gemischte Zeilenenden bleiben erhalten.
 
 Vor dem ersten Austausch prüft Connect Hardlinks mit einer eigenen leeren Datei.
-Im gemeinsamen Git-Verzeichnis nennt die Datei `consens-merge` den Ordner `consens-saved-…`
-mit `plan.json` und `index.before`. Er bleibt auch nach dem Entfernen eines verknüpften
-Worktrees erhalten. Bei älteren Ständen liegen die Dateien direkt unter `consens-merge/`.
-Die Nummer `slot` in der Dateiliste nennt die Originaldatei unter `old/`. Für Inhalte, die Git beim
-Speichern umwandelt, liegt schon vor der ersten Umbenennung eine geprüfte Sicherung unter `original/`.
-Die neuen Dateien liegen zuerst
-in `new/`. Connect setzt sie nur an einen freien Platz. Ist die Übernahme unterbrochen (`merge_recover`),
-alle Bearbeitungen anhalten und zuerst das Projekt einschließlich Git-Verzeichnis und die Arbeitskopie
-separat sichern. Branch mit `head` und `next` aus dem Plan vergleichen. Die Dateien in `old/`, `original/`, `undo/`
-und im Projekt anhand der im Plan genannten Namen einzeln vergleichen. Fehlende Fassungen zunächst
-unter freien Namen retten. Den Index mit der Sicherung vergleichen und im Zweifel Git-Hilfe hinzuziehen.
-Erst nach Prüfung den Wiederherstellungsordner separat aufbewahren und die Arbeit fortsetzen.
-Bei erfolgreicher Übernahme schreibt Connect `complete` und entfernt den Verweis.
-Den Verweis veröffentlicht Connect erst nach dem vollständigen Schreiben des Plans.
+Im gemeinsamen Git-Verzeichnis nennt die Datei `consens-merge` den Ordner `consens-saved-…` der laufenden
+Übernahme und den Prozess. Darin liegen die Originale unter `old/` mit ihren eigenen Namen, die neuen Dateien
+zuerst unter `new/`, zurückgenommene unter `undo/` und der vorige Index als `index.before`. Für Inhalte, die Git
+beim Speichern umwandelt, liegt schon vor der ersten Umbenennung eine geprüfte Abschrift unter `original/`.
+Der Plan (`plan.json`) steht im privaten Ordner der Sicherung, nie im Repository: Dort könnte ihn jemand
+unterschieben. Den Verweis veröffentlicht Connect erst, wenn der Plan vollständig auf der Platte ist, und die
+Sicherung ist eingetragen, bevor große Daten entstehen. Scheitert etwas davor, geht das Vorbereitete wieder weg.
+
+**Eine unterbrochene Übernahme löst sich selbst** (`merge_files.mjs settle`, gerufen von `Trees.settled` vor
+jedem Merge und Commit und von `Trees.mended` vor Anzeige und Verwerfen). Maßgeblich ist, was auf der Platte liegt:
+Enthält der Branch das Ergebnis, fehlt nur das Aufräumen. Steht er noch auf dem alten Stand, kommen die Originale an freie
+Namen zurück und der Index, wenn er noch der dieser Übernahme ist. Eine neuere Fassung im Projekt bleibt, das
+Original liegt dann in der Sicherung. Hat inzwischen jemand den Branch gewechselt oder den Plan gelöscht, rührt
+Connect das Projekt nicht an und hebt nur die Sperre auf. Das Zurücklegen braucht keinen freien Platz für Inhalte.
+Verweigert die Platte etwas, kommt `merge_full` oder `merge_recover`, und der nächste Versuch macht dort weiter.
+Arbeitet ein anderer lebender Prozess daran, bleibt es bei `merge_pending`, längstens eine Stunde.
 Die ursprünglichen Bytes bleiben auch bei umgewandelten Zeilenenden erhalten.
 Bei Änderungen an Links, Submodulen oder nur an der Schreibung eines Namens sowie beim
 Wechsel zwischen Datei und Ordner kann Connect die Übernahme ablehnen (`merge_structure`).
-Dann den Branch in einem Git-Programm zusammenführen.
+Die Seite bietet dann an, den Chat die Dateien prüfen zu lassen. Sonst den Branch in einem Git-Programm zusammenführen.
+Eine reine Änderung der Großschreibung gilt beim Commit nicht als zweite vorgemerkte Fassung.
 Die Erlaubnis für `merge_chat` gilt für genau diesen Stand und nie auf Dauer.
 - 409 `merge_moved`: Es ist nicht mehr der Stand, der gezeigt wurde. `merge_open {files}`: Im Projekt gibt es an denselben
   Stellen Dateien oder Änderungen, die niemand committet hat, auch von Git ignorierte; sie bleiben, wie sie sind. `merge_checks`: Das Projekt prüft Commits mit eigenen Hooks. Die führt
@@ -2912,7 +2918,7 @@ bei einem ausgetauschten Ordner oder fehlendem Laufwerk bleibt die Kopie beim Ch
 Wurde noch keine Kopie angelegt oder ist sie bereits verworfen, genügt der erste Klick. Bei Erfolg
 kommt `{project}` zurück.
 
-Mit `savesFiles: true` sichert Connect nur hier vorhandene Dateien zusätzlich in einem Rest-Ordner
+Mit `savesFiles: true` sichert Connect nur hier vorhandene Dateien zusätzlich in einem Ordner `<Titel> gesicherte Dateien-…`
 (`Copies.setAside`, höchstens 300 Dateien und 50 MB). Bei mehr Dateien oder größeren Daten
 bleibt beim ausdrücklichen Verwerfen die ganze Kopie in der Sicherung (`whole`).
 Kann Connect den Git-Stand oder den Inhalt nicht prüfen, bleibt die Kopie am Chat
@@ -2923,13 +2929,15 @@ Bei einer älteren Connect-Fassung ohne `savesFiles` gilt die Warnung vor endgü
 
 Die Seite sendet beim Verwerfen und beim Merge `wait: true`. Dauert es länger als zwei Sekunden,
 kommt HTTP 202 mit `status: "working"` und `check`. Derselbe Browser fragt mit `{check}` am
-selben Endpunkt das Ergebnis ab. Der Auftrag läuft dabei genau einmal. Bei einer
+selben Endpunkt das Ergebnis ab. Der Auftrag läuft dabei genau einmal.
+Eine Seite aus 1.17.19 kennt das nicht und wartet 15 Sekunden. Sie bekommt die vollständige Antwort oder nach 12 Sekunden
+`merge_pending` beziehungsweise `folder_busy`; derselbe Klick holt danach das Ergebnis des ersten ab (`Api.oldPage`). Bei einer
 unterbrochenen Verbindung den Stand in den Chatdetails prüfen. Bei großen Worktrees zeigt
-`checking` eine vorläufige Liste an. Erst der vollständige Vergleich gibt Aktionen frei.
+`checking` eine vorläufige Liste an, aber nur einer Seite, die sie mit `?preview=1` verlangt. Erst der vollständige Vergleich gibt Aktionen frei.
 
 Für die Warnung zählt der aktuelle Projektstand. Auch ein unveränderter Entwurf in einer Ordnerkopie
 kann inzwischen die letzte Fassung sein. Connect prüft vor dem Entfernen auch die noch vorhandene
-Fassung im Projekt, in der gewählten Antwort oder im Rest-Ordner erneut. Es vergleicht
+Fassung im Projekt, in der gewählten Antwort oder im Ordner mit den gesicherten Dateien erneut. Es vergleicht
 kopierte Git-Arbeitsverzeichnisse in `.git/worktrees` nach ihrem Inhalt. Als gesichert zählt eine
 Datei, wenn ihr Inhalt genau so in der Kopie committet und gepusht wurde (`connect/repository.mjs alone`). Dazu prüft Connect auch die Einträge
 im HEAD-Reflog seit dem Kopieren. Ein offener Cherry-Pick, Merge, Rebase, Revert oder Bisect löst
@@ -5270,9 +5278,9 @@ gefragt ist zweimal dieselbe Antwort.
 - **Dateiaustausch** (`connect/exchange.mjs`). Die neue Fassung bekommt den Namen nur,
   wenn er frei ist. Connect prüft Hardlinks an einer eigenen leeren Datei, verschiebt das
   Original und vergleicht den Inhalt erneut. Die bisherige Fassung bleibt unter
-  `recovery/exchange-…/saved` oder, wenn der Umzug scheitert, unter dem Nebennamen
+  `files/` einer Sicherung oder, wenn der Umzug scheitert, unter dem Nebennamen
   `.consens-…` neben der Datei. Bei einem Abbruch rettet `mend` auch unklare Zwischendateien.
-  Die Sicherung im Konto bleibt bis zur ausdrücklichen Platzfreigabe erhalten.
+  Die Sicherung bleibt, bis der Nutzer sie selbst löscht.
 - Eine neue Datei verschwindet, eine gelöschte kommt wieder, Rechte gehen mit. Ordner, die nur für
   neue Dateien entstanden, gehen, wenn sie leer sind.
 - `why`: `changed`, `shared` (siehe unten), `guarded` ([dieselben Dateien](#kopien-eines-projekts)

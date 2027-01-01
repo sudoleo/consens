@@ -105,13 +105,24 @@
       if (combine && list.host.isConnected) spec.order(t("Combine the latest project changes with mine in this chat only. Keep both versions where possible and ask me if a choice is needed. Leave the project itself unchanged."));
       return;
     }
+    if (done.code === "merge_full" && here) {
+      if (await App.confirm({ title: t("Your computer is low on space."), body: t("There isn’t enough free space on your computer to apply the changes. Nothing was lost. Free up some space and try again."), confirmLabel: t("Show backups") })) App.openSettings("ownPlansSettings");
+      return;
+    }
+    if (["merge_structure", "merge_volume"].includes(done.code) && here && spec.order) {
+      const look = await App.confirm({ title: t("Connect can’t apply these changes itself"), confirmLabel: t("Have the chat check the files"),
+        body: t(done.code === "merge_volume" ? "Connect can’t safely replace files on this drive. Your project is unchanged. The chat can check the files and explain the next steps." : "These changes affect links, submodules or folder names. Your project is unchanged. The chat can check the files and explain the next steps.") });
+      if (look && list.host.isConnected) spec.order(t("Connect can’t bring this chat’s branch into the project by itself. Check which files are the reason and explain the safest way step by step. Do not change any files or publish anything."));
+      return;
+    }
     const taken = listOf(list.found?.taken).length > 0;
     const said = { merge_conflict: conflict, merge_checks: t("Your project requires extra checks"),
       merge_structure: t("Connect can’t safely apply this change to names, links or folders. Keep the copy and merge its branch in your Git app."),
       merge_volume: t("Connect can’t safely replace files on this drive. Keep the copy and merge its branch in your Git app."),
       merge_moved: t("The changes have moved on. Review them again before applying."),
       merge_staged: t("A file has a different version staged in Git. Both versions are still in the chat’s folder. Check the file and save the version you want in Git before trying again."),
-      merge_recover: t("A merge was interrupted. Keep both folders. Ask the chat to locate the backup and compare it with the project without changing any files."),
+      merge_recover: t("Connect couldn’t finish applying the changes. What it replaced is under Settings → Connections → Show backups. Close programs using this project and try again."),
+      merge_full: t("There isn’t enough free space on your computer to apply the changes. Nothing was lost. Free up some space and try again."),
       merge_pending: t("Another update is in progress in your project. Finish it first, then try again."),
       merge_open: t("Connect couldn’t safely replace {files}. Nothing was overwritten. Check those files in your project before trying again.", { files: some }) + (taken ? ` ${t("Some came from this worktree before: open the list and choose “Take the files out of the project again”.")}` : ""),
       merge_unable: t("consens couldn’t apply these changes. Open the changes and check the Git details.") }[done.code === "merge_open" && !some ? "merge_unable" : done.code] || done.said;
@@ -169,7 +180,7 @@
     const { device, chat } = partsOf(spec.answer);
     let found;
     try {
-      found = await App.connect.ask(device, "GET", `/agent/chats/${chat}/changes`);
+      found = await App.connect.ask(device, "GET", `/agent/chats/${chat}/changes${App.connect.devices().find(one => one.id === device)?.recovery ? "?preview=1" : ""}`);
     } catch (error) {
       if (list.turn !== turn || uid !== App.connect.user() || !lists.has(list)) return;
       if (spec.inline && !spec.apart) {
@@ -434,7 +445,7 @@
       if (done.data.whole) lines.push(t("Connect will keep the whole folder, including its Git data if present."));
       else if (!Number.isSafeInteger(done.data.bytes) || files || git) lines.push(done.data.savesFiles === true && (files || git) ? t("Connect saves files that exist only here in a separate folder. If it cannot verify or save everything, it keeps the copy.") : files || git ? t("They would be gone for good.") : tree ? t("The folder of the worktree goes. The chat will continue in the project.") : t("This will delete the copy. The chat will continue in the project."));
       if (Number.isSafeInteger(done.data.bytes)) {
-        lines.push(t("Connect sets this folder aside (about {size} MB). You can free up space under Settings → Connections.", { size: Math.max(1, Math.ceil(done.data.bytes / 1048576)) }));
+        lines.push(t("Connect sets this folder aside (file size about {size} MB). You can find it under Settings → Connections → Show backups.", { size: Math.max(1, Math.ceil(done.data.bytes / 1048576)) }));
         if (done.data.dependencies) lines.push(t("This may include installed packages."));
       }
       if (tree) lines.push(t("What is committed stays on its branch."));

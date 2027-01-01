@@ -7,6 +7,7 @@ import test from "node:test";
 
 import { Coordination } from "../../connect/coordinate.mjs";
 import { MOST_TWINS } from "../../connect/projects.mjs";
+import { backup } from "./backups.mjs";
 import { checkoutText } from "./git_text.mjs";
 import { granted, newChat, png, question, tempDir, until } from "./helpers.mjs";
 
@@ -160,10 +161,8 @@ test("what was put aside goes again where the copy could not be given up", async
   await after(4);
   assert.equal(twin().folder, folder);
   const { copies } = app.runs.projects;
-  assert.deepEqual(fs.readdirSync(copies.files).filter((name) => name.includes("Rest")), []);
-  const recovery = copies.recovery();
-  const slot = fs.readdirSync(recovery).find(name => name.startsWith("unfinished-"));
-  assert.equal(fs.readFileSync(path.join(recovery, slot, "files", "small.txt"), "utf8"), "only here");
+  assert.deepEqual(fs.readdirSync(copies.files).filter((name) => /saved files|gesicherte Dateien/.test(name)), []);
+  assert.equal(fs.readFileSync(path.join(backup(copies.recovery(), "unfinished").files, "small.txt"), "utf8"), "only here");
 });
 
 test("a small rest only the copy has is put aside after three days, and only then the copy goes", async (t) => {
@@ -186,7 +185,7 @@ test("a small rest only the copy has is put aside after three days, and only the
 
 test("a copy stays whole where its rest is too much, cannot be copied, or changes while it is put aside", async (t) => {
   const { app, after, twin, folder } = await rested(t);
-  const kept = () => fs.readdirSync(app.runs.projects.copies.files).filter((name) => name.includes("Rest"));
+  const kept = () => fs.readdirSync(app.runs.projects.copies.files).filter((name) => /saved files|gesicherte Dateien/.test(name));
   for (let i = 0; i < 301; i += 1) fs.writeFileSync(path.join(folder, `many-${i}.txt`), String(i));
   await after(4);
   assert.deepEqual([twin().folder, kept()], [folder, []]);
@@ -568,7 +567,7 @@ test("what a task made in a worktree stays on its branch: the project gets it by
   assert.match(Coordination.placeTold(one.named("Committed")), /on the branch consens\/committed \(1 commit\) and not in the project folder/);
   const { id } = one.named("Committed");
   const get = async () => {
-    const { json, status } = await one.server.ask("GET", `/agent/chats/${id}/changes`);
+    const { json, status } = await one.server.ask("GET", `/agent/chats/${id}/changes?preview=1`);
     assert.equal(status, 200);
     return json;
   };

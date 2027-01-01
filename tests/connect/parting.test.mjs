@@ -29,7 +29,7 @@ async function planted(t, options = {}) {
   await say(chat, "hello", { own_copy: true });
   const { twin } = app.store.get(chat);
   assert.ok(app.runs.projects.planted(twin.id));
-  const rests = () => fs.readdirSync(app.runs.projects.copies.files).filter((name) => name.includes("Rest")).map((name) => path.join(app.runs.projects.copies.files, name));
+  const rests = () => fs.readdirSync(app.runs.projects.copies.files).filter((name) => /saved files|gesicherte Dateien/.test(name)).map((name) => path.join(app.runs.projects.copies.files, name));
   return { ...made, say, chat, twin, rests, remove: () => server.ask("DELETE", `/chats/${chat}`), branches: () => git(project, "for-each-ref", "--format=%(refname:short)", "refs/heads") };
 }
 

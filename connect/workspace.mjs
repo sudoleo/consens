@@ -14,6 +14,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { copier } from "./clone.mjs";
 import { made } from "./engines.mjs";
 import { identityOf, sameFolder } from "./identity.mjs";
+import { writeJson } from "./paths.mjs";
 
 /** What the line carries in either direction. A larger result stays in the folder. */
 export const MAX_FILE = 5 * 1024 * 1024;
@@ -163,7 +164,7 @@ export async function removeWorkspace(root, folder, made, recovery) {
     try { fs.rmdirSync(aside); }
     catch (error) {
       if (!recovery || !["ENOTEMPTY", "EEXIST"].includes(error.code)) throw error;
-      const slot = fs.mkdtempSync(path.join(recovery, "unfinished-"));
+      const slot = backupSlot(recovery, { kind: "unfinished", title: path.basename(folder).replace(/-[0-9a-f]{8}$/, "") });
       if (!ours(aside)) return false;
       fs.renameSync(aside, path.join(slot, "files"));
     }
@@ -176,6 +177,31 @@ export function recoveryDir(dir) {
   fs.mkdirSync(root, { recursive: true, mode: 0o700 });
   if (fs.realpathSync(root) !== root) throw new Error("folder");
   return root;
+}
+
+/**
+ * A folder for one backup, by a name that says in a file manager what it is
+ * of: the project, when, and the chat. What the person had lies in `files`.
+ */
+export function backupSlot(root, { project = "", title = "", ...more }) {
+  const now = new Date(), two = (number) => String(number).padStart(2, "0");
+  const when = `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())} ${two(now.getHours())}.${two(now.getMinutes())}`;
+  // Windows still has programs that end at 260 characters, and the files have paths of their own.
+  const name = [safeName(path.basename(project), "consens", 24), when, safeName(title, "", 32), randomBytes(4).toString("hex")].filter(Boolean).join(" - ");
+  const slot = path.join(root, name);
+  fs.mkdirSync(slot, { mode: 0o700 });
+  writeJson(path.join(slot, "record.json"), { ...more, project, title, saved: now.getTime() });
+  return slot;
+}
+
+/** Where `name` can go in the folder `files` of a backup, numbered where another version of it lies there already. */
+export function freeName(files, name) {
+  const { dir, name: stem, ext } = path.parse(path.join(files, name));
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  for (let at = 1; ; at += 1) {
+    const file = path.join(dir, `${stem}${at > 1 ? ` (${at})` : ""}${ext}`);
+    if (missing(file)) return file;
+  }
 }
 
 /** The folder must still be the one made here, not a link to somewhere else and with `at` (identity.mjs) no other one at its place. */

@@ -15,7 +15,7 @@ async function boot({ found = {}, answer = () => ({ files: [] }), ready = true, 
   const state = { found: { files: [], left: 0, ...(own ? { own: true, commits: 0 } : {}), ...found } };
   ctx = loadScripts(['static/js/changed-files-gate.js', 'static/js/file-diff.js', 'static/js/connect-undo.js', 'static/js/project-changes.js', 'static/js/connect-copy.js'], { body: '<div id="host"></div>', before(w) {
     w.App = { t: (text, vars = {}) => text.replace(/\{(\w+)\}/g, (_, name) => vars[name]), toast: vi.fn(), confirm: vi.fn(async () => confirm),
-      connect: { user: () => 'u1', chat: id => ({ device: 'mac', chat: id.replace('pc_mac_', '') }), project: () => project, learn: vi.fn(), changed: vi.fn(),
+      connect: { user: () => 'u1', devices: () => [{ id: 'mac', recovery: true }], chat: id => ({ device: 'mac', chat: id.replace('pc_mac_', '') }), project: () => project, learn: vi.fn(), changed: vi.fn(),
         ask: async (...args) => {
           if (args[1] === 'GET') { if (!state.found) throw new Error('away'); return state.found; }
           asked.push(args);
@@ -348,10 +348,26 @@ describe('a worktree', () => {
     expect(order.mock.calls).toEqual([['Commit the open changes, push the branch consens/prices and open a pull request into main.']]);
   });
 
-  it.each([['merge_staged', 'different version staged'], ['merge_recover', 'locate the backup'], ['merge_volume', 'Git app'], ['merge_structure', 'names, links or folders']])('explains why %s stopped the merge', async (code, message) => {
+  it.each([['merge_staged', 'different version staged'], ['merge_recover', 'Show backups']])('explains why %s stopped the merge', async (code, message) => {
     const env = await panel({}, { answer: refuse(code, { files: ['a.js'] }) });
     env.link('Bring into the project').click();
     await vi.waitFor(() => expect(env.host.textContent).toContain(message));
+    expect(env.order).not.toHaveBeenCalled();
+  });
+
+  it.each([['merge_volume', 'on this drive'], ['merge_structure', 'links, submodules or folder names']])('lets the chat look at the files where %s stopped the merge', async (code, message) => {
+    const env = await panel({}, { answer: refuse(code, { files: ['a.js'] }) });
+    env.link('Bring into the project').click();
+    await vi.waitFor(() => expect(env.order).toHaveBeenCalled());
+    expect(env.App.confirm.mock.calls.at(-1)[0].body).toContain(message);
+    expect(env.order.mock.calls[0][0]).toContain('Do not change any files');
+  });
+
+  it('leads to the backups where the disk is full', async () => {
+    const env = await panel({}, { answer: refuse('merge_full') });
+    env.App.openSettings = vi.fn();
+    env.link('Bring into the project').click();
+    await vi.waitFor(() => expect(env.App.openSettings).toHaveBeenCalledWith('ownPlansSettings'));
     expect(env.order).not.toHaveBeenCalled();
   });
 

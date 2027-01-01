@@ -1665,24 +1665,30 @@ def test_a_program_that_cannot_install_shows_the_way_instead(browser, phase4_ser
 
 
 @pytest.mark.parametrize("view", [DESKTOP, PHONE], ids=["desktop", "phone"])
-def test_review_backup_space_on_the_approved_computer(browser, phase4_server, view):
+def test_the_backups_of_the_approved_computer_open_there_or_say_where(browser, phase4_server, view):
+    """Nothing here deletes. At the computer its folder opens, from a phone the row says where it is."""
+    here, other = "a" * 32, "b" * 32
+    place = "/Users/max/.consens/accounts/3f2a/recovery"
+
     class Saved(Station):
-        released = False
+        asked, cleared = [], False
 
         def reach(self, route):
             if not route.request.url.endswith("/recovery"):
                 return super().reach(route)
             body = route.request.post_data_json
             assert not self.check("POST /recovery", body)
-            if "release" in body:
-                assert not self.released and body["release"] == "d" * 32
-                self.released = True
-                return _json(route, {"status": "success", "released": 3 * 2**29})
-            return _json(route, {"status": "success", "ticket": "d" * 32, "bytes": 0 if self.released else 3 * 2**29,
-                                 "copies": 5, "versions": 18, "merges": 3, "rests": 2, "first": 1798675200000, "last": 1798761600000})
+            assert set(body) <= {"wait", "check", "open", "here", "proof"}
+            if "open" in body:
+                self.asked.append((body["open"], body["here"]))
+                return _json(route, {"status": "success", "open": body["here"], "path": place if body["open"] == here else "/Volumes/Platte/Shop/.git/consens-backups"})
+            return _json(route, {"status": "success", "count": 28, "bytes": 3 * 2**29, "partial": False, "low": True,
+                                 "first": 1798675200000, "last": 1798761600000, "places": [{"id": here, "project": ""}, {"id": other, "project": "Shop"}]})
 
     context, page, station = start(browser, phase4_server, view, Saved({**device(), "copies": 4}))
     try:
+        # The browser of the test runs on any system, and sits at this computer only on the wide page.
+        page.evaluate("own => { App.connect.sits = device => own && device.online; }", view[0] > 700)
         if view[0] < 700:
             page.locator("#toggleSidebarButton").click()
         page.locator("#editSystemPromptBtn").click()
@@ -1690,28 +1696,23 @@ def test_review_backup_space_on_the_approved_computer(browser, phase4_server, vi
         if view[0] < 700:
             page.locator('[data-settings-open-page="ownPlansSettings"]').click()
         settings = page.locator("#ownPlansSettings .connect-settings")
-        row = settings.locator('[data-focus^="recovery-"]')
-        # The first time the row comes into view its size check replaces the button.
         settings.locator(".connect-plan-item").last.evaluate("item => item.scrollIntoView({block: 'center'})")
-        expect(row).to_have_text("Platz freigeben")
-        row.evaluate("button => button.scrollIntoView({block: 'center'})")
-        expect(settings).to_contain_text("3 Git-Sicherungen")
-        expect(settings).to_contain_text("2 Restordner")
+        row = settings.locator(f'[data-focus^="recovery-{here}"]')
+        expect(row).to_have_text("Sicherungen anzeigen")
+        expect(settings).to_contain_text("28 Sicherungen")
+        expect(settings).to_contain_text("Dateigröße insgesamt ca. 1,5 GiB")
+        expect(settings).to_contain_text("nur noch wenig Platz")
+        expect(settings.locator(f'[data-focus^="recovery-{other}"]')).to_have_text("Sicherungen von Shop anzeigen")
+        row.click()
+        shown = settings.locator(".connect-backups-place")
+        expect(shown).to_contain_text("Der Ordner ist auf MacBook" if view[0] > 700 else "Der Ordner liegt auf MacBook")
+        expect(shown.locator("code")).to_have_text(place)
+        assert station.asked == [(here, view[0] > 700)]
+        shown.evaluate("node => node.scrollIntoView({block: 'center'})")
         settled(page.locator("#ownPlansSettings"))
-        expect(row).to_be_in_viewport()
+        expect(shown.get_by_role("button", name="Pfad kopieren")).to_be_in_viewport()
+        assert fits(page)
         page.screenshot(path=f"storage-{suffix(view)}.png", animations="disabled")
-        row.click()
-        dialog = page.locator("#appConfirmDialog")
-        expect(dialog).to_contain_text("GiB")
-        expect(dialog).to_contain_text("endgültig")
-        settled(dialog)
-        expect(dialog.locator(".confirm-accept")).to_be_in_viewport()
-        page.screenshot(path=f"confirm-{suffix(view)}.png", animations="disabled")
-        dialog.locator(".confirm-cancel").click()
-        assert not station.released
-        row.click()
-        dialog.locator(".confirm-accept").click()
-        expect(settings).to_contain_text("Keine Sicherungen zum Löschen")
-        assert station.released
+        expect(settings.get_by_role("button", name="löschen")).to_have_count(0)
     finally:
         context.close()

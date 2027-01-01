@@ -126,7 +126,11 @@ export class Undo {
     this.steps = new Set();
   }
 
-  recovery(chat, turn) { return { root: recoveryDir(this.store.dir), chat, turn }; }
+  /** Where the versions go that one step replaces. */
+  recovery(chat, turn) {
+    const { project, title } = this.store.get(chat) || {};
+    return { root: recoveryDir(this.store.dir), project: project?.name || "", title: title || "", chat, turn };
+  }
 
   dir(chat) { return this.store.path(chat, "undo"); }
 
@@ -278,6 +282,7 @@ export class Undo {
       return false;
     }).sort((a, b) => Number(Boolean(back ? a.before : a.after)) - Number(Boolean(back ? b.before : b.after)));
     let full = false;
+    const recovery = this.recovery(chat, turn);
     const edited = back && this.edited?.(chat, turn, record.own);
     const known = edited && new Set([...edited].map(folded));
     for (const file of wanted) {
@@ -288,7 +293,7 @@ export class Undo {
         if (!sameFolder(record.at, identityOf(folder)) || !this.place(chat, folder)) why = "access";
         else if (unchanged && !unchanged(file.path)) why = "changed";
         else if (known && !file.why && !known.has(folded(file.path))) why = "shared";
-        else why = full ? "full" : !workable(folder) ? "disk" : this.one(chat, turn, record, file, back, after);
+        else why = full ? "full" : !workable(folder) ? "disk" : this.one(chat, turn, record, file, back, after, recovery);
       } catch (error) {
         full ||= noSpace(error);
         why = noSpace(error) ? "full" : ["EACCES", "EPERM", "EBUSY", "EROFS"].includes(error.code) ? "denied" : "failed";
@@ -304,7 +309,7 @@ export class Undo {
   }
 
   /** Returns why it stays, or "". */
-  one(chat, turn, record, file, back, after) {
+  one(chat, turn, record, file, back, after, recovery) {
     const { folder } = record;
     const { why, now, next } = this.plan(chat, turn, folder, file, back);
     if (why) return why;
@@ -317,7 +322,7 @@ export class Undo {
       this.store.write(this.file(chat, turn), record);
       let changed;
       try {
-        changed = exchange(folder, file.path, now, next, { ...names, recovery: this.recovery(chat, turn) });
+        changed = exchange(folder, file.path, now, next, { ...names, recovery });
       } catch (error) {
         this.finish(chat, turn, record);
         throw error;

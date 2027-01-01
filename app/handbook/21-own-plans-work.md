@@ -48,7 +48,7 @@ With Git, each chat can use its own folder and branch “consens/…”. In the 
 
 In [[Chat details]] → [[Review changes]], [[Bring into the project]] applies changes locally. Nothing is published. Confirm if other changes could come along. [[Git details]] shows the branch and, with a server, [[Push and open a pull request into {branch}]]. For conflicting lines, [[Have the AI combine them]] prepares a result to review. Your open edits stay safe.
 
-If the staged and saved versions differ, check both in Git and save the one you want. If a merge stops, keep both folders. Ask the chat to locate the backup and compare it with the project without editing anything. For a change to links, submodules or folder names that Connect cannot apply, merge the branch in your Git app.
+If the staged and saved versions differ, check both in Git and save the one you want. If a full disk or a crash stops a merge, nothing is lost: make room, close programs using the project and try again. Connect finishes or takes back the rest itself. It cannot apply changes to links, submodules or folder names. [[Have the chat check the files]] explains the way.
 
 [[Discard the worktree]] keeps commits on their branch. If another program blocks the move, close it and try again.
 
@@ -77,15 +77,15 @@ A “t3.json” of T3 Code works as well. The command runs in the worktree; CONS
 The first time you are asked and see the exact command. [[Always run it in this project]] stops the question until the command changes. With Full auto it runs without a question. Tasks of a project chat never ask: they run it once you allowed it for good or with Full auto.
 
 ## Where old worktrees and copies go {#plan-copies-end}
-words: Kopie löschen, Speicherplatz, disk space, vollgemüllt, clean up, aufräumen, old copies, alte Kopien, Ordner consens, Rest, Festplatte voll, delete worktrees, zu viele Ordner, aufräumen abschalten, turn off cleanup, wie lange bleibt ein Worktree, retention
+words: Kopie löschen, Speicherplatz, disk space, vollgemüllt, clean up, aufräumen, old copies, alte Kopien, Ordner consens, Sicherung, backup, alte Fassung, Festplatte voll, delete worktrees, zu viele Ordner, aufräumen abschalten, turn off cleanup, wie lange bleibt ein Worktree, retention
 needs: own_plans
 Connect sets idle worktrees and automatic copies aside under “consens” in your home folder. After a day it can move a worktree if your project or a push has the changes, or a copy if your project has them. Otherwise it checks again after three days. Commits stay on the branch. Deleting a chat can also leave a worktree for three days.
 
-Automatic cleanup can save up to 300 uncommitted files (50 MB) in a “Rest” folder shown beside the chat. With more, it waits. If Git data lives outside the folder, save staged and unstaged changes separately and finish any Git operation first.
+Automatic cleanup can save up to 300 uncommitted files (50 MB) in a folder ending in “saved files”, shown beside the chat. With more, it waits. If Git data lives outside the folder, save staged and unstaged changes separately and finish any Git operation first.
 
 For a copy you requested, choose [[Tools and details]] → [[Discard the copy]]. After confirmation the folder is set aside and a slot opens. Work in other chats during the check. Send your draft afterwards. If disconnected, check [[Chat details]] before trying again.
 
-Backups stay until you delete them. On an approved device open [[Settings]] → [[Connections]]. Under your computer, [[Free up space]] lists working folders, Git backups, earlier file versions and “Rest” folders by count, dates and estimated size. Shared files count once if all their names are in the backups. Actual space freed can differ. Unfinished merges stay out. Save needed files (including ignored files like .env) elsewhere and close programs using these folders before choosing [[Delete backups]]. This cannot be undone. If files change, check again.
+consens never deletes backups: replaced files, merges and cleared copies stay on your computer. On an approved device open [[Settings]] → [[Connections]]. Under your computer, [[Show backups]] opens their folder there. From a phone or another computer you see where it is, with [[Copy path]]. Each folder name shows project, date and chat; your files are in “files”. Copy back what you need. To free up space, delete folders you no longer need yourself and close programs using them first. The file size shown is approximate, and deleting can free less. Backups on another drive have their own button.
 
 ## Git, commits and pull requests {#plan-git}
 words: commit, push, branch, PR, CI, checks failed, Pull-Request, GitHub Actions, merge, conflicts, Konflikte, rerun, automatisch reparieren, fix checks, review whole change, mach einen PR, Tests rot, build failed, push it, hochladen zu GitHub, create a PR, CI ist rot, red checks, main einmischen, merge conflicts, Pull Request erstellen, committen

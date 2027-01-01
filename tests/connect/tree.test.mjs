@@ -763,16 +763,16 @@ test("a merge that cannot end leaves the project as it was, also what is staged 
       return said;
     }));
   };
-  await assert.rejects(merge(), { code: "merge_unable" });
+  await assert.rejects(merge(), { code: "merge_full" });
   assert.deepEqual(now(), before);
   // Even an empty save or a prefix of the expected text can be someone else’s work.
   halfway = { "a.txt": "aga", "neu.txt": "" };
-  await assert.rejects(merge(), { code: "merge_unable" });
+  await assert.rejects(merge(), { code: "merge_full" });
   assert.deepEqual([head(), read(project, "a.txt"), read(project, "neu.txt")], [before[0], "aga", ""]);
   git(project, "checkout", "--", "a.txt");
   fs.unlinkSync(path.join(project, "neu.txt"));
   halfway = { "neu.txt": "somebody's" };
-  await assert.rejects(merge(), { code: "merge_unable" });
+  await assert.rejects(merge(), { code: "merge_full" });
   assert.deepEqual([read(project, "a.txt"), read(project, "neu.txt")], [checkoutText(project, "changed\n"), "somebody's"]);
 });
 

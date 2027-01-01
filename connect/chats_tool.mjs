@@ -47,7 +47,8 @@ const APART = 6;
 const UNMERGED = {
   merge_conflict: "both sides changed the same places. Ask that chat to merge the project's branch into its own and to put both together, then try again.",
   merge_staged: "the file and the version staged in Git differ. Keep both and ask the person which to use.",
-  merge_recover: "an earlier merge needs review. Keep both folders. Locate the backup and compare it with the project without editing anything.",
+  merge_recover: "Connect could not finish the last merge. What it replaced is in its backups (Settings, Connections, Show backups). Ask the person to close programs using the project, then try again.",
+  merge_full: "there is too little free space on this computer. Nothing was lost. Ask the person to free up some space, then try again.",
   merge_volume: "this drive cannot safely replace files. Keep the copy and merge its branch in a Git app.",
   merge_structure: "Connect cannot safely apply this change to names, links or folders. Keep the copy and merge its branch in a Git app.",
   merge_open: "Connect could not safely replace the listed files. Check them in the project before trying again.", merge_pending: "a merge or a rebase is under way there and has to end first.",

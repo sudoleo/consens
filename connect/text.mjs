@@ -371,9 +371,16 @@ In a single chat you can always choose less, and change this later: consens-conn
   "doctor.claude_found": ["Claude Code gefunden. Version und Anmeldung prüft der laufende Dienst.", "Claude Code found. The running service checks the version and sign-in."],
   "doctor.claude_settings": ["Claude: Ohne lesbare Einstellungen konnte Connect Claude Code nicht prüfen.", "Claude: Connect could not check Claude Code without readable settings."],
   "doctor.copy_pending": ["Projektkopie „{folder}“ wurde vorsichtshalber behalten. Prüfe den Ordner und schließe fehlende Laufwerke wieder an. Beim nächsten Start prüft Connect die Kopie erneut.", "Project copy “{folder}” was kept as a precaution. Check the folder and reconnect any missing drives. Connect will check the copy again at startup."],
+  "folder.kept": ["gesicherte Dateien", "saved files"],
+  "backups.guide": ["Lies mich.txt", "Read me.txt"],
+  "backups.place": ["Speicherort.txt", "Location.txt"],
+  "backups.about": [
+    "Hier legt consens Dateien ab, die es ersetzt oder mit einer Arbeitskopie weggeräumt hat.\n\nJeder Ordner gehört zu einem Projekt. Sein Name nennt das Projekt, den Zeitpunkt und den Chat. Deine Dateien liegen darin im Unterordner „files“. Willst du etwas zurückhaben, kopiere es von dort in dein Projekt.\n\nconsens löscht hier nichts. Ordner, die du nicht mehr brauchst, kannst du selbst löschen. Schließe vorher Programme, die Dateien daraus geöffnet haben.\n",
+    "consens puts files here that it replaced or cleared away with a working copy.\n\nEach folder belongs to one project. Its name says the project, the time and the chat. Your files are in the subfolder “files”. To get something back, copy it from there into your project.\n\nconsens deletes nothing here. You can delete folders you no longer need yourself. First close programs that have files from them open.\n",
+  ],
   "doctor.recovery": [
-    "Connect hat etwa {size} MiB in „{folder}“ beiseitegelegt. Prüfe dort vor dem Löschen, ob du noch Dateien brauchst.",
-    "Connect has set aside about {size} MiB in “{folder}”. Check for files you still need before deleting anything.",
+    "In „{folder}“ liegen Sicherungen von consens, Dateigröße insgesamt etwa {size} MiB. consens löscht sie nicht. Was du nicht mehr brauchst, kannst du dort selbst löschen.",
+    "consens keeps backups in “{folder}”, file size about {size} MiB in total. consens does not delete them. You can delete what you no longer need there yourself.",
   ],
   "doctor.copy_kept": [
     "Connect konnte eine Projektkopie nicht sicher entfernen. Die Dateien bleiben auf deinem Computer. Prüfe die Kopie, bevor du sie löschst.",

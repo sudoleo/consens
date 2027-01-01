@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
+import { backup, backups } from "./backups.mjs";
 import { editor } from "./open_editor.mjs";
 import { besides, look, mend } from "../../connect/exchange.mjs";
 import { Copies } from "../../connect/project.mjs";
@@ -212,18 +213,30 @@ test("retention: interrupted workspaces keep additions beside the chat", async t
   assert.ok(has(dir, "user draft"));
 });
 
-test("retention: a process exit at each merge file operation leaves the original and the index", async t => {
-  const { dir } = await setup(t, true);
-  const { MergeFiles } = await import("../../connect/merge_files.mjs");
-  const { spawnSync } = await import("node:child_process");
+// Every stop has to leave a project that the next merge settles by itself:
+// either as it was or with all of the branch, and the original somewhere.
+for (const action of ["commit", "rollback"]) test("retention: a process exit at each operation of a merge settles by itself, " + action, { timeout: 300_000 }, async t => {
+  const { dir, project } = await setup(t);
+  const { spawn } = await import("node:child_process");
+  const { once } = await import("node:events");
+  git(project, "switch", "-qc", "work");
+  write(project, "incoming");
+  write(project, "fresh", "b");
+  fs.mkdirSync(path.join(project, "sub"));
+  write(project, "deep", "sub/c");
+  git(project, "add", ".");
+  git(project, "commit", "-qm", "work");
+  git(project, "switch", "-q", "main");
+  const [head, commit] = ["main", "work"].map(name => git(project, "rev-parse", name));
   const code = `
     import fs from "node:fs";
     import path from "node:path";
-    import { MergeFiles } from "${new URL("../../connect/merge_files.mjs", import.meta.url)}";
-    const [root, action, step] = process.argv.slice(1);
-    const git = path.join(root, ".git");
-    const files = new MergeFiles(root, git, [{ name: "a", slot: "0", blob: "0".repeat(40), put: true }]);
-    await files.capture();
+    import { Trees } from "${new URL("../../connect/tree.mjs", import.meta.url)}";
+    import { Repository } from "${new URL("../../connect/repository.mjs", import.meta.url)}";
+    const [root, action, step, spec] = process.argv.slice(1);
+    const recovery = path.join(path.dirname(root), "recovery");
+    const trees = new Trees(new Repository({ tmp: () => path.dirname(root) }), () => recovery);
+    if (action === "rollback") trees.moving = async (to, spec, work) => { await work(); throw new Error("stop"); };
     let left = Number(step);
     for (const name of ["mkdirSync", "writeFileSync", "linkSync", "unlinkSync", "renameSync", "copyFileSync"]) {
       const original = fs[name];
@@ -233,36 +246,46 @@ test("retention: a process exit at each merge file operation leaves the original
         return done;
       };
     }
-    await files.prepare(async command => {
-      if (command === "read-tree") fs.writeFileSync(files.index + ".lock", "new index");
-      if (command === "checkout-index") fs.writeFileSync(path.join(files.stage, "a"), "incoming");
-    }, "1".repeat(40), "2".repeat(40));
-    await files.install();
-    fs.renameSync(files.index + ".lock", files.index);
-    await files.finish(action === "commit");
+    await trees.merge(root, JSON.parse(spec)).catch(error => { if (action === "commit") throw error; });
   `;
-  for (const action of ["commit", "rollback"]) {
-    let count = 0;
-    for (let step = 1; step <= 60; step++) {
-      const root = path.join(dir, action + step), git = path.join(root, ".git");
-      fs.mkdirSync(git, { recursive: true });
-      write(root, "author");
-      write(git, "before index", "index");
-      const child = spawnSync(process.execPath, ["--input-type=module", "-e", code, root, action, String(step)], { timeout: 15000 });
-      assert.ok([0, 83].includes(child.status), String(child.stderr));
-      assert.ok(has(root, "author") && has(git, "before index"), action + step);
-      if (fs.existsSync(path.join(git, "consens-merge"))) {
-        assert.throws(() => new MergeFiles(root, git, []), { code: "merge_recover" });
-      }
-      if (!child.status) {
-        assert.equal(read(path.join(root, "a")), action === "commit" ? "incoming" : "author");
-        break;
-      }
-      count++;
-    }
-    assert.ok(count >= 15 && count < 60);
-    t.diagnostic(action + " stops: " + count);
+  const spec = { branch: "work", commit, into: "main", head };
+  const { Trees } = await import("../../connect/tree.mjs");
+  const run = async step => {
+    const place = path.join(dir, action + step), root = path.join(place, "Project"), recovery = path.join(place, "recovery");
+    fs.mkdirSync(recovery, { recursive: true });
+    fs.cpSync(project, root, { recursive: true });
+    const child = spawn(process.execPath, ["--input-type=module", "-e", code, root, action, String(step), JSON.stringify(spec)], { stdio: ["ignore", "ignore", "pipe"] });
+    let said = "";
+    child.stderr.on("data", part => { said += part; });
+    const [status] = await once(child, "close");
+    assert.ok([0, 83].includes(status), said);
+    const common = path.join(root, ".git");
+    // Its Git lets go of the branch as soon as it sees that nobody is there any more.
+    for (let i = 0; i < 200 && ["HEAD.lock", "refs/heads/main.lock"].some(name => fs.existsSync(path.join(common, name))); i++) await new Promise(done => setTimeout(done, 25));
+    assert.ok(has(place, "base"), step);
+    const marked = fs.existsSync(path.join(common, "consens-merge"));
+    const trees = new Trees(new Repository({ tmp: () => place }), () => recovery);
+    await trees.mended(common);
+    assert.ok(!fs.existsSync(path.join(common, "consens-merge")), step);
+    assert.ok(has(place, "base"), step);
+    // Before the marker nothing was moved, and only the lock of Git can be left.
+    if (!marked) fs.rmSync(path.join(common, "index.lock"), { force: true });
+    assert.ok(!fs.existsSync(path.join(common, "index.lock")), step);
+    const there = git(root, "rev-parse", "main") === commit;
+    assert.equal(git(root, "status", "--porcelain"), "", step);
+    assert.equal(read(path.join(root, "a")), there ? "incoming" : "base", step);
+    if (!there) assert.deepEqual(await trees.merge(root, spec), { commit, files: 3 });
+    assert.equal(read(path.join(root, "sub", "c")), "deep");
+    return status;
+  };
+  let count = 0;
+  for (let step = 1; step < 120; step += 6) {
+    const all = await Promise.all(Array.from({ length: 6 }, (_, i) => run(step + i)));
+    count += all.filter(Boolean).length;
+    if (all.includes(0)) break;
   }
+  assert.ok(count >= 25 && count < 110, String(count));
+  t.diagnostic(action + " stops: " + count);
 });
 
 for (const plain of [false, true]) test("retention: restart after moving a " + (plain ? "folder" : "worktree") + " before the chat was saved", async t => {
@@ -326,8 +349,7 @@ for (const change of ["saved", "project"]) test("archive: startup never unlinks 
   const { copies, id, project } = await setup(t, true);
   copies.prepareDiscard(id, (await copies.unsaved(id)).snapshot);
   await copies.drop(id, { checked: true });
-  const dir = copies.recovery(), slot = path.join(dir, fs.readdirSync(dir).find(n => n.startsWith("copy-")));
-  const saved = path.join(slot, "files", "a");
+  const saved = path.join(backup(copies.recovery(), "copy").files, "a");
   advance(t);
   const original = fs.unlinkSync;
   t.mock.method(fs, "unlinkSync", file => {
@@ -408,8 +430,8 @@ test("archive: a file opened in the saved folder is unaffected by startup", asyn
   const { copies, id } = await setup(t, true);
   copies.prepareDiscard(id, (await copies.unsaved(id)).snapshot);
   await copies.drop(id, { checked: true });
-  const dir = copies.recovery(), slot = path.join(dir, fs.readdirSync(dir).find(n => n.startsWith("copy-")));
-  const flush = await editor(t, path.join(slot, "files", "a"));
+  const dir = copies.recovery();
+  const flush = await editor(t, path.join(backup(dir, "copy").files, "a"));
   advance(t);
   await new Copies(copies).tidy(new Set());
   await flush();
@@ -434,8 +456,7 @@ test("storage: private files and shared package names stay together", async t =>
   await copies.drop(id, { checked: true });
   const saved = copies.recovery();
   assert.ok(has(saved, "personal") && has(saved, "authored"));
-  const slot = fs.readdirSync(saved).find(name => name.startsWith("copy-"));
-  const file = path.join(at(path.join(saved, slot, "files")), "index.js");
+  const file = path.join(at(backup(saved, "copy").files), "index.js");
   assert.equal(fs.statSync(file, { bigint: true }).ino, fs.statSync(path.join(at(project), "index.js"), { bigint: true }).ino);
   assert.equal(read(file), "installed");
   assert.equal(read(path.join(at(project), "index.js")), "installed");
@@ -474,24 +495,185 @@ test("packages: an editor keeps the shared version while packages are updated", 
   assert.ok(has(dir, "late"));
 });
 
-test("packages: count shared bytes once across backups and release the confirmed set", async t => {
+test("backups: shared bytes count once, and a folder somebody deleted is simply gone", async t => {
   const { copies, project } = await setup(t, true);
-  const { Recovery } = await import("../../connect/recovery.mjs");
-  const review = new Recovery(), base = copies.recovery();
-  const names = [1, 2].map(n => {
-    const folder = path.join(fs.mkdtempSync(path.join(base, "unfinished-")), "files");
+  const { look, open } = await import("../../connect/recovery.mjs");
+  const { backupSlot } = await import("../../connect/workspace.mjs");
+  const base = copies.recovery(), shared = path.join(project, "a");
+  for (const title of ["one", "two"]) {
+    const folder = path.join(backupSlot(base, { project, title, kind: "unfinished" }), "files");
     fs.mkdirSync(folder);
     write(folder, "abcd");
-    return path.join(folder, "extra");
+    fs.linkSync(shared, path.join(folder, "extra"));
+  }
+  const shown = await look(copies);
+  assert.deepEqual([shown.count, shown.bytes, shown.partial, shown.places.length], [2, 12, false, 1]);
+  assert.ok(!JSON.stringify(shown).includes(base));
+  assert.equal((await look(copies, -1)).partial, true);
+  // The person clears up by hand, down to the folder itself.
+  fs.rmSync(backups(base)[0].slot, { recursive: true });
+  assert.equal((await look(copies)).count, 1);
+  const seen = [], [{ id }] = shown.places;
+  assert.deepEqual(await open(copies, id, async dir => { seen.push(dir); }, true), { path: base, open: true });
+  assert.deepEqual(await open(copies, id, async dir => { seen.push(dir); }, false), { path: base, open: false });
+  assert.deepEqual(await open(copies, id, async () => { throw new Error("no window"); }, true), { path: base, open: false });
+  assert.deepEqual(seen, [base]);
+  assert.equal(await open(copies, "0".repeat(32), async () => assert.fail(), true), null);
+  assert.equal((await look(copies)).count, 1, "the note for the person is no backup");
+  fs.rmSync(base, { recursive: true });
+  assert.deepEqual([(await look(copies)).count, (await look(copies)).bytes], [0, 0]);
+});
+
+// Another disk cannot take the files along without losing what an editor
+// still writes to them, so there they stay with the project.
+test("backups: on another volume a merge keeps its files with the project", async t => {
+  const { project, folder, copies, save, merge } = await setup(t);
+  const { look, open } = await import("../../connect/recovery.mjs");
+  save(folder);
+  const flush = await editor(t, path.join(project, "a"));
+  const base = copies.recovery(), { renameSync } = fs;
+  t.mock.method(fs, "renameSync", (from, to) => {
+    if (to.startsWith(base + path.sep) && !from.startsWith(base)) throw Object.assign(new Error("other disk"), { code: "EXDEV" });
+    return renameSync(from, to);
   });
-  const shared = path.join(project, "a");
-  for (const file of names) fs.linkSync(shared, file);
-  const shown = await review.review(copies, "device");
-  assert.equal(shown.bytes, 8);
-  fs.unlinkSync(shared);
-  assert.equal(await review.review(copies, "device", shown.ticket), null);
-  const next = await review.review(copies, "device");
-  assert.equal(next.bytes, 12);
-  assert.deepEqual(await review.review(copies, "device", next.ticket), { released: 12 });
-  assert.deepEqual(fs.readdirSync(base), []);
+  await merge();
+  await flush();
+  const { slot } = backup(base, "merge"), house = path.join(project, ".git", "consens-backups");
+  if (process.platform !== "win32") {
+    assert.equal(read(path.join(house, path.basename(slot), "files", "a")), "late");
+    assert.ok(fs.readdirSync(slot).some(name => read(path.join(slot, name)).startsWith(house)));
+  }
+  const { places, count } = await look(copies);
+  assert.deepEqual([count, places.map(place => place.project)], [1, ["", "Project"]]);
+  const shown = await open(copies, places[1].id, async () => {}, true);
+  assert.ok(has(shown.path, "late"));
+  assert.equal(git(project, "status", "--porcelain"), "");
+  fs.rmSync(shown.path, { recursive: true });
+  assert.equal((await look(copies)).places.length, 1);
+});
+
+test("backups: the files of one undo lie together, and two versions of a file keep apart", async t => {
+  const { project, dir } = await setup(t, true);
+  const { exchange } = await import("../../connect/exchange.mjs");
+  fs.mkdirSync(path.join(project, "sub"));
+  write(project, "other", "sub/b");
+  write(project, "next", "c");
+  const root = path.join(dir, "recovery"), recovery = { root, project: "Project", title: "Fix: the / login?", chat: "x", turn: "y" };
+  fs.mkdirSync(root, { recursive: true });
+  for (const name of ["a", "sub/b"]) assert.ok(exchange(project, name, look(project, name), look(project, "c"), { ...besides(), recovery }));
+  write(project, "again");
+  assert.ok(exchange(project, "a", look(project, "a"), look(project, "c"), { ...besides(), recovery }));
+  const [{ files, name }, ...more] = backups(root);
+  assert.deepEqual([more.length, read(path.join(files, "a")), read(path.join(files, "a (2)")), read(path.join(files, "sub", "b"))], [0, "base", "again", "other"]);
+  assert.match(name, /^Project - \d{4}-\d\d-\d\d \d\d\.\d\d - Fix the login - [0-9a-f]{8}$/);
+});
+
+// Whichever write the full disk refuses, the merge is either there or taken
+// back, and the next try goes on without anybody having to clean up.
+for (const at of ["marker", "marker and restart", "index", "index and restart", "file"]) test("full disk: the project goes on once there is room, " + at, async t => {
+  const { project, folder, id, copies, save, merge } = await setup(t);
+  const other = await copies.make(project, "second");
+  write(other.folder, "extra", "b");
+  git(other.folder, "add", "b");
+  git(other.folder, "commit", "-qm", "b");
+  save(folder);
+  const full = () => { throw Object.assign(new Error("full"), { code: "ENOSPC" }); };
+  let on = true;
+  const mocks = ["unlinkSync", "linkSync", "copyFileSync", "renameSync", "writeFileSync"].map(name => {
+    const call = fs[name];
+    return t.mock.method(fs, name, (...args) => {
+      const names = args.slice(0, 2).filter(one => typeof one === "string").map(one => path.basename(one));
+      if (on && at.startsWith("marker") && name === "unlinkSync" && names[0] === "consens-merge" && path.basename(path.dirname(args[0])) === ".git") full();
+      if (on && at.startsWith("marker") && name === "writeFileSync" && names[0] === "complete") full();
+      if (on && at.startsWith("index") && ["linkSync", "copyFileSync", "renameSync"].includes(name) && names[0] === "index.before") full();
+      if (on && at === "file" && name === "linkSync" && /^(?:0|a)$/.test(names[0]) && names[1] === "a" && /old/.test(args[0])) full();
+      return call(...args);
+    });
+  });
+  const { moving } = copies.trees;
+  if (!at.startsWith("marker")) copies.trees.moving = async (_to, _spec, work) => { await work(); throw new Error("full"); };
+  const first = await merge().then(() => "merged", error => error.code);
+  assert.equal(first, at.startsWith("marker") ? "merged" : "merge_full");
+  on = false;
+  for (const mock of mocks) mock.mock.restore();
+  copies.trees.moving = moving;
+  const now = at.endsWith("restart") ? new Copies(copies) : copies;
+  if (!at.startsWith("marker")) {
+    assert.equal((await now.unsaved(other.id)).git, false);
+    assert.equal(read(path.join(project, "a")), "base");
+    assert.equal(git(project, "status", "--porcelain"), "");
+  }
+  await now.trees.merge(project, { branch: other.tree.branch, commit: git(other.folder, "rev-parse", "HEAD"), head: git(project, "rev-parse", "HEAD"), into: "main" });
+  write(folder, "again");
+  await now.trees.commit(folder, "more");
+  await now.unsaved(id);
+  assert.deepEqual([read(path.join(project, "b")), git(project, "status", "--porcelain")], ["extra", ""]);
+  assert.ok(!fs.existsSync(path.join(project, ".git", "consens-merge")));
+});
+
+test("full disk: a save on top of a halted merge stays, and the original is in the backup", async t => {
+  const { project, folder, copies, save, merge } = await setup(t);
+  save(folder);
+  const { linkSync } = fs;
+  const mock = t.mock.method(fs, "linkSync", (from, to) => {
+    if (path.basename(from) === "index.before") throw Object.assign(new Error("full"), { code: "ENOSPC" });
+    return linkSync(from, to);
+  });
+  copies.trees.moving = async (_to, _spec, work) => {
+    await work();
+    fs.writeFileSync(path.join(project, "a"), "my edit");
+    throw new Error("stop");
+  };
+  await assert.rejects(merge(), { code: "merge_full" });
+  mock.mock.restore();
+  await copies.trees.mended(path.join(project, ".git"));
+  assert.ok(!fs.existsSync(path.join(project, ".git", "consens-merge")));
+  assert.equal(read(path.join(project, "a")), "my edit");
+  assert.equal(read(path.join(backup(copies.recovery(), "merge").files, "a")), "base");
+  assert.equal(git(project, "diff", "--cached", "--name-only"), "");
+});
+
+for (const how of ["slot", "plan", "area", "switched", "planted"]) test("full disk: nothing stays locked and nothing is moved after somebody cleared up or went on, " + how, async t => {
+  const { project, folder, copies, save, merge } = await setup(t);
+  save(folder);
+  copies.trees.settled = async () => "";
+  copies.trees.moving = async (_to, _spec, work) => { await work(); throw new Error("stop"); };
+  await assert.rejects(merge());
+  delete copies.trees.settled;
+  delete copies.trees.moving;
+  const { slot, record } = backup(copies.recovery(), "merge"), marker = path.join(project, ".git", "consens-merge");
+  if (how === "slot") fs.rmSync(slot, { recursive: true });
+  if (how === "plan") fs.rmSync(path.join(slot, "plan.json"));
+  if (how === "area") fs.rmSync(record.folder, { recursive: true });
+  if (how === "switched") git(project, "switch", "-qc", "elsewhere");
+  if (how === "planted") {
+    // A plan that stands in the repository itself may be anybody's.
+    fs.renameSync(path.join(slot, "plan.json"), path.join(record.folder, "plan.json"));
+    fs.rmSync(slot, { recursive: true });
+  }
+  assert.ok(fs.existsSync(marker));
+  await copies.trees.mended(path.join(project, ".git"));
+  assert.ok(!fs.existsSync(marker));
+  assert.equal(read(path.join(project, "a")), "new");
+  if (how !== "area") assert.ok(has(path.dirname(project), "base"));
+});
+
+test("full disk: a merge another process is at work with is left to it", async t => {
+  const { project, folder, copies, save, merge } = await setup(t);
+  save(folder);
+  copies.trees.settled = async () => "";
+  copies.trees.moving = async (_to, _spec, work) => { await work(); throw new Error("stop"); };
+  await assert.rejects(merge());
+  delete copies.trees.settled;
+  delete copies.trees.moving;
+  const marker = path.join(project, ".git", "consens-merge"), [name] = read(marker).split("\n");
+  const { spawn } = await import("node:child_process");
+  const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });
+  t.after(() => child.kill());
+  fs.writeFileSync(marker, [name, child.pid, Date.now()].join("\n"));
+  await assert.rejects(merge(), { code: "merge_pending" });
+  assert.ok(fs.existsSync(marker));
+  fs.writeFileSync(marker, [name, child.pid, Date.now() - 2 * 60 * 60_000].join("\n"));
+  assert.ok(await merge());
+  assert.equal(read(path.join(project, "a")), "new");
 });

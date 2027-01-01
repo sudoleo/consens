@@ -12,8 +12,8 @@ import { Projects } from "../../connect/projects.mjs";
 import { withoutWork } from "../../connect/resume.mjs";
 import { Runs } from "../../connect/runs.mjs";
 import { Copies, guarded } from "../../connect/project.mjs";
-import { Recovery } from "../../connect/recovery.mjs";
 import { Repository } from "../../connect/repository.mjs";
+import { backup } from "./backups.mjs";
 import { tempDir } from "./helpers.mjs";
 
 const posix = { skip: process.platform === "win32" };
@@ -526,7 +526,7 @@ test("a copy this program died over while it went is found again and goes", asyn
 });
 
 function archived(copies) {
-  const root = copies.recovery(), slot = path.join(root, fs.readdirSync(root).find(name => name.startsWith("copy-")));
+  const { slot } = backup(copies.recovery(), "copy");
   const folder = path.join(slot, "files"), file = path.join(slot, "record.json");
   const receipt = JSON.parse(fs.readFileSync(file, "utf8"));
   return { folder, file, receipt, expire: () => fs.writeFileSync(file, JSON.stringify({ ...receipt, saved: 1 })) };
@@ -625,21 +625,17 @@ test("a legacy partial removal is preserved even if the remaining names match", 
   assert.ok(fs.existsSync(copies.path(id)));
 });
 
-test("a late arrival during confirmed space release is never recursively removed", async t => {
-  const { copies, project, put, read } = place(t, { a: "first", b: "second" });
-  const { id } = await copies.make(project, "x");
-  await copies.drop(id);
-  const { folder, expire } = archived(copies);
-  expire();
-  const review = new Recovery();
-  const { ticket } = await review.review(copies, "device");
-  const unlink = fs.unlinkSync;
-  t.mock.method(fs, "unlinkSync", file => {
-    if (path.dirname(file) === folder) put(folder, { "other": "late" });
-    unlink(file);
-  });
-  assert.equal(await review.review(copies, "device", ticket), null);
-  assert.equal(read("other", folder), "late");
+test("a backup the person deleted ends its removal instead of holding it up", async t => {
+  const { project, copies } = place(t);
+  const { id } = await copies.make(project, "x"), lost = await copies.unsaved(id);
+  copies.prepareDiscard(id, lost.snapshot);
+  copies.park(id, lost);
+  fs.rmSync(backup(copies.recovery(), "copy").slot, { recursive: true });
+  const next = new Copies(copies);
+  await next.tidy(new Set([id]));
+  await next.drop(id, { checked: true });
+  assert.ok(!fs.existsSync(copies.path(id)));
+  assert.ok(!next.keptOther);
 });
 
 test("unreadable hardlinks keep the entire copy before and after restart", posix, async t => {

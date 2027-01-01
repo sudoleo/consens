@@ -30,7 +30,7 @@ import { keptBack } from "./places.mjs";
 import { noSpace, privateDir, readJson, sweepUnfinished, writeJson } from "./paths.mjs";
 import { hasRecovery, parts } from "./repository.mjs";
 import { slug, Trees } from "./tree.mjs";
-import { contentBlocks, contentOf, copyPlain, createTree, createWorkspace, folded, lodges, markOf, openNoLinks, openPlain, openWorkspace, readPlain, recoveryDir, removeWorkspace, written } from "./workspace.mjs";
+import { backupSlot, contentBlocks, contentOf, copyPlain, createTree, createWorkspace, folded, freeName, lodges, markOf, openNoLinks, openPlain, openWorkspace, readPlain, recoveryDir, removeWorkspace, written } from "./workspace.mjs";
 
 /** Of the project's own files. A folder with more is no project but a whole disk, and copying it would take minutes. */
 const MAX_FILES = 100_000;
@@ -446,7 +446,7 @@ export async function treeState(...args) {
   }
 }
 
-/** Only the bounded set of files in a Rest folder is checked synchronously. */
+/** Only the bounded set of files in a folder of saved files is checked synchronously. */
 function currentTree(folder) {
   const steps = scan(folder);
   let step = steps.next();
@@ -507,7 +507,7 @@ function unused(names) {
 export class Copies {
   /** `dir`: where the beginnings are kept, private to this program. `files`: where folders for work are (~/consens). */
   constructor({ dir, files, log = () => {}, free = freeAt, clone = cloned, repository, worktrees = true }) {
-    Object.assign(this, { dir: fs.realpathSync(privateDir(dir)), files, log, free, clone, repository, worktrees, trees: repository ? new Trees(repository) : null, nexts: new Map() });
+    Object.assign(this, { dir: fs.realpathSync(privateDir(dir)), files, log, free, clone, repository, worktrees, trees: repository ? new Trees(repository, () => this.recovery()) : null, nexts: new Map(), drafts: new Map() });
   }
 
   /** Whether the disk has room for one more copy. */
@@ -552,8 +552,9 @@ export class Copies {
     const id = randomBytes(8).toString("hex");
     privateDir(this.path(id));
     const folder = createWorkspace(this.files, title);
+    this.drafts.set(folder, { project: source, title });
     // Written down first: should this program die in between, `tidy` finds what is half there.
-    const copy = { id, project: source, at, folder, made: identityOf(folder), root: identityOf(path.dirname(folder)), left, large: {}, marks: {}, handled: {} };
+    const copy = { id, title, project: source, at, folder, made: identityOf(folder), root: identityOf(path.dirname(folder)), left, large: {}, marks: {}, handled: {} };
     this.save(copy);
     const mine = () => { if (!sameFolder(copy.made, identityOf(folder))) throw problem("folder_gone"); };
     let entries = 0;
@@ -654,8 +655,9 @@ export class Copies {
     let copy = null;
     try {
       const folder = createTree(this.files, source, slug(title), resume?.name);
+      this.drafts.set(folder, { project: source, title });
       if (path.basename(folder) === resume?.name) this.nexts.set(folder, identityOf(folder));
-      copy = { id, project: source, at, folder, made: identityOf(folder), root: identityOf(this.files), tree: { common: fit.common, at: identityOf(fit.common), ...begins }, left: [], large: {}, marks: {}, handled: {} };
+      copy = { id, title, project: source, at, folder, made: identityOf(folder), root: identityOf(this.files), tree: { common: fit.common, at: identityOf(fit.common), ...begins }, left: [], large: {}, marks: {}, handled: {} };
       this.save(copy);
       const both = () => {
         on();
@@ -1323,6 +1325,7 @@ export class Copies {
   async stood(id) {
     const { tree, folder, project } = this.get(id);
     if (!tree) return null;
+    await this.trees.mended(tree.common);
     const [{ commits: own }, open, there] = [await this.trees.own(tree, project), await this.trees.changes(folder), this.trees.place(project)];
     const { branch, commit } = this.trees.head(tree), { remotes } = await this.trees.servers(tree.common).catch(() => ({ remotes: [] }));
     const { commits: brings = own, same = false } = commit && there?.commit && commit !== there.commit ? await this.trees.brings(tree.common, commit, there.commit) : {}, commits = same ? 0 : own;
@@ -1363,6 +1366,7 @@ export class Copies {
    */
   async unsaved(id, may = always, final = false, automatic = false) {
     const { layers: _layers, ...copy } = this.get(id);
+    if (copy.tree?.common) await this.trees.mended(copy.tree.common);
     // The opening scan already read the bytes. Its sums are valid only
     // for this comparison and only if a second complete scan agrees.
     const sums = new Map();
@@ -1542,7 +1546,7 @@ export class Copies {
   prepareDiscard(id, snapshot, keep = "", backup = null, matches = []) {
     if (!/^[0-9a-f]{64}$/.test(snapshot)) throw problem("folder_gone");
     const copy = this.get(id);
-    this.save({ ...copy, snapshot, backup, matches, ...(copy.tree ? { tree: { ...copy.tree, keep: Boolean(keep) && keep === copy.tree.branch } } : {}) });
+    this.save({ ...copy, title: this.titled(id) || copy.title, snapshot, backup, matches, ...(copy.tree ? { tree: { ...copy.tree, keep: Boolean(keep) && keep === copy.tree.branch } } : {}) });
   }
 
   // Record the destination before the rename. Until the chat gives up its
@@ -1551,16 +1555,16 @@ export class Copies {
     const copy = this.get(id);
     if (!this.stands(copy) || !this.secured(copy.backup, copy.folder)
       || this.discardMark(copy, lost.tree) !== lost.snapshot) throw problem("changed");
-    const slot = fs.mkdtempSync(path.join(this.recovery(), "copy-"));
+    const slot = this.slotOf(copy, lost.tree, lost.bytes);
     const removing = { made: copy.made, tree: lost.tree, slot, ...(copy.tree ? { git: this.discardMark(copy, "") } : {}) };
     this.save({ ...copy, removing });
-    this.archive(copy, copy.folder, slot, lost.tree, lost.bytes);
+    this.archive(copy, copy.folder, slot);
   }
 
   unpark(id) {
     const copy = readJson(this.path(id, "copy.json"));
     const slot = copy?.removing?.slot;
-    if (!slot || copy.going || copy.id !== id || path.dirname(slot) !== this.recovery() || fs.realpathSync(slot) !== slot) return;
+    if (!slot || copy.going || copy.id !== id || path.dirname(slot) !== this.recovery() || !fs.existsSync(slot) || fs.realpathSync(slot) !== slot) return;
     const saved = path.join(slot, "files");
     if (sameFolder(copy.made, identityOf(saved)) && !fs.lstatSync(copy.folder, { throwIfNoEntry: false })
       && sameFolder(copy.root, identityOf(this.files)) && lodges(this.files, copy.folder)
@@ -1576,9 +1580,19 @@ export class Copies {
     }
   }
 
-  archive(copy, source, slot, tree, bytes) {
-    const { id, made, folder, project, at, backup } = copy, target = path.join(slot, "files");
-    writeJson(path.join(slot, "record.json"), { id, made, folder, project, at, backup, tree, bytes, worktree: !!copy.tree, saved: Date.now() });
+  /** The title of the chat this copy is of, "" where no chat has it any more. projects.mjs knows. */
+  titled() { return ""; }
+
+  /** Where this copy goes to, with what the next start has to know of it. */
+  slotOf(copy, tree, bytes) {
+    const { id, made, folder, at, backup, title } = copy;
+    return backupSlot(this.recovery(), { kind: "copy", project: this.source(copy), title, id, made, folder, at, backup, tree, bytes, worktree: !!copy.tree });
+  }
+
+  source({ id, project }) { try { return this.origin(id); } catch { return project; } }
+
+  archive(copy, source, slot) {
+    const { made } = copy, target = path.join(slot, "files");
     if (!this.ours({ ...copy, folder: source }) || !this.stands(copy) || fs.lstatSync(target, { throwIfNoEntry: false })) throw problem("changed");
     fs.renameSync(source, target);
     if (!sameFolder(made, identityOf(target))) throw problem("changed");
@@ -1751,7 +1765,7 @@ export class Copies {
       }
       catch { /* an incomplete record can never authorize removal */ }
     }
-    this.save({ ...copy, going: true, ...(chosen ? { chosen } : {}) });
+    this.save({ ...copy, title: this.titled(id) || copy.title, going: true, ...(chosen ? { chosen } : {}) });
   }
 
   /** What only existed to compare goes. With `folder` the copy goes as well. */
@@ -1778,7 +1792,8 @@ export class Copies {
     if (!this.ours(current)) {
       // A disconnected drive and a completed removal can both leave just the record.
       if (!sameFolder(copy.root, identityOf(this.files))) return "folder_gone";
-      if (copy.removing?.slot && !sameFolder(copy.made, identityOf(path.join(copy.removing.slot, "files")))) return "changed";
+      // The person may clear away a backup, and then there is nothing left to wait for.
+      if (copy.removing?.slot && exists(copy.removing.slot) && !sameFolder(copy.made, identityOf(path.join(copy.removing.slot, "files")))) return "changed";
       return exists(copy.folder) || exists(aside) ? "other" : null;
     }
     if (!copy.going) return "unclaimed";
@@ -1816,8 +1831,8 @@ export class Copies {
     copy.removing = removing;
     // Keep the entire directory, including hard links and open handles.
     // The durable receipt is outside both the chat and Git's worktree record.
-    const slot = fs.mkdtempSync(path.join(this.recovery(), "copy-"));
-    this.archive(copy, aside, slot, tree, bytes);
+    const slot = this.slotOf(copy, tree, bytes);
+    this.archive(copy, aside, slot);
     copy.removing.slot = slot;
     if (exists(copy.folder) || exists(aside)) return "other";
     return null;
@@ -1826,10 +1841,12 @@ export class Copies {
   // A freshly created worktree can already have an editor attached.
   // Keep the inode just as we do when replacing an established file.
   retain(folder, name) {
-    const slot = fs.mkdtempSync(path.join(this.recovery(), "draft-"));
-    writeJson(path.join(slot, "name.json"), { folder, name, saved: Date.now() });
+    // One backup for all files of this folder, told apart by their own names.
+    const draft = this.drafts.get(folder) || {};
+    if (!draft.slot || !fs.existsSync(draft.slot)) this.drafts.set(folder, Object.assign(draft, { slot: backupSlot(this.recovery(), { kind: "draft", project: draft.project, title: draft.title, folder }) }));
+    const target = freeName(path.join(draft.slot, "files"), name);
     if (!straight(folder, name)) throw problem("changed");
-    fs.renameSync(path.join(folder, name), path.join(slot, "saved"));
+    fs.renameSync(path.join(folder, name), target);
   }
 
   recovery() { return recoveryDir(this.dir); }
@@ -1843,7 +1860,7 @@ export class Copies {
       } else if (copy) {
         const current = this.ours(copy) ? copy : { ...copy, folder: asideOf(copy.folder) };
         if (this.ours(current)) {
-          const slot = fs.mkdtempSync(path.join(this.recovery(), "unfinished-"));
+          const slot = backupSlot(this.recovery(), { kind: "unfinished", project: this.source(copy), title: copy.title });
           if (!this.ours(current)) return this.defer(copy, "other");
           fs.renameSync(current.folder, path.join(slot, "files"));
         }

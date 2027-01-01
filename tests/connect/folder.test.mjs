@@ -103,8 +103,12 @@ test("neither a helper's folder nor another one in the place of the chat's own i
 
 test("the folder is only ever an argument of the system's own program", async () => {
   const calls = [];
-  const run = (program, args) => { calls.push([program, args.at(-1)]); const on = { once: (name, done) => { if (name === "spawn") setImmediate(done); }, unref() {} }; return on; };
+  const run = (program, args) => { calls.push([program, args.at(-1)]); const on = { once: (name, done) => { if (name === "exit") setImmediate(done, 0); }, unref() {} }; return on; };
   await showFolder("/x/-rf & open", run);
   assert.equal(calls[0][1], "/x/-rf & open");
   await assert.rejects(showFolder("/x", () => ({ once: (name, done) => { if (name === "error") setImmediate(done, new Error("none")); } })));
+  // Without a desktop the program starts, and ends at once with a complaint.
+  const closed = showFolder("/x", () => ({ once: (name, done) => { if (name === "exit") setImmediate(done, 3); }, unref() {} }));
+  if (process.platform === "win32") await closed;
+  else await assert.rejects(closed);
 });
