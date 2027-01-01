@@ -4599,7 +4599,7 @@ weitergeht, fragt die KI weiter mit einer [Rückfrage](#rückfragen).
   einmal ist wieder dieselbe, und nach einem Fehlschlag gelten ihre Antworten weiter. Eine Notiz nimmt ihre Fragen sofort weg
   (`note`); liest die KI sie nicht mehr oder holt der Nutzer sie zurück, sind sie wieder offen.
 - `POST /agent/chats/{chat}/questions {ids, closed}` → `{bookmark}`: schließt ohne Antwort oder nimmt das zurück, 409
-  `questions_changed`. Die KI erfährt es mit der nächsten Nachricht.
+  `questions_changed`. Die KI erfährt es mit der nächsten Nachricht. Ohne Unterschrift, denn es beginnt und beantwortet nichts.
 - **Wer sie sieht:** `bookmark_meta` trägt `questions: [{id, question, options, recommended?}]`, der Turn `open_questions: {ids, text}`.
   `text` steht auch am Ende der Antwort, damit Kopien, geteilte Chats, andere Modelle und ältere Seiten sie haben; eine neue Seite
   lässt ihn weg, solange die Fragen darunterstehen. Der erste Rahmen von `GET /tasks` nennt in `asking` alle Chats mit offenen
