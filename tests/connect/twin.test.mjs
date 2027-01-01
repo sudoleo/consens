@@ -10,6 +10,7 @@ import { besides } from "../../connect/exchange.mjs";
 import { MOST_TWINS } from "../../connect/projects.mjs";
 import { ChatStore } from "../../connect/store.mjs";
 import { computer, fullDisk, granted, held, newChat, question, until } from "./helpers.mjs";
+import { editor } from "./open_editor.mjs";
 import { Browser } from "./browser.mjs";
 import { Storm } from "./storm.mjs";
 
@@ -1677,4 +1678,40 @@ test("retention: a long discard yields a receipt, polling it never repeats the w
   const done = await post("drop", { check: start.json.check });
   assert.equal(done.json.code, "copy_unsaved");
   assert.equal(calls.mock.callCount(), 1);
+});
+
+for (const action of ["take", "undo"]) test("retention: delayed folder save through a second process after " + action, async t => {
+  const { app, project, read, take, back, changes } = await twin(t, { "a.txt": "base" }, save({ "a.txt": "next" }));
+  if (action === "undo") await take();
+  const flush = await editor(t, path.join(project, "a.txt"));
+  if (action === "undo") await back((await changes()).taken.id);
+  else await take();
+  await flush();
+  assert.equal(read("a.txt"), action === "undo" ? "base" : "next");
+  const home = path.dirname(app.store.dir);
+  const late = () => fs.readdirSync(home, { recursive: true, withFileTypes: true })
+    .some(entry => entry.isFile() && fs.readFileSync(path.join(entry.parentPath, entry.name), "utf8") === "late");
+  assert.ok(late());
+  const copies = app.runs.projects.copies;
+  const dir = copies.recovery();
+  for (const name of fs.readdirSync(dir).filter(n => n.startsWith("exchange-"))) {
+    const file = path.join(dir, name, "name.json");
+    fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file)), saved: 1 }));
+  }
+  await copies.collect(Date.now());
+  assert.ok(late());
+});
+
+test("retention: confirmed discard of more than 300 drafts keeps the entire folder", async t => {
+  const { post, copy, app, chat } = await twin(t);
+  const folder = copy();
+  for (let i = 0; i < 301; i++) fs.writeFileSync(path.join(folder, "file" + i), "unique " + i);
+  const preview = (await post("drop", { wait: true })).json;
+  assert.equal(preview.files, 301);
+  const done = await post("drop", { ...consent(preview), wait: true });
+  assert.equal(done.status, 200);
+  assert.equal(app.store.get(chat).twin, undefined);
+  const root = app.runs.projects.copies.recovery();
+  const files = path.join(root, fs.readdirSync(root).find(one => one.startsWith("copy-")), "files");
+  for (let i = 0; i < 301; i++) assert.equal(fs.readFileSync(path.join(files, "file" + i), "utf8"), "unique " + i);
 });

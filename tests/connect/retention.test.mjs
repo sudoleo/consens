@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawn } from "node:child_process";
-import { once } from "node:events";
+import { execFileSync } from "node:child_process";
+import { editor } from "./open_editor.mjs";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -42,31 +42,6 @@ async function setup(t, ordinary = false) {
     head: git(to, "rev-parse", "HEAD"), into: git(to, "branch", "--show-current"),
   });
   return { dir, project, copies, save, merge, ...twin };
-}
-
-// The process owns the handle before Connect starts and confirms the bytes
-// from that same handle after the caller has received its result.
-async function editor(t, file) {
-  const child = spawn(process.execPath, ["-e", `
-    const fs = require("node:fs"), fd = fs.openSync(process.argv[1], "r+");
-    process.stdout.write("ready");
-    process.stdin.once("data", () => {
-      fs.writeSync(fd, "late", 0);
-      fs.fsyncSync(fd);
-      const bytes = Buffer.alloc(4);
-      fs.readSync(fd, bytes, 0, 4, 0);
-      fs.closeSync(fd);
-      process.stdout.write(bytes);
-      process.exitCode = 0;
-    });`, file], { stdio: ["pipe", "pipe", "inherit"] });
-  t.after(() => { if (child.exitCode === null) child.kill(); });
-  assert.equal(String((await once(child.stdout, "data"))[0]), "ready");
-  return async () => {
-    const saved = once(child.stdout, "data"), closed = once(child, "close");
-    child.stdin.end("go");
-    assert.equal(String((await saved)[0]), "late");
-    assert.equal((await closed)[0], 0);
-  };
 }
 
 for (const action of ["merge", "discard", "automatic", "folder"]) test("retention: delayed save through a second process after " + action, async t => {
@@ -224,4 +199,15 @@ test("retention: a volume that refuses links is explained before adding a new fi
   t.mock.method(fs, "linkSync", noLinks);
   await assert.rejects(merge(), { code: "merge_volume" });
   assert.ok(!fs.existsSync(path.join(project, "b")));
+});
+
+test("retention: interrupted workspaces keep additions beside the chat", async t => {
+  const { dir, copies } = await setup(t, true);
+  const { createWorkspace, removeWorkspace } = await import("../../connect/workspace.mjs");
+  const { identityOf } = await import("../../connect/identity.mjs");
+  const folder = createWorkspace(copies.files, "interrupted");
+  write(folder, "user draft");
+  assert.ok(await removeWorkspace(copies.files, folder, identityOf(folder), copies.recovery()));
+  assert.ok(!fs.existsSync(folder));
+  assert.ok(has(dir, "user draft"));
 });
