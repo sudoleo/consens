@@ -249,6 +249,7 @@
   "Account deletion is in progress": "Das Konto wird gerade gelöscht",
   "The project could not be created.": "Das Projekt konnte nicht angelegt werden.",
   "The project could not be renamed.": "Das Projekt konnte nicht umbenannt werden.",
+  "The project could not be pinned.": "Das Projekt konnte nicht angeheftet werden.",
   "The project could not be deleted.": "Das Projekt konnte nicht gelöscht werden.",
   "Invalid chat id.": "Ungültige Kennung des Chats.",
   "Invalid project id.": "Ungültige Kennung des Projekts.",

@@ -329,7 +329,10 @@ class RunNews:
                 self._answered()
         elif kind in ("handover", "final"):
             until = (data.get("bookmark_meta") or {}).get("snooze_until") or 0
-            self._ended(None if until > time.time() * 1000 else DONE)
+            turn = data.get("turn") if isinstance(data.get("turn"), dict) else {}
+            # It ended with questions: the user is needed (agent_questions.py).
+            news = WAITING if (turn.get("open_questions") or {}).get("ids") else DONE
+            self._ended(None if until > time.time() * 1000 else news)
         elif kind == "error":
             # A Stop is no news to whoever pressed it.
             self._ended(None if data.get("code") == "cancelled" else FAILED)
@@ -345,7 +348,7 @@ class RunNews:
         self.over = True
         if time.monotonic() - self.began < SHORT_RUN_SECONDS:
             news = None
-        self.live.end(news or "")
+        self.live.end(DONE if news == WAITING else news or "")
         if news:
             tell(self.uid, self.chat, news)
         else:

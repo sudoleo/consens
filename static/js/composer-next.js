@@ -18,6 +18,7 @@
 //   free(yes)                agent-chat.js: nothing stands in a message's way
 //   text()                   what the field shows now, or ""
 //   take()                   puts it into the field
+//   again()                  something else decides now whether it may stand there
 //   asked()                  what a message says so that words come with its answer
 // =====================================================================
 (function () {
@@ -58,6 +59,8 @@
     if (!open || !wanted() || App.isGuestComposer?.()) return null;
     const agent = App.agentChat, registry = App.runRegistry;
     if (!agent?.isSelected() || agent.answering() || registry.opening?.()) return null;
+    // The answer asks for a decision: the next word is the person's own (open-questions.js).
+    if (App.openQuestions?.of(App.connectTasks?.front?.()).length) return null;
     // A question that failed: the answer before it is not the last word here.
     const run = registry.visible();
     if (run && !run.consensus?.completedTurn) return null;
@@ -251,5 +254,5 @@
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", begin, { once: true }); else begin();
 
-  App.nextMessage = Object.freeze({ heard, take, asked: () => (wanted() ? { suggest_next: true } : {}), text: () => shown?.text || "", free: yes => { open = yes; sync(); } });
+  App.nextMessage = Object.freeze({ heard, take, again: sync, asked: () => (wanted() ? { suggest_next: true } : {}), text: () => shown?.text || "", free: yes => { open = yes; sync(); } });
 })();

@@ -99,6 +99,8 @@ ROUTES = (
     Route("POST", "agent/chats/{chat}/resume", body="json"),
     Route("POST", "agent/chats/{chat}/later", body="json"),
     Route("DELETE", "agent/chats/{chat}/later", {"turn": TURN}),
+    # The person closes questions an answer left open (connect/questions.mjs).
+    Route("POST", "agent/chats/{chat}/questions", body="json"),
     Route("POST", "later", body="json"),
     Route("POST", "agent/chats/{chat}/turns/{turn}/pick", body="json"),
     Route("POST", "agent/chats/{chat}/turns/{turn}/undo", body="json"),

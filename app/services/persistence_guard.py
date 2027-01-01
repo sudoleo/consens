@@ -231,6 +231,8 @@ NEWS_SPENT_FIELD = "inbox_spent"
 SEEN_AT_FIELD = "inbox_seen_at"
 SNOOZE_FIELD = "snooze_until"
 SNOOZE_VERSION = "snooze_version"
+# What an answer left to the user to decide (agent_questions.py).
+QUESTIONS_FIELD = "agent_questions"
 
 
 def is_archived(data: dict) -> bool:

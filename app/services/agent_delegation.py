@@ -492,7 +492,7 @@ class DelegationLoop(AgentLoop):
                  agent_preferences=None, memory=None, google_data=None, chat_sources=None, workspace_closed=False,
                  reviewers="always", temporary=False, watch_run=None, history_summary=None,
                  findings_to_agent=False, suggest_next=False, reviewer_instructions=None, side=False, project_instructions="",
-                 mcp_servers=None, asked_again=False, **kwargs):
+                 mcp_servers=None, asked_again=False, open_questions=None, **kwargs):
         super().__init__(**kwargs)
         # Whether its first step waits for a busy provider like every later
         # one (_answer_attempt): the user asked the same model again, or
@@ -876,6 +876,15 @@ class DelegationLoop(AgentLoop):
         if self.comparison is not None and self.policy.account_budget_only:
             from app.services.agent_chat_search import ChatSearch
             self.registry = ToolRegistry([*self.registry.tools.values(), *ChatSearch(self).tools()],
+                                         argument_limit=self.registry.argument_limit)
+        # What is left for the user to decide once the answer is there
+        # (agent_questions.py): in the chats that have an entry to hold it.
+        self.question_tools = None
+        if self.comparison is not None and self.policy.account_budget_only and open_questions is not None:
+            from app.services import agent_questions
+            self.question_tools = agent_questions.QuestionTools(self, open_questions)
+            self.messages[0]["content"] += "\n\n" + agent_questions.PROMPT
+            self.registry = ToolRegistry([*self.registry.tools.values(), *self.question_tools.tools()],
                                          argument_limit=self.registry.argument_limit)
         self.remote_tools = None
         inventory = None
@@ -4081,6 +4090,13 @@ class DelegationLoop(AgentLoop):
         if late is not None:
             self._end_hold(late, "ended", waited)
         yield from self._show_answer(value)
+        left = self.question_tools.ended() if self.question_tools is not None else None
+        if left:
+            self.completion.open_questions = left
+            if left["text"]:
+                # Part of the answer from here on, but never streamed: the page
+                # draws them in its own way once the answer stands.
+                value.text = f"{value.text.rstrip()}\n\n{left['text']}"
         # Saved with the turn also when a check fails afterwards.
         self.completion.text = value.text
         if self.work_log is not None:
@@ -4154,7 +4170,7 @@ class DelegationLoop(AgentLoop):
         user already, and in a chat with Google data."""
         if (not self.suggest_next or self.side or self.watch_run or not self.handed_over or self.cancellation.cancelled
                 or getattr(self.completion, "wrap_up", None) or self.watch_proposal or self.settings_proposal
-                or self.pull_request_proposal):
+                or self.pull_request_proposal or getattr(self.completion, "open_questions", None)):
             return None
         try:
             if self.google_tools or self._chat_google_data():

@@ -144,5 +144,5 @@
   window.addEventListener("consensio:projects", () => schedule());
 
   App.projectRuns = Object.freeze({ follow,
-    busy: project => projects.chatsOf(project).some(chat => ["running", "queued", "later", "asking", "away"].includes(stateOf(chat))) });
+    busy: project => projects.chatsOf(project).some(chat => ["running", "queued", "later", "asking", "away"].includes(stateOf(chat)) && !App.connectTasks.rests(chat.id)) });
 })();

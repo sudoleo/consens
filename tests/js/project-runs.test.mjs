@@ -13,7 +13,7 @@ it("keeps the two steps before the one an agent is at, and none of an answer tha
   App.chatProjects = { mainOf: () => ({ id: "lead" }), chatsOf: () => [{ id: "lead" }, chat], standing: () => ({}) };
   App.connect = { isTemporary: () => false, author: () => "" };
   App.chatList = { toTime: () => 0 };
-  App.connectTasks = { line: task => task.words, subscribe() {}, get: () => null, gist: () => "", endedAt: () => 0 };
+  App.connectTasks = { rests: () => false, line: task => task.words, subscribe() {}, get: () => null, gist: () => "", endedAt: () => 0 };
   App.taskRows = { list: (host, groups, options) => { below = options.below; return { draw: () => 0 }; }, sorted: () => ({ you: [], running: [], queued: [] }), whenFree: () => 0 };
   window.eval(readFileSync("static/js/project-runs.js", "utf8")); App.projectRuns.follow(document.getElementById("host"), "p1", "lead");
   const row = document.getElementById("row"), steps = () => [...row.querySelectorAll(".project-runs-steps > span")].map(one => one.textContent);

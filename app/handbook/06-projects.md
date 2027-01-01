@@ -3,11 +3,17 @@ Keep related chats together, see how they stand, have tasks handed out, give com
 
 ## Create a project {#projects}
 words: folder, group chats, Ordner, Projekt anlegen, gruppieren, Projekte, organize, sortieren, Themen, zusammenhalten, categories, Ordner anlegen, make a folder, alles zu einem Thema zusammen, Chats ordnen, keep things together, in one folder, Chats sortieren, für die Arbeit und privat trennen, sort my chats, Mappe, Sammlung, group my conversations, Projekt teilen mit Kollegen, share a project
-[[Projects]] in the sidebar → [[New project]]: write what it is about and send. That makes the project and begins its first chat. It gets its name from the title of that chat within seconds; [[Rename]] in the menu “…” of its page changes it. Leaving without sending leaves nothing behind.{% if has.own_plans %} To work in a folder of the own computer, choose it there as in any new chat. The folder is only the place where the project works: one folder can have several projects, and a chat that merely works in a folder is in no project.{% endif %} Up to {{ max_projects }} projects, names up to {{ project_name_chars }} characters, no projects inside projects.
+[[Projects]] in the sidebar → [[New project]]: write what it is about and send. That makes the project and begins its first chat. Within seconds it gets a name from that chat; [[Rename]] in the menu “…” of its tile or page changes it. Leaving without sending leaves nothing.{% if has.own_plans %} To work in a folder of the own computer, choose it there as in any new chat. The folder is only the place where the project works: one folder can have several projects, and a chat that merely works in a folder is in no project.{% endif %} Up to {{ max_projects }} projects, names up to {{ project_name_chars }} characters, no projects inside projects.
 
-The page [[Projects]] has a tile for each project. What needs the person comes first, then what works, what waits and what was used last. Each says how it stands: [[Needs you]], [[Working]], [[Waiting]], [[Done]] until the result was looked at, else the day of its last use. The chat list has neither projects nor their chats. A sign at [[Projects]] in the sidebar or [[History]] says how they stand: a dot when one needs the person, else a turning ring while one works, else a check for a new result. A pinned chat keeps its own row, and the search{% if has.inbox %} and [[All chats]] show{% else %} shows{% endif %} every chat.
+The page [[Projects]] has a tile for each project. What needs the person comes first, then what works, what waits and what was used last. A tile names up to three tasks in the same order, with a check for a new result. “+ more” without a number: older chats are not loaded yet. The chat list has neither projects nor their chats. A sign at [[Projects]] in the sidebar or [[History]] says how those stand that are not pinned there: a dot when one needs the person, else a turning ring while one works, else a check for a new result. A pinned chat keeps its own row, and the search{% if has.inbox %} and [[All chats]] show{% else %} shows{% endif %} every chat.
 
 A project here holds chats and instructions. It has no shared files: a file belongs to the chat it was added to. Projects belong to one account and cannot be shared with others.
+
+## Pin a project to the sidebar {#pin-project}
+words: Projekt, project, unpin, in die Seitenleiste, favourite project, Lieblingsprojekt, Projekt immer sichtbar, project in the sidebar, lösen, Schnellzugriff, quick access
+Menu “…” of a project, on its tile, its page or the panel beside its chats → [[Pin to sidebar]]. It then has a row of its own below [[Projects]], above the chats, in the order of pinning. A click opens it like its tile, and the row says how it stands. “…” at the row, or a right click, has [[Unpin from sidebar]]. Many pinned projects scroll within their own place, so that the chats stay in sight.
+
+Pinned projects are the same on every device.{% if has.own_plans %} Only a project that belongs to a folder on a computer is pinned in this browser alone, because consens stores nothing about folders.{% endif %}
 
 ## The page of a project {#project-page}
 words: Projektseite, overview, Übersicht, Status, Stand, Updates, feed, picture updates, Bild-Updates, was ist passiert, how far, was läuft gerade im Projekt, project dashboard, open tasks, done chats, fertig, stop all, alles anhalten
@@ -33,7 +39,7 @@ words: Projektchat, coordinator, Koordinator, orchestrate, distribute tasks, Auf
 needs: own_plans
 One project chat manages the work. It gives each task its own chat, steers those chats, receives the results and reports to you. It does only the smallest things itself. The first message on the project page starts it with a model of your own plan on a reachable computer with a current consens program, in a folder or with the whole computer. Without a folder it finds the right one. Otherwise an ordinary chat begins.
 
-Tap the speech bubble ([[Open project chat]]) at the top for all of it. A dot marks a new answer. [[Back to project]] at its top left returns to your place on the project page. On a phone, tap the left arrow there. The keyboard keeps you on the project page. Sending a message opens the project chat.
+The speech bubble ([[Open project chat]]) at the top opens it. A dot marks a new answer. [[Back to project]] at its top left, on a phone the arrow, returns to your place on the project page. Sending a message there opens the project chat. In a wide window [[Projects]] stands there and leads to all.
 
 Tap “Working on 3 things” or “3 things done” under its answer for tasks and pictures. Answer questions in their row or on the project page. A dot at [[Projects]] means you are needed. Search finds individual tasks. Alerts tell you when someone needs you. The browser or the iPhone Live Activity shows when all tasks are done.
 
@@ -72,9 +78,9 @@ In a project with chats on the own computer, consens asks before the instruction
 words: Projekt aus Verlauf nehmen, Projekt nicht im Verlauf, project not in history, umbenennen, löschen, ausblenden, delete project, hide project, verstecken, remove, Projekt weg, rename, Ordner umbenennen, Ordner löschen, was passiert mit den Chats im Ordner, delete a folder, rename the folder, Ordner weg, sind die Unterhaltungen dann auch weg, Ordner wegmachen, folder name
 On a project page, [[Settle]] on a finished chat keeps it in [[All chats]] until you need it again.
 
-Use [[Delete project]] in the menu “…” of its tile or at the top of the project page to remove the project and its instructions. Its chats stay. [[Undo]] is offered for a moment. For [[Rename]], open “…” at the top of the project page.
+Use [[Delete project]] in the menu “…” of its tile or at the top of the project page to remove the project and its instructions. Its chats stay. [[Undo]] is offered for a moment. [[Rename]] is in the same menu. A name you gave is never replaced.
 
-A project chat in a folder that is in no project of its own makes the folder's project. It has [[Hide project]] instead: it disappears from [[Projects]] in this browser until a new task starts there; its chats stay in the list, and nothing happens to the folder.
+A project chat in a folder that is in no project of its own makes the folder's project. It has [[Hide project]] instead: it disappears from [[Projects]] in this browser until a new task starts there; its chats stay in the list, and nothing happens to the folder. It cannot be renamed here, because its name is that of the folder on the computer.
 
 ## Project limits and problems {#project-problems}
 words: too many projects, couldn't be created, Limit, voll, Projekt lässt sich nicht, project full, Fehler, Ordner lässt sich nicht anlegen, can't create a folder, zu viele Ordner, Projekt lädt nicht

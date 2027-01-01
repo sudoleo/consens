@@ -1181,6 +1181,7 @@
   "Your turn": "Du bist dran",
   "Waiting for you…": "Wartet auf dich…",
   "Asked you": "Hat dich gefragt",
+  "Asking you…": "Fragt dich…",
   "Send to the agent and let it go on": "An den Agenten senden und weiterlaufen lassen",
   "Stops in {count} minutes without your decision": "Stoppt in {count} Minuten, wenn du nicht entscheidest",
   "Stops within a minute without your decision": "Stoppt in unter einer Minute, wenn du nicht entscheidest",
@@ -1842,5 +1843,15 @@
   "Share…": "Teilen…",
   "The picture couldn’t be saved": "Das Bild konnte nicht gespeichert werden",
   "Picture stopped": "Bild gestoppt",
-  "watch schedule|{place} on {computer}": "{place} auf {computer}"
+  "watch schedule|{place} on {computer}": "{place} auf {computer}",
+  "Close this question": "Frage schließen",
+  "recommended": "empfohlen",
+  "Other answer…": "Andere Antwort…",
+  "Your answer": "Deine Antwort",
+  "Send {count} of {total}": "{count} von {total} senden",
+  "Question closed.": "Frage geschlossen.",
+  "Open questions": "Offene Fragen",
+  "This has already been answered.": "Das ist schon beantwortet.",
+  "Not sent. This has already been answered.": "Nicht gesendet. Das ist schon beantwortet.",
+  "Choose this chat’s model again to answer here.": "Wähle wieder das Modell dieses Chats, um hier zu antworten."
 }

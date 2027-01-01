@@ -52,13 +52,11 @@
     document.getElementById("sidebarTasks")?.addEventListener("click", () => { closeDrawer(); App.watch.openTasks(); });
     document.getElementById("sidebarChats")?.addEventListener("click", () => { closeDrawer(); App.watch.openChats(); });
     document.getElementById("sidebarProjects")?.addEventListener("click", () => { closeDrawer(); App.watch.openProjects(); });
+    document.getElementById("sidebarPins")?.addEventListener("click", event => { if (event.target.closest(".sidebar-pin-open")) closeDrawer(); }, true);
     const chats = () => {
       const button = document.getElementById("sidebarChats");
       if (chatsOpen()) button?.setAttribute("aria-current", "page");
       else button?.removeAttribute("aria-current");
-      const projects = document.getElementById("sidebarProjects");
-      if (document.body.matches(".is-projects-view, .is-project-view")) projects?.setAttribute("aria-current", "page");
-      else projects?.removeAttribute("aria-current");
     };
     chats();
     window.addEventListener("consensio:view-changed", () => {

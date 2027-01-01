@@ -23,7 +23,7 @@ from app.core.security import (
 )
 from app.api.routers.chat_history import _chat_uid, _raise_store_error
 from app.api.routers.bookmarks import _bookmark_meta, _running_agent_turn, prepare_agent_share_result
-from app.services import chat_inbox, chat_projects, chat_text_search, connect_share, persistence_guard, prompt_config
+from app.services import agent_questions, chat_inbox, chat_projects, chat_text_search, connect_share, persistence_guard, prompt_config
 from app.services import agent_changes, agent_quota, agent_secrets, agent_vm, push
 from app.services.agent_memory import FirestoreAgentMemoryRepository, MemorySnapshot
 from app.services.agent_comparison import AgentPreferences, comparison_selection
@@ -262,6 +262,16 @@ class AgentRequest(BaseModel):
     # one that was asked again. No part of the request's identity.
     resume_turn_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{1,128}$")
 
+    # The open questions of the chat this message answers, by their ids: the
+    # user tapped them under the newest answer (agent_questions.py). All others
+    # stay open, whatever they wrote. No part of the request's identity.
+    answers: list[str] | None = Field(default=None, min_length=1, max_length=agent_questions.MOST_OPEN)
+
+    @field_validator("answers")
+    @classmethod
+    def valid_answers(cls, value):
+        return question_ids(value)
+
     @field_validator("timezone")
     @classmethod
     def known_timezone(cls, value):
@@ -290,6 +300,12 @@ class AgentRequest(BaseModel):
         return validate_question(value)
 
 
+def question_ids(value):
+    if value is not None and (len(set(value)) != len(value) or not all(agent_questions.ID.fullmatch(one) for one in value)):
+        raise ValueError("Invalid question IDs")
+    return value
+
+
 def _save_bookmark(uid, payload, store, turn, *, quiet=False, started=False, extra=None, chat_data=None, news=False):
     """The chat's sidebar entry after ``turn``. ``quiet``: a Watch's run that
     found nothing keeps the entry where it is; only a chat that has none yet
@@ -316,10 +332,11 @@ def _save_bookmark(uid, payload, store, turn, *, quiet=False, started=False, ext
             if quiet or started:
                 return _bookmark_meta(payload.bookmark_id, existing.to_dict())
 
-    kept = None
+    kept, asked = None, False
 
     def current_guard(current):
-        nonlocal kept
+        nonlocal kept, asked
+        asked = bool(news and agent_questions.open_in(current))
         if not current:
             return True
         if current.get("chat_id") != payload.chat_id:
@@ -327,6 +344,11 @@ def _save_bookmark(uid, payload, store, turn, *, quiet=False, started=False, ext
         if quiet or started or current.get("agent_turn_position", 0) > turn["position"]:
             kept = current
             return False
+        if news:
+            # By the entry as the transaction reads it: another page may have answered meanwhile.
+            for name in (agent_questions.FIELD, agent_questions.OPEN_FIELD, agent_questions.SETTLED_FIELD, agent_questions.TURN_FIELD):
+                patch.pop(name, None)
+            patch.update(agent_questions.after_turn(current, turn))
         return True
 
     def chat_guard(_tx, snapshot):
@@ -357,6 +379,9 @@ def _save_bookmark(uid, payload, store, turn, *, quiet=False, started=False, ext
         if kept is None:
             raise
         bookmark = kept
+    if asked and not agent_questions.open_in(bookmark):
+        # The model withdrew the last one itself: no device goes on asking.
+        push.over(uid, payload.bookmark_id)
     return _bookmark_meta(payload.bookmark_id, bookmark)
 
 
@@ -722,6 +747,7 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None, errand=""):
     store = AgentRunStore(db_firestore)
     turn = None
     lease = None
+    settled = False
     try:
         # Before the reads: they are to find the stopped answer as it was saved.
         if not (payload.recover_only or watch_run or agent_background.closed(
@@ -940,6 +966,15 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None, errand=""):
             app_context += "\n" + beside.note()
         if errand:
             app_context += "\n" + errand
+        # What earlier answers left to the user (agent_questions.py). A run
+        # that begins by itself or goes on settles nothing: nobody spoke.
+        entry = (bookmark.to_dict() or {}) if bookmark.exists else {}
+        asks = not (beside or temporary or watch_run or errand)
+        tapped = None if payload.resume_turn_id else payload.answers
+        if asks and entry.get(agent_questions.FIELD):
+            told = agent_questions.note(agent_questions.spoken(entry, tapped)[2])
+            if told:
+                app_context += "\n" + told
         findings_to_agent = payload.findings_to_agent and reviewers != "off"
         if findings_to_agent:
             # The previous answer's open findings, saved on the chat while
@@ -963,6 +998,7 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None, errand=""):
                           "reviewers": reviewers,
                           **({"findings_to_agent": True} if findings_to_agent else {}),
                           **({"dictated": True} if payload.dictated else {}),
+                          **({"answers": payload.answers} if payload.answers else {}),
                           **({"temporary": True} if temporary else {}),
                           **({"side": {"chat_id": beside.chat_id, "position": beside.position}} if beside else {}),
                           **({"watch_run": watch_run} if watch_run else {}),
@@ -970,6 +1006,9 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None, errand=""):
                           "memory": memory.settings(),
                           "answer_mode": "merged",
                           "selection": {"model_id": payload.model_id, "reasoning_effort": payload.reasoning_effort}}
+        if asks and not payload.resume_turn_id and (payload.answers or entry.get(agent_questions.FIELD)):
+            agent_questions.begin(db_firestore, uid, payload.bookmark_id, payload.chat_id, payload.client_request_id, payload.answers)
+            settled = True
         turn = store.create_turn(
             uid, payload.chat_id, question=payload.question, mode="Agent", deep_search=False,
             selected_models=[model.model], consensus_model=model.model,
@@ -1027,6 +1066,7 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None, errand=""):
                          chat_sources=chat_sources, reviewers=reviewers, temporary=temporary,
                          findings_to_agent=findings_to_agent,
                          suggest_next=payload.suggest_next,
+                         open_questions={agent_questions.FIELD: agent_questions.spoken(entry, tapped)[0]} if asks else None,
                          reviewer_instructions=payload.reviewer_instructions if reviewers != "off" else None,
                          watch_run=watch_run, history_summary=history_summary or None, side=beside is not None,
                          asked_again=bool(payload.replaces or payload.resume_turn_id),
@@ -1053,6 +1093,8 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None, errand=""):
         live, live_owned = agent_live.acquire(uid, payload.chat_id, payload.client_request_id)
     except Exception as exc:
         interrupted = None
+        if settled and not turn:
+            agent_questions.undo(db_firestore, uid, payload.bookmark_id, payload.chat_id, payload.client_request_id)
         try:
             if turn:
                 store.release_unclaimed(uid, payload.chat_id, turn["id"], failure=agent_failure(exc))
@@ -1060,6 +1102,8 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None, errand=""):
         finally:
             if lease:
                 lease.release()
+        if isinstance(exc, agent_questions.QuestionsChanged):
+            return JSONResponse(_QUESTIONS_CHANGED, status_code=409)
         if isinstance(exc, TurnNotResumable):
             return JSONResponse({"error": "This answer has gone on already. Open the chat again to see it.",
                                  "code": "not_resumable", "recoverable": False}, status_code=409)
@@ -1068,6 +1112,8 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None, errand=""):
             return JSONResponse(_bookmark_limit_failure(exc), status_code=409)
         _preparation_error(exc, uid, payload, interrupted)
 
+    # Only then can words into this run settle something (add_agent_note).
+    left_open = bool(loop.question_tools and loop.question_tools.before)
     # A Watch's run mails and messages by itself; a temporary chat has no address.
     entry = (bookmark.to_dict() or {}) if bookmark.exists else {}
     news = push.RunNews(uid, payload.bookmark_id, silent=temporary or watch_run is not None,
@@ -1083,6 +1129,8 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None, errand=""):
         seq, text = agent_live.record(live, event_type, data)
         news.frame(event_type, data)
         signs.frame(event_type, data)
+        if left_open and event_type == "activity" and data.get("from_user"):
+            agent_questions.heard(db_firestore, uid, payload.bookmark_id, payload.chat_id, str(data.get("id") or "").rpartition("note-")[2])
         if not temporary and watch_run is None:
             if ((event_type == "hold" and isinstance(data.get("hold"), dict))
                     or (event_type == "activity" and data.get("from_user"))
@@ -1530,8 +1578,18 @@ class AgentNoteRequest(BaseModel):
     # also when this answer never reaches it. The same id again counts once.
     note_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{12}$")
     dictated: bool = False  # as AgentRequest.dictated
+    # As AgentRequest.answers. ``bookmark_id``: the chat's entry, which holds
+    # what is open.
+    answers: list[str] | None = Field(default=None, min_length=1, max_length=agent_questions.MOST_OPEN)
+    bookmark_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_]{1,100}$")
+
+    @field_validator("answers")
+    @classmethod
+    def valid_answers(cls, value):
+        return question_ids(value)
 
 
+_QUESTIONS_CHANGED = {"error": "This has already been answered.", "code": "questions_changed", "recoverable": False}
 _NOT_RUNNING = "This response is no longer running. Send your message as a new one."
 
 
@@ -1564,13 +1622,24 @@ def add_agent_note(request: Request, chat_id: str, request_id: str, payload: Age
         turn_id = _running_turn_id(store, uid, chat_id, request_id)
         if turn_id is None:
             return JSONResponse({"error": _NOT_RUNNING, "code": "not_running"}, status_code=409)
-        note = store.add_user_note(uid, chat_id, turn_id, text, now=payload.now, note_id=payload.note_id,
-                                   dictated=payload.dictated)
+        # With an id alone the same message is known when it comes once more.
+        settles = bool(payload.answers and payload.bookmark_id and payload.note_id)
+        if settles:
+            agent_questions.said(db_firestore, uid, payload.bookmark_id, chat_id, payload.note_id, payload.answers)
+        try:
+            note = store.add_user_note(uid, chat_id, turn_id, text, now=payload.now, note_id=payload.note_id,
+                                       dictated=payload.dictated)
+        except Exception:
+            if settles:
+                agent_questions.heard(db_firestore, uid, payload.bookmark_id, chat_id, payload.note_id, taken_back=True)
+            raise
         loop = agent_background.run_loop(uid, chat_id, request_id)
         if loop is not None:
             # This process runs it: the run has it at once.
             loop.receive({"user_notes": [note]})
         return JSONResponse({"status": "added", "id": note["id"]}, headers={"Cache-Control": "private, no-store"})
+    except agent_questions.QuestionsChanged:
+        return JSONResponse(_QUESTIONS_CHANGED, status_code=409)
     except TurnStatusConflict as exc:
         return JSONResponse({"error": str(exc), "code": "not_running"}, status_code=409)
     except HTTPException:
@@ -1611,7 +1680,8 @@ def hurry_agent_note(request: Request, chat_id: str, request_id: str, note_id: s
 
 @router.delete("/agent/chats/{chat_id}/requests/{request_id}/notes/{note_id}")
 @limiter.limit("30/minute")
-def withdraw_agent_note(request: Request, chat_id: str, request_id: str, note_id: str):
+def withdraw_agent_note(request: Request, chat_id: str, request_id: str, note_id: str,
+                        bookmark_id: str = Query(default="", pattern=r"^[A-Za-z0-9_]{0,100}$")):
     """Takes back a message sent into the running response (agent-chat.js
     withdraw): gone, or refused because the agent has it already
     (AgentSessionStore.withdraw_user_note). The user's computer answers the
@@ -1631,6 +1701,8 @@ def withdraw_agent_note(request: Request, chat_id: str, request_id: str, note_id
         loop = agent_background.run_loop(uid, chat_id, request_id)
         if loop is not None:
             loop.receive(saved)
+        if bookmark_id:
+            agent_questions.heard(db_firestore, uid, bookmark_id, chat_id, note_id, taken_back=True)
         return JSONResponse({"status": "withdrawn"}, headers={"Cache-Control": "private, no-store"})
     except HTTPException:
         raise
