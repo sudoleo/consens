@@ -4,7 +4,7 @@
  * what was clicked, one word per line. Everything that decides is here.
  *
  *   program to app   one JSON object per line, the whole state, on every change
- *   app to program   COMMANDS below, "confirm <level> <id> [confirmed]", "stop_run <chat> <request>",
+ *   app to program   COMMANDS below, "confirm <level> <id> [confirmed-2]", "stop_run <chat> <request>",
  *                    "power mains|battery" and "person <JSON>" (person.mjs)
  *
  * These lines run over the pipes between the two, not over the socket in
@@ -402,6 +402,7 @@ export class Desktop {
       const pending = pair({
         paths: this.paths, code: code || "-", verifier, base: this.base, ask: async () => null,
         current: () => this.attempt === attempt,
+        superseded: () => { if (this.attempt === attempt) attempt.decide(false); },
         confirm: (account, browser) => (this.attempt === attempt ? new Promise((resolve) => { now({ step: "confirm", account, browser: typed ? "" : browser, decide: resolve }); }) : false),
       });
       attempt.pending = pending;
@@ -429,7 +430,7 @@ export class Desktop {
           }
           try {
             // Connected anew somewhere else meanwhile: that one goes on, and what was chosen here is over.
-            if (!beginAccess(this.paths, device, attempt.level, typed ? null : device.browser)) throw Object.assign(new Error("replaced"), { code: "network" });
+            if (!beginAccess(this.paths, device, attempt.level, typed ? null : device.browser, attempt.consent)) throw Object.assign(new Error("replaced"), { code: "network" });
             this.set("paused", false);
           } catch (error) {
             // Without what was chosen there is no connection either: nobody would know what holds.
@@ -463,9 +464,10 @@ export class Desktop {
 
   confirm(level, id, confirmation) {
     if (this.attempt?.step !== "confirm" || this.attempt.id !== id) return;
-    if (!["own", "folder", "all"].includes(level) || (level === "all" && confirmation !== "confirmed")) return;
+    if (!["own", "folder", "all"].includes(level) || (level === "all" && confirmation !== "confirmed-2")) return;
     this.attempt.step = "connecting";
     this.attempt.level = level;
+    this.attempt.consent = level === "all" ? 2 : 0;
     this.tell();
     this.attempt.decide(true);
   }

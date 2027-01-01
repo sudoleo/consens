@@ -2806,3 +2806,37 @@ Automatisiert: `letters.test.mjs`, `test_connect_letters_real.py`. Mit echten Ab
 - [ ] Zeitraum und „Tokens“/„API-Wert“ wechseln: Die Kurve gleitet. Draufzeigen, wischen und Pfeiltasten zeigen Tag und Werte.
 - [ ] Bei „Modelle von consens“ und beim Tageskontingent steht nirgends Geld.
 - [ ] Computer ausschalten: Der letzte Stand bleibt mit seiner Zeit stehen. Seite schließen: Das Programm liest nicht weiter.
+
+## Kopplung über die Zeile im Browser
+
+- [ ] Mac und Windows jeweils auf Deutsch und Englisch mit einem Testkonto.
+      Eine Zeile einfügen. Vor Browser und Terminal erscheint „consens“ mit
+      voller Adresse, Browser und derselben achtstelligen Zahl. Im Terminal
+      stehen bis zum Abschluss nur Einrichtung, Fensterhinweis und „Fertig“.
+- [ ] Nach erfolgreicher Verbindung steht im ursprünglichen Tab automatisch
+      der nächste Schritt, auch nach Rückkehr aus einem anderen Tab. Kein
+      zweiter Tab, kein Schließen des Terminals, auch bei Fehler und Abbruch.
+- [ ] Bei allen Fenstern Enter, Leertaste und sofortiger Klick ohne Wirkung.
+      Keine Vorauswahl. Mit Tab und Umschalt+Tab jeden Knopf erreichen,
+      mit VoiceOver bzw. Narrator Namen und Erklärung prüfen. Erst bewusst
+      bestätigen. Drei Zugriffsarten, nur Vollzugriff fragt noch einmal.
+      Befehle, Löschen und Senden von Daten sind klar. Konto und frühere
+      Freigaben prüfen. Nach Sperre, Benutzerwechsel oder Fokusverlust erneut
+      auf die Klicksperre achten. Eine zweite Zeile ersetzt die erste Frage.
+      Dasselbe Konto nur bei erreichbarem Dienst als verbunden anzeigen.
+- [ ] Auf Mac und Windows unter Einstellungen → Verbindungen „Zugriff ändern“
+      öffnen. Stufe und Zielkonto prüfen, bis „Ganzer Computer“ erhöhen und
+      bis „Neuer Ordner“ einschränken. Full Auto für „Deine Ordner“ separat
+      bestätigen und wieder ausschalten. Auch vom Telefon anfragen. Abbrechen,
+      Sperre und Zeitablauf lassen die Stufe unverändert und erklären den nächsten Schritt.
+- [ ] Helle und dunkle Systemdarstellung, unter Windows auch hoher Kontrast
+      und 150 % Skalierung. Titel „consens“, eigenes Zeichen, Knöpfe und
+      längere Adressen vollständig lesbar. Keine Frage verdeckt die Zahl
+      auf breiten Bildschirmen mit mittig geöffnetem Browser.
+- [ ] Andere Zahl, Escape, Schließen, Codeablauf und Abbruch der letzten
+      Warnung jeweils ohne Freigabe. Die Seite erklärt den Abbruch und bietet
+      „Neue Zeile holen“. Bei Kontowechsel bleiben nach Abbruch Konto, Chats
+      und Zugriff erhalten. Erneut verbinden und Zugriff prüfen.
+- [ ] SSH, Linux und ausgefallene Fensterhilfe. Frage im Terminal, Browser
+      nennt den Ort. Nie zwei Antwortwege zugleich. Alte Seite mit aktuellem
+      Programm und aktuelle Seite mit älterem Programm bis zur Modellwahl prüfen.

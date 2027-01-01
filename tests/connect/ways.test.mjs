@@ -76,6 +76,8 @@ const OPEN = {
   "POST /chats/:id/seen": "no news any more",
   "DELETE /agent/chats/:id/later": "takes back",
   "POST /usage": "how full the plan is",
+  "POST /providers/claude/check": "the same local status as a refresh, without starting a sign-in",
+  "POST /providers/chatgpt/login": "the same OpenAI page as the login order on the line, or cancel that attempt",
   "DELETE /planned/:id": "takes away",
   "POST /agent/chats/:id/requests/:id/stop": "ends",
   "POST /agent/chats/:id/requests/:id/start": "lets a question that was asked already begin without waiting for memory",

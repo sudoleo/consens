@@ -123,9 +123,17 @@ async function progress({ base, token }, request, waiting) {
   if (!response?.ok) throw Object.assign(new Error("pending"), { code: response?.status === 401 ? "expired_code" : "network" });
 }
 
-/** A window asks for access together with the account. In a terminal the browser's
- * number must match first; only then can the page see the open access question. */
-export async function pair({ paths, code, verifier, installing = false, base = BASE, ask = askTerminal, confirm, choose, print = console.log, onDecline = (key) => print(say(key, lang)),
+const questions = new Map();
+
+function savedFolders(paths, key) {
+  if (typeof key !== "string" || !ACCOUNT_KEY.test(key)) return [];
+  const file = path.join(accountDir(paths, key), "access.json");
+  return new Access({ file }).state.folders.filter(folder => !folder.removed).map(folder => folder.path);
+}
+
+/** A supporting server can describe the local questions before exchanging the
+ * code. Older servers reserve a pending device while the access question is open. */
+export async function pair({ paths, code, verifier, installing = false, base = BASE, ask = askTerminal, confirm, choose, guidance, superseded, repair, print = console.log, onDecline = (key) => print(say(key, lang)),
   request = globalThis.fetch, lang, current = () => true }) {
   const server = checkBase(base);
   const mark = () => readJson(paths.pairing, null, { damaged: null });
@@ -149,17 +157,22 @@ export async function pair({ paths, code, verifier, installing = false, base = B
   const wanted = await askCode({ code, ask, print, lang });
   if (!wanted || !current()) return null;
   const proof = { code: wanted, verifier };
-  const said = await post(server, "/connect/pair/inspect", { ...proof, guided: true }, request);
+  const said = await post(server, "/connect/pair/inspect", { ...proof, guided: true, ...(guidance && { steps: true }) }, request);
   const account = plainAddress(said.account);
   const browser = readBrowser(said.key);
   if (!account) throw Object.assign(new Error("account"), { code: "network" });
 
-  if (installing && before?.base === server && before.account.toLowerCase() === account.toLowerCase()) return { kept: true };
+  const steps = Boolean(guidance && said.steps && said.pairing_id);
+  const closeCode = reason => post(server, "/connect/pair/decline", {
+    ...proof, pairing_id: said.pairing_id, ...(steps && { reason }),
+  }, request).catch(() => {});
+  const unchanged = installing && before?.base === server && before.account.toLowerCase() === account.toLowerCase()
+    && (!said.account_key || before.key === said.account_key);
 
   // An invalid or older code must not even displace a question. The order
   // comes from the server, independent of when the inspection arrived.
   const order = Number.isSafeInteger(said.order) ? said.order : 0;
-  const attempt = { id: randomUUID(), order, base: server, pid: process.pid };
+  const attempt = { id: randomUUID(), order, base: server, pid: process.pid, pairing: said.pairing_id };
   const mine = () => mark()?.id === attempt.id;
   const same = () => current() && readDevice(paths)?.token === before?.token;
   const active = () => same() && mine();
@@ -179,23 +192,50 @@ export async function pair({ paths, code, verifier, installing = false, base = B
   } catch (error) {
     throw error.code === "replaced_code" ? error : unwritten(error);
   }
+  // The terminal and the desktop can run in separate processes. The file is
+  // authoritative, even when both questions happen to share an event loop.
+  const older = questions.get(paths.pairing);
+  const local = { superseded };
+  questions.set(paths.pairing, local);
+  if (older?.superseded) {
+    older.superseded();
+    await new Promise(resolve => setImmediate(resolve));
+  }
+  const watch = superseded && setInterval(() => {
+    try {
+      if (mine() && same()) return;
+    } catch { /* Without ownership no answer is accepted. */ }
+    clearInterval(watch);
+    superseded();
+  }, 50);
   let room, device, timer;
   let saved = false;
   try {
     // Includes an interrupted run. Never give up a token already made current.
     if (prior?.base === server && prior.token && prior.token !== before?.token) await release(prior, request);
+    const report = async step => {
+      if (steps && active()) await post(server, "/connect/pair/step", { ...proof, pairing_id: said.pairing_id, step }, request);
+    };
     const decline = async () => {
-      if (said.pairing_id && mine()) {
-        await post(server, "/connect/pair/decline", { ...proof, pairing_id: said.pairing_id }, request).catch(() => {});
-      }
+      if (said.pairing_id && (mine() || (steps && order && mark()?.pairing !== said.pairing_id))) await closeCode(guidance?.());
       return null;
     };
     if (!active()) return decline();
+    if (unchanged) {
+      if (!repair) return { kept: true };
+      if (said.account_key) await report("checking");
+      const online = await repair(before, active);
+      if (!active()) return decline();
+      if (steps) await closeCode(online ? "kept" : said.account_key ? "unavailable" : "cancelled");
+      return { kept: true, online };
+    }
     if (confirm) {
-      if (await confirm(account, browser?.name || "") !== true) return decline();
+      const previous = before && before.account !== account ? plainAddress(before.account) : "";
+      const number = browser ? pairingNumber(wanted, browser.id) : "";
+      if (await confirm(account, browser?.name || "", { previous, number, report, seconds: said.seconds }) !== true) return decline();
     } else {
       const previous = readJson(paths.device, null, { damaged: null });
-      if (!installing && previous?.token && previous.account !== account) print(say("pair.other", lang, { account: previous.account }));
+      if (!installing && previous?.token && previous.account !== account) print(say("pair.other", lang, { account: plainAddress(previous.account) }));
       const question = installing && before ? say("pair.switch", lang, { previous: plainAddress(before.account), account }) : say("pair.confirm", lang, { account });
       if (!yes(await ask(question))) {
         onDecline("pair.declined");
@@ -207,6 +247,8 @@ export async function pair({ paths, code, verifier, installing = false, base = B
       }
     }
     if (!active()) return decline();
+    const selected = steps && await choose(savedFolders(paths, said.account_key));
+    if (steps && (!selected || !active())) return decline();
     try {
       room = reserve(paths.device);
     } catch (error) {
@@ -214,11 +256,11 @@ export async function pair({ paths, code, verifier, installing = false, base = B
     }
     const name = computerName();
     const { device_id: id, token, account_key: key, pending } = await post(server, "/connect/pair", {
-      ...proof, guided: true, ...(choose ? { awaiting: "access" } : {}), name, platform: PLATFORM, arch: process.arch, version: VERSION,
+      ...proof, guided: true, ...(choose && !steps ? { awaiting: "access" } : {}), name, platform: PLATFORM, arch: process.arch, version: VERSION,
     }, request);
     if (!/^cns_dev_[A-Za-z0-9_-]{43}$/.test(token || "")) throw Object.assign(new Error("token"), { code: "network" });
     device = { id, token, account, key, base: server, name, ...(order ? { order } : {}) };
-    if (!ACCOUNT_KEY.test(key)) throw Object.assign(new Error("account_key"), { code: "network" });
+    if (!ACCOUNT_KEY.test(key) || (steps && said.account_key && key !== said.account_key)) throw Object.assign(new Error("account_key"), { code: "network" });
     if (!active()) return null;
     if (installing && before?.base === server && before.key === key) return { kept: true };
     try {
@@ -230,15 +272,16 @@ export async function pair({ paths, code, verifier, installing = false, base = B
       throw unwritten(error);
     }
     if (!active()) return null;
-    if (pending && choose) {
+    if (pending && choose && !steps) {
       timer = setInterval(() => {
         if (active()) progress(device, request, true).catch(() => {});
         else clearInterval(timer);
       }, 20_000);
     }
-    const level = choose && await choose();
+    const level = selected || (choose && await choose(savedFolders(paths, key)));
     clearInterval(timer);
     if ((choose && !level) || !active()) return null;
+    const consent = level === "all" && guidance ? 2 : 0;
     if (pending) await progress(device, request, false);
     try {
       saved = locked(paths.device, (held) => {
@@ -247,7 +290,7 @@ export async function pair({ paths, code, verifier, installing = false, base = B
           // A different account has its own access file. Prepare that before giving up the current connection.
           if (before.key === key) throw new Error("account");
           const file = path.join(accountDir(paths, key), "access.json");
-          new Access({ file, device: id, own: [paths.home, paths.files] }).begin(level, browser);
+          new Access({ file, device: id, own: [paths.home, paths.files] }).begin(level, browser, consent);
         }
         room.settle();
         sweep(paths.left);
@@ -256,8 +299,14 @@ export async function pair({ paths, code, verifier, installing = false, base = B
     } catch (error) {
       throw unwritten(error);
     }
-    return saved ? { ...device, dir: accountDir(paths, key), browser, level } : null;
+    return saved ? { ...device, dir: accountDir(paths, key), browser, level, consent } : null;
+  } catch (error) {
+    // A window can already be visible when a progress request fails.
+    if (steps && !device && mine()) await closeCode("cancelled");
+    throw error;
   } finally {
+    clearInterval(watch);
+    if (questions.get(paths.pairing) === local) questions.delete(paths.pairing);
     clearInterval(timer);
     room?.drop();
     if (device && !saved) await release(device, request);

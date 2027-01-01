@@ -221,6 +221,8 @@ def test_a_computer_is_connected_with_the_owners_full_address_and_they_get_a_mai
     assert windows.index("LanguageMode") < windows.index("[scriptblock]")
     asked = server.client.post("/connect/pair/inspect", json={"code": made["code"]})
     assert asked.json() == {"account": f"{UID}@example.com"} and asked.headers["cache-control"] == "private, no-store"
+    assert server.client.get(f"/agent/connect/pairings/{made['pairing_id']}", headers=headers()).json() == {
+        "status": "waiting", "step": "terminal"}
     paired = server.client.post("/connect/pair", json={"code": made["code"], "name": "Max' <b>Mac</b>", "platform": "darwin",
                                                        "arch": "arm64", "version": "1.0.0"})
     assert paired.status_code == 201 and set(paired.json()) == {"device_id", "token", "account_key"}
@@ -493,6 +495,19 @@ def test_a_computer_that_repeats_its_goodbye_also_ends_a_line_left_open(server, 
     assert leave().status_code == 401
     limiter.reset()
     assert [leave().status_code for _ in range(21)][-1] == 429
+
+
+@pytest.mark.parametrize("path,data", [
+    ("providers/chatgpt/login", {"action": "cancel", "id": "a" * 32}), ("providers/claude/check", {}),
+])
+def test_sign_in_controls_reach_only_the_owners_computer(server, path, data):
+    computer = server.connected()
+    assert server.ask(computer, "POST", path, who=OTHER, json=data).result(5).status_code == 404
+    call = server.ask(computer, "POST", path, json=data)
+    request, body = computer.request()
+    assert request["path"] == f"/{path}" and json.loads(body) == data
+    computer.answer(request, {"state": "ready"})
+    assert call.result(5).json() == {"state": "ready"}
 
 
 def test_only_chatgpt_can_be_signed_in_to_from_the_page(server):
@@ -1800,6 +1815,9 @@ def test_decline_checks_the_desktop_proof_and_ends_only_the_named_code(server):
     another = client.post("/agent/connect/pairings", headers=headers()).json()
     address = "/connect/pair/decline"
     body = {"code": made["code"], "pairing_id": made["pairing_id"]}
+    step = {**body, "step": "window"}
+    assert client.post("/connect/pair/step", json=step).status_code == 404
+    assert client.post("/connect/pair/step", json={**step, "verifier": verifier}).status_code == 204
     assert client.post(address, json=body).status_code == 404
     assert client.post(address, json={**body, "verifier": verifier, "pairing_id": another["pairing_id"]}).status_code == 404
     assert client.post(address, json={**body, "verifier": verifier}).status_code == 204
@@ -1813,15 +1831,18 @@ def test_provider_path_only_reaches_the_owner_while_online(server, caplog):
     target = "ac" * 16
     status = {"state": "error", "detail": "update_required", "path": path, "target": target}
     sign_in = "ad" * 12
-    computer = server.connected(hello={"providers": {"claude": status, "chatgpt": {"state": "ready", "sign_in": sign_in}}})
+    pending = "ab" * 16
+    computer = server.connected(hello={"providers": {"claude": status, "chatgpt": {"state": "ready", "sign_in": sign_in, "pending": pending}}})
     own = server.client.get("/agent/connect", headers=headers()).json()
     assert own["devices"][0]["providers"]["claude"]["path"] == path
     assert own["devices"][0]["providers"]["claude"]["target"] == target
     assert own["devices"][0]["providers"]["chatgpt"]["sign_in"] == sign_in
+    assert own["devices"][0]["providers"]["chatgpt"]["pending"] == pending
     assert MARKER not in server.client.get("/agent/connect", headers=headers(OTHER)).text
     until(lambda: server.repo.list(UID)[0]["providers"].get("claude"))
     assert target not in str(server.repo.list(UID))
     assert sign_in not in str(server.repo.list(UID))
+    assert pending not in str(server.repo.list(UID))
     assert MARKER not in str(server.repo.list(UID))
     assert MARKER not in caplog.text
     computer.send(t="providers", providers={"claude": {"state": "limited", "path": path, "resets_at": 1800000000000}})
@@ -1859,3 +1880,23 @@ def test_installation_line_explains_missing_tools_before_trying_to_download(serv
         result = subprocess.run([powershell, "-NoProfile", "-NonInteractive", "-Command", script],
                                 capture_output=True, text=True, timeout=15)
         assert "PowerShell is restricted" in result.stderr and "InvalidOperation" not in result.stderr
+
+
+def test_pairing_questions_only_report_progress_and_never_approve_a_browser(server):
+    client = server.client
+    made = client.post("/agent/connect/pairings", headers=headers()).json()
+    path = "/agent/connect/pairings/" + made["pairing_id"]
+    proof = {"code": made["code"], "pairing_id": made["pairing_id"]}
+    info = client.post("/connect/pair/inspect", json={**proof, "guided": True, "steps": True}).json()
+    assert info["steps"] and info["seconds"] > 0
+    assert len(info["account_key"]) == 24
+    for step in ("checking", "window", "access_window", "all_terminal"):
+        assert client.post("/connect/pair/step", json={**proof, "step": step}).status_code == 204
+        assert client.get(path, headers=headers()).json() == {"status": "waiting", "step": step}
+    assert client.post("/connect/pair/step", json={**proof, "step": "allow"}).status_code == 422
+    assert client.post("/connect/pair/step", json={**proof, "pairing_id": "a" * 32, "step": "window"}).status_code == 404
+    assert client.post("/connect/pair/decline", json=proof).status_code == 204
+    assert client.get(path, headers=headers()).json() == {"status": "expired", "reason": "cancelled"}
+    assert client.post("/connect/pair/step", json={**proof, "step": "window"}).status_code == 404
+    assert client.get("/agent/connect", headers=headers()).json()["devices"] == []
+    assert not server.mails

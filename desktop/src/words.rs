@@ -43,8 +43,8 @@ words! {
 
     access_title: "Was darf consens\nauf diesem {}?", "What may consens\ndo on this {}?";
     auto_name: "Full Auto", "Full auto";
-    access_all: "Alle Chats dürfen mit deinen Rechten überall Dateien lesen und ändern, Befehle ausführen und Internetadressen aufrufen, ohne zu fragen. Du kannst den Zugriff hier ändern.", "All chats can use your permissions to read and change files anywhere, run commands and open web addresses without asking. You can change access here.";
-    access_folder: "Du wählst die Ordner aus. Für alles andere fragen die Chats nach.", "You choose the folders. Chats ask before doing anything else.";
+    access_all: "In allen Chats und geplanten Aufgaben darf die KI mit deinen Rechten Dateien lesen, ändern und löschen, Befehle ausführen und Daten ins Internet senden, ohne zu fragen. Besondere Schutzregeln gelten weiterhin.", "In all chats and scheduled tasks, the AI can use your permissions to read, change and delete files, run commands and send data over the internet without asking. Additional safeguards still apply.";
+    access_folder: "Du wählst die Ordner im Chat aus. Manche Befehle brauchen auch dort deine Zustimmung.", "You choose folders in the chat. Some commands need your approval even there.";
     auto_off: "Full Auto ausschalten und die freigegebenen Ordner behalten.", "Turn off Full auto and keep the folders you allowed.";
     setup_title: "Einrichtungsbefehl dieses Projekts ausführen?", "Run this project’s setup command?";
     setup_text: "Er läuft mit deinen Rechten. Du kannst die Erlaubnis im Projektmenü ändern.", "It runs with your permissions. You can change this in the project menu.";
@@ -55,16 +55,16 @@ words! {
     access_item: "Zugriff …", "Access …";
     save: "Übernehmen", "Save";
     level_all: "Ganzer Computer", "Whole computer";
-    level_all_text: "Darf überall lesen, ändern und Befehle ausführen, ohne zu fragen.", "May read and change anything and run commands, without asking.";
+    level_all_text: "In allen Chats und geplanten Aufgaben darf die KI mit deinen Rechten Dateien lesen, ändern und löschen, Befehle ausführen und Daten ins Internet senden, ohne zu fragen. Besondere Schutzregeln gelten weiterhin.", "In all chats and scheduled tasks, the AI can use your permissions to read, change and delete files, run commands and send data over the internet without asking. Additional safeguards still apply.";
     level_folder: "Deine Ordner", "Your folders";
-    level_folder_text: "Du wählst die Ordner. Für alles andere fragt es.", "You choose the folders. It asks for anything else.";
+    level_folder_text: "Du wählst die Ordner im Chat aus. Manche Befehle brauchen auch dort deine Zustimmung.", "You choose folders in the chat. Some commands need your approval even there.";
     folder_auto: "Full Auto für deine Ordner einschalten?", "Turn on Full auto for your folders?";
-    folder_auto_text: "Alle Chats dürfen ohne Rückfrage Internetadressen aufrufen und Befehle auch außerhalb deiner Ordner ausführen. Du kannst Full Auto hier wieder ausschalten.", "All chats can open web addresses and run commands even outside your folders without asking. You can turn Full auto off here.";
+    folder_auto_text: "In allen Chats und geplanten Aufgaben darf die KI auch außerhalb deiner Ordner mit deinen Rechten Dateien lesen, ändern und löschen, Befehle ausführen und Daten ins Internet senden, ohne zu fragen. Besondere Schutzregeln gelten weiterhin.", "In all chats and scheduled tasks, the AI can use your permissions to read, change and delete files even outside your folders, run commands and send data over the internet without asking. Additional safeguards still apply.";
     confirm_auto: "Full Auto einschalten", "Turn on Full auto";
     address_text: "Über die Anfrage können Daten von deinem Computer gesendet werden.", "The request can send data from your computer.";
     merge_text: "Die Änderungen werden ins gemeinsame Projekt übernommen. Dafür fragt consens jedes Mal nach.", "A merge changes the shared project and needs your approval each time.";
     level_own: "Neuer Ordner", "New folder";
-    level_own_text: "Jeder Chat bekommt einen eigenen Ordner.", "Every chat gets a folder of its own.";
+    level_own_text: "Jeder Chat bekommt einen eigenen Ordner. Erlaubst du einen Befehl, kann er auch andere Dateien erreichen.", "Each chat gets its own folder. A command you allow may also reach other files.";
 
     folder_title: "In welchem Ordner darf consens arbeiten?", "Which folder may consens work in?";
     folder_choose: "Erlauben", "Allow";
@@ -143,6 +143,10 @@ impl Words {
             (false, 1..60) => format!("{provider} has been working for {minutes} min"),
             (false, _) => format!("{provider} has been working for {} h", minutes / 60),
         }
+    }
+
+    pub fn merge_into(&self, target: &str) -> String {
+        if self.german { format!("Nach {target} übernehmen") } else { format!("Merge into {target}") }
     }
 
     pub fn access_text(&self, current: &str) -> String {

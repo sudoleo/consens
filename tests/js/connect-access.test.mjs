@@ -23,7 +23,7 @@ async function boot({ knows = 1, copies, auto, tasks = [], access = {}, key = 'a
   const calls = [];
   const shown = { ...state(access), key: { id: '', state: key, code: '' } };
   const pick = { model_id: 'plan:claude:m1', device_id: DEVICE };
-  const ctx = loadScripts(['static/js/connect.js', 'static/js/connect-key.js', 'static/js/connect-access.js', 'static/js/connect-place.js', 'static/js/changed-files-gate.js', 'static/js/file-diff.js', 'static/js/changed-files.js'], {
+  const ctx = loadScripts(['static/js/connect.js', 'static/js/connect-key.js', 'static/js/connect-access.js', 'static/js/connect-approve.js', 'static/js/connect-place.js', 'static/js/changed-files-gate.js', 'static/js/file-diff.js', 'static/js/changed-files.js'], {
     body,
     before(w) {
       if (kept) w.sessionStorage.setItem('consensio.planWork.v1', JSON.stringify({ [DEVICE]: kept }));
@@ -68,6 +68,20 @@ async function signedWell(App, { path, method, body }) {
   return webcrypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, open, Buffer.from(proof.sign, 'base64url'), Buffer.from(said));
 }
 
+it('discards delayed settings actions when the computer has gone during loading', async () => {
+  const { App, calls } = await boot();
+  const waiting = [];
+  const approval = App.connectApprove;
+  const after = key => (...args) => { waiting.push(() => approval[key](...args)); };
+  App.connectApprove = { askThere: after('askThere'), hurry: after('hurry') };
+  App.connectAccess.askThere(DEVICE, 'access');
+  App.connectAccess.hurry(DEVICE, true);
+  expect(waiting).toHaveLength(2);
+  App.connect.setAccess('', {});
+  await Promise.all(waiting.map(proceed => proceed()));
+  expect(calls.filter(item => item.method === 'POST')).toEqual([]);
+});
+
 describe('fast answers', () => {
   it('holds at once, is signed where the computer knows its browsers, and is taken back where it was not kept', async () => {
     let refuse = false;
@@ -93,7 +107,7 @@ describe('fast answers', () => {
 
   it('opens the way to allow this browser first, and sends nothing when that is closed', async () => {
     const { App, calls } = await boot({ key: 'unknown', access: { fast: { on: false }, devices: [{ id: 'd1', name: 'Mac', state: 'allowed' }] } });
-    App.connectApprove = { open: vi.fn(async () => false) };
+    App.connectApprove = { ...App.connectApprove, open: vi.fn(async () => false) };
     await App.connectAccess.hurry(DEVICE, true);
     expect(App.connectApprove.open).toHaveBeenCalledWith(DEVICE);
     expect(App.connectAccess.of(DEVICE).fast).toBe(false);

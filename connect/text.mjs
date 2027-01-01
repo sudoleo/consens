@@ -103,21 +103,59 @@ const MESSAGES = {
   "later.go_on": ["Das Limit ist wieder frei. Mach weiter.", "The limit is free again. Continue."],
   "pair.code": ["Code von consens.io: ", "Code from consens.io: "],
   "pair.code_form": ["Der Code hat zehn Zeichen, zum Beispiel K7QXM-3PRTA.", "The code has ten characters, for example K7QXM-3PRTA."],
+  "pair.next": ["Weiter geht’s im Fenster „consens“.", "Continue in the “consens” window."],
+  "pair.here": ["Das Fenster konnte nicht geöffnet werden. Mach hier weiter.", "The window couldn’t open. Continue here."],
+  "pair.check": ["Stimmen Konto und Zahl?", "Do the account and number match?"],
+  "pair.mine": ["Ist das dein Konto?", "Is this your account?"],
+  "pair.change": ["Zu diesem Konto wechseln?", "Switch to this account?"],
+  "pair.from": ["Bisher: {previous}", "Current: {previous}"],
+  "pair.warning": ["Der Wechsel unterbricht laufende Antworten und Aufgaben. Das neue Konto kann deine Abos auf diesem Computer nutzen.", "Switching interrupts answers and tasks in progress. The new account can use your plans on this computer."],
+  "pair.plans": ["Dieses Konto kann deine Abos auf diesem Computer nutzen.", "This account can use your plans on this computer."],
+  "pair.for_browser": ["Browser: {name}", "Browser: {name}"],
+  "pair.compare": ["Vergleiche die Zahl mit consens.io. Wenn du bestätigst, erlaubst du diesem Browser dauerhaft den Zugriff.", "Compare the number with consens.io. If you confirm, this browser stays approved for access."],
+  "pair.connect": ["Mein Konto verbinden", "Connect my account"],
+  "pair.match": ["Zahl stimmt – Konto verbinden", "Numbers match – connect account"],
+  "pair.replace": ["Zu diesem Konto wechseln", "Switch to this account"],
+  "pair.replace_match": ["Zahl stimmt – Konto wechseln", "Numbers match – switch accounts"],
+  "pair.cancel": ["Abbrechen", "Cancel"],
+  "pair.limit": ["Was dürfen deine Chats?", "What can your chats do?"],
+  "pair.settings": ["Du kannst den Zugriff jederzeit unter Einstellungen → Verbindungen ändern.", "You can change access at any time in Settings → Connections."],
+  "pair.later": ["Danach geht es im geöffneten Tab auf consens.io weiter.", "Then continue in the open consens.io tab."],
+  "pair.own": ["Neuen Ordner verwenden", "Use a new folder"],
+  "pair.own_detail": ["Jeder Chat bekommt einen eigenen Ordner. Erlaubst du einen Befehl, kann er auch andere Dateien erreichen.", "Each chat gets its own folder. A command you allow may also reach other files."],
+  "pair.folder": ["Deine Ordner erlauben", "Allow your folders"],
+  "pair.folder_detail": ["Du wählst die Ordner im Chat aus. Manche Befehle brauchen auch dort deine Zustimmung.", "You choose folders in the chat. Some commands need your approval even there."],
+  "pair.all": ["Ganzen Computer freigeben …", "Allow the whole computer…"],
+  "pair.all_detail": ["Mit Full Auto darf die KI in allen Chats Befehle ausführen und Internetadressen aufrufen, ohne zu fragen.", "With Full auto, the AI can run commands and open web addresses in all chats without asking."],
+  "pair.new_account": ["Neu: {account}", "New: {account}"],
+  "pair.folders": ["Schon freigegeben für „Deine Ordner“:", "Already approved for “Your folders”:"],
+  "pair.unavailable": ["Der Computer ist nicht erreichbar. Hol dir auf consens.io eine neue Zeile.", "This computer is unavailable. Get a new line on consens.io."],
+  "pair.current": ["Derzeit: {level}", "Currently: {level}"],
+  "pair.auto": ["Full Auto für deine Ordner einschalten …", "Turn on Full auto for your folders…"],
+  "pair.auto_detail": ["Befehle können auch außerhalb deiner Ordner ohne Rückfrage auf Dateien zugreifen.", "Commands can access files outside your folders without asking."],
+  "pair.auto_name": ["Full Auto", "Full auto"],
+  "pair.turn_on": ["Full Auto einschalten", "Turn on Full auto"],
+  "pair.turn_off": ["Full Auto ausschalten", "Turn off Full auto"],
+  "pair.turn_off_detail": ["Deine freigegebenen Ordner bleiben erhalten.", "Keep the folders you’ve allowed."],
+  "pair.auto_title": ["Full Auto für deine Ordner einschalten?", "Turn on Full auto for your folders?"],
+  "pair.auto_text": ["In allen Chats und geplanten Aufgaben darf die KI auch außerhalb deiner Ordner mit deinen Rechten Dateien lesen, ändern und löschen, Befehle ausführen und Daten ins Internet senden, ohne zu fragen. Besondere Schutzregeln gelten weiterhin.", "In all chats and scheduled tasks, the AI can use your permissions to read, change and delete files even outside your folders, run commands and send data over the internet without asking. Additional safeguards still apply."],
+  "pair.full": ["Vollzugriff erlauben?", "Allow full access?"],
+  "pair.full_text": ["In allen Chats und geplanten Aufgaben darf die KI mit deinen Rechten Dateien lesen, ändern und löschen, Befehle ausführen und Daten ins Internet senden, ohne zu fragen. Besondere Schutzregeln gelten weiterhin.", "In all chats and scheduled tasks, the AI can use your permissions to read, change and delete files, run commands and send data over the internet without asking. Additional safeguards still apply."],
   "pair.switch": [
-    "Dieser Computer ist mit {previous} verbunden. Mit {account} kannst du deine Abos hier nutzen. Der Wechsel unterbricht laufende Antworten und Aufgaben. Deine Chats bleiben gespeichert. Jetzt wechseln? (j/n, Enter = nein) ",
-    "This computer is connected to {previous}. With {account} you can use your plans here. Switching interrupts running answers and tasks. Your chats stay saved. Switch now? (y/n, Enter = no) ",
+    "Bisher: {previous}\nNeu: {account}\nDer Wechsel unterbricht laufende Antworten und Aufgaben. Deine Chats bleiben gespeichert. Konto wechseln? (j/n, Enter = nein) ",
+    "Current: {previous}\nNew: {account}\nSwitching interrupts running answers and tasks. Your chats stay saved. Switch accounts? (y/n, Enter = no) ",
   ],
   "pair.other": [
     "Dieser Computer ist im Moment mit {account} verbunden. Diese Verbindung wird ersetzt, die Chats bleiben gespeichert.",
     "This computer is currently connected to {account}. That connection will be replaced, its chats stay stored.",
   ],
   "pair.confirm": [
-    "Dieses consens-Konto kann dann über diesen Computer deine Abos nutzen:\n\n  {account}\n\nIst das dein eigenes Konto? Verbinden? (j/n) ",
-    "This consens account will then be able to use your plans through this computer:\n\n  {account}\n\nIs that your own account? Connect? (y/n) ",
+    "{account} kann deine Abos hier nutzen. Dein Konto verbinden? (j/n) ",
+    "{account} can use your plans here. Is this your account? Connect? (y/n) ",
   ],
   "pair.browser": [
-    "\nVergleiche die Zahl für {name} mit der auf consens.io.\n\n  {number}\n\nStimmen die Zahlen überein? Mit j verbindest du diesen Computer und erlaubst den Browser. Mit n oder Enter brichst du ab. ",
-    "\nCompare the number for {name} with the one on consens.io.\n\n  {number}\n\nDo they match? Type y to connect this computer and allow the browser. Type n or press Enter to cancel. ",
+    "{name} · {number}\nGleiche Zahl auf consens.io? Browser erlauben? (j/n, Enter = nein) ",
+    "{name} · {number}\nSame number on consens.io? Allow this browser? (y/n, Enter = no) ",
   ],
   "pair.browser_no": [
     "Der Browser wurde nicht freigegeben. Hol dir auf consens.io eine neue Zeile und vergleiche die Zahlen noch einmal.",
@@ -132,7 +170,6 @@ const MESSAGES = {
     "Get a new line on consens.io and paste it into a terminal where you can answer.",
   ],
   "pair.still": ["Dieser Computer bleibt mit {account} verbunden.", "This computer stays connected to {account}."],
-  "pair.starting": ["Connect startet. Lass dieses Fenster noch offen.", "Starting Connect. Keep this window open for now."],
   "pair.foreground": [
     "Der Hintergrundstart wurde nicht bestätigt. Connect startet jetzt in diesem Fenster. Lass es vorerst offen.",
     "Background startup wasn’t confirmed. Connect will run in this window. Keep it open for now.",
@@ -145,7 +182,7 @@ const MESSAGES = {
     "Connect läuft in diesem Fenster nicht mehr. Repariere den Hintergrundstart im Terminal mit {command} repair",
     "Connect is no longer running in this window. To repair background startup, run {command} repair",
   ],
-  "pair.done": ["Verbunden. Du kannst dieses Fenster schließen und auf consens.io weitermachen.", "Connected. You can close this window and continue on consens.io."],
+  "pair.done": ["Fertig. Du kannst dieses Fenster schließen und im Browser weitermachen.", "Done. You can close this window and continue in your browser."],
   "pair.waiting": [
     "Der Computer ist angemeldet, erreicht consens.io aber noch nicht. Er versucht es von selbst weiter.",
     "The computer is registered but cannot reach consens.io yet. It keeps trying by itself.",
@@ -163,8 +200,8 @@ const MESSAGES = {
     "This code has expired. Get a new line on consens.io.",
   ],
   "error.used_code": [
-    "Dieser Code wurde schon verwendet. Prüfe unter Einstellungen → Verbindungen, ob der Computer verbunden ist. Wenn er fehlt, hol dir eine neue Zeile.",
-    "This code has already been used. Check Settings → Connections for this computer. If it’s missing, get a new line.",
+    "Diese Zeile wurde schon verwendet. Prüfe unter Einstellungen → Verbindungen, ob der Computer verbunden ist.",
+    "This line has already been used. Check Settings → Connections for this computer.",
   ],
   "error.replaced_code": [
     "Eine neuere Verbindung hat diesen Code ersetzt. Nutze die neueste Zeile auf consens.io.",
@@ -185,8 +222,8 @@ const MESSAGES = {
     "There is no space left on this computer. Free up some space and try again.",
   ],
   "error.not_writable": [
-    "Der Ordner {home} lässt sich nicht beschreiben. Prüfe, ob er dir gehört, und versuche es noch einmal.",
-    "The folder {home} cannot be written to. Check that it belongs to you, then try again.",
+    "consens kann die Verbindung nicht speichern. Prüfe die Schreibrechte für den Ordner .consens in deinem Benutzerordner.",
+    "consens can’t save the connection. Check write permissions for the .consens folder in your home folder.",
   ],
   "unpaired": ["Dieser Computer ist mit keinem consens-Konto verbunden.", "This computer is not connected to a consens account."],
   "stopped": ["Das Programm läuft gerade nicht. Starten: {command} run", "The program is not running. Start it: {command} run"],
@@ -264,38 +301,32 @@ const MESSAGES = {
   "level.own": ["Neuer Ordner", "New folder"],
   "level.none": ["Neuer Ordner (noch nichts ausgewählt)", "New folder (nothing chosen yet)"],
   "access.first": [
-    `Was dürfen deine Chats auf diesem Computer höchstens?
-
-  1  Ganzer Computer: arbeiten überall, ohne zu fragen, mit allen Rechten, die du hier hast.
-  2  Deine Ordner: arbeiten in Ordnern, die du wählst, und fragen vor allem anderen.
-  3  Neuer Ordner: arbeiten nur im Ordner des Chats.
-
-Im einzelnen Chat kannst du immer weniger wählen, hier später ändern: consens-connect access
+    `Was dürfen deine Chats?
+  1  Ganzer Computer – Full Auto für Befehle und Internetadressen in allen Chats
+  2  Deine Ordner – manche Befehle brauchen deine Zustimmung
+  3  Neuer Ordner – erlaubte Befehle können auch andere Dateien erreichen
 1, 2 oder 3 (Enter = 3): `,
-    `What may your chats do on this computer at most?
-
-  1  Whole computer: work everywhere, without asking, with all the rights you have here.
-  2  Your folders: work in folders you choose and ask before anything else.
-  3  New folder: work only in the chat's folder.
-
-In a single chat you can always choose less, and change this later: consens-connect access
+    `What can your chats do?
+  1  Whole computer – Full auto for commands and web addresses in all chats
+  2  Your folders – some commands need your approval
+  3  New folder – allowed commands may also reach other files
 1, 2 or 3 (Enter = 3): `,
   ],
   "access.confirm_all": [
-    "Mit „Ganzer Computer“ dürfen Chats überall Dateien ändern und Befehle mit deinen Rechten ausführen, ohne zu fragen. Vollzugriff erlauben? (j/n, Enter = nein) ",
-    "Whole computer lets chats change files anywhere and run commands with your permissions without asking. Allow full access? (y/n, Enter = no) ",
+    "In allen Chats und geplanten Aufgaben darf die KI mit deinen Rechten Dateien lesen, ändern und löschen, Befehle ausführen und Daten ins Internet senden, ohne zu fragen. Besondere Schutzregeln gelten weiterhin. Vollzugriff erlauben? (j/n, Enter = nein) ",
+    "In all chats and scheduled tasks, the AI can use your permissions to read, change and delete files, run commands and send data over the internet without asking. Additional safeguards still apply. Allow full access? (y/n, Enter = no) ",
   ],
   "access.question": [
     `
-  1  Ganzer Computer: arbeiten überall, ohne zu fragen, mit allen Rechten, die du hier hast.
-  2  Deine Ordner: arbeiten in Ordnern, die du wählst, und fragen vor allem anderen.
-  3  Neuer Ordner: arbeiten nur im Ordner des Chats.
+  1  Ganzer Computer: Full Auto für Befehle und Internetadressen in allen Chats.
+  2  Deine Ordner: du wählst die Ordner, manche Befehle brauchen deine Zustimmung.
+  3  Neuer Ordner: erlaubte Befehle können auch andere Dateien erreichen.
 
 1, 2 oder 3 (Enter = nichts ändern): `,
     `
-  1  Whole computer: work everywhere, without asking, with all the rights you have here.
-  2  Your folders: work in folders you choose and ask before anything else.
-  3  New folder: work only in the chat's folder.
+  1  Whole computer: Full auto for commands and web addresses in all chats.
+  2  Your folders: work in folders you choose and some commands need your approval.
+  3  New folder: allowed commands may also reach other files.
 
 1, 2 or 3 (Enter = change nothing): `,
   ],

@@ -136,14 +136,14 @@
           <p class="on-mac">There you also choose <a href="#files">which files the AI can work with</a>. If you see a number there, it has to match the one in consens.</p>
           {%- else %}
           <p class="on-mac">Press Command and Space, type “Terminal” and press Return. Paste the line there and press Return.</p>
-          <p class="on-mac">It then asks three things: whether the account is yours, whether to allow this browser, and <a href="#files">what the AI can work with</a>. Allow the browser only if the number matches the one in consens.</p>
+          <p class="on-mac">In the consens window, check your email and compare the number with the one in your browser. Only connect if both match. Then choose <a href="#files">what your chats can do</a>. If no window opens, follow the prompts where you pasted the line.</p>
           {%- endif %}
           {%- if apps.windows %}
           <p class="on-windows">Install consens in the Store, open it and confirm your account.</p>
           <p class="on-windows">There you also choose <a href="#files">which files the AI can work with</a>. If you see a number there, it has to match the one in consens.</p>
           {%- else %}
           <p class="on-windows">Press the Windows key, type “PowerShell” and press Enter. Paste the line there and press Enter.</p>
-          <p class="on-windows">It then asks three things: whether the account is yours, whether to allow this browser, and <a href="#files">what the AI can work with</a>. Allow the browser only if the number matches the one in consens.</p>
+          <p class="on-windows">In the consens window, check your email and compare the number with the one in your browser. Only connect if both match. Then choose <a href="#files">what your chats can do</a>. If no window opens, follow the prompts where you pasted the line.</p>
           {%- endif %}
         </li>
         <li id="signin">
@@ -225,7 +225,7 @@
         </details>
         <details>
           <summary>Waiting for your computer</summary>
-          <p id="waiting">{% if apps %}If you installed the app, open it and confirm your account. If you used the line, finish the questions in Terminal or PowerShell and keep it open.{% else %}Open consens.io on your computer and <a href="#connect">connect it there</a>. If it is already connected, wake it up.{% endif %}</p>
+          <p id="waiting">{% if apps %}Open the consens window on your computer. If you pasted a line and no window opened, check Terminal or PowerShell.{% else %}Open consens.io on your computer and <a href="#connect">connect it there</a>. If it is already connected, wake it up.{% endif %}</p>
         </details>
         <details>
           {% if plans == "both" %}<summary>Claude or ChatGPT is signed out</summary>{% elif plans == "claude" %}<summary>Claude is signed out</summary>{% else %}<summary>ChatGPT is signed out</summary>{% endif %}
@@ -376,7 +376,7 @@
           <summary>Wrong account or Apple relay address</summary>
           {% if apps %}<p>If the app asks to stop work in a terminal installation, cancel to keep that installation and let replies and projects finish.</p>{% endif %}
           <p>If the terminal shows two consens addresses, press Enter to keep the current connection.</p>
-          <p id="login_account">Check the email in setup. An address ending in privaterelay.appleid.com forwards mail for Apple and may belong to a separate account. Choose “Switch account” and use your usual login. In Terminal or PowerShell, decline with “n” and copy a fresh line.</p>
+          <p id="login_account">Check the email in setup. An address ending in privaterelay.appleid.com may belong to a separate account. Cancel on your computer, choose “Switch account” in consens and get a new line.</p>
         </details>
         <details>
           <summary>Setup closed or several computers listed</summary>
@@ -394,8 +394,8 @@
         <details>
           <summary>Which access should I choose?</summary>
           <div id="confirm" class="guide-stage guide-confirm">
-            <div class="on-mac">{% if apps.mac %}{{ shot("confirm-mac", "Window of the app: “Connect this Mac to consens?” with your account and the button “Connect”") }}{% else %}{{ shot("terminal-mac", "Terminal with the pasted line, the questions about your account and this browser, and the number") }}{% endif %}</div>
-            <div class="on-windows">{% if apps.windows %}{{ shot("confirm-windows", "Window of the app: “Connect this PC to consens?” with your account and the button “Connect”") }}{% else %}{{ shot("terminal-windows", "PowerShell with the pasted line, the questions about your account and this browser, and the number") }}{% endif %}</div>
+            <div class="on-mac">{% if apps.mac %}{{ shot("confirm-mac", "Window of the app: “Connect this Mac to consens?” with your account and the button “Connect”") }}{% else %}{{ shot("terminal-mac", "Terminal with the setup line and a message to continue in the consens window") }}{% endif %}</div>
+            <div class="on-windows">{% if apps.windows %}{{ shot("confirm-windows", "Window of the app: “Connect this PC to consens?” with your account and the button “Connect”") }}{% else %}{{ shot("terminal-windows", "PowerShell with the setup line and a message to continue in the consens window") }}{% endif %}</div>
           </div>
           <p>If the access request below an answer doesn’t load, choose “Retry”. This only loads the question.</p>
           <p id="access">Choose “New folder” for a separate space. Choose “Your folders” for specific projects. “Whole computer” gives the AI all your rights. Check the selection before confirming. If setup is waiting, look for an unanswered question on your computer.</p>
@@ -489,22 +489,18 @@
           <div class="guide-answer" id="files">
             <p>You decide that on your computer when you connect it. There are three levels.</p>
             <ul>
-              <li><strong>New folder:</strong> <span>Every chat gets a folder of its own inside “consens”. The AI works there with the files you attach.</span></li>
-              <li><strong>Your folders:</strong> <span>Choose the folders yourself. To use Full Auto for all chats, request access in Settings under Connections and confirm it on this computer.</span></li>
-              <li><strong>Whole computer:</strong> <span>After you confirm Full Auto on this computer, chats can run commands with your permissions and open web addresses without asking.</span></li>
+              <li><strong>New folder:</strong> <span>Full Auto stays off. Each chat gets its own folder. A command you allow may also reach other files.</span></li>
+              <li><strong>Your folders:</strong> <span>You choose folders in the chat. Some commands need your approval even there.</span></li>
+              <li><strong>Whole computer:</strong> <span>With Full auto, the AI can read, change and delete files, run commands and send data over the internet without asking. Additional safeguards still apply.</span></li>
             </ul>
+            <p>In Settings → Connections, choose “Change access” for this computer. Choose the level in the consens window on the computer. To limit access again, choose “New folder”.</p>
+            <p>Confirm full access or Full auto for your folders separately. You can turn Full auto off in each chat.</p>
             <p>After an update, choose “Set up Full Auto” under + if your earlier choice still needs confirmation. You can turn it off for one chat under +, even before its first message.</p>
             <p>Full Auto includes existing chats, helpers and scheduled tasks. Commands can delete files even outside your folders and send data over the internet. Tasks with a condition keep their limits. Screen control and new project setup commands need separate approval.</p>
-            <p>The project chat reads the project. Tasks work in copies. To let new tasks change original files, choose “Allow direct changes” under +. Without Git this also applies compatible changes automatically. A merge from the project chat always needs your approval.</p>
+            <p>The project chat reads the project. Tasks work in copies. To let tasks change original files and assign work to existing chats there, choose “Allow direct changes” under +. Without Git this also applies compatible changes automatically. A merge from the project chat always needs your approval.</p>
             {% if plans != "chatgpt" %}<p>In the project chat, Claude can run commands only on a Mac with a sandbox. On Windows and Linux it can read known files.</p>{% endif %}
-            {% if plans != "claude" %}<p>In the project chat, ChatGPT can read known text files. It cannot run commands, search the folder or inspect Git history.</p>{% endif %}
-            <p>With the first two levels, on some computers the AI also asks before it runs a command.</p>
-            {%- if apps %}
-            <p>You pick it with the folder button: beside the + of a new chat, at the top of a running one. If you installed the app, choose “Access” from its menu.</p>
-            {%- else %}
-            <p>You pick it with the folder button: beside the + of a new chat, at the top of a running one. To change what is allowed on your computer, you need one line there.</p>
-            {%- endif %}
-            {% if apps %}<p>If you used the terminal, change access there.</p>{% endif %}
+            {% if plans != "claude" %}<p>In the project chat, ChatGPT can read known text files. Web search uses cached results. Commands, folder searches and Git history are unavailable.</p>{% endif %}
+            <p>With an older version or without a desktop, use the terminal on that computer.</p>
             <ul>
               <li>Mac: open Terminal and paste this: <code>~/.consens/bin/consens-connect access</code></li>
               <li>Windows: open PowerShell and paste this: <code>&amp; "$HOME\.consens\bin\consens-connect.cmd" access</code></li>

@@ -11,7 +11,14 @@ import { computer, tempDir, until } from "./helpers.mjs";
 /** `click(answer)` answers the window that is open; it says what stood in it. */
 async function screen(t, options = {}) {
   const shown = [];
-  const windows = { lang: "en", open(question) {
+  const windows = { lang: "en", platform: "darwin",
+    openPair: (question, { signal, ready }) => {
+      const pair = windows.open(question);
+      signal.addEventListener("abort", pair.close, { once: true });
+      ready();
+      return pair.said;
+    },
+    open(question) {
     let done;
     const said = new Promise((resolve) => { done = resolve; });
     shown.push({ question, done, closed: false });
@@ -33,14 +40,13 @@ async function screen(t, options = {}) {
 }
 const ask = (server, what) => server.ask("POST", "/access/ask", { what });
 
-test("a question of the page opens a window, and a folder picked in it is one the chats work in", async (t) => {
-  const { app, server, shown, project, click } = await screen(t);
-  assert.deepEqual((await ask(server, "access")).json, { asking: "access" }, "nothing to type");
-  const { title, buttons, folder } = await click({ button: 0, path: project });
-  assert.equal(title, "What may consens do on this Mac?");
-  assert.deepEqual(buttons, ["Choose a folder…", "Whole computer", "Change nothing"]);
-  assert.equal(folder.button, "Allow");
-  assert.equal(shown.length, 1, "one window for both");
+test("folder access and picking a project are separate local choices", async t => {
+  const { app, server, project, click } = await screen(t);
+  assert.deepEqual((await ask(server, "access")).json, { asking: "access" });
+  const { title } = await click("folder");
+  assert.equal(title, "What can your chats do?");
+  await ask(server, "folder");
+  assert.equal((await click({ path: project })).folder.button, "Allow");
   const { json } = await server.ask("GET", "/access");
   assert.deepEqual([json.most, json.asking, json.folders.map(({ name }) => name), json.chosen.id], ["folder", "", ["shop"], json.folders[0].id]);
   assert.equal(app.windows.now, null);
@@ -49,10 +55,10 @@ test("a question of the page opens a window, and a folder picked in it is one th
 test("the whole computer is given by a second, explicit choice, and a folder takes nothing of it away", async (t) => {
   const { app, server, project, click } = await screen(t);
   await ask(server, "access");
-  await click({ button: 1 });
-  const confirm = await click({ button: 1 });
+  await click("all");
+  const confirm = await click("allow");
   assert.match(confirm.title, /\?$/);
-  assert.match(confirm.text, /[Aa]ll chats.*web addresses/);
+  assert.match(confirm.text, /[Aa]ll chats.*delete.*internet/);
   assert.equal(app.access.most, "all");
   await ask(server, "folder");
   assert.equal((await click({ path: project })).title, undefined, "the system's own window for folders");
@@ -62,7 +68,7 @@ test("the whole computer is given by a second, explicit choice, and a folder tak
 test("closing it is a no, and twice no is heard", async (t) => {
   const { app, server, click } = await screen(t);
   await ask(server, "access");
-  await click({ button: 2 });
+  await click("cancel");
   await ask(server, "folder");
   await click({ path: "" });
   assert.equal(app.access.most, "");
@@ -101,7 +107,7 @@ test("a browser that waits since before a restart gets its window again", async 
   assert.deepEqual(after.app.access.state.devices.map(({ id }) => id), [browser.id]);
 });
 
-test("answered elsewhere, the window goes; where none opens, the page has the command", async (t) => {
+test("answered elsewhere, the window goes; if none opens, the page offers a retry", async (t) => {
   const { app, server, shown } = await screen(t);
   await ask(server, "access");
   await app.person({ do: "grant", level: "folder" });
@@ -110,23 +116,111 @@ test("answered elsewhere, the window goes; where none opens, the page has the co
   await ask(server, "access");
   shown[1].done(null);
   await until(() => !app.windows.now);
-  await app.person({ do: "decline" });
-  assert.equal((await ask(server, "access")).json.command, "consens-connect access");
-  assert.equal(shown.length, 2);
+  assert.equal((await server.ask("GET", "/access")).json.access_window, "away");
+  assert.equal((await ask(server, "access")).json.command, undefined);
+  assert.equal(shown.length, 3);
+  shown[2].done("cancel");
 });
 
-test("only the service of a logged-in Mac has a screen", () => {
+test("the Mac service and interactive Windows sessions have a screen", () => {
   assert.equal(hasScreen({ XPC_SERVICE_NAME: "io.consens.connect" }, "darwin"), true);
+  assert.equal(hasScreen({ SESSIONNAME: "Console" }, "win32"), true);
+  assert.equal(hasScreen({ SESSIONNAME: "Services" }, "win32"), false);
+  assert.equal(hasScreen({ SSH_TTY: "ssh" }, "win32"), false);
   assert.equal(hasScreen({ XPC_SERVICE_NAME: "0" }, "darwin"), false);
   assert.equal(hasScreen({ XPC_SERVICE_NAME: "io.consens.connect" }, "linux"), false);
 });
 
-test("the Mac's second question starts with no and nothing else counts as a yes", async t => {
+test("the Mac requires a named full access decision", async t => {
   const { app, server, click } = await screen(t);
   await ask(server, "access");
-  await click({ button: 1 });
+  await click("all");
   assert.equal(app.access.most, "");
-  const { buttons } = await click({ button: 0 });
-  assert.deepEqual(buttons, ["Change nothing", "Allow full access"]);
+  const { buttons } = await click("cancel");
+  assert.deepEqual(buttons.map(b => b.label), ["Allow full access", "Cancel"]);
   assert.equal(app.access.most, "");
 });
+
+for (const platform of ["darwin", "win32"]) {
+  for (const lang of ["de", "en"]) {
+    test(platform + " " + lang + " changes access only on this computer, including lowering it", async t => {
+      const shown = [], answers = [];
+      const { app, server } = await computer(t, { windows: { platform, lang, open: () => assert.fail("unexpected dialog"),
+        openPair: (q, { signal, ready, dir }) => new Promise(resolve => {
+          assert.ok(dir);
+          ready();
+          shown.push(q);
+          answers.push(resolve);
+          signal.addEventListener("abort", () => resolve("cancel"), { once: true });
+        }) } });
+      const read = async () => (await server.ask("GET", "/access")).json;
+      const reply = async answer => {
+        await until(() => answers.length);
+        const q = shown.shift();
+        assert.equal(q.account, "a@example.com");
+        answers.shift()(answer);
+        await until(() => app.windows.now === null || answers.length);
+        return q;
+      };
+      assert.equal((await read()).access_window, "ready");
+      const begin = async () => {
+        const { json } = await server.ask("POST", "/access/ask", { what: "access", level: "all", confirmed: true, consent: 2 });
+        assert.equal(json.asking, "access");
+        assert.ok(!json.command);
+      };
+      await begin();
+      assert.equal(app.access.most, "");
+      assert.equal((await ask(server, "access")).json.code, "busy");
+      const first = await reply("all");
+      assert.deepEqual(first.buttons.map(b => b.id), ["own", "folder", "all", "cancel"]);
+      assert.equal(app.access.most, "");
+      const second = await reply("allow");
+      assert.match(second.text, lang === "de" ? /löschen.*Internet/ : /delete.*internet/);
+      assert.equal(app.access.most, "all");
+      assert.equal(app.access.fullAuto, true);
+      await begin();
+      await reply("folder");
+      assert.equal(app.access.most, "folder");
+      assert.equal(app.access.fullAuto, false);
+      await begin();
+      await reply("auto");
+      assert.equal(app.access.fullAuto, false);
+      const auto = await reply("allow");
+      assert.match(auto.text, lang === "de" ? /außerhalb deiner Ordner/ : /outside your folders/);
+      assert.equal(app.access.fullAuto, true);
+      await begin();
+      await reply("own");
+      assert.equal(app.access.most, "own");
+      assert.equal(app.access.fullAuto, false);
+      await begin();
+      await reply("all");
+      await reply("cancel");
+      assert.equal(app.access.most, "own");
+      assert.equal((await read()).access_window, "cancelled");
+    });
+  }
+
+  for (const reason of ["away", null, "timeout", "replaced"]) {
+    test(platform + " leaves access unchanged when the local answer is " + reason, async t => {
+      let decide;
+      const { app, server } = await computer(t, { windows: { platform, lang: "en", open: () => assert.fail("unexpected dialog"), wait: reason === "timeout" ? 140 : 2000,
+        openPair: async (q, { ready, signal }) => {
+          ready();
+          if (q.buttons[0].id !== "allow") return "all";
+          return new Promise(resolve => {
+            decide = resolve;
+            signal.addEventListener("abort", () => resolve("allow"), { once: true });
+          });
+        } } });
+      await ask(server, "access");
+      await until(() => decide);
+      if (reason === "replaced") await app.person({ do: "grant", level: "own" });
+      else if (reason !== "timeout") decide(reason);
+      await until(() => !app.windows.now);
+      const { json } = await server.ask("GET", "/access");
+      assert.equal(json.asking, "");
+      assert.equal(json.most, reason === "replaced" ? "own" : "");
+      if (reason !== "replaced") assert.equal(json.access_window, reason === "timeout" ? reason : "away");
+    });
+  }
+}

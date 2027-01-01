@@ -139,6 +139,8 @@ def test_a_change_is_checked_refined_committed_and_taken_back(browser, world, sh
 
     if not page.locator("#connectPanel").is_visible():
         page.locator("#connectPanelButton").click()
+    if not page.locator(".connect-panel-tools[open]").count():
+        page.locator(".connect-panel-tools summary").click()
     page.locator("button.connect-panel-row", has_text="feat/mehrwertsteuer").click()
     level = page.locator('.connect-panel-scroll[data-kind="git"]')
     level.get_by_role("button", name="Committen, pushen und Pull Request öffnen").wait_for()

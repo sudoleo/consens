@@ -167,6 +167,10 @@
     });
   }
 
+  let guardedUntil = 0;
+  const guard = () => { guardedUntil = performance.now() + 650; };
+  window.addEventListener("blur", guard);
+  window.addEventListener("focus", guard);
   let last = "";
   window.show = (view) => {
     const text = JSON.stringify(view);
@@ -175,6 +179,7 @@
     // What had the keyboard keeps it.
     const held = document.activeElement?.dataset?.command;
     const choosing = document.activeElement?.matches(".choice");
+    if (view.confirming || view.choices.length && !view.busy) guard();
     const main = question(view);
     document.body.replaceChildren(main);
     // Leave room for the native title bar and the gap around a floating window.
@@ -188,6 +193,9 @@
     send(`height ${Math.min(height, limit)}`);
   };
 
+  document.addEventListener("click", event => {
+    if (event.isTrusted && event.target.closest(".go") && performance.now() < guardedUntil) event.stopImmediatePropagation();
+  }, true);
   document.addEventListener("click", (event) => {
     // A real click only: nothing in the page may press "Connect" by itself.
     if (event.detail > 1 && event.target.closest("[data-confirming]")) return;

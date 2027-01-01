@@ -124,6 +124,8 @@ def level(page):
         page.locator("#connectPanelButton").click()
     if not page.locator(".connect-panel.is-deeper").count():
         # Until Git has answered, the row only says the name of the branch.
+        if not page.locator(".connect-panel-tools[open]").count():
+            page.locator(".connect-panel-tools summary").click()
         page.locator("button.connect-panel-row", has_text="feat/mehrwertsteuer").click()
     return page.locator('.connect-panel-scroll[data-kind="git"]')
 
@@ -240,6 +242,7 @@ def test_choose_an_additional_repository_and_read_its_exact_file(browser, served
     ended(page, "Alle Tests sind grün")
     if not page.locator("#connectPanel").is_visible():
         page.locator("#connectPanelButton").click()
+    page.locator(".connect-panel-tools summary").click()
     rows = page.locator("#connectPanel .connect-panel-row")
     expect(rows.filter(has_text="Direkte Git-Unterordner")).to_contain_text("12 von 14", timeout=20_000)
     expect(rows.filter(has_text="broken")).to_contain_text("Nicht lesbar")

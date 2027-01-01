@@ -258,7 +258,13 @@ const parentOf = (pid) => {
   return Number(ObjC.unwrap($.NSString.alloc.initWithDataEncoding(said, 4)));
 };
 /** Without the desktop app the questions of consens are windows of a script, which the same program began as this one (window.mjs). */
-const persons = ({ pid, app }) => PERSONS.has(bundleOf(pid)) || (app === "osascript" && parentOf(pid) === $.getppid());
+const promptFile = $.NSProcessInfo.processInfo.environment.objectForKey("CONSENS_PROMPT");
+function localPrompt() {
+  if (!$.NSFileManager.defaultManager.fileExistsAtPath(promptFile)) return 0;
+  return Number(ObjC.unwrap($.NSString.stringWithContentsOfFileEncodingError(promptFile, 4, null))) || -1;
+}
+const desktopPid = Number(ObjC.unwrap($.NSProcessInfo.processInfo.environment.objectForKey("CONSENS_DESKTOP_PID")));
+const persons = ({ pid, app }) => desktopPid === pid || localPrompt() === pid || PERSONS.has(bundleOf(pid)) || (app === "osascript" && parentOf(pid) === $.getppid());
 
 /** Pages of Chrome and of programs built on it tell what stands on them only once somebody asks for it. */
 const told = new Set();
@@ -318,7 +324,12 @@ function notice() {
   const last = lastInput();
   if (last > own + 80) person = Math.max(person, last);
 }
-const post = (event) => { if (Date.now() > own + 80) notice(); $.CGEventPost(0, event); own = Date.now(); };
+const post = event => {
+  if (![2, 4, 11, 26].includes(Number($.CGEventGetType(event))) && localPrompt()) fail("persons", "consens");
+  if (Date.now() > own + 80) notice();
+  $.CGEventPost(0, event);
+  own = Date.now();
+};
 /** How long nobody has touched mouse or keyboard. */
 const still = () => { notice(); return Date.now() - person; };
 const FLAGS = { command: 1 << 20, shift: 1 << 17, option: 1 << 19, control: 1 << 18, fn: 1 << 23 };

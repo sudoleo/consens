@@ -75,7 +75,8 @@ class Station(Computer):
     def list(self, key):
         self.key = key or self.key
         own = self.known if key else ""
-        return {"most": self.most, **({"full_auto": self.full_auto, "auto_folder": True, "consent": 2, "access_window": True} if self.full_auto is not None else {}), "asking": self.asking, "now": self.now(), "folders": self.folders,
+        return {"most": self.most, **({"access_window": self.access_window} if hasattr(self, "access_window") else {}),
+                **({"full_auto": self.full_auto, "auto_folder": True, "consent": 2, "access_window": getattr(self, "access_window", "ready")} if self.full_auto is not None else {}), "asking": self.asking, "now": self.now(), "folders": self.folders,
                 **({"chosen": self.chosen} if self.chosen else {}), **({"tools": self.tools} if self.tools is not None else {}),
                 "commands": {plan: {"own": "contained", "folder": "contained", "all": "free"} for plan in ("claude", "chatgpt")},
                 "key": {"id": key or "", "state": own or "unknown", "code": code_of(key) if own == "waiting" else ""},
@@ -369,9 +370,10 @@ def test_a_question_waits_above_the_field(browser, phase4_server, view, hold, na
         context.close()
 
 
-def test_folder_default_opens_the_confirmation_on_the_computer(browser, phase4_server):
+def test_folder_default_changes_only_at_the_computer(browser, phase4_server):
     station = Station(chats=CHATS, most="folder")
     station.full_auto = False
+    station.access_window = "ready"
     context, page, _ = start(browser, phase4_server, station=station)
     try:
         page.locator("#editSystemPromptBtn").click()
@@ -379,9 +381,14 @@ def test_folder_default_opens_the_confirmation_on_the_computer(browser, phase4_s
         switch = page.get_by_role("switch", name="Full Auto", exact=True)
         expect(switch).not_to_be_checked()
         switch.click()
-        page.wait_for_function("id => App.connectAccess.of(id).asking === 'access'", arg=MAC)
+        expect(page.locator(".connect-access-row").filter(has_text="Zugriff ändern")).to_contain_text("Fenster")
         expect(switch).not_to_be_checked()
-        assert station.switched == []
+        assert station.asking == "access" and not station.full_auto and not station.switched
+        station.asking, station.full_auto = "", True
+        expect(switch).to_be_checked(timeout=8000)
+        switch.click()
+        page.wait_for_function("id => App.connectAccess.of(id).fullAuto === false", arg=MAC)
+        assert station.switched == [(False, False)]
     finally:
         context.close()
 
@@ -396,7 +403,7 @@ def test_the_project_chat_keeps_the_folder_button_with_whole_computer_access(bro
         access_menu(page)
         switch = full_auto(page)
         expect(switch).to_have_attribute("aria-checked", "true")
-        expect(switch).to_contain_text("Der Projektchat liest")
+        expect(switch).to_contain_text("Claude kann hier Befehle")
         switch.click()
         expect(switch).to_have_attribute("aria-checked", "false")
         page.keyboard.press("Escape")
@@ -1702,5 +1709,38 @@ def test_a_program_that_cannot_install_shows_the_way_instead(browser, phase4_ser
         page.evaluate("id => { App.connectSetup.open({ device: id }); }", MAC)
         expect(dialog.get_by_role("link", name="Claude: So geht’s")).to_be_visible()
         expect(dialog.get_by_role("button", name="Installieren")).to_have_count(0)
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("view", [DESKTOP, PHONE])
+def test_access_settings_request_a_local_choice(browser, phase4_server, view):
+    station = Station({**device(), "access": 1}, most="own")
+    station.access_window = "ready"
+    context, page, _ = start(browser, phase4_server, view, station)
+    try:
+        if view[0] < 700:
+            page.locator("#toggleSidebarButton").click()
+        page.locator("#editSystemPromptBtn").click()
+        page.locator("#settingsTabConnections").click()
+        if view[0] < 700:
+            page.locator('[data-settings-open-page="ownPlansSettings"]').click()
+        row = page.get_by_role("list", name="Zugriff", exact=True).locator(".connect-access-row").filter(has_text="Zugriff ändern")
+        button = row.get_by_role("button", name="Zugriff ändern")
+        expect(button).to_be_enabled()
+        expect(row).to_contain_text("Neuer Ordner")
+        picture(page, "zugriff-aendern", view)
+        button.click()
+        expect(row).to_contain_text("Fenster")
+        assert station.asking == "access" and station.most == "own"
+        station.asking, station.access_window = "", "away"
+        expect(row).to_contain_text("Entsperre", timeout=8000)
+        expect(button).to_be_enabled()
+        picture(page, "zugriff-abwesend", view)
+        button.click()
+        expect(row).to_contain_text("Fenster")
+        station.asking, station.access_window, station.most = "", "ready", "folder"
+        expect(row).to_contain_text("Deine Ordner", timeout=8000)
+        assert [path for method, path in station.calls if method == "POST" and path.startswith("/access/")] == ["/access/ask"] * 2
     finally:
         context.close()

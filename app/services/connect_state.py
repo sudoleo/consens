@@ -122,7 +122,7 @@ def coordinates_of(value: object) -> int:
 
 def installs_of(value: object) -> int:
     """Which form of "put a plan's program on this computer" the program knows
-    (connect/vendor.mjs), 0 for none: 1 Claude Code, 2 also Google's, 3 signed updates and registration-bound sessions."""
+    (connect/vendor.mjs), 0 for none: 1 Claude Code, 2 also Google's, 3 signed updates and registration-bound sessions, 4 sign-in controls."""
     return value if type(value) is int and 0 < value < 100 else 0
 
 
@@ -283,6 +283,9 @@ def providers_of(value: object) -> dict:
         if name == "chatgpt":
             if raw.get("busy") is True:
                 result[name]["busy"] = True
+            pending = raw.get("pending")
+            if isinstance(pending, str) and re.fullmatch(r"[a-f0-9]{32}", pending):
+                result[name]["pending"] = pending
             sign_in = raw.get("sign_in")
             if state in ("ready", "limited") and isinstance(sign_in, str) and re.fullmatch(r"[a-f0-9]{24}", sign_in):
                 result[name]["sign_in"] = sign_in
@@ -309,7 +312,7 @@ def same_states(before: dict, after: dict) -> bool:
     def states(providers):
         return {name: (said["state"], said["detail"], said.get("subscription"), said.get("path"), said.get("target"),
                        said.get("resets_at"), said.get("models"), said.get("models_stale"),
-                       said.get("attempt"), said.get("sign_in"), said.get("busy")) for name, said in providers.items()}
+                       said.get("pending"), said.get("attempt"), said.get("sign_in"), said.get("busy")) for name, said in providers.items()}
     return states(before) == states(after)
 
 

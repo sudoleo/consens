@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { execFile, execFileSync, spawn } from "node:child_process";
 import { generateKeyPairSync } from "node:crypto";
+import { once } from "node:events";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
@@ -47,7 +48,7 @@ test("install from the checkout, interrupt, repeat, start at login, update and r
   const name = windows ? "install.ps1" : "install.sh";
   const installer = path.join(dir, name);
   // Only the trust anchor changes. No production key, no unsigned program, no real account.
-  const source = fs.readFileSync("static/connect/" + name, "utf8");
+  const source = fs.readFileSync("connect/" + name, "utf8");
   fs.writeFileSync(installer, source.replace(RELEASE_KEY, key));
   const env = { ...process.env, LANG: "en_US.UTF-8", LC_ALL: "en_US.UTF-8", CONSENS_HOME: root, CONSENS_FILES: paths.files, CONSENS_BASE: server.base, CONSENS_TEST_INSTALLER: installer };
   const command = windows ? "powershell.exe" : "/bin/sh";
@@ -107,7 +108,9 @@ test("install from the checkout, interrupt, repeat, start at login, update and r
   await install("invalid_code");
   assert.equal(version(), VERSION);
   assert.equal(server.asked.filter(url => url === "/connect/pair/inspect").length, 2);
-  running.kill();
+  const released = once(running, "exit");
+  assert.ok(running.kill());
+  await released;
   assert.ok(!fs.readdirSync(path.join(root, "node")).some(file => file.startsWith("install.")));
   console.log("Interrupted download and second install OK");
 
@@ -150,15 +153,28 @@ test("install from the checkout, interrupt, repeat, start at login, update and r
   await until(async () => (await status())?.version === "99.0.1" && !readJson(path.join(paths.app, "current.json"))?.trial, 30_000);
   await ship("99.0.2", true);
   server.welcome({ version: "99.0.2" });
-  await until(async () => (await status())?.update?.result === "rolled_back", 30_000);
+  // The supervisor can report the rollback before the replacement worker has finished starting.
+  await until(async () => {
+    const live = await status();
+    return live?.online && live.update?.result === "rolled_back";
+  }, 30_000);
   assert.equal((await status()).version, "99.0.1");
   assert.equal(version(), "99.0.1");
   console.log("Signed update and rollback OK");
 
-  await uninstall({ paths, service, account: { record: () => null }, chats: false });
+  const removed = await uninstall({ paths, service, account: { record: () => null }, chats: false });
+  assert.ok(!removed.serviceFailed, "could not remove the test service");
   assert.equal(await status(), null);
   assert.equal(service.installed(), false);
   assert.equal(readJson(chat).title, "Kept");
-  await until(() => !fs.existsSync(start) && !fs.existsSync(entry) && !fs.existsSync(path.join(root, "node")), 20_000);
+  const runtimeDir = path.join(root, "node");
+  const remaining = () => [start, entry, runtimeDir].filter(file => fs.existsSync(file));
+  try {
+    await until(() => !remaining().length, 20_000);
+  } catch (error) {
+    const left = remaining().map(file => path.relative(root, file));
+    if (fs.existsSync(runtimeDir)) left.push(...fs.readdirSync(runtimeDir, { recursive: true }));
+    throw new Error("Still installed: " + left.join(", "), { cause: error });
+  }
   console.log("Uninstalled, chat preserved");
 });

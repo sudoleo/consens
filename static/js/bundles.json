@@ -1182,7 +1182,9 @@
         },
         "connectApprove": {
           "waits": [
-            "open"
+            "open",
+            "askThere",
+            "hurry"
           ]
         }
       },
@@ -1648,7 +1650,7 @@
       "afterInput": true,
       "note": "What an AI changed in the user's projects: taking back what an answer changed (changed-files.js has the buttons), the files that are only in a copy, and a chat's own copy (connect-several.js and connect-panel.js ask for them).",
       "provides": {
-        "lineSelection": { "until": { "of": null, "clear": null, "about": null, "locate": null, "align": null, "bind": null } },
+        "lineSelection": { "until": { "of": null, "clear": null, "about": null, "locate": null, "align": null, "bind": null, "mark": null, "rove": null, "focusRow": null } },
         "changedFileRows": { "until": { "draw": null } },
         "connectUndo": { "waits": ["step", "lines"] },
         "projectChanges": { "waits": ["draw", "drawTurns", "follow"], "until": { "clear": null } },
