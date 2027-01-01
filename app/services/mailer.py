@@ -813,6 +813,8 @@ PLANNED = {
                   _N("In its chat on {computer} you haven’t chosen between several answers yet. No planned task starts there until you have.")),
     "goes_on": (_N("Your planned task did not run"),
                 _N("In its chat on {computer} an answer is still to continue after a limit. No planned task starts there until it has, or until you take that back.")),
+    "helper": (_N("A helper of your planned task did not start"),
+               _N("It would use an account on {computer} that you have not confirmed for this task yet. You can do that under Scheduled.")),
 }
 
 

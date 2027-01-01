@@ -6337,7 +6337,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Auftrag hier und dort eingeschaltet ist (`twiceText`). `forget(device, chat)` ruft `connect-chats.js`, wenn
   ein Chat gelöscht wurde.
 - **`plan-tasks.js`** — `App.planTasks.{control, card, targets, runNow, pause,
-  resume, remove, openRun, takeable, takenText, offText, runText, repeats, scheduleOf, scheduleText}`: Aufgaben, die
+  resume, confirm, remove, openRun, takeable, takenText, problemText, runText, repeats, scheduleOf, scheduleText}`: Aufgaben, die
   das eigene Abo zu festen Zeiten auf dem Computer des Nutzers erledigt
   (docs/connect.md, „Über das eigene Abo planen“). Bei gleich gebliebenem
   Datum und gleicher Minute übernimmt der Editor den exakten Einzeltermin.
@@ -17036,6 +17036,8 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   oder gibt ihren Platz ohne die Wartefrist für laufende Modellaufrufe frei. Ab `Runs.dispatch`
   bleibt der laufende Auftrag auch vor der ersten Rückmeldung des Anbieters bestehen.
   `Planned.shown` ordnet Rückfragen des jüngsten Laufs über dessen Chat und Turn-ID zu.
+  `Planned.lacking` nennt den Anbieter, dessen Helfer die Aufgabe ohne bestätigtes Konto nicht nutzen kann;
+  `strayed` merkt ihn am Lauf (`unconfirmed`), `ended` meldet ihn einmal (`news.mjs`, `helper`).
   Nach einem Ordnerwechsel verweist die Liste bis zum Abschluss dieses Laufs noch auf seinen
   Chat. Die Projektanweisungen bleiben an den Chat der Aufgabe gebunden. Die Zuordnung prüft
   `tests/connect/planned_switch.test.mjs`.

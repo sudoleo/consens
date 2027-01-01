@@ -358,8 +358,11 @@ providers: {claude: Provider, chatgpt: Provider, gemini: Provider}}`
   Helfer übernehmen den Stand ihres Auftrags. Beim Anlegen und Fortsetzen einer geplanten
   Aufgabe werden auch die Identitäten der für Helfer verfügbaren Anbieter lokal festgehalten.
   Fehlt eine passende Bestätigung, auch bei älteren Aufgaben, entfällt nur dieser Helfer.
-  Nach Prüfung der Konten die Aufgabe pausieren und fortsetzen. Eine Textänderung genügt
-  dafür nicht. Beim Fortsetzen nach einem Limit gilt für Helfer die Zuordnung beim Klick,
+  Der Lauf und die Aufgabe tragen dann `helper` mit dem Anbieter. Beim ersten Mal geht die Meldung `helper`
+  hinaus, auch wenn der Lauf „nichts Neues“ sagt. Unter „Geplant“ nennt die Aufgabe danach Konto und Grund.
+  „Konto bestätigen“ (`PATCH {confirm: true}`) gilt ab dem nächsten Lauf. Eine einmalige Aufgabe läuft nach
+  „Bestätigen und erneut ausführen“ gleich noch einmal. Das eigene Konto der Aufgabe ändert dieser Klick nicht.
+  Pausieren und fortsetzen oder ein neuer Termin bestätigen es ebenso, eine Textänderung nicht. Beim Fortsetzen nach einem Limit gilt für Helfer die Zuordnung beim Klick,
   bei automatischer Fortsetzung die der ursprünglichen Nachricht. Bei gespeicherten Aufgaben und automatischen
   Fortsetzungen gilt die Zustimmung zum bestätigten Workspace. Damit bleibt eine Erneuerung
   derselben Anmeldung möglich. Verbrauch und Sperrfrist werden lokal je Identität aufbewahrt.
@@ -2373,7 +2376,7 @@ höchstens 16.000 Zeichen, alle zusammen 600 KB, damit die Liste in eine Antwort
 - **Wen sie erreicht.** Die Geräte des Nutzers immer, E-Mail und Telegram nach `mail` und
   `telegram` (ab Werk an, bei Läufen mehrmals am Tag aus, nie nach „Jetzt ausführen“):
   [Mitteilungen](#mitteilungen).
-- **Ein Lauf** ist `{at, due, state, code, text, resets_at, chat, turn, check?, objections?, unchecked?, quiet?}`, `state`
+- **Ein Lauf** ist `{at, due, state, code, text, resets_at, chat, turn, check?, objections?, unchecked?, quiet?, helper?}`, `state`
   `running | needs | done | failed | stopped | missed`. Der Turn trägt
   `agent_settings.planned = {task, due}`.
 - **Vorbereiten im Chat.** `prepare_schedule` (`connect/planned_tool.mjs`) legt nichts an: Es
@@ -6560,9 +6563,10 @@ im Log. Unlesbares übergeht er, mehr als 120 je Minute auch.
   Frage steht noch offen, die Antwort hat noch niemand gesehen). Dasselbe gilt für das, was
   gleich nach dem Start geschieht. Ist der Computer aus, kommt nichts.
 
-**Eine Aufgabe für das eigene Abo** hat vier Arten mehr, alle mit leerem `chat`: `off` (sie wurde von selbst
+**Eine Aufgabe für das eigene Abo** hat fünf Arten mehr, alle mit leerem `chat`: `off` (sie wurde von selbst
 abgeschaltet, mehrere zugleich sind eine Meldung), `missed` (eine einmalige lief nicht), `undecided` und `goes_on`
-(sie lief nicht, weil in ihrem Chat [etwas offen ist](#was-von-selbst-beginnt)). Trägt `welcome` `planned_news: true`, kommt `task: {run, mail, telegram}` mit: `run` macht
+(sie lief nicht, weil in ihrem Chat [etwas offen ist](#was-von-selbst-beginnt)) und `helper` (ein Helfer fehlte, weil sein
+Konto für die Aufgabe nicht bestätigt ist; einmal statt der Meldung des Laufs). Trägt `welcome` `planned_news: true`, kommt `task: {run, mail, telegram}` mit: `run` macht
 aus einer wiederholten Meldung keine zweite, die beiden Schalter sagen, ob sie auch als E-Mail und
 bei Telegram ankommen soll. `app/services/planned_news.py` legt dafür Versandaufträge in die Outbox,
 höchstens 100 am Tag je Konto. Die Nachricht nennt den Computer, was geschah, und den Link zum

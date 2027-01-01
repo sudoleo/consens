@@ -245,6 +245,7 @@
     const cancelled = turn?.error_code === "cancelled" || helper.code === "cancelled";
     const failed = view.failed && !turn;
     say(parts.note, failed ? App.t("This helper can’t be opened right now. Is your computer on?")
+      : helper.code === "helper_account" ? App.connectHelpers.line(helper, device)
       : card ? [App.t(card.title), App.t(card.body)].join(". ").replace("..", ".") : turn && !answer && !cancelled ? App.t("This helper left no answer.")
         : "");
     parts.note.hidden = !parts.note.textContent;

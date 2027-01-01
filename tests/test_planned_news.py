@@ -111,7 +111,7 @@ def test_what_has_no_chat_leads_to_scheduled(db):
 
 
 def test_every_word_a_task_says_of_itself_has_its_own_everywhere():
-    assert push.TASK_KINDS == {"off", "missed", "undecided", "goes_on"}
+    assert push.TASK_KINDS == {"off", "missed", "undecided", "goes_on", "helper"}
     worker = web_app.push_worker()
     for kind in push.TASK_KINDS:
         assert push.TTL_SECONDS[kind] and f'"{kind}"' in worker and kind in mailer.PLANNED

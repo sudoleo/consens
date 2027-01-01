@@ -607,6 +607,7 @@ export class Planned {
     const mine = task?.runs.find(({ turn }) => turn === run.turn.id);
     if (!mine) return;
     this.settle(task, mine, run.turn);
+    if (run.unconfirmed && run.unconfirmed !== task.order.provider) mine.helper = run.unconfirmed;
     if (run.planned.early && mine.code === "clock_changed" && task.order === run.planned.order) {
       task.runs = task.runs.filter(item => item !== mine);
       task.enabled = true;
@@ -618,7 +619,9 @@ export class Planned {
     if (RIGHTS.includes(mine.code) && task.enabled && task.order === run.planned.order) this.turnOff(task, mine.code, { tell: false });
     if (mine.state === "done") {
       if (mine.check && mine.check !== "consens" && !run.turn.agent_review) mine.unchecked = true;
-      if (run.nothing) {
+      // The first time is news, whatever the answer makes of it. From then on the list says it.
+      run.planned.lacks = Boolean(mine.helper) && !task.helper;
+      if (run.nothing && !run.planned.lacks) {
         mine.quiet = true;
         // For the person nothing happened here: what was unread or put away still is.
         const chat = this.store.known(run.chat);
@@ -626,7 +629,13 @@ export class Planned {
         this.runs.tasks.listed(run.chat);
       }
     }
+    task.helper = mine.helper || this.lacking(task);
     this.keep();
+  }
+
+  /** Whose helper this task could not use and could not use now either, "" for nobody's. */
+  lacking({ helper, order }) {
+    return helper && departs(this.providers, order, { plans: [helper] }) ? helper : "";
   }
 
   /** The check of an answer is over (review.mjs). What a reviewer objects to is never "nothing new". */
@@ -840,14 +849,16 @@ export class Planned {
   /**
    * `project.again`: the person chose the folder anew, also if it is the one
    * from before. Without it the task keeps to the folder it was confirmed for,
-   * and to the account until it is turned on again.
+   * and to the account until it is turned on again. `confirm`: the accounts its
+   * helpers may use are the ones signed in now, the task's own stays.
    */
   async change(id, given, key, asked) {
     const initial = this.find(id);
     const version = initial.order;
     const home = initial.chat;
     const copy = home && this.store.known(home)?.twin?.id;
-    const now = await this.agreed(this.read(given, asked, initial), home, !initial.enabled && given.enabled === true);
+    const confirm = given.confirm === true;
+    const now = await this.agreed(this.read(given, asked, initial), home, confirm || (!initial.enabled && given.enabled === true));
     if (home && this.store.known(home)?.twin?.id !== copy) refuse("folder_changed");
     const task = this.find(id);
     if (task.order !== version) refuse("task_changed");
@@ -867,6 +878,10 @@ export class Planned {
     const kept = enabled && !task.enabled ? {} : { ...was.who };
     if (read.provider !== was.provider) delete kept[read.provider];
     if (given.check !== undefined && readerOf(read) !== read.provider) delete kept[readerOf(read)];
+    if (confirm && task.helper) {
+      delete kept[task.helper];
+      this.named({ provider: task.helper }, now);
+    }
     const chosen = other || given.project?.again === true;
     const target = chosen ? (chat ? now.target : "") : was.target;
     const agreed = {
@@ -885,7 +900,7 @@ export class Planned {
     const { name, given: called, only_news, mail, telegram } = read;
     Object.assign(task, {
       baseline, ...revised(task, { ...read, ...agreed }, enabled !== task.enabled),
-      name, given: called, only_news, mail, telegram, chat, key, connection: this.access.device, enabled,
+      name, given: called, only_news, mail, telegram, chat, key, connection: this.access.device, enabled, helper: confirm || (enabled && !task.enabled) ? "" : task.helper,
       // Why it was turned off stands until it is resumed.
       off: given.enabled === undefined && !enabled ? task.off : "", updated_at: iso(this.now()), ...(same ? {} : { waits: null, next: enabled ? nextOpen(task, this.now(), read.when) : null }),
     });
@@ -978,7 +993,7 @@ export class Planned {
     const { name = "" } = order.project.id ? this.folderOf(order.project.id) : {};
     const runs = task.runs.map(({ id: _id, request: _request, revision: _revision, version: _version, ...run }, index) => ({ ...run, ...(!index && live && waits(live) ? { state: "needs" } : {}), ...(run.chat && this.store.gone(run.chat) ? { chat: "", turn: "" } : {}) }));
     return {
-      id: task.id, source: "consens", name: task.name, given: task.given, taken: task.taken || "", about: "", prompt: order.text, rhythm: rhythmOf(order.when), when: order.when, enabled: task.enabled, off: task.unsaved ? "not_saved" : task.off || "", next: task.next, last: runs.find(({ state, code }) => !["missed", "unchanged"].includes(state) && code !== "source_unreadable")?.at || null,
+      id: task.id, source: "consens", name: task.name, given: task.given, taken: task.taken || "", about: "", prompt: order.text, rhythm: rhythmOf(order.when), when: order.when, enabled: task.enabled, off: task.unsaved ? "not_saved" : task.off || "", helper: this.lacking(task), next: task.next, last: runs.find(({ state, code }) => !["missed", "unchanged"].includes(state) && code !== "source_unreadable")?.at || null,
       over: order.when.every === "once" && !task.enabled && !task.off && runs.length > 0, folder: name, project: order.project, provider: order.provider, model_id: order.modelId, reasoning_effort: order.effortId, model: this.providers.label(order.provider, order.model),
       if_changed: order.source, check: order.check && this.reviewer(order), only_news: task.only_news === true, ...this.wants(task),
       where: "computer", url: "", chat: chat ? task.chat : (live?.chat || ""), ...(chat ? { guide: chat.guide === null ? "unread" : markOf(chat.guide), ...(publicProject(chat).keyed ? { keyed: true } : {}) } : {}), unread: Boolean(chat?.unseen && chat.unseen.turn === task.runs[0]?.turn), runs,

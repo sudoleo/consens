@@ -123,8 +123,17 @@
     return t(WHY[item.off] || "It cannot run like this any more. Look at how it is set up.", where);
   }
 
-  // What helps: "resume", another "folder", a look at how it is set up ("change"), or nothing that can be done here.
-  function remedy({ off }) {
+  // What stands in the way of a task or of a helper of it, "" for nothing.
+  function problemText(item) {
+    if (item.off || !item.helper) return item.off ? offText(item) : "";
+    const where = { computer: item.computer, provider: App.connect?.PROVIDERS[item.helper]?.name || "", account: App.connect?.devices().find(({ id }) => id === item.device)?.providers[item.helper]?.account || "" };
+    return t(where.account ? "A helper with {provider} couldn’t start. You haven’t confirmed the account {account} on {computer} for this task yet."
+      : "A helper with {provider} couldn’t start. You haven’t confirmed its account on {computer} for this task yet.", where);
+  }
+
+  // What helps: "resume", another "folder", a look at how it is set up ("change"), to "confirm" an account, or nothing that can be done here.
+  function remedy({ off, helper }) {
+    if (!off) return helper ? "confirm" : "";
     if (["folder_unknown", "folder_changed", "access_changed"].includes(off)) return "folder";
     if (["access_denied", "device_unknown", "chat_gone", "chat_damaged", "account_changed", "account_unsure"].includes(off)) return "resume";
     return ["disk_full", "not_saved"].includes(off) ? "" : "change";
@@ -209,6 +218,13 @@
   const at = item => `/planned/${item.id}`;
   const runNow = item => tried(item, () => signed(item.device, "POST", `${at(item)}/run`, { request: newId() }));
   const resume = (item, current) => tried(item, () => signed(item.device, "PATCH", at(item), { enabled: true }, current));
+  // For the helpers of a task. One that ran already has no next run in which they could work.
+  const confirm = item => tried(item, async () => {
+    const task = await signed(item.device, "PATCH", at(item), { confirm: true });
+    if (task && item.over) return signed(item.device, "POST", `${at(item)}/run`, { request: newId() });
+    if (task) App.toast?.({ message: t("Confirmed. The next run can use the helper.") });
+    return task;
+  });
   const set = (item, values) => tried(item, () => signed(item.device, "PATCH", at(item), values));
   // Neither needs a signature: they only end something.
   const pause = item => tried(item, async () => {
@@ -668,5 +684,5 @@
   }
   App.planSchedules.subscribe(draw);
 
-  App.planTasks = Object.freeze({ card, control, targets, offText, remedy, runText, repeats, scheduleOf, scheduleText, runNow, pause, resume, remove, set, openRun, takeable, takenText });
+  App.planTasks = Object.freeze({ card, control, targets, problemText, remedy, runText, repeats, scheduleOf, scheduleText, runNow, pause, resume, confirm, remove, set, openRun, takeable, takenText });
 })();

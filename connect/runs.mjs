@@ -1712,7 +1712,10 @@ export class Runs {
     const overtaken = planned && !run.begun ? this.plans.overtaken(planned) : "";
     if (overtaken) return { k: "failed", code: overtaken };
     if (!departs(this.gate.providers, agreed, { plans: [provider] })) return null;
-    if (parent && agreed.scheduled) return { k: "failed", code: "helper_account" };
+    if (parent && agreed.scheduled) {
+      parent.run.unconfirmed = provider;
+      return { k: "failed", code: "helper_account" };
+    }
     return this.changedLogin(run);
   }
 

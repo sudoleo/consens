@@ -8,6 +8,10 @@ import { HOUR, MORNING, planner } from "./planner.mjs";
 
 process.env.TZ = "Europe/Berlin";
 
+const DAY = 24 * HOUR;
+const COLOUR = { tasks: [{ title: "Colour", model: "plan:chatgpt:gpt-test", task: "blue" }] };
+const uses = (...calls) => "use " + JSON.stringify(calls);
+
 const kept = (app) => fs.readFileSync(app.planned.file, "utf8");
 
 // Its chat ----------------------------------------------------------------------
@@ -233,7 +237,7 @@ for (const mode of ["same", "other", "previous order", "signed out"]) {
     assert.equal(drivers.chatgpt.log.length, mode === "same" ? 1 : 0);
     if (mode !== "same") {
       const turn = app.store.findTurn(result.chat, result.runs[0].turn);
-      assert.match(turn.assistant_response, /pause .*resume/i);
+      assert.match(turn.assistant_response, /has not confirmed .*Scheduled/);
       assert.equal((await change(task.id, { enabled: false })).status, 200);
       assert.equal((await change(task.id, { enabled: true })).status, 200);
       go(MORNING + 24 * HOUR);
@@ -241,3 +245,71 @@ for (const mode of ["same", "other", "previous order", "signed out"]) {
     }
   });
 }
+
+/** A task of a program that did not keep whose helpers may work for it, and what consens is told. */
+async function before(t, body) {
+  const server = await FakeServer.open(t, { greeting: { news: true, planned_news: true } });
+  const setup = await planner(t, { server });
+  await signing(setup, "chatgpt");
+  const { json: { task: { id } } } = await setup.plan(body);
+  delete setup.app.planned.find(id).order.who.chatgpt;
+  const news = () => server.said.filter(({ t: about, kind }) => about === "news" && kind !== "over").map(({ kind, chat, task }) => [kind, chat, task?.mail]);
+  const ran = (count) => until(async () => { const found = await setup.only(); return found.runs.length === count && found.runs[0].state === "done" && found; });
+  return { ...setup, id, news, ran, helped: () => setup.drivers.chatgpt.log.length };
+}
+
+test("a helper nobody confirmed is told once, also where only news is wanted, and one click lets it work", async (t) => {
+  const { app, id, go, ran, news, change, helped } = await before(t, { text: "hi there", only_news: true, mail: true });
+  go(MORNING);
+  assert.equal((await ran(1)).helper, "");
+  await until(() => news().length === 1);
+  const version = app.planned.find(id).order;
+  app.planned.find(id).order = Object.freeze({ ...version, text: uses(["delegate", COLOUR], ["nothing_new", {}]) });
+
+  go(MORNING + DAY);
+  const first = await ran(2);
+  assert.deepEqual([first.helper, first.runs[0].helper, first.runs[0].quiet, first.unread, helped()], ["chatgpt", "chatgpt", undefined, true, 0]);
+  await until(() => news().length === 2);
+  assert.deepEqual(news()[1], ["helper", "", true], "it leads to the task, where the button is");
+
+  go(MORNING + 2 * DAY);
+  const second = await ran(3);
+  assert.deepEqual([second.helper, second.runs[0].helper, second.runs[0].quiet, news().length], ["chatgpt", "chatgpt", true, 2], "not with every run again");
+
+  const confirmed = await change(id, { confirm: true });
+  assert.deepEqual([confirmed.status, confirmed.json.task.helper, confirmed.json.task.enabled, confirmed.json.task.next], [200, "", true, second.next]);
+  go(MORNING + 3 * DAY);
+  assert.equal((await ran(4)).runs[0].helper, undefined);
+  assert.equal(helped(), 1);
+});
+
+test("a task that ran once is confirmed and runs again without a new time", async (t) => {
+  const { id, go, ran, news, change, browser, server, helped } = await before(t, { text: uses(["delegate", COLOUR]), when: { every: "once", at: new Date(MORNING).toISOString() } });
+  go(MORNING);
+  const first = await ran(1);
+  assert.deepEqual([first.over, first.helper, helped()], [true, "chatgpt", 0]);
+  await until(() => news().length === 1);
+  assert.equal(news()[0][0], "helper");
+  const confirmed = await change(id, { confirm: true });
+  assert.deepEqual([confirmed.status, confirmed.json.task.helper, confirmed.json.task.over], [200, "", true]);
+  assert.equal((await browser.send(server, `POST /planned/${id}/run`, { request: "click-1" })).status, 202);
+  await ran(2);
+  assert.equal(helped(), 1);
+});
+
+test("the click confirms the helper alone, and only somebody who can be named", async (t) => {
+  const setup = await before(t, { text: uses(["delegate", COLOUR]) });
+  const { id, go, ran, change, only, app } = setup;
+  go(MORNING);
+  await ran(1);
+  const claude = await signing(setup), chatgpt = await signing(setup, "chatgpt");
+  const was = app.planned.find(id).order.who.claude;
+  chatgpt.id = "";
+  await app.providers.refresh("chatgpt");
+  assert.deepEqual([(await change(id, { confirm: true })).json.code, (await only()).helper], ["signed_out", "chatgpt"]);
+  chatgpt.id = "a";
+  claude.id = "b";
+  for (const plan of ["claude", "chatgpt"]) await app.providers.refresh(plan);
+  assert.equal((await change(id, { confirm: true })).status, 200);
+  assert.equal(app.planned.find(id).order.who.claude, was, "whose plan the task itself uses takes its own click");
+});
