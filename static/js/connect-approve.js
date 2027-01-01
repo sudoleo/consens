@@ -392,7 +392,56 @@
     return switchRow(device, "computer", "Let the AI use this computer", "It sees the screen, clicks and types in your programs when you ask for it.", own.computer, on => turn(device, own, "/computer", on));
   }
 
-  // The same switch as in the model picker (connect-access.js hurry).
+  // Asks at the computer. What comes of it arrives with the next look (take).
+  async function askThere(id, what, wanted, own, watch) {
+    if (access.of(id) !== own) return;
+    // It stands open there already: this is what its answer is for.
+    if (own.asking === what) {
+      Object.assign(own, { wanted, trouble: "" });
+      connect.changed();
+      return;
+    }
+    Object.assign(own, { wanted, command: "", trouble: "" });
+    try {
+      const data = await connect.ask(id, "POST", "/access/ask", { what });
+      if (access.of(id) !== own) return;
+      own.asking = ["access", "folder", "device", "tool"].includes(data?.asking) ? data.asking : what;
+      own.command = typeof data?.command === "string" ? data.command.trim().slice(0, 100) : "";
+    } catch (error) {
+      if (error?.name === "AbortError" || access.of(id) !== own) return;
+      own.trouble = error?.code === "busy" ? t("Another question is still open on {computer}.", { computer: connect.deviceName(id) })
+        : error?.code === "declined" ? t("This was declined on {computer}. You can ask again in an hour.", { computer: connect.deviceName(id) })
+          : t("{computer} didn’t answer. Try again.", { computer: connect.deviceName(id) });
+    }
+    connect.changed();
+    watch();
+  }
+
+  // OpenAI's Fast for every ChatGPT chat there (connect/fast.mjs): from the model picker and from Settings.
+  async function hurry(id, on, own) {
+    if (access.of(id) !== own) return;
+    // Only a computer that knows its browsers wants to hear it from one of them.
+    if (on && own.devices.length && !await access.ready(id)) return;
+    // An answer on its way would bring back what held before.
+    await own.loading;
+    if (access.of(id) !== own) return;
+    const before = own.fast;
+    own.fast = on;
+    connect.changed();
+    try {
+      await connect.ask(id, "POST", "/fast", { on }, { sign: on && own.key.state === "allowed" });
+    } catch (error) {
+      own.fast = before;
+      connect.changed();
+      if (error?.name === "AbortError") return;
+      const where = { computer: connect.deviceName(id) };
+      App.toast?.({ tone: "error", message: access.unproven(id, error?.code) || (error?.code === "disk_full" ? t("{computer} couldn’t save this, because it has no storage space left.", where)
+        : t("{computer} didn’t answer. Try again.", where)) });
+    }
+    await access.refresh(id, { force: true });
+  }
+
+  // The same switch as in the model picker.
   function hurries(device, own, { switchRow }) {
     if (typeof own.fast !== "boolean" || (!own.fast && !["ready", "limited"].includes(device.providers?.chatgpt?.state))) return null;
     return switchRow(device, "fast", "Fast answers from ChatGPT", "1.5 to 2 times as fast. Most models use up your limits sooner for it.", own.fast, on => access.hurry(device.id, on));
@@ -413,5 +462,5 @@
     if (ui?.dialog.open && (change?.account || (connect.status() === "ready" && !access.of(call?.device)))) App.modalDialog.close(ui.dialog);
   });
 
-  App.connectApprove = Object.freeze({ open, rows, habits });
+  App.connectApprove = Object.freeze({ open, rows, habits, askThere, hurry });
 })();

@@ -504,29 +504,8 @@
     connect.changed();
   }
 
-  // Asks at the computer. What comes of it arrives with the next look (take).
-  async function askThere(id, what, wanted = "") {
-    const own = lane(id);
-    // It stands open there already: this is what its answer is for.
-    if (own.asking === what) {
-      Object.assign(own, { wanted, trouble: "" });
-      connect.changed();
-      return;
-    }
-    Object.assign(own, { wanted, command: "", trouble: "" });
-    try {
-      const data = await connect.ask(id, "POST", "/access/ask", { what });
-      own.asking = one(data?.asking, [what, "access", "folder", "device", "tool"]);
-      own.command = text(data?.command, 100);
-    } catch (error) {
-      if (error?.name === "AbortError") return;
-      own.trouble = error?.code === "busy" ? t("Another question is still open on {computer}.", { computer: computer(id) })
-        : error?.code === "declined" ? t("This was declined on {computer}. You can ask again in an hour.", { computer: computer(id) })
-          : t("{computer} didn’t answer. Try again.", { computer: computer(id) });
-    }
-    connect.changed();
-    watch();
-  }
+  // If the account changes while the settings load, the original lane no longer belongs to this computer.
+  const askThere = (id, what, wanted = "") => App.connectApprove.askThere(id, what, wanted, lane(id), watch);
 
   // --- What a message carries ----------------------------------------------------
 
@@ -713,28 +692,7 @@
     return allowed(id) || Boolean(await App.connectApprove?.open(id));
   }
 
-  // OpenAI's Fast for every ChatGPT chat there (connect/fast.mjs): from the model picker and from Settings.
-  async function hurry(id, on) {
-    const own = lane(id);
-    // Only a computer that knows its browsers wants to hear it from one of them.
-    if (on && own.devices.length && !await ready(id)) return;
-    // An answer on its way would bring back what held before.
-    await own.loading;
-    const before = own.fast;
-    own.fast = on;
-    connect.changed();
-    try {
-      await connect.ask(id, "POST", "/fast", { on }, { sign: on && own.key.state === "allowed" });
-    } catch (error) {
-      own.fast = before;
-      connect.changed();
-      if (error?.name === "AbortError") return;
-      const where = { computer: computer(id) };
-      App.toast?.({ tone: "error", message: unproven(id, error?.code) || (error?.code === "disk_full" ? t("{computer} couldn’t save this, because it has no storage space left.", where)
-        : t("{computer} didn’t answer. Try again.", where)) });
-    }
-    await refresh(id, { force: true });
-  }
+  const hurry = (id, on) => App.connectApprove.hurry(id, on, lane(id));
 
   // Why the computer did not take an answer to one of its questions.
   function refused(id, code) {

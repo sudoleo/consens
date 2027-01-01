@@ -16138,6 +16138,9 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Entscheidung. Für einen verbundenen Mac erklären dieses Menü und der Einrichtungsschritt
   „Was auf deinem Mac passiert“, warum auch „node“ um Ordnerzugriff bitten kann.
   Maßgeblich ist das verbundene Gerät, unabhängig vom Browser des Chats.
+  Für die lokale Anfrage (`askThere`) und schnelle Antworten (`hurry`) lädt
+  `App.connectAccess` über `App.connectApprove` die Gruppe `connect-setup`.
+  Beide prüfen nach dem Laden, ob das Konto noch mit diesem Computer verbunden ist.
   [Full Auto](connect.md#full-auto) kommt von `Access.fullAuto` (`GET /access`, `full_auto`), bei „Ganzer Computer“
   aus der bestätigten Wahl, bei „Deine Ordner“ nach ausdrücklicher Bestätigung im Zugriffsfenster.
   `POST /access/auto` schaltet aus oder bittet darum, die Auswahl zu öffnen. `connect-access.js` übermittelt `project.follow_auto` in der unterschriebenen
