@@ -853,7 +853,12 @@ test("on the whole computer it leads without a folder, finds the project's and g
   const { app, server, browser, drivers, folder, project } = one, ALL = { id: "", access: "all" };
   const lead = await newChat(server), say = (text, more = {}) => browser.send(server, "POST /agent", question(lead, text, { project: ALL, ...more }));
   const begun = (title) => [...app.store.chats.values()].find((chat) => chat.started_by?.chat === lead && chat.title === title);
+  // A task that finishes inside start_chat can report in that answer instead of starting another one.
+  const started = Promise.withResolvers();
+  drivers.claude.before = () => begun("Without") && started.promise;
   await say(`use ${JSON.stringify([["start_chat", { title: "Without", task: "Look for a name." }]])}`, { coordinates: true });
+  drivers.claude.before = null;
+  started.resolve();
   assert.equal(app.store.get(lead).coordinates, true);
   const { instructions, access } = drivers.claude.log.find(({ text }) => text?.includes('"Without"'));
   assert.equal(access, "folder");
@@ -872,8 +877,8 @@ test("on the whole computer it leads without a folder, finds the project's and g
   assert.notEqual(found.folder, project, "its own folder stays the one it works in");
   const within = begun("Within");
   assert.deepEqual([within.project.id, within.project.access], [folder, "all"]);
-  assert.ok(within.twin, "the task has its own copy of the project");
   await one.quiet();
+  assert.ok(app.store.get(within.id).twin, "the task has its own copy of the project");
   await browser.send(server, "POST /agent", question(lead, "and now", { project: { id: folder, access: "all" } }));
   const next = drivers.claude.log.findLast(({ text }) => text?.includes("and now"));
   assert.ok(next.instructions.includes(`The project lies in ${project}. You can read it there, not change it`));
