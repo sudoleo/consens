@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 
+import { claudeModels } from "../../connect/providers/claude.mjs";
 import { Schedules } from "../../connect/schedules.mjs";
 import { TASK_CHARS } from "../../connect/planned.mjs";
 import { granted, tempDir } from "./helpers.mjs";
@@ -161,7 +162,7 @@ test("only a browser approved at the computer reads them", async (t) => {
 
 test("a task says what it is made of in consens: its times, its model and its folder, or that one of them is missing", async (t) => {
   const { app, server, browser, user, folder } = await granted(t);
-  app.providers.states.claude.models = [{ id: "opus", label: "Claude Opus 5.6" }];
+  app.providers.states.claude.models = claudeModels([{ value: "opus", displayName: "Opus", resolvedModel: "claude-opus-5-6" }]);
   const [{ path: place }] = app.access.places;
   write(user, {
     [`${APP}/claude-code-sessions/a/o/scheduled-tasks.json`]: { scheduledTasks: [

@@ -336,6 +336,21 @@ providers: {claude: Provider, chatgpt: Provider, gemini: Provider}}`
   Die Bestätigung des bisherigen Kontos gilt nur für den angezeigten Versuch.
 - `plan`: kurzes Wort (`max`, `plus`) oder leer
 - `models`: `[{id, label, efforts: [..], default}]`, höchstens 30
+  - Bei Claude bleibt `id` die Wahl aus `initialize.models[].value` (etwa `opus` oder
+    `sonnet[1m]`). Das [Agent SDK](https://code.claude.com/docs/en/agent-sdk/typescript)
+    nennt die zugehörige Kennung in `resolvedModel`. So liefert Claude Code 2.1.358 mit
+    leerem Profil bereits `claude-opus-5-6`, während `displayName` nur „Opus“ sagt.
+    Connect bildet daraus `Claude Opus 5.6`. Ein Datum entfällt, die Variante 1M bleibt.
+    Ohne aufgelöste Kennung zählen eine explizite Modell-ID, ein versionierter Name
+    oder die genaue Modellbezeichnung zu Beginn der Beschreibung derselben Familie.
+    Fehlt die Version, steht das beim Namen. Connect prüft die Liste einmal nach
+    zehn Sekunden erneut, ohne ein Modell zu fragen. Eine geänderte Liste erreicht
+    offene Seiten über die gewöhnliche Statusmeldung.
+  - Die Auswahl kann mit der Zeit auf eine [andere Version](https://code.claude.com/docs/en/model-config)
+    zeigen. Bei der Übernahme eines Laufs oder einer Aufgabe muss die Version passen.
+    Für eine Antwort zählt die Modellkennung ihrer eigenen Nachricht. Sie ändert
+    weder das Menü noch alte Antworten. Bei einer Umleitung bleiben die gewählte
+    und die tatsächlich verwendete Version am Antwortkopf sichtbar.
 - Nach dem Anmelden liest das Programm Zustand und Modelle zusammen neu. Solange es darauf wartet, bleibt
   `signing_in` sichtbar. Eine verspätete Antwort von davor zählt nicht. Auch bei `ready` kann die Liste leer
   sein. Bei einem vorübergehenden Abruffehler bleibt die letzte bestätigte Liste desselben Kontos
@@ -7234,8 +7249,8 @@ sie in `usage_history/<Anbieter>.jsonl`. Die Chatordner durchsucht es nur im gek
 `POST /usage/history {timezone}` antwortet sofort und startet das Lesen ausschließlich für freigegebene Quellen.
 
     {plans, suspended?, revision, now?, today?, since?,
-     hours:    [[Zeit in ms, Abo, Modell, consens, long, fast, …Tokens, Anfragen]],   letzte 24 Stunden
-     days:     [["2026-12-26", Abo, Modell, consens, long, fast, …Tokens, Anfragen]], bis 90 Tage in `timezone`
+     hours:    [[Zeit in ms, Abo, Modell, consens, long, fast, …Tokens, Anfragen, 1M?]],   letzte 24 Stunden
+     days:     [["2026-12-26", Abo, Modell, consens, long, fast, …Tokens, Anfragen, 1M?]], bis 90 Tage in `timezone`
      sessions: [[1|7|30|90, Abo, consens, Anzahl]],
      skipped?: [[Stunde in ms oder null, Abo, Anzahl]],
      reading?: {done, total, from}, paused?: true}
@@ -7249,6 +7264,9 @@ Tage wie für die Kurve und nennt Einträge ohne lesbares Datum (`null`) getrenn
 `Abo` ist 0 (Claude) oder 1 (ChatGPT), `consens` 1 für Chats von consens. Die fünf Tokenzahlen sind neue
 Eingabe, aus dem Cache gelesen, für 5 Minuten geschrieben, für 1 Stunde geschrieben, Ausgabe.
 `long` ist 1 ab 100.000 und 2 ab 272.000 Tokens Eingabe je Anfrage, weil manche Preise daran hängen.
+Nur bei einer ausdrücklich mit `[1m]` gemeldeten Claude-Kennung steht hinter der Anzahl der
+Anfragen eine 1. Die Seite trennt diese Zeilen nach Kontextfenster. Der Preis gehört zur selben
+Modellkennung wie auf älteren Seiten. Bereits zusammengezählte Werte bleiben zusammen.
 `reading` zählt Bytes. **Mehr als diese Summen verlässt den Rechner nie**, und das Log nennt bei einem
 Fehler nur Schritt und Code. Die Seite fragt nur Programme mit `usage: 2` oder höher in `hello`.
 Der Server sperrt `POST /usage/spent`, damit ältere Seiten keinen unbeschränkten Scan starten.

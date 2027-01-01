@@ -622,6 +622,7 @@ export class Helpers {
   ended(child) {
     const { parent: { one }, turn, notes } = child;
     one.last = child;
+    one.label = one.helper.label = turn.agent_settings.rerouted?.to || turn.agent_settings.label;
     // A helper can finish several rounds before the parent collects its report.
     one.missedUser ||= [...notes.values()].some(note => !note.fromAgent && !note.read);
     one.unheard ||= [...notes.values()].some((note) => note.fromAgent && !note.from && !note.read);

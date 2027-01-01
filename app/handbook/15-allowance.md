@@ -47,6 +47,8 @@ words: statistics, usage history, Nutzung, Verbrauch ansehen, tokens over time, 
 
 For models of consens it shows requests and tokens of the last 30 days in agent chats. With 24 hours selected, these models show today since midnight UTC. Only measured tokens count. Missing or partial measurements are marked. With a connected plan one can choose 24 hours, 7, 30 or 90 days and also sees what the Claude and ChatGPT plans used, inside and outside consens, as tokens or [[API value]]: an estimate of what the same use would cost at list prices, not a bill.
 
+Usage shows Claude versions as recorded. If Claude Code specifies a 1M context window, it gets a separate row. Earlier totals without that detail stay together.
+
 That comes from logs on the computer and must first be switched on on this page for each plan and computer; only sums leave it, and switching it off deletes them.
 
 {% if has.gemini_plan %}Gemini shows the share used of each current Google limit, once per account. The date range and computer filter apply to the logs. Gemini has no log switch here and is excluded from token totals, API value and charts.{% endif %}

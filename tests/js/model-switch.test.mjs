@@ -71,12 +71,22 @@ describe("App.modelSwitch", () => {
     const { followup, lines, ask, modelSwitch, dom } = boot();
     followup.renderStoredTurns([turn("a", OPUS)]);
     ask.hidden = false;
-    for (const label of ["Opus 5.6", "opus"]) {
+    for (const label of ["Opus 5.6", "opus", "Claude Opus", "Opus (Version unbekannt)", "Opus (version unknown)"]) {
       modelSwitch.ranOn(ask, { model_id: "plan:claude:opus#mac", label }, { live: true });
       expect(lines()).toEqual([]);
     }
     modelSwitch.ranOn(ask, { model_id: "plan:claude:sonnet#mac", label: "Sonnet 5.6" }, { live: true });
     expect(lines()).toEqual([["threadAsk", "Claude Opus 5.6→Claude Sonnet 5.6"]]);
+    dom.window.close();
+  });
+
+  it("keeps context variants distinct and compares the model that actually answered", () => {
+    const { followup, lines, dom } = boot();
+    const large = { model_id: "plan:claude:sonnet[1m]", label: "Claude Sonnet 5.6 1M" };
+    const normal = { model_id: "plan:claude:sonnet", label: "Claude Sonnet 5.6" };
+    followup.renderStoredTurns([turn("a", { ...large, label: "Claude Sonnet 1M (Version unbekannt)" }), turn("b", large),
+      turn("c", normal), turn("d", { ...OPUS, rerouted: { from: OPUS.label, to: "Claude Opus 5.5" } }), turn("e", OPUS)]);
+    expect(lines()).toEqual([["c", "Claude Sonnet 5.6 1M→Claude Sonnet 5.6"], ["d", "Claude Sonnet 5.6→Claude Opus 5.5"], ["e", "Claude Opus 5.5→Claude Opus 5.6"]]);
     dom.window.close();
   });
 

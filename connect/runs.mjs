@@ -93,7 +93,7 @@ const MARKS = 20;
 /** Signs that an answer has said or done something, or read what the person added (`run.came`). Asked anew, it would do so twice or miss it. Asking the person and calling helpers count as well. */
 const CAME = ["text", "aside", "tool", "wrote", "note"];
 /** What a provider program says before its model has begun with the question. */
-const BEFORE = ["status", "unstarted", "retry", "rerouted"];
+const BEFORE = ["status", "unstarted", "retry", "rerouted", "model"];
 
 // The same refusal can arrive more than once and in the final answer.
 // Only a longer limit should affect requests queued after the first notice.
@@ -2114,7 +2114,7 @@ export class Runs {
     const unseen = failure?.code === "cancelled" ? stillUnread(chat, turn) : chat.parent ? null
       : { state: failure ? "failed" : "done", provider: turn.provider, turn: turn.id, request: turn.client_request_id, ...helping(turn), ...(failure ? { code: turn.agent_failure.code, resets_at: turn.agent_failure.resets_at, ...(turn.agent_failure.resumable ? { resumable: true } : {}), ...(turn.agent_failure.lapsed ? { lapsed: turn.agent_failure.lapsed } : {}), ...(turn.agent_failure.planned ? { planned: true } : {}) } : {}) };
     const closed = { state: !failure ? "done" : failure.code === "cancelled" ? "stopped" : "failed", ...(failure && failure.code !== "cancelled" ? { code: failure.code } : {}) };
-    return { ...rest, ...lent, updated_at: turn.updated_at, archived_at: null, running: 0, closed, unseen, gist: failure ? "" : undecided(turn) ? this.several.gist(turn) : gistOf(turn.assistant_response), ...(turn.assistant_response ? { answered: true, provider: turn.provider } : {}) };
+    return { ...rest, ...lent, model_label: turn.agent_settings?.rerouted?.to || turn.agent_settings?.label || chat.model_label, updated_at: turn.updated_at, archived_at: null, running: 0, closed, unseen, gist: failure ? "" : undecided(turn) ? this.several.gist(turn) : gistOf(turn.assistant_response), ...(turn.assistant_response ? { answered: true, provider: turn.provider } : {}) };
   }
 
   /** The programs of the last chats stay ready for the next question. After a Stop one goes, and with it what its commands left running. */

@@ -16,7 +16,7 @@ import { accountKey, maskAccount } from "../text.mjs";
 import { ClaudeInstaller, ClaudeKeeper, GeminiInstaller, GeminiKeeper, GeminiSignIn } from "../vendor.mjs";
 import { CATALOG, PROVIDERS } from "./catalog.mjs";
 import { ChatGPTSession, findCodex, readChatGPTModels, readCodexUsage } from "./chatgpt.mjs";
-import { ClaudeSession, findClaude, readClaudeModels, readClaudeUsage } from "./claude.mjs";
+import { ClaudeSession, findClaude, needsClaudeVersion, readClaudeModels, readClaudeUsage } from "./claude.mjs";
 import { ClaudeAccount } from "./claude_account.mjs";
 import { findGemini, GeminiSession, geminiFailure, geminiStatus, readGeminiModels, readGeminiUsage } from "./gemini.mjs";
 import { lendKeys } from "./server_keys.mjs";
@@ -556,6 +556,13 @@ export class Providers {
       ...(limited ? { state: "limited", detail: "limit_reached" } : {}),
     });
     this.first(id);
+    // One early metadata refresh for a new incomplete list. A newer look, sign-in or shutdown supersedes it.
+    if (id === "claude" && found.state === "ready" && needsClaudeVersion(found.models) && (reset || !needsClaudeVersion(before.models))) {
+      const generation = this.generation(id);
+      setTimeout(() => {
+        if (!this.stopped && this.allowed.includes(id) && this.generation(id) === generation && this.inspected[id] === from.look) this.refresh(id);
+      }, LOOK_AGAIN).unref();
+    }
   }
 
   /** Each plan's windows as last heard, so that a restart does not empty the overview. */

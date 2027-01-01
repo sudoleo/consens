@@ -17134,6 +17134,16 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   eigene Muster dafür verbietet `tests/connect/catalog.test.mjs`. Was eine Antwort darf, steht nicht dort,
   sondern in `policy.mjs`: Ohne gemessene Sandbox fragt bei jedem Anbieter jeder Befehl, außer der Chat darf
   den ganzen Computer.
+  `claudeModels` behält den Alias aus `ModelInfo.value` und benennt die Version nach
+  `resolvedModel` (`frames.mjs claudeName`, einschließlich 1M). Bei fehlender Version
+  prüft `Providers.look` die Liste einmal früh nach. `Providers.set` meldet die
+  Änderung über `same_states` und `consensio:computer-changed` auch der offenen Seite.
+  Aufgaben und übernommene Läufe finden nur die passende Version über `Providers.entry`.
+  Die Kennung der Antwort geht aus `ClaudeTurn` über `Writer` in `agent_settings.label`,
+  bei Umleitung gilt `rerouted.to`. Verlauf, Helfer und Gegenprüfung behalten den Namen
+  dieser Antwort. `model-switch.js` unterscheidet einen Versionswechsel von einer
+  nachgereichten Angabe. Tests in `tests/connect/providers.test.mjs`,
+  `tests/js/model-switch.test.mjs` und `tests/e2e/test_claude_model_names.py`.
   Bei `--resume` erkennt `ClaudeSession` die fehlende Aufzeichnung an der genauen
   Meldung zur angeforderten ID in `result.errors` oder als eigene Zeile auf
   `stderr`. Weitere Warnzeilen auf `stderr` sind zulässig. Während `begin`
@@ -17365,6 +17375,9 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   zählt Zuwächse je Tokenart. Am vollständigen Dateiende entfällt die Tabelle,
   beim Speichern verfallen auch ohne Abschluss die Einträge nach 91 Tagen. Codex behält
   beim Archivieren denselben Schlüssel. Erst vollständige Zeilen zählen.
+  Bei Claude mit gemeldetem `[1m]` tragen Stunden- und Tageszeilen hinter der
+  Anfragenzahl die optionale 1. `usage-sums.js` zeigt die Variante getrennt an.
+  Modellkennung für die Preisliste und Positionen aller Beträge bleiben gleich.
   `Spent.look` liefert in `skipped` nur Anzahlen übersprungener Nutzungsmeldungen
   je Stunde und Anbieter. `usage-page.js` filtert wie bei den Summen nach Freigabe.
   `usage-sums.js` begrenzt den Hinweis auf den Zeitraum und führt Meldungen

@@ -44,7 +44,7 @@ If the switch is canceled, rejected or fails, the working account stays connecte
 On an older version, choose [[Update Connect]] if offered. Otherwise, sign out of ChatGPT first and sign in again. This ends the previous sign-in even if the new one fails.
 
 ## Finish setup and choose the first model {#finish-plan-setup}
-words: Alles bereit, Loslegen, Modell fehlt, erstes Modell, beide Abos, welches Abo, five computers, fünf Computer, Zeile kopieren, PowerShell, Intel, ARM64
+words: Alles bereit, Loslegen, Modell fehlt, erstes Modell, Modellversion, Opus, version unknown, beide Abos, welches Abo, five computers, fünf Computer, Zeile kopieren, PowerShell, Intel, ARM64
 needs: own_plans
 Setup links start fresh. After reload, use [[Continue setup]] in the same tab’s model menu. The desktop app opens its own tab. If the request expires, choose [[Set up the connection again]].
 
@@ -55,6 +55,8 @@ If copying fails, press Command+C or Ctrl+C on the selected line. Find Terminal 
 At [[Everything is ready]] check the computer, account, model and plan. [[Get started]] selects it and focuses the chat without sending. If the plan changes, check and confirm again. If offline, reconnect and choose [[Check again]]. See [[Check and repair connection]] in [[Connections]].
 
 With [[Both plans]] choose the first model. From Claude instructions go back or use ChatGPT if ready. At a limit, wait until the time shown or choose another ready plan. For an empty list use [[Reload models]].
+
+Claude Code gives the version of each model. If it is unknown, consens says so and checks again automatically. Each reply keeps its version even if Opus or another model changes later.
 
 ## What the AI may do on the computer {#plan-access}
 words: permission, access level, Zugriff, Rechte, which files, welche Dateien, sicher, safe, no folder, your folders, whole computer, ganzer Computer, Ordner freigeben, allow folder, ändern, limit access, was darf der auf meinem Rechner, kann der alles lesen, can it read my files, darf er auf meine Fotos, access to everything, einschränken, nur einen Ordner erlauben, mehr Rechte geben, allow more, dangerous, gefährlich, löscht er was

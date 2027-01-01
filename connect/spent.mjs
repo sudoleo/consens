@@ -83,6 +83,9 @@ const code = (error) => error.code || error.name;
 /** `claude-opus-5-6-20261101[1m]` is `claude-opus-5-6`. */
 export const modelOf = (name) => String(name || "").replace(/\[\w+\]$/, "").replace(/-20\d{6}$/, "").replace(/[^\w.:-]/g, "").slice(0, 80);
 
+// Keep the price key unchanged for pages that do not distinguish context variants.
+const million = (plan, model) => plan === "claude" && /\[1m\]$/i.test(model);
+
 /** The parts of a request as the page adds them: what was new, read from the cache, written to it for five minutes and for an hour, and the answer. */
 function claudeParts(usage = {}) {
   const written = count(usage.cache_creation_input_tokens);
@@ -410,7 +413,7 @@ class Reader {
       const size = fs.statSync(this.paths.spentOwn, { throwIfNoEntry: false })?.size || 0;
       // Nobody has opened the page for months: the older half goes.
       if (size > OWN_BYTES) writePrivate(this.paths.spentOwn, fs.readFileSync(this.paths.spentOwn, "utf8").slice(-OWN_BYTES / 2).replace(/^[^\n]*\n/, ""));
-      fs.appendFileSync(this.paths.spentOwn, `${JSON.stringify({ t: this.clock(), p: plan, m: modelOf(model), u: parts.map(count) })}\n`, { mode: 0o600 });
+      fs.appendFileSync(this.paths.spentOwn, `${JSON.stringify({ t: this.clock(), p: plan, m: modelOf(model) + (million(plan, model) ? "[1m]" : ""), u: parts.map(count) })}\n`, { mode: 0o600 });
     } catch (error) {
       this.log("spent_failed", { step: "note", error: code(error) });
     }
@@ -731,7 +734,8 @@ class Reader {
     }
     const [input, read, five, sixty] = parts;
     const long = LONG.filter((limit) => input + read + five + sixty > limit).length;
-    const key = [hour, PLANS.indexOf(plan || file.plan), modelOf(model), entry.ours ? 1 : 0, long, fast ? 1 : 0].join("|");
+    const provider = plan || file.plan;
+    const key = [hour, PLANS.indexOf(provider), modelOf(model), entry.ours ? 1 : 0, long, fast ? 1 : 0].join("|") + (million(provider, model) ? "|1" : "");
     const row = this.rows.get(key) || this.rows.set(key, [0, 0, 0, 0, 0, 0]).get(key);
     more.forEach((value, index) => { row[index] += value; });
     row[5] += requests;
@@ -740,7 +744,7 @@ class Reader {
 
   /**
    * `hours`: the last 24, `days`: up to 90 in the reader's time zone, both as
-   * [when, plan, model, consens, long, fast, …parts, requests]; `sessions`:
+   * [when, plan, model, consens, long, fast, …parts, requests, 1M?]; `sessions`:
    * [days, plan, consens, how many] with something in that time. `skipped`:
    * [hour or null for unknown, plan, count] without any file details. `reading`:
    * how many bytes are read of what is new, and from when on nothing is
@@ -755,15 +759,15 @@ class Reader {
     let since = Infinity;
     for (const [key, parts] of this.rows) {
       const [hour, ...rest] = key.split("|");
-      const [plan, model, ours, long, fast] = [Number(rest[0]), rest[1], ...rest.slice(2).map(Number)];
-      if (Number(hour) > now - 24) hours.push([Number(hour) * HOUR, plan, model, ours, long, fast, ...parts]);
+      const [plan, model, ours, long, fast, ...context] = [Number(rest[0]), rest[1], ...rest.slice(2).map(Number)];
+      if (Number(hour) > now - 24) hours.push([Number(hour) * HOUR, plan, model, ours, long, fast, ...parts, ...context]);
       const date = day(Number(hour));
       if (date < first) continue;
       since = Math.min(since, Number(hour));
       const name = [date, ...rest].join("|");
       const sum = days.get(name);
       if (sum) parts.forEach((value, index) => { sum[6 + index] += value; });
-      else days.set(name, [date, plan, model, ours, long, fast, ...parts]);
+      else days.set(name, [date, plan, model, ours, long, fast, ...parts, ...context]);
     }
     const errors = new Map();
     for (const entry of this.files.values()) {

@@ -3725,7 +3725,8 @@
    "Which plan do you want to start with?",
    "Windows x64 or ARM64?",
    "Your first question uses your {provider} plan.",
-   "Your plan has changed. Check it before you start."
+   "Your plan has changed. Check it before you start.",
+   "{name} (version unknown)"
   ],
   "plan-access": [
    "1.5 to 2 times as fast. Most models use up your limits sooner for it.",
@@ -5471,6 +5472,7 @@
   "app/services/mailer.py": "emails, which say themselves what they are about",
   "app/services/starter_questions.py": "questions given as examples",
   "connect/text.mjs": [
+   "finish-plan-setup",
    "connect-commands",
    "connect-computer",
    "plan-access",

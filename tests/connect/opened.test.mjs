@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 
+import { claudeModels } from "../../connect/providers/claude.mjs";
 import { promptOf, readRun } from "../../connect/opened.mjs";
 import { granted, question } from "./helpers.mjs";
 
@@ -111,7 +112,7 @@ test("opened by an approved browser it is a chat of its own that goes on here", 
   const { server, app, browser, user, project, folder, drivers } = await granted(t);
   const lines = record(trigger("Look at the shop."), text("Two orders came."));
   keep(user, project, lines);
-  app.providers.states.claude.models = [{ id: "opus", label: "Claude Opus 5.6", efforts: ["low"], default: true }];
+  app.providers.states.claude.models = claudeModels([{ value: "opus", displayName: "Opus", resolvedModel: "claude-opus-5-6" }]);
   const before = JSON.stringify(everything(user));
   const send = (way, body) => browser.send(server, way, body);
   const [task] = (await send("POST /schedules", {})).json.tasks;

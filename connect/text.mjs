@@ -207,6 +207,7 @@ const MESSAGES = {
     "This computer was disconnected on consens.io and has to be connected again. You get the code for that in the settings there.",
   ],
   "status.disabled": ["consens.io hat eigene Abos für dieses Konto gerade abgeschaltet. Der Computer versucht es alle zehn Minuten wieder.", "consens.io has currently turned off own plans for this account. The computer tries again every ten minutes."],
+  "model.unknown": ["{name} (Version unbekannt)", "{name} (version unknown)"],
   "state.absent.claude": [
     "Claude: Claude Code ist nicht installiert. Anleitung: https://code.claude.com/docs/en/setup",
     "Claude: Claude Code is not installed. Instructions: https://code.claude.com/docs/en/setup",

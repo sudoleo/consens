@@ -105,7 +105,13 @@ export function modelName(id) {
   if (!family) return "";
   if (family !== "claude") return [`${family.length > 3 ? capital(family) : family.toUpperCase()}${/^\d/.test(words[0] || "") ? `-${words.shift()}` : ""}`, ...words.map(capital)].join(" ");
   const version = words.filter((part) => /^\d+$/.test(part)).join(".");
-  return ["Claude", ...words.filter((part) => !/^\d+$/.test(part)).map(capital), ...(version ? [version] : [])].join(" ");
+  return ["Claude", ...words.filter((part) => !/^\d+$/.test(part)).map(capital), version, /\[1m\]$/i.test(id) && "1M"].filter(Boolean).join(" ");
+}
+
+/** The wire id may omit the context suffix even when it was part of the choice. */
+export function claudeName(id, choice = "") {
+  if (typeof id !== "string" || !/^claude-(?:[a-z]+-\d{1,2}(?:[-.]\d{1,2})?|\d{1,2}(?:-\d{1,2})?-[a-z]+)(?:-\d{8})?(?:\[1m\])?$/i.test(id)) return "";
+  return modelName(id.toLowerCase()) + (/\[1m\]$/i.test(choice) && !/\[1m\]$/i.test(id) ? " 1M" : "");
 }
 
 const capital = (word) => word.slice(0, 1).toUpperCase() + word.slice(1);
@@ -253,7 +259,14 @@ export class Writer {
     else if (event.k === "compact") this.status("compact", { status: event.state });
     else if (event.k === "retry") this.status("retry", { status: event.state === "waiting" ? "retrying" : "working" });
     else if (event.k === "plan") this.plan(event.items);
-    else if (event.k === "rerouted") this.rerouted(event);
+    else if (event.k === "model") {
+      const settings = this.turn.agent_settings;
+      const label = settings && claudeName(event.model, settings.model);
+      if (label && !settings.rerouted && label !== settings.label) {
+        settings.label = label;
+        this.status("started", { status: "working", settings: this.settings, clear_response: false });
+      }
+    } else if (event.k === "rerouted") this.rerouted(event);
     else if (event.k === "usage") this.usage(event);
   }
 

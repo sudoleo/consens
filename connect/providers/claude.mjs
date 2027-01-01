@@ -10,6 +10,7 @@ import { Awaited } from "../awaited.mjs";
 import { Behind, inFront } from "../behind.mjs";
 import { FINDINGS_OPEN } from "../corrections.mjs";
 import { Drafts } from "../drafting.mjs";
+import { claudeName, modelName } from "../frames.mjs";
 import { writeGitLogin } from "../gitlogin.mjs";
 import { proxyEnv } from "../guard.mjs";
 import { privateDir, writePrivate } from "../paths.mjs";
@@ -18,7 +19,7 @@ import { realFolder } from "../places.mjs";
 import { TELL_TOOL, accessEnv, besideProxy, childEnv, claudeArgs, claudeMendArgs, claudeMendSettings, claudeReadsOnly, claudeReviewArgs, claudeReviewSettings, claudeSettings, claudeTools, validEffort, validModel, writeCommandStart, writeGit } from "../policy.mjs";
 import { JsonLines, run } from "../process.mjs";
 import { OwnServers, START_WAIT } from "../servers.mjs";
-import { accountKey, maskAccount, shownPath } from "../text.mjs";
+import { accountKey, maskAccount, say, shownPath } from "../text.mjs";
 import { Unknown } from "../unknown.mjs";
 import { claudeWrote } from "../wrote.mjs";
 import { claudeEnd, claudeFault } from "./faults.mjs";
@@ -128,15 +129,39 @@ export async function claudeStatus(command, env = childEnv()) {
   return { state: "ready", detail: "", account: maskAccount(status.email), owner: accountKey(status.email), plan: clip(String(plan), 40) };
 }
 
-export function claudeModels(entries) {
+/** ModelInfo.value stays the choice. displayName can be only "Opus" even when resolvedModel is present. */
+function claudeLabel({ value, resolvedModel, displayName, description }) {
+  const resolved = claudeName(resolvedModel, value) || claudeName(value);
+  if (resolved) return resolved;
+  // Older programs can name the release at the start of the description. The rest can contain prices and other models.
+  const family = value.replace(/\[1m\]$/i, "").toLowerCase();
+  for (const text of [displayName, description]) {
+    const match = /^(?:Claude )?([a-z]+) (\d{1,2}(?:\.\d{1,2})?)(?=$| · | 1M$| \(1M(?: context)?\)$)/i.exec(clip(text).trim());
+    if (match && match[1].toLowerCase() === family) return claudeName(`claude-${family}-${match[2]}`, value);
+  }
+  return "";
+}
+
+// Keep the retry decision local. Names are translated and the wire format has no version flag.
+const unversioned = new WeakSet();
+export const needsClaudeVersion = (models = []) => models.some(model => unversioned.has(model));
+
+export function claudeModels(entries, lang) {
   const byModel = new Map();
   for (const entry of entries || []) {
     const id = entry?.value;
     if (!validModel(id) || id === "default") continue;
-    byModel.set(id, {
-      id, label: `Claude ${clip(entry.displayName || id, 60)}`,
+    const model = {
+      id, label: claudeLabel(entry),
       efforts: (entry.supportedEffortLevels || []).filter(validEffort), default: false,
-    });
+    };
+    if (!model.label) {
+      const name = (clip(entry.displayName, 42).trim() || modelName(id)).replace(/^Claude /i, "");
+      const suffix = /\[1m\]$/i.test(id) && !/\b1m\b/i.test(name) ? " 1M" : "";
+      model.label = say("model.unknown", lang, { name: `Claude ${name}${suffix}` });
+      unversioned.add(model);
+    }
+    byModel.set(id, model);
   }
   const models = [...byModel.values()].slice(0, 30);
   const first = models.find((model) => model.id === "opus") || models[0];
@@ -365,8 +390,17 @@ export class ClaudeTurn {
     } else if (!QUIET.has(`system ${event.subtype}`)) this.unknown.heard("system", event.subtype);
   }
 
+  // Only top-level messages reach here. A review has no live answer header.
+  answeredBy(model) {
+    if (model === this.reported || !claudeName(model)) return;
+    this.reported = model;
+    if (this.report) this.model = model;
+    else this.emit({ k: "model", model });
+  }
+
   stream(event) {
     if (event.type === "message_start") {
+      this.answeredBy(event.message?.model);
       this.retries.over();
       this.behind.writes(event.message?.id || "message");
       this.thought = false;
@@ -418,6 +452,7 @@ export class ClaudeTurn {
   }
 
   assistant(event) {
+    this.answeredBy(event.message?.model);
     this.retries.over();
     // A plan that Claude Code itself called used up is that, whatever words the end comes in.
     if (event.error && this.error !== "limit_reached") this.error = claudeFault(event);
