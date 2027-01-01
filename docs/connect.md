@@ -531,9 +531,16 @@ läuft. Diese Pakete dienen nur zum Testen.
   denselben Befehl für denselben Stand wiederholen. Laufkennung, Prüfsummen,
   Zwischenstände und Apple-Kennungen liegen im persönlichen Ordner
   `~/Library/Application Support/consens/MacSigning`. Die Prüfung der Herkunft
-  und die persönliche Bestätigung gelten auch beim Fortsetzen. Bei verloren
-  gegangener Antwort gilt nur ein eindeutiger Eintrag im Apple-Verlauf.
-  Sonst anhalten und den Einreichungsstatus bei Apple klären.
+  und die persönliche Bestätigung gelten auch beim Fortsetzen. Eine begonnene
+  Signierung darf nach einem Fortschritt auf `main` nur für den ursprünglichen
+  Commit mit dem ursprünglichen GitHub-Nachweis weiterlaufen. Der Commit muss
+  weiterhin in `main` enthalten und das Testpaket noch verfügbar sein.
+  Fehlt die Apple-Kennung, wird der Verlauf geprüft. Bei genau einem Treffer
+  wird die Prüfung fortgesetzt. Ohne Treffer erst bei Apple klären, ob die
+  Datei eingegangen ist. Nur wenn sie fehlt, mit `ERNEUT` dieselben Bytes nach
+  erneuter Prüfung senden. Ein unklarer Verlauf stoppt die Freigabe.
+  Eine private Kopie des fertigen DMG bleibt im Arbeitsordner. Bei gelöschter
+  Ausgabedatei stellt derselbe Befehl sie nach Prüfung lokal wieder her.
   Nur die eingebettete Node-Laufzeit erhält `allow-jit` auf beiden Mac-Typen.
   Die Hülle hat keine zusätzlichen Signaturberechtigungen.
   Beim Doppelklick prüft `desktop/src/system/mac_move.rs` die Signatur und

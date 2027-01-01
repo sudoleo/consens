@@ -87,13 +87,22 @@ export function exclusive(folder) {
   };
 }
 
-function checkHead(commit) {
-  assert.equal(api("git/ref/heads/main").object.sha, commit, "Der gewählte Stand muss die Spitze von main sein.");
+// A new release always starts at the tip. Only a pinned, already signed
+// job may finish after a fast-forward, with the original build evidence.
+export function checkHead(commit, continuing, get = api) {
+  const head = get("git/ref/heads/main").object.sha;
+  if (head === commit) return;
+  assert(continuing, "Für eine neue Signierung muss dieser Stand die Spitze von main sein.");
+  const comparison = get("compare/" + commit + "..." + head + "?per_page=1");
+  assert(comparison.status === "ahead" && comparison.merge_base_commit?.sha === commit, "Der geprüfte Stand ist nicht mehr in main. Freigabe angehalten.");
+  console.log("main ist inzwischen weiter. Fortgesetzt wird nur die geprüfte Fassung " + commit + ".");
 }
 
 function obtain(folder, commit, version) {
-  checkHead(commit);
   const ticket = path.join(folder, "run.json");
+  const state = path.join(folder, "signed.json");
+  const continuing = fs.existsSync(ticket) && fs.existsSync(state);
+  checkHead(commit, continuing);
   const inputs = { mac_packages: true, mac: "macos-15", mac_source: commit };
   const id = fs.existsSync(ticket) ? read(ticket).id :
     api("actions/workflows/desktop.yml/dispatches", { input: JSON.stringify({ ref: "main", inputs }) }).workflow_run_id;
@@ -119,8 +128,9 @@ function obtain(folder, commit, version) {
   for (const name of ["build.zip", "consens-" + version + "-mac-universal.dmg"]) fs.rmSync(path.join(folder, name), { force: true });
   const { dmg, record } = unpack(folder, bytes, artifact.digest, version);
   verify(dmg, record, version, source(commit, String(id), "1", "refs/heads/main", commit), folder);
-  checkHead(commit);
-  return { dmg, record };
+  if (continuing) assert.equal(read(state).source, record.image, "Die begonnene Freigabe gehört zu einem anderen Paket.");
+  checkHead(commit, continuing);
+  return { dmg, record, continuing };
 }
 
 export function verify(dmg, record, version, origin, folder) {
@@ -147,7 +157,7 @@ function apple(call, command, argument, remember) {
 
 // A submission can outlive the terminal. Save its ID before waiting and never
 // attach it to different bytes. A lost submit response needs reconciliation.
-export function notarize(file, call = spawnSync, folder) {
+export function notarize(file, call = spawnSync, folder, retry) {
   const name = path.basename(file);
   const ticket = folder && path.join(folder, name + ".json");
   const sum = folder && digest(file);
@@ -156,12 +166,29 @@ export function notarize(file, call = spawnSync, folder) {
     receipt = read(ticket);
     assert.equal(receipt.sum, sum, "Die Datei passt nicht mehr zur Apple-Einreichung.");
     if (!receipt.id) {
-      const history = apple(call, "history");
-      const found = history.history.filter(item => item.name === name);
-      assert.equal(found.length, 1, "Einreichung unklar. Prüfe bei Apple den Eintrag für " + name + ". Keine erneute Übermittlung.");
-      receipt.id = found[0].id;
+      const lookup = () => {
+        const answer = apple(call, "history");
+        assert(Array.isArray(answer.history) && !answer.truncated && answer.history.every(item => typeof item?.name === "string"), "Apple-Verlauf unklar. Keine erneute Übermittlung.");
+        const found = answer.history.filter(item => item.name === name);
+        assert(found.length <= 1, "Einreichung unklar. Bei Apple gibt es mehrere Einträge für " + name + ".");
+        return found[0];
+      };
+      let match = lookup();
+      if (!match) {
+        assert(retry, "Einreichung unklar. Die Übermittlung wurde nicht wiederholt.");
+        const message = "Apple zeigt keinen Eintrag für " + name + ". Die Datei ist seit der Prüfung unverändert. Nur wenn Apple sie nicht erhalten hat, tippe ERNEUT und drücke die Eingabetaste. ";
+        if (retry(message) !== true) throw new Error("Abgebrochen. Keine erneute Übermittlung.");
+        assert.equal(digest(file), sum, "Die geprüfte Datei wurde verändert.");
+        match = lookup();
+      }
+      if (match) {
+        assert.match(match.id, uuid, "Apple-Verlauf unklar.");
+        receipt.id = match.id;
+      }
     }
-  } else {
+  }
+  if (!receipt?.id) {
+    if (folder) assert.equal(digest(file), sum, "Die geprüfte Datei wurde verändert.");
     if (ticket) save(ticket, { sum });
     const submitted = apple(call, "submit", file, id => {
       if (ticket) save(ticket, { sum, id });
@@ -232,7 +259,7 @@ function checkApp(volume, record, key, stapled = false) {
 }
 
 // All mounts close before the network wait. Preserve each signed input byte for byte.
-export function finish(folder, dmg, record, key = "-") {
+export function finish(folder, dmg, record, key = "-", retry) {
   const draft = path.join(folder, "copy.dmg");
   const signedState = path.join(folder, "signed.json");
   const finalState = path.join(folder, "final.json");
@@ -262,7 +289,7 @@ export function finish(folder, dmg, record, key = "-") {
     let input = draft;
     if (real) {
       mounted(draft, true, volume => checkApp(volume, record, key), folder);
-      notarize(zip, spawnSync, folder);
+      notarize(zip, spawnSync, folder, retry);
       input = path.join(folder, "stapled.dmg");
       fs.copyFileSync(draft, input);
       mounted(input, false, volume => {
@@ -281,7 +308,7 @@ export function finish(folder, dmg, record, key = "-") {
     run("codesign", ["--verify", "--strict", final]);
     describe(final, [], key);
     mounted(final, true, volume => checkApp(volume, record, key, true), folder);
-    notarize(final, spawnSync, folder);
+    notarize(final, spawnSync, folder, retry);
     output = path.join(folder, "consens.dmg");
     fs.copyFileSync(final, output);
     run("xcrun", ["stapler", "staple", output]);
@@ -346,6 +373,29 @@ export function deliver(final, output) {
   }
 }
 
+function confirmRetry(message) {
+  // Read only a fresh typed line from the controlling terminal.
+  const terminal = fs.openSync("/dev/tty", "r+");
+  try {
+    fs.writeSync(terminal, message);
+    const line = Buffer.alloc(80);
+    const n = fs.readSync(terminal, line);
+    return line.toString("utf8", 0, n) === "ERNEUT\n";
+  } finally {
+    fs.closeSync(terminal);
+  }
+}
+
+export function redeliver(folder, output, done, verify = file => trusted(file, "-t", "open", "--context", "context:primary-signature")) {
+  const saved = path.join(folder, "consens.dmg");
+  assert(fs.existsSync(saved), "Die lokale Sicherung fehlt. Stelle das fertige Paket aus deinem Backup wieder her. Ursprünglicher Ort: " + done.output);
+  assert.equal(digest(saved), done.sum, "Die Sicherung stimmt nicht mit dem fertigen Paket überein.");
+  verify(saved);
+  fs.mkdirSync(path.dirname(output), { recursive: true });
+  deliver(saved, output);
+  console.log("Geprüftes Paket wiederhergestellt. " + output + "\nSHA-256 " + done.sum);
+}
+
 async function main(commit) {
   assert(process.platform === "darwin" && !process.env.CI && process.stdin.isTTY && process.stdout.isTTY, "Nur persönlich in Terminal auf dem Mac starten.");
   process.chdir(root);
@@ -364,24 +414,26 @@ async function main(commit) {
   assert(!fs.existsSync(output), "Das Paket existiert bereits. " + output);
   privateDirectory(folder);
   const done = path.join(folder, "done.json");
-  if (fs.existsSync(done)) throw new Error("Dieses Paket wurde bereits fertiggestellt. " + read(done).output);
+  if (fs.existsSync(done)) return redeliver(folder, output, read(done));
   const input = "consens-" + version + "-mac-universal.dmg";
   const names = [input, "copy.dmg", "stapled.dmg", "consens.dmg"];
   const state = path.join(folder, "signed.json");
   if (fs.existsSync(state)) names.push("consens-" + read(state).source + ".dmg");
   recoverVolume(folder, names.map(name => path.join(folder, name)));
-  const { dmg, record } = obtain(folder, commit, version);
+  const { dmg, record, continuing } = obtain(folder, commit, version);
   assert.equal(checkout(commit), version);
   await confirm("consens " + version + " (" + commit + ") lokal signieren und zur Prüfung an Apple senden? Tippe SIGNIEREN zum Fortfahren. ");
   assert.equal(checkout(commit), version);
-  checkHead(commit);
-  const final = finish(folder, dmg, record, identity());
+  checkHead(commit, continuing);
+  const final = finish(folder, dmg, record, identity(), confirmRetry);
   fs.mkdirSync(path.dirname(output), { recursive: true });
   deliver(final, output);
   console.log("Geprüft und lokal gespeichert. " + output + "\nSHA-256 " + digest(output));
   save(path.join(folder, "done.json"), { output, sum: digest(output) });
   const stem = "consens-" + record.image;
-  for (const file of [...names, "build.zip", stem + ".dmg", stem + ".zip"]) fs.rmSync(path.join(folder, file), { force: true });
+  for (const file of [...names, "build.zip", stem + ".dmg", stem + ".zip"]) {
+    if (path.join(folder, file) !== final) fs.rmSync(path.join(folder, file), { force: true });
+  }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

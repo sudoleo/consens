@@ -414,3 +414,50 @@ test("an empty Apple history permits a fresh attempt only with explicit confirma
   assert.equal(calls.filter(s => s === "submit").length, 2);
   assert.equal(calls.at(-1), "wait");
 });
+
+test("a retry cannot change the image or submit on ambiguous history", t => {
+  const dir = scratch(t);
+  const file = path.join(dir, "checked.dmg");
+  fs.writeFileSync(file, "checked");
+  let reply = { status: 1, stderr: "offline" };
+  let submissions = 0;
+  const call = (exe, args) => {
+    if (args[1] === "submit") submissions++;
+    return reply;
+  };
+  assert.throws(() => notarize(file, call, dir), /offline/);
+  assert.throws(() => notarize(file, call, dir, () => true), /offline/);
+  for (const history of [{}, { history: [], truncated: true }, { history: [{ name: "checked.dmg" }, { name: "checked.dmg" }] }]) {
+    reply = { status: 0, stdout: JSON.stringify(history) };
+    assert.throws(() => notarize(file, call, dir, () => true), /unklar/);
+  }
+  reply = { status: 0, stdout: '{"history":[]}' };
+  assert.throws(() => notarize(file, call, dir, () => {
+    fs.writeFileSync(file, "different");
+    return true;
+  }), /verändert/);
+  assert.equal(submissions, 1);
+});
+
+test("only the original signed build may resume after main moves forward", () => {
+  const get = path => path.startsWith("compare/") ? { status: "ahead", merge_base_commit: { sha } } : { object: { sha: "b".repeat(40) } };
+  signer.checkHead(sha, true, get);
+  assert.throws(() => signer.checkHead(sha, false, get));
+  assert.throws(() => signer.checkHead("other", true, get));
+  assert.throws(() => signer.checkHead(sha, true, path => ({ ...get(path), status: "diverged" })));
+});
+
+test("the private final copy can restore a missing delivery without another submission", t => {
+  const dir = scratch(t);
+  const file = path.join(dir, "consens.dmg");
+  const output = path.join(dir, "out", "copy.dmg");
+  const done = { sum: hash("checked"), output };
+  fs.writeFileSync(file, "checked");
+  signer.redeliver(dir, output, done, candidate => assert.equal(candidate, file));
+  assert.equal(fs.readFileSync(output, "utf8"), "checked");
+  fs.unlinkSync(output);
+  fs.writeFileSync(file, "different");
+  assert.throws(() => signer.redeliver(dir, output, done, () => {}), /Sicherung/);
+  fs.unlinkSync(file);
+  assert.throws(() => signer.redeliver(dir, output, done), /Backup/);
+});
