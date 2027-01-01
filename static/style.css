@@ -24,6 +24,8 @@
 /* Shell layer — after the components so the frameless redesign wins on equal
    specificity. Elevation, sidebar, topbar, composer and thread material. */
 @import url('./css/shell.css');
+/* The page Limits, its row in the sidebar and its cards in Settings (sidebar-quota.js, quota-panel.js). */
+@import url('./css/limits.css');
 @import url('./css/model-answer-reader.css');
 @import url('./css/composer-attachments.css');
 @import url('./css/agent-chat.css');

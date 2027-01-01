@@ -1,7 +1,7 @@
 // App.helperBar: the helpers of the run on the page (docs/connect.md,
 // "Helpers"), in one place for as long as it goes on: a line at the top of the
-// message field (field-bar.js). A click opens the list over the line, a row in
-// it the helper (connect-helpers.js).
+// message field (field-bar.js). The line opens one helper directly.
+// The chevron opens the overview.
 // A quiet button puts them into the panel beside the chat instead, where its
 // own section of helpers has them (connect-panel.js), another one there back
 // over the field. The choice is the browser's, apart from the plan's. Where that
@@ -60,12 +60,19 @@
     for (const node of [marks, mood, time]) node.setAttribute("aria-hidden", "true");
     for (const node of [words, doing, time]) node.dataset.i18nSkip = "";
     const bar = App.fieldBar.create(host, { id: "helperBarList", kept: "consensio.helperBar", label: "Helpers", rows,
+      activate(line) {
+        const group = rows._helpers;
+        if (!group?.length) return;
+        const first = group.find(one => one.waiting) || group.find(one => one.state === "running")
+          || group.reduce((last, one) => one.ended >= last.ended && !works(one) ? one : last);
+        App.connectHelpers.open(first, now.device, line, { list: rows });
+      },
       line: [marks, element("span", "helper-bar-copy", [words, mood, doing]), time] });
     const dismiss = dismisser("helper-bar-dismiss");
     const away = App.fieldBar.mover(true, "Show the helpers beside the chat", move);
-    host.append(element("div", "helper-bar-controls", [bar.line, away, dismiss]));
+    host.append(element("div", "helper-bar-controls", [bar.line, away, dismiss, bar.toggle]));
     // The list precedes its button. Tab from the button would skip it.
-    bar.line.addEventListener("click", event => {
+    bar.toggle.addEventListener("click", event => {
       if (bar.open && !event.detail) {
         const asking = rows.querySelector('.helper-sign[data-state="asking"]')?.closest("button");
         (asking || rows.querySelector("button"))?.focus();
@@ -146,8 +153,13 @@
     stands = shown.length;
     parts.away.hidden = !room;
     parts.host.classList.toggle("can-move", Boolean(room));
-    if (stood && (!parts.bar.open || stood === stands)) draw(now);
-    else parts.bar.show(() => draw(now), { still: !same });
+    parts.host.classList.toggle("has-mover", Boolean(room));
+    // The cloud screen has its own live row. UIKit still toggles rows by index.
+    const overview = stands > 1 || shown[0].family === "cloud" || Boolean(App.native?.can?.("chat-helpers"));
+    if (stood && (!parts.bar.open || (stood === stands && overview))) {
+      parts.bar.toggle.hidden = !overview;
+      draw(now);
+    } else parts.bar.show(() => draw(now), { still: !same, overview });
     if (!still) App.nativeChat?.sync?.();
     tell();
   }
@@ -279,7 +291,7 @@
     // Where the line can be moved the page draws it, with the button for that.
     if (!now?.helpers || !parts || parts.host.hidden || parts.host.inert || !parts.away.hidden) return null;
     const { bar, words, doing, time, sign, rows, dismiss } = parts;
-    return { open: bar.open, toggle: bar.line, dismiss: now.finished ? dismiss : null,
+    return { open: bar.open, toggle: bar.toggle, dismiss: now.finished ? dismiss : null,
       words, doing, time, sign, rows: now.helpers.map(item => rows._rows.get(item.id)) };
   }
 

@@ -81,7 +81,9 @@ def test_sidebar_navigation_is_self_contained_and_guest_login_is_top_only():
 def test_public_navigation_is_compact_and_learning_links_live_in_footer():
     nav = read("templates/partials/public_nav.html")
     footer = read("templates/partials/public_footer.html")
-    assert ">Models</a>" not in nav
+    # Only the home page's own bar leads to its chapters.
+    other = nav.split("{% else %}", 1)[1].split("{% endif %}", 1)[0]
+    assert ">Models</a>" not in other
     assert ">About</a>" not in nav
     assert 'href="/ai-model-comparison">Model guide</a>' in footer
     assert 'href="/model-pulse">Model pulse</a>' in footer

@@ -978,19 +978,17 @@ def _landing(browser, server, view, shoot):
     context, page = _open(browser, server, view, uid=None, path="/", language="de" if view[2] == "dark" else "en")
     try:
         shoot(page, "start")
-        page.locator(".lc-intro .lc-film-link").click()
-        page.wait_for_function("""() => location.hash === '#harness' &&
-            Math.abs(document.querySelector('#harness').getBoundingClientRect().top -
-                     document.querySelector('.site-nav').getBoundingClientRect().bottom) <= 2""")
+        page.locator(".lc-intro a[href='#harness']").click()
+        page.wait_for_function("""() => {
+            const top = document.querySelector('#film-title').getBoundingClientRect().top;
+            return location.hash === '#harness' && top > 54 && top < 174;
+        }""")
         shoot(page, "demo")
-        page.locator('button[data-example="workspace"]').click()
-        page.locator("#ct-take").click()
-        page.locator('#ct-take[aria-pressed="true"]').wait_for()
-        shoot(page, "browser")
-        page.locator('button[data-example="watch"]').click()
-        page.locator("#ct-next").click()
-        page.locator(".ct-result > div").nth(1).wait_for()
-        shoot(page, "benachrichtigung")
+        for chapter, name in (("#websites", "beispiele"), ("#models", "modelle")):
+            page.locator(chapter).evaluate("el => el.scrollIntoView({behavior: 'instant'})")
+            page.evaluate("Promise.all([...document.querySelectorAll('.lc-shot img')].filter(img => "
+                          "img.getBoundingClientRect().top < innerHeight).map(img => img.decode().catch(() => {})))")
+            shoot(page, name)
     finally:
         context.close()
 

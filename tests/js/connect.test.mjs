@@ -678,7 +678,7 @@ describe('the chats this browser remembers', () => {
     w.App.connectChats.keep();
     await vi.waitFor(() => expect(saved(w)?.chats).toHaveLength(2));
     expect(saved(w).chats.map(chat => chat.questions)).toEqual([undefined, [asked]]);
-    const later = loadScripts(['static/js/connect-details.js', 'static/js/connect.js', 'static/js/connect-chats.js'], { body: '<div id="bookmarksContainer"></div>', before(win) {
+    const later = loadScripts(['static/js/connect.js', 'static/js/connect-chats.js'], { body: '<div id="bookmarksContainer"></div>', before(win) {
       win.localStorage.setItem(KEY, w.localStorage.getItem(KEY));
       win.auth = { currentUser: { uid: 'u1', getIdToken: async () => 'token' } };
       win.App = { bookmarkUi: { addListRows: vi.fn() }, openQuestions: { read } };

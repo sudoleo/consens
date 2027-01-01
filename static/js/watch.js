@@ -372,6 +372,8 @@
       body.classList.toggle("is-chats-view", name === "chats");
       body.classList.toggle("is-projects-view", name === "projects");
       body.classList.toggle("is-project-view", name === "project");
+      const words = document.querySelector("#watchBackToChat > span");
+      if (open && words) words.textContent = window.history.state?.viaLimits ? window.App.t("Back to {page}", { page: window.App.t("Limits") }) : "Back to chat";
       if (open) window.scrollTo(0, 0);
       else if (restoreScroll) {
         window.scrollTo(0, chatScrollY);
@@ -470,6 +472,9 @@
 
   function closeWatchDashboard(options = {}) {
     window.App.watchDashboard?.commitPending?.();
+    // Usage opened from the page Limits: that one is the step before it.
+    if (options.back && window.history.state?.viaLimits) { window.history.back(); return; }
+    window.App.sidebarQuota?.leave();
     setView("", options);
     if (!pageOfPath()) return;
     // Innerhalb der App geöffnet: echter History-Schritt zurück. Direkt auf
@@ -511,9 +516,16 @@
   // project's whether all projects are the step before it (`up`).
   function enterPath(name, which = "", restore = false) {
     const path = PAGES[name].path + which;
-    if (window.location.pathname + (name === "project" ? window.location.hash : "") === path) return;
+    // The page Limits lies over the page that is asked for: it only goes.
+    if (window.location.pathname + (name === "project" ? window.location.hash : "") === path) { window.App.sidebarQuota?.setOpen(false); return; }
     const steps = Number(window.history.state?.watchPage) || 0;
     if (!restore) stood.delete(path);
+    // Usage is looked at from the page Limits, which comes back after it.
+    if (name === "usage" && window.history.state?.limits && !nativeTabs()) {
+      window.history.pushState({ watchPage: steps && steps + 1, viaLimits: true, at: window.App.chatAddress?.further() }, "", path);
+      return;
+    }
+    window.App.sidebarQuota?.leave();
     // iPhone tabs share one history entry. A queued browser Back would
     // otherwise undo a second tap on Watches after returning to Chat.
     if (nativeTabs()) window.history.replaceState(null, "", path);
@@ -522,7 +534,7 @@
     else if (pageOfPath()) window.history.replaceState(window.history.state, "", path);
     else {
       window.App.chatAddress?.returning(false);
-      window.history.pushState({ watchPage: 1, at: window.App.chatAddress?.further() }, "", path);
+      window.history[window.history.state?.spare ? "replaceState" : "pushState"]({ watchPage: 1, at: window.App.chatAddress?.further() }, "", path);
     }
   }
 
@@ -569,7 +581,9 @@
   }
   async function openProjectChat(id, chat, focus) {
     const shown = window.App.runRegistry?.getSelectedConversationIdentity?.()?.bookmarkId === chat && !window.App.runRegistry.opening();
-    if (openPage()) onward(chat);
+    if (openPage()) { window.App.sidebarQuota?.leave(); onward(chat); }
+    else if (shown) window.App.sidebarQuota?.setOpen(false);
+    else window.App.sidebarQuota?.leave();
     // Its first message is on its way: there is nothing to open yet but the answer at work.
     const run = shown ? null : window.App.runRegistry?.findByBookmarkId?.(chat);
     if (shown) window.App.chatScroll?.opened?.();
@@ -620,8 +634,11 @@
     window.App.watchDashboard?.commitPending?.();
     return Promise.resolve(window.App.later ? window.App.later.load("usage") : true).then(there => {
       if (!there) return;
+      const limits = window.App.sidebarQuota?.isOpen();
       enterPath("usage");
-      setView("usage");
+      setView("usage", { animate: !limits });
+      // Covered until it stands there.
+      if (limits) window.App.sidebarQuota.stepAside();
     });
   }
 
@@ -855,7 +872,7 @@
     resetAfterLogout: resetAfterLogout,
     // A chat that opens leaves Watches (openBookmark): by keyboard or from
     // Share in its "…" menu it opened unseen behind the page.
-    leave: () => { if (openPage()) closeWatchDashboard({ animate: false, restoreScroll: false }); }
+    leave: () => { window.App.sidebarQuota?.leave(); if (openPage()) closeWatchDashboard({ animate: false, restoreScroll: false }); }
   });
   // Shared with watch-dashboard.js (the API, the archive's list), watch-telegram.js (the API),
   // watch-sheet.js (the sign-in hand-off) and firebase.js (smoothHeight).

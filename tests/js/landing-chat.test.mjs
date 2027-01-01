@@ -11,12 +11,12 @@ const SCRIPT = readFileSync(path.join(ROOT, "static/js/landing-chat.js"), "utf8"
 // Use the template's actual cues, captions and fallback links. Only the
 // language-specific asset URLs would normally be filled in by Jinja.
 const TEMPLATE = readFileSync(path.join(ROOT, "templates/landing.html"), "utf8");
-const FILM = TEMPLATE.match(/<section class="lc-films"[\s\S]*?<\/section>/)[0]
-  .replaceAll(/{{ asset_url\(base ~ '([^']+)'\) }}/g, "demo$1");
-const PAGE = '<a href="#picture">Picture</a>' + FILM + `
-  <nav class="site-nav"><div class="nav-links"><a href="#product">Product</a><a href="#harness">Demo</a></div>
-    <a class="film-lang" href="?lang=de">DE</a></nav>
-  <section class="scene" id="websites" data-example="pictures"></section>`;
+const FILM = TEMPLATE.match(/<section class="lc-chapter lc-films"[\s\S]*?<\/section>/)[0]
+  .replaceAll(/{{ asset_url\(base ~ '([^']+)'\) }}/g, "demo$1").replaceAll("{{ film_language }}", "en");
+const PAGE = `<nav class="site-nav"><div class="nav-links"><a href="#harness">Film</a><a href="#websites">Examples</a></div>
+    <a class="film-lang" href="?lang=de">DE</a><button class="film-theme" hidden></button><a class="nav-cta" href="/app">Open app</a></nav>
+  <main id="main"><header id="product"><a class="hero-film" href="#harness">Film</a></header>${FILM}
+  <section id="websites"><a class="ride-link" href="/demo/sunday-ride">Site</a><a class="to-notes" href="#notes">Notes</a></section></main>`;
 
 // jsdom supplies neither video playback nor intersection events.
 function page({ reduced = false, saveData = false, hash = "", ready = true, phone = false } = {}) {
@@ -46,7 +46,7 @@ function page({ reduced = false, saveData = false, hash = "", ready = true, phon
   const videos = [...window.document.querySelectorAll("video")];
   for (const video of videos) {
     Object.defineProperty(video, "paused", { value: true, writable: true });
-    Object.defineProperty(video, "duration", { value: 52 });
+    Object.defineProperty(video, "duration", { value: 25 });
     Object.defineProperty(video, "readyState", { value: ready ? 1 : 0, writable: true });
     video.play = async () => { video.paused = false; video.dispatchEvent(new window.Event("playing")); };
     video.pause = () => { video.paused = true; video.dispatchEvent(new window.Event("pause")); };
@@ -62,28 +62,48 @@ function page({ reduced = false, saveData = false, hash = "", ready = true, phon
   return { window, document: window.document, videos, view, settle, motion, upright };
 }
 
+const steps = document => [...document.querySelectorAll(".lc-chapters button")];
+const active = document => steps(document).findIndex(step => step.getAttribute("aria-current") === "step");
+const filled = document => steps(document).map(step => Number(step.style.getPropertyValue("--progress")));
+
 describe("landing movie", () => {
-  it("keeps the picture example on a language switch even without a navigation link", () => {
-    const { document, window } = page();
-    document.querySelector(".scene").getBoundingClientRect = () => ({ top: 54, bottom: 900 });
+  it("has three steps in the order of the film", () => {
+    const { document } = page();
+    expect(steps(document).map(step => step.dataset.chapter)).toEqual(["harness", "notes", "refinement"]);
+    expect(steps(document).every(step => !step.disabled)).toBe(true);
+    const cues = steps(document).map(step => Number(step.dataset.at));
+    expect(cues[0]).toBe(0);
+    expect(cues).toEqual([...cues].sort((a, b) => a - b));
+    expect(cues.at(-1)).toBeLessThan(25);
+  });
+
+  it("keeps the chapter and the step of the film on a language switch", () => {
+    const { document, window, videos: [movie] } = page();
+    const show = id => {
+      for (const part of document.querySelectorAll("#main > [id]")) {
+        const box = part.id === id ? { top: 54, bottom: 900 } : { top: -900, bottom: -100 };
+        part.getBoundingClientRect = () => box;
+      }
+      window.dispatchEvent(new window.Event("pageshow"));
+    };
     const nav = document.createElement("script");
     nav.textContent = readFileSync(path.join(ROOT, "static/js/public-nav.js"), "utf8");
     document.head.appendChild(nav);
     document.dispatchEvent(new window.Event("DOMContentLoaded"));
     const language = document.querySelector(".film-lang");
     language.addEventListener("click", event => event.preventDefault());
+    show("websites");
     language.click();
-    expect(language.hash).toBe("#pictures");
-    document.querySelector(".scene").getBoundingClientRect = () => ({ top: 950, bottom: 1500 });
-    document.getElementById("harness").getBoundingClientRect = () => ({ top: 54, bottom: 900 });
-    window.dispatchEvent(new window.Event("pageshow"));
-    document.querySelector("[data-chapter=picture]").click();
+    expect(language.hash).toBe("#websites");
+    show("harness");
+    steps(document)[1].click();
     language.click();
-    expect(language.hash).toBe("#picture");
+    expect(movie.currentTime).toBe(7.8);
+    expect(language.hash).toBe("#notes");
     window.close();
   });
 
-  it("tracks presented video frames only while the seek bar can be seen", () => {
+  it("follows the frames only while the film plays in view", () => {
     for (const phone of [false, true]) {
       const { window, document, videos: [movie], view, settle } = page({ phone });
       const callbacks = new Set();
@@ -91,19 +111,14 @@ describe("landing movie", () => {
       movie.cancelVideoFrameCallback = fn => callbacks.delete(fn);
       view(.9);
       settle();
-      movie.dispatchEvent(new window.Event("loadedmetadata"));
-      movie.dispatchEvent(new window.Event("playing"));
-      expect(callbacks.size).toBe(phone ? 0 : 1);
-      if (!phone) {
-        const [present] = callbacks;
-        callbacks.delete(present);
-        movie.currentTime = 13;
-        present();
-        const slider = document.querySelector("input");
-        expect(slider.style.getPropertyValue("--progress")).toBe("0.25");
-        expect(slider.valueAsNumber).toBe(13);
-        expect(callbacks.size).toBe(1);
-      }
+      expect(callbacks.size).toBe(1);
+      const [present] = callbacks;
+      callbacks.delete(present);
+      movie.currentTime = 11.85;
+      present();
+      expect(active(document)).toBe(1);
+      expect(filled(document)).toEqual([1, .5, 0]);
+      expect(callbacks.size).toBe(1);
       view(0);
       expect(callbacks.size).toBe(0);
       window.close();
@@ -137,29 +152,29 @@ describe("landing movie", () => {
     const { document, videos: [movie], view, settle } = page();
     view(.85);
     settle();
-    document.querySelectorAll(".lc-chapters button")[3].click();
-    expect(movie.currentTime).toBe(26);
+    steps(document)[2].click();
+    expect(movie.currentTime).toBe(15.9);
     movie.click();
     document.documentElement.classList.add("dark-mode");
     await Promise.resolve();
     expect(movie.getAttribute("src")).toBe("demo-dark.mp4");
-    expect(movie.currentTime).toBe(26);
+    expect(movie.currentTime).toBe(15.9);
     expect(movie.paused).toBe(true);
     expect(document.querySelector(".lc-fallback").getAttribute("href")).toBe("demo-dark.mp4");
   });
 
   it("plays the upright cut on a phone and keeps the moment when it is turned", async () => {
     const { document, window, videos: [movie], view, settle, upright } = page({ phone: true });
-    const posters = () => [...document.querySelectorAll("source")].filter(el => el.media !== "not all").map(el => el.getAttribute("srcset"));
+    const posters = () => [...document.querySelectorAll(".lc-screen source")].filter(el => el.media !== "not all").map(el => el.getAttribute("srcset"));
     expect(posters()).toEqual(["demo-tall-light.webp"]);
     view(.85);
     settle();
     expect(movie.getAttribute("src")).toBe("demo-tall-light.mp4");
-    document.querySelectorAll(".lc-chapters button")[1].click();
+    steps(document)[1].click();
     upright.matches = false;
     upright.dispatchEvent(new window.Event("change"));
     expect(movie.getAttribute("src")).toBe("demo-light.mp4");
-    expect(movie.currentTime).toBe(11);
+    expect(movie.currentTime).toBe(7.8);
     upright.matches = true;
     document.documentElement.classList.add("dark-mode");
     await Promise.resolve();
@@ -167,76 +182,92 @@ describe("landing movie", () => {
     expect(posters()).toEqual(["demo-tall-dark.webp", "demo-dark.webp"]);
   });
 
-  it("keeps the active caption in sync through seeks, deep links and the loop", () => {
+  it("marks the running step through clicks, links and the loop", () => {
     const { document, window, videos: [movie], view, settle } = page();
     view(.9);
     settle();
-    const tabs = document.querySelectorAll(".lc-chapters button");
-    tabs[2].click();
-    expect(movie.currentTime).toBe(19);
-    expect(movie.getAttribute("aria-labelledby")).toBe("refinement-title");
+    steps(document)[2].click();
+    expect(movie.currentTime).toBe(15.9);
+    expect(active(document)).toBe(2);
+    expect(filled(document)).toEqual([1, 1, 0]);
     window.location.hash = "notes";
     window.dispatchEvent(new window.Event("hashchange"));
-    expect(movie.currentTime).toBe(11);
-    expect(tabs[1].getAttribute("aria-pressed")).toBe("true");
-    expect(movie.getAttribute("aria-describedby")).toBe("notes-summary");
-    for (const [time, index] of [[50, 4], [51.4, 0], [51.9, 0], [0, 0]]) {
+    expect(movie.currentTime).toBe(7.8);
+    expect(active(document)).toBe(1);
+    for (const [time, index] of [[7.7, 0], [15.8, 1], [24.9, 2], [0, 0]]) {
       movie.currentTime = time;
       movie.dispatchEvent(new window.Event("timeupdate"));
-      expect(tabs[index].getAttribute("aria-pressed")).toBe("true");
+      expect(active(document)).toBe(index);
+      expect(document.querySelectorAll("[aria-current=step]")).toHaveLength(1);
     }
+    // The same link twice fires no hashchange and still goes back.
+    document.querySelector(".to-notes").click();
+    expect(movie.currentTime).toBe(7.8);
   });
 
-  it("leaves reduced motion and data saver viewers in control of playback and seeking", () => {
+  it("leaves reduced motion and data saver viewers in control", () => {
     for (const mode of [{ reduced: true }, { saveData: true }]) {
-      const { window, document, videos: [movie], view, settle } = page(mode);
+      const { document, videos: [movie], view, settle } = page(mode);
       view(.9);
       settle();
       expect(movie.hasAttribute("src")).toBe(false);
       document.querySelector(".lc-toggle").click();
       expect(movie.paused).toBe(false);
-      movie.dispatchEvent(new window.Event("loadedmetadata"));
-      const slider = document.querySelector("input");
-      expect(slider.disabled).toBe(false);
-      slider.value = "47";
-      slider.dispatchEvent(new window.Event("input"));
-      expect(movie.currentTime).toBe(47);
-      expect(document.querySelector(".lc-clock").textContent).toBe("0:05");
+      document.querySelector(".lc-toggle").click();
+      expect(movie.paused).toBe(true);
+      steps(document)[2].click();
+      expect(movie.paused).toBe(false);
+      expect(movie.currentTime).toBe(15.9);
     }
   });
 
   it("waits for metadata on a deep link with data saver", () => {
     const { document, window, videos: [movie], view, settle } =
-      page({ hash: "#picture", ready: false, saveData: true });
+      page({ hash: "#refinement", ready: false, saveData: true });
     view(.8);
     settle();
     expect(movie.hasAttribute("src")).toBe(false);
-    expect(document.querySelector(".lc-caption[aria-hidden=false] h2").id).toBe("picture-title");
+    expect(active(document)).toBe(2);
     document.querySelector(".lc-toggle").click();
     movie.readyState = 1;
     movie.dispatchEvent(new window.Event("loadedmetadata"));
-    expect(movie.currentTime).toBe(26);
-    expect(document.querySelector("[data-chapter=picture]").dataset.clock).toBe("0:26");
-    document.querySelector("[data-chapter=notes]").click();
-    expect(movie.getAttribute("aria-labelledby")).toBe("notes-title");
-    document.querySelector('a[href="#picture"]').click();
-    expect(movie.currentTime).toBe(26);
+    expect(movie.currentTime).toBe(15.9);
   });
 
-  it("keeps summaries and fallback links accessible if loading fails", async () => {
+  it("keeps the steps readable and a direct link if loading fails", async () => {
     const { document, window, videos: [movie], view, settle } = page();
     view(.9);
     settle();
     movie.pause();
     movie.dispatchEvent(new window.Event("error"));
     expect(document.querySelector(".lc-interactive")).toBeNull();
-    expect(document.querySelector(".lc-caption[aria-hidden]")).toBeNull();
+    expect(steps(document).every(step => step.disabled && step.textContent.trim())).toBe(true);
     expect(document.querySelector(".lc-fallback").getAttribute("href")).toBe("demo-light.mp4");
     document.documentElement.classList.add("dark-mode");
     await Promise.resolve();
     settle();
     expect(movie.getAttribute("src")).toBe("demo-dark.mp4");
-    expect(document.querySelectorAll(".lc-caption[aria-hidden=false]")).toHaveLength(1);
+    expect(steps(document).some(step => step.disabled)).toBe(false);
+  });
+
+  it("takes the chosen colours into the app and to the sample site", async () => {
+    const { document, window } = page();
+    const app = document.querySelector(".nav-cta");
+    app.addEventListener("click", event => event.preventDefault());
+    app.click();
+    expect(window.localStorage.getItem("theme")).toBeNull();
+    const button = document.querySelector(".film-theme");
+    expect(button.hidden).toBe(false);
+    button.click();
+    await Promise.resolve();
+    expect(button.getAttribute("aria-pressed")).toBe("true");
+    expect(document.querySelector(".ride-link").hash).toBe("#dark");
+    app.click();
+    expect(window.localStorage.getItem("theme")).toBe("dark");
+    // A choice made in the app itself stays.
+    window.localStorage.setItem("theme", "light");
+    app.click();
+    expect(window.localStorage.getItem("theme")).toBe("light");
   });
 
   it("pauses when the page is hidden or the viewer turns on reduced motion", () => {

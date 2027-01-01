@@ -741,8 +741,8 @@ def test_consensus_citations_follow_terminal_punctuation(app_page):
 
 
 def test_usage_display_is_stable_and_updates_visible_quota_panel(app_page):
-    """Antworten ohne Kontostand behalten den letzten Wert; Ring und Panel
-    zeigen das eine Tokenkonto, der Ring ohne Zahl im Inneren."""
+    """Antworten ohne Kontostand behalten den letzten Wert; Zeile und
+    Seite zeigen das eine Tokenkonto."""
     app_page.evaluate(
         """() => {
           window.App.renderUsageDisplay({token_budget: {
@@ -754,17 +754,13 @@ def test_usage_display_is_stable_and_updates_visible_quota_panel(app_page):
         }"""
     )
     trigger = app_page.locator("#quotaTrigger")
-    expect(trigger).to_have_attribute("aria-label", re.compile(r"^62% of today’s allowance left"))
-    assert trigger.evaluate("element => element.textContent.trim()") == ""
-    box = app_page.locator("#quotaTrigger .quota-ring").bounding_box()
-    assert box is not None and box["width"] <= 20.5
-    expect(app_page.locator("#quotaSources .limit-left")).to_have_text("62%")
-    # What a run costs stands on the page in Settings, the figures of the
-    # account there for admins only.
-    expect(app_page.locator("#quotaSources .limits-notes")).to_have_count(0)
-    app_page.locator("#quotaDetails").click()
-    expect(app_page.locator("#settingsQuotaSources .limits-notes")).to_contain_text("A Compare run uses about")
-    expect(app_page.locator("#settingsQuotaSources .admin-only")).to_be_hidden()
+    expect(trigger).to_have_accessible_name("Limits, consens: 62% left")
+    expect(app_page.locator("#quotaLeft")).to_have_text("62% left")
+    card = app_page.locator("#quotaSources .limits-source")
+    expect(card.locator(".limit-value")).to_have_text("62%")
+    # What a run costs stands with it, the figures of the account for admins only.
+    expect(card.locator(".limits-notes")).to_contain_text("A Compare run uses about")
+    expect(card.locator(".admin-only")).to_be_hidden()
 
 
 def test_empty_app_and_consensus_picker_do_not_scroll_unnecessarily(app_page):

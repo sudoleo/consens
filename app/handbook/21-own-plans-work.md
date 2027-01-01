@@ -6,7 +6,7 @@ words: five-hour limit, weekly limit, Wochenlimit, Fünf-Stunden-Limit, how much
 needs: own_plans
 The models of the plans are in the model list at the message field. In a chat one can switch between Claude{% if has.gemini_plan %}, ChatGPT and Gemini{% else %} and ChatGPT{% endif %} on the same computer; a consens model starts a new chat. Which models there are depends on the plan.
 
-[[Limits]] at the bottom of the sidebar shows how much of the five-hour and the weekly limit is left and when it is full again. These are limits of Anthropic{% if has.gemini_plan %}, OpenAI or Google{% else %} or OpenAI{% endif %}; use outside consens counts too. The AI in a chat on an own plan can look this up as well: ask it what the plans have left, or to plan several tasks around it. In the iPhone app they are in the (+) menu and under [[All models]] in the menu of the model’s name.
+[[Limits]] at the bottom of the sidebar shows how much of the five-hour and the weekly limit is left and when it is full again. Where the use so far allows a forecast, it also says whether the limit lasts until then or when it runs out. Numbers are as fresh as the computer: while it is asked the page says [[Updating…]], and numbers that are older say from when they are. These are limits of Anthropic{% if has.gemini_plan %}, OpenAI or Google{% else %} or OpenAI{% endif %}; use outside consens counts too. The AI in a chat on an own plan can look this up as well: ask it what the plans have left, or to plan several tasks around it. In the iPhone app they are in the (+) menu and under [[All models]] in the menu of the model’s name.
 
 ## Let consens choose a plan {#plan-balance}
 words: Automatisch, Abos von selbst ausgleichen, automatische Modellauswahl, welches Abo, plan balance, automatic choice, Auto, wechseln bei Limit
@@ -142,7 +142,7 @@ Skills and tools (MCP servers) set up for Claude Code or ChatGPT on the computer
 ## Have an answer checked {#plan-reviewers}
 words: reviewer, prüfen lassen, check this, second opinion, Prüfer beim eigenen Abo, Quick Normal Thorough, Claude checks ChatGPT, consens checks, gegenprüfen, review depth, feedback, soll jemand gegenlesen, GPT soll drüberschauen, let GPT look over it, code review, vor dem Merge prüfen, before I merge, kontrollieren lassen, let the other one check, Zweitmeinung, reviewed by another AI
 needs: own_plans
-Below a saved answer, choose [[Have consens check this]] or another plan. The selected model checks it. If confirmation expires, click again. Reviewers cannot open the project or run commands. For Git history, ask the answering agent to run git log.
+Below a saved answer, choose [[Have {provider} check this]]: consens or another plan. The selected model checks it. If confirmation expires, click again. Reviewers cannot open the project or run commands. For Git history, ask the answering agent to run git log.
 
 A failure stays below the answer even with project activity closed. Retry names the reviewer and prefers the previous one if available. It rechecks the saved chat and answer without repeating the task, rerunning commands or changing the answer automatically. Usual limits apply.
 
@@ -152,7 +152,7 @@ To check each new answer automatically, open [[Reviewers]] in the (+) menu or in
 
 In the iPhone app the reviewers are in the menu of the model’s name; once one is chosen, the line above the message field on the start screen opens them too. [[Model and depth]] there sets which model checks and how thoroughly.
 
-A plan that checks uses its own limit; consens uses the daily allowance, reads the chat but not the files, and checks once the chat is open.
+A plan uses its own limit. The menu shows that consens receives the chat up to that answer and uses your daily allowance. This can include file names, never file contents. Scheduled checks by consens start when you open the chat.
 
 ## Several models answer the same task {#plan-several}
 words: ask several at once, compare answers, mehrere antworten, parallel models, Varianten, best of, two models, go on with this, vergleichen Claude ChatGPT, beide gleichzeitig machen lassen, let both try, Claude und ChatGPT gegeneinander, wer macht es besser, zwei Lösungen, several versions, run it with both

@@ -842,7 +842,8 @@ class _Translator:
         for node in nodes:
             if isinstance(node, _Element) and not node.skipped:
                 self.attributes(node)
-                if node.kind() == "phrasing":
+                # The words of a picture are the alt of the img inside it.
+                if node.kind() == "phrasing" or node.tag == "picture":
                     self.inline_attributes(node.children)
 
     def run(self, nodes: list) -> list:

@@ -501,7 +501,8 @@ def test_consens_is_a_choice_beside_the_plans(browser, phase4_server, view):  # 
 @VIEWS
 def test_who_reads_at_consens_is_chosen_in_the_menu(browser, phase4_server, view):  # noqa: F811
     computer = Checks(device())
-    context, page = open_app(browser, phase4_server, computer, view)
+    context, page = open_app(browser, phase4_server, computer, view,
+                             before="localStorage.setItem('consensio.planCheckExplained.v1','true');")
     menu = page.locator(".reviewer-menu:not(.is-leaving)").last
     chosen = "() => [...document.querySelectorAll('.reviewer-family[aria-checked=true]')].map(node => node.dataset.family)"
     try:
@@ -509,6 +510,10 @@ def test_who_reads_at_consens_is_chosen_in_the_menu(browser, phase4_server, view
         press(page, CHOOSE).click()
         page.wait_for_timeout(400)
         assert_one_grid(page)
+        hint = menu.locator(".reviewer-apart .reviewer-out")
+        expect(hint).to_have_text(HINT)
+        expect(hint).to_be_in_viewport(ratio=1)
+        assert not computer.asked
         shot(page, f"19-kis-{suffix(view)}")
         if view[0] < 700:
             assert_tappable(page, ".reviewer-set")
@@ -516,6 +521,10 @@ def test_who_reads_at_consens_is_chosen_in_the_menu(browser, phase4_server, view
         rows = page.locator(".reviewer-family")
         expect(rows.first).to_be_visible()
         page.wait_for_timeout(500)
+        hint = menu.locator(".reviewer-foot .reviewer-out")
+        expect(hint).to_have_text(HINT)
+        expect(hint).to_be_in_viewport(ratio=1)
+        assert not computer.asked
         shot(page, f"20-kis-wahl-{suffix(view)}")
         before = page.evaluate(chosen)
         assert before and "openai" not in before, "nobody checks an answer of their own"
