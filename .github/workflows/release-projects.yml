@@ -1,0 +1,29 @@
+name: Project content checks
+on:
+  push:
+    branches: [release/windows-git-1.17.20]
+permissions:
+  contents: read
+jobs:
+  projects:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-15-intel, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 35
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: node --test tests/connect/retention.test.mjs
+      - if: always() && runner.os == 'Linux'
+        run: npm test -- tests/js/connect-copy.test.mjs
+      - if: always()
+        run: node --import ./tests/connect/no_fsync.mjs --test --test-force-exit tests/connect/exchange.test.mjs tests/connect/coordinate.test.mjs tests/connect/install.test.mjs tests/connect/setup.test.mjs

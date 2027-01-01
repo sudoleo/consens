@@ -230,6 +230,19 @@ describe('a worktree', () => {
   const tree = (more = {}) => ({ branch: 'consens/prices', commit: MINE, commits: 2, open: 1, seen: SEEN, into: 'main', to: 'main', head: HEAD, remote: true, ...more });
   const panel = (more = {}, options = {}) => { const order = vi.fn(); return boot({ found: { files: [file('a.js')], tree: tree(more) }, more: { apart: true, order }, ...options }).then(env => ({ ...env, order })); };
 
+  it('leaves the result open after a timeout and never asks for a blind retry', async () => {
+    const env = await panel({}, { answer: () => { throw Object.assign(new Error(), { name: 'TimeoutError' }); } });
+    env.link('Bring into the project').click();
+    await vi.waitFor(() => expect(env.host.textContent).toContain('may still be working'));
+    expect(env.asked).toHaveLength(1);
+  });
+
+  it('allows only one pending discard from the panel', async () => {
+    const env = await panel({}, { answer: refuse('copy_uncertain') });
+    await Promise.all([env.App.connectCopy.drop(CHAT), env.App.connectCopy.drop(CHAT)]);
+    expect(env.asked).toHaveLength(1);
+  });
+
   it('keeps all details out of the answer even if applying is unavailable', async () => {
     for (const extra of [{}, { remote: false }, { into: '' }, { branch: '' }, { head: 'bad' }, { commits: 0, open: 0 }]) {
       const { host } = await boot({ found: { files: [file('a.js')], tree: tree(extra) }, more: { inline: true } });
