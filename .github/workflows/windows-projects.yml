@@ -17,7 +17,11 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci --ignore-scripts
-      - name: Check for lost edits, missing warnings and early project shutdown
+      - name: Worktrees and Windows paths
         run: |
-          $env:TEMP = $env:TMP = node -p "require('node:fs').realpathSync.native(require('node:os').tmpdir())"
-          node --import ./tests/connect/no_fsync.mjs --test --test-force-exit --test-name-pattern="Windows checks|Windows worktree transfer|Windows explains|an answer of plan:claude:opus uses the page" tests/connect/tree.test.mjs tests/connect/parting.test.mjs tests/connect/browser_end.test.mjs
+          git --version
+          node --import ./tests/connect/no_fsync.mjs --test --test-force-exit tests/connect/tree.test.mjs tests/connect/windows_worktrees.test.mjs
+      - name: Project chats
+        if: ${{ !cancelled() }}
+        run: |
+          node --import ./tests/connect/no_fsync.mjs --test --test-force-exit --test-name-pattern="Windows explains|a worktree that rested|a worktree that went missing|a task whose worktree|what a task made in a worktree|in a project with Git nothing|the coordinating chat merges|a worktree the person chose|a model that begins in a copy|the worktree of a chosen answer|an answer of plan:.* uses the page" tests/connect/brought.test.mjs tests/connect/parting.test.mjs tests/connect/project.test.mjs tests/connect/projects.test.mjs tests/connect/browser_end.test.mjs
