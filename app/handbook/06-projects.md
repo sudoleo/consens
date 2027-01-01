@@ -46,7 +46,7 @@ words: Kopie, own copy, working copy, merge, zusammenführen, übernehmen, taken
 needs: own_plans
 Each task usually has its own worktree, without Git or with submodules a copy. Those that need the project folder take turns. Ask the project chat why a task waits. It knows if the folder is busy, memory is low, [[Go easy on this computer]] limits parallel work or the provider is busy. Automatic reports from tasks leave Claude’s current commands running.
 
-With Git the work of a task stays on its branch until you merge it: tell the project chat, or click below the task’s answer. A copy waits for your click there too. Without Git consens brings changes into the project folder by itself; you can undo that in the task’s chat. If two tasks changed the same place, the task is asked to put both together.
+With Git, ask the project chat to apply the work or use [[Chat details]] → [[Review changes]] → [[Bring into the project]] in the task’s chat. For a copy, select its pending files there. Without Git, consens applies project manager tasks automatically. Undo this in the task’s chat. If two tasks changed the same lines, consens asks the task to combine both.
 
 Chats on the same computer can send each other messages. Open the step to see text and times. [[Queued for delivery]] means the message is saved. [[Answer started]] means the receiving chat has left the queue. [[Delivered]] means its model received the message. Waiting time is separate from work.
 

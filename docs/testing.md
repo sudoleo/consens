@@ -182,7 +182,10 @@ weit über die anderen hinauswächst, wird geteilt (`browser*.test.mjs`).
 `tests/connect/no_fsync.mjs` schaltet `fsync` ab, das nur gegen einen Stromausfall schützt und
 auf dem Mac ein Drittel der Zeit kostete, und nimmt Proxys aus der Umgebung. Es läuft nur mit nachgestellten Anbietern, Servern und Schlüsseln
 und richtet keinen Dienst ein. Nach einer Änderung an `connect/` muss niemand neu bauen, das geschieht einmal vor dem
-Veröffentlichen (siehe „Eine Fassung veröffentlichen“ in [connect.md](connect.md)). Schlägt der erste Test fehl, wurde die Version ohne Bau erhöht oder eine gebaute Datei verändert. Die Prüfung des eingecheckten Programms erfordert nur den öffentlichen Schlüssel. Unter Windows entfallen die Tests, die eine Shell brauchen.
+Veröffentlichen (siehe „Eine Fassung veröffentlichen“ in [connect.md](connect.md)). Schlägt der erste Test fehl, wurde die Version ohne Bau erhöht oder eine gebaute Datei verändert. Die Prüfung des eingecheckten Programms erfordert nur den öffentlichen Schlüssel.
+Die Installationsprobe in `tests/connect/update.test.mjs` prüft das signierte Paket mit den
+ausgelieferten Installern in `static/connect/`. Die Tests der Einrichtung verwenden die
+Quellen `connect/install.sh` und `connect/install.ps1` mit einem Testschlüssel. Unter Windows entfallen die Tests, die eine Shell brauchen.
 
 **Störläufe von Hand.** Zwei Generatoren würfeln aus einem Startwert eine wiederholbare Folge
 aus Nachrichten, langen Antworten mit Plan und Helfern, zweiten Tabs, Nachträgen, Stopps, gekappten Leitungen, vollen Platten,

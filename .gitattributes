@@ -6,6 +6,7 @@ static/dist/** -text
 
 # People download these: the manifest names the program's checksum, and sh takes no CR.
 static/connect/** text eol=lf
+connect/install.* text eol=lf
 
 # The signed Connect bundle embeds this source verbatim, including line endings.
 connect/simulator.swift text eol=lf

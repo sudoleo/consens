@@ -40,9 +40,16 @@ def test_the_plan_goes_beside_the_chat_and_back(browser, phase4_server, view):
             return Math.round(range.getBoundingClientRect().left - node.getBoundingClientRect().left); }""") == 28
         bar.get_by_role("button", name="Plan neben dem Chat zeigen").click()
         expect(side.locator("li")).to_have_count(5)
+        expect(side.locator("li:visible")).to_have_count(1)
+        expect(side.locator("li:visible")).to_have_attribute("aria-current", "step")
+        side.locator(".side-fold").click()
+        expect(side.locator("li:visible")).to_have_count(5)
         expect(bar).to_be_hidden()
         frame(page, "activity", **plan(5))
         expect(side).to_contain_text("5 / 5")
+        expect(side.locator("li:visible")).to_have_count(5)
+        side.locator(".side-fold").click()
+        expect(side.locator("li:visible")).to_have_count(0)
         page.wait_for_timeout(450)
         shot(page, f"plan-leiste-{suffix(view)}")
         # Closed, the panel takes nothing away; opened again, the plan is there.

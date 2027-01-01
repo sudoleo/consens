@@ -2871,7 +2871,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Tests: `tests/js/chat-title.test.mjs`.
 - **Fragen eines langen Chats (ab 1200 px, mit Zeiger)** — `chat-outline.js` (`App.chatOutline.draw`): ab vier
   Fragen eine Spalte feiner Striche am linken Rand des Chats, `nav.chat-outline` als erstes Kind von `#appMain`, `position: sticky`,
-  damit sie mit der Textspalte wandert, wenn eine Leiste aufgeht. Hell sind die, deren Frage oder Antwort zu sehen ist (`.is-seen`). Unter Zeiger oder Fokus wird sie zur Liste der Fragen, ein Klick
+  damit sie mit der Textspalte wandert, wenn eine Leiste aufgeht. Hell sind die, deren Frage oder Antwort zu sehen ist (`.is-seen`). Nach 160 ms unter dem Zeiger öffnet sich die Liste der Fragen. Erst dann lädt sie bei Bedarf ältere Fragen nach. Das Einblenden dauert 140 ms, beim Verlassen läuft es rückwärts. Tastaturfokus öffnet sofort, bei reduzierter Bewegung entfällt die Animation. Ein Klick
   geht hin wie ein Suchtreffer (`chatScroll.returnTo` und `opened`, die Stelle hält, während darüber gebaut wird). Gelesen wird
   aus dem DOM (`.thread-history-question`, `#threadAsk`) und aus `followup.waitingTurns()` (noch nicht gebaut); wer in der Liste
   oben ankommt, holt mit `followup.further` die Seite davor.
@@ -9269,7 +9269,8 @@ unter der Render-Frist bleiben; wer die Frist erhöht, erhöht beide. Prod (seit
 ein laufender Turn beim Deploy gut sechs Minuten. Ein Deploy erfolgt nur auf Max’ ausdrückliche Ansage.
 Der manuelle Workflow `.github/workflows/deploy-render.yml` (`workflow_dispatch`)
 prüft mit `node scripts/build_connect.mjs --check --release` das signierte
-Connect-Paket und die Installer für `github.sha`. Erst nach Erfolg erhält ein
+Connect-Paket und die Installer für `github.sha`. Bei der Installationsprobe muss
+Enter „Neuer Ordner“ wählen. Erst nach Erfolg erhält ein
 eigener Job die Render-Zugangsdaten, liest den Live-Stand, übergibt genau
 diesen Commit an die Render-API und wartet auf `live`.
 Ein direkter Aufruf der Render-API außerhalb des Workflows hat diese Sperre
@@ -16300,8 +16301,10 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Gespeicherte Kommentare können dagegen innerhalb desselben Repositorys im selben Projekt und Chat
   (`noteSource`) mit ihrem Auszug wandern.
   `line-selection.js` (`App.lineSelection`) lädt mit `project-files` vor `file-diff.js` und betreut
-  Maus, Touch und Tastatur im Vergleich. Das Eingabefeld kann Kommentare schon vorher speichern
-  und senden. Beim Zeichnen und Wiederherstellen sucht `line-selection.js` in derselben Quelle
+  Maus, Touch und Tastatur im Vergleich. `bind` richtet die Zeilentasten ein,
+  `rove` und `focusRow` steuern den Fokus. `mark` zeichnet die Auswahl und die
+  Kommentare zu den Zeilen. Die Regeln dafür aus `line-notes.css` lädt der Browser
+  mit dem Vergleich. Das Eingabefeld kann Kommentare schon vorher speichern und senden. Beim Zeichnen und Wiederherstellen sucht `line-selection.js` in derselben Quelle
   und demselben Pfad den vollständigen Auszug samt Zeilenarten. War er schon beim Auswählen
   nicht eindeutig, verhindert `ambiguousOrigin` auch im gespeicherten Entwurf eine spätere
   Zuordnung zu einem übrig gebliebenen Duplikat. Nur ein beidseitig eindeutiger Treffer
@@ -16442,7 +16445,7 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   mit privaten Rechten wieder an. Das gilt für Chats, Zusammenfassungen, Prüfungen, Korrekturen und
   Anmeldungen. `process.mjs` erkennt zurückgebliebene Prozesse am zugehörigen Pfad.
   Auch der längste Unterpfad für Claude Code muss auf dem Mac in 33 Zeichen passen.
-- `static/connect/install.sh` und `install.ps1` prüfen Betriebssystem,
+- `connect/install.sh` und `connect/install.ps1` prüfen Betriebssystem,
   Architektur, Speicher und Schreibrechte vor dem Download. Sie installieren Node
   neben der bisherigen Fassung, prüfen das signierte Paket und schalten den
   Starter atomar um. Der Platzbedarf hängt von der vorhandenen Laufzeit ab.
@@ -17266,9 +17269,12 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
 - `scripts/build_connect.mjs` baut daraus `static/connect/consens-connect-<version>.mjs`
   und `manifest.json`. Das Manifest nennt nur die aktuelle Fassung. Die vorige
   Paketdatei bleibt für laufende Downloads unter derselben URL eingecheckt.
-  Einmal vor dem
-  Veröffentlichen erzeugt `npm run build:connect` beide Dateien neu und signiert das Manifest ([Ablauf](connect.md)); dazwischen sind sie älter
-  als `connect/`. Bau und `--check` prüfen die Signatur mit dem eingebauten öffentlichen Schlüssel, `--check --release` auch den Stand. Auch unter Windows muss das
+  Vor dem Veröffentlichen erzeugt `npm run build:connect` beide Dateien, signiert
+  das Manifest und kopiert die Installer aus `connect/install.sh` und `connect/install.ps1`
+  nach `static/connect/` ([Ablauf](connect.md)). Bis dahin bleiben die Downloads
+  zusammen auf dem veröffentlichten Stand. Bau und `--check` prüfen die Signatur
+  mit dem eingebauten öffentlichen Schlüssel. `--check --release` vergleicht auch
+  Programm und beide Installer mit ihren Quellen. Auch unter Windows muss das
   Programm `connect/simulator.swift` einbetten, damit es als Einzeldatei startet.
   Die festen LF-Zeilenenden halten die Prüfsumme auf allen Systemen gleich.
 - `tests/fixtures/connect_shapes.json` hält die Formen fest, die der Server liefert
@@ -17546,6 +17552,9 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   (`chat-address.js`).
   Sie gehört zum Chat: Auf Seiten (`body.is-watch-view`: Aufgaben, Projekte, Geplant …) steht sie nicht und
   kommt mit dem Chat zurück, wie sie war.
+  Plan und Helfer starten kompakt. `plan-bar.js` zeigt den aktiven oder nächsten Schritt.
+  Die Schalter bleiben bei Fortschritt offen. `parts.details` bündelt Werkzeuge, gestoppte
+  Vorschauen, Ort und Git. Fragen, Warnungen, aktive Vorschauen und Übernahme bleiben außerhalb.
   Grund, Kopf und Bewegung kommen von der Aktivitätsleiste (`agent-sidebar`), den Platz neben
   dem Chat teilen sich beide über `App.sideLane(who, open, sheet)` aus `agent-delegation.js`.
   Öffnet `take` sie für einen einzelnen Helfer (`isAlone`, `body.is-helper-beside`), geht sie als
@@ -17562,15 +17571,16 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   auch Konflikte, Knöpfe und die Hinweise zur Kopie werden erst beim Öffnen sichtbar. `follow(host, {chat,
   bring, apart})` holt die Änderungen einer Kopie (Fenster und Spalten mehrerer Modelle), bietet mit
   `bring` „Ins Projekt übernehmen“ an und lässt die Liste mit `apart` offen, wo sie der ganze Inhalt ist.
-  Unter der gewählten Antwort führt sie `connect-several.js missing` (`body._missing`), unter der
-  neuesten eines Chats mit eigener Kopie `body._apart`, beide von `App.answerTail` beachtet. Es sieht nach
-  jeder späteren Antwort des Chats neu nach. Aussehen in `project-changes.css`.
+  `connect-several.js missing` hält nur verborgene Anker an der gewählten Antwort (`body._missing`)
+  und der neuesten mit eigener Kopie (`body._apart`). Nach jeder Antwort aktualisiert es die Angaben
+  für `connectPanel` über `waiting`. Bei getrennter Arbeit zeigt nur die Leiste über `drawTurns` und
+  `changedFiles.draw` die Dateien je Antwort mit Rücknahme. Aussehen in `project-changes.css`.
 - `connect-copy.js` (`App.connectCopy`: `follow(host, spec)`, `drop(chat)`, `replace(chat)`): dieselbe Liste, aber mit
   „Ins Projekt übernehmen“, „Übernahme zurücknehmen“ und „Kopie verwerfen“, die der Rechner ohne Modell
   ausführt ([Vertrag](connect.md#ein-chat-in-eigener-kopie)). `connect-several.js follows` nimmt sie, sobald
   der Rechner `copies` meldet, sonst `projectChanges.follow`. Nur was sich überschneidet, geht über
   `App.agentChat.bringOver(question, turnId)` als sichtbare Nachricht an das Modell.
-  Bei `missing` bieten die letzte Antwort und `connect-panel.js` eine neue Kopie aus dem
+  Bei `missing` bietet `connect-panel.js` eine neue Kopie aus dem
   Original an. Erst der bestätigte zweite Klick legt sie an, ohne eine Nachricht zu senden.
 - `connect/folder_tool.mjs` bietet `work_in_folder` für signierte, direkt gestellte Aufgaben mit `all`
   und leerer Ordner-ID an. Chatordner bleiben gesperrt. Bei einer Kopie oder einem ihrer Unterordner
