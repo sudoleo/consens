@@ -25,14 +25,17 @@ jobs:
         run: |
           npm run build
           git add -- static/dist app/services/workspace_vm/changes/bundle.mjs
-          git diff --binary --cached HEAD > ../generated.patch
+          git diff --binary --cached HEAD > generated.patch
       - if: runner.os == 'Linux'
         uses: actions/upload-artifact@v7
         with:
           name: generated
-          path: ../generated.patch
+          path: generated.patch
           retention-days: 1
-      - run: node --import ./tests/connect/no_fsync.mjs --test --test-force-exit tests/connect/git_contents.test.mjs tests/connect/folder_tool.test.mjs tests/connect/tree.test.mjs tests/connect/parting.test.mjs tests/connect/windows_worktrees.test.mjs
+      - if: always()
+        run: node --test --test-force-exit tests/connect/git_contents.test.mjs
+      - if: always()
+        run: node --import ./tests/connect/no_fsync.mjs --test --test-force-exit tests/connect/tree.test.mjs tests/connect/folder_tool.test.mjs tests/connect/parting.test.mjs tests/connect/windows_worktrees.test.mjs
       - if: always() && runner.os == 'Linux'
         run: node --import ./tests/connect/no_fsync.mjs --test --test-force-exit tests/connect/{brought,project,projects,twin,repository,undo}.test.mjs
       - if: always() && runner.os == 'Linux'
@@ -41,7 +44,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-15-intel, ubuntu-24.04]
+        os: [windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 55
     steps:

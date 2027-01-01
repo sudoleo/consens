@@ -13,7 +13,8 @@ import { contentOf, openNoLinks } from "./workspace.mjs";
 const problem = (code, name) => Object.assign(new Error(code), { code, files: name ? [name] : [] });
 const exists = file => fs.lstatSync(file, { throwIfNoEntry: false });
 const sync = file => {
-  const fd = fs.openSync(file, "r");
+  // FlushFileBuffers needs write access even if all writes have completed.
+  const fd = fs.openSync(file, process.platform === "win32" ? "r+" : "r");
   try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
 };
 const syncDir = dir => {

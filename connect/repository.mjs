@@ -416,7 +416,7 @@ export class Repository {
   }
 
   /** Does `work(ask, repository)` with a repository of our own that looks at the person's. */
-  async inside(folder, work) {
+  async inside(folder, work, attributesOf = null) {
     const found = gitOf(folder, this.home);
     if (!found || !selfContained(found.common)) return null;
     const names = new Names(found);
@@ -445,13 +445,14 @@ export class Repository {
         }
       }
       // The person's own settings can name filters as well, and the repository would choose which file goes through one. This place has the last word.
-      fs.appendFileSync(path.join(own, "info", "attributes"), "\n* -filter\n");
       const run = (place, args) => output(this.program, ["-C", place, ...QUIET, ...args], { cwd: own, env, patience: 120_000 });
+      const attributes = attributesOf && await run(root, ["check-attr", "-z", "text", "eol", "working-tree-encoding", "filter", "--", attributesOf]);
+      fs.appendFileSync(path.join(own, "info", "attributes"), "\n* -filter\n");
       const ask = async (...args) => {
         if (args[0] === "status") await recheck((...batch) => run(root, batch));
         return run(folder, args);
       };
-      return await work(ask, { root, prefix: path.relative(root, folder).split(path.sep).join("/"), names, settings, branch, commit, nothing: NOTHING[settings.get("extensions.objectformat")] || NOTHING.sha1 });
+      return await work(ask, { root, attributes, prefix: path.relative(root, folder).split(path.sep).join("/"), names, settings, branch, commit, nothing: NOTHING[settings.get("extensions.objectformat")] || NOTHING.sha1 });
     } finally {
       fs.rmSync(own, { recursive: true, force: true, maxRetries: 3 });
     }

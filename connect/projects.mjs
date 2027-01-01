@@ -341,7 +341,7 @@ export class Projects {
       // lacks different files. Keep the names and both digests local.
       const state = [copy, lost.snapshot, lost.comparison, lost.files, lost.git, lost.pushed, [...lost.names].sort(), lost.grown];
       const seen = createHash("sha256").update(JSON.stringify(state)).digest("hex");
-      if (!final || consent?.copy !== copy || consent.seen !== seen) return { files: lost.files, git: lost.git, copy, seen };
+      if (!final || consent?.copy !== copy || consent.seen !== seen) return { files: lost.files, git: lost.git, copy, seen, ...(this.planted(copy) ? { savesFiles: true } : {}) };
     }
     if (consent?.spare && (!consent.idle() || (lost.files && !consent.keep) || lost.git || lost.pushed)) return { unavailable: true };
     const worktree = lost && this.planted(this.store.get(id)?.twin?.id);

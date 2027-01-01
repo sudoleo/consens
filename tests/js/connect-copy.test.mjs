@@ -335,6 +335,20 @@ describe('a worktree', () => {
     expect(order.mock.calls).toEqual([['Commit the open changes, push the branch consens/prices and open a pull request into main.']]);
   });
 
+  it.each([['merge_staged', 'different version staged'], ['merge_recover', 'consens-merge']])('explains why %s stopped the merge', async (code, message) => {
+    const env = await panel({}, { answer: refuse(code, { files: ['a.js'] }) });
+    env.link('Bring into the project').click();
+    await vi.waitFor(() => expect(env.host.textContent).toContain(message));
+    expect(env.order).not.toHaveBeenCalled();
+  });
+
+  it('only promises a backup when the computer will make one', async () => {
+    const env = await panel({}, { answer: refuse('copy_unsaved', { copy: 'k', seen: 's', files: 1, git: false, savesFiles: true }), confirm: false });
+    env.link('Discard the worktree').click();
+    await vi.waitFor(() => expect(env.App.confirm).toHaveBeenCalled());
+    expect(env.App.confirm.mock.calls[0][0].body).toContain('saves uncommitted files in a separate folder');
+  });
+
   it('is discarded with a word on what is lost and what stays', async () => {
     const env = await boot({ found: { files: [], tree: tree() }, answer: (path, body) => { if (!body.sure) throw Object.assign(new Error('no'), { code: 'copy_unsaved', data: { copy: 'k', seen: 's', files: 1, git: false, tree: true } }); return { project: { access: 'folder', id: 'f' } }; } });
     env.link('Discard the worktree').click();

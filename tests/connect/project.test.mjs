@@ -697,14 +697,12 @@ for (const stage of ["preparation", "resume", "unlink"]) {
 test("unreadable hardlinks keep the entire copy before and after restart", posix, async t => {
   const { copies, project } = place(t, { a: "first", z: "last" });
   const { id, folder } = await copies.make(project, "x");
-  const aside = path.join(path.dirname(folder), `.${path.basename(folder)}.leaving`);
   fs.linkSync(path.join(folder, "z"), path.join(folder, "b"));
   fs.chmodSync(path.join(folder, "z"), 0);
-  copies.prepareDiscard(id, (await copies.unsaved(id)).snapshot);
-  await copies.drop(id, { checked: true });
-  await new Copies(copies).tidy(new Set());
-  assert.deepEqual(fs.readdirSync(aside).sort(), ["a", "b", "z"]);
-  assert.equal(JSON.parse(fs.readFileSync(copies.path(id, "copy.json"))).pending, "unreadable");
+  await assert.rejects(copies.unsaved(id), /EACCES|unreadable/);
+  await new Copies(copies).tidy(new Set([id]));
+  assert.deepEqual(fs.readdirSync(folder).sort(), ["a", "b", "z"]);
+  assert.ok(fs.existsSync(copies.path(id)));
 });
 
 test("hardlinked symlinks resume by link identity and target bytes without following them", posix, async t => {
@@ -1177,7 +1175,7 @@ test("without a way to clone whole folders the copy is the same", async (t) => {
   assert.deepEqual(await copies.changes(made.id), { files: [], left: 0 });
 });
 
-test("comparing a large copy looks at every file and opens only what changed", async (t) => {
+test("comparing a large copy checks every project file by content and skips dependencies", async (t) => {
   const files = {};
   for (let i = 0; i < 2500; i += 1) files[`d${i % 50}/f${i}.js`] = `file ${i}\n${text(20)}`;
   for (let i = 0; i < 4000; i += 1) files[`node_modules/p${i % 100}/f${i}.js`] = "x";
@@ -1193,7 +1191,7 @@ test("comparing a large copy looks at every file and opens only what changed", a
   fs.promises.lstat = (file, ...rest) => { looked.add(String(file)); return real.lstat(file, ...rest); };
   await copies.missing(id);
   t.diagnostic(`copied in ${Math.round(made - started)} ms, compared in ${Math.round(performance.now() - made)} ms`);
-  assert.deepEqual([...opened].filter((name) => name.endsWith(".js")), ["f1.js"]);
+  assert.equal([...opened].filter((name) => name.endsWith(".js")).length, 2500);
   assert.ok(looked.size >= 2500 && ![...looked].some((file) => file.includes("node_modules")));
 });
 

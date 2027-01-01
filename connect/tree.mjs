@@ -573,11 +573,11 @@ export class Trees {
 
   async converts(folder, project, name) {
     for (const root of [folder, project]) {
-      const auto = await this.repository.inside(root, async (ask) => {
-        const attrs = parts(await ask("check-attr", "-z", "text", "eol", "working-tree-encoding", "filter", "--", name));
+      const auto = await this.repository.inside(root, async (ask, { attributes }) => {
+        const attrs = parts(attributes);
         return attrs.length === 12 && attrs.every((value, i) => i % 3 !== 2 || value === "unspecified")
           && (await ask("config", "--type=bool", "--get", "core.autocrlf")).trim() === "true";
-      }).catch(() => false);
+      }, name).catch(() => false);
       if (!auto) return false;
     }
     return true;
@@ -585,7 +585,9 @@ export class Trees {
 
   /** The files of a worktree with changes nobody has committed, as `git status` says it: `[["??", name], …]`. What an install fills does not count. */
   async changes(folder) {
-    const listed = parts(await this.repository.inside(folder, (ask) => ask("status", "--porcelain", "-z", "--untracked-files=all", "--no-renames", "--ignore-submodules=dirty")) || "");
+    const status = await this.repository.inside(folder, (ask) => ask("status", "--porcelain", "-z", "--untracked-files=all", "--no-renames", "--ignore-submodules=dirty"));
+    if (status === null) throw problem("merge_unable");
+    const listed = parts(status);
     return listed.filter((line) => !filled(line)).map((line) => [line.slice(0, 2), line.slice(3)]);
   }
 
@@ -827,7 +829,7 @@ export class Trees {
           try { batch.finish(false); } catch { throw problem("merge_recover"); }
         }
         if (error.code?.startsWith("merge_")) throw error;
-        throw Object.assign(problem("merge_unable"), { files: [], said: error.said });
+        throw Object.assign(problem("merge_unable"), { files: [], said: error.said, cause: error });
       }
       try { batch.finish(true); } catch { throw problem("merge_recover"); }
       return { commit: next, files: files.length };

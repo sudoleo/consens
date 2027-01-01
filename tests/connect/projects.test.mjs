@@ -351,6 +351,7 @@ test("the worktree of a chosen answer goes once the project has it and the chat 
   const made = await place(t, { "b.txt": lines() });
   for (const args of [["init", "-q", "-b", "main"], ["add", "."], ["commit", "-qm", "start"]]) git(...args);
   const { app, server, read } = made, { ids: [id, other], pick } = await answered(made, { "a.txt": lines({ 2: "the AI" }) });
+  const spare = app.store.get(other).folder, saved = fs.readFileSync(path.join(spare, "a.txt"));
   assert.equal((await pick(id)).status, 200);
   await until(() => !app.store.get(other)?.copy);
   const { folder } = app.store.get(id), after = (days) => app.runs.projects.outdated(() => true, async () => {}, Date.now() + days * 86_400_000);
@@ -372,7 +373,10 @@ test("the worktree of a chosen answer goes once the project has it and the chat 
   assert.equal(await back, "undo_gone");
   const { kept } = (await server.ask("GET", `/agent/chats/${made.chat}/folder`)).json;
   assert.equal(fs.readFileSync(path.join(path.dirname(app.store.get(made.chat).rests.at(-1)), kept, "local.txt"), "utf8"), "only here");
-  assert.deepEqual([fs.existsSync(folder), app.store.get(id).copy, git("for-each-ref", "--format=%(refname:short)", "refs/heads"), read("a.txt")], [false, undefined, "main", lines({ 2: "the AI" })]);
+  assert.deepEqual([fs.existsSync(folder), app.store.get(id).copy, read("a.txt")], [false, undefined, lines({ 2: "the AI" })]);
+  assert.deepEqual(fs.readFileSync(path.join(spare, "a.txt")), saved);
+  const keptBranch = execFileSync("git", ["branch", "--show-current"], { cwd: spare }).toString().trim();
+  assert.equal(git("for-each-ref", "--format=%(refname:short)", "refs/heads"), keptBranch + "\nmain");
 });
 
 test("whose lines in the project are gone after the AI brought a change over is told, and the whole file as it was can be had", async (t) => {
