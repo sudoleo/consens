@@ -292,6 +292,7 @@ fn install(app: &Path, folder: &Path, socket: &Path) -> Result<()> {
     if present(&folder.join(LEGACY)) || present(&stage) {
         return Err(Issue::Backup);
     }
+    let active = status(socket)?;
     let source = inspect(app)?;
     let previous = if present(&there) {
         let before = inspect(&there)?;
@@ -300,7 +301,7 @@ fn install(app: &Path, folder: &Path, socket: &Path) -> Result<()> {
     } else {
         None
     };
-    if let Some(active) = status(socket)?
+    if let Some(active) = active
         && let Some(running) = active["version"].as_str()
         && version(running)? > source.version
     {

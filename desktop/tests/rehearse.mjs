@@ -351,7 +351,10 @@ async function move(app, dmg) {
   const running = () => run("/bin/ps", ["-axwwo", "command="]).split("\n").filter((line) => /consens[^/]*\.app\/Contents\/MacOS\/consens(?: --consens-trial)?$/.test(line.trim()));
   const rest = () => fs.readdirSync("/Applications").filter((name) => name.startsWith(".consens-"));
   const settled = async (step, version, lines) => {
-    await until(() => server.hellos.length >= lines && !rest().length && running().length === 1, 150_000).catch(() => {});
+    await until(async () => {
+      await sleep(350);
+      return server.hellos.length >= lines && !rest().length && running().length === 1;
+    }, 210_000).catch(() => {});
     const now = { version: fs.existsSync(word(there)) ? fs.readFileSync(word(there), "utf8") : "", lines: server.hellos.length, rest: rest(), running: running() };
     check(step, now.version === version && now.lines >= lines && !now.rest.length && now.running.length === 1 && now.running[0].trim().startsWith(there), JSON.stringify(now));
   };
@@ -393,31 +396,42 @@ async function move(app, dmg) {
       check("the downloaded runtime runs natively", runtime === process.arch, runtime);
       // An active terminal installation must never see a stop or lose its connection.
       const defer = async name => {
-        const child = spawn(path.join(downloaded, "Contents/MacOS/consens"), ["-AppleLanguages", "(de)"], { stdio: "ignore" });
+        const child = spawn(path.join(downloaded, "Contents/MacOS/consens"), ["-AppleLanguages", "(de)"], { stdio: ["ignore", "ignore", "inherit"] });
+        const start = Date.now();
         try {
-          const at = () => hand("windows", child.pid).split("\n").find(Boolean);
-          await until(at, 30000);
+          const id = await until(async () => {
+            await sleep(350);
+            if (child.exitCode !== null || child.signalCode) throw new Error("Installer exited: " + (child.signalCode || child.exitCode));
+            return hand("windows", child.pid).split("\n").find(Boolean)?.split(" ")[0];
+          }, 90_000);
+          console.log(name, "window after", Date.now() - start, "ms");
           await sleep(900);
           const picture = path.join(pictures, "move-" + name + ".png");
-          hand("picture", at().split(" ")[0], picture);
+          hand("picture", id, picture);
           const words = hand("text", picture);
-          check("one visible next step for " + name, /schließen|schliessen|zeigen|Close|Show|Open|öffnen/i.test(words), words);
+          const expected = { busy: /arbeitet noch|still working/i, backup: /Sicherung|backup/i, older: /installiert|already on your Mac/i };
+          check("one visible next step for " + name, expected[name].test(words) && /schließen|schliessen|zeigen|Close|Show|Open|öffnen/i.test(words), words);
+        } catch (error) {
+          check("installer window for " + name, false, error.message + " " + JSON.stringify(family(child.pid)));
         } finally {
-          if (child.exitCode === null && child.kill()) await once(child, "exit");
+          if (child.exitCode === null && !child.signalCode && child.kill()) await once(child, "exit");
         }
       };
       older = () => defer("older");
       let stops = 0;
+      let queries = 0;
       const service = await listen(paths, {
-        status: () => ({ pid: process.pid, busy: true }),
+        status: () => { queries++; return { pid: process.pid, busy: true }; },
         stop: () => { stops++; },
       });
       try {
         await defer("busy");
-        check("busy terminal service stays untouched", stops === 0 && (await tell(paths, "status"))?.busy && !fs.existsSync(there));
+        check("busy terminal service stays untouched", queries > 0 && stops === 0 && (await tell(paths, "status"))?.busy && !fs.existsSync(there),
+          JSON.stringify({ queries, stops }));
       } finally {
         await new Promise(resolve => service.close(resolve));
       }
+      if (fs.existsSync(there)) throw new Error("Unexpected installation while busy");
       const backup = "/Applications/.consens-old.app";
       fs.mkdirSync(backup);
       try {
@@ -438,8 +452,13 @@ async function move(app, dmg) {
       await settled("the older download leaves the installed version running", "two", 2);
     }
     await start("broken", "consens 3.app", (copy) => fs.writeFileSync(path.join(copy, "Contents", "Resources", "connect.mjs"), "process.exit(1);\n"));
-    await sleep(20_000);
-    check("the old copy waits for the new one to begin", fs.existsSync("/Applications/.consens-install/consens.app"), rest().join(", "));
+    const backupWord = word("/Applications/.consens-install/consens.app");
+    const waiting = await until(async () => {
+      await sleep(300);
+      return fs.existsSync(backupWord) && fs.readFileSync(backupWord, "utf8") === "two" &&
+        fs.existsSync(word(there)) && fs.readFileSync(word(there), "utf8") === "broken";
+    }, 120_000).catch(() => false);
+    check("the old copy waits for the new one to begin", waiting, rest().join(", "));
     await settled("a copy that does not begin makes room for the old one", "two", 3);
     if (fs.existsSync(paths.log)) console.log(fs.readFileSync(paths.log, "utf8").slice(-2000));
   } finally {

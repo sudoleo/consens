@@ -84,27 +84,24 @@ export function unchanged(files, original) {
 
 export function sign(app, arch, temp, identity = "-") {
   const one = (file, ...args) => run("codesign", ["--force", "--options", "runtime", ...(identity === "-" ? [] : ["--timestamp"]), "--sign", identity, ...args, file]);
-  // Sign each slice before joining so the Intel exception stays on Intel.
+  // codesign may need room for a second runtime while it writes. Keep that work off the mounted image.
   const runtime = path.join(app, "Contents", binaries[1]);
-  const parts = processors(arch).map(cpu => {
-    const part = path.join(temp, "sign-" + cpu);
-    if (arch === "universal") run("lipo", [runtime, "-thin", mach[cpu], "-output", part]);
-    else fs.copyFileSync(runtime, part);
-    one(part, "--identifier", id + ".connect", "--entitlements", path.join(mac, "node-" + cpu + ".entitlements"));
-    return part;
-  });
-  // lipo needs room for a second runtime while it writes. Keep that work off the mounted image.
-  const combined = path.join(temp, "runtime-signed");
-  combine(parts, combined);
-  fs.unlinkSync(runtime);
-  fs.copyFileSync(combined, runtime, fs.constants.COPYFILE_EXCL);
+  const folder = fs.mkdtempSync(path.join(temp, "sign-"));
+  try {
+    const combined = path.join(folder, "consens-connect");
+    fs.copyFileSync(runtime, combined, fs.constants.COPYFILE_EXCL);
+    one(combined, "--identifier", id + ".connect", "--entitlements", path.join(mac, "node.entitlements"));
+    fs.unlinkSync(runtime);
+    fs.copyFileSync(combined, runtime, fs.constants.COPYFILE_EXCL);
+  } finally {
+    fs.rmSync(folder, { recursive: true, force: true });
+  }
   one(app);
   signed(app, arch, identity);
 }
 
-export function rights(value, runtime, cpu) {
+export function rights(value, runtime) {
   const expected = runtime ? { "com.apple.security.cs.allow-jit": true } : {};
-  if (runtime && cpu === "x64") expected["com.apple.security.cs.allow-unsigned-executable-memory"] = true;
   assert.deepEqual(value, expected);
 }
 
@@ -142,7 +139,7 @@ export function signed(app, arch, identity = "-") {
       assert.match(text, /flags=\S*\bruntime\b/);
       assert(text.split("\n").includes("Identifier=" + id + (i ? ".connect" : "")), name);
       const plist = run("codesign", ["-d", ...slice, "--entitlements", "-", "--xml", file]);
-      rights(plist ? JSON.parse(run("plutil", ["-convert", "json", "-o", "-", "-"], { input: plist })) : {}, i === 1, cpu);
+      rights(plist ? JSON.parse(run("plutil", ["-convert", "json", "-o", "-", "-"], { input: plist })) : {}, i === 1);
       console.log("ok   " + name + " " + cpu);
     }
   }

@@ -3,8 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { spawnSync } from "node:child_process";
-import { contents, hash, mac, mounted, rights, run, source } from "../mac/package.mjs";
+import { contents, hash, mac, rights, source } from "../mac/package.mjs";
 import { evidence, finish, notarize, unpack, verify, versionForRelease } from "../../scripts/sign_mac.mjs";
 
 const sha = "a".repeat(40);
@@ -42,11 +41,11 @@ test("the notary tool and the receipt agree", () => {
 
 test("the app has no extra rights and Node needs booleans", () => {
   const jit = "com.apple.security.cs.allow-jit";
-  rights({}, false, "arm64");
-  rights({ [jit]: true }, true, "arm64");
-  for (const value of ["true", 1, false, null]) assert.throws(() => rights({ [jit]: value }, true, "arm64"));
-  assert.throws(() => rights({ [jit]: true }, false, "x64"));
-  assert.throws(() => rights({ [jit]: true, extra: true }, true, "arm64"));
+  rights({}, false);
+  rights({ [jit]: true }, true);
+  for (const value of ["true", 1, false, null]) assert.throws(() => rights({ [jit]: value }, true));
+  assert.throws(() => rights({ [jit]: true }, false));
+  assert.throws(() => rights({ [jit]: true, extra: true }, true));
 });
 
 test("the file list includes Connect and rejects extra files and symbolic links", t => {
@@ -86,12 +85,4 @@ if (process.env.MAC_REHEARSE === "1") test("the second Mac independently checks 
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), "pack-"));
   t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
   finish(folder, dmg, record);
-  if (process.arch === "x64") mounted(dmg, true, volume => {
-    const node = path.join(folder, "jit-only");
-    run("lipo", [path.join(volume, "consens.app/Contents/MacOS/consens-connect"), "-thin", "x86_64", "-output", node]);
-    run("codesign", ["--force", "--options", "runtime", "--sign", "-", "--entitlements", path.join(mac, "node-arm64.entitlements"), node]);
-    const probe = spawnSync(node, ["-p", "process.version"], { encoding: "utf8", timeout: 10000 });
-    assert.ifError(probe.error);
-    console.log("Intel Node with JIT alone", probe.status, probe.signal, probe.stdout, probe.stderr.slice(0, 360));
-  });
 });

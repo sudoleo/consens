@@ -528,8 +528,8 @@ nur zum Probieren.
   das DMG an Apple, heftet beide Nachweise an und prüft das fertige Paket
   einschließlich G2, Gatekeeper und der Rechte je Prozessor. Die fertige Datei
   bleibt lokal unter `desktop/target/pack`. Eine Veröffentlichung ist ein eigener Schritt.
-  Mehr Rechte als `allow-jit` bekommt nur Node für Intel (`allow-unsigned-executable-memory`);
-  die Gegenprobe mit der eingebetteten Laufzeit steht im Intel-Paketlauf.
+  Nur die eingebettete Node-Laufzeit erhält `allow-jit` auf beiden Mac-Typen.
+  Die App selbst braucht keine zusätzlichen Berechtigungen.
   Beim Doppelklick prüft `desktop/src/system/mac_move.rs` die Signatur und
   Versionsnummer. Eine vorhandene App darf nur eine neuere Developer-ID-Fassung
   desselben Teams ersetzen. Provisorisch signierte Testkopien dürfen nur gleichartige
