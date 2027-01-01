@@ -447,3 +447,48 @@ for (const [kind, diff] of [
   const { records } = await import("../../connect/merge_files.mjs");
   assert.throws(() => records(diff), { code: "merge_structure" });
 });
+
+test("packages: an editor keeps the shared version while packages are updated", async t => {
+  const { dir, project, copies } = await setup(t);
+  write(project, "node_modules/\n", ".gitignore");
+  git(project, "add", ".gitignore");
+  git(project, "commit", "-qm", "ignore");
+  const { id, folder } = await copies.make(project, "shared");
+  const at = root => path.join(root, "node_modules", "pkg", "file.js");
+  for (const root of [project, folder]) fs.mkdirSync(path.dirname(at(root)), { recursive: true });
+  fs.writeFileSync(at(project), "base");
+  fs.linkSync(at(project), at(folder));
+  const flush = await editor(t, at(project));
+  const lost = await copies.unsaved(id, () => true, true, true);
+  copies.prepareDiscard(id, lost.snapshot);
+  copies.park(id, lost);
+  await copies.drop(id, { checked: true });
+  assert.ok(!fs.existsSync(folder));
+  fs.unlinkSync(at(project));
+  fs.writeFileSync(at(project), "next");
+  await flush();
+  assert.equal(read(at(project)), "next");
+  assert.ok(has(dir, "late"));
+});
+
+test("packages: count shared bytes once across backups and release the confirmed set", async t => {
+  const { copies, project } = await setup(t, true);
+  const { Recovery } = await import("../../connect/recovery.mjs");
+  const review = new Recovery(), base = copies.recovery();
+  const names = [1, 2].map(n => {
+    const folder = path.join(fs.mkdtempSync(path.join(base, "unfinished-")), "files");
+    fs.mkdirSync(folder);
+    write(folder, "abcd");
+    return path.join(folder, "extra");
+  });
+  const shared = path.join(project, "a");
+  for (const file of names) fs.linkSync(shared, file);
+  const shown = await review.review(copies, "device");
+  assert.equal(shown.bytes, 8);
+  fs.unlinkSync(shared);
+  assert.equal(await review.review(copies, "device", shown.ticket), null);
+  const next = await review.review(copies, "device");
+  assert.equal(next.bytes, 12);
+  assert.deepEqual(await review.review(copies, "device", next.ticket), { released: 12 });
+  assert.deepEqual(fs.readdirSync(base), []);
+});
