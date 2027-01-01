@@ -11,9 +11,9 @@ mod mac_menu;
 #[cfg(target_os = "macos")]
 mod mac_move;
 #[cfg(target_os = "macos")]
-pub use mac_move::service_unavailable;
-#[cfg(target_os = "macos")]
 pub use mac::*;
+#[cfg(target_os = "macos")]
+pub use mac_move::service_unavailable;
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]

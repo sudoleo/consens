@@ -21,6 +21,7 @@ use serde_json::{Value, json};
 const ID: &str = "io.consens.desktop";
 const NAME: &str = "consens.app";
 const STAGE: &str = ".consens-install";
+const RETIRED: &str = ".consens-retired";
 const LEGACY: &str = ".consens-old.app";
 const PATIENCE: Duration = Duration::from_secs(60);
 const TRIAL: &str = "--consens-trial";
@@ -394,7 +395,14 @@ fn resume(stage: &Path) -> Result<(Plan, fs::File)> {
         return Err(Issue::Backup);
     }
     let file = fs::OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK).open(stage.join("plan.json"))?;
-    file.try_lock().map_err(|_| Issue::Backup)?;
+    // A closing installer may still hold the lock when its successor starts.
+    for attempt in 0..=10 {
+        match file.try_lock() {
+            Ok(()) => break,
+            Err(fs::TryLockError::WouldBlock) if attempt < 10 => std::thread::sleep(Duration::from_millis(50)),
+            Err(_) => return Err(Issue::Backup),
+        }
+    }
     if !file.metadata()?.is_file() || file.metadata()?.len() > 4096 {
         return Err(Issue::Backup);
     }
@@ -422,62 +430,96 @@ fn markers(stage: &Path, file: &fs::File) -> Result<(bool, bool)> {
     if ready && reverting { Err(Issue::Backup) } else { Ok((ready, reverting)) }
 }
 
-fn inventory(app: &Path) -> bool {
-    fn known(folder: &Path, names: &[&str]) -> bool {
-        fs::read_dir(folder).is_ok_and(|mut entries| {
-            entries.all(|entry| {
-                let Ok(entry) = entry else { return false };
-                let Ok(kind) = entry.file_type() else { return false };
-                let Ok(name) = entry.file_name().into_string() else { return false };
-                if !names.contains(&name.as_str()) {
-                    return false;
+// Take an inventory before touching a single file. Remove only those entries,
+// never a whole directory tree that might have gained other contents.
+fn inventory(app: &Path) -> Result<Vec<(PathBuf, u64, bool)>> {
+    fn visit(folder: &Path, names: &[&str], paths: &mut Vec<(PathBuf, u64, bool)>) -> Result<()> {
+        let directory = fs::symlink_metadata(folder)?;
+        if !directory.is_dir() {
+            return Err(Issue::Backup);
+        }
+        for entry in fs::read_dir(folder)? {
+            let entry = entry?;
+            let name = entry.file_name().into_string().map_err(|_| Issue::Backup)?;
+            if !names.contains(&name.as_str()) {
+                return Err(Issue::Backup);
+            }
+            let allowed: &[&str] = match name.as_str() {
+                "Contents" => &["Info.plist", "MacOS", "Resources", "_CodeSignature", "CodeResources"],
+                "MacOS" => &["consens", "consens-connect"],
+                "Resources" => &["consens.icns", "connect.mjs", "node-license.txt", "version.txt"],
+                "_CodeSignature" => &["CodeResources"],
+                _ => {
+                    let info = fs::symlink_metadata(entry.path())?;
+                    if !info.is_file() || info.nlink() != 1 {
+                        return Err(Issue::Backup);
+                    }
+                    paths.push((entry.path(), info.ino(), false));
+                    continue;
                 }
-                let allowed: &[&str] = match name.as_str() {
-                    "Contents" => &["Info.plist", "MacOS", "Resources", "_CodeSignature", "CodeResources"],
-                    "MacOS" => &["consens", "consens-connect"],
-                    "Resources" => &["consens.icns", "connect.mjs", "node-license.txt", "version.txt"],
-                    "_CodeSignature" => &["CodeResources"],
-                    _ => return kind.is_file(),
-                };
-                kind.is_dir() && known(&entry.path(), allowed)
-            })
-        })
+            };
+            visit(&entry.path(), allowed, paths)?;
+        }
+        paths.push((folder.into(), directory.ino(), true));
+        Ok(())
     }
-    known(app, &["Contents"])
+    let mut paths = Vec::new();
+    if present(app) {
+        visit(app, &["Contents"], &mut paths)?;
+    }
+    Ok(paths)
 }
 
-// Move out of the installation slot before cleanup. An interruption here
-// must leave the verified application available for the next launch.
-fn retire(folder: &Path, plan: &Plan, lock: &fs::File, old: bool) -> Result<()> {
+fn clean(folder: &Path, plan: &Plan, lock: &fs::File, old: bool, expected: (bool, bool)) -> Result<()> {
     let there = folder.join(NAME);
-    let stage = folder.join(STAGE);
-    let expected = markers(&stage, lock)?;
-    if present(&stage.join(NAME)) && !inventory(&stage.join(NAME)) {
-        return Err(Issue::Backup);
-    }
-    let temp = private(folder)?;
-    let done = temp.join("done");
-    exchange(&stage, &done, false)?;
-    sync(folder)?;
-    checkpoint("retired");
+    let done = folder.join(RETIRED);
     let other = done.join(NAME);
     let intact = if old { plan.check(&other, &there) } else { plan.check(&there, &other) };
-    if !intact || markers(&done, lock)? != expected || (present(&other) && !inventory(&other)) {
+    if !intact || markers(&done, lock)? != expected {
         return Err(Issue::Backup);
     }
-    if present(&other) {
-        fs::remove_dir_all(other)?;
-    }
-    for name in ["started", "reverting", "plan.json"] {
-        let path = done.join(name);
-        if present(&path) {
+    for (path, inode, directory) in inventory(&other)? {
+        let info = fs::symlink_metadata(&path)?;
+        if info.ino() != inode || info.is_dir() != directory || info.is_symlink() {
+            return Err(Issue::Backup);
+        }
+        if directory {
+            fs::remove_dir(path)?;
+        } else {
             fs::remove_file(path)?;
         }
     }
+    if markers(&done, lock)? != expected {
+        return Err(Issue::Backup);
+    }
+    for (remove, name) in [(expected.0, "started"), (expected.1, "reverting"), (true, "plan.json")] {
+        if remove {
+            fs::remove_file(done.join(name))?;
+        }
+    }
     fs::remove_dir(done)?;
-    fs::remove_dir(temp)?;
     checkpoint("cleaned");
     Ok(())
+}
+
+fn retry_cleanup(folder: &Path) -> Result<()> {
+    let done = folder.join(RETIRED);
+    let (plan, lock) = resume(&done)?;
+    let expected = markers(&done, &lock)?;
+    let old = !expected.0 && plan.previous.is_some();
+    clean(folder, &plan, &lock, old, expected)
+}
+
+// Vacate the installation slot atomically. An interruption leaves a locked
+// plan in a known place, which a later start can verify again.
+fn retire(folder: &Path, plan: &Plan, lock: &fs::File, old: bool) -> Result<()> {
+    let stage = folder.join(STAGE);
+    let expected = markers(&stage, lock)?;
+    inventory(&stage.join(NAME))?;
+    exchange(&stage, &folder.join(RETIRED), false)?;
+    sync(folder)?;
+    checkpoint("retired");
+    clean(folder, plan, lock, old, expected)
 }
 
 impl Plan {
@@ -506,7 +548,12 @@ fn install(app: &Path, folder: &Path, socket: &Path) -> Result<Launch> {
     }
     let resuming = present(&stage);
     let (plan, lock) = if resuming {
-        resume(&stage).map_err(|_| Issue::Backup)?
+        resume(&stage).map_err(|error| {
+            #[cfg(test)]
+            eprintln!("Cannot lock or read installation plan: {error:?}");
+            let _ = error;
+            Issue::Backup
+        })?
     } else {
         let active = status(socket)?;
         let source = inspect(app)?;
@@ -525,7 +572,10 @@ fn install(app: &Path, folder: &Path, socket: &Path) -> Result<Launch> {
         publish(app, folder, previous, &source)?
     };
     checkpoint("prepared");
-    let (ready, reverting) = markers(&stage, &lock)?;
+    let (ready, reverting) = markers(&stage, &lock).inspect_err(|_| {
+        #[cfg(test)]
+        eprintln!("Inconsistent installation markers");
+    })?;
     if plan.check(&fresh, &there) {
         if ready {
             return Err(Issue::Backup);
@@ -562,6 +612,8 @@ fn install(app: &Path, folder: &Path, socket: &Path) -> Result<Launch> {
         }
         return restore(&plan, folder, socket, &lock);
     } else {
+        #[cfg(test)]
+        eprintln!("Unexpected copies: installed {:?}, staged {:?}, previous {:?}, next {:?}", inspect(&there), inspect(&fresh), plan.previous, plan.next);
         return Err(Issue::Backup);
     }
     if !plan.check(&there, &fresh) {
@@ -634,9 +686,9 @@ fn progress(reply: Option<&Value>, de: bool) -> Option<String> {
     let reason = if answer["online"] == false {
         say("Connect ist gerade offline. Prüfe deine Internetverbindung.", "Connect is offline. Check your internet connection.")
     } else if holding["answers"].as_u64().unwrap_or_default() > 0 {
-        say("Das Update wartet auf laufende Antworten. Lass sie in Ruhe fertig werden.", "The update is waiting for replies to finish.")
+        say("Das Update wartet, bis alle Antworten fertig sind.", "The update is waiting for replies to finish.")
     } else if holding["projects"].as_array().is_some_and(|p| !p.is_empty()) {
-        say("Das Update wartet auf ein Projekt. Wenn du fertig bist, wähle in der Vorschau „Projekt stoppen“.", "The update is waiting for a project. When you’re ready, choose “Stop the project” in the preview.")
+        say("Das Update wartet auf ein Projekt. Wenn du fertig bist, wähle „Projekt stoppen“ in der Vorschau.", "The update is waiting for a project. When you’re ready, choose “Stop the project” in the preview.")
     } else if holding["viewing"] == true {
         say("Schließe den Browser oder Simulator neben dem Chat, wenn du fertig bist.", "Close the browser or simulator beside the chat when you’re ready.")
     } else if holding["other"] == true || answer["busy"] == true {
@@ -657,7 +709,7 @@ fn progress(reply: Option<&Value>, de: bool) -> Option<String> {
 fn wait_for_service(socket: &Path) -> bool {
     use block2::RcBlock;
     use objc2::MainThreadMarker;
-    use objc2_app_kit::{NSApplication, NSTextField};
+    use objc2_app_kit::{NSApplication, NSTextAlignment, NSTextField};
     use std::sync::mpsc;
 
     let Some(main) = MainThreadMarker::new() else { return false };
@@ -679,7 +731,7 @@ fn wait_for_service(socket: &Path) -> bool {
     let initial = if de { "Status wird geprüft …" } else { "Checking status…" };
     let detail = NSTextField::labelWithString(&NSString::from_str(initial), main);
     unsafe {
-        let _: () = msg_send![&*detail, setAlignment: 2isize];
+        detail.setAlignment(NSTextAlignment::Center);
         let _: () = msg_send![&*detail, setLineBreakMode: 0isize];
         let _: () = msg_send![&*detail, setMaximumNumberOfLines: 0isize];
         let _: () = msg_send![&*detail, setFrameSize: NSSize::new(286.0, 84.0)];
@@ -694,9 +746,9 @@ fn wait_for_service(socket: &Path) -> bool {
             }
         });
         let (Some(timers), Some(loops)) = (AnyClass::get(c"NSTimer"), AnyClass::get(c"NSRunLoop")) else { return false };
-        let timer: Retained<AnyObject> = msg_send![timers, timerWithTimeInterval: 0.2f64 repeats: true block: &*update];
+        let timer: Retained<AnyObject> = msg_send![timers, timerWithTimeInterval: 0.2f64, repeats: true, block: &*update];
         let events: Retained<AnyObject> = msg_send![loops, currentRunLoop];
-        let _: () = msg_send![&*events, addTimer: &*timer forMode: &*NSString::from_str("NSModalPanelRunLoopMode")];
+        let _: () = msg_send![&*events, addTimer: &*timer, forMode: &*NSString::from_str("NSModalPanelRunLoopMode")];
         let ready = loop {
             let choice: isize = msg_send![&*alert, runModal];
             if choice != 1000 {
@@ -727,7 +779,7 @@ pub fn settle() -> bool {
     let socket = socket(&home);
     let folder = if !passing {
         let Some(parent) = app.parent() else { return false };
-        if on_trial() || (parent != system && parent != personal) || app != parent.join(NAME) || !present(&parent.join(STAGE)) {
+        if on_trial() || (parent != system && parent != personal) || app != parent.join(NAME) {
             return false;
         }
         parent
@@ -736,6 +788,12 @@ pub fn settle() -> bool {
     } else {
         system
     };
+    if present(&folder.join(RETIRED)) {
+        let _ = retry_cleanup(folder);
+    }
+    if !passing && !present(&folder.join(STAGE)) {
+        return false;
+    }
     let mut target = folder;
     let result = loop {
         match install(&app, target, &socket) {
@@ -1015,6 +1073,45 @@ mod tests {
         fs::write(fresh.join("Contents/Info.plist"), "incomplete").unwrap();
         assert_eq!(install(&source, &place.0, &socket), Err(Issue::Backup));
         assert!(same(&target, &plan.next) && fresh.exists());
+    }
+
+    #[test]
+    fn a_late_unknown_file_survives_cleanup_even_inside_the_backup() {
+        let place = Place::new("late");
+        let target = place.app(NAME, "1.0.0");
+        let source = place.app("from.app", "2.0.0");
+        let stage = place.0.join(STAGE);
+        let done = place.0.join(RETIRED);
+        let (_, lock) = publish(&source, &place.0, Some(inspect(&target).unwrap()), &inspect(&source).unwrap()).unwrap();
+        exchange(&stage.join(NAME), &target, true).unwrap();
+        mark(&stage, "started").unwrap();
+        exchange(&stage, &done, false).unwrap();
+        drop(lock);
+        for file in [done.join("extra"), done.join(NAME).join("Contents/MacOS/extra")] {
+            fs::write(&file, "keep").unwrap();
+            assert!(retry_cleanup(&place.0).is_err());
+            assert_eq!(fs::read_to_string(&file).unwrap(), "keep");
+            assert!(done.join(NAME).exists());
+            fs::remove_file(file).unwrap();
+        }
+        retry_cleanup(&place.0).unwrap();
+        assert!(!done.exists());
+    }
+
+    #[test]
+    fn rollback_reports_an_unwritable_parent_and_keeps_both_copies() {
+        let place = Place::new("rollback");
+        let target = place.app(NAME, "1.0.0");
+        let source = place.app("from.app", "2.0.0");
+        let stage = place.0.join(STAGE);
+        let (plan, lock) = publish(&source, &place.0, Some(inspect(&target).unwrap()), &inspect(&source).unwrap()).unwrap();
+        exchange(&stage.join(NAME), &target, true).unwrap();
+        fs::set_permissions(&place.0, fs::Permissions::from_mode(0o500)).unwrap();
+        let reply = restore(&plan, &place.0, &place.0.join("connect.sock"), &lock);
+        fs::set_permissions(&place.0, fs::Permissions::from_mode(0o700)).unwrap();
+        assert_eq!(reply, Err(Issue::Permission));
+        assert!(plan.check(&target, &stage.join(NAME)));
+        assert_eq!(restore(&plan, &place.0, &place.0.join("connect.sock"), &lock), Ok(Launch::Installed));
     }
 
     #[test]

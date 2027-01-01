@@ -17721,7 +17721,8 @@ Verteilung in [`docs/connect.md`](connect.md#einrichten-ohne-terminal-mac-und-wi
   `stay.rs` bestätigt den Start der neuen Kopie nach der ersten Programmmeldung.
   Die Kopien, `plan.json` und die Markierungen `started` und `reverting` erlauben
   den Wiederanlauf nach einem Abbruch. Das Aufräumen einer abgeschlossenen
-  Installation ist vom Start getrennt. Bei älteren Terminaldiensten liest
+  Installation ist vom Start getrennt. `.consens-retired` erlaubt die erneute
+  Prüfung der Reste beim nächsten Öffnen. Bei älteren Terminaldiensten liest
   das Wartefenster Version und Wartegrund über den Kontrollsocket und setzt
   die Installation nach bestätigtem Leerlauf fort. `mac_adoption.rs` stellt bei einem
   frühen Ende des Probestarts auch den unveränderten Terminaldienst wieder her.

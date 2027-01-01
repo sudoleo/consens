@@ -94,7 +94,7 @@ async function probe(phase) {
   const image = path.join(root, "full.dmg");
   const full = phase === "full";
   if (full) {
-    run("/usr/bin/hdiutil", ["create", "-quiet", "-size", "740m", "-fs", "HFS+", "-volname", "consens-test", "-type", "UDIF", image]);
+    run("/usr/bin/hdiutil", ["create", "-quiet", "-size", "770m", "-fs", "APFS", "-volname", "consens-test", "-type", "UDIF", image]);
     run("/usr/bin/hdiutil", ["attach", "-quiet", "-nobrowse", "-noautoopen", "-owners", "on", "-mountpoint", folder, image]);
   }
   try {
@@ -114,7 +114,7 @@ async function probe(phase) {
       if (filler) fs.unlinkSync(filler);
     }
     if (denied || full) await launch(home, phase, false);
-    assert(!fs.existsSync(stage), phase);
+    assert(!fs.existsSync(stage) && !fs.existsSync(path.join(folder, ".consens-retired")), phase);
   } finally {
     if (full) run("/usr/bin/hdiutil", ["detach", "-force", folder]);
     fs.rmSync(home, { recursive: true, force: true });

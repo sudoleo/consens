@@ -31,7 +31,7 @@ export async function picture(child, name, words, click) {
     await sleep(650);
     hand("picture", id, image);
     text = hand("text", image);
-    return words.test(text);
+    return words.test(text.replace(/\s+/g, " "));
   }, 25_000).catch(() => assert.fail(name + " expected " + words + ", read: " + text));
   assert.equal(hand("icon", image), "consens", name);
   console.log("ok   " + name + " · " + text.replaceAll("\n", " "));

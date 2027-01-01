@@ -1,6 +1,6 @@
 /** On an empty hosted Mac only. Register a service, let it update itself and hand over to the installed app. */
 import assert from "node:assert/strict";
-import { generateKeyPairSync, sign } from "node:crypto";
+import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import { once } from "node:events";
 import fs from "node:fs";
 import os from "node:os";
@@ -34,7 +34,12 @@ function change(text, before, after) {
   return text.replace(before, () => after);
 }
 const input = JSON.stringify(new URL("./mac-activity.mjs", import.meta.url).href);
-const archive = fs.readFileSync("static/connect/consens-connect-1.17.19.mjs", "utf8");
+// Only the latest two downloads stay in static/connect.
+const archivedFile = "static/connect/consens-connect-1.17.19.mjs";
+const revision = "aebf937398854f17b2caaeb8d2f55d888a24efe2";
+const archive = fs.existsSync(archivedFile) ? fs.readFileSync(archivedFile, "utf8")
+  : await (await fetch("https://raw.githubusercontent.com/sudoleo/consens/" + revision + "/" + archivedFile)).text();
+assert.equal(createHash("sha256").update(archive).digest("hex"), "abd173763fa94dd0e9b13a3bf1b5d0f31efe715f6fabe6f866d44200bb89753a");
 let old = change(archive, RELEASE_KEY, key);
 old = change(old, "drivers: drivers || realDrivers({ paths, log: log2, entry: entry3 }),", "drivers: (await import(" + input + ")).drivers,");
 old = change(old, "await app.start();\n  askAnew(", "await app.start();\n  (await import(" + input + ")).project(app, paths);\n  askAnew(");

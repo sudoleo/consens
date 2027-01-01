@@ -411,6 +411,10 @@ async function move(app, dmg) {
             restore: confirm ? /version wiederherstellen|restore version/i : cancel };
           await ui.picture(child, file, expected[name], action[name]);
           if (name === "service") {
+            legacy = "answer";
+            await ui.picture(child, file + "-answer", /Antworten|replies/i);
+            legacy = "unknown";
+            await ui.picture(child, file + "-restart", /nicht verfügbar|unavailable/i);
             legacy = "offline";
             await ui.picture(child, file + "-offline", /offline/i, /später|later/i);
           }
@@ -428,12 +432,13 @@ async function move(app, dmg) {
         status: () => {
           queries++;
           if (legacy === "unknown") return {};
-          return legacy ? { pid: process.pid, version: "1.17.19", online: legacy !== "offline", update: { available: "90.0.0", holding: { projects: ["demo"] } } } : { pid: process.pid, busy: true };
+          return legacy ? { pid: process.pid, version: "1.17.19", online: legacy !== "offline", update: { available: "90.0.0", holding: { answers: legacy === "answer" ? 1 : 0, projects: ["demo"] } } } : { pid: process.pid, busy: true };
         },
         stop: () => { stops++; },
       });
       try {
         await defer("busy");
+        await defer("busy", "en");
         check("busy terminal service stays untouched", queries > 0 && stops === 0 && (await tell(paths, "status"))?.busy && !fs.existsSync(there),
           JSON.stringify({ queries, stops }));
         for (const language of ["de", "en"]) {
