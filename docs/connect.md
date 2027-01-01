@@ -3001,6 +3001,10 @@ Er läuft in der Login-Shell des Nutzers (zsh, bash oder fish, sonst `/bin/sh`),
 - Wer ins Projekt schreiben darf, kann ihn ändern. Deshalb fragt vor dem ersten Mal eine Karte mit dem ganzen Wortlaut
   (`access.setup: true`). „Immer“ gilt für dieses Projekt, genau diesen Wortlaut und diese Verbindung (`setups.json`). Auch mit Full Auto
   brauchen neue und geänderte Befehle diese eigene Freigabe. Unbeaufsichtigte Aufgaben lassen sie andernfalls weg.
+  „Einmal ausführen“, „In diesem Projekt immer ausführen“ und „Ohne diesen Befehl fortfahren“ gelten in Web, Desktop und Terminal.
+  Die Freigabe speichert einen Prüfwert für Projekt und Befehl und einen bereinigten Anzeigetext. Nur Einträge mit Anzeige gelten.
+  Bei `setup_commands: true` liest das Projektmenü mit signiertem `POST /access/folders/{folder}/setups {}` die Liste
+  `{setups: [{id, command}]}`. Mit `{remove: id}` löscht es vorher genau diesen Eintrag.
 - Mehr als 4096 Zeichen laufen nicht. Verwerfen, Aufräumen, Löschen und das Ende des Programms beenden ihn.
 
 **Fehlende Arbeitskopie.** Fehlt der Ordner eines Worktrees, legt die nächste Nachricht ihn auf seinem Branch neu an, ohne Rückfrage (`regrown` in `api.mjs`). Geht das nicht
@@ -4594,7 +4598,7 @@ Antwort an. Dort und im Fenster am Computer braucht es keine Unterschrift.
 Die lokale Bestätigung (`consent: 2`) umfasst alle Chats und geplanten Aufgaben, Befehle mit den Rechten
 der Person, Löschen und Datenversand ins Internet. „Ganzer Computer“ (`most: "all"`, `wholeConfirmed`)
 beinhaltet Full Auto. Bei „Deine Ordner“ (`folder`) braucht `folderAuto` eine eigene Bestätigung.
-„Neuer Ordner“ (`own`) setzt keine gemeinsame Freigabe. Erneutes Verbinden setzt die Wahl neu.
+Bei „Neuer Ordner“ (`own`) ist Full Auto auch als Einzelwahl und in geplanten Aufgaben aus. Erneutes Verbinden setzt die Wahl neu.
 `GET /access` nennt die Vorgabe (`full_auto`), eine offene Wahl (`needs_consent`) und den Zustand
 des Zugriffsfensters (`access_window`, fehlt ohne Fenster). Unter Einstellungen → Verbindungen oder (+) → Full Auto einrichten
 fordert die Seite das Fenster am Computer an (`POST /access/ask {what: "access"}`).

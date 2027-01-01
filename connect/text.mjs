@@ -377,6 +377,10 @@ In a single chat you can always choose less, and change this later: consens-conn
     "Dieses Gerät möchte deine Chats auf diesem Computer steuern: {name}\nEs zeigt diesen Code: {code}\n\nIst es deines und stimmt der Code? Erlauben? (j/n) ",
     "This device wants to control your chats on this computer: {name}\nIt shows this code: {code}\n\nIs it yours, and is the code the same? Allow? (y/n) ",
   ],
+  "asks.setup": [
+    "\nconsens · Einrichtungsbefehl dieses Projekts ausführen?{chat}\nEr läuft mit deinen Rechten. Du kannst die Erlaubnis im Projektmenü ändern.\n\n{text}\n\n  1  Einmal ausführen\n  2  In diesem Projekt immer ausführen\n  3  Ohne diesen Befehl fortfahren\n> ",
+    "\nconsens · Run this project’s setup command?{chat}\nIt runs with your permissions. You can change this in the project menu.\n\n{text}\n\n  1  Run once\n  2  Always run it in this project\n  3  Continue without this command\n> ",
+  ],
   "asks.command": ["\n{name} möchte{chat} diesen Befehl ausführen, mit deinen Rechten:\n\n{text}\n", "\n{name} wants to run this command{chat}, with your rights:\n\n{text}\n"],
   "asks.folder": ["Ordner: {folder}", "Folder: {folder}"],
   "asks.why": ["Begründung der KI: {why}", "The AI's reason: {why}"],

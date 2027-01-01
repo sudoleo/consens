@@ -104,7 +104,7 @@
       tools: App.connectTools?.read(raw?.tools) ?? null,
       // Whether the program finds a chat's folder by itself: then nobody has to see the choice (tucked).
       autoFolder: raw?.auto_folder === true,
-      accessWindow: raw?.access_window, needsConsent: raw?.needs_consent === true, originals: Array.isArray(raw?.originals) ? raw.originals : [],
+      setups: raw?.setup_commands === true, accessWindow: raw?.access_window, needsConsent: raw?.needs_consent === true, originals: Array.isArray(raw?.originals) ? raw.originals : [],
       fullAuto: raw?.consent === 2 && typeof raw.full_auto === "boolean" ? raw.full_auto : null,
       // Whether its chats go on by themselves after a limit (plan-later.js); null where nobody knows.
       goesOn: typeof raw?.later?.auto === "boolean" ? raw.later.auto : null,
@@ -152,7 +152,7 @@
       }
       own.loading = null;
       own.at = Date.now();
-      const seen = JSON.stringify([own.status, own.icons, own.most, own.asking, own.folders, own.key, own.devices, own.command, own.trouble, own.tools, own.goesOn, own.easy, own.fast, own.computer, own.balance, own.autoFolder, own.fullAuto, own.accessWindow, own.needsConsent, own.originals]);
+      const seen = JSON.stringify([own.status, own.icons, own.most, own.asking, own.folders, own.key, own.devices, own.command, own.trouble, own.tools, own.goesOn, own.easy, own.fast, own.computer, own.balance, own.autoFolder, own.fullAuto, own.setups, own.accessWindow, own.needsConsent, own.originals]);
       if (own.seen !== seen) { own.seen = seen; connect.changed(); }
       watch();
       return ok;
@@ -232,6 +232,7 @@
     const now = selected(id, chat), own = lane(id);
     if (own.fullAuto == null) return now;
     if (now.auto_off || now.auto === false) return { ...now, auto: false, follow_auto: false };
+    if (now.access === "own") return { ...now, auto: undefined, follow_auto: undefined };
     if (chat && now.auto) return now;
     if (!chat && once?.device === id && once.switched) return { ...now, auto: once.level.auto };
     const { auto, follow_auto, ...rest } = now;
@@ -261,7 +262,7 @@
 
   const planNow = () => connect.entry(App.agentChat?.pick?.())?.plan;
   // Only where a question could come at all. Not known yet: in a folder there is always one, for pages of the web.
-  const wouldAsk = (id, access, plan = planNow()) => Boolean(deviceOf(id)?.auto) && (lane(id).fullAuto != null || access === "folder" || (access === "own" && lane(id).commands?.[plan]?.own === "asks"));
+  const wouldAsk = (id, access, plan = planNow()) => Boolean(deviceOf(id)?.auto) && (lane(id).fullAuto != null ? access !== "own" : access === "folder" || (access === "own" && lane(id).commands?.[plan]?.own === "asks"));
   // As it was last switched for a new chat. Until then it is on in a folder, but only where the person gave the AI the
   // whole computer: a command it runs unasked reaches as far.
   const startsAuto = (id, { access, auto }) => wouldAsk(id, access) && (auto ?? (access === "folder" && lane(id).most === "all"));
@@ -269,7 +270,7 @@
 
   // Resolves to "" once it is so, else to why not in words; null where the person took the approval back.
   async function setAuto(on, { device, chat } = place() || {}) {
-    if (!device) return null;
+    if (!device || (on && lane(device).fullAuto != null && level(device, chat).access === "own")) return null;
     if (!chat) {
       if (lane(device).fullAuto != null && once?.device !== device) once = { device, level: level(device), chat: "" };
       if (apiece && once?.device !== device) once = { device, along: true, level: { ...OWN }, chat: "" };
@@ -941,7 +942,7 @@
     const { access } = hold;
     const { card: node, body, alert, title } = shell(`agent-ask-card is-plain is-permission is-${access.kind}`, ICONS[access.kind]);
     alert.prepend(given(el("span", "permission-source", "consens")));
-    given(title).append(...(access.once ? [t("Apply these changes to the project?")] : access.setup ? [t("May this project’s setup command run in the new worktree?")] : access.kind === "cloud" ? [t("May {provider} use your cloud computer?", { provider })] : access.kind === "computer" ? [t("May the AI use this computer itself?")] : access.kind === "network" ? around(access.whole ? "May the project load from the web, starting with {host}?" : access.loads ? "May the page {provider} has open load from {host}?" : access.page ? "May {provider} read pages from {host}?" : "May {provider} reach {host} with a command?", { provider, host: access.host })
+    given(title).append(...(access.once ? [t("Apply these changes to the project?")] : access.setup ? [t("Run this project’s setup command?")] : access.kind === "cloud" ? [t("May {provider} use your cloud computer?", { provider })] : access.kind === "computer" ? [t("May the AI use this computer itself?")] : access.kind === "network" ? around(access.whole ? "May the project load from the web, starting with {host}?" : access.loads ? "May the page {provider} has open load from {host}?" : access.page ? "May {provider} read pages from {host}?" : "May {provider} reach {host} with a command?", { provider, host: access.host })
       : [t(access.stays ? "May {provider} start this and leave it running?" : access.outside ? "May {provider} run this command outside the folder?" : "May {provider} run this command?", { provider })]));
     if (access.kind === "network") body.append(el("p", "agent-hold-note", access.whole
       ? "This lets the project load content from other websites in this chat."
@@ -973,12 +974,12 @@
       body.append(el("p", "agent-ask-request", "It then sees the screen, clicks and types in your programs, as you would. It types no passwords and waits while you use the mouse."),
         el("p", "agent-hold-note", "Your choice counts for all chats on this computer. You can change it in Settings under Connections."));
     }
-    const no = button(access.once ? "Cancel" : access.setup ? "Go on without it" : "Don’t allow", "text-link agent-hold-deny", () => decide("deny"));
-    const yes = button(access.target ? t("Merge into {target}", { target: access.target }) : access.setup ? "Run it" : ["network", "cloud"].includes(access.kind) ? (elsewhere ? "Allow for this task" : "Allow for this chat") : access.kind === "computer" ? "Allow" : "Allow once", "btn agent-hold-continue", () => decide(access.whole ? "always" : "continue"));
+    const no = button(access.once ? "Cancel" : access.setup ? "Continue without this command" : "Don’t allow", "text-link agent-hold-deny", () => decide("deny"));
+    const yes = button(access.target ? t("Merge into {target}", { target: access.target }) : access.setup ? "Run once" : ["network", "cloud"].includes(access.kind) ? (elsewhere ? "Allow for this task" : "Allow for this chat") : access.kind === "computer" ? "Allow" : "Allow once", "btn agent-hold-continue", () => decide(access.whole ? "always" : "continue"));
     // What goes on after the answer is asked about each time.
     if (access.stays) body.append(el("p", "agent-ask-request", "It runs without the usual limits until you stop it."));
     // One quiet choice beside yes and no: everything from here on, or where that cannot be had, this command.
-    if (access.setup) body.append(el("p", "agent-hold-note", "It stands in the project and prepares each new worktree, for example by installing packages. The AI begins without it as well."));
+    if (access.setup) body.append(el("p", "agent-hold-note", "It runs with your permissions. You can change this in the project menu."));
     if (hold.auto && !access.setup && !access.once) body.append(el("p", "agent-hold-note",
       "Full Auto allows commands to delete files and send data over the internet without asking. Turn it off under +."));
     const always = access.setup ? button("Always run it in this project", "text-link agent-hold-always", () => decide("always")) : hold.auto && !access.once ? button(elsewhere ? "Turn on Full auto for this task" : "Turn on Full auto for this chat", "text-link agent-hold-always", () => decide("auto")) : access.kind === "command" && !access.stays && !access.once

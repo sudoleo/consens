@@ -238,6 +238,10 @@ export class Terminal {
       }
       const answer = device ? await this.ask(this.text("asks.device", device)) : await this.put(open);
       if (answer === null) return 1;
+      if (!device && open.hold.access?.setup && !/^[123]$/.test(answer.trim())) {
+        put.delete(open.hold.id);
+        continue;
+      }
       if (!answer.trim()) continue;
       const done = await this.tell(device ? { do: YES.test(answer) ? "approve" : "decline", id: device.id }
         : { do: "decide", chat: open.chat, request: open.request, id: open.hold.id, ...decision(open.hold, answer) });
@@ -256,6 +260,7 @@ export class Terminal {
       return this.ask(this.text(multiple ? "asks.numbers" : "asks.number"));
     }
     if (access.kind === "network") return this.ask(this.text(access.loads ? "asks.loads" : access.page ? "asks.page" : "asks.network", { ...values, host: access.host }));
+    if (access.setup) return this.ask(this.text("asks.setup", { ...values, text: access.command }));
     this.say("asks.command", { ...values, text: access.command.split("\n").map((line) => `    ${line}`).join("\n") });
     if (access.folder) this.say("asks.folder", { folder: access.folder });
     if (access.why) this.say("asks.why", { why: access.why });
@@ -265,6 +270,7 @@ export class Terminal {
 
 /** The words typed after a question as the answer the program knows. Anything else is a no with these words as the reason. */
 function decision({ kind, access, multiple }, answer) {
+  if (access?.setup) return { action: { 1: "continue", 2: "always", 3: "deny" }[answer.trim()] };
   if (kind === "ask" && /^[\d\s,]+$/.test(answer)) {
     const numbers = answer.split(/[\s,]+/).filter(Boolean).map((number) => Number(number) - 1);
     return multiple ? { action: "choose", choices: numbers } : { action: "choose", choice: numbers.length === 1 ? numbers[0] : -1 };

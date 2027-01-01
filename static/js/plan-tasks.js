@@ -385,7 +385,7 @@
     function asksText() {
       const { project, conditional } = state;
       const current = item?.chat && App.connect.project(App.connect.chatId(target()?.device, item.chat));
-      if (!conditional && !current?.auto_off && lane()?.fullAuto) return t("Full auto is on for this computer. Commands and addresses won’t need your approval.");
+      if (project.access !== "own" && !conditional && !current?.auto_off && lane()?.fullAuto) return t("Full auto is on for this computer. Commands and addresses won’t need your approval.");
       if (project.access === "all" && lane()?.fullAuto == null && !current?.auto_off) return "";
       const waits = t("If a step needs your yes, the task waits for you for 40 minutes.");
       if (project.access !== "folder") return waits;
@@ -606,7 +606,8 @@
     const { access } = proposal.project;
     const current = App.connect.project(view.chatId);
     const asks = !item?.over && !item?.if_changed && !current?.auto && (current?.auto_off || !App.connectAccess.of(proposal.device)?.fullAuto) && App.connectAccess.wouldAsk(proposal.device, access, plan);
-    view.asks.textContent = asks ? t("Full auto is off in this chat. If a step needs your yes, the run waits for you and can fail meanwhile. If it should run without you, switch on “Full auto” at the folder button.") : "";
+    view.asks.textContent = !item?.over && access === "own" && App.connectAccess.of(proposal.device)?.fullAuto != null
+      ? t("Full Auto is off in New folder. If a step needs your approval, the task waits for you.") : asks ? t("Full auto is off in this chat. If a step needs your yes, the run waits for you and can fail meanwhile. If it should run without you, switch on “Full auto” at the folder button.") : "";
     view.asks.hidden = !asks;
     const schedule = item ? App.planSchedules.rhythmText(item) : scheduleText(scheduleOf(proposal.when), proposal.zone);
     view.settings.textContent = schedule;

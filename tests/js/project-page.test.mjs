@@ -1015,3 +1015,17 @@ describe("a new project", () => {
     expect([projects.all(), projects.fixes(), document.body.classList.contains("is-project-new")]).toEqual([[], false, false]);
   });
 });
+
+it("lists project setup commands and revokes just the selected permission", async () => {
+  const { window: { App }, document } = boot({ chats: [lead(1)] });
+  App.connectAccess.of = () => ({ setups: true });
+  App.connectAccess.ready = vi.fn(async () => true);
+  App.connect.ask = vi.fn(async (_, __, ___, { remove }) => ({ setups: [{ id: "c1", command: "npm ci" }, { id: "c2", command: "make" }].filter(one => one.id !== remove) }));
+  expect(menu(document)).toContain("Setup commands");
+  pick(document, "Setup commands");
+  await vi.waitFor(() => expect(document.querySelector(".bookmark-menu").textContent).toContain("npm ci"));
+  document.querySelector(".bookmark-menu button").click();
+  await vi.waitFor(() => expect(App.connect.ask).toHaveBeenLastCalledWith(MAC, "POST", "/access/folders/" + FOLDER.slice(17) + "/setups", { remove: "c1" }, { sign: true }));
+  await vi.waitFor(() => expect(document.querySelector(".bookmark-menu").textContent).not.toContain("npm ci"));
+  expect(document.querySelector(".bookmark-menu").textContent).toContain("make");
+});

@@ -92,7 +92,7 @@ export const publicProject = (chat) => {
   const { id, name, access } = chat?.project || OWN;
   // A chat that includes unsigned messages cannot follow the default.
   const off = chat?.autoOff || (chat?.turn_count && chat.signed !== true && !chat.allowed?.auto);
-  return { id, name, access, ...(keyed(chat) ? { keyed: true } : {}), ...(off ? { auto_off: true } : chat?.allowed?.auto?.consent === 2 ? { auto: true } : chat?.allowed?.follow?.consent === 2 ? { follow_auto: true } : {}), ...(chat?.allowed?.cloud ? { cloud: true } : {}), ...(access !== "own" && (chat?.twin || chat?.apart) ? { copy: true, ...(chat.twin?.tree ? { tree: true } : {}) } : {}) };
+  return { id, name, access, ...(keyed(chat) ? { keyed: true } : {}), ...(off ? { auto_off: true } : access === "own" ? {} : chat?.allowed?.auto?.consent === 2 ? { auto: true } : chat?.allowed?.follow?.consent === 2 ? { follow_auto: true } : {}), ...(chat?.allowed?.cloud ? { cloud: true } : {}), ...(access !== "own" && (chat?.twin || chat?.apart) ? { copy: true, ...(chat.twin?.tree ? { tree: true } : {}) } : {}) };
 };
 
 export class Access {
@@ -250,7 +250,7 @@ export class Access {
     const known = devices.find(({ id }) => id === key);
     const waiting = this.asked().find(({ id }) => id === key);
     return {
-      most, consent: 2, full_auto: this.fullAuto, ...((most === "all" || this.state.folderAuto) && !this.state.consent ? { needs_consent: true } : {}),
+      most, setup_commands: true, consent: 2, full_auto: this.fullAuto, ...((most === "all" || this.state.folderAuto) && !this.state.consent ? { needs_consent: true } : {}),
       originals: (this.state.originals || []).filter(({ id }) => this.original(id)).map(({ id }) => id), asking: this.asking, now: this.now(), folders: listed.map((folder) => this.publicFolder(folder, listed)),
       chosen: chosen && folders.some(({ id, removed }) => id === chosen.id && !removed) ? chosen : null, commands,
       key: { id: key, state: known ? "allowed" : waiting ? "waiting" : "unknown", code: waiting?.code || "" },

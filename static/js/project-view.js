@@ -315,9 +315,10 @@
     const where = { computer: computer() }, name = { name: view.ui.title() };
     const now = project();
     const retry = [t("Try again"), () => begin()];
+    const unrestricted = ["windows", "win32", "linux"].includes(device(view.chat)?.platform);
     const cards = {
       starting: () => ({ title: t("{name} is starting…", name), log: now?.output, quiet: true }),
-      ended: () => ({ title: t("{name} is not running", name), text: ENDS[now?.code] ? t(ENDS[now.code], where) : "", log: ["stopped", "ended", "unseen", "restart"].includes(now?.code) ? "" : now?.output, command: now?.command, action: [t("Start again"), startAgain] }),
+      ended: () => ({ title: t("{name} is not running", name), text: [ENDS[now?.code] && t(ENDS[now.code], where), unrestricted && t("The command can change files outside the folder too.")].filter(Boolean).join(" "), log: ["stopped", "ended", "unseen", "restart"].includes(now?.code) ? "" : now?.output, command: now?.command, action: [t(unrestricted ? "Start with your permissions" : "Start again"), startAgain] }),
       gone: () => ({ title: t("This project is no longer there"), text: t("Ask in the chat to start it again.") }),
       offline: () => ({ title: t("{computer} isn’t reachable.", where), text: t("It may be asleep or switched off. The project comes back here by itself.") }),
       unapproved: () => ({ title: t("Allow this device on {computer} once", where), text: t("Then you can look at your projects from here."), action: [t("Allow"), () => begin()] }),

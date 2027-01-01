@@ -582,6 +582,8 @@ export class ClaudeSession {
     this.record = review ? "" : session;
     // Side questions stream their answer. Titles and suggestions run without search.
     this.review = review && !side && search;
+    this.checkRead = !review && !mend;
+    this.reads = pictures ? [...reads, pictures] : reads;
     if (access === "read" && (commands || tools)) throw Object.assign(new Error("policy"), { code: "sandbox_unavailable" });
     Object.assign(this, { workspace, access, commands, commandLimit, patience, onSuggestion, onSpent, spent: {} });
     this.servers = new OwnServers(review || mend ? [] : servers, access);
@@ -725,7 +727,7 @@ export class ClaudeSession {
     }
     const withdrawn = new Promise((resolve) => { this.asked.set(id, resolve); });
     const response = turn?.hold && request.subtype === "can_use_tool"
-      ? await claudePermission(request, { access: this.access, commands: this.commands, folder: this.workspace, there: turn.there, hold: turn.awaited.through(turn.hold), withdrawn, emit: turn.emit }).catch(() => null) : null;
+      ? await claudePermission(request, { access: this.access, commands: this.commands, folder: this.workspace, reads: this.reads, checkRead: this.checkRead, there: turn.there, hold: turn.awaited.through(turn.hold), withdrawn, emit: turn.emit }).catch(() => null) : null;
     this.asked.delete(id);
     this.lines.send({ type: "control_response", response: { subtype: "success", request_id: id, response: response || { behavior: "deny", message: "Not available here." } } });
   }

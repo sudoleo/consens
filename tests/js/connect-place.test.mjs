@@ -43,6 +43,8 @@ describe('the menu of places', () => {
     row('original').click();
     await vi.waitFor(() => expect(App.connect.ask).toHaveBeenCalledWith(DEVICE, 'POST', '/access/folders/' + FOLDER.id + '/original', { on: true, consent: 2 }, { sign: true }));
     expect(App.confirm.mock.calls[0][0].body).toContain('Without Git');
+    expect(App.confirm.mock.calls[0][0].body).toContain('existing chats');
+    expect(row('auto').textContent).toContain('cached');
   });
 
   it('describes a regular chat with a prepared folder as a regular chat', () => {

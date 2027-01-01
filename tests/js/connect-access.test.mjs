@@ -892,6 +892,13 @@ describe('Full auto', () => {
     expect(await reload.App.connectAccess.forMessage(DEVICE)).toEqual({ ...project('folder'), auto: false });
   });
 
+  it('does not follow Full Auto in New folder', async () => {
+    const { App } = await boot({ auto: 1, access: { consent: 2, full_auto: true } });
+    await App.connectAccess.choose('own');
+    expect(App.connectAccess.here().auto).toBe(null);
+    expect(await App.connectAccess.forMessage(DEVICE)).toEqual(project('own'));
+  });
+
   it('keeps an explicit off in a draft across levels and reloads', async () => {
     const options = { auto: 1, access: { auto_folder: true, consent: 2, full_auto: true } };
     const { App, w } = await boot(options);
@@ -1237,9 +1244,10 @@ describe('questions', () => {
     const node = App.connectAccess.card({ access: { kind: 'command', command: 'npm ci', folder: '', setup: true } }, { decide, provider: 'Claude', status: () => el('p'), actions: (...all) => { const box = el('div'); box.append(...all.filter(Boolean)); return box; },
       shell() { const card = el('section'), body = el('div'), alert = el('div'), title = el('h2'); alert.append(title); body.append(alert); card.append(body); return { card, body, alert, title }; },
       button(words, className, run) { const made = el('button'); made.className = className; made.textContent = words; made.addEventListener('click', run); return made; } });
-    expect([node.querySelector('h2').textContent, node.textContent.includes('npm ci')]).toEqual(['May this project’s setup command run in the new worktree?', true]);
+    expect([node.querySelector('h2').textContent, node.textContent.includes('npm ci')]).toEqual(['Run this project’s setup command?', true]);
+    expect(node.textContent).toContain('your permissions');
     const buttons = [...node.querySelectorAll('.agent-hold-deny, .agent-hold-always, .agent-hold-continue')];
-    expect(buttons.map(one => one.textContent)).toEqual(['Go on without it', 'Always run it in this project', 'Run it']);
+    expect(buttons.map(one => one.textContent)).toEqual(['Continue without this command', 'Always run it in this project', 'Run once']);
     buttons.forEach(one => one.click());
     expect(decide.mock.calls.map(call => call[0])).toEqual(['deny', 'always', 'continue']);
   });

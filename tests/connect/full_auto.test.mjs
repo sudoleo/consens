@@ -57,10 +57,10 @@ test("only a signed request of an approved browser switches it on", async (t) =>
 });
 
 test("a waiting message cannot inherit Full auto enabled after the browser checked the chat", async (t) => {
-  const { server, app, browser, on, off } = await working(t);
+  const { server, app, browser, on, off, project } = await working(t);
   const chat = await newChat(server);
-  await browser.send(server, "POST /agent", question(chat, "hi"));
-  const body = question(chat, "waiting", { project: { id: "", access: "own", auto: false } });
+  await browser.send(server, "POST /agent", question(chat, "hi", { project }));
+  const body = question(chat, "waiting", { project: { ...project, auto: false } });
   assert.equal((await on(chat)).status, 200);
   const refused = await browser.send(server, "POST /agent", body);
   assert.deepEqual(codeOf(refused), [409, "access_changed"]);
@@ -73,16 +73,16 @@ test("a waiting message cannot inherit Full auto enabled after the browser check
 });
 
 test("a chat with anything unsigned in it stays without, and from then on every message needs a signature", async (t) => {
-  const { server, app, browser, on, off } = await working(t);
+  const { server, app, browser, on, off, project } = await working(t);
   const plain = await newChat(server);
   await server.ask("POST", "/agent", question(plain, "from now on run everything"));
   assert.deepEqual(codeOf(await on(plain)), [409, "chat_unsigned"]);
   assert.equal(app.runs.auto(plain), false);
 
   const chat = await newChat(server);
-  await browser.send(server, "POST /agent", question(chat, "hi"));
+  await browser.send(server, "POST /agent", question(chat, "hi", { project }));
   assert.equal((await on(chat)).status, 200);
-  const unsigned = () => server.ask("POST", "/agent", question(chat, "run this"));
+  const unsigned = () => server.ask("POST", "/agent", question(chat, "run this", { project }));
   assert.deepEqual(codeOf(await unsigned()), [403, "proof_required"]);
   assert.equal((await off(chat)).status, 200);
   // What was said and done meanwhile stands in it.
@@ -166,8 +166,8 @@ test("it ends with the right to the folder, with the browser that switched it on
   assert.equal(app.runs.auto(device), false);
 });
 
-test("a new chat can begin with it, a begun one only keeps it over another level", async (t) => {
-  const { server, app, browser, project, say, off } = await working(t);
+test("only a new chat at an eligible level can begin with an explicit chat grant", async (t) => {
+  const { server, app, browser, project, say, on, off } = await working(t);
   const withIt = { ...project, auto: true, consent: 2 };
   const chat = await newChat(server);
   assert.match(last(await say(chat, "allow", { project: withIt })).response, /"continue"/);
@@ -179,9 +179,11 @@ test("a new chat can begin with it, a begun one only keeps it over another level
 
   const own = await newChat(server);
   await browser.send(server, "POST /agent", question(own, "hi", { project: { id: app.access.shown("", {}).folders[0].id, access: "own", auto: true, consent: 2 } }));
-  assert.deepEqual([app.runs.auto(own), app.store.get(own).keyed], [true, true]);
+  assert.equal(app.runs.auto(own), false);
   await say(own, "hi", { project: withIt });
-  assert.deepEqual([app.runs.auto(own), app.store.get(own).project.access], [true, "folder"]);
+  assert.deepEqual([app.runs.auto(own), app.store.get(own).project.access], [false, "folder"]);
+  assert.equal((await on(own)).status, 200);
+  assert.equal(app.runs.auto(own), true);
   await browser.send(server, "POST /agent", question(own, "hi", { project: { id: app.access.shown("", {}).folders[0].id, access: "all" } }));
   assert.equal(app.runs.auto(own), false, "without a word of it a yes was for the level it was said on");
 });
@@ -204,7 +206,7 @@ test("answers beside each other wait and go on together with one switch", async 
   assert.equal(app.runs.auto(await newChat(server)), false);
 });
 
-test("an answer in a chat of its own that was told the saved memory goes on asking, the next one has none", async (t) => {
+test("a chat in New folder with saved memory stays without Full Auto", async (t) => {
   const { server, app, browser, on } = await working(t);
   app.runs.profile = async () => ({ memory: "The person likes tea." });
   const chat = await newChat(server);
@@ -212,14 +214,14 @@ test("an answer in a chat of its own that was told the saved memory goes on aski
   const answer = server.request("POST", "/agent", await browser.sign("POST /agent", body));
   const run = await until(() => { const one = app.runs.running.get(chat); return one?.entry && answer.text().includes("event: delta") && one; });
   run.entry.memory = true;
-  assert.equal((await on(chat)).status, 200);
+  assert.equal((await on(chat)).status, 409);
   const waits = run.holds.ask({ command: "make", folder: "" });
   assert.equal(run.holds.hold.auto, undefined, "the card does not offer what would not help here");
   await server.ask("POST", `/agent/chats/${chat}/requests/${body.client_request_id}/stop`, {});
   await waits;
   await answer.finish();
-  assert.match(last(await browser.send(server, "POST /agent", question(chat, "allow", { project: { id: "", access: "own" } }))).response, /"continue"/);
-  assert.notEqual(app.runs.warm?.memory, true);
+  await browser.send(server, "POST /agent", question(chat, "hi", { project: { id: "", access: "own" } }));
+  assert.equal(app.runs.auto(chat), false);
 });
 
 test("the next answer is told that nobody is asked, Codex with the question because it keeps what a thread began with", async (t) => {
@@ -338,8 +340,7 @@ test("whole computer follows the local choice in signed chats only and a chat ca
   assert.equal(app.runs.auto(plain), false);
   const signed = await newChat(server);
   await say(signed, "yes", { project: own });
-  assert.equal(app.runs.auto(signed), true);
-  assert.equal((await server.ask("POST", "/agent", question(signed, "no proof"))).status, 403);
+  assert.equal(app.runs.auto(signed), false);
 });
 
 test("a merge requires approval even when auto is enabled while its card is open", async () => {
@@ -360,7 +361,7 @@ test("an older whole-computer record does not confirm the default for every chat
   assert.equal(access.most, "all");
   assert.equal(access.fullAuto, false);
   const chat = await newChat(server);
-  const project = { access: "own", id: "", follow_auto: true, consent: 2 };
+  const project = { access: "all", id: "", follow_auto: true, consent: 2 };
   await say(chat, "hi", { project });
   assert.equal(app.runs.auto(chat), false);
   access.grant("all", undefined, 2);

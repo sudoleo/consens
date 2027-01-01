@@ -46,6 +46,11 @@ words! {
     access_all: "Alle Chats dürfen mit deinen Rechten überall Dateien lesen und ändern, Befehle ausführen und Internetadressen aufrufen, ohne zu fragen. Du kannst den Zugriff hier ändern.", "All chats can use your permissions to read and change files anywhere, run commands and open web addresses without asking. You can change access here.";
     access_folder: "Du wählst die Ordner aus. Für alles andere fragen die Chats nach.", "You choose the folders. Chats ask before doing anything else.";
     auto_off: "Full Auto ausschalten und die freigegebenen Ordner behalten.", "Turn off Full auto and keep the folders you allowed.";
+    setup_title: "Einrichtungsbefehl dieses Projekts ausführen?", "Run this project’s setup command?";
+    setup_text: "Er läuft mit deinen Rechten. Du kannst die Erlaubnis im Projektmenü ändern.", "It runs with your permissions. You can change this in the project menu.";
+    run_once: "Einmal ausführen", "Run once";
+    run_project: "In diesem Projekt immer ausführen", "Always run it in this project";
+    skip_command: "Ohne diesen Befehl fortfahren", "Continue without this command";
     merge_title: "Diese Änderungen ins Projekt übernehmen?", "Apply these changes to the project?";
     access_item: "Zugriff …", "Access …";
     save: "Übernehmen", "Save";

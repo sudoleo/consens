@@ -62,7 +62,7 @@ needs: own_plans
 If the access request below an answer fails to load, choose [[Retry]]. This only loads the question. To grant access choose [[Allow and continue]] and confirm on the computer if asked.
 
 There are three levels, chosen on the computer itself:
-- [[New folder]] gives each chat a folder of its own for your attachments. Full Auto starts off.
+- [[New folder]] gives each chat a folder of its own for your attachments. Full Auto stays off here. Commands you approve can reach other files.
 - [[Your folders]] lets you choose project folders. To use [[Full auto]] for all chats, confirm it separately on the computer.
 - [[Whole computer]] lets chats run commands with your permissions and open web addresses without asking after you confirm Full Auto. Commands can delete files even outside your folders and send data over the internet.
 

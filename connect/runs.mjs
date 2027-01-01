@@ -363,11 +363,11 @@ export class Runs {
     if (autoOff) chat = { ...chat, autoOff: true, allowed: { ...chat.allowed, auto: undefined, follow: undefined } };
     if (chat.allowed?.auto && chat.allowed.auto.consent !== 2) chat = { ...chat, allowed: { ...chat.allowed, auto: undefined } };
     // A scheduled run has its own signed order. A condition never authorizes extra access.
-    if (planned && !planned.order?.source && !tamed && signed && device && (!chat.turn_count || chat.signed) && this.access.fullAuto) {
+    if (place.access !== "own" && planned && !planned.order?.source && !tamed && signed && device && (!chat.turn_count || chat.signed) && this.access.fullAuto) {
       auto = device;
       follow = true;
     }
-    if (auto && !chat.autoOff && !chat.allowed?.auto && (!follow || this.access.fullAuto)) {
+    if (place.access !== "own" && auto && !chat.autoOff && !chat.allowed?.auto && (!follow || this.access.fullAuto)) {
       chat = { ...chat, keyed: true, allowed: this.withAuto(chat.allowed, auto, follow) };
     }
     const proofs = keyed({ ...chat, project }) || keyed(this.owner(chatId));
@@ -464,7 +464,7 @@ export class Runs {
         if (now) this.store.keep({ ...now, allowed: { ...this.allowed(chatId), ...more, connection: this.access.device } });
       },
       free: () => this.freeIn(run),
-      offers: () => !run.fixedPermissions && !run.tamed && this.owner(chatId)?.signed === true && !this.heardMemory(run),
+      offers: () => place.access !== "own" && !run.fixedPermissions && !run.tamed && this.owner(chatId)?.signed === true && !this.heardMemory(run),
     });
     pausable(run, (reason) => this.stop(chatId, request, reason), (until) => this.standStill(run, until));
     run.halted = new Promise((resolve) => { run.halt = resolve; });
@@ -1041,7 +1041,7 @@ export class Runs {
    */
   auto(chatId) {
     const chat = this.owner(chatId);
-    if (!chat || chat.autoOff) return false;
+    if (!chat || chat.autoOff || publicProject(chat).access === "own") return false;
     const { auto, follow } = this.allowed(chat.id);
     const grant = auto || (this.access.fullAuto && follow);
     return grant?.consent === 2 && Boolean(grant.device) && this.access.still({ ...publicProject(chat), device: grant.device });
@@ -1098,7 +1098,7 @@ export class Runs {
   rights(run) {
     const { place, chat, readOnly } = run;
     const confined = this.confined(chat);
-    const auto = !run.side && (run.early ? run.early.auto && run.early.signed && !this.owner(chat)?.autoOff : this.freeIn(run));
+    const auto = place.access !== "own" && !run.side && (run.early ? run.early.auto && run.early.signed && !this.owner(chat)?.autoOff : this.freeIn(run));
     const limited = place.access === "all" && (!auto || confined);
     const access = readOnly ? "read" : limited ? "folder" : place.access;
     return { confined, auto, limited, access };

@@ -33,7 +33,7 @@ words: Projektchat, coordinator, Koordinator, orchestrate, distribute tasks, Auf
 needs: own_plans
 The first message on a project page starts a project chat with a model of your own plan, a connected computer running current consens, and either a folder or whole-computer access. Without a folder, give the path. Otherwise an ordinary chat starts.
 
-The project chat reads the project and writes in its own folder. Only Claude on a Mac with a sandbox runs commands there. ChatGPT can read known text files. Under (+) → [[Full auto]] you can change whether it and its tasks ask about web addresses and commands, even before the first message. A merge always needs your approval.
+The project chat reads the project and writes in its own folder. Only Claude on a Mac with a sandbox runs commands there. ChatGPT can read known text files and search cached web results. Claude on Windows and Linux has no command line here. Under (+) → [[Full auto]] you can change whether it and its tasks ask about web addresses and commands, even before the first message. A merge always needs your approval.
 
 Tap the speech bubble ([[Open project chat]]) for all messages. A dot marks a new answer. [[Back to project]] or the left arrow on a phone returns to your place. The keyboard keeps you on the page. Sending opens the chat.
 
@@ -44,7 +44,7 @@ You can write to or stop each task. Each message can start up to {{ project_chat
 ## How the tasks of a project work together {#project-tasks}
 words: Kopie, own copy, working copy, merge, zusammenführen, übernehmen, taken over, Konflikt, conflict, wait for the folder, wartet auf den Ordner, parallel tasks, Prüfer im Projektchat, reviewer, one voice, report, Prüfbericht, Nachrichten zwischen Chats, Zustellung, vorgemerkt, Wartezeit, Statusantwort, Auskunft, message delivery, full report
 needs: own_plans
-Tasks start in copies. In the project chat, (+) → [[Full auto]] → [[Allow direct changes]] lets new tasks edit and delete original files and send work to chats in the original. Tasks there take turns. Ask the project chat about delays due to memory, a busy folder or provider, or [[Go easy on this computer]].
+Tasks start in copies. In the project chat, (+) → [[Full auto]] → [[Allow direct changes]] lets tasks edit and delete original files. The project chat can also give work to existing chats there. Tasks there take turns. Ask the project chat about delays due to memory, a busy folder or provider, or [[Go easy on this computer]].
 
 With Git, ask the project chat to merge or click [[Merge into {branch}]] below the answer. Without Git, you choose when to apply changes. If direct changes stayed on since the task began, consens applies compatible changes automatically. Undo them in the task’s chat.
 

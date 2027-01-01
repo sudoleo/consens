@@ -172,3 +172,33 @@ test("turning off a chat ends its unrestricted services only", async t => {
   app.runs.setAuto(chat, false);
   assert.deepEqual(ended, ["free"]);
 });
+
+test("New folder never follows the computer default or accepts a chat override", async t => {
+  const { app, server, browser } = await granted(t);
+  const chat = await newChat(server);
+  const project = { access: "own", id: "", consent: 2, follow_auto: true };
+  const sent = await browser.send(server, "POST /agent", question(chat, "hi", { project }));
+  assert.ok([200, 409].includes(sent.status));
+  assert.equal(app.runs.auto(chat), false);
+  assert.equal((await browser.send(server, "PATCH /chats/" + chat + "/auto", { on: true, consent: 2 })).status, 409);
+  assert.equal(app.runs.rights({ chat, place: project, early: { auto: true, signed: true } }).auto, false);
+});
+
+test("setup permissions are visible to signed devices and can be removed one at a time", async t => {
+  const { app, server, browser, project, folder } = await granted(t);
+  app.setups.remember(project, "first");
+  app.setups.remember(project, "second");
+  app.setups.remember(project, "first");
+  app.setups.remember(project + "-other", "other");
+  const url = "/access/folders/" + folder + "/setups";
+  const send = body => browser.send(server, "POST " + url, body);
+  assert.equal((await server.ask("POST", url, {})).status, 403);
+  const list = (await send({})).json.setups;
+  assert.deepEqual(list.map(one => one.command).sort(), ["first", "second"]);
+  const remove = list.find(item => item.command === "first").id;
+  assert.equal((await server.ask("POST", url, { remove })).status, 403);
+  assert.deepEqual((await send({ remove })).json.setups.map(one => one.command), ["second"]);
+  assert.equal(app.setups.known(project, "first"), false);
+  assert.equal(app.setups.known(project, "second"), true);
+  assert.equal(app.setups.known(project + "-other", "other"), true);
+});

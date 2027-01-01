@@ -150,17 +150,17 @@
     if (!projectChat(at)) return at.autoNote;
     const { plan, own } = at;
     const reads = plan === "claude" && own.commands?.claude?.folder === "contained"
-      ? "The project chat reads the project. Tasks work in copies unless you allow direct changes."
+      ? "Claude can run commands here in a sandbox. Tasks work in copies unless you allow direct changes."
       : plan === "chatgpt"
-        ? "ChatGPT can read known text files here. It cannot run commands, search the folder or inspect Git history."
+        ? "ChatGPT can read known text files here. Web search uses cached results. Commands, folder searches and Git history are unavailable."
         : "This project chat can read known files. It cannot run commands here.";
-    return [t(reads), t("Full Auto lets this chat and its tasks send data over the internet without asking.")].join(" ");
+    return [t(reads), t("With Full Auto, available tools can send data over the internet without asking.")].join(" ");
   }
 
   async function original({ device, now }, on) {
     if (on && (!await access.ready(device) || !await App.confirm({
       title: t("Allow tasks to change {folder} directly?", { folder: now.name }),
-      body: t("New tasks can change and delete original files. Without Git, consens also applies compatible changes from new copies automatically until you turn this off under +."),
+      body: t("Tasks can change and delete original files, and the project chat can assign work to existing chats there. Without Git, consens applies compatible changes from new copies automatically until you turn this off under +."),
       confirmLabel: t("Allow direct changes"), cancelLabel: t("Cancel"), neutral: true,
     }))) return;
     try {
@@ -233,7 +233,7 @@
     } else if (switches.length) list.push(divider(), ...switches);
     const running = chat && window.isRunActive?.(), lower = level => running && (has?.access === "all" || (has?.access === "folder" && level === "own"));
     list.push(divider(),
-      row("own", "New folder", { path: NONE, chosen: now.access === "own", note: lower("own") ? "Ends the running answer." : "A new, empty folder.", run: () => pick("own") }).node,
+      row("own", "New folder", { path: NONE, chosen: now.access === "own", note: lower("own") ? "Ends the running answer." : own.fullAuto == null ? "A new, empty folder." : "Full Auto is off here. Approved commands may reach other files.", run: () => pick("own") }).node,
       row("all", "Whole computer", { path: COMPUTER, chosen: now.access === "all", note: own.fullAuto == null ? "Update Connect to change Full auto in this chat." : own.fullAuto ? "Full auto is on by default. You can turn it off for this chat." : "Full Auto for this computer is off.",
         run: () => (granted >= 2 ? pick("all") : access.askThere(device, "access", "all")) }).node,
       ...(own.wanted === "all" ? todo(at, "access") : []));

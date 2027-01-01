@@ -304,3 +304,17 @@ test("the folder default requires a confirmed decision on this connection", asyn
   assert.equal(await decideHere({ access }, { ...request, folder_auto: false, confirmed: false }), "");
   assert.equal(access.fullAuto, false);
 });
+
+for (const lang of ["de", "en"]) test("a setup choice names its project in the terminal " + lang, async () => {
+  for (const [choice, action] of [["1", "continue"], ["2", "always"], ["3", "deny"]]) {
+    const { terminal, text } = typing({}, [choice], { lang });
+    const decisions = [];
+    terminal.tell = async request => {
+      if (request.do !== "show") { decisions.push(request.action); return {}; }
+      return { waiting: [], holds: [{ chat: "chat", provider: "claude", hold: { id: "setup", kind: "access", access: { kind: "command", setup: true, command: "example" } } }] };
+    };
+    assert.equal(await terminal.asks(), 0);
+    for (const label of lang === "de" ? ["Einmal ausführen", "In diesem Projekt immer ausführen", "Ohne diesen Befehl fortfahren", "mit deinen Rechten"] : ["Run once", "Always run it in this project", "Continue without this command", "your permissions"]) assert.ok(text().includes(label), text());
+    assert.deepEqual(decisions, [action]);
+  }
+});

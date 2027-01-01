@@ -167,6 +167,7 @@ ROUTES = (
     Route("DELETE", "access/devices/{key}"),
     Route("DELETE", "access/folders/{folder}"),
     Route("POST", "access/folders/{folder}/original", body="json"),
+    Route("POST", "access/folders/{folder}/setups", body="json"),
     Route("POST", "access/folders/{folder}/find", body="json"),
     Route("POST", "access/folders/{folder}/icon", body="json"),
     # What a new worktree of it can begin with.

@@ -16122,7 +16122,7 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Entscheidung. Für einen verbundenen Mac erklären dieses Menü und der Einrichtungsschritt
   „Was auf deinem Mac passiert“, warum auch „node“ um Ordnerzugriff bitten kann.
   Maßgeblich ist das verbundene Gerät, unabhängig vom Browser des Chats.
-  [Full Auto](connect.md#full-auto) gilt nach lokaler Bestätigung (`consent: 2`) für diese Verbindung.
+  [Full Auto](connect.md#full-auto) gilt nach lokaler Bestätigung (`consent: 2`) für diese Verbindung. Bei `own` bleibt Full Auto aus.
   `GET /access` meldet `full_auto`, `needs_consent`, `access_window` und `originals`. Einstellungen → Verbindungen
   und (+) → Full Auto in `connect-place.js` öffnen die Wahl am Computer mit `POST /access/ask`.
   Die native Menüzeile `connectPlace.nativeRow` und die Zweigauswahl laden mit dem Menü. Bis dahin liefern
@@ -16755,7 +16755,9 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `state: "branch"`, und `Projects.merge` (`POST …/copy/merge`, Werkzeug `merge_chat`) mergt nach einer Rückfrage
   ([Vertrag](connect.md#mergen)). `Trees.from` holt vor dem Anlegen den Stand des Servers, `Trees.branches` nennt die Auswahl
   für „Beginnt mit“. `setup.mjs` (`Setups`, gerufen von `Runs.setUp`) führt den Setup-Befehl des Projekts in der Shell des Nutzers aus, einmal je Worktree (`Copies.fresh`)
-  ([Vertrag](connect.md#setup-befehl)). `parting`/`abandoned` räumen Worktrees gelöschter Chats.
+  ([Vertrag](connect.md#setup-befehl)). Bei `setup_commands` zeigt `project-menu.js` über das signierte
+  `POST /access/folders/{folder}/setups` die Freigaben an. `remove` widerruft eine davon.
+  `parting`/`abandoned` räumen Worktrees gelöschter Chats.
   `Copies.leftOut` lässt in allen anderen Kopien große ignorierte Ordner weg (`copy.left`).
   `clone.mjs` ruft auf dem Mac `clonefile` auf. Die Arbeitskopie übernimmt ganze Einträge und
   steigt nur dort ab, wo darin etwas draußen bleibt,

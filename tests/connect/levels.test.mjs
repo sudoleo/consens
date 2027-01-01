@@ -49,7 +49,7 @@ test("Claude: rights grow with the level only, and foreign settings stay out on 
     assert.equal(args[args.indexOf("--tools") + 1].split(",").includes("Bash"), commands !== "");
   }
   const folder = claude("folder", "contained").settings;
-  assert.deepEqual(folder.permissions.allow, [`Read(/${workspace}/**)`, "Bash", ...TASK_TOOLS, "WebSearch"], "files to write and pages to open are looked at one by one");
+  assert.deepEqual(folder.permissions.allow, ["Bash", ...TASK_TOOLS, "WebSearch"], "files to write and pages to open are looked at one by one");
   assert.deepEqual(claude("own", "contained").settings.permissions.allow.slice(-2), ["WebSearch", "WebFetch"]);
   assert.ok(folder.permissions.deny.includes(`Edit(/${workspace}/**/.git/**)`));
   assert.ok(folder.sandbox.filesystem.denyWrite.includes(path.join(workspace, ".git")));
@@ -81,7 +81,7 @@ test("a folder an answer may read besides its own is for reading only, also with
   const desk = "/Users/x/consens/Chat-1a2b3c4d";
   for (const access of ["own", "folder"]) {
     const { permissions, sandbox } = claude(access, "contained", [desk]).settings;
-    assert.ok(permissions.allow.includes(`Read(/${desk}/**)`) && permissions.deny.includes(`Edit(/${desk}/**)`), access);
+    assert.ok(permissions.ask.includes("Read") && permissions.deny.includes(`Edit(/${desk}/**)`), access);
     assert.ok(sandbox.filesystem.allowRead.includes(desk) && sandbox.filesystem.denyWrite.includes(desk) && !sandbox.filesystem.allowWrite.includes(desk), access);
   }
   const config = codexConfig({ workspace, tmp: "/t", tokenCommand: ["x"], access: "own", commands: "contained", platform: "darwin", reads: [desk] });
@@ -101,7 +101,7 @@ test("the pictures an answer makes on the way have a folder that commands write 
   const pictures = "/tp";
   for (const access of ["own", "folder"]) {
     const { permissions, sandbox } = claudeSettings({ workspace, tmp: "/t", pictures, home: "/Users/x", access, commands: "contained" });
-    assert.ok(permissions.allow.includes("Read(//tp/**)") && !permissions.allow.some((rule) => rule.startsWith("Edit(//tp")), access);
+    assert.ok(permissions.ask.includes("Read") && !permissions.allow.some((rule) => rule.startsWith("Edit(//tp")), access);
     // It would hold for commands as well (claude_real.test.mjs).
     assert.ok(!permissions.deny.includes("Edit(//tp/**)"), access);
     assert.ok(sandbox.filesystem.allowRead.includes(pictures) && sandbox.filesystem.allowWrite.includes(pictures), access);

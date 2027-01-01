@@ -13,6 +13,7 @@
   const projects = App.chatProjects, { menus } = projects;
   const NAME_CHARS = 80;
   const ICONS = Object.freeze({
+    setup: "m5 5 7 7-7 7M13 19h6",
     newChat: "M12 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6M17.4 3.6a1.8 1.8 0 0 1 2.6 2.6L11.6 14.6 8 16l1.4-3.6Z",
     rename: "M4 20h4L19 9l-4-4L4 16v4ZM14 6l4 4",
     delete: "M5 7h14M10 7V5h4v2m-6 0 1 12h6l1-12",
@@ -26,6 +27,7 @@
     const project = projects.about(id);
     if (!project) return;
     const { folder } = project;
+    const source = folder || App.connectFolders?.of(projects.leadOf(id)?.id);
     const menu = menus.openAt(button, button, App.t("Project options: {name}", { name: project.hint ? `${project.name} · ${project.hint}` : project.name }));
     // What a folder is called and what lies in it is the computer's.
     const entries = [];
@@ -34,6 +36,7 @@
       if (!folder) entries.push(["rename", ICONS.rename, "Rename"], ["instructions", App.projectInstructions?.icon, "Instructions"]);
       if (stop) entries.push(["stop", ICONS.stop, "Stop all"]);
     }
+    if (source && App.connectAccess?.of?.(source.device)?.setups) entries.push(["setup", ICONS.setup, "Setup commands"]);
     entries.push(folder ? ["out", ICONS.out, "Hide project"] : ["delete", ICONS.delete, "Delete project"]);
     if (place) {
       const words = Object.assign(document.createElement("span"), { className: "bookmark-menu-note", textContent: place, translate: false });
@@ -55,12 +58,52 @@
       const fromKeys = keyboard || event.detail === 0;
       // The others move the focus themselves: to a field, a dialog or Undo.
       menus.close({ focus: fromKeys && item.dataset.action === "stop" });
-      ({ new: () => projects.newChat(id), stop, out: () => projects.takeOut(id, { keyboard: fromKeys }), rename: () => startRename(project, title),
+      ({ setup: () => setups(button, source), new: () => projects.newChat(id), stop, out: () => projects.takeOut(id, { keyboard: fromKeys }), rename: () => startRename(project, title),
         instructions: () => App.projectInstructions?.open(id, { opener: button }), delete: () => projects.remove(id, { keyboard: fromKeys }) })[item.dataset.action]?.();
     });
     menu.tabIndex = -1;
     if (keyboard) menu.querySelector(".bookmark-menu-item")?.focus({ preventScroll: true });
     else menu.focus({ preventScroll: true });
+  }
+
+  async function setups(button, { device, id }) {
+    if (!await App.connectAccess.ready(device) || !button.isConnected) return;
+    const menu = menus.openAt(button, button, App.t("Setup commands"));
+    menu.classList.add("project-setups");
+    menu.tabIndex = -1;
+    const note = document.createElement("div");
+    note.className = "bookmark-menu-note";
+    note.setAttribute("role", "status");
+    menu.append(note);
+    async function show(body) {
+      menu.inert = true;
+      note.textContent = App.t("Loading…");
+      menus.place(menu, button);
+      try {
+        const { setups } = await App.connect.ask(device, "POST", "/access/folders/" + id + "/setups", body, { sign: true });
+        if (!menu.isConnected) return;
+        menu.replaceChildren(note);
+        note.textContent = setups.length ? App.t("Always allowed in this project") : App.t("No setup commands are always allowed.");
+        for (const { id, command } of setups) {
+          const item = menus.menuItem(ICONS.delete, App.t("Remove permission"), { content: true });
+          const line = document.createElement("code");
+          line.textContent = command;
+          line.dir = "ltr";
+          item.lastElementChild.prepend(line);
+          item.addEventListener("click", () => show({ remove: id }));
+          menu.append(item);
+        }
+      } catch {
+        note.textContent = App.t("Couldn’t update setup permissions. Try again.");
+      } finally {
+        menu.inert = false;
+        if (menu.isConnected) {
+          menus.place(menu, button);
+          (menu.querySelector("button") || menu).focus({ preventScroll: true });
+        }
+      }
+    }
+    await show({});
   }
 
   // Where its name stands. Enter or leaving the field saves, Escape keeps what was there.

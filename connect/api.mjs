@@ -179,6 +179,7 @@ export class Api {
       ["POST", "/access/folders/(?<folder>[0-9a-f]{12})/find", this.findFilesIn],
       ["POST", "/access/folders/(?<folder>[0-9a-f]{12})/icon", this.icon],
       ["POST", "/access/folders/(?<folder>[0-9a-f]{12})/original", this.original],
+      ["POST", "/access/folders/(?<folder>[0-9a-f]{12})/setups", this.setupCommands],
       ["POST", "/access/folders/(?<folder>[0-9a-f]{12})/branches", this.branchesIn],
       ["GET", `/files/${chat}`, this.files],
       ["PUT", `/files/${chat}/([0-9a-f]{32})`, this.upload],
@@ -353,7 +354,7 @@ export class Api {
     const before = publicProject(chat);
     // Another level or folder is for the message to say.
     if (!begins && (place.id !== before.id || place.access !== before.access)) return success({ chat_id: chat.id });
-    const auto = begins && body.project?.consent === 2 && body.project?.auto === true;
+    const auto = place.access !== "own" && begins && body.project?.consent === 2 && body.project?.auto === true;
     const { device, signed } = this.access.enter(asked, { access: place.access, folder: place.id, always: auto || keyed(chat) });
     if (begins) {
       chat ||= this.store.create({});
@@ -1282,6 +1283,15 @@ export class Api {
     return success({ full_auto: this.access.fullAuto });
   }
 
+  setupCommands(asked) {
+    this.access.admit(asked, { always: true });
+    const path = this.access.grants("folder") && this.access.path(asked.folder);
+    if (!path || !this.access.usable({ path })) return missing();
+    const { remove } = asked.json;
+    if (remove !== undefined && !/^[0-9a-f]{64}$/.test(remove)) return refuse(422, "invalid_request");
+    return success({ setups: this.runs.setups.list(path, remove) });
+  }
+
   original(asked) {
     const { folder, json: { on, consent } } = asked;
     if (typeof on !== "boolean" || (on && consent !== 2)) return refuse(422, "invalid_request");
@@ -1363,7 +1373,7 @@ export class Api {
       this.access.place(this.store.get(id), { id: folder, access });
       this.allSigned(id);
       device = this.access.admit(asked, { access, folder, always: true });
-      if (asked.json.consent !== 2) return refuse(409, "access_changed", "", { project: publicProject(this.store.get(id)) });
+      if (access === "own" || asked.json.consent !== 2) return refuse(409, "access_changed", "", { project: publicProject(this.store.get(id)) });
     }
     this.runs.setAuto(id, on, device);
     return json(200, { project: publicProject(this.store.get(id)) });

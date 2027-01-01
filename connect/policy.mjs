@@ -280,7 +280,7 @@ export function claudeSettings({ workspace, tmp, home = os.homedir(), commands: 
     permissions: {
       defaultMode: "default", disableBypassPermissionsMode: "disable",
       blockReadsOutsideWorkingDirectories: true, blockWritesOutsideWorkingDirectories: true,
-      allow: [`Read(${rule}/**)`, "WebSearch"],
+      allow: ["WebSearch"], ask: ["Read"],
       deny: ["Edit", "Write", "Bash", "WebFetch", ...KEY_PLACES.map((name) => `Read(${rulePath(path.join(home, name))}/**)`)],
     },
     ...privateFor(false),
@@ -297,8 +297,8 @@ export function claudeSettings({ workspace, tmp, home = os.homedir(), commands: 
       blockReadsOutsideWorkingDirectories: true,
       blockWritesOutsideWorkingDirectories: true,
       // In the person's folder asking.mjs looks at every file that is to be written and every page that is to be opened.
-      allow: [`Read(${rule}/**)`, ...[...reads, ...(pictures ? [pictures] : [])].map((dir) => `Read(${rulePath(dir)}/**)`), ...(project ? [] : [`Edit(${rule}/**)`]), ...(commands ? ["Bash"] : []), ...TASK_TOOLS, "WebSearch", ...(project ? [] : ["WebFetch"]), ...(delegate ? OWN_TOOLS.map((name) => `mcp__consens__${name}`) : [])],
-      ...(asks ? { ask: ["Bash"] } : {}),
+      allow: [...(project ? [] : [`Edit(${rule}/**)`]), ...(commands ? ["Bash"] : []), ...TASK_TOOLS, "WebSearch", ...(project ? [] : ["WebFetch"]), ...(delegate ? OWN_TOOLS.map((name) => `mcp__consens__${name}`) : [])],
+      ask: ["Read", ...(asks ? ["Bash"] : [])],
       deny: [
         ...PRIVATE_HOSTS.map((host) => `WebFetch(domain:${host})`),
         ...KEY_PLACES.map((name) => `Read(${rulePath(path.join(home, name))}/**)`),
