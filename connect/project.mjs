@@ -226,16 +226,21 @@ async function bulky(folder) {
 }
 
 /** A skipped directory may contain work. Verify each file against the project. */
-async function hasUnique(copy, root, known = [], matches = null, keepDirectory = false) {
+async function hasUnique(copy, root, known = [], matches = null, keepDirectory = false, confirmed = false) {
   const { folder, project } = copy;
   let visited = 0;
   for (const dirs = [root]; dirs.length;) {
     const dir = dirs.pop();
-    for (const entry of await fs.promises.readdir(path.join(folder, dir), { withFileTypes: true })) {
+    const entries = await fs.promises.readdir(path.join(folder, dir), { withFileTypes: true });
+    if (keepDirectory && !confirmed && entries.some(e => e.name === "HEAD") && entries.some(e => e.name === "objects")) return true;
+    for (const entry of entries) {
       const file = path.join(dir, entry.name);
       if (++visited % 64 === 0) await setImmediate();
       if (known.includes(file)) continue;
-      if (GIT.test(entry.name)) return true;
+      if (GIT.test(entry.name)) {
+        if (keepDirectory && confirmed && ownRepository(folder, file)) continue;
+        return true;
+      }
       if (entry.isDirectory()) dirs.push(file);
       else if (!keepDirectory) {
         if (!entry.isFile() || !straight(project, file)) return true;
@@ -1592,18 +1597,22 @@ export class Copies {
     const { repositories, skipped } = inventory || { repositories: [], skipped: [] };
     const again = inventory ? now : await this.look(copy, repositories, skipped);
     if ((!inventory && now && !sameFiles(again, now)) || !this.ours(copy) || !this.here(copy)) return null;
-    const before = standing(folder, repositories);
+    // A confirmed move includes repositories stored entirely in the
+    // folder. The parent worktree still needs its separate Git check.
+    const nested = copy.tree && inventory && names && repositories.length > 1 && repositories.includes(".git")
+      && repositories.every(name => name === ".git" || ownRepository(folder, name));
+    const before = standing(folder, nested ? [".git"] : repositories);
     const unchanged = copy.git === before;
     // It stays out of every copy, so what is there came later, and `look` does not see it.
     if (!names && statOf(folder, posix(WORKTREES)) && fs.readdirSync(path.join(folder, WORKTREES)).some((name) => name !== ".DS_Store")) return null;
-    if ([...again.values()].some(file => file.shut) || (copy.tree && (!unchanged || repositories.length !== 1))) return null;
+    if ([...again.values()].some(file => file.shut) || (copy.tree && (!unchanged || (!nested && repositories.length !== 1)))) return null;
     const ignored = new Set(inventory && skipped.length ? await this.repository?.ignored(folder).catch(() => null) || [] : []);
     for (const name of skipped) {
       // The entire directory stays in recovery. A nested repository still
       // needs attention, irrespective of how its parent is named.
       const packages = path.basename(name) === "node_modules";
       const keep = Boolean(inventory && (packages || ignored.has(posix(name))));
-      if (await hasUnique(copy, name, [], inventory?.matches, keep).catch(() => true)) return null;
+      if (await hasUnique(copy, name, [], inventory?.matches, keep, Boolean(names)).catch(() => true)) return null;
       if (keep && packages) inventory.dependencies = true;
     }
     if (!repositories.length) return unchanged ? {} : null;
@@ -1865,7 +1874,7 @@ export class Copies {
         }
         if (fs.existsSync(copy.folder) || fs.existsSync(asideOf(copy.folder))) return this.defer(copy, "other");
       }
-      if (copy?.tree && copy.removing?.slot) await this.sharedPackages(copy).catch(() => {});
+      if (checked && copy?.tree && copy.removing?.slot) await this.sharedPackages(copy).catch(() => {});
       // One nobody let go of is only missing, and can come back: Git still has to know it then.
       if (copy?.tree && (!copy.ready || copy.going)) {
         if (copy.ready && fs.existsSync(copy.tree.git) && copy.removing?.git !== this.discardMark(copy, "")) return this.defer(copy, "changed");

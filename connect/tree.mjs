@@ -816,7 +816,7 @@ export class Trees {
         if (!made.tree) throw Object.assign(problem("merge_unable"), { said: made.said });
         next = (await to.ask("commit-tree", ...await this.signs(to.ask), "-p", head, "-p", commit, "-m", `Merge branch '${branch}' into ${into}`, made.tree)).trim();
       }
-      const rows = records(await to.ask("diff", "--no-ext-diff", "--no-renames", "--raw", "--no-abbrev", "-z", head, next, "--"));
+      const rows = records(await to.ask("diff", "--no-ext-diff", "--no-renames", "--raw", "--no-abbrev", "-z", head, next, "--"), project);
       const files = rows.map(row => row.name), batch = new MergeFiles(project, to.git, rows, to.common);
       const refuse = (names) => { if (names.length) throw Object.assign(problem("merge_open"), { files: names.slice(0, MOST_NAMED) }); };
       try {

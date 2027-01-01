@@ -845,12 +845,23 @@ export class Api {
     if (check === undefined && wait !== true) {
       if (action !== "merge") return work(device);
       // A page without receipts can retry the same request on timeout.
-      // Once it ends, the branch and the project head are checked again.
-      const key = sumOf(JSON.stringify([device, id, asked.json.shown]));
-      if (this.merging.has(key)) return this.merging.get(key);
-      const pending = work().finally(() => this.merging.delete(key));
-      this.merging.set(key, pending);
-      return pending;
+      const copy = this.store.get(id)?.twin?.id;
+      const key = sumOf(JSON.stringify([device, id, copy, asked.json.shown]));
+      const last = this.merging.get(key);
+      if (last) {
+        if (!last.commit) return last.result;
+        // A completed retry can confirm the exact branch update only.
+        const { projects } = this.runs;
+        const place = projects.reached(id) && projects.copies.trees.place(projects.copies.get(copy).project);
+        return place?.commit === last.commit && place.branch === asked.json.shown.into ? last.result : refuse(409, "merge_moved");
+      }
+      const entry = {};
+      entry.result = this.mergeNow(asked.json.shown, id, entry).finally(() => {
+        if (entry.commit) setTimeout(() => this.merging.delete(key), 60_000).unref();
+        else this.merging.delete(key);
+      });
+      this.merging.set(key, entry);
+      return entry.result;
     }
     const key = check === undefined ? randomBytes(16).toString("hex") : check;
     let item = this.receipts.get(key);
@@ -877,12 +888,13 @@ export class Api {
     return this.copyAction(asked, id, "merge", () => this.mergeNow(asked.json.shown, id));
   }
 
-  async mergeNow(shown, id) {
+  async mergeNow(shown, id, receipt) {
     const word = (value) => typeof value === "string" && value.length > 0 && value.length <= 500;
     if (!shown || ![shown.branch, shown.into].every(word) || ![shown.commit, shown.head].every((one) => COMMIT.test(one || "")) || !Number.isSafeInteger(shown.open) || !/^[0-9a-f]{64}$/.test(shown.seen || "")) return refuse(422, "invalid_request");
     try {
-      const { branch, into, files } = await this.runs.projects.merge(id, shown, { undo: this.runs.undo, idle: () => !this.runs.shut && !this.runs.going.has(id) && !this.runs.of(id).length });
+      const { branch, into, files, commit } = await this.runs.projects.merge(id, shown, { undo: this.runs.undo, idle: () => !this.runs.shut && !this.runs.going.has(id) && !this.runs.of(id).length });
       this.runs.tasks.changed(id);
+      if (receipt) receipt.commit = commit;
       return success({ branch: plainText(branch, 200), into: plainText(into, 200), files });
     } catch (error) {
       if (/^merge_/.test(error.code || "")) return refuse(409, error.code, "The branch was not merged.", { files: (error.files || []).map((name) => plainText(name, 500)), ...(error.said ? { said: plainText(withoutSecrets(error.said), 400) } : {}) });

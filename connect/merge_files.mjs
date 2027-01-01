@@ -44,7 +44,7 @@ function version(root, file, blob = "") {
   } finally { fs.closeSync(handle); }
 }
 
-export function records(raw) {
+export function records(raw, project) {
   const result = [], items = parts(raw);
   for (let i = 0; i < items.length; i += 2) {
     const [before, after, blob] = items[i].slice(1).split(" "), name = items[i + 1];
@@ -52,11 +52,14 @@ export function records(raw) {
     if (![before, after].every(mode => ["100644", "100755", "000000"].includes(mode))) throw problem("merge_structure", name);
     result.push({ name, blob: before === "000000" ? "" : blob, put: after !== "000000", slot: String(result.length) });
   }
-  const names = new Set(result.map(row => row.name.normalize("NFC").toLowerCase()));
-  if (names.size !== result.length) throw problem("merge_structure");
-  for (const name of names) {
+  // Turning a file into a folder can be done by moving the file first.
+  // The other direction would displace an entire, possibly non-empty tree.
+  const puts = new Set(result.filter(row => row.put).map(row => row.name));
+  const removed = new Set(result.filter(row => !row.put).map(row => row.name.normalize("NFC").toLowerCase()));
+  for (const { name, put } of result) {
+    if (put && removed.has(name.normalize("NFC").toLowerCase()) && (!project || exists(path.join(project, native(name))))) throw problem("merge_structure");
     for (let parent = path.posix.dirname(name); parent !== "."; parent = path.posix.dirname(parent)) {
-      if (names.has(parent)) throw problem("merge_structure");
+      if (puts.has(parent)) throw problem("merge_structure");
     }
   }
   return result;

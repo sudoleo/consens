@@ -12,6 +12,7 @@ import { Projects } from "../../connect/projects.mjs";
 import { withoutWork } from "../../connect/resume.mjs";
 import { Runs } from "../../connect/runs.mjs";
 import { Copies, guarded } from "../../connect/project.mjs";
+import { Recovery } from "../../connect/recovery.mjs";
 import { Repository } from "../../connect/repository.mjs";
 import { tempDir } from "./helpers.mjs";
 
@@ -624,18 +625,20 @@ test("a legacy partial removal is preserved even if the remaining names match", 
   assert.ok(fs.existsSync(copies.path(id)));
 });
 
-test("a late arrival during deferred cleanup is never recursively removed", async t => {
+test("a late arrival during confirmed space release is never recursively removed", async t => {
   const { copies, project, put, read } = place(t, { a: "first", b: "second" });
   const { id } = await copies.make(project, "x");
   await copies.drop(id);
   const { folder, expire } = archived(copies);
   expire();
+  const review = new Recovery();
+  const { ticket } = await review.review(copies, "device");
   const unlink = fs.unlinkSync;
   t.mock.method(fs, "unlinkSync", file => {
     if (path.dirname(file) === folder) put(folder, { "other": "late" });
     unlink(file);
   });
-  await new Copies(copies).tidy(new Set());
+  assert.equal(await review.review(copies, "device", ticket), null);
   assert.equal(read("other", folder), "late");
 });
 

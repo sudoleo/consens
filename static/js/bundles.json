@@ -1613,7 +1613,7 @@
         "changedFileRows": { "until": { "draw": null } },
         "connectUndo": { "waits": ["step", "lines"] },
         "projectChanges": { "waits": ["draw", "drawTurns", "follow"], "until": { "clear": null } },
-        "connectCopy": { "waits": ["follow", "drop", "replace"] }
+        "connectCopy": { "waits": ["follow", "drop", "replace"], "until": { "discarding": false } }
       },
       "files": [
         {

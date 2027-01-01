@@ -47,8 +47,9 @@ const APART = 6;
 const UNMERGED = {
   merge_conflict: "both sides changed the same places. Ask that chat to merge the project's branch into its own and to put both together, then try again.",
   merge_staged: "the file and the version staged in Git differ. Keep both and ask the person which to use.",
-  merge_recover: "an earlier merge needs review. Keep both folders and the recovery files named by consens-merge in the Git directory.",
-  merge_volume: "this drive cannot safely replace files. Use a project on a drive that supports hard links.",
+  merge_recover: "an earlier merge needs review. Keep both folders. Locate the backup and compare it with the project without editing anything.",
+  merge_volume: "this drive cannot safely replace files. Keep the copy and merge its branch in a Git app.",
+  merge_structure: "Connect cannot safely apply this change to names, links or folders. Keep the copy and merge its branch in a Git app.",
   merge_open: "Connect could not safely replace the listed files. Check them in the project before trying again.", merge_pending: "a merge or a rebase is under way there and has to end first.",
   merge_checks: "the project has checks of its own for each commit, which the app does not run. Ask that chat with `message_chat` (kind=request) to commit what is open, then try again.",
   merge_moved: "something was changed there meanwhile. Look at it again.", merge_unable: "the app cannot merge in this repository. The person can do it themselves or use a pull request.",
