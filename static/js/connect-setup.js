@@ -2148,7 +2148,8 @@
         } catch (error) {
           if (Date.now() >= until) expire();
           if (!active() || error?.name === "AbortError") break;
-          if (returnIssue(error, restore)) break;
+          // Navigation can interrupt the wait. Keep the receipt until an outcome is known.
+          if (returnIssue(error, restore)) return error?.code === "uncertain";
           flow.error = "We couldn’t establish the connection.";
         }
       }

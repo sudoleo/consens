@@ -16113,7 +16113,9 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Web Locks koordinieren die Übergabe zwischen Tabs. Abbruch, Kontowechsel
   und Ablauf schließen die Frage am Computer. Nach der Übergabe hält der Tab
   Quittung, Zahl, Kopplungs-ID, Konto, Port und State bis zum Abschluss bereit.
-  Nach dem Neuladen entscheidet der Status dieser Kopplung. Bei `waiting` und
+  Auch wenn der Browser die Statusabfrage beim Seitenwechsel unterbricht,
+  bleibt die Quittung erhalten. Nach dem Neuladen entscheidet der Status
+  dieser Kopplung. Bei `waiting` und
   passender lokaler Empfangsbestätigung setzt der Tab nur den Vergleich fort.
   Beim Kontowechsel bleibt danach nur der Hinweis zum Neustart erhalten.
   `connect-setup.js` und `connect/proof.mjs` bilden die Vergleichszahl aus

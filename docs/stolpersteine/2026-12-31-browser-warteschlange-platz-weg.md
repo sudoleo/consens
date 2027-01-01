@@ -16,4 +16,6 @@ Sperren hielt ein anderer Lauf die alte Datei für verwaist und löschte sie.
 
 2027-01-01 sind unter macOS zwei wartende Browserläufe vor dem Start mit „An object at the specified path …/check-firebase-queue/….ticket does not exist.“ abgebrochen. Beide Protokolle nennen dasselbe Ticket bei unterschiedlicher Zahl früherer Läufe.
 
+2027-01-01 fehlte beim Wechsel vom vorherigen Browserlauf zum nächsten nach rund 31 Minuten Wartezeit die Wartedatei. Auch beim nächsten Versuch fehlte beim Wechsel des aktiven Laufs eine Wartedatei. Beide Läufe endeten vor dem Start der Tests.
+
 **Vorschlag:** Fehlt die eigene Datei, legt der Lauf sie unter demselben Namen neu an.

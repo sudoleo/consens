@@ -433,6 +433,33 @@ it("works out the number for the app and the terminal when starting setup (docs/
   expect((await App.connectSetup.newPairing()).number).toBe("");
 });
 
+it("keeps a comparison until the app or the user ends it, including across a new page", async () => {
+  const { w, App, dialog } = await wizard([]);
+  const keep = vi.fn(), navigate = vi.fn(), state = "a".repeat(64);
+  App.connectKey = { sum: async () => state, of: async () => ({ spki: "public", id: "00112233445566778899aabbccddeeff" }), name: () => "tab" };
+  w.fetch.mockResolvedValueOnce(Response.json({ challenge: "b".repeat(64) }))
+    .mockResolvedValueOnce(Response.json({ pairing_id: "fresh", code: "ABCDE-23456" }))
+    .mockResolvedValueOnce(Response.json({ ticket: "1".repeat(32) }))
+    .mockRejectedValueOnce(new w.DOMException("Navigation", "AbortError"));
+  const run = App.desktopPairing.run({ call: { port: 49152, state }, current: () => true, keep, navigate });
+  dialog().querySelector("[data-main]").click();
+  await run;
+  expect(dialog().textContent).toContain("Open Connections");
+  const saved = keep.mock.calls.at(-1)[0];
+  expect(saved).toMatchObject({ state, pairing: "fresh", ticket: "1".repeat(32) });
+  const next = await wizard([]);
+  next.App.connectKey = { sum: async () => state };
+  const wait = Promise.withResolvers();
+  next.w.fetch.mockResolvedValueOnce(Response.json({ status: "waiting" }))
+    .mockResolvedValueOnce(Response.json({ used: true, challenge: "b".repeat(64) }))
+    .mockReturnValueOnce(wait.promise);
+  const resumed = next.App.desktopPairing.run({ saved, state, current: () => true, keep, navigate });
+  await vi.waitFor(() => expect(next.dialog()?.querySelector(".connect-comparison")?.textContent).toBe(saved.number));
+  wait.resolve(Response.json({ done: true }));
+  await resumed;
+  expect(navigate).toHaveBeenCalledExactlyOnceWith(state);
+});
+
 it("ends this local question when the account changes during comparison", async () => {
   const { w, App, dialog } = await wizard([]);
   const waiting = Promise.withResolvers(), navigate = vi.fn();

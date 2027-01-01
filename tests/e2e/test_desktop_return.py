@@ -142,8 +142,10 @@ def test_comparison_has_room_for_the_app_and_survives_reload(browser, phase4_ser
             }""")
             assert right * zoom < 1280 - 460
             expect(number).to_be_in_viewport(ratio=1)
+            page.add_init_script("window.__waiting = Boolean(sessionStorage.getItem('consensio.desktopCall.v1'))")
             page.reload()
-            expect(number).to_have_text(digits)
+            assert page.evaluate("window.__waiting")
+            expect(number).to_have_text(digits, timeout=12000)
             assert computer.calls.count(("POST", "/agent/connect/pairings")) == 1
             answer(app, "over")
             expect(page.locator("#connectTitle")).to_have_text("Verbindung nicht abgeschlossen")
@@ -247,7 +249,7 @@ def test_desktop_link_needs_its_own_request(browser, phase4_server, link):
         if link.startswith("done"):
             expect(dialog.get_by_role("button", name="Verbindungen öffnen")).to_be_visible()
         else:
-            expect(dialog).to_contain_text("aktualisieren")
+            expect(dialog).to_contain_text("Aktualisiere die App von consens auf diesem Computer.")
         expect(dialog).not_to_contain_text("MacBook Pro")
         shot(page, "desktop-" + link.split("&")[0])
         background = {("GET", f"/connect/d/{computer.devices[0]['id']}/{item}") for item in ("tasks", "bookmarks")}
