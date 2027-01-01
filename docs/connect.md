@@ -6132,8 +6132,9 @@ Fehlt es, holt „Installieren“ es auf den Rechner (`connect/vendor.mjs`):
   `auth status --json` nochmals. Ein unbekanntes Abo berechtigt zu keinem Start.
   Es läuft nur ein Versuch je Programm. Die Seite bestimmt weder Pfad noch Argumente.
   Eine private Startdatei öffnet mit `/usr/bin/open` auf dem Mac Terminal und startet dort
-  den lokalen Befehl. Windows öffnet mit [CreateProcessW](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-createprocessw)
-  und `CREATE_NEW_CONSOLE` eine eigene Konsole, ohne die umgeleiteten Kanäle des Dienstes zu erben. Ein kurzlebiger Helfer gibt alle drei Terminalkanäle direkt an
+  den lokalen Befehl. Windows öffnet mit [start](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/start)
+  ohne `/b` eine eigene Konsole. Die feste Befehlszeile bekommt ausschließlich zwei lokale
+  Dateinamen aus der Umgebung. Automatische Startbefehle und verzögerte Erweiterung sind aus. Ein kurzlebiger Helfer gibt alle drei Terminalkanäle direkt an
   Claude Code weiter. Er löscht seine Startdatei. Nur Prozessbeginn und Ende werden lokal
   markiert. Ist Connect beendet, der Zugriff entzogen oder sind zehn Minuten um, beendet
   der Helfer seinen Kindprozess. Bei Ende folgt eine frische Statusprüfung.

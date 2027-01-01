@@ -110,8 +110,9 @@ test("the visible terminal has its own title, an automatic browser hint and no r
     const start = (_, args, options) => {
       const file = platform === "win32" ? options.env.CONSENS_SCRIPT : path.join(path.dirname(args.at(-1)), "login.cjs");
       if (platform === "win32") {
-        assert.match(args.at(-1), /CREATE_NEW_CONSOLE/);
-        assert.doesNotMatch(args.at(-1), /Start-Process/);
+        assert.deepEqual(args, ["/d", "/v:off", "/s", "/c", 'start "" "%CONSENS_NODE%" "%CONSENS_SCRIPT%"']);
+        assert.equal(options.windowsVerbatimArguments, true);
+        assert.equal(options.windowsHide, true);
         assert.ok(!args.at(-1).includes(file));
         assert.equal(options.env.CONSENS_NODE, process.execPath);
       }
