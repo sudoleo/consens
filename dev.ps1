@@ -161,7 +161,10 @@ $queueLock = $null
 $queueOwnerFiles = @()
 $queueTicket = $null
 $queueTicketPath = $null
+# Without any movement in the line: many runs ahead are no reason to give up.
 $queueMaxMinutes = 120
+$stallMinutes = 20
+$runGuard = $null
 
 function Test-DevPortBusy([int]$Port) {
     # A listener can be invisible to lsof and GetActiveTcpListeners. Test
@@ -210,40 +213,99 @@ function Get-PortListener([int[]]$Ports) {
 
 # Whoever joined first starts first. Each waiting run holds a file named after
 # the moment it joined; the lock on it ends with the process, so a run that was
-# stopped does not hold up the ones after it.
+# stopped does not hold up the ones after it. Every checkout brings its own
+# version of this script to the same line: folder, file names and locks are a
+# contract between them.
+#
+# Called at every look: a file that is gone comes back under its old name, and
+# with it the run's place.
 function Join-QueueLine([string]$Folder) {
-    if ($script:queueTicket) { return }
-    $null = [IO.Directory]::CreateDirectory($Folder)
-    # A run that has to join again after a port collision keeps its turn.
+    if ($script:queueTicket) {
+        if ([IO.File]::Exists($script:queueTicketPath)) { return }
+        $script:queueTicket.Dispose()
+        $script:queueTicket = $null
+    }
     if (-not $script:queueTicketPath) {
         $script:queueTicketPath = Join-Path $Folder ('{0:D20}-{1}.ticket' -f [DateTime]::UtcNow.Ticks, $PID)
     }
-    $script:queueTicket = [IO.File]::Open($script:queueTicketPath, 'OpenOrCreate', 'ReadWrite', 'None')
+    try {
+        $null = [IO.Directory]::CreateDirectory($Folder)
+        if ($onWindows) {
+            $script:queueTicket = [IO.File]::Open($script:queueTicketPath, 'OpenOrCreate', 'ReadWrite', 'None')
+            return
+        }
+        # Here a file exists before it is locked, and another run's look in
+        # between fails one of the two. So it joins the line already locked.
+        $script:queueTicket = [IO.File]::Open("$($script:queueTicketPath).new", 'OpenOrCreate', 'ReadWrite', 'None')
+        [IO.File]::Move("$($script:queueTicketPath).new", $script:queueTicketPath, $true)
+    }
+    # The next look tries again. Until then the run still knows its place.
+    catch [IO.IOException] { }
+    catch [UnauthorizedAccessException] { }
+}
+
+# Remove-Item throws in spite of SilentlyContinue when another run removes the
+# same file at that moment. This takes a missing file as done.
+function Remove-QueueFile([string]$Path) {
+    for ($try = 0; $try -lt 5; $try++) {
+        try { [IO.File]::Delete($Path); return }
+        # Windows: another run is looking at it.
+        catch { Start-Sleep -Milliseconds 50 }
+    }
 }
 
 function Exit-QueueLine {
-    if (-not $script:queueTicket) { return }
-    $script:queueTicket.Dispose()
+    if ($script:queueTicket) { $script:queueTicket.Dispose() }
     $script:queueTicket = $null
-    Remove-Item -LiteralPath $script:queueTicketPath -ErrorAction SilentlyContinue
+    if ($script:queueTicketPath) { Remove-QueueFile $script:queueTicketPath }
+}
+
+# A process number is given out again: the run with this ticket began before it joined.
+function Test-TicketOwner([string]$Name) {
+    if ($Name -notmatch '^(\d+)-(\d+)\.ticket$') { return $false }
+    $joined = [long]$Matches[1]
+    try { $process = [Diagnostics.Process]::GetProcessById([int]$Matches[2]) }
+    catch { return $false }
+    try { return $process.StartTime.ToUniversalTime().Ticks -le $joined + [TimeSpan]::TicksPerSecond * 5 }
+    # It ended just now, or belongs to another user, who has a line of their own.
+    catch { return $false }
+    finally { $process.Dispose() }
 }
 
 function Get-RunsAhead([string]$Folder) {
     $own = Split-Path -Leaf $script:queueTicketPath
     $ahead = 0
-    foreach ($ticket in @(Get-ChildItem -LiteralPath $Folder -Filter '*.ticket' -ErrorAction SilentlyContinue)) {
-        if ([string]::CompareOrdinal($ticket.Name, $own) -ge 0) { continue }
-        try {
-            $left = [IO.File]::Open($ticket.FullName, 'Open', 'ReadWrite', 'None')
-            $left.Dispose()
-            # Its run may be between creating the file and locking it.
-            if (([DateTime]::UtcNow - $ticket.LastWriteTimeUtc).TotalSeconds -lt 10) { $ahead++ }
-            else { Remove-Item -LiteralPath $ticket.FullName -ErrorAction SilentlyContinue }
-        }
-        catch [IO.FileNotFoundException] { }
-        catch [IO.IOException] { $ahead++ }
+    try { $tickets = [IO.Directory]::GetFiles($Folder, '*.ticket') }
+    catch [IO.IOException] { return 0 }
+    foreach ($path in $tickets) {
+        $name = Split-Path -Leaf $path
+        if ([string]::CompareOrdinal($name, $own) -ge 0) { continue }
+        try { [IO.File]::Open($path, 'Open', 'ReadWrite', 'None').Dispose() }
+        catch [IO.FileNotFoundException] { continue }
+        catch [IO.IOException] { $ahead++; continue }
+        catch [UnauthorizedAccessException] { $ahead++; continue }
+        if (-not (Test-TicketOwner $name)) { Remove-QueueFile $path }
+        # Its run lives and is joining or leaving this moment. A file left
+        # behind by a shell that stays open must not hold up the line for good.
+        elseif (([DateTime]::UtcNow - [IO.File]::GetLastWriteTimeUtc($path)).TotalSeconds -lt 120) { $ahead++ }
     }
     return $ahead
+}
+
+# What the running one says of itself: machine-wide, or from an older version
+# of this script only in a temp folder, which each chat has of its own.
+function Get-QueueHolder([string[]]$Files) {
+    foreach ($file in $Files) {
+        try { $note = [IO.File]::ReadAllText($file).Trim() }
+        catch { continue }
+        if (-not $note) { continue }
+        # Left over from a run that was killed.
+        if ($note -match '\(PID (\d+), since [0-9:]+\)$' -and -not (Get-Process -Id $Matches[1] -ErrorAction SilentlyContinue)) { continue }
+        # Forty file names help nobody; folder, PID and start stand at the end.
+        if ($note.Length -gt 260) { $note = $note.Substring(0, 120) + ' ... ' + $note.Substring($note.Length - 130) }
+        return $note
+    }
+    return 'another browser or rules run'
 }
 
 function Enter-EmulatorQueue([int]$Port, [int[]]$SharedPorts, [string]$Description) {
@@ -257,20 +319,22 @@ function Enter-EmulatorQueue([int]$Port, [int[]]$SharedPorts, [string]$Descripti
     $null = [IO.Directory]::CreateDirectory($folder)
     $lockPath = Join-Path $folder 'check-firebase.lock'
     $started = Get-Date
+    $moved = $started
+    $lastState = $null
     $lastNotice = $null
+    $notice = $null
     $wait = 0
     $line = Join-Path $folder 'check-firebase-queue'
-    Join-QueueLine $line
     while ($true) {
         $owned = $false
+        Join-QueueLine $line
         $ahead = Get-RunsAhead $line
         if (-not $ahead) {
             try { $owned = $script:queueMutex.WaitOne($wait) }
             catch [System.Threading.AbandonedMutexException] { $owned = $true }
-            $wait = 5000
+            $wait = 2000
         }
         $holder = $null
-        $waitingFor = $ownerFile
         if ($owned) {
             try {
                 $script:queueLock = [IO.File]::Open($lockPath, 'OpenOrCreate', 'ReadWrite', 'None')
@@ -285,35 +349,43 @@ function Enter-EmulatorQueue([int]$Port, [int[]]$SharedPorts, [string]$Descripti
                 $script:queueLock.Dispose()
                 $script:queueLock = $null
             }
-            $waitingFor = "$lockPath.txt"
             $script:queueMutex.ReleaseMutex()
         }
-        if (-not $holder) {
-            $holder = "$(Get-Content -LiteralPath $waitingFor -Raw -ErrorAction SilentlyContinue)".Trim()
-            if (-not $holder) { $holder = 'another browser or rules run' }
+        if (-not $holder) { $holder = Get-QueueHolder @("$lockPath.txt", $ownerFile) }
+        $now = Get-Date
+        $state = "$ahead $holder"
+        if ($state -ne $lastState) {
+            $moved = $now
+            $lastState = $state
         }
-        if (((Get-Date) - $started).TotalMinutes -ge $queueMaxMinutes) {
-            throw "Gave up after $queueMaxMinutes minutes in the emulator queue: $holder. Never stop other sessions' processes; ask the user."
+        if (($now - $moved).TotalMinutes -ge $queueMaxMinutes) {
+            throw "Gave up after $queueMaxMinutes minutes without any movement in the emulator queue: $holder. Never stop other sessions' processes; ask the user."
         }
-        if (-not $lastNotice -or ((Get-Date) - $lastNotice).TotalSeconds -ge 60) {
-            $earlier = if ($ahead) { " ($ahead earlier run(s) waiting too)" } else { '' }
-            Write-Host "[dev] Queued behind: $holder$earlier. This run starts by itself once the port is free."
-            $lastNotice = Get-Date
+        # Once per change, and now and then a sign of life.
+        $quiet = if ($lastNotice) { ($now - $lastNotice).TotalSeconds } else { [double]::MaxValue }
+        if (($state -ne $notice -and $quiet -ge 15) -or $quiet -ge 600) {
+            $earlier = if ($ahead) { " ($ahead earlier run(s) waiting too)" } else { ' (next in line)' }
+            $waited = if ($lastNotice) { ' Waiting for {0:N0} min.' -f ($now - $started).TotalMinutes } else { ' This run keeps its place and starts by itself.' }
+            Write-Host "[dev] Queued behind: $holder$earlier.$waited"
+            $lastNotice = $now
+            $notice = $state
         }
-        if ($owned -or $ahead) { Start-Sleep -Seconds 3 }
+        if ($owned -or $ahead) { Start-Sleep -Seconds 1 }
     }
     Exit-QueueLine
     $script:queueOwnerFiles = @($ownerFile, "$lockPath.txt")
     foreach ($file in $script:queueOwnerFiles) {
-        [IO.File]::WriteAllText($file, "$Description in $PSScriptRoot (PID $PID, since $((Get-Date).ToString('HH:mm')))")
+        # Only what the others read while they wait.
+        try { [IO.File]::WriteAllText($file, "$Description in $PSScriptRoot (PID $PID, since $((Get-Date).ToString('HH:mm')))") }
+        catch { }
     }
     if ($lastNotice) { Write-Host ('[dev] Started after {0:N0} s in the emulator queue.' -f ((Get-Date) - $started).TotalSeconds) }
 }
 
-function Exit-EmulatorQueue {
-    Exit-QueueLine
+function Exit-EmulatorQueue([switch]$KeepPlace) {
+    if (-not $KeepPlace) { Exit-QueueLine }
     if (-not $script:queueMutex) { return }
-    foreach ($file in $script:queueOwnerFiles) { Remove-Item -LiteralPath $file -ErrorAction SilentlyContinue }
+    foreach ($file in $script:queueOwnerFiles) { Remove-QueueFile $file }
     # The lock file stays in place so every process opens the same inode.
     if ($script:queueLock) { $script:queueLock.Dispose() }
     try { $script:queueMutex.ReleaseMutex() } catch { }
@@ -321,6 +393,34 @@ function Exit-EmulatorQueue {
     $script:queueMutex = $null
     $script:queueLock = $null
     $script:queueOwnerFiles = @()
+}
+
+# scripts/emulator_guard.py ends what is left of this run when this script is
+# killed, and the run when its tests stand still. It learns of both from the
+# pipe held here.
+function Start-RunGuard([string]$Python, [string]$Progress) {
+    $start = New-Object Diagnostics.ProcessStartInfo
+    $start.FileName = $Python
+    $start.Arguments = 'scripts/emulator_guard.py {0} {1} "{2}"' -f $PID, $stallMinutes.ToString([Globalization.CultureInfo]::InvariantCulture), $Progress
+    $start.WorkingDirectory = $PSScriptRoot
+    $start.UseShellExecute = $false
+    $start.RedirectStandardInput = $true
+    $start.RedirectStandardOutput = $true
+    $script:runGuard = [Diagnostics.Process]::Start($start)
+}
+
+# Returns why the guard ended the run, if it did.
+function Stop-RunGuard {
+    if (-not $script:runGuard) { return '' }
+    try {
+        $script:runGuard.StandardInput.Write('done')
+        $script:runGuard.StandardInput.Close()
+    }
+    catch { }
+    $said = $script:runGuard.StandardOutput.ReadToEnd().Trim()
+    $script:runGuard.Dispose()
+    $script:runGuard = $null
+    return $said
 }
 
 # Bring the local main checkout up to date with origin/main. Dependencies
@@ -567,6 +667,14 @@ with sync_playwright() as p:
                 'emulators:exec', '--only', 'firestore', '--project', $project,
                 '--config', 'firebase.json', '--non-interactive', $testCommand
             )
+            # What grows while tests run: the browser suite's own list, for the
+            # rules the log of the emulator they talk to.
+            $progress = Join-Path $PSScriptRoot 'firestore-debug.log'
+            if ($Target -eq 'browser' -and $env:E2E_PROGRESS_LOG) { $progress = $env:E2E_PROGRESS_LOG }
+            elseif ($Target -eq 'browser') {
+                $progress = Join-Path ([IO.Path]::GetTempPath()) "consens-browser-progress-$PID.log"
+                Set-DevEnvironment 'E2E_PROGRESS_LOG' $progress
+            }
             # Another launcher can claim the port between our probe and Firebase
             # binding it. Retry only a confirmed collision before any test ran.
             for ($attempt = 0; ; $attempt++) {
@@ -576,6 +684,7 @@ with sync_playwright() as p:
                 $collision = $false
                 $lost = $false
                 $before = [DateTimeOffset]::UtcNow.AddMilliseconds(-1)
+                Start-RunGuard $python $progress
                 & $firebase @arguments 2>&1 | ForEach-Object {
                     $line = "$_"
                     if ($line -match 'Running script:|Script exited|Script .* exited') { $started = $true }
@@ -583,7 +692,10 @@ with sync_playwright() as p:
                     if ($line -match '^\[emulator\] The Firestore port went to another process') { $lost = $true }
                     Write-Host $line
                 }
-                if ($LASTEXITCODE -eq 0) { break }
+                $code = $LASTEXITCODE
+                $ended = Stop-RunGuard
+                if ($code -eq 0) { break }
+                if ($ended) { throw $ended }
                 # The hub prints only "unexpected error". Its own timestamped
                 # bind error distinguishes this start from older log entries.
                 # The test command ran, but ended before the first test.
@@ -600,13 +712,15 @@ with sync_playwright() as p:
                         }
                     }
                 }
-                if ($started -or (-not $collision) -or $attempt -ge 2) {
-                    $script:devExitCode = $LASTEXITCODE
-                    throw "$Target tests with temporary Firestore emulator failed (exit $LASTEXITCODE)."
+                if ($started -or (-not $collision) -or $attempt -ge 20) {
+                    $script:devExitCode = $code
+                    throw "$Target tests with temporary Firestore emulator failed (exit $code)."
                 }
-                Exit-EmulatorQueue
-                Write-Host '[dev] Firestore port taken before tests started. Rejoining the queue.'
-                Start-Sleep -Seconds 2
+                # Back in line before the lock is free, so nobody passes.
+                Join-QueueLine (Split-Path -Parent $script:queueTicketPath)
+                Exit-EmulatorQueue -KeepPlace
+                Write-Host '[dev] Firestore port taken before tests started. Waiting on in the same place.'
+                Start-Sleep -Seconds 1
             }
         }
     }
@@ -617,7 +731,9 @@ catch {
     [Console]::Error.WriteLine("[dev] ERROR: $($_.Exception.Message)")
 }
 finally {
+    $null = Stop-RunGuard
     Exit-EmulatorQueue
+    if ($env:E2E_PROGRESS_LOG -and $savedEnvironment.ContainsKey('E2E_PROGRESS_LOG')) { Remove-QueueFile $env:E2E_PROGRESS_LOG }
     foreach ($name in $savedEnvironment.Keys) {
         Set-DevEnvironment $name $savedEnvironment[$name]
     }

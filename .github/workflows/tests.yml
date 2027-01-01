@@ -361,7 +361,7 @@ jobs:
       - run: npm ci
       - run: npm install --global firebase-tools@13.35.1
       - name: Both PowerShell versions and failure/environment contracts
-        run: venv/Scripts/python.exe -m pytest tests/test_dev_cli.py -q --junitxml=test-results/windows-cli.xml
+        run: venv/Scripts/python.exe -m pytest tests/test_dev_cli.py tests/test_dev_queue.py -q --junitxml=test-results/windows-cli.xml
       - run: .\dev.ps1 check backend -TestPath tests/test_request_body_limits.py
       - run: .\dev.ps1 check frontend -TestPath tests/js/stored-turn-markers.test.mjs
       - run: .\dev.ps1 check rules

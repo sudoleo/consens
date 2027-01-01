@@ -103,8 +103,10 @@ def main(tool, args=None):
                 stream.write(f'[debug] [{at}] Error: listen EADDRINUSE: address already in use ::1:9878')
             print('Error: An unexpected error has occurred.')
             raise SystemExit(2)
-        if failure in ('port-taken', 'during-script') and not os.path.exists('claimed'):
-            open('claimed', 'w').close()
+        claims = os.path.getsize('claimed') if os.path.exists('claimed') else 0
+        if claims < {'port-taken': 1, 'during-script': 1, 'port-taken-often': 3}.get(failure, 0):
+            with open('claimed', 'a') as stream:
+                stream.write('x')
             if failure == 'during-script':
                 print('Running script: test')
             print('Error: Could not start Firestore Emulator, port taken.')
@@ -115,6 +117,11 @@ def main(tool, args=None):
             open('claimed', 'w').close()
         with open('firestore-debug.log', 'w') as stream:
             stream.write('java.net.BindException: Address already in use' if lost else 'API endpoint: http://127.0.0.1:9876')
+        if failure == 'killed':
+            # Like the real emulator: a process group of its own.
+            emulator = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'], start_new_session=True)
+            with open('emulator.pid', 'w') as stream:
+                stream.write(str(emulator.pid))
         print('Running script: test')
         try:
             code = subprocess.run(args[-1], shell=True).returncode
@@ -122,6 +129,13 @@ def main(tool, args=None):
             record('emulator-stop', [])
         raise SystemExit(code)
     failure = os.environ.get('DEV_FAIL')
+    if tool == 'pytest' and failure in ('stall', 'slow', 'killed'):
+        for turn in range(1 if failure != 'slow' else 8):
+            with open(os.environ['E2E_PROGRESS_LOG'], 'a') as stream:
+                stream.write(f'1.0 start tests/e2e/measure_x.py::test_{turn}\\n')
+            time.sleep(0.5 if failure == 'slow' else 60)
+    if tool == 'node' and os.environ.get('DEV_HOLD'):
+        time.sleep(float(os.environ['DEV_HOLD']))
     if failure == tool or (tool == 'npm' and failure == 'npm-' + args[0]):
         raise SystemExit(23)
 
@@ -132,7 +146,8 @@ if __name__ == '__main__':
     # change selects is tested in tests/test_check_changed.py; here the
     # script hands dev.ps1 the plan the case names.
     (root / "scripts").mkdir()
-    shutil.copy2(ROOT / "scripts/emulator_ready.py", root / "scripts/emulator_ready.py")
+    for script in ("emulator_ready.py", "emulator_guard.py"):
+        shutil.copy2(ROOT / "scripts" / script, root / "scripts" / script)
     (root / "scripts/check_changed.py").write_text('''
 import os, sys
 sys.path.insert(0, os.getcwd())
@@ -628,10 +643,10 @@ def test_missing_dependencies_have_actionable_error(cli, dependency):
     assert "npm ci" in result.stderr
     assert not calls
 
-@pytest.mark.parametrize("failure, starts", [("port-taken", 2), ("during-script", 1), ("hub-collision", 2), ("old-log", 1), ("emulator-lost", 2)])
+@pytest.mark.parametrize("failure, starts", [("port-taken", 2), ("during-script", 1), ("hub-collision", 2), ("old-log", 1), ("emulator-lost", 2), ("port-taken-often", 4)])
 def test_retry_only_when_another_launcher_took_the_port_before_the_tests(cli, failure, starts):
     _, run = cli
     result, calls = run("browser", failure=failure, test_path="tests/e2e/test_example.py")
     assert len([c for c in calls if c["tool"] == "firebase"]) == starts
-    assert (result.returncode == 0) == (starts == 2), result.stdout + result.stderr
-    assert len([c for c in calls if c["tool"] == "pytest"]) == starts - 1
+    assert (result.returncode == 0) == (starts > 1), result.stdout + result.stderr
+    assert len([c for c in calls if c["tool"] == "pytest"]) == (1 if starts > 1 else 0)
