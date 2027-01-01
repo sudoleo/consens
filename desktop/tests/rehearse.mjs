@@ -365,7 +365,11 @@ async function move(app, dmg) {
       await sleep(2500);
       const pictures = path.join(HERE, "..", "target", "pictures");
       fs.mkdirSync(pictures, { recursive: true });
-      hand("picture", window().split(" ")[0], path.join(pictures, "download-" + process.arch + ".png"));
+      const picture = path.join(pictures, "download-" + process.arch + ".png");
+      hand("picture", window().split(" ")[0], picture);
+      const words = hand("text", picture);
+      check("Finder shows the double-click and the destination in both languages",
+        /Doppelklick/i.test(words) && /Double[\s‑–-]*click/i.test(words) && /Programme/i.test(words) && /Applications/i.test(words), words);
       const downloaded = path.join(volume, "consens.app");
       const runtime = run(path.join(downloaded, "Contents", "MacOS", "consens-connect"), ["-p", "process.arch"]);
       check("the downloaded runtime runs natively", runtime === process.arch, runtime);

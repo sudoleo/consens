@@ -8,6 +8,7 @@
 import AppKit
 import CoreGraphics
 import Foundation
+import Vision
 
 let args = CommandLine.arguments
 func photograph(_ how: [String]) throws -> Never {
@@ -33,6 +34,14 @@ case "click":
     usleep(80_000)
   }
 case "picture": try photograph(["-l\(args[2])", args[3]])
+case "text":
+  // A valid image and a saved Finder window do not prove that Finder drew the instructions.
+  let words = VNRecognizeTextRequest()
+  words.recognitionLanguages = ["de-DE", "en-US"]
+  try VNImageRequestHandler(url: URL(fileURLWithPath: args[2]), options: [:]).perform([words])
+  for line in words.results ?? [] {
+    if let text = line.topCandidates(1).first?.string { print(text) }
+  }
 case "usage":
   var used = rusage_info_v2()
   let read = withUnsafeMutablePointer(to: &used) { $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(Int32(args[2])!, RUSAGE_INFO_V2, $0) } }
