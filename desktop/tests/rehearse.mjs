@@ -34,7 +34,7 @@ const SLICE = 30;
 const TOKEN = `cns_dev_${"a".repeat(43)}`;
 const ACCOUNT = "max@beispiel.de";
 const DEVICE = { id: "d1", token: TOKEN, account: ACCOUNT, key: "c0".repeat(12), name: "Test" };
-/** What /app?connect=desktop does once somebody is signed in there. */
+/** The response after confirmation in the browser. */
 const PAGE = `<!doctype html><title>consens</title><p>consens</p><script>
 const asked = new URLSearchParams(location.search);
 if (asked.get("port")) location.replace("http://127.0.0.1:" + Number(asked.get("port")) + "/pair?code=K7QXM-3PRTA&state=" + asked.get("state"));
@@ -160,6 +160,7 @@ async function fromTerminal({ server, paths, root, pictures }) {
     await sleep(1200);
     check(`${name}: the keyboard stays where it was`, hand("front", 0) !== String(window.pid));
     hand("picture", window.id, path.join(pictures, `${name}.png`));
+    if (name === "terminal-pair") hand("click", window.x + window.width / 2, window.y + window.height - 165);
     hand("click", window.x + window.width / 2, window.y + window.height - height);
   };
   const gone = () => until(() => !family(root()).some(({ name }) => name.includes("--window")), 10_000).catch(() => {});
@@ -192,7 +193,8 @@ async function pair({ server, paths, root, pictures, again }) {
   await sleep(1000);
   hand("picture", window.id, path.join(pictures, "connect.png"));
   check("nothing is connected before the click", !server.asked.includes("/connect/pair") && !fs.existsSync(paths.device));
-  // The middle of the button, from the lower edge: ui/page.css. A window's points are pixels on these machines.
+  // The fixture omits a browser key, so New folder is just above Connect (ui/page.css).
+  hand("click", window.x + window.width / 2, window.y + window.height - 165);
   hand("click", window.x + window.width / 2, window.y + window.height - 85);
   await until(() => readJson(paths.device)?.token, 20_000).catch(() => {});
   check("connected after the click", readJson(paths.device)?.account === ACCOUNT);

@@ -201,7 +201,7 @@
   "Mac: open Terminal and paste this:": "Mac: Öffne das Terminal und füg dies ein:",
   "Windows: open PowerShell and paste this:": "Windows: Öffne PowerShell und füg dies ein:",
   "Press Return and answer “y”.": "Drück die Eingabetaste und antworte mit „j“.",
-  "There you also choose <0>which files the AI can work with</0>. If you see a number there, it has to match the one in consens.": "Dort wählst du auch, <0>mit welchen Dateien die KI arbeiten kann</0>. Siehst du dort eine Zahl, muss sie mit der in consens übereinstimmen.",
+  "Check the account in the browser and connect only if you just opened the consens app. In the app, check the same account and choose <0>which files the AI can work with</0>.": "Prüfe das Konto im Browser. Verbinde diesen Computer nur, wenn du die App von consens gerade selbst geöffnet hast. Prüfe in der App, ob das Konto übereinstimmt, und wähle, <0>mit welchen Dateien die KI arbeiten kann</0>.",
   "You pick it with the folder button: beside the + of a new chat, at the top of a running one. To change what is allowed on your computer, you need one line there.": "Du wählst sie mit dem Ordner-Knopf: beim neuen Chat neben dem +, im laufenden Chat oben. Was auf deinem Computer erlaubt ist, änderst du dort mit einer Zeile.",
   "Press Command and Space, type “Terminal” and press Return. Paste the line there and press Return.": "Drück Befehlstaste und Leertaste, tipp „Terminal“ und drück die Eingabetaste. Füg dort die Zeile ein und drück die Eingabetaste.",
   "Press the Windows key, type “PowerShell” and press Enter. Paste the line there and press Enter.": "Drück die Windows-Taste, tipp „PowerShell“ und drück Enter. Füg dort die Zeile ein und drück Enter.",

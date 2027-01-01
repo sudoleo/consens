@@ -21,10 +21,18 @@ macro_rules! words {
 
 words! {
     connect_title: "Diesen {} mit\nconsens verbinden?", "Connect this {}\nto consens?";
-    right_account: "Falsches Konto? Brich ab, melde dich auf consens.io mit deinem Konto an und starte die Verbindung erneut.", "Wrong account? Cancel, sign in to your account on consens.io and start again.";
+    right_account: "Prüfe dein Konto und wähle, worauf deine Chats zugreifen dürfen.", "Check your account and choose what your chats can access.";
     confirm_all: "Vollzugriff erlauben", "Allow full access";
     also_allowed: "Erlaubt auch diesen Browser:", "Also allows this browser:";
-    connect: "Verbinden", "Connect";
+    connect: "Mein Konto verbinden", "Connect my account";
+    pair_all: "Ganzen Computer freigeben …", "Allow the whole computer…";
+    pair_all_text: "In allen Chats darf die KI ohne Rückfrage Befehle ausführen und Internetadressen aufrufen.", "In all chats, the AI can run commands and open web addresses without asking.";
+    pair_folder: "Deine Ordner erlauben", "Allow your folders";
+    pair_folder_text: "Die KI fragt nach, bevor sie außerhalb der von dir gewählten Ordner arbeitet.", "The AI asks before working outside the folders you choose.";
+    pair_own: "Neuen Ordner verwenden", "Use a new folder";
+    pair_own_text: "Die KI arbeitet nur im eigenen Ordner jedes Chats.", "The AI works only in each chat’s own folder.";
+    pair_full: "Vollzugriff erlauben?", "Allow full access?";
+    pair_full_text: "In allen Chats darf die KI mit deinen Rechten überall Dateien lesen und ändern und Befehle ausführen, ohne zu fragen.", "In all chats, the AI can use your permissions to read and change files anywhere and run commands without asking.";
     cancel: "Abbrechen", "Cancel";
 
     failed_title: "Das hat nicht geklappt", "That didn’t work";

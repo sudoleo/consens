@@ -16088,9 +16088,19 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Erst für ein berechtigtes Konto lädt er die Übergabe und die Rückkehr mit
   `connect-setup` nach (`desktop-pairing.js`, `App.desktopPairing.run`).
   Ein Kontowechsel während des Ladens oder der Bestätigung verwirft den Aufruf.
-  Hat der Nutzer das Programm in diesem Browser gerade heruntergeladen, erkennt
-  `connectSetup.begun()` das. Sonst holt `handOver(…, {ask: true})` vor der
-  Codevergabe die Zustimmung ein. Terminalzeile und Desktop-Rückweg mit Kopplungs-ID gelten nur
+  `handOver` holt bei jeder Desktopanfrage eine Bestätigung für das
+  angezeigte Konto ein. Der erste Fokus liegt auf der Frage. Ein erneuter
+  Versuch behält die ursprüngliche Frist (`opened` oder erster Empfang).
+  `takeDownload` überträgt nach Bestätigung die Abo-Auswahl zwischen Tabs.
+  `desktop-pairing.js` koordiniert parallele Tabs über Web Locks und
+  `consensio.desktopUsed.v1` (bis zu 16 befristete Fingerabdrücke).
+  `connect/arrival.mjs` nimmt lokal genau ein Paar aus Code und State an.
+  `connect/desktop.mjs` beendet bei Ablauf auch eine offene Rückfrage.
+  `desktop/src/view.rs` gibt für die Kopplung einen leeren Knopfbefehl vor.
+  `desktop/ui/page.js` aktiviert ihn erst nach der Wahl des Zugriffs.
+  `connect=done&state=…` prüft State und Konto gegen die im Tab gespeicherte
+  Kopplung. Ältere Programme und die Anmeldung im Menü nutzen `connect=done`.
+  Terminalzeile und Desktop-Rückweg mit Kopplungs-ID gelten nur
   für das Gerät aus der Statusantwort, wenn es auch beim anschließenden Laden
   der Geräteliste noch vorhanden ist. Nach lokalem Ablauf der Terminalzeile
   prüft der Tab die eigene Kopplungs-ID, sobald er wieder sichtbar ist.
@@ -16101,8 +16111,8 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   den Desktop-Rückweg (`?connect=done` in `desktop-pairing.js`). Beide Abläufe
   bleiben an das Konto und die erste gemeldete Geräte-ID gebunden. Bei
   `expired`, einer abweichenden Geräte-ID oder einem Kontowechsel enden
-  die Versuche sofort. Bei `expired` bietet `expiredReturn` eine erneute
-  Einrichtung an, ohne einen anderen Rechner auszuwählen. Eine andere Einrichtung bricht den Desktop-Rückweg
+  die Versuche sofort. Bei `expired` verweist `expiredReturn` auf die App
+  auf diesem Computer. Eine andere Einrichtung bricht den Desktop-Rückweg
   über `App.connectDesktop.cancelReturn` ab.
   `App.connect.disconnected` meldet bestätigte
   Trennungen über den BroadcastChannel `consens-connect` an die Tabs desselben

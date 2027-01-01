@@ -401,30 +401,36 @@ Der einmalige Downloadvermerk trägt die Abo-Auswahl zum Rückweg von der App.
 
 **Übergabe an die App**
 
-Beim Öffnen würfelt die App ein Geheimnis (`verifier`), dessen SHA-256
-(hex) `state` ist, lauscht auf
-`127.0.0.1:<port>` und öffnet `<Basis>/app?connect=desktop&port=<port>&state=<state>`
-im Browser. Die Seite holt mit dem angemeldeten Konto einen Code
-(`POST /agent/connect/pairings` mit `state` als `challenge`) und leitet das Fenster auf
-`http://127.0.0.1:<port>/pair?code=<code>&state=<state>`. Die App nimmt nur ihren
-eigenen `state`, einmal, höchstens 10 Minuten lang, zeigt die **volle**
-Kontoadresse und die drei Zugriffsstufen. „Neuer Ordner“ ist gewählt. „Ganzer Computer“
-verlangt nach „Verbinden“ eine eigene Bestätigung. Das Fenster nennt auch den Browser,
-der bei erfolgreicher Kopplung freigegeben wird. Das Fenster zu
-schließen heißt nein. Danach leitet sie den Browser auf `<Basis>/app?connect=done`. `port` ist
-eine Zahl von 1024 bis 65535, `state` 32 bis 64 Zeichen aus `A-Za-z0-9_-`. Die
-Seite baut die Adresse selbst und leitet nirgendwo anders hin. Den alten Namen
-`connect=mac` nimmt sie weiter an, ebenso einen anders geformten `state` älterer
-Apps. Deren Code ist nicht gebunden.
+Die App erzeugt pro Versuch ein lokales Geheimnis (`verifier`) und übergibt
+dessen SHA-256-Wert als `state`. Sie lauscht auf `127.0.0.1:<port>` und öffnet
+`<Basis>/app?connect=desktop&port=<port>&state=<state>&opened=<Millisekunden>`.
+Die Seite entfernt die Angaben aus der Adresse. Sie zeigt die vollständige
+Kontoadresse und fragt „Diesen Mac mit consens verbinden?“ bzw. „Diesen PC
+mit consens verbinden?“. Die Überschrift erhält den Fokus. „Konto wechseln“
+führt über die Anmeldung zu einer eigenen Bestätigung. „Abbrechen“ verwirft
+die Anfrage. Für diesen Versuch gelten zehn Minuten ab dem Öffnen in der App.
 
-So eine Adresse kann jeder verlinken. Ohne Klick holt die Seite deshalb nur dann
-einen Code, wenn dieses Konto in diesem Browser in den letzten 15 Minuten die App
-geladen hat (`consensio.connectStart.v1`, gilt einmal). Sonst fragt sie „Diesen Mac
-mit consens verbinden?“, und erst der Knopf holt ihn. „Abbrechen“ vergisst den Aufruf.
-Der Code steht nur in der Weiterleitung auf den eigenen Computer. Die App antwortet
-dort immer mit einer Umleitung auf eine Adresse ohne ihn und mit
-`Referrer-Policy: no-referrer`, und die Seite ersetzt ihren Eintrag im Verlauf.
-Der Rückweg setzt die Einrichtung am gekoppelten Computer fort.
+Erst die Bestätigung holt den Code (`POST /agent/connect/pairings` mit
+`state` als `challenge`). Die Seite übernimmt die Abo-Auswahl für dasselbe
+Konto und leitet das Fenster auf
+`http://127.0.0.1:<port>/pair?code=<code>&state=<state>`. Der Tab behält
+Konto, Kopplungs-ID und `state` für die Rückkehr. Andere Tabs desselben
+Browsers erkennen eine abgeschlossene Übergabe an einem zeitlich begrenzten
+Fingerabdruck. Die App prüft die Anfrage einmalig auf dem eigenen Computer,
+auch bei mehreren Browsern. Sie antwortet mit einer Umleitung ohne Code
+und mit `Referrer-Policy: no-referrer`.
+
+Im Fenster der App stehen die Kontoadresse, der freizugebende Browser und
+die drei Zugriffsstufen. Erst die Wahl einer Stufe schaltet „Mein Konto verbinden“
+frei. „Ganzen Computer freigeben …“ verlangt eine eigene Bestätigung. Schließen bricht
+ab. Bei Erfolg öffnet der wartende Tab `<Basis>/app?connect=done&state=<state>`
+und setzt die Einrichtung am bestätigten Computer fort. Bei Ablauf startet
+man die Verbindung in der App erneut.
+
+Die Seite versteht auch `connect=mac`, Anfragen ohne Startzeit und die
+Rückkehr älterer Programme ohne `state`. Ein Programm ohne passenden
+SHA-256-Wert braucht ein Update. Die App prüft ihre eigene Frist unabhängig
+vom Browser. Ein Aufruf von `connect=done` aus dem Menü dient der Anmeldung.
 
 Am Mac lädt der Hauptknopf die App für Apple-Chips (`apps.mac`), ein kleiner Link
 darunter die für Intel (`apps.mac_intel`): Der Browser verrät den Chip nicht. Unter

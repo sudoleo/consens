@@ -137,7 +137,10 @@ pub fn run(kind: &str, quiet: bool, picture: Option<system::Picture>) {
         .with_background_color(system::background())
         .build(&window);
     let Ok(page) = built else {
-        if picture.is_none()
+        // A two-button fallback cannot capture an access choice.
+        if picture.is_none() && kind == view::PAIR && current.button.command.is_empty() {
+            say(&current.cancel.command);
+        } else if picture.is_none()
             && let Some(yes) = system::ask_plainly(&current)
         {
             say(if yes { &current.button.command } else { &current.cancel.command });

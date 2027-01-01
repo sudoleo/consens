@@ -1,17 +1,8 @@
-// App.connectDesktop: the consens program on the user's computer opens
-// /app?connect=desktop&port=…&state=… in the browser (docs/connect.md,
-// "Einrichten ohne Terminal"; an older one says connect=mac). This page gets a code for the account that is
-// signed in here and hands it to the program, which listens on this very
-// computer; the program shows the account and asks before it connects. It then
-// comes back with /app?connect=done. /app?connect=desktop-update shows where a
-// newer program is.
-//
-// Anyone can put such a call behind a link. Check it before keeping it.
-// desktop-pairing.js checks it again before handing a code to the local
-// program, and only after consent or a recent download by the same account.
+// The app opens this tab. Keep the request across sign-in, then load the
+// confirmation and the return to this tab (desktop-pairing.js).
 (function () {
   "use strict";
-  const App = window.App = window.App || {};
+  const App = window.App;
   const KEY = "consensio.desktopCall.v1";
   // As long as the program waits and a code is valid.
   const LIFE_MS = 10 * 60 * 1000;
@@ -19,12 +10,17 @@
 
   // `raw`: every value the address had under each name (app-bootstrap.js).
   function read(raw) {
-    const only = name => (Array.isArray(raw?.[name]) && raw[name].length === 1 ? String(raw[name][0]) : "");
-    if (only("connect") === "done") return { done: true };
-    if (only("connect") === "desktop-update") return { update: true };
-    if (!["desktop", "mac"].includes(only("connect"))) return null;
-    const port = only("port"), state = only("state");
-    if (!/^[1-9]\d{3,4}$/.test(port) || Number(port) < 1024 || Number(port) > 65535 || !STATE.test(state)) return null;
+    const only = name => raw?.[name]?.length === 1 ? raw[name][0] : "";
+    const type = only("connect"), state = only("state");
+    if (type === "desktop-update") return { update: true };
+    if (type === "done") {
+      if (raw.port?.length || raw.opened?.length) return null;
+      if (!raw.state?.length) return { done: true };
+      return STATE.test(state) ? { done: true, state } : null;
+    }
+    const port = only("port");
+    if (!["desktop", "mac"].includes(type) || !/^[1-9]\d{3,4}$/.test(port) || port < 1024 || port > 65535 ||
+      !STATE.test(state) || (raw.opened?.length && !/^\d{13}$/.test(only("opened")))) return null;
     return { port: Number(port), state };
   }
 
@@ -35,33 +31,24 @@
       else sessionStorage.removeItem(KEY);
     } catch (_) { /* no storage: the call lives as long as this page */ }
   }
-  function kept() {
-    try {
-      const saved = JSON.parse(sessionStorage.getItem(KEY) || "null");
-      // The program may have used its code in time and returned later.
-      if (typeof saved?.pairing === "string" && saved.pairing) return { pairing: saved.pairing };
-      if (!saved || !Number.isSafeInteger(saved.at) || saved.at > Date.now() || Date.now() - saved.at >= LIFE_MS) return null;
-      started = saved.at;
-      if (saved.update === true) return { update: true };
-      return read({ connect: ["desktop"], port: [String(saved.port)], state: [String(saved.state)] });
-    } catch (_) { return null; }
-  }
-
-  let started = Date.now();
   const raw = App.takeDesktopCall?.();
   const arrived = read(raw);
-  if (!arrived && (raw || window.location.hash === "#connect")) keep(null);
-  let pairing = "";
-  let call = null;
-  if (arrived?.done) {
-    pairing = kept()?.pairing || "";
-    keep(null);
-  } else {
-    if (arrived) keep(arrived);
-    call = arrived || kept();
-    if (call?.pairing) call = null;
-  }
   let done = Boolean(arrived?.done);
+  let saved;
+  try { saved = JSON.parse(sessionStorage.getItem(KEY)); } catch (_) { /* optional */ }
+  let call = done ? null : arrived;
+  const resume = !raw && window.location.hash !== "#connect";
+  const started = resume ? saved?.at : Number(raw?.opened?.[0] ?? Date.now());
+  if (!resume) keep(call, started);
+  else if (Number.isSafeInteger(started) && !saved.pairing) {
+    call = saved.update === true ? { update: true } : read({ connect: ["desktop"], port: [String(saved.port)], state: [String(saved.state)] });
+  }
+  if (raw && !arrived) setTimeout(expired, 0);
+  function expired() {
+    call = null;
+    keep(null);
+    App.toast?.({ message: "The connection request expired. Open consens on your computer to start again." });
+  }
   let askedToSignIn = false;
   let running = false;
   let owner = null;
@@ -69,22 +56,16 @@
   const fresh = () => started <= Date.now() && Date.now() - started < LIFE_MS;
   function afterSwitch() {
     const pending = request || call;
-    const at = started;
     return () => {
-      if (!pending || at > Date.now() || Date.now() - at >= LIFE_MS) return false;
-      keep(pending, at);
+      if (!pending || !fresh()) return false;
+      keep(pending, started);
       return true;
     };
   }
 
   async function go() {
     if ((!call && !done) || running || !App.connect) return;
-    if (call && !fresh()) {
-      call = null;
-      keep(null);
-      App.toast?.({ message: "The connection request expired. Open consens on your computer to start again." });
-      return;
-    }
+    if (call && !fresh()) return expired();
     const user = window.auth?.currentUser;
     if (!user) {
       if (!call || askedToSignIn || !App.authState?.known || App.authState.uid || !App.openAuthModal) return;
@@ -109,10 +90,11 @@
     const current = () => (returning ? done : fresh()) && owner === user && user === window.auth?.currentUser && user.uid === App.planAccess?.uid;
     try {
       if (App.later && !await App.later.load("connect-setup")) return;
+      if (call && !fresh()) return expired();
       if (!current()) return;
       request = call;
       call = null;
-      await App.desktopPairing.run({ call: request, pairing, current, keep });
+      await App.desktopPairing.run({ call: request, saved, state: arrived?.state, until: started + LIFE_MS, current, keep });
       request = null;
       done = false;
     } finally {
@@ -132,6 +114,9 @@
     App.connect?.subscribe(change => {
       // A load, confirmation or retry may outlive the account that started it.
       if (owner && change?.account) {
+        if (window.auth?.currentUser && (call || request || done)) {
+          App.toast?.({ message: "Your account changed. Start the connection again in the consens app." });
+        }
         owner = request = call = null;
         done = false;
         keep(null);

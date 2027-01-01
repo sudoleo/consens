@@ -55,11 +55,12 @@
       picked = index;
       all.forEach((one, at) => {
         one.setAttribute("aria-checked", String(at === index));
-        one.tabIndex = at === index ? 0 : -1;
+        one.tabIndex = at === Math.max(index, 0) ? 0 : -1;
       });
       if (!view.busy) {
         const choice = view.choices[index];
-        if (choice.confirm) delete go.dataset.command;
+        go.disabled = !choice;
+        if (!choice || choice.confirm) delete go.dataset.command;
         else go.dataset.command = choice.command;
       }
       if (focus) all[index].focus();
@@ -68,7 +69,7 @@
     // Cancel so a held key cannot approve both steps.
     go.addEventListener("click", () => {
       const choice = view.choices[picked];
-      if (!choice.confirm || view.busy) return;
+      if (!choice?.confirm || view.busy) return;
       window.show({
         ...view, title: choice.title, text: choice.text, careful: true, choices: [], more: null,
         button: { text: choice.confirm, command: choice.command }, confirming: true,
@@ -85,7 +86,7 @@
       const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[event.key];
       if (!step) return;
       event.preventDefault();
-      pick((picked + step + all.length) % all.length, true);
+      pick(picked < 0 ? (step > 0 ? 0 : all.length - 1) : (picked + step + all.length) % all.length, true);
     });
     pick(picked, false);
     return group;
@@ -166,6 +167,7 @@
 
   let last = "";
   window.show = (view) => {
+    if (view.confirming && view.full_access) [view.title, view.text] = view.full_access;
     const text = JSON.stringify(view);
     if (text === last) return;
     last = text;

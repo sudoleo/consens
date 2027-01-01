@@ -4,14 +4,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { loadScripts } from './helpers/appWindow.mjs';
 
-const STATE = 'Ab3_-'.repeat(8);
+const STATE = 'ab'.repeat(32);
 const CODE = 'ABCDE-23456';
 const call = (more = {}) => ({ connect: ['desktop'], port: ['49152'], state: [STATE], ...more });
 
 let ctx;
 afterEach(() => { ctx?.window.close(); ctx = null; vi.useRealTimers(); });
 
-function boot(arrived = null, { uid = 'u1', plans = ['claude'], made = { code: CODE, pairing_id: 'p1' }, stored = null, begun = true, agrees = true } = {}) {
+function boot(arrived = null, { uid = 'u1', plans = ['claude'], made = { code: CODE, pairing_id: 'p1' }, stored = null, agrees = true } = {}) {
   const seen = [];
   ctx = loadScripts(['static/js/connect-desktop.js', 'static/js/desktop-pairing.js'], { before(w) {
     w.Date = Date;
@@ -20,9 +20,9 @@ function boot(arrived = null, { uid = 'u1', plans = ['claude'], made = { code: C
     w.App = { takeDesktopCall: () => arrived, planAccess: { uid }, authState: { known: true, uid }, toast: vi.fn(), openAuthModal: vi.fn(),
       connect: { subscribe: vi.fn(), allowed: () => plans, load: vi.fn(async () => true), devices: () => [{ id: 'dev_1' }],
         request: vi.fn(async (method, path) => (method === 'POST' ? made : { status: 'connected', device_id: 'dev_1' })) },
-      connectSetup: { begun: vi.fn(() => begun), newPairing: body => w.App.connect.request('POST', '/agent/connect/pairings', body),
-        handOver: vi.fn(async (run, { ask }) => {
-          if (ask && !await agrees) return false;
+      connectSetup: { takeDownload: vi.fn(), cancelCode: vi.fn(), newPairing: body => w.App.connect.request('POST', '/agent/connect/pairings', body),
+        handOver: vi.fn(async run => {
+          if (!await agrees) return false;
           w.App.connectDesktop.go = target => seen.push(target);
           await run().catch(error => seen.push(error.message));
           return true;
@@ -127,8 +127,8 @@ describe('the hand-over', () => {
 
   it('makes no code for an address from elsewhere before the person agrees', async () => {
     let agree;
-    const { App, seen } = boot(call(), { begun: false, agrees: new Promise(resolve => { agree = resolve; }) });
-    await vi.waitFor(() => expect(App.connectSetup.handOver).toHaveBeenCalledWith(expect.any(Function), { ask: true }));
+    const { App, seen } = boot(call(), { agrees: new Promise(resolve => { agree = resolve; }) });
+    await vi.waitFor(() => expect(App.connectSetup.handOver).toHaveBeenCalledWith(expect.any(Function), { until: expect.any(Number) }));
     await new Promise(resolve => setTimeout(resolve, 10));
     expect(App.connect.request).not.toHaveBeenCalled();
     agree(true);
@@ -145,17 +145,17 @@ describe('the hand-over', () => {
     // The dialog retries its own callback. A concurrent auth event must not
     // submit another call or open a second dialog.
     const [retry] = App.connectSetup.handOver.mock.calls[0];
-    await Promise.all([App.connectSetup.handOver(retry, { ask: false }), desktop.check()]);
+    await Promise.all([App.connectSetup.handOver(retry), desktop.check()]);
     expect(App.connectSetup.handOver).toHaveBeenCalledTimes(2);
     expect(App.connect.request).toHaveBeenCalledTimes(2);
     expect(seen).toEqual(['offline', `http://127.0.0.1:49152/pair?code=${CODE}&state=${STATE}`]);
-    expect(JSON.parse(w.sessionStorage.getItem('consensio.desktopCall.v1'))).toEqual({ pairing: 'p1', at: expect.any(Number) });
+    expect(JSON.parse(w.sessionStorage.getItem('consensio.desktopCall.v1'))).toEqual({ pairing: 'p1', uid: 'u1', state: STATE, at: expect.any(Number) });
   });
 
   it('does not send a code if the account changed while awaiting confirmation', async () => {
     vi.useFakeTimers();
     let agree;
-    const { App, seen } = boot(call(), { begun: false, agrees: new Promise(resolve => { agree = resolve; }) });
+    const { App, seen } = boot(call(), { agrees: new Promise(resolve => { agree = resolve; }) });
     await vi.advanceTimersByTimeAsync(10);
     expect(App.connectSetup.handOver).toHaveBeenCalledOnce();
     App.connect.subscribe.mock.calls[0][0]({ account: true });
@@ -179,7 +179,7 @@ describe('the hand-over', () => {
   });
 
   it('forgets the call when the person does not agree', async () => {
-    const { w, App, desktop, seen } = boot(call(), { begun: false, agrees: false });
+    const { w, App, desktop, seen } = boot(call(), { agrees: false });
     await vi.waitFor(() => expect(w.sessionStorage.getItem('consensio.desktopCall.v1')).toBe(null));
     desktop.check();
     await new Promise(resolve => setTimeout(resolve, 10));
@@ -188,10 +188,44 @@ describe('the hand-over', () => {
     expect(seen).toEqual([]);
   });
 
-  it('asks nothing of whoever has just loaded the program here', async () => {
-    const { App, seen } = boot(call());
-    await vi.waitFor(() => expect(seen).toHaveLength(1));
-    expect(App.connectSetup.handOver).toHaveBeenCalledWith(expect.any(Function), { ask: false });
+  it('waits for confirmation on every visit', async () => {
+    vi.useFakeTimers();
+    const { App, seen } = boot(call(), { agrees: false });
+    await vi.advanceTimersByTimeAsync(10);
+    expect(App.connectSetup.handOver).toHaveBeenCalledOnce();
+    expect(App.connect.request).not.toHaveBeenCalled();
+    expect(seen).toEqual([]);
+  });
+
+  it('shows the next step for a malformed desktop request', async () => {
+    vi.useFakeTimers();
+    const { App } = boot(call({ state: [STATE, STATE] }));
+    await vi.advanceTimersByTimeAsync(10);
+    expect(App.toast).toHaveBeenCalledOnce();
+    expect(App.connect.request).not.toHaveBeenCalled();
+  });
+
+  it('keeps the original start when a request is opened again', async () => {
+    vi.useFakeTimers();
+    const { App } = boot(call({ opened: [String(Date.now() - 600000)] }));
+    await vi.advanceTimersByTimeAsync(10);
+    expect(App.toast).toHaveBeenCalledOnce();
+    expect(App.connect.request).not.toHaveBeenCalled();
+    expect(App.connectSetup.handOver).not.toHaveBeenCalled();
+  });
+
+  it('requires the return to match this tab and account', async () => {
+    vi.useFakeTimers();
+    const state = "a".repeat(64);
+    for (const stored of [null, { uid: "u2", state }, { uid: "u1", state: "b".repeat(64) }]) {
+      const { App, w } = boot({ connect: ["done"], state: [state] },
+        { stored: stored && { ...stored, pairing: "p1", at: Date.now() } });
+      await vi.advanceTimersByTimeAsync(10);
+      expect(App.connectSetup.open).not.toHaveBeenCalled();
+      expect(App.connectSetup.expiredReturn).toHaveBeenCalledOnce();
+      expect(App.connect.request).not.toHaveBeenCalled();
+      w.close();
+    }
   });
 
   it('binds the code to the program whose secret the state stands for', async () => {
@@ -199,8 +233,9 @@ describe('the hand-over', () => {
     const { App } = boot(call({ state: [state] }));
     await vi.waitFor(() => expect(App.connect.request).toHaveBeenCalledWith('POST', '/agent/connect/pairings', { challenge: state }));
     ctx.window.close();
-    const older = boot(call());
-    await vi.waitFor(() => expect(older.App.connect.request).toHaveBeenCalledWith('POST', '/agent/connect/pairings', {}));
+    const older = boot(call({ connect: ['mac'], state: ['Ab3_-'.repeat(8)] }));
+    await vi.waitFor(() => expect(older.App.connectSetup.expiredReturn).toHaveBeenCalledOnce());
+    expect(older.App.connect.request).not.toHaveBeenCalled();
   });
 
   it('goes nowhere with a code of another form', async () => {
@@ -281,7 +316,7 @@ describe('the hand-over', () => {
     await vi.advanceTimersByTimeAsync(10000);
     expect(App.connect.request).toHaveBeenCalledTimes(2);
     expect(App.connectSetup.open).not.toHaveBeenCalled();
-    expect(App.toast).not.toHaveBeenCalled();
+    expect(App.toast).toHaveBeenCalledTimes(change === "account" ? 1 : 0);
   });
 
   it('shows the computer that was just connected, and where a new version is', async () => {
@@ -325,8 +360,9 @@ it('keeps only the live desktop request through a confirmed account switch, with
   const at = Date.now();
   let resolve;
   const agrees = new Promise(done => { resolve = done; });
-  const { w, App, desktop } = boot(call(), { begun: false, agrees });
+  const { w, App, desktop } = boot(call(), { agrees });
   const checking = desktop.check();
+  await Promise.resolve();
   expect(App.connectSetup.handOver).toHaveBeenCalled();
   const restore = desktop.afterSwitch();
   App.connect.subscribe.mock.calls[0][0]({ account: true });

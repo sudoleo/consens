@@ -1288,7 +1288,7 @@ def test_a_line_that_ran_out_is_replaced_with_one_press(browser, phase4_server):
         context.close()
 
 
-CALL = "x" * 20 + "Ab9_-" * 5
+CALL = "a1" * 32
 
 
 @pytest.mark.parametrize("query, port", [
@@ -1319,10 +1319,12 @@ def test_the_program_gets_its_code_and_nobody_else(browser, phase4_server, query
         assert page.evaluate("location.search") == ""
         if not port:
             page.wait_for_timeout(800)
+            expect(page.locator("#appToasts")).to_contain_text("Verbindungsanfrage")
             assert not asked and not [path for _, path in computer.calls if path.endswith("/pairings")]
             expect(dialog).to_have_count(0)
             return
-        # The address came from nowhere this browser knows of: nothing leaves before the click.
+        expect(dialog.locator("#connectTitle")).to_be_focused()
+        page.keyboard.press("Enter")
         expect(dialog.get_by_role("heading")).to_have_text("Diesen Mac mit consens verbinden?")
         page.wait_for_timeout(300)
         assert not asked and not [path for _, path in computer.calls if path.endswith("/pairings")]
@@ -1338,7 +1340,7 @@ def test_the_program_gets_its_code_and_nobody_else(browser, phase4_server, query
 
 
 @pytest.mark.parametrize("change", ["", "at: Date.now() - 16 * 60000", "uid: 'account-b'"], ids=["just-loaded", "long-ago", "other-account"])
-def test_whoever_has_just_loaded_the_program_is_not_asked_again(browser, phase4_server, change):
+def test_confirm_the_app_and_account_after_opening_the_download(browser, phase4_server, change):
     computer = Computer(apps=APPS)
     asked = []
 
@@ -1361,10 +1363,6 @@ def test_whoever_has_just_loaded_the_program_is_not_asked_again(browser, phase4_
             page.evaluate(f"""() => {{ const key = 'consensio.connectStart.v1';
               localStorage.setItem(key, JSON.stringify({{ ...JSON.parse(localStorage.getItem(key)), {change} }})); }}""")
         call()
-        if not change:
-            page.wait_for_url(re.compile(r"^http://127\.0\.0\.1:52431/"))
-            # Once: the next address may be somebody else's.
-            call()
         expect(dialog.get_by_role("heading")).to_have_text("Diesen Mac mit consens verbinden?")
         dialog.get_by_role("button", name="Abbrechen").click()
         expect(dialog).to_be_hidden()
@@ -1372,7 +1370,7 @@ def test_whoever_has_just_loaded_the_program_is_not_asked_again(browser, phase4_
         page.wait_for_function("() => App.connect?.fresh() === true")
         page.wait_for_timeout(300)
         expect(page.locator("#connectDialog[open]")).to_have_count(0)
-        assert len(asked) == (0 if change else 1)
+        assert not asked
         assert len([path for _, path in computer.calls if path.endswith("/pairings")]) == len(asked)
     finally:
         context.close()

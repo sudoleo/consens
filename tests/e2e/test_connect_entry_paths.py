@@ -48,6 +48,11 @@ def test_download_return_in_another_tab_counts_one_setup(browser, phase4_server,
         second.route(re.compile(r"^http://127\.0\.0\.1:52431/"), program)
         second.goto(f"{phase4_server}/app?connect=desktop&port=52431&state={CALL}", wait_until="commit")
         dialog = second.locator("#connectDialog")
+        expect(dialog).to_have_attribute("data-view", "ask")
+        expect(dialog).to_contain_text("account-a@example.invalid")
+        assert ("POST", "/agent/connect/pairings") not in computer.calls
+        assert second.evaluate("!!localStorage.getItem('consensio.connectStart.v1')")
+        dialog.get_by_role("button", name="Diesen Mac verbinden").click()
         expect(dialog).to_have_attribute("data-step", "4", timeout=12000)
         expect(dialog).to_contain_text("ChatGPT")
         shot(second, "uebergabe")

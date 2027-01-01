@@ -61,6 +61,7 @@ pub struct Question {
     /// Shown while the end of `quote` has not been seen.
     pub to_the_end: String,
     pub choices: Vec<Choice>,
+    pub full_access: Option<(String, String)>,
     pub facts: Vec<Fact>,
     pub button: Action,
     /// A second, wider yes.
@@ -243,9 +244,17 @@ pub fn pair(state: &State) -> Question {
         name: pairing.account,
         text: if here { format!("{} {}", words.replaces(&state.account), words.right_account()) } else { words.right_account() },
         careful: !state.begun_here(),
-        choices: levels(&words, |level| format!("confirm {level} {}{}", pairing.id, if level == "all" { " confirmed" } else { "" })),
+        choices: [("all", words.pair_all(), words.pair_all_text()), ("folder", words.pair_folder(), words.pair_folder_text()), ("own", words.pair_own(), words.pair_own_text())]
+            .map(|(level, title, text)| Choice {
+                title,
+                text,
+                command: format!("confirm {level} {}{}", pairing.id, if level == "all" { " confirmed" } else { "" }),
+                confirm: (level == "all").then(|| words.confirm_all()),
+            })
+            .into(),
+        full_access: Some((words.pair_full(), words.pair_full_text())),
         facts: if pairing.browser.is_empty() { vec![] } else { vec![Fact { icon: "browser", text: format!("{} {}", words.also_allowed(), pairing.browser) }] },
-        button: Action { text: words.connect(), command: format!("confirm own {}", pairing.id) },
+        button: Action { text: words.connect(), command: String::new() },
         busy: pairing.step == "connecting",
         cancel,
         ..Question::default()
@@ -483,7 +492,7 @@ mod tests {
         let asked = state(r#"{"language":"de","pairing":{"id":"attempt","step":"confirm","account":"max@beispiel.de","browser":"Mac, Safari"}}"#);
         let view = question("pair", &asked);
         assert!(["confirm all attempt confirmed", "confirm folder attempt", "confirm own attempt", "decline attempt"].iter().all(|command| view.allows(command)));
-        assert_eq!((view.button.command.as_str(), view.facts[0].text.as_str()), ("confirm own attempt", "Erlaubt auch diesen Browser: Mac, Safari"));
+        assert_eq!((view.button.command.as_str(), view.facts[0].text.as_str()), ("", "Erlaubt auch diesen Browser: Mac, Safari"));
         assert_eq!(view.choices[0].confirm.as_deref(), Some("Vollzugriff erlauben"));
         assert!(!view.allows("confirm all attempt") && !view.allows("confirm own old"));
         assert!(!view.allows("disconnect") && !view.allows("quit") && !view.allows(""));

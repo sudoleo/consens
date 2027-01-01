@@ -53,14 +53,17 @@ html:not(.mac) h1 { font-family: "Segoe UI Variable Display", "Segoe UI", sans-s
 .choice small { display: block; margin-top: 2px; font-size: 13px; line-height: 1.35; color: var(--dim); }
 .choice svg { width: 21px; height: 21px; visibility: hidden; }
 .choice[aria-checked="true"] svg { visibility: visible; }
+.name ~ .choices .choice[aria-checked="false"] svg { display: none; }
+.name ~ .choices .choice[aria-checked="false"]::after { content: ""; flex: none; width: 17px; height: 17px; margin: 0 1px; border: 1px solid var(--dim); border-radius: 50%; }
 .facts { margin: 20px 4px 0; display: grid; gap: 12px; text-align: left; }
 .fact { display: flex; align-items: center; gap: 12px; font-size: 13.5px; color: var(--dim); }
 .fact span { min-width: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
-.fact.browser span { display: block; white-space: nowrap; text-overflow: ellipsis; }
+.fact.browser span { display: block; }
 .fact svg { width: 21px; height: 21px; color: var(--ink); }
 .go { position: relative; margin-top: 26px; width: 100%; height: 46px; border-radius: 23px; display: grid; place-items: center; font-size: 15px; font-weight: 600; color: var(--btn-text); background: var(--btn); transition: background .12s; }
 .go:hover { background: var(--btn-hover); }
 .go:active { background: var(--btn-press); transition: none; }
+.go:disabled { background: var(--line); color: var(--dim); }
 .go[aria-disabled] { background: var(--btn); }
 .go[aria-busy] span { visibility: hidden; }
 .spin { position: absolute; inset: 0; margin: auto; width: 18px; height: 18px; animation: turn .8s linear infinite; }

@@ -133,14 +133,14 @@
           {%- endif %}
           {%- if apps.mac %}
           <p class="on-mac">Open consens in your downloads. If your Mac asks whether you really want to, click “Open”.</p>
-          <p class="on-mac">There you also choose <a href="#files">which files the AI can work with</a>. If you see a number there, it has to match the one in consens.</p>
+          <p class="on-mac">Check the account in the browser and connect only if you just opened the consens app. In the app, check the same account and choose <a href="#files">which files the AI can work with</a>.</p>
           {%- else %}
           <p class="on-mac">Press Command and Space, type “Terminal” and press Return. Paste the line there and press Return.</p>
           <p class="on-mac">In the consens window, check your email and compare the number with the one in your browser. Only connect if both match. Then choose <a href="#files">what your chats can do</a>. If no window opens, follow the prompts where you pasted the line.</p>
           {%- endif %}
           {%- if apps.windows %}
-          <p class="on-windows">Install consens in the Store, open it and confirm your account.</p>
-          <p class="on-windows">There you also choose <a href="#files">which files the AI can work with</a>. If you see a number there, it has to match the one in consens.</p>
+          <p class="on-windows">Install consens from the Store and open it.</p>
+          <p class="on-windows">Check the account in the browser and connect only if you just opened the consens app. In the app, check the same account and choose <a href="#files">which files the AI can work with</a>.</p>
           {%- else %}
           <p class="on-windows">Press the Windows key, type “PowerShell” and press Enter. Paste the line there and press Enter.</p>
           <p class="on-windows">In the consens window, check your email and compare the number with the one in your browser. Only connect if both match. Then choose <a href="#files">what your chats can do</a>. If no window opens, follow the prompts where you pasted the line.</p>
@@ -388,7 +388,7 @@
         </details>
         <details>
           <summary>Numbers differ, approval skipped or private window</summary>
-          {% if apps %}<p>If the connection request expires, choose “Set up the connection again” in consens.</p>{% endif %}
+          {% if apps %}<p>If the request expires, start the connection again in the consens app on this computer.</p>{% endif %}
           <p id="browser">If the numbers differ, cancel and start again. To allow this browser later, go to Settings › Connections and find the computer. Under “This device”, choose “Allow”. Compare both numbers and confirm on the computer. Use a regular window to keep approval.</p>
         </details>
         <details>

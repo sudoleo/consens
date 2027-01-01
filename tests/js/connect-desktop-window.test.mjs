@@ -100,27 +100,31 @@ test("the button means the chosen level, also after the state is told again", ()
   expect([chosen(), document.querySelector(".go").dataset.command]).toEqual([2, "confirm own"]);
 });
 
-test("a different pairing starts at its own default even when the previous window chose full access", () => {
+test("each desktop connection needs its own choice of access", () => {
   const levels = id => ({
-    ...VIEW, name: "person@example.com", more: null, careful: false,
+    ...VIEW, name: "person@example.com", more: null,
     choices: ["all", "folder", "own"].map(level => ({ title: level, text: "", command: `confirm ${level} ${id}`, confirm: level === "all" ? "Allow full access" : null })),
-    button: { text: "Connect", command: `confirm own ${id}` },
+    button: { text: "Connect", command: "" },
   });
   const { window, document, press, commands } = open(levels("old"));
   const one = () => document.querySelector('.choice[aria-checked="true"]');
+  expect(one()).toBeNull();
+  expect(commands()).toEqual(["deny"]);
+  expect(document.querySelector(".go").disabled).toBe(true);
+  document.querySelectorAll(".choice")[2].click();
   expect(one().textContent).toBe("own");
+  expect(commands()).toContain("confirm own old");
   press("ArrowDown", one());
   expect(one().textContent).toBe("all");
   expect(commands()).not.toContain("confirm all old");
   window.show(levels("next"));
-  expect(one().textContent).toBe("own");
-  expect(commands()).toContain("confirm own next");
+  expect(one()).toBeNull();
+  expect(commands()).toEqual(["deny"]);
 });
-
 
 test("full access opens its own question with the account, focus on Cancel and no Enter", () => {
   const view = {
-    name: "person@example.com", more: null, careful: false,
+    name: "person@example.com", more: null, careful: false, full_access: ["Allow full access?", "Read and change files anywhere."],
     choices: [
       { title: "Whole computer", text: "Everywhere", command: "whole", confirm: "Allow full access" },
       { title: "New folder", text: "Your chat", command: "own" },
@@ -132,6 +136,8 @@ test("full access opens its own question with the account, focus on Cancel and n
   expect(commands()).toEqual(["deny"]);
   document.querySelector(".go").click();
   expect(document.querySelector(".go").textContent).toBe("Allow full access");
+  expect(document.querySelector("h1").textContent).toBe(view.full_access[0]);
+  expect(document.querySelector(".text").textContent).toBe(view.full_access[1]);
   expect(document.querySelector(".name").textContent).toBe(view.name);
   expect(document.activeElement).toBe(document.querySelector(".cancel"));
   expect(press("Enter", document.querySelector(".go"))).toBe(true);

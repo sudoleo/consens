@@ -106,12 +106,12 @@
     const url = new URL(window.location.href);
     if (url.pathname === "/app" && url.searchParams.has("connect")) {
       desktopCall = {};
-      for (const name of ["connect", "port", "state"]) {
+      for (const name of ["connect", "port", "state", "opened"]) {
         desktopCall[name] = url.searchParams.getAll(name);
         url.searchParams.delete(name);
       }
       if (desktopCall.connect.length === 1 && desktopCall.connect[0] === "desktop"
-        && !desktopCall.port.length && !desktopCall.state.length && !signInCode && !url.hash) {
+        && !desktopCall.port.length && !desktopCall.state.length && !desktopCall.opened.length && !signInCode && !url.hash) {
         entered = Date.now();
         url.hash = "#connect";
         desktopCall = null;

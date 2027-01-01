@@ -360,7 +360,10 @@ export class Desktop {
     }
     if (this.attempt?.step === "browser") return this.open(this.attempt.url);
     if (this.attempt && this.attempt.step !== "failed") return undefined;
-    const arrival = new Arrival({ base: this.base, ...(this.options.lifetime ? { lifetime: this.options.lifetime } : {}) });
+    const arrival = new Arrival({
+      base: this.base, lifetime: this.options.lifetime,
+      onExpire: () => { if (this.attempt?.arrival === arrival) this.cancelPairing(); },
+    });
     return this.pairing({ arrival, step: "browser" }, async (now) => {
       const url = await arrival.start();
       now({ url });
@@ -448,7 +451,7 @@ export class Desktop {
         });
         if (!paired) return;
         over("done");
-        arrival?.settle({ to: `${this.base}/app?connect=done` });
+        if (arrival) arrival.settle({ to: `${this.base}/app?connect=done&state=${arrival.state}` });
       }
     } catch (error) {
       arrival?.settle({ over: true });
@@ -464,6 +467,7 @@ export class Desktop {
   confirm(level, id, confirmation) {
     if (this.attempt?.step !== "confirm" || this.attempt.id !== id) return;
     if (!["own", "folder", "all"].includes(level) || (level === "all" && confirmation !== "confirmed")) return;
+    if (this.attempt.arrival && !this.attempt.arrival.live()) return this.decline();
     this.attempt.step = "connecting";
     this.attempt.level = level;
     this.tell();

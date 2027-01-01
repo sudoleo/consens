@@ -89,9 +89,9 @@ test("the first start: browser, the whole address, a yes, and only then a connec
   const back = await bring(address);
   assert.deepEqual([back.status, back.headers.location], [303, "/wait"]);
   const page = await local(address, "/wait", { "accept-language": "de-DE" });
-  assert.match(page.text, /Bestätige auf deinem Computer/);
-  assert.match(page.text, /richtigen Konto/);
-  assert.match((await local(address, "/wait")).text, /right account/);
+  assert.match(page.text, /Weiter in der App von consens/);
+  assert.match(page.text, /Prüfe dort dein Konto/);
+  assert.match((await local(address, "/wait")).text, /Check your account/);
   assert.match(page.headers["content-security-policy"], /default-src 'none'/);
   await one.at("confirm");
   assert.equal(one.last().pairing.account, DEVICE.account);
@@ -102,7 +102,7 @@ test("the first start: browser, the whole address, a yes, and only then a connec
   await one.is("ready");
   assert.equal(one.last().pairing, null);
   assert.equal(one.last().account, DEVICE.account);
-  assert.deepEqual(JSON.parse((await settled).text), { to: `${one.server.base}/app?connect=done` });
+  assert.deepEqual(JSON.parse((await settled).text), { to: `${one.server.base}/app?connect=done&state=${state}` });
   assert.ok(!JSON.stringify(one.told).includes(TOKEN));
   // What the address showed is only the print of what this program alone can say.
   assert.equal(proofs.length, 2);
@@ -271,17 +271,41 @@ test("the way back takes only its own state, once, and no page that calls itself
   // A refused call does not stay in the address either: the code is in it.
   const refused = await local(address, `/pair?code=${CODE}&state=${"x".repeat(64)}`);
   assert.deepEqual([refused.status, refused.headers.location], [303, "/over"]);
-  assert.equal((await local(address, "/over")).status, 400);
+  const over = await local(address, "/over", { "accept-language": "de-DE" });
+  assert.equal(over.status, 400);
+  assert.match(over.text, /Starte die Verbindung/);
+  assert.equal((await local(address, `/pair?code=${CODE}&state=${state}&state=${state}`)).headers.location, "/over");
+  assert.equal((await local(address, `/pair?code=${CODE}&code=${CODE}&state=${state}`)).headers.location, "/over");
   assert.equal((await local(address, `/pair?code=${CODE}&state=${state}`, { host: `evil.example:${port}` })).status, 400);
   assert.equal((await local(address, "/wait")).status, 400);
   assert.equal(one.last().pairing.step, "browser");
   assert.equal((await bring(address)).headers.location, "/wait");
   assert.equal((await bring(address)).headers.location, "/over");
+  const used = await local(address, "/over");
+  assert.match(used.text, /already been used/);
+  assert.match(used.text, /Continue in the consens app on this computer/);
   // "connect" again only brings the page back; "confirm" before there is a question does nothing.
   await one.at("confirm");
   one.program.receive(`decline ${one.program.attempt.id}`);
   await until(() => one.last().pairing === null);
   assert.ok(!one.server.asked.includes("/connect/pair") && !fs.existsSync(one.paths.device));
+});
+
+test("a pending desktop question closes when the attempt expires", async (t) => {
+  const one = await app(t, { app: { lifetime: 1000 } });
+  one.program.receive("connect");
+  await until(() => one.opened.length);
+  const [address] = one.opened;
+  assert.ok(Number(where(address).opened) <= Date.now());
+  await bring(address);
+  await one.at("confirm");
+  const id = one.program.attempt.id;
+  const settled = await local(address, "/settled");
+  assert.deepEqual(JSON.parse(settled.text), { over: true });
+  assert.equal(one.program.attempt, null);
+  await until(() => one.last().pairing === null);
+  one.program.receive(`confirm own ${id}`);
+  assert.ok(!one.server.asked.includes("/connect/pair"));
 });
 
 test("an attempt nobody finishes ends by itself, a wrong code says so and can be tried again", async (t) => {

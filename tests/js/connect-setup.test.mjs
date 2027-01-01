@@ -238,7 +238,7 @@ async function wizard(devices, { hash = "", welcomed = false, settings = false, 
     // The setup starts on a Mac even when jsdom inherits a Linux runner's user agent.
     Object.defineProperty(win.navigator, "userAgent", { value: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)" });
     win.history.replaceState(null, "", "/app" + hash);
-    win.auth = { currentUser: { uid: "u", getIdToken: async () => "test" } };
+    win.auth = { currentUser: { uid: "u", email: "reader@example.invalid", getIdToken: async () => "test" } };
     win.App = { agentChat: { choosePlan: vi.fn() }, userSettings: { status: () => ({ loaded: true }), get: () => welcomed, set: () => { welcomed = true; } },
       withRequestDeadline: run => run(new AbortController().signal), readJson: response => response.json(), confirm: async () => true };
     win.fetch = vi.fn(async (url, init) => {
@@ -425,6 +425,7 @@ it.each(["closed", "replaced"])("discards a late desktop pairing after setup is 
   App.connectDesktop.go = vi.fn();
   w.fetch.mockReturnValueOnce(pending.promise);
   const run = App.desktopPairing.run({ call: { port: 49152, state: "a".repeat(64) }, current: () => true, keep });
+  await vi.waitFor(() => expect(dialog()?.open).toBe(true));
   dialog().querySelector("[data-main]").click();
   await vi.waitFor(() => expect(w.fetch).toHaveBeenCalledWith("/agent/connect/pairings", expect.objectContaining({ method: "POST" })));
   if (mode === "closed") App.modalDialog.close(dialog());
@@ -591,11 +592,35 @@ it("never silently adopts an existing computer after going back from the compute
   expect(dialog().dataset.view).toBe("computers");
 });
 
+it("names the account and focuses the question before every desktop confirmation", async () => {
+  const { App, dialog, document, button, w } = await wizard([]);
+  const hand = vi.fn();
+  const outcome = App.connectSetup.handOver(hand);
+  expect(dialog().dataset.view).toBe("ask");
+  expect(document.activeElement.id).toBe("connectTitle");
+  expect(dialog().textContent).toContain(w.auth.currentUser.email);
+  expect(hand).not.toHaveBeenCalled();
+  button("Connect this Mac").click();
+  expect(await outcome).toBe(true);
+  expect(hand).toHaveBeenCalledOnce();
+});
+
+it("ends a desktop request while the confirmation remains open", async () => {
+  const { App, dialog } = await wizard([]);
+  const hand = vi.fn();
+  const pending = App.connectSetup.handOver(hand, { until: Date.now() + 40 });
+  await vi.waitFor(() => expect(dialog().dataset.view).toBe("expired"));
+  expect(await pending).toBe(false);
+  expect(dialog().querySelector("code")).toBeNull();
+  expect(hand).not.toHaveBeenCalled();
+});
+
 it("does not fetch a desktop pairing at the computer limit before a confirmed disconnect", async () => {
   const devices = Array.from({ length: 5 }, (_, i) => machine({ id: "pc" + i, name: "Desk " + i }));
   const { App, dialog } = await wizard(devices);
   const hand = vi.fn();
   const outcome = App.connectSetup.handOver(hand);
+  dialog().querySelector("[data-main]").click();
   await new Promise(resolve => setImmediate(resolve));
   expect(hand).not.toHaveBeenCalled();
   expect(dialog().dataset.view).toBe("full");
@@ -652,8 +677,9 @@ it("keeps the download choice for the desktop return without persisting the pair
   dialog().addEventListener("click", event => event.preventDefault());
   dialog().querySelector("a[data-main]").click();
   await new Promise(resolve => setImmediate(resolve));
-  expect(App.connectSetup.begun()).toBe(true);
-  await App.connectSetup.handOver(async () => {});
+  const pending = App.connectSetup.handOver(App.connectSetup.takeDownload);
+  button("Connect this Mac").click();
+  await pending;
   devices.push(machine());
   await refresh();
   open({ device: "mac", fresh: true });
@@ -1072,8 +1098,11 @@ it.each(["cancel", "failed"])("counts a direct desktop request ending with %s on
   const { App, dialog } = await wizard([]);
   const events = [];
   App.trackAppEvent = (name, data) => events.push([name, data]);
-  const pending = App.connectSetup.handOver(async () => { throw new Error("offline"); }, { ask: outcome === "cancel" });
-  if (outcome === "failed") await pending;
+  const pending = App.connectSetup.handOver(async () => { throw new Error("offline"); });
+  if (outcome === "failed") {
+    dialog().querySelector("[data-main]").click();
+    await vi.waitFor(() => expect(dialog().textContent).toContain("The app couldn’t connect"));
+  }
   App.modalDialog.close(dialog());
   await pending;
   expect(events.map(([event]) => event)).toEqual(["app_connect_opened", "app_connect_exit"]);
@@ -1158,7 +1187,7 @@ it.each(["close", "pagehide"])("keeps a desktop download open across %s until th
   const b = await wizard([machine()]);
   b.App.trackAppEvent = a.App.trackAppEvent;
   Object.assign(b.w.localStorage, { ...a.w.localStorage });
-  expect(b.App.connectSetup.begun()).toBe(true);
+  b.App.connectSetup.takeDownload();
   b.open({device: "mac", fresh: true});
   b.button("Get started").click();
   expect(events.filter(name => name === "app_connect_setup_done")).toHaveLength(1);

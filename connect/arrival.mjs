@@ -24,21 +24,44 @@ const same = (given, wanted) => {
 };
 
 const WORDS = {
-  de: { wait: "Bestätige auf deinem Computer", over: "Du kannst dieses Fenster schließen. Zum erneuten Verbinden melde dich auf consens.io mit dem richtigen Konto an und wähle in der App „Verbinden“.", old: "Dieser Link gilt nicht mehr" },
-  en: { wait: "Confirm on your computer", over: "You can close this window. To try again, sign in to the right account on consens.io and choose Connect in the app.", old: "This link is no longer valid" },
+  de: {
+    wait: "Weiter in der App von consens", confirm: "Prüfe dort dein Konto und wähle den Zugriff.",
+    old: "Dieser Link gilt nicht mehr", used: "Dieser Link wurde schon verwendet",
+    resume: "Mach in der App von consens auf diesem Computer weiter.",
+    over: "Verbindung nicht abgeschlossen", again: "Starte die Verbindung in der App von consens auf diesem Computer erneut.",
+  },
+  en: {
+    wait: "Continue in the consens app", confirm: "Check your account there and choose what your chats can access.",
+    old: "This link is no longer valid", used: "This link has already been used",
+    resume: "Continue in the consens app on this computer.",
+    over: "Connection not completed", again: "Start the connection again in the consens app on this computer.",
+  },
 };
 
-const page = (text, nonce, waiting) => `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>consens</title>
-<style nonce="${nonce}">:root{color-scheme:light dark}body{margin:0;height:100vh;display:grid;place-items:center;font:600 20px/1.3 system-ui;letter-spacing:-.01em;color:light-dark(#1d1d1f,#f5f5f7);background:light-dark(#fff,#050505)}p{max-width:34em;margin:1.5em}</style>
-<p id="text" role="status">${text.now}</p>${waiting ? `<script nonce="${nonce}">
-const over = () => { document.getElementById("text").textContent = ${JSON.stringify(text.over)}; };
+const page = (lang, nonce, waiting, used) => {
+  const text = WORDS[lang];
+  return `<!doctype html><html lang="${lang}"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>consens</title>
+<style nonce="${nonce}">
+:root{color-scheme:light dark;font:16px/1.45 system-ui;color:light-dark(#1d1d1f,#f5f5f7);background:light-dark(#f6f6f8,#111113)}
+body{margin:0;min-height:100dvh;display:grid;place-items:center}
+main{width:min(25rem,calc(100% - 24px));text-align:center;box-sizing:border-box;padding:2.25rem 1.5rem;border-radius:24px;background:light-dark(white,#202022);box-shadow:0 6px 30px #0001}
+strong{font-size:1.05rem;letter-spacing:-.04em}h1{font-size:1.375rem;line-height:1.25;letter-spacing:-.02em;margin:1.25rem 0 .6rem;text-wrap:balance}
+p{margin:0;color:light-dark(#55555d,#c5c5ce);text-wrap:balance}
+</style><main><strong>consens</strong><div role="status" aria-atomic="true">
+<h1>${waiting ? text.wait : used ? text.used : text.old}</h1>
+<p>${waiting ? text.confirm : used ? text.resume : text.again}</p></div></main>${waiting ? `<script nonce="${nonce}">
+const over = () => {
+  document.querySelector("h1").textContent = ${JSON.stringify(text.over)};
+  document.querySelector("p").textContent = ${JSON.stringify(text.again)};
+};
 const wait = () => fetch("/settled").then((answer) => answer.json()).then((end) => { if (end.to) location.replace(end.to); else if (end.over) over(); else wait(); }).catch(over);
 wait();
-</script>` : ""}`;
+</script>` : ""}</html>`;
+};
 
 export class Arrival {
-  constructor({ base, lifetime = LIFETIME }) {
-    Object.assign(this, { base, lifetime, verifier: randomBytes(32).toString("base64url"), end: null, waiting: new Set() });
+  constructor({ base, lifetime = LIFETIME, onExpire }) {
+    Object.assign(this, { base, lifetime, onExpire, verifier: randomBytes(32).toString("base64url"), end: null, waiting: new Set() });
     this.state = createHash("sha256").update(this.verifier).digest("hex");
     this.code = new Promise((resolve, reject) => { Object.assign(this, { take: resolve, refuse: reject }); });
     this.code.catch(() => {});
@@ -51,9 +74,13 @@ export class Arrival {
       this.server.once("error", reject);
       this.server.listen(0, "127.0.0.1", resolve);
     });
-    this.timer = setTimeout(() => this.settle({ over: true }), this.lifetime);
+    this.opened = Date.now();
+    this.timer = setTimeout(() => {
+      this.settle({ over: true });
+      this.onExpire?.();
+    }, this.lifetime);
     this.host = `127.0.0.1:${this.server.address().port}`;
-    return `${this.base}/app?connect=desktop&port=${this.server.address().port}&state=${this.state}`;
+    return `${this.base}/app?connect=desktop&port=${this.server.address().port}&state=${this.state}&opened=${this.opened}`;
   }
 
   answer(request, response) {
@@ -61,10 +88,12 @@ export class Arrival {
     // Another host name in front of our address is a web page that rebound its own name to this computer.
     const ours = url && request.method === "GET" && request.headers.host === this.host;
     if (ours && url.pathname === "/pair") {
-      const wanted = !this.taken && !this.end && same(url.searchParams.get("state"), this.state);
+      const codes = url.searchParams.getAll("code"), states = url.searchParams.getAll("state");
+      const matches = states.length === 1 && same(states[0], this.state);
+      const wanted = matches && this.live() && !this.taken && codes.length === 1 && /^[A-Z0-9]{5}-[A-Z0-9]{5}$/.test(codes[0]);
       if (wanted) {
         this.taken = true;
-        this.take(url.searchParams.get("code") || "");
+        this.take(codes[0]);
       }
       // Away from the address that holds the code, also when it was refused: no page may stand there, and a reload must not send it again.
       response.writeHead(303, { location: wanted ? "/wait" : "/over", "cache-control": "no-store", "referrer-policy": "no-referrer" }).end();
@@ -74,14 +103,19 @@ export class Arrival {
       this.poll(response);
       return;
     }
-    const words = /^de/i.test(request.headers["accept-language"] || "") ? WORDS.de : WORDS.en;
+    const lang = /^de/i.test(request.headers["accept-language"] || "") ? "de" : "en";
     const waiting = Boolean(ours && this.taken && url.pathname === "/wait");
     const nonce = randomBytes(16).toString("base64");
     response.writeHead(waiting ? 200 : 400, {
       "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff",
       "content-security-policy": `default-src 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'`,
     });
-    response.end(page({ now: waiting ? words.wait : words.old, over: words.over }, nonce, waiting));
+    response.end(page(lang, nonce, waiting, ours && this.taken && !this.end && url.pathname === "/over"));
+  }
+
+  live() {
+    const age = Date.now() - this.opened;
+    return !this.end && age >= 0 && age < this.lifetime;
   }
 
   poll(response) {
