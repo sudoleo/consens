@@ -14,7 +14,7 @@
   // `changed()` after everything new, `took(event)` for each step, `over(turn)`
   // once at the end, `again()` when it goes on after that. Null for what is no
   // chat of a computer.
-  function open({ helper, device, changed = () => {}, took = () => {}, over = () => {}, again: goesOn = () => {} }) {
+  function open({ helper, device, deadline = false, changed = () => {}, took = () => {}, over = () => {}, again: goesOn = () => {} }) {
     const chat = App.connect?.chatId?.(device, helper?.id);
     if (!chat) return null;
     const uid = window.auth?.currentUser?.uid || null;
@@ -36,7 +36,10 @@
       return { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
     }
 
-    async function saved() {
+    function saved() {
+      return deadline ? App.withRequestDeadline(read, { signal }) : read(signal);
+    }
+    async function read(signal) {
       let asked = "", cursor = "";
       const earlier = [];
       for (;;) {
@@ -75,10 +78,13 @@
         if (found.turn) ended(found.turn);
         else asks(found.running?.hold);
         own.failed = false;
+        own.error = null;
+        own.loaded = true;
         changed();
         if (!own.turn && own.helper.request) follow();
-      } catch (_) {
-        if (signal.aborted) return;
+      } catch (error) {
+        if (signal.aborted || at !== round) return;
+        own.error = error;
         own.failed = !own.turn;
         changed();
       } finally {
@@ -164,14 +170,15 @@
         watch?.stop();
         watch = null;
         if (own.turn) own.earlier = [...own.earlier, own.turn];
-        Object.assign(own, { turn: null, now: null, events: [], text: "" });
+        Object.assign(own, { turn: null, now: null, events: [], text: "", failed: false, error: null, loaded: false });
         asks(null);
         goesOn();
         changed();
         load();
         return;
       }
-      if (before.state === next.state && before.wakes === next.wakes && before.code === next.code) return;
+      if (before.state === next.state && before.wakes === next.wakes && before.code === next.code &&
+          before.waiting === next.waiting && before.away === next.away) return;
       if (before.state === "queued" && next.request && !watch && !own.turn) load();
       else changed();
     }

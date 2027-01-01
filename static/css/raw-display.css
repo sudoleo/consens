@@ -234,7 +234,7 @@ html.raw-display .dark-mode {
   /* Controls laid see-through over what they act on: the cover that takes
      the workspace's browser over with one click, a native select over a
      model's name. A white box there hid the live picture and the name. */
-  html.raw-display :is(.workspace-view-cover, .model-picker-wrapper select) {
+  html.raw-display :is(.workspace-view-cover, .model-picker-wrapper select, .helper-overview) {
     background-color: transparent !important;
     border-color: transparent !important;
   }
@@ -260,7 +260,6 @@ html.raw-display .dark-mode {
     #loginContainer,
     #emailIcon,
     #accountIdentity,
-    .sidebar-footer-row .quota-trigger,
     #editSystemPromptBtn,
     #feedbackButton
   ) {
@@ -281,7 +280,7 @@ html.raw-display .dark-mode {
     height: 36px !important;
   }
 
-  html.raw-display .sidebar-footer-row :is(.quota-trigger, #editSystemPromptBtn) {
+  html.raw-display .sidebar-footer-row #editSystemPromptBtn {
     width: 32px !important;
     height: 32px !important;
   }
@@ -410,7 +409,7 @@ html.raw-display .dark-mode {
     #emailPopup,
     .email-popup,
     .attachment-viewer,
-    .sidebar-quota,
+    .limits-page,
     .source-teaser,
     .source-sheet,
     .auth-modal,

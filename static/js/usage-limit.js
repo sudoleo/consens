@@ -169,32 +169,15 @@
     return "compare";
   }
 
-  // A phone has no quota trigger in the drawer. Open the account's
-  // allowance page directly. On desktop the panel needs its ring visible.
   function openQuotaPanel() {
-    if (window.App.popover?.phone?.() && window.App.settingsTabs && window.App.sidebarQuota) {
-      window.App.sidebarQuota.openPage();
-      return;
-    }
-    var sidebar = document.querySelector(".sidebar");
-    var collapsed = sidebar
-      && sidebar.classList.contains("collapsed")
-      && !sidebar.classList.contains("active");
-    if (collapsed) {
-      var toggle = document.querySelector(".sidebar-toggle");
-      if (toggle) toggle.click();
-    }
-    requestAnimationFrame(function () {
-      if (window.App.sidebarQuota) window.App.sidebarQuota.setOpen(true);
-      var trigger = el("quotaTrigger");
-      if (trigger && !trigger.hidden) trigger.focus();
-    });
+    window.App.sidebarQuota?.setOpen(true);
+    el("sidebarQuota")?.focus({ preventScroll: true });
   }
 
   function buildView(info) {
     var opts = info || {};
     var data = unwrap(opts.data);
-    // A refusal carries the account; it becomes the ring's value too.
+    // A refusal carries the account; it becomes the page Limits' value too.
     if (budget()) budget().fromResponse(data);
     var mode = currentMode(opts);
     var view = { bucket: "tokens", actions: [] };

@@ -31,7 +31,7 @@ function boot({ detailed = false, kept = null } = {}) {
   });
   const bar = document.getElementById("helperBar");
   const find = (selector) => bar.querySelector(selector);
-  return { window, document, bar, letGo, find, line: () => find(".helper-bar-line"), words: () => find(".helper-bar-words").textContent,
+  return { window, document, bar, letGo, find, line: () => find(".helper-overview"), words: () => find(".helper-bar-words").textContent,
     names: () => [...bar.querySelectorAll(".helper-name")].map((node) => node.textContent),
     follow: (helpers, more = {}) => window.App.helperBar.follow({ key: "run-1", device: "d".repeat(16), running: true, away: false, events: helpers ? [step(helpers)] : [], ...more }),
     gone: () => window.App.helperBar.follow(null) };
@@ -40,6 +40,23 @@ function boot({ detailed = false, kept = null } = {}) {
 describe("App.helperBar", () => {
   beforeEach(() => { vi.useFakeTimers(); });
   afterEach(() => { vi.useRealTimers(); });
+
+  it("opens a single helper or the question, active work or last result directly", () => {
+    const { window, follow, find } = boot({ kept: "open" });
+    const open = vi.fn();
+    window.App.connectHelpers = { ...window.App.connectHelpers, open };
+    const choose = (group, id) => {
+      follow(group);
+      find(".helper-bar-line").click();
+      expect(open.mock.lastCall[0].id).toBe(HEX(id));
+      expect(find(".helper-bar-list").hidden).toBe(true);
+    };
+    choose([helper(1)], 1);
+    expect(find(".helper-overview").hidden).toBe(true);
+    choose([helper(1), helper(2, "running", { waiting: true })], 2);
+    choose([helper(1, "done"), helper(2)], 2);
+    choose([helper(1, "done"), helper(2, "failed", { ended_at: new Date(Date.now() - 3000).toISOString() })], 1);
+  });
 
   it("shares only the displayed rows, including waiting and offline states", () => {
     const { window, follow, gone, line } = boot();
@@ -159,7 +176,7 @@ describe("App.helperBar", () => {
     expect(names()).toEqual(["Helper 1", "Helper 2"]);
     expect(window.sessionStorage.getItem("consensio.helperBar")).toBe("open");
     const again = boot({ kept: "open" });
-    again.follow([helper(1)]);
+    again.follow([helper(1), helper(2)]);
     expect(again.find(".helper-bar-list").hidden).toBe(false);
   });
 
@@ -167,7 +184,7 @@ describe("App.helperBar", () => {
     const { window, document, follow, line, find } = boot({ kept: "open" });
     const page = vi.fn();
     document.addEventListener("keydown", page);
-    follow([helper(1)]);
+    follow([helper(1), helper(2)]);
     const press = () => find(".helper-row").dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
     press();
     expect(page).not.toHaveBeenCalled();

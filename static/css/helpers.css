@@ -47,6 +47,7 @@
 .helper-bar.is-moving { display: flex; flex-direction: column; justify-content: flex-end; overflow: hidden; overflow: clip; pointer-events: none; }
 .helper-bar.is-moving > * { flex: none; }
 /* Closes the rows off, or the line would read as one more helper. */
+.helper-bar.has-overview .helper-bar-line::before,
 .helper-bar-line[aria-expanded="true"]::before {
   content: ""; position: absolute; inset: 0 9px auto; height: 1px;
   background: linear-gradient(90deg, transparent, var(--line-soft) 12%, var(--line-soft) 88%, transparent);
@@ -67,10 +68,19 @@
 .helper-bar-sign[hidden] { display: none; }
 .helper-bar-doing { flex: 1 1 0; min-width: 0; overflow: hidden; color: var(--ink-3); text-overflow: ellipsis; white-space: nowrap; }
 .helper-bar-doing:empty { display: none; }
-.helper-bar-line > .chevron { --chevron-size: 12px; --chevron-turn: 180deg; justify-self: center; color: var(--ink-3); }
-.helper-bar-line[aria-expanded="true"] > .chevron { --chevron-turn: 0deg; }
+.helper-overview > .chevron, .helper-bar-line > .chevron { --chevron-size: 12px; --chevron-turn: 180deg; justify-self: center; color: var(--ink-3); }
+.helper-overview[aria-expanded="true"] > .chevron, .helper-bar-line[aria-expanded="true"] > .chevron { --chevron-turn: 0deg; }
 .helper-bar-line:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
 .helper-bar-controls { position: relative; }
+.helper-overview {
+  position: absolute; inset: 0 0 0 auto; display: grid; place-items: center; width: 36px;
+  padding: 0; border: 0; border-radius: 50%; background: transparent; cursor: pointer;
+}
+.helper-overview[hidden] { display: none; }
+.helper-overview:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
+@media (hover: hover) and (pointer: fine) {
+  .helper-overview:hover { background: var(--hover); }
+}
 .helper-bar-dismiss {
   position: absolute; right: 34px; bottom: 5px; display: grid; place-items: center; width: 28px; height: 28px; padding: 0;
   color: var(--ink-3); background: transparent; border: 0; border-radius: 50%; cursor: pointer;
@@ -156,6 +166,13 @@
 .plan-side-head > h3 { flex: 1; margin: 0; color: inherit; font: inherit; }
 .plan-side-head > .bar-move { margin-right: -6px; }
 .plan-side .agent-plan-list { padding: 4px 0 0; }
+.side-fold { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; color: inherit; font: inherit; text-align: left; }
+.side-fold > :first-child { margin-left: auto; }
+.side-fold[aria-expanded="true"] > .chevron { --chevron-turn: 180deg; }
+.plan-side.is-folded .agent-plan-list > li:not(.is-next),
+.plan-side.is-folded .agent-plan-list.is-complete { display: none; }
+.plan-side.is-folded .agent-plan-list > li.is-next { padding-bottom: 0; background: none; }
+@media (pointer: coarse) { .side-fold { min-height: 44px; } }
 @media (hover: hover) and (pointer: fine) {
   .bar-move:hover { background: var(--hover); color: var(--ink); }
 }
@@ -309,6 +326,8 @@
    over the card. */
 @media (max-width: 1099px) and (max-height: 600px) {
   dialog#helperDialog > .helper-window { height: calc(100dvh - 24px); max-height: none; }
+  .helper-window .helper-switches { margin-block: 0; padding-block: 0; }
+  .helper-window .helper-head { padding-bottom: 4px; }
   .helper-window:has(> .helper-foot > .agent-hold:not([hidden])) > .helper-body { padding-block: 0; overflow: hidden; visibility: hidden; }
   .helper-window > .helper-foot > .agent-hold:not([hidden]) { max-height: none; }
   .helper-foot > .agent-hold .agent-hold-body > .agent-hold-evidence { min-height: 40px; }
@@ -355,3 +374,43 @@
 .composer-paths + .input-field { position: relative; z-index: 1; }
 @media (max-width: 640px) { .mention-menu { max-width: calc(100vw - 24px); } }
 @media (forced-colors: active) { .composer-paths { display: none; } }
+
+.helper-state { margin-left: auto; white-space: nowrap; }
+.helper-label { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.helper-switches {
+  display: flex; gap: 4px; overflow-x: auto; overscroll-behavior: contain;
+  scrollbar-width: thin; padding-block: 4px; margin: 6px -4px -4px;
+}
+.helper-switches[hidden], .helper-loading[hidden], .helper-window .helper-retry[hidden] { display: none; }
+.helper-window :is(.helper-switch, .helper-retry) {
+  display: flex; align-items: center; gap: 6px; flex: none; max-width: 70%; min-height: 34px;
+  padding: 4px 10px; border: 0; border-radius: var(--radius-sm); background: transparent;
+  cursor: pointer; color: var(--ink-2); font: inherit; font-size: var(--font-size-ui);
+}
+.helper-switch .helper-sign { flex: none; }
+.helper-switch .helper-name { font-size: inherit; }
+.helper-switch .helper-sign:is([data-state="asking"], [data-state="failed"])::before {
+  content: "?"; width: 15px; height: 15px; background: var(--ink-2); color: var(--raise);
+  font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); line-height: 15px; text-align: center;
+}
+.helper-switch .helper-sign[data-state="failed"]::before { content: "!"; }
+.helper-window .helper-switch[aria-pressed="true"], .helper-window .helper-retry { background: var(--hover); color: var(--ink); }
+.helper-retry { margin-top: 12px; }
+.helper-window :is(.helper-switch, .helper-retry):focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
+@media (hover: hover) and (pointer: fine) {
+  .helper-window :is(.helper-switch, .helper-retry):hover { background: var(--hover); color: var(--ink); }
+}
+@media (pointer: coarse) {
+  .helper-window :is(.helper-switch, .helper-retry) { min-height: 44px; }
+  .helper-overview { width: 44px; right: -4px; }
+  #helperBar .helper-bar-dismiss, #helperBar .bar-move { right: 40px; }
+  #helperBar.can-dismiss .bar-move { right: 84px; }
+  #helperBar:is(.can-move, .can-dismiss) .helper-bar-line > .helper-time { margin-right: 55px; }
+  #helperBar.can-dismiss.has-mover .helper-bar-line > .helper-time { margin-right: 99px; }
+}
+.helper-loading { display: grid; gap: 14px; padding-block: 10px; }
+.helper-loading .skeleton { height: 11px; border-radius: 6px; }
+.helper-loading .skeleton:first-child { width: 40%; margin-bottom: 12px; }
+.helper-loading .skeleton:nth-child(3) { width: 92%; }
+.helper-loading .skeleton:last-child { width: 62%; }
+.helper-hint { color: var(--ink-3); font-size: var(--font-size-ui); }

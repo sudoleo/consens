@@ -21,7 +21,7 @@ SAID = "Der Schutz ist fertig und geprüft. Auf Windows geht er heute Abend live
 MAC = "Soll der Schutz auch für Mac und Linux live gehen?"
 TEST = "Darf der Linux-Test repariert werden, der manchmal zufällig fehlschlägt?"
 ELSE = "Welche Version ist gerade live?"
-DOT = "#sidebarProjects .sidebar-tasks-sign"
+DOT, PIN = "#sidebarProjects .sidebar-tasks-sign", "#sidebarPins .sidebar-tasks-sign"
 
 
 @pytest.fixture()
@@ -57,9 +57,9 @@ def asked(page):
     return page.locator(".open-questions .open-question-words").all_inner_texts()
 
 
-def waits(page):
-    """The white dot of the entry Projects."""
-    return page.locator(DOT).evaluate("sign => sign.classList.contains('is-waiting')")
+def waits(page, at=PIN):
+    """The white dot of the project's own row, or of the entry Projects."""
+    return page.locator(at).count() == 1 and page.locator(at).evaluate("sign => sign.classList.contains('is-waiting')")
 
 
 @pytest.mark.parametrize("view", [DARK, PHONE], ids=suffix)
@@ -76,13 +76,18 @@ def test_the_dot_stays_until_the_questions_are_answered(browser, served, view):
     assert first.locator(".open-question-answer").all_inner_texts() == ["Ja\nempfohlen", "Nein", "Andere Antwort…"]
     # Its tasks are at work, and still it is the person's turn.
     assert len([turn for turn in computer.turns() if turn.get("status") == "pending"]) == 2
-    until(lambda: waits(page))
+    until(lambda: waits(page, DOT))
     page.wait_for_timeout(400)
     snap(page, f"offene-fragen-1-{tag}")
 
     # Read, but not answered. The same on another device.
     tile = to_projects(page).first
     expect(tile).to_have_accessible_name(re.compile("Braucht dich$"))
+    comes(lambda: [line.get_attribute("data-is") for line in tile.locator(".project-tile-line").all()], ["needs", "works", "works"])
+    # Pinned, its own row says it, and the entry speaks for the others.
+    page.locator("#projectsPageBody .project-options").first.click()
+    page.locator(".bookmark-menu-item", has_text="In Seitenleiste anheften").click()
+    until(lambda: waits(page) and not waits(page, DOT))
     snap(page, f"offene-fragen-2-kachel-{tag}")
     other = open_page(browser, base, DARK)
     until(lambda: waits(other))

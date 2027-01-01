@@ -132,7 +132,7 @@ schließen; die Texte der öffentlichen Seiten richten sich danach
    `{key: {spki, name}}` kann der Browser am neuen Rechner gleich mit
    [freigegeben](#unterschrift) werden. Im Terminal gehört dazu die
    [Zahl](#die-zahl-beim-verbinden), die die Seite neben der Zeile zeigt.
-2. Die Skripte in `static/connect` prüfen vor dem ersten Paket die Plattform,
+2. Die Skripte `connect/install.sh` und `connect/install.ps1` prüfen vor dem ersten Paket die Plattform,
    den Prozessor, den nötigen Platz und die Schreibrechte für Programm,
    Starter und Node. Windows braucht ab 10 Version 1809 ein 64-Bit-System
    (x64 oder ARM64), macOS mindestens 13.5. Bei emulierter Shell entscheidet
@@ -1008,9 +1008,10 @@ immer zu sehen:
 - Die Helfer einer laufenden Antwort stehen an einem festen Platz: in einer Zeile oben im
   Eingabefeld („1 von 2 fertig“, Zeichen der Anbieter, Zeit), ob ein Aufruf sie brachte oder
   mehrere. Zwischen den Zeilen im Chat rückten sie mit jeder Nachricht hoch und wieder herunter;
-  dort steht nur noch, worauf die Antwort wartet („Wartet auf 2 Helfer…“), was sie sich schreiben und wer berichtet hat. Ein Klick klappt die
-  Zeilen je Helfer nach oben auf, viele scrollen darin. Von selbst öffnet sich nichts, und auf
-  oder zu gilt, solange der Tab lebt. Der Text im Chat bewegt sich dabei nicht. Ist der Rechner nicht erreichbar,
+  dort steht nur noch, worauf die Antwort wartet („Wartet auf 2 Helfer…“), was sie sich schreiben und wer berichtet hat. Ein Klick auf die Zeile öffnet direkt
+  einen Helfer. Rückfragen haben Vorrang, dann laufende Arbeiten, dann das zuletzt beendete
+  Ergebnis. Die Namen im Fenster wechseln den Helfer. Der Pfeil öffnet die Übersicht darüber,
+  viele Zeilen scrollen darin. Die App mit eigener Leiste behält ihre Liste. Der Text im Chat bewegt sich dabei nicht. Ist der Rechner nicht erreichbar,
   steht das da, ohne Uhr. Die Zeile geht mit dem Ende des Laufs; danach stehen die Helfer
   im Verlauf der Antwort. Ein Klick auf einen Helfer öffnet ihn [neben dem Chat](#die-leiste-am-chat), wo dafür kein Platz ist in einem Fenster: Auftrag, laufende Arbeit, Antwort, ein Feld „Dem Helfer schreiben“, dessen
   Knopf ohne Text den Helfer stoppt. Es öffnet sich nie von selbst, ändert seine Größe nicht, wenn Text
@@ -2032,7 +2033,7 @@ Tests: `tests/connect/easy.test.mjs`, `tests/js/{computer-load,connect-strain}.t
 
 ## Auslastung
 
-Wie ausgelastet der Rechner ist: Prozessor, Speicher und Festplatte, als eigener Abschnitt am Ende des Fensters „Limits“ und, wer das
+Wie ausgelastet der Rechner ist: Prozessor, Speicher und Festplatte, als eigener Abschnitt am Ende der Seite „Limits“ und, wer das
 will, als feine Zeile in der Seitenleiste (`connect/gauges.mjs`, `static/js/computer-load.js`). `GET /load` liefert nur
 Zahlen, keine Namen; lesen darf sie, wer die Aufgabenliste des Rechners lesen darf (dasselbe Konto).
 
@@ -2045,16 +2046,16 @@ Zahlen, keine Namen; lesen darf sie, wer die Aufgabenliste des Rechners lesen da
   Gigabytes kämpfen und mit wenigen nicht. Die Zahl steht im Hinweis der Zeile. Die Festplatte färbt sich unter 10 GB
   (bei kleinen unter 10 %). Der Prozessor färbt sich, wenn 8 s lang höchstens 5 % frei waren, und bleibt es, bis mehr als
   15 % frei sind; das entscheidet die Seite (`FULL`), denn kurz voll macht ihn jedes Programm, das startet.
-- **Zugeklappt:** Im Fenster steht vom Rechner zuerst nur der Name, denn wer „Limits“ öffnet, meint meist die Abos. Ein Klick
+- **Zugeklappt:** Auf der Seite steht vom Rechner zuerst nur der Name, denn wer „Limits“ öffnet, meint meist die Abos. Ein Klick
   klappt Werte und Schalter auf; das merkt sich der Browser je Rechner (`consensio.computerLoad.unfolded.v1`). Wer über die
   angeheftete Zeile kommt, sieht ihren Rechner gleich aufgeklappt.
-- **Welche Rechner:** im Fenster alle, die da sind und `load` melden, zuerst der des offenen Chats, sonst der zuletzt
+- **Welche Rechner:** auf der Seite alle, die da sind und `load` melden, zuerst der des offenen Chats, sonst der zuletzt
   benutzte. Nur dieser hat die Nadel, seine Werte zeigt die Zeile. Antwortet einer nicht, stehen Striche statt Zahlen da.
-- **Gemessen wird nur, wenn jemand hinsieht:** alle 2 s bei aufgeklapptem Rechner im offenen Fenster, alle 5 s bei angehefteter Zeile, nie in einem
+- **Gemessen wird nur, wenn jemand hinsieht:** alle 2 s bei aufgeklapptem Rechner auf der offenen Seite, alle 5 s bei angehefteter Zeile, nie in einem
   verdeckten Tab. Fragen innerhalb von 1,5 s bekommen dieselbe Antwort, aus wie vielen Tabs und Geräten sie auch kommen.
   Prozessor und Platte liest Node selbst; der Speicher fragt höchstens alle 5 s das System (auf dem Mac `sysctl`).
   Auf einem M-Mac kostet beides unter 0,1 % eines Kerns.
-- **„Im Blick behalten“** heftet Zeichen und Wert über die Kontozeile; was sie heißen, sagt der Hinweis. Bei eingeklappter
+- **„Im Blick behalten“** heftet Zeichen und Wert unter die Zeile „Limits“; was sie heißen, sagt der Hinweis. Bei eingeklappter
   Seitenleiste bleiben unten links drei Striche, so voll wie belegt ist, am Handy steht es nur in der Seitenleiste. Ein Klick öffnet „Limits“. Gemerkt je Browser und Konto
   (`consensio.computerLoad.v1`). Ist der Rechner weg, bleibt die Zeile ohne Zahlen stehen. In der iPhone-App mit Tableiste gibt
   es das Anheften nicht: Dort fehlt der Fuß der Seitenleiste.
@@ -2976,7 +2977,7 @@ aller Commits, die ein Merge mitbrächte, wenn es mehr sind. Nach einem Squash-M
 Ein Commit in einer Kopie bleibt in der Kopie, dort zählt sie `commits`; übernommen werden Dateien, nie Commits.
 
 <a id="mergen"></a>
-**Mergen.** `POST …/copy/merge {shown: {branch, commit, open, seen, into, head}}`, unterschrieben, nach einer Rückfrage
+**Mergen.** `POST …/copy/merge {shown: {branch, commit, open, seen, into, head}}`, unterschrieben, mit zusätzlicher Bestätigung bei weiteren Änderungen oder anderem Zielbranch
 (`Projects.merge`, `Trees.commit`, `Trees.merge`). Beide Ordner sind solange reserviert. Offene Dateien des Worktrees werden zuerst committet, dann
 kommt der Branch in den Branch, auf dem das Projekt steht. Gepusht wird nichts. `git merge` selbst läuft nicht: Es ersetzt ignorierte Dateien und schreibt,
 bevor es weiß, ob es fertig wird. Das Programm berechnet das Ergebnis mit `merge-tree`, hält Index und Branch des Projekts fest und schreibt erst dann. Geht etwas schief, steht das Projekt da wie zuvor.
@@ -3079,7 +3080,7 @@ Zurücknehmen gilt derselbe Ablauf wie für die übrigen konfliktfreien Dateien.
 **Auf der Seite.**
 - **Ab `copies: 3`** hat das Menü des Ordner-Knopfs für einen neuen Chat drei Zeilen (`connect-access.js ways`): „Automatisch wählen“
   (`auto_workspace`), „Im Projektordner“ (wartet dort) und „In einem eigenen Worktree“ (`own_copy`), dazu „Beginnt mit“ für `base`. Am Knopf steht „website · Worktree“.
-- Unter der Antwort eines Worktrees stehen Branch und Stand, „In main mergen“ und „Pull Request öffnen“ (`connect-copy.js branched`), nichts, sobald das Projekt alles hat.
+- In „Details zum Chat“ öffnet „Änderungen ansehen“ die noch ausstehenden Änderungen mit „Ins Projekt übernehmen“, aufklappbaren Git-Details und der Option für einen Pull Request. Sobald das Projekt alles hat, verschwindet dieser Eintrag. „Dateien nach Antwort“ zeigt den Verlauf mit der Möglichkeit, einzelne Änderungen zurückzunehmen.
 - Bei älteren Programmen zeigt „In eigener Kopie“ im Menü des [Ordner-Knopfs](#wo-ein-chat-arbeitet) die Auswahl.
   Wer den Schalter ausschaltet, arbeitet im Original. Die Antwort wartet dann auf den freien Ordner.
   Der Browser merkt sich die direkte Auswahl für 50 Chats (`consensio.planDirect.v1`).
@@ -3091,9 +3092,9 @@ Zurücknehmen gilt derselbe Ablauf wie für die übrigen konfliktfreien Dateien.
   „Arbeitet in einer eigenen Kopie“ und hat „Kopie verwerfen“.
 - Im Menü der Chatleiste stehen die Dateien, Konflikte, „Ins Projekt übernehmen“, „Kopie verwerfen“
   und die Zahl der Commits. Nach der Übernahme bleibt „Übernahme zurücknehmen“ dort erreichbar.
-  Unter der Antwort steht nur bei Handlungsbedarf ein kurzer Hinweis, der die Dateiliste öffnet
-  (`connect-copy.js`). Solange Connect auf den Projektordner wartet, prüft die Seite den Stand weiter.
-  Hat ein anderes Fenster die Kopie verworfen, verschwindet auch der Hinweis.
+  Auch nach der Wahl einer Modellantwort stehen Dateizahlen und Übernahme nur in der Leiste.
+  Solange Connect auf den Projektordner wartet, prüft die Seite den Stand weiter.
+  Verwirft ein anderes Fenster die Kopie, entfällt der Eintrag.
 - Bleibt nur, was sich überschneidet, heißt der Knopf „Von der KI zusammenführen lassen“ und schickt eine
   sichtbare Nachricht. Die automatische Prüfung davor braucht keine weitere Nachricht.
 - Ohne `copies` im `hello` des Programms bietet die Seite nichts davon an.
@@ -6441,7 +6442,9 @@ jeden Abruf Pflicht.
    müssen alle Rechner das Installationsskript noch einmal ausführen.
 2. **Einmal vor dem Veröffentlichen, nicht nach jeder Änderung:** `connect/version.mjs` erhöhen, dann `npm run build:connect` und die Dateien einchecken. Der Bau nutzt
    `CONSENS_CONNECT_SIGNING_KEY` oder die Datei `~/.consens-release/connect-signing-key.pem` außerhalb des Projekts.
-   Der Bau hält Version und Prüfsumme getrennt vom Paket in
+   Änderungen an der Einrichtung gehören in `connect/install.sh` und `connect/install.ps1`.
+   Der Bau kopiert beide Dateien zusammen mit dem signierten Programm nach
+   `static/connect/`. Der Bau hält Version und Prüfsumme getrennt vom Paket in
    `scripts/connect-release.json` fest. Die Datei gehört zum selben Commit.
    Bau und Freigabeprüfung verlangen für andere Bytes eine höhere Version.
    Für unveränderte Bytes bleibt die gültige Signatur erhalten. Ohne gültige Signatur bricht der Bau vor dem Schreiben ab.
@@ -6452,13 +6455,14 @@ jeden Abruf Pflicht.
    Bis dahin liegt in `static/connect` die letzte veröffentlichte Fassung, auch wenn `connect/` schon weiter ist. Die Version
    steigt nur zusammen mit dem Bau, denn der Server nennt sie den Rechnern.
    `node scripts/build_connect.mjs --check` läuft mit den Tests und prüft mit dem öffentlichen Schlüssel, dass die Fassung dort
-   vollständig, signiert und die genannte ist. `--check --release` verlangt auch, dass sie dem Stand von `connect/`
-   entspricht. Die Prüfung lässt beide Installer denselben Prüfschritt verwenden
+   vollständig, signiert und die genannte ist. `--check --release` verlangt auch, dass das Programm
+   und beide Installer den Quellen in `connect/` entsprechen. Die Prüfung lässt beide Installer denselben Prüfschritt verwenden
    und führt die geprüfte Fassung mit einem Testkonto ohne Dienst aus. Enter
    muss in der Zugriffsdatei `own` („Neuer Ordner“) speichern.
-3. **Vor der Freigabe des Onboardings** eine höhere Fassung als 1.17.17
-   vorbereiten. 1.17.17 nimmt bei
-   Enter Vollzugriff an. In alten Terminalfassungen ausdrücklich **3** wählen.
+3. **Vor der Freigabe des Onboardings** die nächste freie Version oberhalb aller
+   veröffentlichten oder bereits für andere Releases vorgesehenen Fassungen wählen.
+   1.17.19 wählt bei Enter „Neuer Ordner“, enthält aber noch nicht die zusätzliche
+   Bestätigung für Vollzugriff. In 1.17.17 ausdrücklich **3** wählen, weil Enter dort Vollzugriff gewährt.
    `node scripts/build_connect.mjs --check --release` und die Installationsprobe
    mit dem Freigabestand ausführen. Ohne Desktop-Angebot bleiben
    `CONNECT_APP_MAC_URL`, `CONNECT_APP_MAC_INTEL_URL` und `CONNECT_APP_WINDOWS_URL`
@@ -6876,29 +6880,27 @@ Versionsnummer gebildet. Keine Protokolle, Namen, IDs des Rechners, Pfade oder O
   öffnet die Modelle. In der iPhone-App steht das Modell in der Kopfzeile, die Zeile nennt dort,
   wer prüft, und den Ordner. Beide Menüs kommen aus `nativeModelMenu`, samt der Zeile zur
   Einrichtung unter „Alle Modelle“; die App selbst kennt nichts davon.
-- **Limits**: ein Fenster für alle, am Ring der Seitenleiste, aus der Modellauswahl und
-  am Handy in den Einstellungen. Erst consens, dann ChatGPT und Claude. Das Fenster
-  beantwortet auf einen Blick, wo wie viel übrig ist: je Limit eine Zeile mit Balken und
-  Prozent. Worte stehen nur unter einem knappen Limit, und zwar eine Angabe: „Reicht so
-  bis Samstag“, sonst wann es wieder voll ist. Farbe trägt nur dieser eine Wert. Der Name
-  des Abos ist der Link zur Verbrauchsseite des Anbieters. Alles Weitere steht unter
-  Einstellungen › Konto, ein Klick auf den Titel „Limits“ führt hin: Tarif, Stand,
-  „Wieder voll“ für jedes Limit, „Verwalten“ (Vorgabe von OpenAI), Watches, Kosten eines
-  Laufs. Bei gleicher `subscription` desselben Anbieters zeigen Ring, Limits und Nutzung
+- **Limits**: eine Seite für alle, aus der Zeile „Limits“ der Seitenleiste, der Modellauswahl, dem Hinweis bei
+  knappem Rest und den Einstellungen; am Handy ein Blatt. Erst consens, dann ChatGPT und Claude. Je Abo eine Karte mit Tarif und
+  „Verwalten“ (Vorgabe von OpenAI), je Limit eine große Zahl, ein Balken und wann es wieder voll ist. Darunter
+  steht, ob es bis dahin reicht oder wann es leer ist. Amber heißt „wenig übrig“, Rot „nichts
+  übrig“, Grau „nicht von jetzt“; mehr Farben gibt es nicht.
+  Bei gleicher `subscription` desselben Anbieters zeigen Zeile, Limits und Nutzung
   den jüngsten Messwert beider Rechner. Eine Meldung ohne Verbrauch verdrängt ihn nicht.
   Fehlt die Kennung, bleibt jeder Rechner einzeln sichtbar, selbst bei gleicher gekürzter Adresse.
   Ist die Messung älter als 15 Minuten oder der Rechner aus, erscheint der Wert grau mit
-  Uhrzeit. Bei ChatGPT steht sie in den Einstellungen immer da, weil nur eine
+  Uhrzeit. Bei ChatGPT steht sie immer da, weil nur eine
   Antwort ihn erneuert. Sind alle ChatGPT-Zeitfenster abgelaufen, zeigen
-  Einrichtung, Modellwahl und Limits „Verbrauch unbekannt“. Der Handy-Ring
-  zeigt einen Strich und liest denselben Hinweis vor. Eine aktive Sperre
+  Einrichtung, Modellwahl und Limits „Verbrauch unbekannt“, mit einem Strich statt einer Zahl. Eine aktive Sperre
   hat Vorrang. Ein noch gültiges Fenster bleibt sichtbar.
   Öffnen fragt je Rechner höchstens alle 60 s
-  (`POST /usage`). Fehlt ein Zeitfenster, fehlt seine Zeile. „Reicht so bis Mittwoch“
-  steht nur da, wenn mindestens 15 % der Zeit und des Limits verbraucht sind und es
+  (`POST /usage`), „Aktualisieren“ sieht jederzeit nach. Solange gefragt wird, stehen die letzten Werte da und oben „Wird aktualisiert…“.
+  Kommt nichts, nennt die Karte den Grund: Rechner nicht erreichbar, keine Antwort, consens dort zu alt, oder der
+  Anbieter hat keine Zahlen geschickt. Ob es reicht, steht
+  nur da, wenn mindestens 15 % der Zeit und des Limits verbraucht sind; „Leer gegen 16:30“ oder „Leer etwa am Mittwoch“, wenn es
   mindestens ein Zehntel der Dauer vor dem Auffüllen endet. „Nutzung ansehen“ führt zur Seite [Nutzung](#nutzung).
-  Darunter steht, was auf dem Rechner frei ist
-  ([Auslastung](#auslastung)), nur in diesem Fenster und nicht in den Einstellungen.
+  Darunter steht, wie ausgelastet der Rechner ist
+  ([Auslastung](#auslastung)), nur hier und nicht in den Einstellungen.
 - Vor der ersten Abo-Nachricht fragt die Oberfläche dieselbe Einwilligung ab wie bei
   jeder anderen Nachricht; `/connect/d/…` prüft sie nicht.
 - Links zur Anleitung (`/help/connect#<Code>`) stehen nur da, wenn der Server `help`
@@ -7137,12 +7139,14 @@ einem, der arbeitet, die zwei Schritte davor, soweit diese Seite sie gesehen hat
 eine Ebene tiefer hinter „Dieser Chat“, in der gewohnten Breite. Sie geht, wenn der Nutzer das Projekt verlässt,
 und macht nur Platz für eine Datei, einen Nebenchat oder eine Antwort im Lesefenster.
 
-Von oben nach unten: was auf den Nutzer wartet (Frage eines Helfers, Dateien der gewählten
-Antwort, die im Projekt noch fehlen), der Plan der laufenden Antwort, wenn der Nutzer ihn aus dem
-Eingabefeld hierher geschoben hat (`plan-bar.js`), die Helfer der laufenden Antwort und zugeklappt die
-früheren, [laufende Projekte](#laufende-projekte), Rechner und Ordner, eine [eigene Kopie](#ein-chat-in-eigener-kopie)
-und was dem Projekt aus ihr fehlt, den [Stand des Projekts](#stand-des-projekts) und die Änderungen, die
-Dateien aus diesem Chat (`GET /files/{chat}`, gefragt nur bei offener Leiste; einklappbar, das merkt sich der Browser). **Jede Zeile mit Pfeil führt in der
+Fragen und ausstehende Entscheidungen stehen oben. Vom Plan neben dem Chat zeigt die Leiste
+zunächst den aktuellen oder nächsten Schritt und den Fortschritt, von den Helfern nur die
+Zusammenfassung. Beide lassen sich unabhängig aufklappen. [Laufende Projekte](#laufende-projekte)
+und die Übernahme aus einer [eigenen Kopie](#ein-chat-in-eigener-kopie) bleiben direkt erreichbar.
+„Tools und Details“ enthält Browser, Simulator, beendete Vorschauen, Rechner, Ordner und den
+[Stand des Projekts](#stand-des-projekts). Die Dateien aus diesem Chat (`GET /files/{chat}`, nur bei
+offener Leiste) sind zunächst eingeklappt. Der Browser merkt sich die Wahl.
+**Jede Zeile mit Pfeil führt in der
 Leiste eine Ebene tiefer**, „Zurück“ und Escape führen zurück auf dieselbe Zeile: ein Helfer
 mit seiner Arbeit, dem Feld und Stopp, ein laufendes Projekt, die geänderten Dateien je Antwort mit Unterschied.
 **Ein Klick auf einen Helfer im Chat öffnet ihn ab 1200 px hier.** War die Leiste zu, steht er
@@ -7171,10 +7175,10 @@ das Feld. Ausgeblendete fertige Helfer rücken hier zu den früheren.
 
 ## Nutzung
 
-Die Seite `/app/usage` zeigt oben die Limits (dieselben Zahlen wie das Fenster, `App.limits.plans()`
+Die Seite `/app/usage` zeigt oben die Limits (dieselben Zahlen wie die Seite „Limits“, `App.limits.plans()`
 und `App.tokenBudget.view()`) und darunter, was die eigenen Abos in 24 Stunden, 7, 30 oder 90 Tagen
-verbraucht haben: nach Tag, Modell, Art der Tokens und danach, ob es in consens war. Wege dorthin: „Nutzung ansehen“ im
-Fenster Limits und in Einstellungen › Konto › Limits, und die Befehlspalette.
+verbraucht haben: nach Tag, Modell, Art der Tokens und danach, ob es in consens war. Wege dorthin: „Nutzung ansehen“ auf der
+Seite Limits und in Einstellungen › Konto › Limits, und die Befehlspalette.
 
 **Geld steht nur bei den eigenen Abos**, als „API-Wert, geschätzt“ in US-Dollar: was dieselben
 Anfragen zu den Listenpreisen der Anbieter kosten würden. Für alles, was auf das Tageskontingent
@@ -7465,7 +7469,7 @@ zusammengesetzt. Der Normalfall ist `both`. Regeln für Claude auf diesen Seiten
 „Claude Code“ nur als Text, kein Logo von Anthropic (auch nicht in den Bildern), kein
 eigener Anmeldeknopf, kein Eindruck einer Partnerschaft.
 Der Abschnitt der Startseite nennt zum Einrichten die App, wenn es sie für mindestens ein
-System zum Herunterladen gibt (`app_downloads()`), sonst die Zeile für das Terminal.
+System zum Herunterladen gibt (`app_downloads()`), sonst die Zeile zum Kopieren.
 
 **Anleitung** (`/help/connect`, `templates/help_connect.html`). Sie ist erst öffentlich,
 wenn ein Abo für alle offen ist, sonst 404. Wem ein Anbieter schon vorher offen steht
@@ -7485,7 +7489,7 @@ seltenen unter „Weitere Meldungen“.
 Alle Bilder (Deutsch/Englisch, hell/dunkel, Mac/Windows) macht
 `scripts/render_connect_guide.py` in einem Lauf neu, aus der gebauten App, den Helfern
 in `tests/e2e/test_connect_frontend.py` und dem Fenster aus `desktop/ui`. Die Terminals sind
-gezeichnet, ihre Worte kommen aus `static/connect/install.*` und `connect/text.mjs`: Wer dort
+gezeichnet, ihre Worte kommen aus `connect/install.*` und `connect/text.mjs`: Wer dort
 etwas ändert, was beim Verbinden erscheint, macht `terminal-…` neu (`--only terminal-`). Was ein Abo
 zeigt, gibt es je Fassung (`…-both-…`, `…-claude-…`, ohne Zusatz für ChatGPT allein).
 

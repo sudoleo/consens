@@ -1,7 +1,11 @@
 """A long chat opens on its newest answer; the turns above it are built in the
 frames after. What is on screen must not move by a pixel while that happens,
 nor when the empty stretch above them goes (thread-history.js)."""
+import os
+from pathlib import Path
+
 import pytest
+from playwright.sync_api import expect
 from test_commands_frontend import app  # noqa: F401
 from test_phase4_frontend import phase4_server  # noqa: F401
 
@@ -38,6 +42,46 @@ def test_the_answer_on_screen_stands_still_while_the_turns_above_are_built(app, 
     assert seen["atOnce"] < 5
     assert seen["over"], seen
     assert len(seen["tops"]) == 1, seen
+    assert not errors
+
+
+def test_outline_opens_only_on_intent_and_keyboard_focus_is_immediate(app):  # noqa: F811
+    page, errors, _ = app(dark=True)
+    page.wait_for_timeout(600)
+    page.evaluate(WATCH, 18)
+    outline = page.locator(".chat-outline-list")
+    label = outline.locator("button span").first
+    outline.hover()
+    page.mouse.move(600, 300)
+    page.wait_for_timeout(220)
+    expect(label).to_be_hidden()
+    page.emulate_media(reduced_motion="no-preference")
+    outline.evaluate("""el => {
+        const animate = el.animate.bind(el);
+        el.animate = (...args) => {
+            const motion = animate(...args);
+            window.outlineDuration = motion.effect.getTiming().duration;
+            return motion;
+        };
+    }""")
+    outline.hover()
+    expect(label).to_be_visible()
+    assert page.evaluate("window.outlineDuration") == 140
+    outline.evaluate("el => Promise.all(el.getAnimations().map(anim => anim.finished))")
+    if folder := os.environ.get("AGENT_SCREENSHOTS"):
+        page.screenshot(path=str(Path(folder) / "chat-outline.png"))
+    page.mouse.move(600, 300)
+    expect(label).to_be_hidden()
+    page.emulate_media(reduced_motion="reduce")
+    outline.locator("button").first.focus()
+    assert label.is_visible()
+    outline.locator("button").first.blur()
+    page.evaluate("window.outlineDuration = null")
+    outline.hover()
+    expect(label).to_be_visible()
+    assert page.evaluate("window.outlineDuration") is None
+    page.mouse.move(600, 300)
+    expect(label).to_be_hidden()
     assert not errors
 
 

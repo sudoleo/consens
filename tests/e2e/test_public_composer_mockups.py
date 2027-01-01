@@ -26,7 +26,7 @@ def scroll_to(page, selector, share):
     (2503, 1273, True, False), (1440, 900, False, False), (1280, 720, True, False),
     (390, 844, False, False), (320, 568, True, False), (390, 844, True, True),
 ])
-def test_product_tour_keeps_the_models_and_actions_in_reach(browser, phase4_server, width, height, dark, reduced):
+def test_landing_tour_keeps_every_chapter_whole(browser, phase4_server, width, height, dark, reduced):
     context = browser.new_context(viewport={'width': width, 'height': height},
         reduced_motion='reduce' if reduced else 'no-preference')
     context.add_init_script("localStorage.setItem('theme', '" + ('dark' if dark else 'light') + "')")
@@ -39,99 +39,64 @@ def test_product_tour_keeps_the_models_and_actions_in_reach(browser, phase4_serv
         page.evaluate('() => document.fonts.ready')
         ask = page.get_by_role('link', name='Ask a question', exact=True)
         expect(ask).to_have_count(2)
-        assert page.locator('.nav-cta').evaluate("""button => {
-            const range = document.createRange();
-            range.selectNodeContents(button);
-            const label = range.getBoundingClientRect(), box = button.getBoundingClientRect();
-            return Math.abs(label.top + label.bottom - box.top - box.bottom) <= 2 &&
-                Math.abs(label.left + label.right - box.left - box.right) <= 2;
-        }""")
         expect(ask.first).to_have_attribute('href', '/app?focus=1')
         expect(ask.last).to_have_attribute('href', '/app?focus=1')
-        expect(page.get_by_role('link', name='Try a sample chat')).to_have_attribute('href', '/app?demo=1')
+        expect(page.get_by_role('link', name='Try the demo')).to_have_attribute('href', '/app?demo=1')
         expect(page.locator('#demo-video[src]')).to_have_count(0)
-        marks = page.locator('.lc-reviewers img')
-        expect(marks).to_have_count(3)
-        marks.evaluate_all("images => Promise.all(images.map(image => image.decode()))")
-        assert page.evaluate("""() => {
-            const box = selector => document.querySelector(selector).getBoundingClientRect();
-            const reviewers = box('.lc-reviewers');
-            const icons = Array.from(document.querySelectorAll('.lc-reviewers img'), el => el.getBoundingClientRect());
-            const centered = r => Math.abs(r.left + r.width / 2 - innerWidth / 2) < 1;
-            return centered(reviewers) && reviewers.top > box('.site-nav').bottom &&
-                icons.every((r, i) => r.width >= 24 && (!i || icons[i - 1].right < r.left)) &&
-                reviewers.bottom < box('.lp-hero-kind').top && box('.lp-hero-kind').bottom < box('h1').top &&
-                box('#landingField').bottom < box('#harness').top && box('#harness').top < innerHeight &&
-                box('.lc-intro .lc-film-link').bottom < box('#harness').top;
-        }""")
+        # The first window says what it is, offers the way in and shows the
+        # start of the product.
+        expect(page.locator('h1')).to_be_in_viewport(ratio=1)
+        expect(page.locator('#landingField')).to_be_in_viewport(ratio=1)
+        expect(page.locator('.lc-proof img')).to_be_in_viewport()
+        proof = page.locator('.lc-proof img')
+        proof.evaluate('image => image.decode()')
+        source = proof.evaluate('image => image.currentSrc')
+        assert ('hero-tall-' in source) == (width < 720)
+        assert ('dark' if dark else 'light') in source
         output = Path('test-results/public-composer-mockups')
         output.mkdir(parents=True, exist_ok=True)
         suffix = f'{width}-{"dark" if dark else "light"}-{"still" if reduced else "motion"}'
         page.screenshot(path=str(output / f'hero-{suffix}.png'))
-        page.locator('.lc-intro .lc-film-link').click()
-        page.wait_for_function("""() => location.hash === '#harness' &&
-            Math.abs(document.getElementById('harness').getBoundingClientRect().top -
-                document.querySelector('.site-nav').getBoundingClientRect().bottom) <= 2""")
-        if width < 720:
-            # The heading, the phone and one button: nothing else moves or asks.
-            assert page.evaluate('''() => {
-                const box = selector => document.querySelector(selector).getBoundingClientRect();
-                const device = box('.lc-device'), screen = box('.lc-screen');
-                return box('#review-title').bottom < device.top && device.top < innerHeight / 3 &&
-                    Math.abs(device.left + device.width / 2 - innerWidth / 2) <= 1 &&
-                    Math.abs(screen.height / screen.width - 874 / 402) < .01 && screen.left > device.left &&
-                    device.bottom < box('.lc-toggle').top && box('.lc-toggle').width >= 44;
-            }''')
-            for extra in ('.lc-chapters', '.lc-tools input', '.lc-clock', '.lc-expand'):
-                expect(page.locator(extra)).to_be_hidden()
-        else:
-            expect(page.locator('.lc-toggle')).to_be_in_viewport(ratio=1)
-        if width >= 900:
-            # As large as the window allows, centred below the chapter controls.
-            assert page.evaluate('''() => {
-                const box = selector => document.querySelector(selector).getBoundingClientRect();
-                const device = box('.lc-device');
-                return box('.lc-guide').bottom <= device.top &&
-                    Math.abs(device.left + device.width / 2 - innerWidth / 2) <= 1 &&
-                    device.width >= Math.min(800, (innerHeight - 260) * 1.6) && device.width <= 1060 &&
-                    box('.lc-tools').bottom <= innerHeight + 1;
-            }''')
-        expect(page.locator('[data-chapter="harness"]')).to_have_attribute('aria-pressed', 'true')
+        page.locator('.lc-intro a[href="#harness"]').click()
+        # The jump skips part of the chapter's air, so the heading stands
+        # right below the bar and the film fits into the window with it.
+        page.wait_for_function("""() => {
+            const gap = document.getElementById('film-title').getBoundingClientRect().top -
+                document.querySelector('.site-nav').getBoundingClientRect().bottom;
+            return location.hash === '#harness' && gap > 0 && gap < 120;
+        }""")
+        expect(page.locator('#film-title')).to_be_in_viewport(ratio=1)
+        assert page.evaluate("""() => {
+            const device = document.querySelector('.lc-device').getBoundingClientRect();
+            return Math.abs(device.left + device.width / 2 - innerWidth / 2) <= 1 && device.width <= innerWidth;
+        }""")
+        for step in page.locator('.lc-chapters button').all():
+            expect(step).to_be_visible()
         if reduced:
             expect(page.locator('#demo-video[src]')).to_have_count(0)
-        expect(page.locator("video")).to_have_count(1)
-        scroll_to(page, ".scene", .08)
-        expect(page.locator("#ct-page")).to_be_in_viewport()
-        expect(page.locator("#ct-browser")).to_be_hidden()
-        page.locator('.ct-scenery:visible').evaluate("image => image.decode()")
-        page.locator(".scene").screenshot(path=str(output / f'examples-{suffix}.png'))
-        for name, panel in [('pictures', '#ct-picture'), ('workspace', '#ct-browser'), ('watch', '#ct-watch'), ('websites', '#ct-page')]:
-            page.locator(f'button[data-example="{name}"]').click()
-            expect(page.locator('.ct-piece:visible')).to_have_count(1)
-            expect(page.locator(panel)).to_be_visible()
-            if name != 'pictures':
-                expect(page.locator('.nav-links a[aria-current]')).to_have_attribute('href', '/#' + name)
+        expect(page.locator('video')).to_have_count(1)
+        # Every picture arrives in the colours of the page, and nothing is
+        # wider than the window on the way down.
+        for shot in page.locator('[data-shot] img').filter(visible=True).all():
+            shot.scroll_into_view_if_needed()
+            shot.evaluate('image => image.decode()')
+            assert ('-dark.' if dark else '-light.') in shot.evaluate('image => image.currentSrc')
             assert page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1')
-        if reduced:
-            expect(page.locator('#demo-video[src]')).to_have_count(0)
         scroll_to(page, '#models', .1)
         expect(page.locator('.lc-families li')).to_have_count(11)
         for family in page.locator('.lc-families li').all():
             expect(family).to_be_visible()
             family.locator('img').evaluate("image => image.decode()")
-        expect(page.locator('.lc-access')).to_contain_text('There is no consens subscription to buy yet.')
         expect(page.locator('#models a')).to_have_attribute('href', '/ai-model-comparison')
         page.evaluate("window.scrollTo({top: document.documentElement.scrollHeight, behavior: 'instant'})")
-        expect(page.locator('.lc-foot')).to_be_visible()
         assert page.evaluate("""() => {
             const last = document.querySelector('#start-title').getBoundingClientRect();
             const actions = document.querySelector('.lc-end .lc-actions').getBoundingClientRect();
+            const credits = document.querySelector('.lc-credits').getBoundingClientRect();
             const footer = document.querySelector('footer').getBoundingClientRect();
-            const notice = document.querySelector('.lc-foot').getBoundingClientRect();
-            return last.bottom <= actions.top && actions.bottom <= notice.top
-                && notice.bottom <= footer.top && actions.top - last.bottom < 80;
+            return last.bottom <= actions.top && actions.bottom <= credits.top
+                && credits.bottom <= footer.top && actions.top - last.bottom < 80;
         }""")
-        assert page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1')
         page.goto(phase4_server + '/consensus-engine', wait_until='networkidle')
         expect(page.locator('.public-product-result')).to_be_visible()
         expect(page.locator('.lp-composer-models')).to_have_count(0)
@@ -154,32 +119,25 @@ def test_landing_tells_the_one_mode(browser, phase4_server, width, dark):
     try:
         page.goto(phase4_server + '/', wait_until='networkidle')
         expect(page.locator('h1')).to_have_text('One AI does the work. Several check it.')
-        expect(page.locator('.lc-intro .lp-hero-kind')).to_have_text('One chat, multiple AIs')
         expect(page.locator('meta[property="og:image:alt"]')).to_have_attribute(
             'content', 'One AI does the work. Several check it. | consens.io')
         main = page.locator('main')
         for gone in ('/100', 'agreement score', 'separate judge', 'Partial agreement', '6 AIs', '3 AIs',
                      'Live from real runs', 'Proof, not promises', 'Why consens.io', 'leading AI providers'):
             expect(main).not_to_contain_text(gone)
-        # No Model Pulse strip and no benchmark section; the benchmark has its
-        # own page, linked from the footer.
+        # No benchmark section; it has its own page, linked from the footer.
         expect(page.locator('#benchmark')).to_have_count(0)
-        expect(page.locator('.lp-live-pulse')).to_have_count(0)
         expect(page.locator('footer a[href="/benchmark"]')).to_have_count(1)
-        expect(page.locator('.lc-chapters button')).to_have_count(5)
-        expect(page.locator('.lc-caption')).to_have_count(5)
-        expect(page.locator('#models .lc-families li')).to_have_count(11)
-        expect(page.locator('#review-summary')).to_contain_text('ChatGPT and Claude')
-        expect(page.locator('.lc-credits')).to_contain_text('simulated replies')
+        expect(page.locator('.lc-chapters button')).to_have_count(3)
+        expect(page.locator('.lc-credits')).to_contain_text('re-enacted')
         expect(page.locator('.lc-credits a')).to_have_count(4)
-        expect(page.locator('.lc-film video')).to_have_count(1)
-        for device in page.locator('.lc-device').all():
-            device.scroll_into_view_if_needed()
-            poster = device.locator('picture img')
-            expect(poster).to_be_visible()
-            poster.evaluate("img => img.decode()")
-            assert poster.evaluate("img => img.currentSrc.includes('demo-tall-')") == (width < 720)
-            assert device.evaluate("el => el.clientWidth < el.clientHeight") == (width < 720)
+        device = page.locator('.lc-device')
+        device.scroll_into_view_if_needed()
+        poster = device.locator('.lc-screen picture img')
+        expect(poster).to_be_visible()
+        poster.evaluate("img => img.decode()")
+        assert poster.evaluate("img => img.currentSrc.includes('demo-tall-')") == (width < 720)
+        assert device.evaluate("el => el.clientWidth < el.clientHeight") == (width < 720)
         expect(page.locator('.lc-film video[src]')).to_have_count(0)
         assert page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1')
         assert errors == []
@@ -195,56 +153,39 @@ def test_landing_uses_the_page_language_for_the_video_and_poster(browser, phase4
     try:
         page.goto(phase4_server + ('/de/' if lang == 'de' else '/'))
         expect(page.locator('html')).to_have_attribute('lang', lang)
-        expect(page.locator('.lc-film')).to_have_count(1)
         video = page.locator('#demo-video')
         base = f"/static/landing/films/{lang}/demo"
         expect(video).to_have_attribute("lang", lang)
         assert base + "-tall-light.mp4" in video.get_attribute("data-tall-light")
         assert base + "-light.mp4" in video.get_attribute("data-light")
         assert base + "-dark.mp4" in video.get_attribute("data-dark")
-        assert base + "-light.webp" in page.locator(".lc-film img").get_attribute("src")
-        assert base + "-dark.webp" in page.locator('.lc-film source[data-scheme="dark"]:not([data-shape])').get_attribute("srcset")
+        assert base + "-light.webp" in page.locator(".lc-screen img").get_attribute("src")
+        assert base + "-dark.webp" in page.locator('.lc-screen source[data-scheme="dark"]:not([data-shape])').get_attribute("srcset")
+        # Pictures and their texts speak the language of the page too.
+        for shot in page.locator('[data-shot] img[src*="/landing/app/"]').all():
+            assert f'/landing/app/{lang}/' in shot.get_attribute('src')
+        alt = page.locator('.lc-proof img').get_attribute('alt')
+        assert alt.startswith('In consens ist die Antwort' if lang == 'de' else 'In consens, the answer'), alt
         expect(page.locator('.lc-film video[src]')).to_have_count(0)
         page.locator('.lc-device').evaluate("el => el.scrollIntoView({block:'center', behavior:'instant'})")
         suffix = "-tall-light" if width < 720 else "-light"
         expect(video).to_have_attribute("src", re.compile(re.escape(base + suffix + ".mp4")))
         if video.evaluate("el => !!el.canPlayType('video/mp4; codecs=\"avc1.640028\"')"):
             expect(page.locator('.lc-film')).to_have_class(re.compile('lc-playing'))
-            device = page.locator('.lc-device')
-            top = device.evaluate('el => el.getBoundingClientRect().top + scrollY')
             source = video.get_attribute("src")
-            for index, name in [(2, 'refinement'), (3, 'picture'), (1, 'notes'), (4, 'follow-up'), (0, 'review')]:
-                button = page.locator('.lc-chapters button').nth(index)
-                if width < 720:
-                    page.evaluate("hash => { location.hash = hash; }", button.get_attribute('data-chapter'))
-                    page.wait_for_function("name => document.querySelector('#demo-video').getAttribute('aria-labelledby') === name", arg=name + '-title')
-                    page.locator('.lc-device').evaluate("el => el.scrollIntoView({block:'center', behavior:'instant'})")
-                else:
-                    button.click()
-                expect(video).to_have_attribute("aria-labelledby", name + "-title")
-                expect(page.locator(f'#{name}-title')).to_be_visible()
+            steps = page.locator('.lc-chapters button')
+            for index in (2, 1, 0):
+                steps.nth(index).click()
+                expect(steps.nth(index)).to_have_attribute('aria-current', 'step')
                 assert video.get_attribute("src") == source
-                assert abs(device.evaluate('el => el.getBoundingClientRect().top + scrollY') - top) < 1
-                cue = float(button.get_attribute('data-at'))
+                cue = float(steps.nth(index).get_attribute('data-at'))
                 assert cue <= video.evaluate('el => el.currentTime') < cue + 2
+            page.evaluate("location.hash = 'refinement'")
+            expect(steps.nth(2)).to_have_attribute('aria-current', 'step')
             page.locator('.lc-toggle').click()
             assert video.evaluate("el => el.paused")
-            video.evaluate('el => { el.currentTime = el.duration - 2; }')
-            expect(video).to_have_attribute("aria-labelledby", "follow-up-title")
-            # The last and first captions share a cell at the loop point.
-            # A sum of two half-visible titles can look like one full one.
-            assert video.evaluate("""el => {
-                const captions = [...document.querySelectorAll('.lc-caption')];
-                el.currentTime = el.duration - .5;
-                el.dispatchEvent(new Event('timeupdate'));
-                return captions.map(caption => {
-                    const style = getComputedStyle(caption);
-                    return style.visibility === 'visible' ? Number(style.opacity) : 0;
-                });
-            }""") == [1, 0, 0, 0, 0]
-            expect(video).to_have_attribute("aria-labelledby", "review-title")
             video.evaluate('el => { el.currentTime = 0; }')
-            expect(video).to_have_attribute("aria-labelledby", "review-title")
+            expect(steps.nth(0)).to_have_attribute('aria-current', 'step')
     finally:
         context.close()
 
@@ -270,39 +211,37 @@ def test_landing_never_pans_sideways_while_scrolling(browser, phase4_server, wid
         context.close()
 
 
-@pytest.mark.parametrize('width,path,product', [(1440, '/', 'Product'), (900, '/', 'Product'), (1440, '/de/', 'Produkt')])
-def test_landing_bar_holds_still_when_it_marks_another_section(browser, phase4_server, width, path, product):
-    # Semibold is wider: when the bar marked Watches instead of Product while
-    # scrolling, Product and Watches moved by up to 1.8 px. Every link keeps
-    # the width of its semibold self.
+@pytest.mark.parametrize('width,path,names', [
+    (1440, '/', ['Film', 'Examples', 'Models']), (900, '/', ['Film', 'Examples', 'Models']),
+    (1440, '/de/', ['Film', 'Beispiele', 'Modelle'])])
+def test_landing_bar_holds_still_when_it_marks_another_section(browser, phase4_server, width, path, names):
+    # Semibold is wider: every link keeps the width of its semibold self, so
+    # the others do not move while the page scrolls.
     context = browser.new_context(viewport={'width': width, 'height': 900})
     context.route('https://cloud.umami.is/**', lambda route: route.fulfill(body=''))
     page = context.new_page()
     try:
         page.goto(phase4_server + path, wait_until='networkidle')
-        boxes = page.evaluate("""async () => {
+        states = page.evaluate("""async () => {
             const frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
             const read = () => ({
                 current: [...document.querySelectorAll('.site-nav .nav-links > a[aria-current]')].map(a => a.textContent),
                 boxes: [...document.querySelectorAll('.site-nav .nav-links > a')].map(a => {
                     const r = a.getBoundingClientRect(); return [a.textContent.trim(), r.left, r.width]; }),
             });
-            const top = read();
-            const marks = [];
-            for (const id of ['harness', 'watch']) {
-                location.hash = id;
+            const marks = [read()];
+            for (const id of ['harness', 'websites', 'models']) {
                 const part = document.getElementById(id);
-                window.scrollTo({top: part.getBoundingClientRect().top + scrollY, behavior: 'instant'});
+                window.scrollTo({top: part.getBoundingClientRect().top + scrollY - 54, behavior: 'instant'});
                 await frame(); await frame();
                 marks.push(read());
             }
-            return [top, ...marks];
+            return marks;
         }""")
-        top, harness, watch = boxes
-        assert top['current'] == [product] and harness['current'] == ['Demo'] and watch['current'] == ['Watches']
-        assert watch['boxes'] == top['boxes'] == harness['boxes']
+        assert [state['current'] for state in states] == [[], *([name] for name in names)]
+        assert all(state['boxes'] == states[0]['boxes'] for state in states)
         # The invisible second line does not reach the accessible name.
-        expect(page.get_by_role('link', name=product, exact=True)).to_have_count(1)
+        expect(page.locator('.nav-links').get_by_role('link', name=names[0], exact=True)).to_have_count(1)
     finally:
         context.close()
 
@@ -320,25 +259,23 @@ def test_ask_opens_the_real_guest_composer_without_sending(browser, phase4_serve
 
 
 @pytest.mark.parametrize('width', [390, 1280])
-def test_without_scripts_every_summary_and_the_right_movie_remain_available(browser, phase4_server, width):
+def test_without_scripts_every_chapter_and_the_right_movie_remain_available(browser, phase4_server, width):
     context = browser.new_context(viewport={'width': width, 'height': 850}, java_script_enabled=False)
     page = context.new_page()
     try:
         page.goto(phase4_server + '/de/#watch')
-        for caption in page.locator('.lc-caption').all():
-            expect(caption).to_be_visible()
-        expect(page.locator('.lc-chapters')).to_be_hidden()
+        expect(page.locator('#watch h3')).to_be_in_viewport()
+        for step in page.locator('.lc-chapters li').all():
+            expect(step).to_be_visible()
+        expect(page.locator('.film-theme').first).to_be_hidden()
         fallback = page.get_by_role('link', name='Video öffnen')
         expect(fallback).to_have_count(1)
         assert '/films/de/demo-light.mp4' in fallback.get_attribute('href')
-        expect(page.locator(".ct-choices")).to_be_hidden()
-        fallback_text = page.locator(".ct-fallback")
-        expect(fallback_text).to_be_visible()
-        for summary in ("Seite für die Radtour", "erstellt es im Chat", "den Browser übernehmen", "Eine Watch prüft"):
-            expect(fallback_text).to_contain_text(summary)
-        expect(page.locator("#ct-page")).to_be_visible()
+        for shot in page.locator('.lc-shot img').all():
+            shot.scroll_into_view_if_needed()
+            expect(shot).to_be_visible()
+            expect(shot).to_have_js_property('complete', True)
         expect(page.locator('.lc-families li').last).to_be_visible()
-        expect(page.locator('.lc-access')).to_contain_text('Ein Abo von consens gibt es noch nicht.')
         expect(page.locator('.ride-link')).to_have_attribute('href', '/de/demo/sunday-ride')
     finally:
         context.close()
@@ -369,7 +306,6 @@ def test_mobile_menu_never_layers_its_text_over_the_headline(browser, phase4_ser
         page.wait_for_function("() => !!window.__reveal", timeout=3500)
         expect(panel).to_have_css("opacity", "1")
         assert panel.evaluate("el => getComputedStyle(el).clipPath !== 'none'")
-        expect(page.locator(".lc-caption:visible")).to_have_count(1)
         if folder := os.environ.get("AGENT_SCREENSHOTS"):
             page.screenshot(path=Path(folder) / "menue-320.png")
         page.evaluate("() => { window.__reveal.play(); return window.__reveal.finished.then(() => true); }")
@@ -381,49 +317,14 @@ def test_mobile_menu_never_layers_its_text_over_the_headline(browser, phase4_ser
         context.close()
 
 
-def test_picture_dissolves_remain_opaque_even_when_interrupted(browser, phase4_server):
-    context = browser.new_context(viewport={'width': 390, 'height': 844}, reduced_motion='no-preference')
-    context.route('https://cloud.umami.is/**', lambda route: route.fulfill(body=''))
-    page = context.new_page()
-    try:
-        page.goto(phase4_server + '/#pictures')
-        canvas = page.locator('.ct-canvas')
-        expect(canvas).to_be_visible()
-        samples = canvas.evaluate("""el => {
-          const images = [...el.querySelectorAll('img')];
-          const weights = () => images.map(image => Number(getComputedStyle(image).opacity));
-          const samples = [];
-          for (const mood of ['night', 'day', 'evening']) {
-            const before = weights();
-            document.querySelector('.ct-moods button[data-mood=' + mood + ']').click();
-            const motions = el.getAnimations({subtree: true});
-            for (const move of motions) { move.pause(); move.currentTime = 0; }
-            const start = weights();
-            for (const move of motions) move.currentTime = move.effect.getTiming().duration * .2;
-            samples.push({before, start, during: weights()});
-          }
-          return samples;
-        }""")
-        expect(canvas.locator('img').first).to_have_css('mix-blend-mode', 'plus-lighter')
-        for sample in samples:
-            assert sample['start'] == pytest.approx(sample['before'], abs=.002)
-            assert sum(sample['during']) == pytest.approx(1, abs=.002)
-            assert max(sample['during']) < .95
-    finally:
-        context.close()
-
-
 @pytest.mark.parametrize("width", [320, 390])
-def test_examples_on_touch_respect_deep_links_language_and_reduced_motion(browser, phase4_server, width):
+def test_landing_on_touch_respects_deep_links_language_and_reduced_motion(browser, phase4_server, width):
     context = browser.new_context(viewport={'width': width, 'height': 844}, has_touch=True, reduced_motion='reduce')
     context.route('https://cloud.umami.is/**', lambda route: route.fulfill(body=''))
     page = context.new_page()
     try:
         page.goto(phase4_server + '/de/#watch')
-        expect(page.locator('#watch-summary')).to_contain_text('Prüf den Preis')
-        expect(page.locator('#ct-watch')).to_be_visible()
-        expect(page.locator('#ct-page')).to_be_hidden()
-        expect(page.locator('#watch-summary')).to_be_in_viewport()
+        expect(page.locator('#watch h3')).to_be_in_viewport(ratio=1)
         expect(page.locator('#demo-video[src]')).to_have_count(0)
         expect(page.locator('.lc-toggle')).to_have_accessible_name('Video abspielen')
         summary = page.locator('.nav-menu > summary')
@@ -433,48 +334,42 @@ def test_examples_on_touch_respect_deep_links_language_and_reduced_motion(browse
         before = page.evaluate("scrollY")
         page.touchscreen.tap(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
         assert page.evaluate("scrollY") == before
-        expect(page.locator('.nav-menu-panel a[aria-current]')).to_have_text('Watches')
+        expect(page.locator('.nav-menu-panel a[aria-current]')).to_have_text('Beispiele')
+        # A finger reaches 44 points, also where the button itself is flatter.
+        assert page.evaluate("""() => [...document.querySelectorAll(
+            '.nav-menu-panel a, .nav-menu-panel button, .nav-menu > summary, .nav-cta')]
+            .filter(el => el.getClientRects().length).filter(el => {
+                const box = el.getBoundingClientRect(), x = box.left + box.width / 2, y = box.top + box.height / 2;
+                return ![[0, -21.5], [0, 21.5], [-21.5, 0], [21.5, 0]].every(([dx, dy]) =>
+                    el.contains(document.elementFromPoint(x + dx, y + dy)));
+            }).map(el => el.textContent.trim())""") == []
         page.keyboard.press('Escape')
         expect(summary).to_be_focused()
         expect(page.locator('.nav-menu-panel')).to_be_hidden()
-        page.locator('button[data-example="pictures"]').tap()
-        page.locator('.ct-moods').get_by_role('button', name='Nacht').tap()
-        expect(page.get_by_role('img', name='Dieselbe Straße in der Nacht unter Sternen.')).to_have_css('opacity', '1')
-        expect(page.locator('.ct-canvas img[data-mood="evening"]')).to_have_css('opacity', '0')
-        assert page.locator('.ct-canvas').evaluate("el => !el.getAnimations({subtree: true}).length")
-        page.locator('button[data-example="workspace"]').tap()
-        page.locator('#ct-take').tap()
-        page.locator('.ct-swatches button[aria-label="Schwarz"]').tap()
-        page.locator('#ct-take').tap()
-        expect(page.locator('#ct-help')).to_contain_text("Consens macht mit deiner Farbauswahl weiter.")
-        page.locator('button[data-example="watch"]').tap()
-        expect(page.locator('.ct-which')).to_contain_text('Schwarz')
-        page.locator('#ct-next').tap()
-        expect(page.locator('.ct-result p:visible')).to_contain_text('1.549 €')
-        page.locator('button[data-example="websites"]').tap()
-        page.locator('#long').tap()
-        expect(page.locator('#dist')).to_have_text('72 km')
-        assert page.evaluate("""() => [...document.querySelectorAll('.ct-topline, .ct-config, .ct-line, .ct-bar')]
-            .every(el => el.scrollWidth <= el.clientWidth + 1)""")
+        # Old links into the page still arrive at what they were about.
+        for name, chapter in [('pictures', 'websites'), ('workspace', 'websites'), ('follow-up', 'websites'), ('notes', 'harness')]:
+            page.evaluate("hash => { location.hash = hash; }", name)
+            page.wait_for_function("""chapter => {
+                const box = document.getElementById(chapter).getBoundingClientRect();
+                return box.top < innerHeight / 2 && box.bottom > innerHeight / 2;
+            }""", arg=chapter)
     finally:
         context.close()
 
 
-def test_landscape_keeps_the_models_and_both_actions_above_the_fold(browser, phase4_server):
+def test_landscape_phone_keeps_the_message_and_both_actions_above_the_fold(browser, phase4_server):
     context = browser.new_context(viewport={'width': 844, 'height': 390}, has_touch=True)
     context.route('https://cloud.umami.is/**', lambda route: route.fulfill(body=''))
     page = context.new_page()
     try:
         page.goto(phase4_server + '/de/')
-        expect(page.locator('.lc-reviewers')).to_be_in_viewport(ratio=1)
-        expect(page.locator('.lp-hero-kind')).to_have_text("Ein Chat, mehrere KIs")
+        expect(page.locator('h1')).to_be_in_viewport(ratio=1)
         expect(page.locator('#landingField')).to_be_in_viewport(ratio=1)
-        demo = page.locator('.lc-intro .lc-film-link')
-        expect(demo).to_be_in_viewport(ratio=1)
+        film = page.locator('.lc-intro a[href="#harness"]')
+        expect(film).to_be_in_viewport(ratio=1)
         expect(page.locator('#demo-video[src]')).to_have_count(0)
-        expect(page.locator('#harness')).not_to_be_in_viewport()
-        demo.click()
-        expect(page.locator('.lc-toggle')).to_be_in_viewport(ratio=1)
+        film.click()
+        expect(page.locator('#film-title')).to_be_in_viewport(ratio=1)
     finally:
         context.close()
 
@@ -546,65 +441,22 @@ def test_german_guides_fit_long_titles_and_model_names(browser, phase4_server, w
                     return boxes.length === 7 && boxes.every((box, i) => i === 0 || boxes[i - 1].right <= box.left);
                 }''')
         page.locator('.page-header a[href="/de/#harness"]').click()
-        expect(page.locator('#review-title')).to_be_in_viewport()
+        expect(page.locator('#film-title')).to_be_in_viewport()
     finally:
         context.close()
 
 @pytest.mark.parametrize("language,path", [("en", "/"), ("de", "/de/")])
-def test_watch_and_ride_follow_theme_and_language(browser, phase4_server, language, path):
+def test_sample_site_follows_theme_and_language(browser, phase4_server, language, path):
     context = browser.new_context(viewport={"width": 1280, "height": 850}, color_scheme="light", reduced_motion="reduce")
     context.route("https://cloud.umami.is/**", lambda route: route.fulfill(body=""))
     page = context.new_page()
     try:
         page.goto(phase4_server + path + "#websites")
-        output = Path("test-results/public-composer-mockups")
-        output.mkdir(parents=True, exist_ok=True)
-        expect(page.locator(".ct-fallback")).to_be_hidden()
-        expect(page.locator("#ct-page")).to_be_visible()
-        expect(page.locator("#ct-lake-title")).to_contain_text("Am See" if language == "de" else "Along the")
-        page.locator("#ct-page img:visible").evaluate("img => img.decode()")
-        page.locator(".scene").screenshot(path=output / f"ride-{language}.png")
-        box = page.locator(".film-theme").bounding_box()
+        box = page.locator(".film-theme").first.bounding_box()
         page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+        expect(page.locator("html")).to_have_class(re.compile("dark-mode"))
+        page.wait_for_function("() => document.querySelector('.lc-tile-wide img').currentSrc.includes('site-dark')")
         expect(page.locator(".ride-link")).to_have_attribute("href", re.compile("/demo/sunday-ride#dark$"))
-        page.locator("#long").click()
-        expect(page.locator("#dist")).to_have_text("72 km")
-        expect(page.locator("#climb")).to_have_text("916 m")
-        expect(page.locator("#ct-position")).to_contain_text("962 m")
-        page.locator("#ct-distance").press("ArrowLeft")
-        expect(page.locator("#ct-position")).to_contain_text("km 37")
-        expect(page.locator("#ct-page img:visible")).to_have_attribute("src", re.compile("stelvio-road"))
-        page.locator("#ct-page img:visible").evaluate("img => img.decode()")
-        page.locator(".scene").screenshot(path=output / f"pass-{language}.png")
-        page.locator(".nav-links a[href$='#workspace']").click()
-        expect(page.locator("#ct-browser")).to_be_visible()
-        page.locator("#ct-take").click()
-        expect(page.locator("#ct-who")).to_have_text("Du steuerst den Browser" if language == "de" else "You control the browser")
-        for colour in ("black", "teal", "grey"):
-            page.locator(f'button[data-photo*="allez-{colour}"]').click()
-            assert page.locator(".ct-photo .ct-bicycle").evaluate("""async (el, colour) => {
-                const url = getComputedStyle(el).backgroundImage.split('"')[1];
-                const image = new Image();
-                image.src = url;
-                await image.decode();
-                return image.naturalWidth >= 1000 && url.includes('allez-' + colour);
-            }""", colour)
-        page.locator(".scene").screenshot(path=output / f"browser-{language}.png")
-        page.locator(".ct-photo").click()
-        expect(page.locator(".ct-photo")).to_have_attribute("aria-pressed", "true")
-        page.locator("#ct-take").click()
-        expect(page.locator("#ct-take")).to_have_text("Übernehmen" if language == "de" else "Take over")
-        page.locator('button[data-example="watch"]').click()
-        expect(page.locator(".ct-which")).to_contain_text("Hellgrau" if language == "de" else "Light grey")
-        expect(page.locator("#ct-next")).to_have_text("Nächster Morgen →" if language == "de" else "Next morning →")
-        page.locator("#ct-next").click()
-        expect(page.locator(".ct-result p:visible")).to_contain_text("1.549" if language == "de" else "1,549")
-        expect(page.locator("#ct-status")).to_have_text("Preis gesunken" if language == "de" else "Price dropped")
-        page.locator(".scene").screenshot(path=output / f"watch-{language}.png")
-        page.locator("#ct-next").click()
-        expect(page.locator("#ct-status")).to_have_text("Watch aktiv" if language == "de" else "Watch active")
-        page.locator('button[data-example="websites"]').click()
-        expect(page.locator("#ct-position")).to_contain_text("km 37")
         with page.expect_popup() as popup:
             page.locator(".ride-link").click()
         sample = popup.value

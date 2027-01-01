@@ -195,11 +195,14 @@ def test_whoever_has_it_first_reads_about_the_own_plans(client, switches, monkey
 @pytest.mark.parametrize("chatgpt, claude, plans", OPEN)
 def test_account_requirements_are_visible_before_download(client, switches, chatgpt, claude, plans):
     switches("all", chatgpt, claude)
-    for path, block in (("/de/help/connect", '<p class="lead">'), ("/de", 'id="own-plan-title"')):
-        page = client.get(path).text
-        lead = between(page, block, "</p>")
-        assert ("ChatGPT Free geht ohne Abo" in lead) is ("ChatGPT" in plans)
-        assert ("Abo mit Claude Code" in lead) is ("Claude" in plans)
+    guide = between(client.get("/de/help/connect").text, '<p class="lead">', "</p>")
+    assert ("ChatGPT Free geht ohne Abo" in guide) is ("ChatGPT" in plans)
+    assert ("Abo mit Claude Code" in guide) is ("Claude" in plans)
+    # The home page says it per plan, open, in the same section as the button.
+    home = between(client.get("/de").text, 'id="own-plan-title"', "</section>")
+    assert "<details" not in home
+    assert ("Auch ChatGPT Free geht" in home) is ("ChatGPT" in plans)
+    assert ("Du brauchst ein bezahltes Abo, etwa Pro, und Claude Code" in home) is ("Claude" in plans)
 
 
 def test_both_languages(client, switches):

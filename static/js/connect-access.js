@@ -1062,7 +1062,7 @@
       if (App.later?.ready("tasks") === false) App.later.load("tasks", { quiet: true }).then(there => { if (there && body._changesOf === turn) App.orderTasks.under(body, turn); });
       else App.orderTasks?.under(body, turn);
     }
-    if (!turn?.changes || turn.status === "pending") { App.changedFiles.draw(body, null); return; }
+    if (!turn?.changes || turn.status === "pending" || App.connectPanel?.separate?.(turn)) { App.changedFiles.draw(body, null); return; }
     // What the reviewers say about its files, with the same words as in the panel.
     const notes = App.connectGit?.of(turn);
     if (!notes && turn.agent_review?.audit?.process?.some(one => one.file) && App.later?.ready("connect-git") === false)

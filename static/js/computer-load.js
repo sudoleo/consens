@@ -1,5 +1,5 @@
 // App.computerLoad: how busy the user's own computers are, as sections
-// of the window Limits (sidebar-quota.js) and, for who pins it, as one fine line
+// of the page Limits (sidebar-quota.js) and, for who pins it, as one fine line
 // over the account in the sidebar. Processor, memory and disk, all three as the
 // share in use, although the computer reports what is free. In the window only the
 // computer's name stands until somebody unfolds it: who opens Limits mostly
@@ -300,7 +300,7 @@
     pin.type = "button";
     pin.innerHTML = PIN;
     pin.addEventListener("click", () => setPinned(!pinnedHere()));
-    const caption = data("span", "sidebar-quota-caption", App.t("in use", null, "computer"));
+    const caption = data("span", "computer-load-caption", App.t("in use", null, "computer"));
     caption.setAttribute("aria-hidden", "true");
     head.append(mark, name, pin, caption);
     const parts = node("div", "computer-load-parts");
@@ -341,7 +341,7 @@
 
   function drawFold(group, on) {
     set(group.querySelector(".computer-load-fold"), "aria-expanded", String(on));
-    for (const part of group.querySelectorAll(".computer-load-body, .sidebar-quota-caption")) if (part.hidden === on) part.hidden = !on;
+    for (const part of group.querySelectorAll(".computer-load-body, .computer-load-caption")) if (part.hidden === on) part.hidden = !on;
   }
 
   function drawBlock(group, load, first) {

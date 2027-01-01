@@ -11,13 +11,18 @@ They use the same daily allowance as the answer.
 ## Helpers in a chat on the own plan {#plan-helpers}
 words: helpers Claude, helpers ChatGPT, subagents Claude Code, Codex helper, Helfer eigenes Abo, stop helper, Helfer stoppen, write to helper, helper window, helper waiting, mehrere KIs gleichzeitig, Unteraufgaben, was machen die einzelnen, subtasks started, wo sehe ich die Helfer, helper stuck, background agents, spawned agents, Unteragenten, move helpers, helpers sidebar, Helfer verschieben, Helfer in die Seitenleiste, Helfer rechts anzeigen
 needs: own_plans
-In a chat on the own Claude or ChatGPT plan, asking for helpers starts up to {{ helpers }} per answer, or as many as the person names, at most {{ helpers_most }}. A line above the message field shows how many are working, done or waiting. Open it to see each task, write to a helper, answer its question or stop it.
+In a chat on the own Claude or ChatGPT plan, asking for helpers starts up to {{ helpers }} per answer, or as many as the person names, at most {{ helpers_most }}. Each uses the limit of the plan its model belongs to, so several at once use it up faster. The person can name a model and how much it thinks for each helper, and ask what their plans have left. A helper on a consens model works at consens and uses the daily allowance; it can only be stopped, but the model for its next orders can be chosen. Some helpers only read. [[This helper can’t receive messages while it works. You can stop it.]] applies to some kinds of helper.
 
-On a wide window the small button at the right of that line ([[Show the helpers beside the chat]]) moves them into the panel at the right, below the plan; [[Show the helpers over the message field]] brings them back. Where the plan stands there too, its line has the one button for both. This browser remembers the choice. While the panel is closed or shows something else, they are above the message field.
+## Open a helper and switch between helpers {#open-helper}
+words: helper window, helper stuck, helper not loading, Helfer öffnet nicht, Helfer wechseln, Helfer lädt, Helfer verschieben, Helfer neben dem Chat
+needs: own_plans
+A line above the message field shows how many are working, done or waiting. Tap the line to open a helper directly. A helper waiting for you comes first, then one working, then the most recent result. Tap a name in the window to switch helpers, or use the arrow on the line for an overview. In the native app the line can open the list first. In the helper window you can write to the helper, answer a question or stop it.
+
+The window shows the helper’s name and status while the details load. If the window or the conversation fails to load, check your connection and that your computer is online, then choose [[Retry]]. This only reloads the view. It doesn’t restart the task.
+
+On a wide window the button on the helper line ([[Show the helpers beside the chat]]) moves them into the panel at the right, below the plan; [[Show the helpers over the message field]] brings them back. Where the plan stands there too, its line has the one button for both. This browser remembers the choice. While the panel is closed or shows something else, they are above the message field.
 
 Once all helpers have stopped working, tap × ([[Hide finished helpers]]) to hide the line. When a helper starts again, only the new group and anyone still working appear. Previous results stay in the steps of the finished answer, and in the panel under [[Earlier]].
-
-Each uses the limit of the plan its model belongs to, so several at once use it up faster. The person can name a model and how much it thinks for each helper, and ask what their plans have left. A helper on a consens model works at consens and uses the daily allowance; it can only be stopped, but the model for its next orders can be chosen. Some helpers only read. [[This helper can’t receive messages while it works. You can stop it.]] applies to some kinds of helper.
 
 ## Choose a review level for a helper {#plan-helper-review}
 words: reviewer for a helper, live review, Quick, Normal, Thorough, Prüfer für Helfer, Prüfstufe, live mitlesen, Gründlich, Schnell, Prüfer anhalten

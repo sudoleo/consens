@@ -810,7 +810,7 @@ def test_profile_shows_the_limits_and_restores_web_settings(browser, phase4_serv
         tap(page, "profile")
         state(page, "profile")
         card = page.locator("#settingsLimitsCard")
-        number = card.locator(".limits-ring > b")
+        number = card.locator(".limit-value")
         expect(card).to_be_visible()
         page.evaluate("App.tokenBudget.clear()")
         expect(number).to_have_text("–")
@@ -821,7 +821,7 @@ def test_profile_shows_the_limits_and_restores_web_settings(browser, phase4_serv
         assert card.bounding_box()["height"] == initial
         page.evaluate("App.tokenBudget.apply({limit: 100, used: 100}, {authoritative: true})")
         expect(number).to_have_text("0%")
-        expect(card.locator(".limits-ring")).to_have_attribute("data-state", "out")
+        expect(card.locator(".limits-mini")).to_have_attribute("data-state", "out")
 
         # Straight to the page, and Back to where it was opened.
         card.tap()

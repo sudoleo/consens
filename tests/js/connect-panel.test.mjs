@@ -16,7 +16,7 @@ const settle = () => new Promise((resolve) => setTimeout(resolve));
 
 function boot({ realHelpers = false, bar = false, project = { access: "folder", id: "1".repeat(12), name: "website" }, wide = true, calm = true, waiting = [], place = { here: true, branch: "main" } } = {}) {
   const state = { project, online: true, asked: [], listener: null, opened: [], place };
-  const env = loadScripts(["static/js/app-core.js", "static/js/changed-files-gate.js", "static/js/file-diff.js", "static/js/project-changes.js", ...(realHelpers ? ["static/js/connect-helpers.js"] : []), ...(bar ? ["static/js/field-bar.js", "static/js/helper-bar.js"] : []), "static/js/connect-panel.js"], {
+  const env = loadScripts(["static/js/app-core.js", "static/js/changed-files-gate.js", "static/js/file-diff.js", "static/js/project-changes.js", ...(realHelpers ? ["static/js/modal-dialog.js", "static/js/connect-helpers.js"] : []), ...(bar ? ["static/js/field-bar.js", "static/js/helper-bar.js"] : []), "static/js/connect-panel.js"], {
     body: '<button id="connectPanelButton" hidden></button><div id="helperBar" class="helper-bar" hidden></div><textarea id="questionInput"></textarea>',
     before(win) {
       win.matchMedia = (query) => ({ matches: query.includes("1200") ? wide : query.includes("reduced-motion") && calm, addEventListener() {} });
@@ -98,20 +98,20 @@ describe("App.connectPanel", () => {
     expect(section.hidden).toBe(true);
   });
 
-  it("folds the files away, and they stay so in the next chat", async () => {
+  it("starts with files folded and remembers opening them in the next chat", async () => {
     const { follow, button, window, document } = boot();
     window.App.agentWorkspace = { besideFiles: async (host) => host.append(document.createElement("p")) };
     follow();
     button.click();
     await settle();
     const section = document.querySelector(".connect-panel-made"), kept = () => window.localStorage.getItem("consensio.panelFiles.v1");
-    expect([section.open, kept()]).toEqual([true, null]);
+    expect([section.open, kept()]).toEqual([false, null]);
     section.querySelector("summary").click();
     await settle();
-    expect([section.open, kept()]).toEqual([false, "folded"]);
+    expect([section.open, kept()]).toEqual([true, "open"]);
     follow({ chat: `pc_${MAC}_${HEX(9)}` });
     await settle();
-    expect([section.hidden, section.open]).toEqual([false, false]);
+    expect([section.hidden, section.open]).toEqual([false, true]);
     section.querySelector("summary").click();
     await settle();
     expect(kept()).toBeNull();
@@ -150,13 +150,14 @@ describe("App.connectPanel", () => {
     const target = helper(2, "running", { request: "one", waiting: true, question_key: HEX(3) });
     follow({ running: true, turn: work(target) });
     await App.connectPanel.openQuestion(CHAT, target.question_key);
-    expect(App.later.load).toHaveBeenCalledWith("helper-window");
+    expect(App.later.load).toHaveBeenCalledWith("helper-window", { quiet: true });
     expect(App.helperWindow.open).not.toHaveBeenCalled();
     const next = patch ? [{ ...target, ...patch }] : [];
     if (!patch || change === "same question") follow({ running: true, turn: work(...next) });
     App.connectHelpers.update(rows, App.connectHelpers.read(next), MAC);
     pending.resolve(true);
     await pending.promise;
+    await Promise.resolve();
     if (change === "same question") {
       expect(App.helperWindow.open).toHaveBeenCalledWith(expect.objectContaining({ title: "Current title" }), MAC, button, expect.anything());
     } else expect(App.helperWindow.open).not.toHaveBeenCalled();
@@ -438,6 +439,23 @@ describe("App.connectPanel", () => {
     expect(document.activeElement).toBe(row);
   });
 
+  it("keeps the original order, review and undo context for the files of a separate answer", () => {
+    const { follow, button, window, document } = boot();
+    const { App } = window;
+    const files = [{ path: "other.txt", other: true }, { path: "mine.txt", undo: true }];
+    const turn = { id: "earlier", changes: { files }, agent_settings: { picked: HEX(3) },
+      agent_activity: [{ name: "vm_exec", command: "git commit" }], agent_review: { audit: { process: [] } } };
+    App.changedFileRows = { forTurn: vi.fn(), draw: vi.fn() };
+    follow({ past: () => [turn] });
+    button.click();
+    [...document.querySelectorAll(".connect-panel-row")].find(node => node.textContent.startsWith("Files by answer")).click();
+    const [[source]] = App.changedFileRows.forTurn.mock.calls;
+    expect(source).toEqual({ ...turn, plan_chat: CHAT });
+    expect(source.changes.files).toBe(files);
+    expect(App.connectPanel.separate({ ...turn, plan_chat: CHAT })).toBe(true);
+    expect(App.connectPanel.separate({ plan_chat: CHAT })).toBe(false);
+  });
+
   it("keeps the focus on a file when another answer comes with changes", () => {
     const { follow, button, document, window } = boot();
     follow({ turn: answer("t1") });
@@ -483,7 +501,13 @@ describe("App.connectPanel", () => {
     await settle();
     button.click();
     expect(words().slice(0, 2)).toEqual(["Shop", "Api"]);
-    expect(panel().textContent).toContain("Crashed");
+    const details = panel().querySelector(".connect-panel-tools");
+    expect(details.open).toBe(false);
+    expect(details.textContent).toContain("Crashed");
+    expect(details.textContent).not.toContain("Shop");
+    details.open = true;
+    follow();
+    expect(details.open).toBe(true);
     [...panel().querySelectorAll("button")].find((node) => node.textContent.includes("Shop")).click();
     expect(window.App.projectView.open).toHaveBeenCalledWith(CHAT, "p1", expect.anything());
     const leave = vi.fn();

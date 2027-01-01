@@ -127,8 +127,8 @@
   function trackSections() {
     const bar = document.querySelector(".site-nav");
     if (!bar) return;
-    const demo = document.getElementById("harness");
-    const scenes = [...document.querySelectorAll(".scene[id]")];
+    const main = document.getElementById("main");
+    const chapters = main ? [...main.querySelectorAll(":scope > [id]")] : [];
     const links = [...bar.querySelectorAll('a[href*="#"]')].filter(link =>
       link.pathname.replace(/\/$/, "") === location.pathname.replace(/\/$/, "")
     );
@@ -142,17 +142,13 @@
       const edge = bar.getBoundingClientRect().height;
       // A linked film can be shorter than half the viewport on tall screens.
       const marker = edge + Math.min((window.innerHeight - edge) / 2, 300);
-      const inView = section => {
-        if (!section) return false;
-        const box = section.getBoundingClientRect();
+      const section = chapters.find(chapter => {
+        const box = chapter.getBoundingClientRect();
         return box.top <= marker && box.bottom > marker;
-      };
-      const inDemo = inView(demo);
-      const scene = scenes.find(inView);
-      const section = scene?.dataset.example || scene?.id || (inDemo ? "harness" : "product");
+      })?.id || "";
       if (section === current) return;
       current = section;
-      // The language switch also follows examples without a menu link.
+      // The language switch also follows chapters without a menu link.
       bar.dataset.currentSection = section;
       for (const link of links) {
         if (link.hash === "#" + section) link.setAttribute("aria-current", "page");
@@ -166,9 +162,6 @@
       window.requestAnimationFrame(update);
     }
 
-    for (const scene of scenes) {
-      new MutationObserver(schedule).observe(scene, { attributeFilter: ["data-example"] });
-    }
     window.addEventListener("scroll", schedule, { passive: true });
     window.addEventListener("resize", schedule, { passive: true });
     window.addEventListener("pageshow", update);

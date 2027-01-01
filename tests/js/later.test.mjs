@@ -287,6 +287,21 @@ describe("a surface that is not there yet", () => {
     expect(reload).not.toHaveBeenCalled();
   });
 
+  it("lets a helper retry after both downloads stay silent", async () => {
+    vi.useFakeTimers();
+    try {
+      const { App, asked } = boot({
+        groups: [{ name: "helper-window", scripts: ["/helper.js"], styles: [] }],
+        arrive: (_, count) => count <= 2 ? new Promise(() => {}) : true,
+      });
+      const first = App.later.load("helper-window", { quiet: true });
+      await vi.advanceTimersByTimeAsync(17000);
+      expect(await first).toBe(false);
+      expect(await App.later.load("helper-window", { quiet: true })).toBe(true);
+      expect(asked).toHaveLength(3);
+    } finally { vi.useRealTimers(); }
+  });
+
   it("does not execute an earlier script twice when the next one has to retry", async () => {
     const { App, asked, ran } = boot({
       groups: [{ name: "surface", scripts: ["/first.js", "/second.js"], styles: [] }],

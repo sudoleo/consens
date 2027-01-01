@@ -47,7 +47,7 @@ test("install from the checkout, interrupt, repeat, start at login, update and r
   const name = windows ? "install.ps1" : "install.sh";
   const installer = path.join(dir, name);
   // Only the trust anchor changes. No production key, no unsigned program, no real account.
-  const source = fs.readFileSync("static/connect/" + name, "utf8");
+  const source = fs.readFileSync("connect/" + name, "utf8");
   fs.writeFileSync(installer, source.replace(RELEASE_KEY, key));
   const env = { ...process.env, LANG: "en_US.UTF-8", LC_ALL: "en_US.UTF-8", CONSENS_HOME: root, CONSENS_FILES: paths.files, CONSENS_BASE: server.base, CONSENS_TEST_INSTALLER: installer };
   const command = windows ? "powershell.exe" : "/bin/sh";

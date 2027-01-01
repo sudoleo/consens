@@ -1,4 +1,4 @@
-"""Localized film, interactive examples and the standalone ride."""
+"""The home page: its film, its real pictures of the app and the standalone ride."""
 import re
 from pathlib import Path
 
@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 LANDING = (ROOT / "templates" / "landing.html").read_text(encoding="utf-8")
 STYLES = (ROOT / "static" / "css" / "landing-chat.css").read_text(encoding="utf-8")
 FILMS = ROOT / "static" / "landing" / "films"
+PICTURES = ROOT / "static" / "landing" / "app"
 
 
 @pytest.fixture
@@ -27,28 +28,70 @@ def home(monkeypatch):
     return TestClient(app)
 
 
-def test_five_chapters_share_the_only_player_before_the_examples():
+def test_three_steps_share_the_only_player_before_the_examples():
     assert LANDING.count("<h1") == 1
-    assert LANDING.index('id="product"') < LANDING.index('id="demo-video"') < LANDING.index('id="models"')
-    assert LANDING.count('id="demo-video"') == LANDING.count('class="lc-device"') == 1
-    assert re.findall(r'data-at="([\d.]+)" aria-controls="demo-video"', LANDING) == [
-        "0", "11", "19", "26", "35.6"]
-    assert LANDING.count('class="lc-caption"') == 5
-    assert re.findall(r'class="ct-choice" data-example="(.*?)"', LANDING) == ["websites", "pictures", "workspace", "watch"]
-    assert LANDING.count("<video ") == 1
-    assert "Venus" not in LANDING
+    assert LANDING.index('id="product"') < LANDING.index('id="demo-video"') < LANDING.index('id="websites"') < LANDING.index('id="models"')
+    assert LANDING.count('id="demo-video"') == LANDING.count('class="lc-device"') == LANDING.count("<video ") == 1
+    # The steps are the places in the film where each one begins.
+    assert re.findall(r'data-chapter="(\w+)" data-at="([\d.]+)" aria-controls="demo-video" disabled', LANDING) == [
+        ("harness", "0"), ("notes", "7.8"), ("refinement", "15.9")]
     assert '<details class="lc-credits">' in LANDING
-    assert "sample account and simulated replies" in LANDING
+    assert "sample account. Questions and answers are re-enacted" in LANDING
+
+
+def test_every_address_of_an_older_home_page_still_leads_somewhere(home):
+    page = home.get("/").text
+    for name in ("product", "harness", "notes", "refinement", "picture", "pictures", "follow-up", "websites", "workspace", "watch", "more", "models"):
+        assert page.count(f'id="{name}"') == 1, name
+
+
+def test_each_picture_of_the_app_exists_in_both_languages_and_colours(home, switches):
+    """A picture is the real app, so it has the page's language and colours, and it is sharp."""
+    switches("all", "all")
+    for prefix, lang in (("", "en"), ("/de", "de")):
+        page = home.get(prefix + "/").text
+        shown = set(re.findall(rf"/static/landing/app/{lang}/([\w-]+\.webp)", page))
+        assert shown == {file.name for file in (PICTURES / lang).iterdir()}
+        assert f"/landing/app/{'de' if lang == 'en' else 'en'}/" not in page
+        assert sum(name.endswith("-dark.webp") for name in shown) == sum(name.endswith("-light.webp") for name in shown)
+        for block in re.findall(r'<picture class="lc-shot" data-shot>(.*?)</picture>', page, re.S):
+            source, width, height = re.search(r'<img src="/([^"?]+)[^"]*" width="(\d+)" height="(\d+)"', block).groups()
+            with Image.open(ROOT / source) as image:
+                assert image.width >= 2 * int(width) and abs(image.width / image.height - int(width) / int(height)) < .01, source
+            assert (ROOT / source).stat().st_size < 150_000
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_the_phone_around_the_film_is_open_exactly_where_the_film_plays(theme):
+    css = (ROOT / "static/css/landing-chat.css").read_text(encoding="utf-8")
+    left, top, width, height = (float(value) / 100 for value in re.search(
+        r"left: ([\d.]+)%; top: ([\d.]+)%; width: ([\d.]+)%; height: ([\d.]+)%", css).groups())
+    with Image.open(ROOT / f"static/landing/devices/phone-{theme}.webp") as phone:
+        assert f"aspect-ratio: {phone.width} / {phone.height}" in css
+        open_part = phone.getchannel("A").point(lambda value: 255 if value < 128 else 0)
+        # The film has the shape of its own pictures there.
+        assert abs(phone.width * width / (phone.height * height) - 1080 / 2140) < .005
+        x, y = phone.width * left, phone.height * top
+        inside = open_part.crop((round(x) + 2, round(y) + 8, round(x + phone.width * width) - 2, round(y + phone.height * height * .8)))
+        assert inside.getextrema() == (255, 255)
+        for spot in ((x - 4, phone.height / 2), (x + phone.width * width + 4, phone.height / 2),
+                     (phone.width / 2, y), (phone.width / 2, y + phone.height * height + 4)):
+            assert open_part.getpixel(tuple(map(round, spot))) == 0
+
+
+def test_the_words_of_a_picture_are_translated(home):
+    """The img sits inside a picture element, which the translation once passed over."""
+    assert 'alt="In consens ist die Antwort' in home.get("/de/").text
 
 
 @pytest.mark.parametrize("theme", ["light", "dark"])
 def test_each_localized_film_has_a_matching_poster_and_can_stream(theme):
-    for kind, size, budget in [("demo", (1920, 1200), 15_000_000), ("demo-tall", (1080, 2348), 12_000_000)]:
+    for kind, size, budget in [("demo", (1920, 1200), 2_500_000), ("demo-tall", (1080, 2140), 1_500_000)]:
         name = f"{kind}-{theme}"
         for lang in ("de", "en"):
             poster = FILMS / lang / f"{name}.webp"
             video = FILMS / lang / f"{name}.mp4"
-            assert poster.stat().st_size < 200_000
+            assert poster.stat().st_size < 60_000
             with Image.open(poster) as image:
                 assert image.size == size
             assert video.stat().st_size < budget
@@ -61,23 +104,28 @@ def test_each_localized_film_has_a_matching_poster_and_can_stream(theme):
 
 
 def test_no_script_keeps_the_poster_and_a_direct_link():
-    assert '<picture>' in LANDING and 'loading="lazy"' in LANDING
+    assert LANDING.index("<picture data-shot>") < LANDING.index("<video ") and 'loading="lazy"' in LANDING
     assert 'class="lp-link lc-fallback" href="{{ asset_url(base' in LANDING
     assert 'playsinline muted loop preload="none"' in LANDING
 
 
-def test_the_hero_shows_the_model_group_and_opens_the_real_composer(home):
+def test_the_footer_sends_nobody_from_a_german_page_to_english_content(home):
+    for prefix, offered in (("", True), ("/de", False)):
+        footer = home.get(prefix + "/").text.split('class="site-footer"', 1)[1]
+        for path in ("/topics", "/questions"):
+            assert (f'href="{path}"' in footer) is offered, (prefix, path)
+        assert f'href="{prefix}/ai-model-comparison"' in footer
+
+
+def test_the_hero_proves_its_claim_and_opens_the_real_composer(home):
     page = home.get("/").text
     intro = page.split('id="product"', 1)[1].split("</header>", 1)[0]
-    assert re.findall(r'<img src="([^"]+)"', intro) == [
-        cfg.PROVIDERS[key].icon_url for key in ("openai", "anthropic", "deepseek")]
-    assert "One chat, multiple AIs" in intro
-    assert "brand/stardust.webp" not in page and "brand/horizon.webp" not in page
-    assert "consens-silver" not in page
+    # The first picture waits for nothing; every other one waits until it is near.
+    assert 'fetchpriority="high"' in intro and "loading=" not in intro
+    assert page.count('fetchpriority="high"') == 1
+    assert "Free, with a daily allowance." in intro and "re-enacted" in intro
     assert 'href="/app?focus=1"' in intro and 'href="#harness"' in intro
     assert 'href="/app?demo=1"' in page and 'href="/s/example"' in page
-    assert 'class="lc-dock"' not in page
-    assert "watch-card.css" not in STYLES and "send-glow.css" not in STYLES
 
 
 def test_all_model_families_are_visible_without_a_preset_or_a_sales_offer(home):
@@ -87,7 +135,7 @@ def test_all_model_families_are_visible_without_a_preset_or_a_sales_offer(home):
     assert section.count("<li>") == len(cfg.PROVIDERS)
     for provider in cfg.PROVIDERS.values():
         assert provider.icon_url in section and provider.title in section
-    assert "Some models require Pro" in section and "no consens subscription to buy yet" in section
+    assert "The strongest models need Pro" in section and "selected accounts" in section
     assert re.findall(r'href="([^"]+)"', section) == ["/ai-model-comparison"]
 
 
@@ -127,11 +175,11 @@ def test_german_home_is_complete_without_the_client_dictionary(home):
     assert response.status_code == 200 and response.headers["content-language"] == "de"
     page = response.text
     assert "/i18n/" not in page
-    for text in ("Frage stellen", "Demo ansehen", "Prüfung", "Korrektur", "Video abspielen",
-                 "Video pausieren", "Prüf den Preis", "Beispielseite öffnen", "Modellübersicht",
-                 "Ein Abo von consens gibt es noch nicht.", "Beispielchat starten", "Eine laufende Watch ansehen"):
+    for text in ("Frage stellen", "Film ansehen", "Der Einwand", "Die Korrektur", "Video abspielen",
+                 "Video pausieren", "Alles durchgerechnet.", "Beispielseite öffnen", "Modellübersicht",
+                 "Die stärksten Modelle brauchen Pro", "Demo ausprobieren", "Eine laufende Watch ansehen"):
         assert text in page
-    assert 'href="/de/#watch"' in page and 'href="/de/ai-model-comparison"' in page
+    assert 'href="/de/#websites"' in page and 'href="/de/ai-model-comparison"' in page
     assert 'data-dark="/static/landing/films/de/demo-dark.mp4' in page
     assert 'data-tall-dark="/static/landing/films/de/demo-tall-dark.mp4' in page
 
@@ -139,17 +187,8 @@ def test_german_home_is_complete_without_the_client_dictionary(home):
 @pytest.mark.parametrize("prefix,route", [("", "Pass loop"), ("/de", "Passrunde")])
 def test_localized_examples_and_sample_site(home, prefix, route):
     html = home.get(prefix + "/").text
-    assert html.count("<video ") == 1
-    assert route in html
-    assert html.count("data-photo=") == 3
-    assert 'src="https://www.specialized.com/' not in html
-    for colour in ("black", "grey", "teal"):
-        assert f'data-photo="/static/landing/allez-{colour}.avif' in html
     assert f'href="{prefix}/demo/sunday-ride"' in html
     assert "bormio.eu/" in html and "Stilfser_Joch_7886.jpg" in html and "licenses/by/3.0/" in html
-    for mood in ("evening", "day", "night"):
-        assert f"/static/landing/south-tyrol-{'de' if prefix else 'en'}-{mood}.webp" in html
-    assert ("specialized.com/de/de/" if prefix else "specialized.com/ie/en/") in html
     sample = home.get(prefix + "/demo/sunday-ride")
     assert sample.status_code == 200 and route in sample.text
     assert "/i18n/" not in sample.text
@@ -166,8 +205,8 @@ def switches(monkeypatch):
     return turn
 
 
-@pytest.mark.parametrize("prefix,app,line", [("", "You install a small app", "you paste one line into the terminal"),
-                                             ("/de", "installierst du einmal ein kleines Programm", "fügst du einmal eine Zeile ins Terminal")])
+@pytest.mark.parametrize("prefix,app,line", [("", "You install a small app", "you copy and paste one line"),
+                                             ("/de", "installierst du einmal eine kleine App", "Dafür kopierst du eine Zeile und fügst sie ein")])
 @pytest.mark.parametrize("claude,chatgpt", [("all", "all"), ("all", "off"), ("off", "all")])
 @pytest.mark.parametrize("address,download", [("", False), ("http://downloads.example/consens", False), ("https://downloads.example/consens", True)])
 def test_the_own_plan_says_how_a_computer_really_connects(home, switches, monkeypatch, prefix, app, line, claude, chatgpt, address, download):
@@ -182,27 +221,26 @@ def test_the_own_plan_says_how_a_computer_really_connects(home, switches, monkey
 def test_the_own_plan_is_absent_until_it_is_open_to_everyone(home, switches, main, provider):
     switches(main, provider, provider)
     page = home.get("/").text
-    assert 'id="own-plan"' not in page and "landing-plan.js" not in page and "#connect" not in page
+    assert 'id="own-plan"' not in page and "#connect" not in page
 
 
-@pytest.mark.parametrize("prefix,on_click,button", [
-    ("", "With one click, other AIs check an answer.", "Have consens check this"),
-    ("/de", "Auf Klick prüfen andere KIs eine Antwort.", "Von consens prüfen lassen")])
+@pytest.mark.parametrize("prefix,on_click", [("", "With one click, other AIs check an answer."),
+                                             ("/de", "Auf Klick prüfen andere KIs eine Antwort.")])
 @pytest.mark.parametrize("chatgpt,claude,plans", [("all", "all", {"Claude", "ChatGPT"}), ("all", "off", {"ChatGPT"}), ("off", "all", {"Claude"})])
-def test_the_own_plan_names_the_open_ones_and_promises_a_check_on_a_click(home, switches, prefix, on_click, button, chatgpt, claude, plans):
+def test_the_own_plan_names_the_open_ones_and_promises_a_check_on_a_click(home, switches, prefix, on_click, chatgpt, claude, plans):
     switches("all", chatgpt, claude)
     page = home.get(prefix + "/").text
     section = page.split('id="own-plan"', 1)[1].split("</section>", 1)[0]
     assert page.index('id="demo-video"') < page.index('id="own-plan"') < page.index('id="websites"')
     target = "/app?lang=de#connect" if prefix else "/app#connect"
-    assert on_click in section and button in section and f'href="{target}"' in section
-    words, picture = section.split('class="pl-stage"', 1)
+    assert on_click in section and f'href="{target}"' in section
+    words = re.sub(r'<div class="pl-stage">.*?</picture></div>\s*</div>\s*</div>', "", section, flags=re.S)
     assert {name for name in ("Claude", "ChatGPT") if name in words} == plans
     # Where Claude runs and who sees the sign-in stands beside the offer itself.
     assert ("Claude Code" in words and "Anthropic" in words) is ("Claude" in plans)
-    # In the picture one answers and the other checks; Anthropic's logo is in neither place.
-    assert "Claude" in picture and "ChatGPT" in picture
-    assert cfg.PROVIDERS["anthropic"].icon_url not in section and cfg.PROVIDERS["openai"].icon_url in section
+    # The pictures show a ChatGPT plan: without one there are none, and nowhere Anthropic's logo.
+    assert ("/plan-" in section) is ("ChatGPT" in plans)
+    assert cfg.PROVIDERS["anthropic"].icon_url not in section
 
 
 @pytest.mark.parametrize("intent", ["focus", "demo"])

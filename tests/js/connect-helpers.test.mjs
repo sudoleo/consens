@@ -22,7 +22,7 @@ function card(win, hold, { shell, status, actions, button, decide, provider }, a
 
 function boot({ answers = {} } = {}) {
   const state = { watch: null, asked: [], finish: null, answers, notes: [], holds: [] };
-  const { window, document } = loadScripts(["static/js/connect-reader.js", "static/js/hold-guard.js", "static/js/connect-hold.js", "static/js/connect-helpers.js", "static/js/helper-window.js", "static/js/connect-rounds.js"], {
+  const { window, document } = loadScripts(["static/js/request-deadline.js", "static/js/connect-reader.js", "static/js/hold-guard.js", "static/js/connect-hold.js", "static/js/connect-helpers.js", "static/js/helper-window.js", "static/js/connect-rounds.js"], {
     before(win) {
       win.Date = Date;
       win.auth = { currentUser: { uid: "one", getIdToken: async () => "token" } };
@@ -43,7 +43,6 @@ function boot({ answers = {} } = {}) {
             return { ok: Boolean(answer) && !answer.code, status: !answer ? 503 : answer.code ? answer.http || 403 : 200, json: async () => answer };
           }),
         },
-        withRequestDeadline: (work) => work(new AbortController().signal),
         // As connect-access.js builds it, as far as its caller can tell.
         connectAccess: {
           ready: vi.fn(async () => true), changes: vi.fn(), unproven: () => "", refused: (device, code) => `refused: ${code}`,
@@ -75,6 +74,35 @@ describe("App.connectHelpers", () => {
   beforeEach(() => { vi.useFakeTimers(); });
   afterEach(() => { vi.useRealTimers(); });
 
+  it("bounds a silent computer and retries without reopening", async () => {
+    const { document, state, helpers } = boot();
+    state.answers.conversation = () => new Promise(() => {});
+    helpers.open(helpers.read([helper(1, "done")])[0], MAC);
+    await vi.advanceTimersByTimeAsync(16000);
+    const retry = document.querySelector(".helper-retry");
+    expect(state.asked).toHaveLength(1);
+    expect(retry?.hidden).toBe(false);
+    state.answers.conversation = { turns: [{ client_request_id: "req-1", assistant_response: "Ready" }] };
+    retry.click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(document.querySelector(".helper-answer").textContent).toBe("Ready");
+    expect(retry.hidden).toBe(true);
+  });
+
+  it("bounds an empty history without cutting off a live answer", async () => {
+    const { document, state, helpers } = boot({ answers: { conversation: { turns: [] } } });
+    helpers.open(helpers.read([helper(1)])[0], MAC);
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(document.querySelector(".helper-hint").textContent).toContain("Waiting for your computer");
+    await vi.advanceTimersByTimeAsync(12500);
+    expect(document.querySelector(".helper-retry").hidden).toBe(false);
+    expect(document.querySelector(".helper-loading").hidden).toBe(true);
+    state.watch.deliver("delta", { text: "On it" }, 1);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(document.querySelector(".helper-retry").hidden).toBe(true);
+    expect(document.querySelector(".helper-answer").textContent).toBe("On it");
+  });
+
   function waiting() {
     const { helpers, document, window, state } = boot();
     const rows = helpers.create();
@@ -95,6 +123,7 @@ describe("App.connectHelpers", () => {
     rows.lastChild.click();
     update({ title: "Current task" });
     expect(state.asked).toEqual([]);
+    expect(document.querySelector(".helper-loading").hidden).toBe(false);
     arrive(true);
     await vi.advanceTimersByTimeAsync(0);
     expect(document.querySelector("#helperDialogTitle").textContent).toBe("Current task");
@@ -112,7 +141,8 @@ describe("App.connectHelpers", () => {
     if (reason === "escape") document.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape" }));
     arrive(reason !== "offline");
     await vi.advanceTimersByTimeAsync(0);
-    expect(document.querySelector("#helperDialog")).toBeNull();
+    expect(document.querySelector("#helperDialog").hasAttribute("open")).toBe(reason === "offline");
+    expect(document.querySelector(".helper-retry").hidden).toBe(reason !== "offline");
     expect(state.asked).toEqual([]);
   });
 
