@@ -94,7 +94,7 @@ They cannot be changed.
 
 ## Jump to a message in a long chat {#chat-outline}
 words: outline, table of contents, lines beside the text, Striche am Rand, Striche neben dem Text, zu einer Frage springen, Gliederung, jump to an earlier question, scroll back, weit nach oben scrollen, Übersicht im Chat, langer Chat
-From four messages on, fine lines stand at the left edge of the chat, one for each of your messages (only in a wide window on a computer). The bright ones are on the screen right now. Point at the lines for the list; a click goes to that message.
+From four messages on, fine lines stand at the left edge of the chat, one for each of your messages (only in a wide window on a computer). The bright ones are on the screen right now. Pause briefly over the lines to see the list. Keyboard focus opens it immediately. Click a message to jump to it.
 
 ## Work with the sidebar and the window {#layout}
 words: sidebar, collapse, width, wide, breite, Seitenleiste, einklappen, ausblenden, Breite, wider answers, Vollbild, schmal, Fenster, Layout, linke Leiste weg, Leiste verschwunden, sidebar gone, Seitenleiste wieder einblenden, mehr Platz, breiter machen, hide the left bar, Menü links, linke Spalte

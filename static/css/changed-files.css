@@ -3,6 +3,11 @@
    of a difference. */
 .changed-files { min-width: 0; margin: 22px 0 8px; font-size: var(--font-size-sm); line-height: 1.45; }
 .changed-files-head { display: flex; align-items: center; gap: 16px; }
+.connect-panel-turn .changed-files-head { gap: 8px; }
+.connect-panel-turn .changed-files-head.can-turn :is(.file-fold-room, .changed-files-standing) { display: none; }
+.connect-panel-turn .file-fold > :first-child { flex: 0 1 auto; white-space: normal; }
+.connect-panel-turn .changed-files-name { flex-direction: column; gap: 0; }
+.connect-panel-turn .changed-files-name > span { max-width: 100%; }
 .changed-files .changed-files-heading { flex: 1; min-width: 0; margin: 0; color: var(--ink); font-size: inherit; font-weight: 400; line-height: inherit; letter-spacing: -0.006em; }
 .changed-files-title { font-weight: 600; }
 .changed-files.is-quiet .changed-files-title { color: var(--ink-3); font-weight: 400; }

@@ -107,6 +107,10 @@ def test_where_the_chat_works_and_what_it_changed(browser, phase4_server, view):
         panel = open_panel(page)
         top = level(panel)
         expect(top.locator("h2")).to_have_text("website")
+        expect(top.get_by_text("MacBook Pro")).to_be_hidden()
+        expect(top.get_by_role("button", name=re.compile("^Änderungen"))).to_be_visible()
+        top.get_by_text("Tools und Details").click()
+        expect(top.get_by_text("MacBook Pro")).to_be_visible()
         texts = ["MacBook Pro", "Projekte/website", "feat/kontakt", "Änderungen"]
         if view[0] > 700:
             texts.insert(2, "Im Finder öffnen")
@@ -153,6 +157,8 @@ def test_a_helper_is_read_and_written_to_in_the_panel(browser, phase4_server, vi
             # Those over the field stand there alone until they are moved here.
             expect(top.locator(".connect-panel-team > .helper-rows .helper-row")).to_have_count(0)
             page.get_by_role("button", name="Helfer neben dem Chat zeigen").click()
+        expect(top.locator(".connect-panel-team > .helper-rows")).to_be_hidden()
+        top.locator(".connect-panel-team .side-fold").click()
         expect(top.locator(".connect-panel-done")).to_have_text("0 von 3 fertig")
         expect(top.locator(".connect-panel-team > .helper-rows .helper-name")).to_have_text(["Buchungen in Gruppen einteilen", "Oberfläche bauen", "Abos und Fixkosten finden"])
         assert [node.get_attribute("data-state") for node in top.locator(".agent-sidebar-segments i").all()] == ["out", "busy", "busy"]
@@ -347,6 +353,8 @@ def test_a_chat_without_a_project_has_it_too(browser, phase4_server, view):
             {"id": "b" * 32, "name": "frage.pdf", "kind": "upload", "mime": "application/pdf", "status": "ready", "size": 100}]}))
         top = level(open_panel(page))
         # What came out of the chat, wherever it stands in it, and not what the user added.
+        expect(top.locator(".connect-panel-made .agent-file-row")).to_be_hidden()
+        top.locator(".connect-panel-made summary").click()
         expect(top.locator(".connect-panel-made h3")).to_have_text("Dateien")
         expect(top.locator(".connect-panel-made .agent-file-row")).to_have_count(1)
         expect(top.locator(".connect-panel-made")).to_contain_text("kometenkick.html")

@@ -23,6 +23,7 @@ import { VERSION } from "../connect/version.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = path.join(ROOT, "static", "connect");
+const INSTALLERS = ["install.sh", "install.ps1"];
 const RECORD = path.join(ROOT, "scripts", "connect-release.json");
 const recorded = () => JSON.parse(fs.readFileSync(RECORD, "utf8"));
 
@@ -87,7 +88,7 @@ export function checkInstallation(out = OUT, trusts = trusted, previous = record
   if (why) throw new Error(why);
   const manifest = JSON.parse(fs.readFileSync(path.join(out, "manifest.json")));
   checkVersion(manifest, previous);
-  const guards = ["install.sh", "install.ps1"].map(file =>
+  const guards = INSTALLERS.map(file =>
     fs.readFileSync(path.join(out, file), "utf8").match(/\/\/ BEGIN signature[\s\S]+?\/\/ END signature/)?.[0].replaceAll("\r", ""));
   if (!guards[0] || guards[0] !== guards[1]) throw new Error("Installer signature checks differ");
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "connect-release-"));
@@ -127,6 +128,10 @@ async function main(argv) {
       return;
     }
   }
+  // The download must keep its matching installers while setup in connect/ moves ahead.
+  const installers = INSTALLERS.map(name => ({
+    target: path.join(OUT, name), bytes: fs.readFileSync(path.join(ROOT, "connect", name)),
+  }));
   const bytes = await bundle();
   const manifestFile = path.join(OUT, "manifest.json");
   const old = fs.existsSync(manifestFile) ? JSON.parse(fs.readFileSync(manifestFile, "utf8")) : {};
@@ -137,6 +142,10 @@ async function main(argv) {
   // The same program keeps the signature it was given on the machine that has the key.
   if (!manifest.signature && old.sha256 === manifest.sha256 && old.version === VERSION) manifest.signature = old.signature;
   const bundleFile = path.join(OUT, manifest.file);
+  if (check && installers.some(file => !fs.readFileSync(file.target).equals(file.bytes))) {
+    console.error("The installers in static/connect differ from connect/. Publish them with the next signed version.");
+    process.exitCode = 1;
+  }
   if (!trusted(manifest)) {
     console.error(check ? "The program in static/connect is not the one connect/ makes now, or not signed. Raise connect/version.mjs and run npm run build:connect on the signing computer."
       : "Connect needs its release key. Set CONSENS_CONNECT_SIGNING_KEY or place the matching key in ~/.consens-release/connect-signing-key.pem.");
@@ -154,6 +163,7 @@ async function main(argv) {
   checkVersion(manifest, recorded());
   fs.mkdirSync(OUT, { recursive: true });
   fs.writeFileSync(bundleFile, bytes);
+  for (const file of installers) fs.writeFileSync(file.target, file.bytes);
   fs.writeFileSync(manifestFile, `${JSON.stringify(manifest, null, 2)}\n`);
   fs.writeFileSync(RECORD, JSON.stringify({ version: VERSION, sha256: manifest.sha256 }, null, 2) + "\n");
   // An updater can still be fetching the file named in the previous manifest.
