@@ -3035,7 +3035,7 @@ Er läuft in der Login-Shell des Nutzers (zsh, bash oder fish, sonst `/bin/sh`),
 - `begun` in `copy.json` hält fest, dass er begonnen hat: Endet das Programm mittendrin, läuft er nicht noch einmal, und das Modell hört es.
 - Was er im Hintergrund weiterlaufen lässt, endet mit dem Worktree.
 - Wer ins Projekt schreiben darf, kann ihn ändern. Deshalb fragt vor dem ersten Mal eine Karte mit dem ganzen Wortlaut
-  (`access.setup: true`). „Immer“ gilt für dieses Projekt, genau diesen Wortlaut und diese Verbindung (`setups.json`). Auch mit Full Auto
+  (`access.setup: true`). Bei der Einrichtung zeigt `access.folder` den Namen des Originalprojekts. „Immer“ gilt für dieses Projekt, genau diesen Wortlaut und diese Verbindung (`setups.json`). Auch mit Full Auto
   brauchen neue und geänderte Befehle diese eigene Freigabe. Unbeaufsichtigte Aufgaben lassen sie andernfalls weg.
   „Einmal ausführen“, „In diesem Projekt immer ausführen“ und „Ohne diesen Befehl fortfahren“ gelten in Web, Desktop und Terminal.
   Die Freigabe speichert einen Prüfwert für Projekt und Befehl und einen bereinigten Anzeigetext. Nur Einträge mit Anzeige gelten.

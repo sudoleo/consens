@@ -268,7 +268,7 @@ export class Terminal {
     }
     if (access.kind === "network") return this.ask(this.text(access.loads ? "asks.loads" : access.page ? "asks.page" : "asks.network", { ...values, host: access.host }));
     if (access.once) return this.ask(this.text("asks.merge", { ...values, text: access.command, target: access.target }));
-    if (access.setup) return this.ask(this.text("asks.setup", { ...values, text: access.command }));
+    if (access.setup) return this.ask(this.text("asks.setup", { ...values, folder: access.folder, text: access.command }));
     this.say("asks.command", { ...values, text: access.command.split("\n").map((line) => `    ${line}`).join("\n") });
     if (access.folder) this.say("asks.folder", { folder: access.folder });
     if (access.why) this.say("asks.why", { why: access.why });

@@ -363,9 +363,10 @@ for (const lang of ["de", "en"]) test("a setup choice names its project in the t
     const decisions = [];
     terminal.tell = async request => {
       if (request.do !== "show") { decisions.push(request.action); return {}; }
-      return { waiting: [], holds: [{ chat: "chat", provider: "claude", hold: shownHold({ id: "setup", kind: "access", access: { kind: "command", setup: true, command: "example" } }) }] };
+      return { waiting: [], holds: [{ chat: "chat", provider: "claude", hold: shownHold({ id: "setup", kind: "access", access: { kind: "command", setup: true, command: "example" } }, "Laden 42") }] };
     };
     assert.equal(await terminal.asks(), 0);
+    assert.match(text(), /Laden 42/);
     for (const label of lang === "de" ? ["Einmal ausführen", "In diesem Projekt immer ausführen", "Ohne diesen Befehl fortfahren", "mit deinen Rechten"] : ["Run once", "Always run it in this project", "Continue without this command", "your permissions"]) assert.ok(text().includes(label), text());
     assert.deepEqual(decisions, [action]);
   }

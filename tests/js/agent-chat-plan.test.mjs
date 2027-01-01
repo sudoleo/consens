@@ -1094,12 +1094,12 @@ describe('a message on the own plan', () => {
   });
 
   // Switching it on is the answer (connect-access.js autoAt): nothing goes to the question itself.
-  it('answers a question by switching on Full auto, and keeps it where that did not work', async () => {
+  it('answers a question by switching on Full Auto, and keeps it where that did not work', async () => {
     const { w, d, send } = await boot({ access: ['connect-key', 'connect-access'] });
     const host = d.createElement('div'); host.id = 'agentHold'; host.hidden = true;
     d.getElementById('questionInput').before(host);
     const sent = vi.fn(async () => new Response('{"status":"decided"}'));
-    const autoAt = vi.fn().mockResolvedValueOnce('Full auto couldn’t be changed. Try again.').mockResolvedValueOnce('');
+    const autoAt = vi.fn().mockResolvedValueOnce('Full Auto couldn’t be changed. Try again.').mockResolvedValueOnce('');
     w.App.connectAccess = { ...w.App.connectAccess, autoAt };
     w.App.connectKey = { ...w.App.connectKey, sent };
     const hold = { id: 'b00000000001', at: new Date().toISOString(), timeout_seconds: 43200, kind: 'access', proof: true, auto: true,
@@ -1114,9 +1114,9 @@ describe('a message on the own plan', () => {
     const running = send('Read the page');
     await vi.waitFor(() => expect(host.querySelector('.agent-hold-card')).not.toBeNull());
     await vi.waitFor(() => expect(host.querySelector('[data-settling]')).toBeNull());
-    const press = () => [...host.querySelectorAll('button')].find(button => button.textContent === 'Turn on Full auto for this chat').click();
+    const press = () => [...host.querySelectorAll('button')].find(button => button.textContent === 'Turn on Full Auto for this chat').click();
     press();
-    await vi.waitFor(() => expect(host.textContent).toContain('Full auto couldn’t be changed. Try again.'));
+    await vi.waitFor(() => expect(host.textContent).toContain('Full Auto couldn’t be changed. Try again.'));
     press();
     await vi.waitFor(() => expect(host.querySelector('.agent-hold-card')).toBeNull());
     expect(autoAt.mock.calls).toEqual(Array(2).fill([DEVICE, expect.stringMatching(/./), 'claude']));

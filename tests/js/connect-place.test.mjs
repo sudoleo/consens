@@ -65,6 +65,13 @@ describe('the menu of places', () => {
     expect(menu().textContent.includes('Other apps use node too.')).toBe(platform === 'macos');
   });
 
+  it('explains New folder in the mobile picker', () => {
+    const { App, access } = boot({ handheld: true, own: { fullAuto: true } });
+    access.shown = () => null;
+    const row = App.connectPlace.nativeRow().children.flatMap(item => item.children || [item]).find(item => item.identity?.[1] === "own");
+    expect(row.detail).toContain("Full Auto is off here");
+  });
+
   it('shows every choice at once and marks the one that holds', () => {
     const { menu, row, access, button } = boot();
     expect([...menu().querySelectorAll('.place-row')].map(node => node.dataset.key)).toEqual([`folder:${FOLDER.id}`, `folder:${GONE.id}`, 'choose', 'own', 'all']);
@@ -102,10 +109,10 @@ describe('the menu of places', () => {
     expect(boot({ platform: 'windows', own: { asking: 'access', wanted: 'all', command: 'x' } }).menu().textContent).toContain('Open PowerShell on Mac');
   });
 
-  it('has Full auto as a switch with one sentence, only where it means something', () => {
+  it('has Full Auto as a switch with one sentence, only where it means something', () => {
     expect(boot().row('auto')).toBe(null);
     const { at, access, row, heard, menu } = boot({ auto: false, autoNote: 'Claude runs commands without asking.' });
-    expect([row('auto').getAttribute('role'), row('auto').getAttribute('aria-checked'), row('auto').textContent]).toEqual(['switch', 'false', 'Full autoClaude runs commands without asking.']);
+    expect([row('auto').getAttribute('role'), row('auto').getAttribute('aria-checked'), row('auto').textContent]).toEqual(['switch', 'false', 'Full AutoClaude runs commands without asking.']);
     row('auto').click();
     expect(access.setAuto).toHaveBeenLastCalledWith(true);
     expect(menu()).not.toBe(null);

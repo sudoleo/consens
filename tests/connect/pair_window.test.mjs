@@ -240,7 +240,7 @@ for (const lang of ["de", "en"]) {
     const [own, folder, all] = access.buttons;
     assert.match(own.detail, lang === "de" ? /andere Dateien/ : /other files/);
     assert.match(folder.detail, lang === "de" ? /Zustimmung/ : /approval/);
-    assert.match(all.detail, lang === "de" ? /Full Auto.*Befehle.*Internetadressen/ : /Full auto.*commands.*web addresses/);
+    assert.match(all.detail, lang === "de" ? /Full Auto.*Befehle.*Internetadressen/ : /Full Auto.*commands.*web addresses/);
     assert.match(full.text, lang === "de" ? /Rechten.*Dateien.*löschen.*Befehle.*Schutzregeln/ : /permissions.*files.*delete|delete files.*commands.*safeguards/);
     assert.doesNotMatch(all.detail, /in allen Chats|in all chats/i);
     for (const confirmation of [full, q.question("auto")]) {

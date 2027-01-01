@@ -122,11 +122,11 @@ const MESSAGES = {
   "pair.settings": ["Du kannst den Zugriff unter Einstellungen → Verbindungen ändern.", "You can change access in Settings → Connections."],
   "pair.later": ["Danach geht es im geöffneten Tab auf consens.io weiter.", "Then continue in the open consens.io tab."],
   "pair.own": ["Neuen Ordner verwenden", "Use a new folder"],
-  "pair.own_detail": ["Jeder Chat bekommt einen eigenen Ordner. Erlaubst du einen Befehl, kann er auch andere Dateien erreichen.", "Each chat gets its own folder. A command you allow may also reach other files."],
+  "pair.own_detail": ["Full Auto bleibt hier aus. Erlaubte Befehle können auch andere Dateien erreichen.", "Full Auto is off here. Approved commands may reach other files."],
   "pair.folder": ["Deine Ordner erlauben", "Allow your folders"],
   "pair.folder_detail": ["Du wählst die Ordner auf diesem Computer aus. Manche Befehle brauchen auch dort deine Zustimmung.", "You choose folders on this computer. Some commands need your approval even there."],
   "pair.all": ["Ganzen Computer freigeben …", "Allow the whole computer…"],
-  "pair.all_detail": ["Mit Full Auto darf die KI Befehle ausführen und Internetadressen aufrufen, ohne zu fragen.", "With Full auto, the AI can run commands and open web addresses without asking."],
+  "pair.all_detail": ["Mit Full Auto darf die KI Befehle ausführen und Internetadressen aufrufen, ohne zu fragen.", "With Full Auto, the AI can run commands and open web addresses without asking."],
   "pair.new_account": ["Neu: {account}", "New: {account}"],
   "pair.folders": ["Schon freigegeben für „Deine Ordner“:", "Already approved for “Your folders”:"],
   "pair.update": ["Das bisherige Konto bleibt verbunden. Folge der Anleitung zur Aktualisierung auf consens.io.", "Your current account stays connected. Follow the update instructions on consens.io."],
@@ -135,13 +135,13 @@ const MESSAGES = {
   "pair.unavailable": ["Der Computer ist nicht erreichbar. Hol dir auf consens.io eine neue Zeile.", "This computer is unavailable. Get a new line on consens.io."],
   "pair.interrupt": ["Laufende Antworten mit mehr Zugriff werden beendet.", "Running replies that need more access will stop."],
   "pair.current": ["Derzeit: {level}", "Currently: {level}"],
-  "pair.auto": ["Full Auto für deine Ordner einschalten …", "Turn on Full auto for your folders…"],
+  "pair.auto": ["Full Auto für deine Ordner einschalten …", "Turn on Full Auto for your folders…"],
   "pair.auto_detail": ["Befehle können auch außerhalb deiner Ordner ohne Rückfrage auf Dateien zugreifen.", "Commands can access files outside your folders without asking."],
-  "pair.auto_name": ["Full Auto", "Full auto"],
-  "pair.turn_on": ["Full Auto einschalten", "Turn on Full auto"],
-  "pair.turn_off": ["Full Auto ausschalten", "Turn off Full auto"],
+  "pair.auto_name": ["Full Auto", "Full Auto"],
+  "pair.turn_on": ["Full Auto einschalten", "Turn on Full Auto"],
+  "pair.turn_off": ["Full Auto ausschalten", "Turn off Full Auto"],
   "pair.turn_off_detail": ["Deine freigegebenen Ordner bleiben erhalten.", "Keep the folders you’ve allowed."],
-  "pair.auto_title": ["Full Auto für deine Ordner einschalten?", "Turn on Full auto for your folders?"],
+  "pair.auto_title": ["Full Auto für deine Ordner einschalten?", "Turn on Full Auto for your folders?"],
   "pair.auto_text": ["Die KI darf auch außerhalb deiner Ordner mit deinen Rechten Dateien lesen, ändern und löschen, Befehle ausführen und Daten ins Internet senden, ohne zu fragen. Das gilt als Vorgabe für Chats und geplante Aufgaben auf diesem Computer. Besondere Schutzregeln bleiben bestehen.", "The AI can use your permissions to read, change and delete files even outside your folders, run commands and send data over the internet without asking. This is the default for chats and scheduled tasks on this computer. Additional safeguards still apply."],
   "pair.full": ["Vollzugriff erlauben?", "Allow full access?"],
   "pair.full_text": ["Die KI darf mit deinen Rechten Dateien lesen, ändern und löschen, Befehle ausführen und Daten ins Internet senden, ohne zu fragen. Das gilt als Vorgabe für Chats und geplante Aufgaben auf diesem Computer. Besondere Schutzregeln bleiben bestehen.", "The AI can use your permissions to read, change and delete files, run commands and send data over the internet without asking. This is the default for chats and scheduled tasks on this computer. Additional safeguards still apply."],
@@ -308,12 +308,12 @@ const MESSAGES = {
     `Was dürfen deine Chats?
   1  Ganzer Computer – Full Auto als Vorgabe für Befehle und Internetadressen
   2  Deine Ordner – manche Befehle brauchen deine Zustimmung
-  3  Neuer Ordner – erlaubte Befehle können auch andere Dateien erreichen
+  3  Neuer Ordner – Full Auto bleibt hier aus. Erlaubte Befehle können auch andere Dateien erreichen.
 1, 2 oder 3 (Enter = 3): `,
     `What can your chats do?
-  1  Whole computer – Full auto by default for commands and web addresses
+  1  Whole computer – Full Auto by default for commands and web addresses
   2  Your folders – some commands need your approval
-  3  New folder – allowed commands may also reach other files
+  3  New folder – Full Auto is off here. Approved commands may reach other files.
 1, 2 or 3 (Enter = 3): `,
   ],
   "access.confirm_all": [
@@ -324,13 +324,13 @@ const MESSAGES = {
     `
   1  Ganzer Computer: Full Auto als Vorgabe für Befehle und Internetadressen.
   2  Deine Ordner: du wählst die Ordner, manche Befehle brauchen deine Zustimmung.
-  3  Neuer Ordner: erlaubte Befehle können auch andere Dateien erreichen.
+  3  Neuer Ordner: Full Auto bleibt hier aus. Erlaubte Befehle können auch andere Dateien erreichen.
 
 1, 2 oder 3 (Enter = nichts ändern): `,
     `
-  1  Whole computer: Full auto by default for commands and web addresses.
+  1  Whole computer: Full Auto by default for commands and web addresses.
   2  Your folders: work in folders you choose and some commands need your approval.
-  3  New folder: allowed commands may also reach other files.
+  3  New folder: Full Auto is off here. Approved commands may reach other files.
 
 1, 2 or 3 (Enter = change nothing): `,
   ],
@@ -418,8 +418,8 @@ const MESSAGES = {
     "\nconsens · Apply these changes to the project?{chat}\nThis changes the shared project and needs your approval each time.\n\n{text}\n\n  1  Merge into {target}\n  2  Cancel\n> ",
   ],
   "asks.setup": [
-    "\nconsens · Einrichtungsbefehl dieses Projekts ausführen?{chat}\nEr läuft mit deinen Rechten. Du kannst die Erlaubnis im Projektmenü ändern.\n\n{text}\n\n  1  Einmal ausführen\n  2  In diesem Projekt immer ausführen\n  3  Ohne diesen Befehl fortfahren\n> ",
-    "\nconsens · Run this project’s setup command?{chat}\nIt runs with your permissions. You can change this in the project menu.\n\n{text}\n\n  1  Run once\n  2  Always run it in this project\n  3  Continue without this command\n> ",
+    "\nconsens · Einrichtungsbefehl dieses Projekts ausführen?{chat}\nProjekt · {folder}\nEr läuft mit deinen Rechten. Du kannst die Erlaubnis im Projektmenü ändern.\n\n{text}\n\n  1  Einmal ausführen\n  2  In diesem Projekt immer ausführen\n  3  Ohne diesen Befehl fortfahren\n> ",
+    "\nconsens · Run this project’s setup command?{chat}\nProject · {folder}\nIt runs with your permissions. You can change this in the project menu.\n\n{text}\n\n  1  Run once\n  2  Always run it in this project\n  3  Continue without this command\n> ",
   ],
   "asks.command": ["\n{name} möchte{chat} diesen Befehl ausführen, mit deinen Rechten:\n\n{text}\n", "\n{name} wants to run this command{chat}, with your rights:\n\n{text}\n"],
   "asks.folder": ["Ordner: {folder}", "Folder: {folder}"],

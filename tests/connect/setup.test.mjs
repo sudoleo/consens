@@ -58,6 +58,7 @@ test("a yes runs it once in the new worktree, with where the project is, and a y
   const { app, server, project, asked, say, read, last, step } = await place(t, 'printf "%s|%s|%s" "$PWD" "$CONSENS_PROJECT_ROOT" "$T3CODE_WORKTREE_PATH" >> packages', { async: false });
   const chat = await newChat(server), hold = await asked(chat, "hello", "always");
   assert.deepEqual([hold.access.kind, hold.access.setup], ["command", true]);
+  assert.equal(hold.access.folder, path.basename(project));
   const { folder } = app.store.get(chat).twin, done = `${folder}|${project}|${folder}`;
   assert.equal(read(chat, "packages"), done);
   assert.match(last(), /has run without an error/);

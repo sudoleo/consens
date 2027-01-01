@@ -455,7 +455,17 @@ describe("tasks of the user's own plan", () => {
     expect(it.sent("POST")[0][2].check).toEqual({ source: "other", model_id: "for:claude:d1" });
   });
 
-  it("says on the card that runs wait for a yes, until Full auto is on in the chat", async () => {
+  it.each([true, false])("shows the New folder warning with the computer default %s", async fullAuto => {
+    const it = boot({ asks: true });
+    it.App.connectAccess.of().fullAuto = fullAuto;
+    it.App.connect.project = () => ({ id: "", access: "own" });
+    const proposal = { device: "d1", text: "Read the news", when: { every: "daily", time: "09:00" }, zone: ZONE, model_id: MODEL, reasoning_effort: "default" };
+    it.App.agentWatch.render(it.$(".bubble"), { key: "k", proposal, chatId: "d1.x", turnId: ID });
+    const note = it.$(".agent-watch-card .is-asks");
+    expect([note.hidden, text(note)]).toEqual([false, "Full Auto is off in New folder. If a step needs your approval, the task waits for you."]);
+  });
+
+  it("says on the card that runs wait for a yes, until Full Auto is on in the chat", async () => {
     const it = boot({ asks: true });
     const here = { id: "f1", access: "folder" };
     it.App.connect.project = () => here;
@@ -463,7 +473,7 @@ describe("tasks of the user's own plan", () => {
     it.App.agentWatch.render(it.$(".bubble"), { key: "k", proposal, chatId: "d1.x", turnId: ID });
     await new Promise(resolve => { setTimeout(resolve, 5); });
     const asks = it.$(".agent-watch-card .is-asks");
-    expect([asks.hidden, text(asks)]).toEqual([false, "Full auto is off in this chat. If a step needs your yes, the run waits for you and can fail meanwhile. If it should run without you, switch on “Full auto” at the folder button."]);
+    expect([asks.hidden, text(asks)]).toEqual([false, "Full Auto is off in this chat. If a step needs your yes, the run waits for you and can fail meanwhile. If it should run without you, switch on “Full Auto” at the folder button."]);
     here.auto = true;
     it.state.tell();
     expect([asks.hidden, text(asks)]).toEqual([true, ""]);
@@ -482,7 +492,7 @@ describe("tasks of the user's own plan", () => {
     const waits = "If a step needs your yes, the task waits for you for 40 minutes.";
     expect(said()).toBe(waits);
     sheet.querySelector('[data-key="folder:f1"]').click();
-    expect(said()).toBe(`${waits} What it runs can give up sooner and fail. If it should run without you, switch on “Full auto” at the folder button in its chat.`);
+    expect(said()).toBe(`${waits} What it runs can give up sooner and fail. If it should run without you, switch on “Full Auto” at the folder button in its chat.`);
     sheet.querySelector('[data-key="all"]').click();
     expect(said()).toBe("");
   });

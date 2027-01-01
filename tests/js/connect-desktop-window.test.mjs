@@ -164,6 +164,7 @@ test("a local access change opens the final confirmation directly without granti
   expect(commands()).toEqual(["deny"]);
   document.querySelector(".choice").click();
   expect(document.querySelector("h1").textContent).toBe("Allow full access?");
+  expect(document.querySelector("main").textContent).toContain("consens");
   expect(document.activeElement).toBe(document.querySelector(".cancel"));
   expect(commands()).toEqual(["whole", "deny"]);
   expect(said.some(line => line.startsWith("do "))).toBe(false);

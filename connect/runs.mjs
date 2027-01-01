@@ -787,7 +787,7 @@ export class Runs {
         copies.fresh(copy, { done: true });
         return null;
       }
-      const { command } = script, wish = { command, why: "", folder: "", setup: { always: () => this.setups.remember(project, command) } };
+      const { command } = script, wish = { command, why: "", folder: path.basename(project), setup: { always: () => this.setups.remember(project, command) } };
       const known = !run.fixedPermissions && !run.tamed && this.setups.known(project, command), asks = !run.parent && !run.unprompted;
       const said = known ? { action: "continue" } : asks ? await questioned(run, wish, run.halted) : { action: "deny" };
       if (run.stopping || run.over) return null;

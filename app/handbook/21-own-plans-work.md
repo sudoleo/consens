@@ -20,18 +20,18 @@ At a limit the chat can continue on another approved plan. Even if you picked a 
 ## Ask before a step, or full auto {#plan-approvals}
 words: approve command, allow command, Befehl erlauben, fragt ständig, asks every time, full auto, autopilot, ohne Nachfrage, don't ask again, Freigabe, erlauben, yolo, permissions, auto mode, fragt bei jedem Schritt, dauernd bestätigen, nervt mit Fragen, asks for every little thing, always confirm, stop asking me, ob er darf, einfach machen lassen, soll nicht fragen, let it run without me, permission prompts, ständig klicken
 needs: own_plans
-With [[Full auto]] off, a command that needs your own permissions or an internet address can bring up a card. Claude on a Mac can run commands inside a sandbox. In a project chat or a task in a copy, commands that need to leave it are unavailable. ChatGPT can read known text files in the project chat. It cannot search the folder or inspect Git history there. Web search in ChatGPT uses cached results here. Claude on Windows and Linux also has no command line in these chats.
+With [[Full Auto]] off, a command that needs your own permissions or an internet address can bring up a card. Claude on a Mac can run commands inside a sandbox. In a project chat or a task in a copy, commands that need to leave it are unavailable. ChatGPT can read known text files in the project chat. It cannot search the folder or inspect Git history there. Web search in ChatGPT uses cached results here. Claude on Windows and Linux also has no command line in these chats.
 
-The card offers [[Allow once]] (for an address [[Allow for this chat]]), [[Don’t allow]], and either [[Always allow this command in this chat]] for that exact command in the same working directory or [[Turn on Full auto for this chat]], which switches [[Full auto]] on. One can also write what it should do instead. A question waits {{ ask_minutes }} minutes, then it counts as no.
+The card offers [[Allow once]] (for an address [[Allow for this chat]]), [[Don’t allow]], and either [[Always allow this command in this chat]] for that exact command in the same working directory or [[Turn on Full Auto for this chat]], which switches [[Full Auto]] on. One can also write what it should do instead. A question waits {{ ask_minutes }} minutes, then it counts as no.
 
 Only the latest completed answer can offer [[Allow and continue]] for access to the whole computer. Sending a follow-up closes that offer. Choose [[Not now]] to keep the current access.
 
-## Full auto on one computer or in one chat {#plan-auto}
+## Full Auto on one computer or in one chat {#plan-auto}
 words: full auto, Full Auto einschalten, am Ordnerknopf, ganzer Computer, alle Chats, fragt nach Befehlen, permissions, starts automatically, stop asking, Projektchat
 needs: own_plans
-Confirm [[Whole computer]] during setup to use [[Full auto]] for commands and web addresses. With [[Your folders]] you can opt in separately. If an update needs confirmation, use (+) → [[Set up Full Auto]] or [[Settings]] → [[Connections]] → [[Change access]]. Confirm once in the access window on this computer. Commands can delete files even outside your folders and send data over the internet. This covers new and existing chats, helpers and scheduled tasks. In [[New folder]], Full Auto stays off. Update Connect and reload the page if a switch is missing.
+Confirm [[Whole computer]] during setup to use [[Full Auto]] for commands and web addresses. With [[Your folders]] you can opt in separately. If an update needs confirmation, use (+) → [[Set up Full Auto]] or [[Settings]] → [[Connections]] → [[Change access]]. Confirm once in the access window on this computer. Commands can delete files even outside your folders and send data over the internet. Commands running with your permissions can also read files containing passwords and keys. This covers new and existing chats, helpers and scheduled tasks. In [[New folder]], Full Auto stays off. Update Connect and reload the page if a switch is missing.
 
-Use (+) → [[Full auto]] or the folder button to turn it off for a chat. It stays off. An unrestricted answer stops. You can stop services there. On Windows and Linux, [[Start with your permissions]] can change files outside the folder. Merges from the project chat, screen control and new setup commands need separate approval. Read-only helpers, tasks with a condition and messages with less access keep their limits. Unsigned conversations cannot use Full Auto.
+Use (+) → [[Full Auto]] or the folder button to turn it off for a chat. It stays off. An unrestricted answer stops. You can stop services there. On Windows and Linux, [[Start with your permissions]] can change files outside the folder. Merges from the project chat, screen control and new setup commands need separate approval. Read-only helpers, tasks with a condition and messages with less access keep their limits. Unsigned conversations cannot use Full Auto.
 
 ## See, undo and bring back file changes {#plan-undo}
 words: revert, rückgängig machen, changed files, geänderte Dateien, take back, zurücknehmen, diff, undo edit, Dateien wiederherstellen, bring back, restore file, was hat er geändert, Änderungen zurücknehmen, hat meine Datei kaputt gemacht, undo what you changed, Datei wie vorher, broke my code, put it back, was wurde geändert, which files did you touch, alles zurück, zerschossen
@@ -75,7 +75,7 @@ A project can name a command that prepares each new worktree, for example instal
 
 A “t3.json” of T3 Code works as well. The command runs in the worktree; CONSENS_PROJECT_ROOT holds the path of the project. The AI begins meanwhile. With `"async": false` it waits, and if the command fails, the message is not sent.
 
-Even with [[Full auto]], setup runs with your permissions only after [[Run once]] or [[Always run it in this project]]. The latter applies to this exact command in this project. In the project menu (…), choose [[Setup commands]] → [[Remove permission]] to revoke it. Or choose [[Continue without this command]]. Unattended tasks skip a command that still needs approval.
+Even with [[Full Auto]], setup runs with your permissions only after [[Run once]] or [[Always run it in this project]]. The latter applies to this exact command in this project. In the project menu (…), choose [[Setup commands]] → [[Remove permission]] to revoke it. Or choose [[Continue without this command]]. Unattended tasks skip a command that still needs approval.
 
 ## Where old worktrees and copies go {#plan-copies-end}
 words: Kopie löschen, Speicherplatz, disk space, vollgemüllt, clean up, aufräumen, old copies, alte Kopien, Ordner consens, Rest, Festplatte voll, delete worktrees, zu viele Ordner, aufräumen abschalten, turn off cleanup, wie lange bleibt ein Worktree, retention
@@ -108,7 +108,7 @@ When an answer names a file of the chat’s folder, a click opens it beside the 
 ## The browser of the AI {#plan-browser}
 words: web browser, open website, Chrome, Browser öffnen, Webseite testen, screenshot, log in website, Tabs, click, internet, page, sieht er meine Passwörter im Browser, Seite im Internet öffnen, open a page for me, sein Browser, uses my Chrome, surfen, klickt auf der Seite, go to a website
 needs: own_plans
-The AI has an invisible browser on the computer for public web pages and projects it started. It needs Chrome, Edge, Brave or Chromium there. It starts without the person's logins and types no passwords or payment details; whoever signs in there oneself lets the AI use that page while it is open. Downloads, choosing files and addresses in the home or company network do not work there. With [[Your folders]] it asks before a new address, unless [[Full auto]] is on.
+The AI has an invisible browser on the computer for public web pages and projects it started. It needs Chrome, Edge, Brave or Chromium there. It starts without the person's logins and types no passwords or payment details; whoever signs in there oneself lets the AI use that page while it is open. Downloads, choosing files and addresses in the home or company network do not work there. With [[Your folders]] it asks before a new address, unless [[Full Auto]] is on.
 
 The browser icon at the top of the chat shows it beside the chat (as does [[Open browser]] at a picture of a page in the steps), and one can use it oneself: address field, up to {{ browser_tabs }} tabs. While the person has it, the AI waits until [[Hand back]].
 
@@ -117,16 +117,16 @@ When the browser closes after a period of inactivity, it loses sign-ins and form
 ## iPhone simulator {#plan-simulator}
 words: Xcode, iOS simulator, app testen, Simulator öffnen, Swift, iPhone App entwickeln, run app, mobile development, iPhone auf dem Bildschirm, iOS app zeigen, simulator does not start, see my iOS app
 needs: own_plans
-On a Mac with Xcode the AI can start an app in the simulator, look at it and use it; it opens beside the chat, where one can tap, turn the device, switch to dark and comment on a part. It needs a simulator in Xcode (Settings → Components) and Xcode opened once. Claude needs a chat with a folder or the whole computer for it; without the whole computer it asks before building, unless [[Full auto]] is on. It works with projects one builds, not with apps from the App Store.
+On a Mac with Xcode the AI can start an app in the simulator, look at it and use it; it opens beside the chat, where one can tap, turn the device, switch to dark and comment on a part. It needs a simulator in Xcode (Settings → Components) and Xcode opened once. Claude needs a chat with a folder or the whole computer for it; without the whole computer it asks before building, unless [[Full Auto]] is on. It works with projects one builds, not with apps from the App Store.
 
 [[Xcode is missing]]: it is free in the App Store of the Mac. [[Xcode isn’t set up yet]]: open it once and finish its setup. [[This Xcode is new to us]]: consens cannot show the simulators of this version yet.
 
 ## The AI uses my computer (mouse and keyboard) {#plan-computer}
 words: computer use, PC steuern, Computer steuern, Steuerung meines PCs, Maus, Tastatur, control my PC, remote control, Bildschirm sehen, screen, Programme bedienen, Fenster, Mac steuern, Windows steuern, Bildschirmaufnahme, Bedienungshilfen, klick für mich, open an app, Programm öffnen
 needs: own_plans
-In a chat on the person's computer the AI can see and use any program there: it clicks, types, scrolls and opens programs. This works on a Mac and on Windows, not on Linux. It is off at first. The first time, the chat asks [[May the AI use this computer itself?]], also with [[Full auto]]. [[Allow]] or [[Don’t allow]] then counts for all chats on that computer. The switch [[Let the AI use this computer]] in Settings → Connections, under the computer, changes it; only the person can do that.
+In a chat on the person's computer the AI can see and use any program there: it clicks, types, scrolls and opens programs. This works on a Mac and on Windows, not on Linux. It is off at first. The first time, the chat asks [[May the AI use this computer itself?]], also with [[Full Auto]]. [[Allow]] or [[Don’t allow]] then counts for all chats on that computer. The switch [[Let the AI use this computer]] in Settings → Connections, under the computer, changes it; only the person can do that.
 
-Then ask for it in the chat, also from the phone. Claude needs a chat with a folder or the whole computer for it. With [[Full auto]] off the person can be asked again in each answer. The project chat and its tasks in copies cannot control the screen. The steps show what it did, with a picture.
+Then ask for it in the chat, also from the phone. Claude needs a chat with a folder or the whole computer for it. With [[Full Auto]] off the person can be asked again in each answer. The project chat and its tasks in copies cannot control the screen. The steps show what it did, with a picture.
 
 On a Mac it mostly works behind the person's window: buttons and fields need no mouse. What does need mouse or keyboard waits until the person rests, then gives their window back. On Windows it always takes the mouse. One chat uses it at a time. The computer must be on and unlocked. It types no passwords or payment details and does not answer questions of the system. It never uses the pages of consens itself.
 
@@ -178,7 +178,7 @@ needs: own_plans
 
 Next to the time of the latest visible report in its chat, [[Pause schedule]] stops future runs and [[Resume schedule]] turns them back on. The computer must be online and resuming needs its approval for this browser. If the task was switched off after an account, access or folder change, check it under [[Scheduled]] first.
 
-The computer must be online. Runs over {{ watch_late_hours }} hours late are skipped. If a step needs a yes, it waits {{ ask_minutes }} minutes, but its command can give up sooner. To let it run alone, switch on [[Full auto]] in its chat (unavailable with the Git condition or [[New folder]]). Account, folder or access changes turn the task off. [[Scheduled]] says why, with the button that helps.
+The computer must be online. Runs over {{ watch_late_hours }} hours late are skipped. If a step needs a yes, it waits {{ ask_minutes }} minutes, but its command can give up sooner. To let it run alone, switch on [[Full Auto]] in its chat (unavailable with the Git condition or [[New folder]]). Account, folder or access changes turn the task off. [[Scheduled]] says why, with the button that helps.
 
 [[Same local Git commit. Skipped without asking a model.]] is no fault: nothing had changed. [[Run now]] starts one at once. Tasks planned in the Claude or ChatGPT app are shown too, not those from chatgpt.com. [[Take over into consens]] copies one. If the time difference changes with the seasons, choose a local time for the copy. Pause the original in its app or it runs twice.
 

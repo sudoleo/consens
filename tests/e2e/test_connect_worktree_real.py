@@ -101,6 +101,7 @@ def test_from_the_choice_of_a_branch_to_the_merge(browser, server, shop, tmp_pat
         sends(page, 'save {"preis.txt": "neu\\n", "liste.txt": "a\\n"}')
         card = page.locator("#agentHold .agent-hold-card")
         expect(card.locator(".agent-hold-evidence-text")).to_have_text("echo bereit > .setup-lief", timeout=20_000)
+        expect(card.locator(".agent-hold-where")).to_contain_text(shop.name)
         read_as_seen(card)
         looks(desk, "setup", lambda: card)
         expect(card.get_by_role("button", name="In diesem Projekt immer ausführen", exact=True)).to_be_visible()

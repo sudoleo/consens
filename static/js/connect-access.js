@@ -199,10 +199,10 @@
 
   function watch() {
     clearTimeout(timer);
-    const entering = own => own.tools?.some(item => /open/.test(Object.values(item.logins)));
+    const pending = own => own.asking || ["opening", "open"].includes(own.accessWindow) || own.tools?.some(item => /open/.test(Object.values(item.logins)));
     const here = place()?.device;
-    const open = [...lanes].filter(([id, own]) => (own.asking || entering(own) || own.key?.state === "waiting" || (own.status === "failed" && id === here)) && deviceOf(id)?.online);
-    if (open.length) timer = setTimeout(() => { if (document.visibilityState !== "hidden") open.forEach(([id]) => refresh(id, { force: true })); else watch(); }, open.some(([, own]) => own.asking || entering(own)) ? ASKING_MS : WAITING_MS);
+    const open = [...lanes].filter(([id, own]) => (pending(own) || own.key?.state === "waiting" || (own.status === "failed" && id === here)) && deviceOf(id)?.online);
+    if (open.length) timer = setTimeout(() => { if (document.visibilityState !== "hidden") open.forEach(([id]) => refresh(id, { force: true })); else watch(); }, open.some(([, own]) => pending(own)) ? ASKING_MS : WAITING_MS);
   }
 
   // --- The level of the next message --------------------------------------------
@@ -262,7 +262,7 @@
     return folder ? { ...wanted, name: folder.name } : OWN;
   }
 
-  // --- Full auto --------------------------------------------------------------
+  // --- Full Auto --------------------------------------------------------------
   // A chat overrides the computer default. Older programs keep their own per-chat protocol.
 
   const planNow = () => connect.entry(App.agentChat?.pick?.())?.plan;
@@ -295,7 +295,7 @@
     } catch (error) {
       if (error?.name === "AbortError") return null;
       return elsewhere(error?.code, device)?.[1] || unproven(device, error?.code)
-        || (error?.code === "device_offline" ? t("{computer} isn’t reachable.", { computer: computer(device) }) : t("Full auto couldn’t be changed. Try again."));
+        || (error?.code === "device_offline" ? t("{computer} isn’t reachable.", { computer: computer(device) }) : t("Full Auto couldn’t be changed. Try again."));
     }
   }
   // From the menu: what went wrong has no other place there.
@@ -761,7 +761,7 @@
   const undecided = id => t(lane(id).asking === "access" ? "A question is waiting for you on {computer}." : "Choose on {computer} what the AI may work with.", { computer: computer(id) });
 
   // {device, chat, own, now, granted, copy, auto} of the next message, for the menu (connect-place.js); null outside the
-  // user's own plans. `copy`: whether it works in a copy, or null where that is not to be chosen; `auto` the same of Full auto.
+  // user's own plans. `copy`: whether it works in a copy, or null where that is not to be chosen; `auto` the same of Full Auto.
   function here() {
     const at = place();
     if (!at) return null;
@@ -776,7 +776,7 @@
       autoNote: autoWords(planNow()) };
   }
 
-  // Only for a program that cannot switch off Full auto on the whole computer.
+  // Only for a program that cannot switch off Full Auto on the whole computer.
   function tucked(id, now) {
     return lane(id).fullAuto == null && now.access === "all" && finds(id);
   }
@@ -927,7 +927,7 @@
       words.setAttribute("role", "region");
       words.setAttribute("aria-label", t("Command"));
       box.append(words);
-      if (access.folder && !access.outside) box.append(given(el("figcaption", "agent-hold-where", t("In the folder {folder}", { folder: visible(access.folder) }))));
+      if (access.folder && !access.outside) box.append(given(el("figcaption", "agent-hold-where", t(access.setup ? "Project · {folder}" : "In the folder {folder}", { folder: visible(access.folder) }))));
       body.append(box);
     }
     // What would go there, in full: the order is all the cloud computer gets to know.
@@ -951,7 +951,7 @@
     if (access.setup) body.append(el("p", "agent-hold-note", "It runs with your permissions. You can change this in the project menu."));
     if (hold.auto && !access.setup && !access.once) body.append(el("p", "agent-hold-note",
       "Full Auto allows commands to delete files and send data over the internet without asking. Turn it off under +."));
-    const always = access.setup ? button("Always run it in this project", "text-link agent-hold-always", () => decide("always")) : hold.auto && !access.once ? button(elsewhere ? "Turn on Full auto for this task" : "Turn on Full auto for this chat", "text-link agent-hold-always", () => decide("auto")) : access.kind === "command" && !access.stays && !access.once
+    const always = access.setup ? button("Always run it in this project", "text-link agent-hold-always", () => decide("always")) : hold.auto && !access.once ? button(elsewhere ? "Turn on Full Auto for this task" : "Turn on Full Auto for this chat", "text-link agent-hold-always", () => decide("auto")) : access.kind === "command" && !access.stays && !access.once
       ? button(elsewhere ? "Always allow this command in this task" : "Always allow this command in this chat", "text-link agent-hold-always", () => decide("always")) : null;
     if (hold.proof && device) body.append(unprovenNote(device));
     body.append(status(), App.seenOrder(actions(no, always, yes), "(max-width: 640px)"));

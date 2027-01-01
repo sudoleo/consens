@@ -576,9 +576,10 @@ mod tests {
 
     #[test]
     fn setup_approval_applies_to_one_project() {
-        let data = ASKED.replace(r#""kind":"command""#, r#""kind":"command","setup":true"#);
+        let data = ASKED.replace(r#""kind":"command""#, r#""kind":"command","setup":true"#).replace("/Users/max/seite", "Laden 42");
         let view = question(HOLD, &state(&data));
         assert_eq!(view.button.text, "Einmal ausführen");
+        assert!(view.facts.iter().any(|fact| fact.icon == "folder" && fact.text == "Laden 42"));
         assert_eq!(view.more.unwrap().text, "In diesem Projekt immer ausführen");
         assert_eq!(view.cancel.text, "Ohne diesen Befehl fortfahren");
         assert!(view.text.contains("mit deinen Rechten"));

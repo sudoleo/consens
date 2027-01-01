@@ -107,6 +107,7 @@
     const title = view.access && view.confirming && !view.title.endsWith("?") ? view.button.text + "?" : view.title;
     const parts = [
       make("div", "app", drawing("0 0 279 200", { fill: "currentColor" }, MARK)),
+      ...(view.confirming || (view.access && view.quote) ? [make("p", "sender", "consens")] : []),
       make("h1", "", title),
     ];
     if (view.name) parts.push(make("p", "name", view.name));

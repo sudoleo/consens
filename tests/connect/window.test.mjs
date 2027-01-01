@@ -4,6 +4,8 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 
+import { Access } from "../../connect/access.mjs";
+import { say } from "../../connect/text.mjs";
 import { hasScreen } from "../../connect/window.mjs";
 import { Browser } from "./browser.mjs";
 import { computer, granted, newChat, question, tempDir, until } from "./helpers.mjs";
@@ -366,3 +368,40 @@ for (const platform of ["darwin", "win32"]) {
     assert.equal(app.access.state.declined.length, 0);
   });
 }
+
+test("the computer app and the terminal window describe the same default", () => {
+  const words = fs.readFileSync(new URL("../../desktop/src/words.rs", import.meta.url), "utf8");
+  for (const [choice, key] of [["access_all", "pair.full_text"], ["folder_auto_text", "pair.auto_text"]]) {
+    const line = words.split("\n").find(line => line.trim().startsWith(choice + ":"));
+    for (const lang of ["de", "en"]) assert.ok(line.includes(say(key, lang)), choice + " " + lang);
+  }
+});
+
+for (const platform of ["darwin", "win32"]) {
+  test(platform + " one cancellation and a timeout allow a fresh attempt after reopening", async t => {
+    const { app, server, click } = await screen(t, { platform });
+    app.access.grant("all");
+    assert.equal((await ask(server, "access")).status, 202);
+    await click("cancel");
+    app.windows.wait = 60;
+    assert.equal((await ask(server, "access")).status, 202);
+    await until(() => !app.windows.now);
+    assert.equal(app.windows.status, "timeout");
+    app.windows.wait = 2000;
+    const fresh = new Access({ file: app.access.file, device: app.access.device });
+    fresh.load();
+    assert.equal(fresh.state.declined.length, 1);
+    assert.doesNotThrow(() => fresh.mayAsk());
+    assert.equal((await ask(server, "access")).status, 202);
+    await click("cancel");
+    assert.equal((await ask(server, "access")).json.code, "declined");
+  });
+}
+
+test("the New folder choice states the default in both languages on each surface", () => {
+  const words = fs.readFileSync(new URL("../../desktop/src/words.rs", import.meta.url), "utf8");
+  for (const [lang, text] of [["de", "Full Auto bleibt hier aus."], ["en", "Full Auto is off here."]]) {
+    for (const key of ["pair.own_detail", "access.first", "access.question"]) assert.ok(say(key, lang).includes(text), key + " " + lang);
+    assert.ok(words.split("\n").find(line => line.includes("level_own_text:")).includes(text));
+  }
+});

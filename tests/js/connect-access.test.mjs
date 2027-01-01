@@ -601,7 +601,7 @@ describe('a copy of its own', () => {
       expect([kept().mode, kept().base]).toEqual(['apart', '']);
     });
 
-    it('keeps a folder picked for this chat over a reload and the login after it, with Full auto as it was switched', async () => {
+    it('keeps a folder picked for this chat over a reload and the login after it, with Full Auto as it was switched', async () => {
       const { App, w } = await known(await git()), access = App.connectAccess, kept = () => JSON.parse(w.sessionStorage.getItem('consensio.planWork.v1') || '{}')[DEVICE];
       access.again(DEVICE, { project: { access: 'folder', id: FOLDER.id }, own_copy: true, base: 'dev' });
       expect(kept()).toEqual({ mode: 'apart', base: 'dev', folder: FOLDER.id, once: FOLDER.name, auto: false });
@@ -842,7 +842,7 @@ describe('what stands in the way', () => {
   });
 });
 
-describe('Full auto', () => {
+describe('Full Auto', () => {
   const FOLDER_CHAT = { id: CHAT, title: 'Shop', project: { ...project('folder'), name: 'website', keyed: true } };
   const inChat = async (more = {}) => {
     let has = { ...FOLDER_CHAT.project, ...more.has };
@@ -1015,7 +1015,7 @@ describe('Full auto', () => {
     expect(App.toast.mock.calls.at(-1)[0].message).toContain('came from a browser that wasn’t allowed on Mac');
     code = 'x';
     await App.connectAccess.setAuto(true);
-    expect(App.toast.mock.calls.at(-1)[0].message).toBe('Full auto couldn’t be changed. Try again.');
+    expect(App.toast.mock.calls.at(-1)[0].message).toBe('Full Auto couldn’t be changed. Try again.');
     expect(App.connect.project(OWN).auto).toBe(undefined);
   });
 
@@ -1039,12 +1039,12 @@ describe('Full auto', () => {
     const command = { kind: 'command', command: 'make', why: '', folder: '' }, project = { kind: 'network', host: 'cdn.example', page: true, loads: true };
     App.seenOrder = row => row;
     expect(labels(draw({ access: { ...command, once: true, target: 'main' } }))).toEqual(['Cancel', 'Merge into main']);
-    expect(labels(draw({ auto: true, access: command }))).toEqual(['Don’t allow', 'Turn on Full auto for this chat', 'Allow once']);
+    expect(labels(draw({ auto: true, access: command }))).toEqual(['Don’t allow', 'Turn on Full Auto for this chat', 'Allow once']);
     expect(labels(draw({ access: command }))).toEqual(['Don’t allow', 'Always allow this command in this chat', 'Allow once']);
     expect(labels(draw({ access: project }))).toEqual(['Don’t allow', 'Allow for this chat']);
     // Asked by a task, over the field of its project chat (order-asks.js): what holds from here on holds there.
     expect([{ auto: true, access: command }, { access: command }, { access: project }].map(hold => labels(draw(hold, { elsewhere: true }))))
-      .toEqual([['Don’t allow', 'Turn on Full auto for this task', 'Allow once'], ['Don’t allow', 'Always allow this command in this task', 'Allow once'], ['Don’t allow', 'Allow for this task']]);
+      .toEqual([['Don’t allow', 'Turn on Full Auto for this task', 'Allow once'], ['Don’t allow', 'Always allow this command in this task', 'Allow once'], ['Don’t allow', 'Allow for this task']]);
     const card = draw({ auto: true, access: { ...project, whole: true } });
     expect(card.querySelector('h2').textContent).toBe('May the project load from the web, starting with cdn.example?');
     [...card.querySelectorAll('button')].slice(1).forEach(button => button.click());
@@ -1587,6 +1587,15 @@ describe('a computer that finds the folder by itself', () => {
 it('explains what a command can do with the person’s permissions', async () => {
   const { App } = await boot({ auto: 1, access: { consent: 2, full_auto: true } });
   expect(App.connectAccess.here().autoNote).toMatch(/delete.*send data over the internet/);
+});
+
+it("follows a local window that another tab has opened until a decision arrives", async () => {
+  const { App, shown, w } = await boot({ access: { access_window: "open", consent: 2, full_auto: false }, answer: path =>
+    path === "/access/ask" ? [409, { code: "busy" }] : null });
+  Object.defineProperty(w.document, "visibilityState", { value: "visible" });
+  await App.connectAccess.askThere(DEVICE, "access");
+  Object.assign(shown, { access_window: "ready", full_auto: true });
+  await vi.waitFor(() => expect(App.connectAccess.of(DEVICE).fullAuto).toBe(true), { timeout: 4200 });
 });
 
 it("clears a competing tab's message when its question is answered", async () => {

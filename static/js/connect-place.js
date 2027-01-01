@@ -126,9 +126,10 @@
     const folders = granted < 1 ? [] : own.folders.map(folder => ({ title: folder.name, identity: ["access", folder.id], detail: folder.gone ? t("No longer there") : placeOf(own.folders, folder),
       disabled: folder.gone, checked: now.access === "folder" && now.id === folder.id, run: () => choose("folder", folder) }));
     const level = (name, access) => ({ title: t(name), identity: ["access", access], checked: now.access === access,
+      ...(access === "own" && own.fullAuto != null ? { detail: t("Full Auto is off here. Approved commands may reach other files.") } : {}),
       ...(access === "all" && granted < 2 ? { detail: t("Confirm it on {computer}.", { computer: connect.deviceName(id) }), run: () => tell("access", access) } : { run: () => choose(access) }) });
     const switches = [...(copy === null ? [] : [{ title: t("In a copy of its own"), identity: ["access", "copy"], checked: copy, run: () => setCopy(!copy) }]),
-      ...(auto === null ? [] : [{ title: t("Full auto"), identity: ["access", "auto"], checked: auto, run: () => switchAuto(!auto, { say: true }) }])];
+      ...(auto === null ? [] : [{ title: t("Full Auto"), identity: ["access", "auto"], checked: auto, run: () => switchAuto(!auto, { say: true }) }])];
     const ways = !work ? [] : [...WAYS(work).map(({ mode, name }) => ({ title: t(name), identity: ["access", "work", mode], checked: work.mode === mode, run: () => setWork(mode) })),
       ...(work.mode === "apart" && work.branches && starts(work).length > 1 ? [{ title: t("Begins with {branch}", { branch: work.base || work.branches.first }), identity: ["access", "base"], children: starts(work).slice(0, 200)
         .map(name => ({ title: name, identity: ["access", "base", name], checked: name === (work.base || work.branches.first), run: () => setBase(name) })) }] : [])];
@@ -214,7 +215,7 @@
       switches.push(toggle("copy", "In a copy of its own", copy, { path: "M9.5 8.5h9A1.5 1.5 0 0 1 20 10v9a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 8 19v-9a1.5 1.5 0 0 1 1.5-1.5zM16 5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16",
         note: "The folder stays as it is until you take the changes over.", run: () => access.setCopy(!copy) }));
     }
-    if (auto !== null) switches.unshift(toggle("auto", "Full auto", auto, { path: AUTO, note: projectNote(at), run: () => access.setAuto(!auto) }));
+    if (auto !== null) switches.unshift(toggle("auto", "Full Auto", auto, { path: AUTO, note: projectNote(at), run: () => access.setAuto(!auto) }));
     if (own.fullAuto != null) {
       if (!own.fullAuto && own.most !== "own") {
         switches.push(row("setup", "Set up Full Auto", { path: COMPUTER, disabled: !own.accessWindow,
@@ -238,7 +239,7 @@
     const running = chat && window.isRunActive?.(), lower = level => running && (has?.access === "all" || (has?.access === "folder" && level === "own"));
     list.push(divider(),
       row("own", "New folder", { path: NONE, chosen: now.access === "own", note: lower("own") ? "Ends the running answer." : own.fullAuto == null ? "A new, empty folder." : "Full Auto is off here. Approved commands may reach other files.", run: () => pick("own") }).node,
-      row("all", "Whole computer", { path: COMPUTER, chosen: now.access === "all", note: own.fullAuto == null ? "Update Connect to change Full auto in this chat." : own.fullAuto ? "Full auto is on by default. You can turn it off for this chat." : "Full Auto for this computer is off.",
+      row("all", "Whole computer", { path: COMPUTER, chosen: now.access === "all", note: own.fullAuto == null ? "Update Connect to change Full Auto in this chat." : own.fullAuto ? "Full Auto is on by default. You can turn it off for this chat." : "Full Auto for this computer is off.",
         run: () => (granted >= 2 ? pick("all") : access.askThere(device, "access", "all")) }).node,
       ...(own.wanted === "all" ? todo(at, "access") : []));
     if (connect.systemOf(connect.devices().find(item => item.id === device)?.platform) === "mac") {
