@@ -220,7 +220,7 @@
   // person chose that answer and can have the rest brought over: `bring()` asks
   // the chat's own AI for it. Resolves once it is on the page.
   // `apart`: it has a place of its own (connect-panel.js), where the files are what was asked for.
-  async function follow(host, { chat, bring = null, apart = false }) {
+  async function follow(host, { chat, bring = null, apart = false, summary = false }) {
     const uid = window.auth?.currentUser?.uid || null;
     const current = host._follows = {};
     // Only ever with the sign-in of the account that sees this.
@@ -240,6 +240,7 @@
     // The list ends somewhere, the number does not.
     const { files, total } = preview(given);
     if (host._follows !== current || (window.auth?.currentUser?.uid || null) !== uid) return;
+    if (summary) { host._remaining = total; return; }
     draw(host, { files, total, fold: apart ? "" : chat, look: file => ask("/look", { path: file.path }), ...(bring ? {
       title: total === 1 ? App.t("1 file not in your project yet") : App.t("{count} files not in your project yet", { count: total }),
       action: files.some(file => !["guarded", "unreadable"].includes(file.open)) ? { label: "Bring into the project", run: bring } : null } : {}) });
@@ -256,7 +257,13 @@
       const question = App.lineNotes?.brief(turn.question) ?? turn.question;
       if (node.firstChild.textContent !== question) node.firstChild.textContent = question;
       node.firstChild.hidden = turns.length < 2;
-      const { files, all, more, partial } = turn.changes, notes = App.connectGit?.of(turn);
+      const source = turn.source?.();
+      const { files, all, more, partial } = turn.changes, notes = App.connectGit?.of(source || turn);
+      if (source) {
+        // Keep the original file order and undo data, including other writers.
+        App.changedFiles.draw(node.firstChild, { turn: { ...source, plan_chat: view.chat }, files: all, notes });
+        return node;
+      }
       draw(node.lastChild, { source: `${view.chat}:${turn.id}`, files: files.map(file => ({ path: file.path, kind: file.kind, added: file.added, removed: file.removed, lines: file.lines, open: "", word: App.fileDiff.why(file, notes), told: file.replaced === true || Boolean(notes?.has(file.path)) })),
         total: files.length + more, note: partial ? App.fileDiff.PARTIAL : "", marks: (file, box) => notes?.under(box, file.path),
         look: file => App.connect.ask(view.device, "GET", `/chats/${chat}/turns/${turn.id}/changes/${all.findIndex(({ path }) => path === file.path)}`) });
