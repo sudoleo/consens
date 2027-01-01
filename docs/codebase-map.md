@@ -15746,7 +15746,6 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   `App.planCheckMenu` (`static/js/plan-check-menu.js`, eigene `later`-Gruppe): Die Zeilen kommen aus
   `App.planChecker.byHand`, gestartet wird in `plan-review.js` (`start`), die Kontowahl bleibt unberührt.
   Beide Menüebenen zeigen vor dem Start `App.planReview.notice` auch bei bestehender Kontoeinstellung.
-  Fehlt die Bestätigung, bietet `finished` die Prüfung per Klick an.
   Der Knopf liest beim Klick das aktuell gewählte Modell des angezeigten Anbieters.
   Bei `failed` bevorzugt `offer` den bisherigen Prüfer und sein Modell, sofern verfügbar.
   Erst ein Klick fragt mit neuer Anfragekennung am selben Turn erneut an.

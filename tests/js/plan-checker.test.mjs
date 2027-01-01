@@ -126,7 +126,7 @@ it('asks of a plan only what its program can, and says of two that they turn onl
     const { planChecker, planReview } = w.App, plan = writer.split(':')[0];
     expect([planChecker.refines(), planChecker.view().turns]).toEqual([plan !== 'gemini', turns]);
     expect(planChecker.wish(plan, DEVICE)).toEqual({ source: 'other', model_id: 'plan:claude:claude-big', ...carries });
-    planChecker.start('consens');
+    settings.set('plan_checker', 'consens');
     planReview.finished(turn);
     await vi.waitFor(() => expect(calls[0]?.slice(0, 2)).toEqual(['PATCH', REVIEW]));
     expect(calls[0][2].findings_to_agent).toBe(carries.findings_to_agent);
@@ -237,13 +237,23 @@ describe('consens as the chosen reviewer', () => {
     const answer = (method, path, body) => (method === 'PATCH' ? [200, { review: review({ request_id: body.request_id }), request: { question: 'When?', answer: ANSWER } }]
       : method === 'POST' ? [202, { review: review({ request_id: body.review_id }) }] : new Promise(() => {}));
     const planned = async (options, id = 'agentAnswerBody') => {
-      const it = await boot({ seen: false, choice: 'other', settings: { plan_check_explained: true }, answer, ...options });
+      const it = await boot({ seen: false, choice: 'other', answer, ...options });
       it.d.getElementById('body').id = id;
       it.turn.agent_settings.watch_run = { once: true, plan: true };
       it.draw();
       it.draw();
       return it;
     };
+
+    it.each([false, true])('starts a planned check with feedback on the final answer (subtasks: %s)', async subtasks => {
+      const { turn, draw, starts, calls, d } = await boot({ seen: false, choice: 'off', answer });
+      d.getElementById('body').id = 'agentAnswerBody';
+      turn.agent_settings.watch_run = { once: true, plan: true };
+      if (subtasks) turn.tasks = [{ status: 'completed' }];
+      draw();
+      await vi.waitFor(() => expect(starts()).toHaveLength(1));
+      expect(calls[0][2]).toMatchObject({ automatic: true, findings_to_agent: true });
+    });
 
     it('begins once as its chat is opened, whoever checks the chats of the account', async () => {
       const { starts, draw } = await planned();
@@ -364,16 +374,4 @@ it('uses the reviewers of the question that ended in the background', async () =
   await vi.waitFor(() => expect(starts()).toHaveLength(1));
   expect(calls[0][2].findings_to_agent).toBe(true);
   expect(starts()[0][2].comparison_models).toEqual({ gemini: 'm-gemini' });
-});
-
-it.each([false, true])('shows the terms before an unconfirmed automatic check (scheduled: %s)', async scheduled => {
-  const { w, turn, calls, draw, d, button } = await boot({ choice: scheduled ? 'other' : 'consens', settings: { plan_checker_known: '' } });
-  d.getElementById('body').id = 'agentAnswerBody';
-  if (scheduled) turn.agent_settings.watch_run = { plan: true };
-  else w.App.planReview.finished(turn);
-  draw();
-  await rest();
-  expect(calls).toEqual([]);
-  expect(button().textContent).toContain('consens');
-  expect(d.querySelector('.plan-check-hint')?.textContent).toMatch(/chat up to this answer.*daily allowance/i);
 });
