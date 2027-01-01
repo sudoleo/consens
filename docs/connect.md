@@ -7429,7 +7429,7 @@ zusammengesetzt. Der Normalfall ist `both`. Regeln für Claude auf diesen Seiten
 „Claude Code“ nur als Text, kein Logo von Anthropic (auch nicht in den Bildern), kein
 eigener Anmeldeknopf, kein Eindruck einer Partnerschaft.
 Der Abschnitt der Startseite nennt zum Einrichten die App, wenn es sie für mindestens ein
-System zum Herunterladen gibt (`app_downloads()`), sonst die Zeile für das Terminal.
+System zum Herunterladen gibt (`app_downloads()`), sonst die Zeile zum Kopieren.
 
 **Anleitung** (`/help/connect`, `templates/help_connect.html`). Sie ist erst öffentlich,
 wenn ein Abo für alle offen ist, sonst 404. Wem ein Anbieter schon vorher offen steht

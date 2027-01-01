@@ -130,6 +130,6 @@ def test_the_landing_preview_text_matches_its_card():
     alt = "One AI does the work. Several check it. | consens.io"
     assert alt.startswith(" ".join(og_image.BRAND_HEADLINE))
     assert meta(head, "og:image:alt") == meta(head, "twitter:image:alt") == alt
-    assert meta(head, "og:title") == "The AI Agent Other AI Models Check | consens.io"
+    assert meta(head, "og:title") == alt
     partial = pages_router.templates.env.get_template("partials/og_card.html")
     assert meta(partial.render(og_card_image=""), "og:image:alt") == alt
