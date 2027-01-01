@@ -109,6 +109,8 @@
     return meta?.coordinates && App.connectTasks?.whole ? App.connectTasks.whole(id, own) : own;
   }
   function aloneOf(id, meta) {
+    // What a schedule does is said at Scheduled.
+    if (App.scheduledSign?.quiets(id)) return { state: "", at: 0 };
     const run = runOf(id), task = App.connectTasks?.get?.(id);
     if (task) return { state: task.state, task, at: task.ended || task.since || 0, since: task.since, later: task.later,
       asks: questionOf(run?.metadata?.hold) || oneLine(task.asks) };

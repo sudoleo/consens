@@ -90,9 +90,7 @@
     } catch (_) { /* no storage: it shows again after a reload */ }
     const shows = !looked && newest > seen;
     document.documentElement.classList.toggle('has-watch-news', shows);
-    const entry = document.getElementById('viewSwitchWatches');
-    if (shows) entry?.setAttribute('aria-description', App.t('A Watch found something'));
-    else entry?.removeAttribute('aria-description');
+    App.scheduledSign?.heard?.(watches);
   }
 
   let quotaRead = null;

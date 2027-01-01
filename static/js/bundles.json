@@ -582,6 +582,10 @@
           "note": "The way in to the page Tasks in the sidebar and how much is open there. Reads App.connectTasks; watch.js puts the page in the chat's place (App.watch.openTasks)."
         },
         {
+          "file": "static/js/scheduled-sign.js",
+          "note": "App.scheduledSign: the sign at Scheduled in the sidebar. Subscribes to App.connect and App.connectTasks at load; agent-watch.js tells it at runtime how the Watches stand."
+        },
+        {
           "file": "static/js/review-message.js",
           "note": "App.reviewMessage: what a reviewer says about an answer, as its own message below it: its words, Copy, a quote and the way to the chat's AI. Uses App.agentReview.noteCounts, App.quote, App.copyText and App.connect at runtime; plan-review.js draws it, memory-edit.js and native-quote.js ask it who said a marked passage."
         },

@@ -49,8 +49,10 @@ Mail goes to the address of the account. [[Notifications]] at the bottom of the 
 WhatsApp, SMS and Slack are not available. If nothing arrives, look whether the Watch found something at all: it stays silent when there is nothing new. Then check spam.
 
 ## The page Scheduled {#scheduled-page}
-words: overview, Geplant, Übersicht, Liste, upcoming, paused, New Today, Kalender, tasks list, Not in consens yet, was ist alles geplant, wo sehe ich meine Beobachtungen, list of my watches, was läuft von selbst, what is scheduled, Übersicht der Aufgaben
+words: overview, Geplant, Übersicht, Liste, upcoming, paused, New Today, Kalender, tasks list, Not in consens yet, was ist alles geplant, wo sehe ich meine Beobachtungen, list of my watches, was läuft von selbst, what is scheduled, Übersicht der Aufgaben, Punkt an Geplant, Ladekreis an Geplant, dot at Scheduled
 [[Scheduled]] in the sidebar (tab on the iPhone) lists everything that runs by itself: new results first, then today, upcoming and paused. With an own plan connected, tasks on the computers stand there too, also those planned in the Claude or ChatGPT app ([[Not in consens yet]]).
+
+[[Scheduled]] in the sidebar itself shows a ring while a task runs and a green dot once there is a result, until it was opened; a dark dot means it needs the person. The list of chats shows neither for such a run.
 
 Signs at a result: [[Needs you]] (it waits for a decision), [[Found something]], [[Goal reached]], [[Did not finish]], [[Did not run]].
 

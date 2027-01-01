@@ -1070,8 +1070,10 @@ def test_a_scheduled_run_goes_through_the_agent_route_quietly(watch_api, monkeyp
     assert client.post("/agent", json=first, headers=AUTH).status_code == 200
     bookmark = store.db.collection("users").document(UID).collection("bookmarks").document(BOOKMARK)
     before = bookmark.get().to_dict()
-    ended = []
+    ended, told = [], []
     monkeypatch.setattr(agent_watches, "turn_ended", lambda *args: ended.append(args))
+    # Once as it begins, and again only when the list knows how it ended.
+    monkeypatch.setattr(agent.account_changes.changes, "watches_changed", lambda uid: told.append((uid, len(ended))))
     pushed = []
     monkeypatch.setattr(agent.push, "SHORT_RUN_SECONDS", 0)
     monkeypatch.setattr(agent.push, "tell", lambda *news: pushed.append(news))
@@ -1096,6 +1098,7 @@ def test_a_scheduled_run_goes_through_the_agent_route_quietly(watch_api, monkeyp
     assert "scheduled Watch run" in context and "Registration is open" in context
     names = {tool["function"]["name"] for tool in request.get("tools") or [] if tool.get("type") == "function"}
     assert "report_finding" in names and "prepare_watch" not in names
+    assert told == [(UID, 0), (UID, 1)]
     # Nothing found: the chat keeps its place, the Watch hears of the end.
     assert bookmark.get().to_dict()["turn_id"] == before["turn_id"]
     assert ended and ended[0][:3] == (UID, chat_id, turn["id"]) and ended[0][3] == run

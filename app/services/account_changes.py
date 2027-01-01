@@ -36,7 +36,7 @@ MAX_TOTAL_BYTES = 12 * 1024 * 1024
 # Open pages of one account: the oldest line makes room for a new one.
 MAX_LINES_PER_ACCOUNT = 16
 KEEPALIVE_SECONDS = 15.0
-CHAT, RUN, PROJECTS, PLACE, NEWS, COMPUTER = "chat", "run", "projects", "place", "news", "computer"
+CHAT, RUN, PROJECTS, PLACE, NEWS, COMPUTER, WATCHES = "chat", "run", "projects", "place", "news", "computer", "watches"
 MAX_NEWS_PER_ACCOUNT = 40
 # The privacy policy says a day at most (templates/privacy.html): looked
 # through every SWEEP_SECONDS, nothing gets older than both together.
@@ -218,6 +218,15 @@ class AccountChanges:
         can be asked now or no longer: an open page looks at once (connect.js) and
         says what it has to tell it (plan-later.js), so none keeps asking."""
         self.tell(uid, COMPUTER, device, {})
+
+    def watches_changed(self, uid: str) -> None:
+        """A Watch began to look or is through. Its run itself stays silent
+        (RunSigns); an open page reads the list of the Watches again for the
+        sign at Scheduled (scheduled-sign.js)."""
+        try:
+            self.tell(uid, WATCHES, WATCHES, {})
+        except Exception as exc:  # noqa: BLE001 - a run never fails over what other pages hear of it
+            logging.warning("Open pages not told of a Watch category=%s", safe_exception(exc))
 
     def run_changed(self, uid: str, bookmark_id: str, run: dict) -> None:
         # Kept as JSON holds it: a page that joins gets it as it stands here, its turn's times included.

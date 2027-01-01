@@ -18,8 +18,8 @@ async function settle() {
 
 function boot({ watches = [], intervals = ["daily", "weekdays", "weekly", "monthly"], active_count = 0, active_limit = 2, create = null, once = undefined } = {}) {
   const server = { watches, calls: [] };
-  const harness = loadScripts(["static/js/watch-fields.js", "static/js/watch-composer.js", "static/js/agent-watch.js", "static/js/watch-card.js"], {
-    body: '<button id="viewSwitchWatches">Scheduled</button><div id="agentAnswer"><div id="agentAnswerBody">The answer.</div></div>',
+  const harness = loadScripts(["static/js/watch-fields.js", "static/js/watch-composer.js", "static/js/agent-watch.js", "static/js/scheduled-sign.js", "static/js/watch-card.js"], {
+    body: '<button id="viewSwitchWatches">Scheduled<i class="sidebar-tasks-sign"></i></button><div id="agentAnswer"><div id="agentAnswerBody">The answer.</div></div>',
     before(window) {
       window.auth = { currentUser: { uid: "watch-user", getIdToken: async () => "token" } };
       window.App = { trackAppEvent: vi.fn(), confirm: vi.fn().mockResolvedValue(true), haptic: vi.fn() };

@@ -52,6 +52,7 @@
   // other pages say, then a run of this page.
   function standing(row) {
     const { id, runId } = row.dataset;
+    if (App.scheduledSign?.quiets(id)) return NONE;
     const task = App.connectTasks?.get?.(id);
     const own = App.inbox?.on?.() ? App.inbox.standing(id, alone.has(row)) : whole(row, task && { ...task, task });
     if (own?.state) return own;

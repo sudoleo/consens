@@ -6210,8 +6210,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Bei archivierten Consensus-Watches füllt `App.agentWatch.syncSidebar` aus
   der Kontingentabfrage oder der Übersicht (`GET /agent/watches`) die
   Kontingentzeile (`#watchUsageDisplay`). Aus derselben Antwort setzt
-  `App.agentWatch.news` `html.has-watch-news`: ein grüner Punkt an „Geplant“ und,
-  solange kein Chat wartet, am Knopf der geschlossenen Seitenleiste
+  `App.agentWatch.news` `html.has-watch-news`: ein grüner Punkt an „Geplant“
+  (`scheduled-sign.js`) und, solange kein Chat wartet, am Knopf der geschlossenen Seitenleiste
   (`tasks.css`), wenn ein ungelesener Lauf etwas gefunden hat. Die Übersicht oder
   der Chat der Watch löscht ihn; bis wohin gesehen wurde, merkt der Browser je
   Konto (`consensio.watchNews.v1`). `agentWatch.resetSession` verwirft beim Abmelden auch ausstehende
@@ -6229,6 +6229,17 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   (`openWatchDialog`, Zielvorschläge, Limit-Schritt), der Hinweis nach dem
   dritten Lauf und die Watch-Pille gespeicherter Consensus-Antworten. Wer den
   Schalter zurücknimmt, braucht ein neues Anlegen.
+- **`scheduled-sign.js`** — `App.scheduledSign.{heard, quiets}`: das Zeichen an „Geplant“ in der
+  Seitenleiste, in der Reihenfolge von „Projekte“: dunkler Punkt (etwas braucht den Nutzer), Ring (etwas
+  läuft), grüner Punkt (ein Ergebnis ist noch nicht geöffnet). Watches: `heard` bekommt ihre Liste von
+  `agentWatch.news` (`looking`, `unread`); gelesen wird sie neu, wenn die Kontoleitung `watches` sagt
+  (`consensio:watch-runs`). Aufgaben auf einem Rechner: Dessen Strom (`connect-tasks.js`) sagt nicht, dass ein Lauf
+  geplant war. Für jeden Lauf, den diese Seite nicht selbst begann, fragt sie einmal `GET /planned` und
+  erkennt ihn am laufenden Eintrag oder an der Kennung seiner Antwort. Eine eigene Nachricht im
+  selben Chat zählt so nicht. In der Chatliste hat ein geplanter Lauf kein Zeichen und keinen Platz unter „For you“ oder
+  „Working“ (`quiets`, gefragt von `inbox.js` und `chat-about.js`); die Zeile bleibt an ihrem Platz
+  nach Datum. Bis der Rechner geantwortet hat, höchstens 2 s, hält die Liste das Zeichen zurück.
+  Tests: `tests/js/scheduled-sign.test.mjs`, `tests/e2e/test_plan_tasks_frontend.py`.
 - **`watch-dashboard.js`** — rendert die Seite „Geplant“ (`/app/watches`) in
   `#watchDashBody`: die Watches des Agenten (`agent_watches.py`) und die
   geplanten Aufgaben aus Claude und ChatGPT (`plan-schedules.js`) in einer
@@ -17802,7 +17813,8 @@ Leerlauf und ohne Abfrage im Takt.**
   verbindet oder bei dem ein Abo bereit wird oder nicht mehr bereit ist (`computer`, nur seine Kennung; `connect.js` sieht dann
   gleich nach, `plan-later.js` holt nach, was er noch nicht weiß), `RunSigns` aus den Frames
   eines Agent-Laufs (`running`, `waiting`, `over`; nie temporäre Chats, nie Watch-Läufe, deren Antwort
-  kommt mit ihrem Eintrag). Gehalten wird nur der neueste Stand je Chat, mit den Feldern der
+  kommt mit ihrem Eintrag), `watches_changed` bei Beginn und Ende eines Watch-Laufs (`watches`, ohne Inhalt:
+  `scheduled-sign.js` liest die Liste der Watches neu). Gehalten wird nur der neueste Stand je Chat, mit den Feldern der
   Seitenleiste und ohne Antworttext, begrenzt je Konto und insgesamt, und höchstens einen Tag
   (`KEPT_SECONDS`, halbstündlich aufgeräumt von `Sweep`; so steht es in der Datenschutzerklärung).
 - **Position.** `epoch.nummer`. `GET /bookmarks` nennt sie auf der ersten Seite (`changes`, vor ihren

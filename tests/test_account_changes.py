@@ -226,6 +226,16 @@ def test_a_temporary_chat_and_a_watch_stay_silent(hub):
     signs.frame("accepted", {})
     signs.close()
     assert hub.since(UID, start)["changes"] == []
+    # The pages only learn that the list of the Watches says something else now.
+    hub.watches_changed(UID)
+    hub.watches_changed(UID)
+    assert hub.since(UID, start)["changes"] == [{"kind": "watches", "id": "watches"}]
+    assert hub.runs(UID) == []
+
+
+def test_a_watch_runs_on_where_the_pages_cannot_be_told(hub, monkeypatch):
+    monkeypatch.setattr(hub, "tell", lambda *_: 1 / 0)
+    hub.watches_changed(UID)
 
 
 # --- The line --------------------------------------------------------------------------

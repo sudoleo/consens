@@ -36,6 +36,7 @@ from app.services.agent_provider_limits import AgentProviderCooldown, agent_fail
 from app.services.agent_tools import configured_model
 from app.services.chat_branches import Beside
 from app.services.agent_runtime import AgentCapacityExceeded, AgentStreamingResponse, agent_capacity
+from app.services import account_changes
 from app.services.account_changes import RunSigns
 from app.services.agent_background import AgentRunDuplicate, AgentRunStopped, AgentShuttingDown, agent_background
 from app.services.chat_store import (MAX_APP_CONTEXT_CHARS, branch_servers, chat_metadata, derive_title, same_turn_question,
@@ -1210,6 +1211,8 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None, errand=""):
             if asked_run:
                 from app.services import agent_watches
                 agent_watches.take_over(asked_run, turn["replaced"], db=store.db)
+            if watch_run or asked_run:
+                account_changes.changes.watches_changed(uid)
             for _frame in events():
                 pass
         finally:
@@ -1221,6 +1224,8 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None, errand=""):
             if watch_run or asked_run:
                 from app.services import agent_watches
                 agent_watches.turn_ended(uid, payload.chat_id, turn["id"], watch_run or asked_run)
+                # Only now the list says what came of it.
+                account_changes.changes.watches_changed(uid)
 
     if not live_owned:
         # Another request of this identity made the buffer and starts the run

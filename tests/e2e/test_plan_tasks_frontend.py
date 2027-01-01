@@ -6,11 +6,13 @@ The computer is `Doer`: it keeps the tasks as connect/planned.mjs does, and
 checks each signature that program asks for.
 """
 import json
+import re
 
 import pytest
 from playwright.sync_api import expect
 from test_connect_access import FOLDERS
 from test_connect_frontend import DARK, DESKTOP, MAC, PHONE, PHONE_DARK, VIEWS, _iso, _json, chat_row, device, midday, open_app, phase4_server, shot, suffix, turn  # noqa: F401 - pytest finds the server here
+from test_connect_tasks_frontend import groups, row, sidebar, tasks_app, task as at_computer
 from test_plan_schedules_frontend import WATCHES, Planner, at, open_page, plan_rows, task
 
 NARROW = (320, 568, "light")
@@ -512,5 +514,44 @@ def test_a_watch_can_do_what_a_task_of_a_plan_can(browser, phase4_server, view):
         panel.locator('[data-key="task"] .wd-pill').click()
         expect(panel.locator("#wdTaskInput")).to_be_focused()
         shot(page, f"watch-text-{suffix(view)}-{view[0]}")
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("view", [DESKTOP, DARK, PHONE], ids=suffix)
+def test_a_run_shows_at_scheduled_and_not_in_the_list(browser, phase4_server, view):
+    """The ring while it runs, the dot until its result was opened. What the person asked keeps its sign in the list."""
+    mine, turn_id = chat_row(8, "Meine Frage"), "1" * 32
+    task_ = own(1, "Offene Issues", {"every": "daily", "time": "08:00"}, runs=[ran("running")])
+
+    class Inbox(Doer):
+        def routes(self):
+            return {**super().routes(), "**/user_status": lambda route: _json(route, {
+                "tier": "free", "is_pro": False, "agent_access": True, "ai_consent": True, "connect": {"claude": True, "chatgpt": True}, "inbox": True})}
+    doer = Inbox(own=[task_], chats=[CHAT, mine])
+    context, page = tasks_app(browser, phase4_server, view, [at_computer(7, "Offene Issues"), at_computer(8, "Meine Frage")], doer, handheld=view[0] < 700)
+    try:
+        sidebar(page)
+        entry = page.locator(".sidebar #viewSwitchWatches")
+        sign = entry.locator(".sidebar-tasks-sign")
+        expect(sign).to_have_class(re.compile(r"\bspinner\b"))
+        expect(sign).to_be_visible()
+        expect(entry).to_have_accessible_name("Geplant")
+        expect(entry).to_have_accessible_description("Eine geplante Aufgabe läuft gerade")
+        expect(row(page, "Offene Issues").locator(".chat-sign")).to_be_hidden()
+        expect(row(page, "Meine Frage").locator(".chat-sign.spinner")).to_be_visible()
+        assert groups(page)["Arbeitet"] == ["Meine Frage"]
+        shot(page, f"geplant-laeuft-{suffix(view)}")
+        task_["runs"] = [ran(text="Nichts Neues.")]
+        page.evaluate("task => window.__tasks({ tasks: [task] })", at_computer(7, "Offene Issues", "done", turn=turn_id, request="req-7"))
+        expect(sign).to_have_class(re.compile(r"\bis-news\b"))
+        expect(sign).to_be_visible()
+        expect(entry).to_have_accessible_description("Eine geplante Aufgabe hat etwas Neues")
+        expect(row(page, "Offene Issues").locator(".chat-sign")).to_be_hidden()
+        assert "Für dich" not in groups(page)
+        shot(page, f"geplant-fertig-{suffix(view)}")
+        # Opened, here or on another device.
+        page.evaluate("id => window.__tasks({ gone: [id] })", f"{7:032x}")
+        expect(sign).to_be_hidden()
     finally:
         context.close()

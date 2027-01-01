@@ -187,6 +187,21 @@ describe("App.accountLine", () => {
     expect(back.mock.calls[1][0].detail).toEqual({ known: false });
   });
 
+  it("has the Watches read again when one of them began or is through", async () => {
+    const { window, lines } = boot();
+    const heard = vi.fn();
+    window.addEventListener("consensio:watch-runs", heard);
+    await settle();
+    lines[0].say({ changes: [{ kind: "computer", id: "mac" }] });
+    await settle();
+    expect(heard).not.toHaveBeenCalled();
+    lines[0].say({ changes: [{ kind: "watches", id: "watches" }] });
+    await settle();
+    lines[0].say({ all: true });
+    await settle();
+    expect(heard).toHaveBeenCalledTimes(2);
+  });
+
   it("compares the list and asks the computers when somebody pulls it down", async () => {
     const { window, ui, state, line } = boot();
     const computers = vi.fn();

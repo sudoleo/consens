@@ -2023,7 +2023,6 @@
    "Your local time · {zone}"
   ],
   "manage-watch": [
-   "A Watch found something",
    "All your Watches are in use. End one in its chat first.",
    "Already have Watches?",
    "Change schedule, {schedule}",
@@ -2120,6 +2119,10 @@
    "Your Watches then write only by email."
   ],
   "scheduled-page": [
+   "A Watch found something",
+   "A scheduled task has something new",
+   "A scheduled task is running",
+   "A scheduled task needs you",
    "No looks yet",
    "No looks yet.",
    "Nothing has run yet.",
@@ -6268,6 +6271,9 @@
   ],
   "static/js/saved-prompts.js": [
    "saved-prompts"
+  ],
+  "static/js/scheduled-sign.js": [
+   "scheduled-page"
   ],
   "static/js/settings-phone.js": [
    "settings",
