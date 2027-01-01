@@ -7,7 +7,7 @@ import test from "node:test";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 
-import { liveInput } from "../../connect/answer.mjs";
+import { Answer, liveInput } from "../../connect/answer.mjs";
 import { Awake } from "../../connect/awake.mjs";
 import { FINDINGS_OPEN } from "../../connect/corrections.mjs";
 import { childEnv, claudeSettings, codexConfig, containedByDefault, rulePath } from "../../connect/policy.mjs";
@@ -189,6 +189,27 @@ test("both providers hear a live question as urgent, but its receipt stays the p
     assert.deepEqual(emit.events.filter(event => event.k === "note"), [{ k: "note", id: "n1", text }]);
     assert.ok(!messages.some(item => item.method === "turn/interrupt"));
   }
+});
+
+test("what ChatGPT said before it read a live message stands before that message", posix, async (t) => {
+  const session = chatgpt(t, program(t, "codex")), emit = collect();
+  const answer = session.ask("hang", emit);
+  await until(() => emit.text());
+  const said = emit.text();
+  assert.equal(await session.note("n1", "Rather Porto"), true);
+  assert.equal((await answer).text.trim(), "noted");
+  const order = emit.events.filter(({ k }) => ["text", "aside", "note"].includes(k)).map(({ k, text }) => [k, text]);
+  assert.deepEqual(order.slice(-3), [["aside", said.trim()], ["note", "Rather Porto"], ["text", " noted"]]);
+});
+
+test("what ChatGPT said before a live message is the answer where nothing follows it", () => {
+  const turn = Object.create(ChatGPTTurn.prototype), events = [];
+  const emit = (event) => events.push(event);
+  Object.assign(turn, { emit, answer: new Answer(emit), notes: new Map([["n1", { text: "Thanks" }]]) });
+  turn.answer.add("All of it is done.");
+  turn.item({ type: "userMessage", clientId: "n1" }, false);
+  assert.deepEqual(events.map(({ k }) => k), ["text", "aside", "note"]);
+  assert.equal(turn.spoken, "All of it is done.");
 });
 
 test("where the model has the tool for it, a live message names that instead of the Markdown", () => {
