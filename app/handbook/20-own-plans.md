@@ -56,7 +56,7 @@ At [[Everything is ready]] check the computer, account, model and plan. [[Get st
 
 With [[Both plans]] choose the first model. From Claude instructions go back or use ChatGPT if ready. At a limit, wait until the time shown or choose another ready plan. For an empty list use [[Reload models]].
 
-Claude Code gives the version of each model. If it is unknown, consens says so and checks again automatically. Each reply keeps its version even if Opus or another model changes later.
+consens marks unknown Claude versions and checks again automatically. Each answer, helper and reviewer keeps the last version Claude Code reported for that reply, even after a redirect.
 
 ## What the AI may do on the computer {#plan-access}
 words: permission, access level, Zugriff, Rechte, which files, welche Dateien, sicher, safe, no folder, your folders, whole computer, ganzer Computer, Ordner freigeben, allow folder, ändern, limit access, was darf der auf meinem Rechner, kann der alles lesen, can it read my files, darf er auf meine Fotos, access to everything, einschränken, nur einen Ordner erlauben, mehr Rechte geben, allow more, dangerous, gefährlich, löscht er was

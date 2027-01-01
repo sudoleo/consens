@@ -948,6 +948,8 @@
       copy_large: ["This project is too large for a copy of its own", [direct]],
       too_large: provider && [t("This message is too large for {provider}", vars), [other]],
       task_changed: ["The task was changed before this run could begin", []],
+      model_changed: ["The model version has changed", []],
+      models_unavailable: ["Version unknown", []],
       source_unreadable: ["Couldn’t read the local Git commit", []],
       source_overtaken: ["The Git commit changed again before this run began", []],
       clock_changed: ["The clock was set back before this run could begin", []],

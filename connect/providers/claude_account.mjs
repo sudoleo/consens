@@ -61,12 +61,22 @@ export class ClaudeAccount {
   }
 
   /** As `claudeStatus`. `anew`: Claude Code itself is asked in any case. */
-  async status(command, { anew = false } = {}) {
+  async status(command, { anew = false, snapshot } = {}) {
     const seal = await this.seal(command);
     if (!anew && seal && seal === this.held?.seal) return { ...this.held.status };
     const status = await this.ask(command);
     // Somebody can sign in while it answers. Then the answer counts once, and never for what is there now.
     this.held = status.state === "ready" && seal && seal === await this.seal(command) ? { seal, status } : null;
+    if (snapshot) Object.assign(snapshot, { seal, changed: Boolean(seal && !this.held) });
     return status;
+  }
+
+  /** A lookup may overlap a sign-in or another lookup. Only compare with this lookup's own starting point. */
+  async confirms(command, { seal, changed }, status) {
+    if (changed) return false;
+    if (seal) return seal === await this.seal(command);
+    // Without a local seal, ask for the account again, including when initialize omitted its email.
+    const after = await this.ask(command);
+    return Boolean(status.owner && after.state === "ready" && after.owner === status.owner && after.plan === status.plan);
   }
 }

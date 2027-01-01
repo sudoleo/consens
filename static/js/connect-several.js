@@ -14,14 +14,16 @@
 
   const element = (tag, className, parts = []) => {
     const node = Object.assign(document.createElement(tag), { className });
+    if (tag === "button") node.type = tag;
     node.append(...parts);
     return node;
   };
   function say(node, text) {
     if (node.textContent !== text) node.textContent = text;
   }
-  function given(node) {
-    node.setAttribute("data-i18n-skip", "");
+  function given(tag, name) {
+    const node = element(tag, name);
+    node.dataset.i18nSkip = "";
     return node;
   }
 
@@ -119,7 +121,7 @@
     const text = one && finished(turn, helpers, index);
     if (!text) return null;
     const { model_id, label, reasoning_effort } = one;
-    return { ...turn, status: "completed", consensus: text, agent_settings: { ...turn.agent_settings, model_id, label, reasoning_effort,
+    return { ...turn, status: "completed", consensus: text, agent_settings: { ...turn.agent_settings, model_id, label: helpers[index].label || label, reasoning_effort,
       selection: { model_id, reasoning_effort, device_id: turn.agent_settings.device_id }, picked: id } };
   }
 
@@ -127,53 +129,52 @@
 
   function build(view) {
     const host = element("div", "several");
-    host.setAttribute("role", "group");
-    host.setAttribute("aria-label", App.t("{count} answers", { count: view.several.length }));
+    host.role = "group";
+    host.ariaLabel = App.t("{count} answers", { count: view.several.length });
     host.style.setProperty("--several", view.several.length);
     const tabs = element("div", "several-tabs");
-    tabs.setAttribute("role", "tablist");
-    tabs.setAttribute("aria-label", "Answers");
+    tabs.role = "tablist";
+    tabs.ariaLabel = App.t("Answers");
     const grid = element("div", "several-grid");
     host.append(tabs, grid);
-    const own = { host, tabs, grid, key: view.key, device: view.device, columns: [], closed: false };
+    const own = { host, tabs, grid, key: view.key, device: view.device, closed: false };
     own.columns = view.several.map((one, index) => column(own, one, index));
     show(own, 0);
     return own;
   }
 
   function column(own, one, index) {
-    const { model_id, label } = one;
+    const { model_id } = one;
     const plan = App.connect?.planOf?.(model_id) || "";
     const id = `several-${crypto.randomUUID().slice(0, 8)}-${index}`;
-    const made = { index, label, plan, helper: null, reader: null, text: null };
+    const made = { index, plan };
+    const name = () => given("span", "several-label");
     const mark = () => {
       const node = element("span", "helper-mark", App.connectHelpers.mark(plan));
-      node.setAttribute("aria-hidden", "true");
+      node.ariaHidden = "true";
       return node;
     };
-    made.name = element("button", "several-name", [mark(), given(element("span", "several-label", [label]))]);
-    made.name.type = "button";
+    made.heading = name();
+    made.name = element("button", "several-name", [mark(), made.heading]);
     made.name.title = App.t("Open this answer on its own");
     made.name.addEventListener("click", () => { if (made.helper) App.connectHelpers.open(made.helper, own.device, made.name, { columns: true }); });
-    made.time = given(element("span", "helper-time"));
+    made.time = given("span", "helper-time");
     made.take = element("button", "connect-btn is-quiet is-small several-take", [App.t("Go on with this")]);
-    made.take.type = "button";
-    made.take.setAttribute("aria-label", App.t("Go on with this: {model}", { model: label }));
     made.take.addEventListener("click", () => { if (made.helper && !own.picking) own.pick?.(made.helper.id); });
     made.body = element("div", "several-body consensus-answer-body markdown-content");
     made.files = element("div", "several-files");
     made.changes = element("div", "several-changes");
-    made.said = given(element("p", "several-said"));
-    made.line = given(element("p", "several-line"));
+    made.said = given("p", "several-said");
+    made.line = given("p", "several-line");
     made.hold = element("div", "several-hold agent-hold");
     made.hold.hidden = true;
     made.node = element("section", "several-answer", [element("header", "several-head", [made.name, made.time, made.take]), made.body, made.changes, made.files, made.said, made.line, made.hold]);
     made.node.id = id;
-    made.node.setAttribute("aria-label", label);
     made.sign = element("span", "helper-sign");
-    made.tab = element("button", "several-tab", [mark(), given(element("span", "several-label", [label])), made.sign]);
-    Object.assign(made.tab, { type: "button", id: `${id}-tab` });
-    made.tab.setAttribute("role", "tab");
+    made.caption = name();
+    made.tab = element("button", "several-tab", [mark(), made.caption, made.sign]);
+    made.tab.id = `${id}-tab`;
+    made.tab.role = "tab";
     made.tab.setAttribute("aria-controls", id);
     made.tab.addEventListener("click", () => show(own, index));
     made.tab.addEventListener("keydown", event => {
@@ -193,7 +194,7 @@
   function show(own, index) {
     own.columns.forEach((one, place) => {
       one.node.toggleAttribute("data-shown", place === index);
-      one.tab.setAttribute("aria-selected", String(place === index));
+      one.tab.ariaSelected = String(place === index);
       one.tab.tabIndex = place === index ? 0 : -1;
     });
   }
@@ -268,7 +269,13 @@
     }
     Object.assign(own, { turn: view.turn || null, pick: view.pick || null, picking: view.picking || "" });
     own.columns.forEach((one, index) => {
-      follow(own, one, view.helpers[index] || null);
+      const helper = view.helpers[index];
+      const label = helper?.label || view.several[index].label;
+      if (label !== one.label) {
+        one.node.ariaLabel = one.heading.textContent = one.caption.textContent = one.label = label;
+        one.take.ariaLabel = App.t("Go on with this: {model}", { model: label });
+      }
+      follow(own, one, helper);
       draw(own, one);
       // What the page has now is what was kept: nothing is left to listen for.
       if (own.turn) { one.reader?.close(); one.reader = null; }

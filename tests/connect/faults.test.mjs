@@ -113,7 +113,9 @@ test("Codex can take longer than the retry deadline on a command after reconnect
 test("another model than the chosen one never answers unsaid", posix, async (t) => {
   const claude = await open(t, "claude").ask("recorded fallback");
   assert.deepEqual(claude.of("rerouted"), [{ k: "rerouted", from: "claude-opus-5-6", to: "claude-opus-5-5", why: "unavailable" }]);
-  assert.equal(claude.end.model, "claude-opus-5-5");
+  // The destination is announced before message_start identifies the actual response.
+  assert.deepEqual(claude.of("model"), [{ k: "model", model: "claude-opus-5-6" }]);
+  assert.equal(claude.end.model, "claude-opus-5-6");
   const codex = await open(t, "codex").ask("recorded rerouted");
   assert.deepEqual(codex.of("rerouted").map(({ from, to }) => [from, to]), [["gpt-6-luna", "gpt-6-astra"]]);
   assert.equal(codex.end.model, "gpt-6-astra");

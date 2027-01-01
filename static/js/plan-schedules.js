@@ -89,6 +89,7 @@
     const { id = "", access = "own" } = raw.project || {};
     const runs = list(raw.runs).filter(run => moment(run.at)).slice(0, 10);
     return { ...task, plan, given: text(raw.given, 120), prompt: typeof raw.prompt === "string" ? raw.prompt.slice(0, PROMPT_MAX) : "", when: raw.when && typeof raw.when === "object" ? raw.when : null, off: text(raw.off, 40), chat: /^[0-9a-f]{32}$/.test(raw.chat) ? raw.chat : "",
+      taken_model: text(raw.taken_model, 80), current_model: text(raw.current_model, 80), model_unconfirmed: raw.model_unconfirmed === true,
       taken: /^[0-9a-f]{16}$/.test(raw.taken) ? raw.taken : "", unread: raw.unread === true, project: { id: text(id, 64), access: ["folder", "all"].includes(access) ? access : "own" }, model_id: text(raw.model_id, 200), reasoning_effort: text(raw.reasoning_effort, 40),
       // Beside a run that began when it was to, its time says nothing.
       if_changed: raw.if_changed === "git_head" ? "git_head" : "", only_news: raw.only_news === true, mail: raw.mail === true, telegram: raw.telegram === true,

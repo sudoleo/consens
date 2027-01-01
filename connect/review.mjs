@@ -405,7 +405,7 @@ export class Reviews {
     const work = log && ((entry, code) => log.place(entry, code));
     const marks = result.k === "done" ? readMarks(result.text, (entry) => Boolean(work?.(entry)), log, turn?.assistant_response) : null;
     const [chosen] = review.audit.reviewers;
-    const label = chosen.provider === "anthropic" && claudeName(result.model, chosen.model.model);
+    const label = chosen.provider === "anthropic" && claudeName(result.model, chosen.model.model, chosen.model.label);
     const reviewer = label ? { ...chosen, model: { ...chosen.model, label } } : chosen;
     const over = { ...review, completed_at: new Date().toISOString() };
     if (marks) {

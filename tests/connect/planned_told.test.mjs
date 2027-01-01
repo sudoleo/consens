@@ -63,9 +63,13 @@ test("consens as the reviewer stands in the turn for the page that opens the cha
 });
 
 test("a task taken over from another app keeps where it came from, also once it is changed", async (t) => {
-  const { plan, change } = await planner(t);
+  const { app, plan, change } = await planner(t);
   const taken = "0123456789abcdef";
+  // A page that sends only the alias can still take over a confirmed release.
+  assert.equal((await plan({ taken })).json.code, "models_unavailable");
+  app.providers.states.claude.models = [{ id: "opus", label: "Claude Opus 5.6" }];
   const { json: { task } } = await plan({ taken });
+  assert.equal(task.model, "Claude Opus 5.6");
   assert.equal(task.taken, taken);
   assert.equal((await change(task.id, { text: "something else" })).json.task.taken, taken);
   assert.equal((await plan({ taken: "../x" })).status, 422);

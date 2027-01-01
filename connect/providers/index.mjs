@@ -103,15 +103,21 @@ export class RealClaude {
       return { ...EMPTY, path: command, state: "error", detail, ...(target && { target }) };
     }
     this.missed = "";
-    const status = { ...EMPTY, path: command, ...await this.accounts.status(command, { anew: true }) };
+    const snapshot = {};
+    const status = { ...EMPTY, path: command, ...await this.accounts.status(command, { anew: true, snapshot }) };
     if (status.state !== "ready") return status;
+    const uncertain = { ...EMPTY, path: command, state: "error", detail: "provider_busy" };
+    let found;
     try {
-      const models = await readClaudeModels({ command });
+      const models = await readClaudeModels({ command, owner: status.owner });
       if (!models) return { ...EMPTY, path: command, state: "signed_out", detail: "signed_out" };
-      return withModels(status, models);
+      found = withModels(status, models);
     } catch (error) {
-      return withoutModels(status, error);
+      if (error.code === "account_changed") return uncertain;
+      found = withoutModels(status, error);
     }
+    // A cached list is safe after a failed lookup only for the same sign-in.
+    return await this.accounts.confirms(command, snapshot, status) ? found : uncertain;
   }
 
   marks() {
@@ -887,6 +893,7 @@ export class Providers {
    * the newest of its kind ("opus"). Another version is another model.
    */
   entry(id, name) {
+    if (this.states[id].models_stale) return "";
     const { models } = this.states[id], label = name ? modelName(name) : "";
     return (models.find((entry) => entry.id === name) || models.find((entry) => label && entry.label === label))?.id || "";
   }

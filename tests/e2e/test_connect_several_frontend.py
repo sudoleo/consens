@@ -160,7 +160,10 @@ def test_the_answers_stand_side_by_side_until_one_is_taken(browser, phase4_serve
         expect(columns.nth(0).locator(".several-body")).to_contain_text("Rahmen und Bremsen")
         if not phone:
             expect(columns.nth(1).locator(".several-line")).to_contain_text("Startet, sobald ein Platz frei ist")
-        told(page, answering(ONE), answering(TWO, step={"kind": "tool", "name": "web_search", "status": "running", "queries": ["Fahrrad Reparatur Preise"]}))
+        told(page, answering(ONE, label="Claude Opus 5.7"), answering(TWO, step={"kind": "tool", "name": "web_search", "status": "running", "queries": ["Fahrrad Reparatur Preise"]}))
+        expect(columns.first.locator(".several-name")).to_have_text("Claude Opus 5.7")
+        expect(page.locator(".several-tab").first).to_contain_text("Claude Opus 5.7")
+        expect(columns.first.locator(".several-take")).to_have_attribute("aria-label", "Damit weiter: Claude Opus 5.7")
         shot(page, f"mehrere-laufen-{suffix(view)}")
         # Words that come in move neither the other answer nor the heads.
         parts = ".several-body" if phone else ".several-head, .several-body"

@@ -346,6 +346,32 @@ THIRD = theirs(1, "Abhängigkeiten prüfen", {"every": "day", "n": 3, "times": [
                runs=[{"at": _iso(hours=-20), "due": "", "state": "done", "text": "2 Pakete aktualisiert, die Tests sind grün.", "needs": "", "url": ""}])
 
 
+@pytest.mark.parametrize("view", [DESKTOP, NARROW], ids=["desktop", "phone"])
+def test_a_copied_task_names_the_change_before_confirming_a_release(browser, phase4_server, view):
+    copied = own(1, "Abhängigkeiten prüfen", THIRD["when"], taken=THIRD["id"], taken_model="claude-opus-5-3",
+                 model="Claude Opus 5.4", current_model="Claude Opus 5.6", enabled=False, off="model_changed", next=None)
+    doer = Doer(own=[copied])
+    context, page = open_page(browser, phase4_server, doer, view, watches=[])
+    try:
+        plan_rows(page).locator(".aw-open").click()
+        panel = page.locator("dialog.wd-detail[open]")
+        expect(panel).to_contain_text("Die Modellversion hat sich geändert.")
+        for version in ("5.3", "5.4", "5.6"):
+            expect(panel).to_contain_text("Claude Opus " + version)
+        assert panel.evaluate(FITS)
+        shot(page, f"modellwechsel-{view[0]}")
+        panel.locator("#wdGroup-task-change").click()
+        sheet = page.locator("dialog.watch-sheet[open]")
+        expect(sheet.locator(".wc-taken")).to_contain_text("Für diese Aufgabe war Claude Opus 5.4 ausgewählt. Beim Speichern wählst du Opus 5.6.")
+        shot(page, f"modellwahl-{view[0]}")
+        sheet.locator(".wc-start").click()
+        expect(sheet).not_to_be_visible()
+        [(method, path, body)] = doer.asked_for
+        assert (method, path, body["confirmed_model"], body["enabled"]) == ("PATCH", "/planned/" + copied["id"], "Opus 5.6", True)
+    finally:
+        context.close()
+
+
 @ALL
 def test_a_task_of_the_claude_app_is_taken_over(browser, phase4_server, view):
     doer = Doer({**device(), "schedules": 3, "access": 1}, tasks=[THIRD], sources=[{"id": "claude_app", "state": "ready"}])
@@ -377,6 +403,7 @@ def test_a_task_of_the_claude_app_is_taken_over(browser, phase4_server, view):
         expect(take).to_have_count(0)
         shot(page, f"ueber-fertig-{name}")
         [(method, path, body)] = doer.asked_for
+        assert (body["taken_model"], body["confirmed_model"]) == (THIRD["model"], "Opus 5.6")
         assert (method, path, body["taken"], body["name"], body["text"], body["when"], body["model_id"], body["project"]) == (
             "POST", "/planned", THIRD["id"], THIRD["name"], THIRD["prompt"], THIRD["when"], OPUS, {"id": FOLDERS[0]["id"], "access": "folder"})
         page.keyboard.press("Escape")

@@ -1600,6 +1600,7 @@ export class Runs {
       const works = !BEFORE.includes(event.k);
       if (works) this.underWay(run);
       run.writer.handle(received);
+      if (run.parent && ["model", "rerouted"].includes(event.k)) this.helpers.answeredBy(run);
       if (note && !note.fromAgent) this.coordination?.added(run, note.text);
       // Save before removing it from the outbox so recovery can find it in the turn.
       if (note?.letter && this.saveNow(run)) this.letters?.received(event.id);

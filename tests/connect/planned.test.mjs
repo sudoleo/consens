@@ -650,3 +650,61 @@ test("a temporary chat does not have the tool", async (t) => {
   assert.deepEqual(names({ chat }), []);
   assert.deepEqual(names({ chat: await newChat(server) }), ["prepare_schedule"]);
 });
+
+test("version evidence: an imported task keeps its release through edits and refuses a changed alias", async t => {
+  const { app, plan, only, change } = await planner(t);
+  const state = app.providers.states.claude;
+  const select = label => { state.models = [{ id: "opus", label }]; };
+  select("Claude Opus 5.6");
+  const { json: { task } } = await plan({ taken: "a".repeat(16), taken_model: "claude-opus-5-6", confirmed_model: "Opus 5.6" });
+  const original = app.planned.tasks.get(task.id);
+  select("Claude Opus 5.7");
+  await change(task.id, { text: "same model" });
+  const shown = await only();
+  assert.equal(shown.taken_model, "claude-opus-5-6");
+  assert.equal(shown.model, "Claude Opus 5.6");
+  assert.equal(shown.current_model, "Claude Opus 5.7");
+  const why = () => app.planned.overtaken({ task: task.id, order: original.order });
+  assert.equal(why(), "model_changed");
+  select("Claude Opus 5.6");
+  state.models_stale = true;
+  assert.equal(why(), "models_unavailable");
+  state.models_stale = false;
+  assert.equal(why(), "");
+  select("Claude Opus 5.7");
+  await change(task.id, { ...OPUS, confirmed_model: "Opus 5.7" });
+  assert.equal(why(), "");
+  assert.equal((await only()).taken_model, "claude-opus-5-6");
+});
+
+test("version evidence: a change after selection cannot silently start a different scheduled model", async t => {
+  const { app, plan, drivers } = await planner(t);
+  const state = app.providers.states.claude;
+  state.models = [{ id: "opus", label: "Claude Opus 5.6" }];
+  const taken = "b".repeat(16);
+  const { json: { task } } = await plan({ taken });
+  const saved = app.planned.tasks.get(task.id);
+  state.models = [{ id: "opus", label: "Claude Opus 5.7" }];
+  assert.equal(app.planned.overtaken({ task: task.id, order: saved.order }), "model_changed");
+  assert.equal((await plan({ taken, confirmed_model: "Opus 5.6" })).status, 409);
+  assert.equal(drivers.claude.log.length, 0);
+});
+
+test("version evidence: a due import refreshes the alias and waits for a new choice before dispatch", async t => {
+  const { app, drivers: { claude }, plan, go, change, settled, browser, server } = await planner(t);
+  const look = claude.look.bind(claude);
+  let label = "Claude Opus 5.6";
+  claude.look = async () => ({ ...await look(), models: [{ id: "opus", label, efforts: [] }] });
+  await app.providers.refresh("claude");
+  await plan({ taken: "a".repeat(16), taken_model: "claude-opus-5-6", confirmed_model: "Opus 5.6" });
+  label = "Claude Opus 5.7";
+  go(MORNING);
+  const task = await settled("failed");
+  assert.deepEqual([task.enabled, task.off, task.current_model], [false, "model_changed", label]);
+  assert.equal(claude.log.length, 0);
+  assert.equal((await change(task.id, { enabled: true })).status, 409);
+  assert.equal((await change(task.id, { enabled: true, ...OPUS, confirmed_model: "Opus 5.7" })).status, 200);
+  assert.equal((await browser.send(server, `POST /planned/${task.id}/run`, { request: "click" })).status, 202);
+  assert.equal((await settled("done")).model, label);
+  assert.equal(claude.log.length, 1);
+});

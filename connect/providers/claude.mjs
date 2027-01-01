@@ -132,14 +132,20 @@ export async function claudeStatus(command, env = childEnv()) {
 /** ModelInfo.value stays the choice. displayName can be only "Opus" even when resolvedModel is present. */
 function claudeLabel({ value, resolvedModel, displayName, description }) {
   const resolved = claudeName(resolvedModel, value) || claudeName(value);
-  if (resolved) return resolved;
-  // Older programs can name the release at the start of the description. The rest can contain prices and other models.
-  const family = value.replace(/\[1m\]$/i, "").toLowerCase();
+  const family = resolved ? resolved.split(" ")[1].toLowerCase() : value.replace(/\[1m\]$/i, "").toLowerCase();
+  // Only the leading model name counts. Descriptions can also quote prices and compare other releases.
   for (const text of [displayName, description]) {
-    const match = /^(?:Claude )?([a-z]+) (\d{1,2}(?:\.\d{1,2})?)(?=$| · | 1M$| \(1M(?: context)?\)$)/i.exec(clip(text).trim());
-    if (match && match[1].toLowerCase() === family) return claudeName(`claude-${family}-${match[2]}`, value);
+    const name = clip(text).trim().split(" · ", 1)[0].replace(/^Claude /i, "").replace(/ \(recommended\)$/i, "");
+    const context = / (?:1M|\(1M(?: context)?\))$/i;
+    const words = name.replace(context, "").toLowerCase().split(" ");
+    if (words.length !== 2 || !words.includes(family)) continue;
+    const version = words[words[0] === family ? 1 : 0];
+    if (!/^\d{1,2}(?:\.\d{1,2})?$/.test(version)) continue;
+    const label = claudeName(`claude-${family}-${version}`, value);
+    if (resolved && resolved !== label) return resolved;
+    return context.test(name) && !label.endsWith(" 1M") ? label + " 1M" : label;
   }
-  return "";
+  return resolved;
 }
 
 // Keep the retry decision local. Names are translated and the wire format has no version flag.
@@ -385,6 +391,7 @@ export class ClaudeTurn {
     } else if (event.subtype === "compact_boundary") this.emit({ k: "compact", state: "compacted" });
     else if (event.subtype === "api_retry") this.retries.again({ attempt: event.attempt, pause: event.retry_delay_ms });
     else if (["model_fallback", "model_refusal_fallback"].includes(event.subtype)) {
+      this.reported = "";
       this.model = event.fallback_model || this.model;
       this.emit({ k: "rerouted", from: String(event.original_model || ""), to: String(event.fallback_model || ""), why: event.subtype === "model_fallback" ? "unavailable" : "declined" });
     } else if (!QUIET.has(`system ${event.subtype}`)) this.unknown.heard("system", event.subtype);
@@ -394,8 +401,7 @@ export class ClaudeTurn {
   answeredBy(model) {
     if (model === this.reported || !claudeName(model)) return;
     this.reported = model;
-    if (this.report) this.model = model;
-    else this.emit({ k: "model", model });
+    if (!this.report) this.emit({ k: "model", model });
   }
 
   stream(event) {
@@ -561,7 +567,7 @@ export class ClaudeTurn {
     // Use the full message only when it agrees with the end Claude Code returned.
     const report = this.report?.text.trimEnd();
     const text = report && report.endsWith(result.trim()) ? report : this.answer.text || result;
-    this.finish({ k: "done", text, model: this.model, session: this.session });
+    this.finish({ k: "done", text, model: this.reported || this.model, session: this.session });
   }
 
   fail(code) {
@@ -992,8 +998,11 @@ async function inquire({ command, env = childEnv(), cwd = os.tmpdir(), timeout, 
 }
 
 /** Which models the plan offers, or null when no plan would pay. */
-export async function readClaudeModels({ timeout = 20_000, ...options }) {
+export async function readClaudeModels({ timeout = 20_000, owner, ...options }) {
   const [first] = await inquire({ ...options, timeout });
+  if (owner !== undefined && first?.account?.email && accountKey(first.account.email) !== owner) {
+    throw Object.assign(new Error("account"), { code: "account_changed" });
+  }
   if (!first || (paidByPlan(first.account) && !Array.isArray(first.models))) throw Object.assign(new Error("models"), { code: "models_unavailable" });
   return paidByPlan(first.account) ? claudeModels(first.models) : null;
 }

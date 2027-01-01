@@ -164,3 +164,14 @@ const everything = (home) => [APP, ".claude"].flatMap((dir) => fs.readdirSync(pa
   const file = path.join(home, dir, name), { mtimeMs } = fs.statSync(file);
   return [name, mtimeMs];
 }));
+
+test("version evidence: an imported second answer without a model cannot inherit a version", async () => {
+  const missing = text("No model.");
+  delete missing.message.model;
+  const [first, second] = await read(record(trigger("One"), text("From Opus"), human("Two"), missing));
+  assert.equal(first.agent_settings.label, "Claude Opus 5.6");
+  assert.doesNotMatch(JSON.stringify(second.agent_settings), /5[.-]6/);
+  assert.match(second.agent_settings.label, /unknown|unbekannt/i);
+  const [unidentified] = await read(record(trigger("One"), missing));
+  assert.match(unidentified.agent_settings.label, /unknown|unbekannt/i);
+});

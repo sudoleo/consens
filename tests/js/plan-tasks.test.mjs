@@ -699,11 +699,43 @@ describe("tasks of the user's own plan", () => {
     sheet.querySelector(".wc-start").click();
     await vi.waitFor(() => expect(it.App.toast).toHaveBeenCalled());
     const [, , body, sign] = planned(it);
+    expect([body.taken_model, body.confirmed_model]).toEqual([made.model, "Opus"]);
     expect([body.name, body.text, body.when, body.model_id, body.project, sign]).toEqual(["Morning news", made.prompt, made.when, MODEL, { id: FOLDER, access: "folder" }, true]);
     expect(it.App.toast.mock.calls[0][0].message).toMatch(/^Planned: .+\. Now pause it in the Claude app so it doesn’t run twice\.$/);
     await vi.waitFor(() => expect(text(it.$("dialog.wd-detail"))).toContain("This task runs twice, in consens and in the Claude app. Pause it there."));
     expect(it.$$(".wd-detail-actions button").map(text)).not.toContain("Take over into consens");
     expect(it.App.planSchedules.notes().map(({ key }) => key)).toContain("twice");
+  });
+
+  it("warns when the version behind the same alias changed while taking over", async () => {
+    const it = await taking();
+    const groups = it.App.connect.groups;
+    it.App.connect.groups = () => {
+      const current = groups();
+      current[0].models[1].label = "Opus 5.7";
+      return current;
+    };
+    it.press(".wd-detail-actions button", "Take over into consens");
+    expect(text(it.$(".wc-taken"))).toContain("Claude Opus 5.6");
+    expect(text(it.$(".wc-taken"))).toContain("Opus 5.7");
+  });
+
+  it("shows a taken task's previous version and today's one before saving", async () => {
+    const it = boot({ tasks: [task({ taken: "f".repeat(16), model: "Claude Opus 5.6", current_model: "Claude Opus 5.7", taken_model: "claude-opus-5-6", off: "model_changed", enabled: false })] });
+    const groups = it.App.connect.groups;
+    it.App.connect.groups = () => {
+      const current = groups();
+      current[0].models[1].label = "Opus 5.7";
+      return current;
+    };
+    await it.page();
+    await it.opened(ID);
+    const panel = it.$("dialog.wd-detail");
+    expect(text(panel)).toContain("Claude Opus 5.6");
+    expect(text(panel)).toContain("Claude Opus 5.7");
+    panel.querySelector("#wdGroup-task-change").click();
+    expect(text(it.$(".wc-taken"))).toContain("Claude Opus 5.6");
+    expect(text(it.$(".wc-taken"))).toContain("Opus 5.7");
   });
 
   it("says what cannot stay as it was, and starts nothing before other times are chosen", async () => {

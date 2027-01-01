@@ -18,6 +18,7 @@ import { MOST_TURNS } from "./carried.mjs";
 import { FAILURES, Writer, modelName, turnId } from "./frames.mjs";
 import { plainText } from "./proof.mjs";
 import { ClaudeTurn } from "./providers/claude.mjs";
+import { say } from "./text.mjs";
 
 /** The largest record seen was a tenth of it. */
 const RECORD_BYTES = 64 * 1024 * 1024;
@@ -58,9 +59,9 @@ const servers = {
 
 /** One question with its answer, written by the same two that write a live one. */
 class Replay {
-  constructor({ run, model, question, at, first, index }) {
+  constructor({ run, question, at, first, index }) {
     this.now = at;
-    this.model = model;
+    this.model = "";
     const planned = first ? { planned: { task: run.task, due: new Date(run.at).toISOString() } } : {};
     const id = turnId(`claude-app:${run.session}`, String(index));
     this.turn = {
@@ -142,9 +143,11 @@ class Replay {
     claude.answer.settle(code ? "cancelled" : "succeeded");
     claude.finish({});
     writer.end();
-    const id = `plan:claude:${known(this.model) || this.model}`, label = modelName(this.model), effort = run.effort || "default";
+    const id = this.model ? `plan:claude:${known(this.model) || this.model}` : "";
+    const label = this.model ? modelName(this.model) : say("model.unknown", undefined, { name: "Claude" });
+    const effort = run.effort || "default";
     Object.assign(turn, { selected_models: [id], consensus_model: id, updated_at: this.iso, assistant_response: [...this.kept, turn.assistant_response.trim()].filter(Boolean).join("\n\n").slice(0, TEXT_CHARS).toWellFormed() });
-    Object.assign(turn.agent_settings, { model_id: id, label, reasoning_effort: effort, selection: { model_id: id, reasoning_effort: effort } });
+    Object.assign(turn.agent_settings, { model_id: id, label, reasoning_effort: effort, selection: { model_id: id, reasoning_effort: effort }, ...(this.model && { answered_model: this.model }) });
     if (code) {
       Object.assign(turn, { status: "failed", failed_at: this.iso, error_code: code, agent_failure: { code, error: FAILURES[code], ...(turn.agent_settings.planned ? { planned: true } : {}) } });
     } else Object.assign(turn, { completed_at: this.iso, agent_finish_reason: "stop" });
@@ -172,7 +175,7 @@ export async function readRun(lines, run, { known = () => "", now = Date.now() }
   let current = null, index = 0, at = run.at;
   const begin = (question) => {
     if (current) turns.push(current.close(run, known));
-    current = question ? new Replay({ run, model: current?.model || run.model, question: question.slice(0, TEXT_CHARS).toWellFormed(), at, first: !index, index }) : null;
+    current = question ? new Replay({ run, question: question.slice(0, TEXT_CHARS).toWellFormed(), at, first: !index, index }) : null;
     index += 1;
   };
   for await (const raw of lines) {

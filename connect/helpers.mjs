@@ -619,10 +619,19 @@ export class Helpers {
     this.show(call);
   }
 
+  answeredBy({ parent: { one }, turn }) {
+    const label = turn.agent_settings.rerouted?.to || turn.agent_settings.label;
+    if (!label || label === one.helper.label || !unfinished(one.helper)) return;
+    one.label = one.helper.label = label;
+    // A side-by-side answer uses its model as the title in the activity and the reader.
+    if (one.own) one.helper.title = label;
+    this.show(one.call, true);
+  }
+
   ended(child) {
     const { parent: { one }, turn, notes } = child;
+    this.answeredBy(child);
     one.last = child;
-    one.label = one.helper.label = turn.agent_settings.rerouted?.to || turn.agent_settings.label;
     // A helper can finish several rounds before the parent collects its report.
     one.missedUser ||= [...notes.values()].some(note => !note.fromAgent && !note.read);
     one.unheard ||= [...notes.values()].some((note) => note.fromAgent && !note.from && !note.read);
@@ -655,7 +664,7 @@ export class Helpers {
       one.reason = code === "cancelled" ? `stopped by ${one.dropped ? "you" : "the user"}` : `${reasonOf(one.provider, code)}${resetsAt ? ` It is free again at ${resetsAt}.` : ""}`;
     }
     if (one.wanted.check) {
-      this.reviews.show(one, ["succeeded", "partial"].includes(turn.agent_review?.status) ? "succeeded" : "failed");
+      this.reviews.show(one, ["succeeded", "partial"].includes(turn.agent_review?.status) ? "succeeded" : "failed", turn.agent_review);
       // Even when the result is too long to pass on in full, the parent
       // must know what kind of review actually took place.
       if (done) one.text = this.reviews.report(turn) + "\n\n" + one.text;
@@ -798,7 +807,7 @@ export class Helpers {
 
   async goAgain(run, one, text, noteId, dictated, check) {
     const { store } = this.runs;
-    const { helper, number, provider, label, wanted } = one;
+    const { helper, number, provider, wanted } = one;
     if (one.missing) return one.reason;
     if (helper.code === "cancelled") return `Helper ${number} was stopped and stays so.`;
     if (provider === "consens") return `Helper ${number} worked at consens and cannot go on.`;
@@ -818,11 +827,12 @@ export class Helpers {
     if (barred) return `Helper ${number} cannot go on: ${barred}`;
     run.calls += 1;
     one.rounds = (one.rounds || 0) + 1;
+    const label = this.label(provider, wanted.model);
     const again = { id: helper.id, request: `${run.turn.id}-helper-${number}-again${one.rounds > 1 ? `-${one.rounds}` : ""}`, title: helper.title, provider, label, ...(helper.read_only ? { read_only: true } : {}), state: "queued", since: new Date().toISOString(), ended_at: null, step: null, gist: "", code: "" };
     if (!one.told && one.text) (one.pending ||= []).push({ helper, call: one.call, hasText: true });
     const before = one.told ? "" : this.cut(unreported(one), RESULT_CHARS);
     Object.assign(one, {
-      cut: false, told: false, early: false, dropped: false, short: false, sent: 0, text: "", reason: "", before, helper: again, askedBy: noteId ? "user" : "agent", askedNoteId: noteId,
+      label, cut: false, told: false, early: false, dropped: false, short: false, sent: 0, text: "", reason: "", before, helper: again, askedBy: noteId ? "user" : "agent", askedNoteId: noteId,
       call: { run, id: `helper-${run.calls}`, helpers: [again] }, wanted: { ...wanted, task: text, dictated, check },
     });
     // Before the helper stands there as at work again. What the person wrote is a message of theirs already.

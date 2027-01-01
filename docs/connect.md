@@ -350,7 +350,21 @@ providers: {claude: Provider, chatgpt: Provider, gemini: Provider}}`
     zeigen. Bei der Übernahme eines Laufs oder einer Aufgabe muss die Version passen.
     Für eine Antwort zählt die Modellkennung ihrer eigenen Nachricht. Sie ändert
     weder das Menü noch alte Antworten. Bei einer Umleitung bleiben die gewählte
-    und die tatsächlich verwendete Version am Antwortkopf sichtbar.
+    und die tatsächlich verwendete Version am Antwortkopf sichtbar. Die zuletzt gemeldete
+    Kennung dieser Antwort hat Vorrang vor dem zunächst angekündigten Ziel. Das gilt
+    auch pro Spalte, Helferrunde und Gegenprüfung. Beim Einlesen aus der Claude-App
+    zählt jede Antwort für sich. Fehlt ihr die Angabe, bleibt die Version unbekannt.
+  - Für eine übernommene Aufgabe sendet die Seite die ursprüngliche Kennung
+    `taken_model` und die angezeigte Auswahl `confirmed_model` mit der Unterschrift.
+    Connect merkt sich die bestätigte Version separat vom Alias und prüft die Liste
+    vor dem Start neu. Eine veraltete Liste bestätigt keine Version. Bei einem
+    Wechsel hält die Aufgabe vor dem Versand an. Unter „Geplant“ sind die gespeicherte
+    und die jetzt verfügbare Version zu sehen. Auswählen und Speichern bestätigt
+    die neue Version. Bei älteren Übernahmen ohne Versionsbeleg ist das einmal nötig.
+  - Claude Code muss bei Status und Modellliste dasselbe Konto nennen. Connect
+    vergleicht den lokalen Anmeldestand über beide Abrufe hinweg. Fehlt dieser
+    Vergleichswert, prüft es den Kontostatus nach der Liste erneut. Bei einem
+    Widerspruch verwirft es beide Angaben.
 - Nach dem Anmelden liest das Programm Zustand und Modelle zusammen neu. Solange es darauf wartet, bleibt
   `signing_in` sichtbar. Eine verspätete Antwort von davor zählt nicht. Auch bei `ready` kann die Liste leer
   sein. Bei einem vorübergehenden Abruffehler bleibt die letzte bestätigte Liste desselben Kontos
@@ -1730,11 +1744,13 @@ Fehler als `{error, code}`, Codes: `device_offline | signed_out | limit_reached 
 not_eligible | model_unavailable | provider_busy | provider_error | program_error |
 sandbox_unavailable | busy | cancelled | interrupted | session_uncertain | checkout_changed | update_required |
 too_large | disk_full | folder_gone | copy_large | base_gone | base_unfit | setup_failed | copy_incomplete | review_unreadable | hold_timeout |
-program_outdated | declined | cut_short | account_changed | task_changed | clock_changed | source_unreadable | source_overtaken | too_late`, bei einem Helfer von consens auch
+program_outdated | declined | cut_short | account_changed | task_changed | model_changed | models_unavailable | clock_changed | source_unreadable | source_overtaken | too_late`, bei einem Helfer von consens auch
 `allowance_reached | not_allowed | cloud_unavailable | cloud_time_over | cloud_busy`
 (die letzten drei nur beim [Cloud-Rechner](#der-cloud-rechner-als-helfer)). `account_changed` gibt es nur bei vorher Bestelltem: Jetzt ist vielleicht ein
 anderes Konto angemeldet, gesendet wurde nichts. Ebenso nur bei einer
 [geplanten Aufgabe](#über-das-eigene-abo-planen) `task_changed` (geändert, bevor der Lauf begann),
+`model_changed` (die bestätigte Version hat sich geändert), `models_unavailable`
+(die aktuelle Liste konnte die Version nicht bestätigen),
 `clock_changed` (nach einer Rückstellung der Uhr liegt der Termin wieder in der Zukunft),
 `source_unreadable` (der lokale Git-Commit ist nicht lesbar), `source_overtaken`
 (der geprüfte Commit hat sich vor dem Versand erneut geändert) und `too_late`

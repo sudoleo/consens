@@ -17138,10 +17138,19 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `resolvedModel` (`frames.mjs claudeName`, einschließlich 1M). Bei fehlender Version
   prüft `Providers.look` die Liste einmal früh nach. `Providers.set` meldet die
   Änderung über `same_states` und `consensio:computer-changed` auch der offenen Seite.
-  Aufgaben und übernommene Läufe finden nur die passende Version über `Providers.entry`.
-  Die Kennung der Antwort geht aus `ClaudeTurn` über `Writer` in `agent_settings.label`,
-  bei Umleitung gilt `rerouted.to`. Verlauf, Helfer und Gegenprüfung behalten den Namen
-  dieser Antwort. `model-switch.js` unterscheidet einen Versionswechsel von einer
+  `RealClaude.look` vergleicht die Kontoangabe aus `initialize` und prüft
+  über `ClaudeAccount.confirms` den Anmeldestand vor und nach dem Abruf.
+  `Providers.entry` ordnet übernommene Läufe und Aufgaben nur mit aktueller Liste zu.
+  `plan-tasks.js` sendet bei der Übernahme die Quellkennung `taken_model` und die
+  angezeigte Wahl `confirmed_model`. `Planned` hält die bestätigte Version in
+  `order.release`, aktualisiert vor dem Lauf die Liste und prüft die Version in
+  `overtaken` vor dem Versand. Bei `model_changed` bleibt die Aufgabe aus, bis
+  die Wahl bestätigt ist. `plan-schedules.js` und `watch-dashboard.js` zeigen
+  die Abweichung (`current_model`) oder die fehlende Bestätigung (`model_unconfirmed`).
+  `Writer` hält die Auswahl in `agent_settings.selection` und die letzte tatsächliche
+  Claude-Kennung in `answered_model`. Sie bestimmt `label` bzw. bei einer Umleitung
+  `rerouted.to`. Verlauf, Spalten, Helferrunden und Prüfungen nutzen den jeweiligen
+  Antwortnamen. `opened.mjs` wertet die Kennung pro importierter Antwort aus. `model-switch.js` unterscheidet einen Versionswechsel von einer
   nachgereichten Angabe. Tests in `tests/connect/providers.test.mjs`,
   `tests/js/model-switch.test.mjs` und `tests/e2e/test_claude_model_names.py`.
   Bei `--resume` erkennt `ClaudeSession` die fehlende Aufzeichnung an der genauen

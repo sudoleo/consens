@@ -1190,3 +1190,74 @@ test("Claude stops a read-only helper if its actual tools or permission mode all
     assert.deepEqual(seen, Object.keys(change).length ? ["SIGKILL", "sandbox_unavailable"] : ["init"]);
   }
 });
+
+test("version evidence: a redirect is provisional and never changes the original choice", () => {
+  const settings = { model: "opus", model_id: "plan:claude:opus", label: "Claude Opus 5.6", selection: { model_id: "plan:claude:opus" } };
+  const writer = new Writer({ turn: { id: "t", agent_settings: settings, agent_activity: [] }, record() {} });
+  const turn = new ClaudeTurn({ emit: event => writer.handle(event), finish() {} });
+  const reply = model => turn.message({ type: "assistant", message: { model } });
+  const redirect = () => turn.message({ type: "system", subtype: "model_fallback", original_model: "claude-opus-5-6", fallback_model: "claude-opus-5-4" });
+  reply("claude-opus-5-5");
+  redirect();
+  reply("claude-opus-5-7");
+  assert.equal(settings.rerouted.to, "Claude Opus 5.7");
+  assert.equal(settings.selection.label, "Claude Opus 5.6");
+  assert.equal(settings.label, settings.selection.label);
+  assert.equal(settings.answered_model, "claude-opus-5-7");
+  redirect();
+  reply("claude-opus-5-7");
+  assert.equal(settings.rerouted.to, "Claude Opus 5.7");
+});
+
+test("version evidence: the context belongs to the selected model only", () => {
+  const settings = { model: "sonnet[1m]", label: "Claude Sonnet 5.6 1M" };
+  const writer = new Writer({ turn: { id: "t", agent_settings: settings, agent_activity: [] }, record() {} });
+  writer.handle({ k: "model", model: "claude-haiku-5-5" });
+  assert.equal(settings.label, "Claude Haiku 5.5");
+  settings.selection = { label: "Claude Sonnet 5.6 1M" };
+  writer.handle({ k: "model", model: "claude-sonnet-5-7" });
+  assert.equal(settings.label, "Claude Sonnet 5.7");
+});
+
+for (const [value, displayName, expected] of [
+  ["opus", "Opus 5.6 (recommended)", "Claude Opus 5.6"],
+  ["sonnet", "Claude 3.5 Sonnet", "Claude Sonnet 3.5"],
+  ["opus", "Opus 5.6 (1M context)", "Claude Opus 5.6 1M"],
+  ["claude-opus-5-6", "Opus 5.6 (1M context)", "Claude Opus 5.6 1M"],
+]) test("version evidence: " + value + " " + displayName, () => {
+  assert.equal(claudeModels([{ value, displayName }])[0].label, expected);
+});
+
+test("version evidence: another sign-in cannot lend Claude its models", posix, async t => {
+  const fake = program(t, "claude");
+  const driver = new RealClaude({ paths: locate({ CONSENS_HOME: tempDir(t) }), find: async () => ({ command: fake.command }) });
+  driver.accounts.seal = async () => "one";
+  fake.set({ account: { subscriptionType: "Claude Max", email: "someone-else@example.com" } });
+  const mixed = await driver.look();
+  assert.equal(mixed.models.length, 0);
+  assert.notEqual(mixed.state, "ready");
+});
+
+test("version evidence: a sign-in changing during a nameless initialization invalidates the list", posix, async t => {
+  const fake = program(t, "claude");
+  const driver = new RealClaude({ paths: locate({ CONSENS_HOME: tempDir(t) }), find: async () => ({ command: fake.command }) });
+  let seals = 0;
+  driver.accounts.seal = async () => ++seals <= 2 ? "one" : "two";
+  assert.equal((await driver.look()).models.length, 0);
+});
+
+test("version evidence: a stale list cannot match an imported release", t => {
+  const providers = new Providers({ drivers: { claude: {} }, paths: locate({ CONSENS_HOME: tempDir(t) }) });
+  Object.assign(providers.states.claude, { models_stale: true, models: claudeModels([{ value: "opus", resolvedModel: "claude-opus-5-6" }]) });
+  assert.equal(providers.entry("claude", "claude-opus-5-6"), "");
+});
+
+test("version evidence: without a local seal, verify the unmasked account again", posix, async t => {
+  const fake = program(t, "claude");
+  const driver = new RealClaude({ paths: locate({ CONSENS_HOME: tempDir(t) }), find: async () => ({ command: fake.command }) });
+  driver.accounts.seal = async () => "";
+  const owners = ["one", "one", "one", "two"];
+  driver.accounts.ask = async () => ({ state: "ready", plan: "max", owner: owners.shift(), account: "a…a@example.com" });
+  assert.ok((await driver.look()).models.length);
+  assert.equal((await driver.look()).models.length, 0);
+});
