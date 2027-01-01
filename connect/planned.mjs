@@ -506,6 +506,7 @@ export class Planned {
     const reason = this.providers.unready(provider);
     if (reason) return reason;
     const state = this.providers.states.claude;
+    if (state.detail === "claude_models_unconfirmed") return "provider_busy";
     if (state.detail === "models_empty") return "model_unavailable";
     if (!claudeName(model)) return this.providers.refusal(provider, model);
     if (state.models_stale || ["models_unavailable", "network_unreachable"].includes(state.detail)) return "provider_busy";

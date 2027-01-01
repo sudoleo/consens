@@ -300,10 +300,12 @@ test("task models: an empty confirmed offer is not an invitation to dispatch an 
   await until(() => told(server).length);
 });
 
-test("task models: a cached list cannot authorize a pinned run", async t => {
-  const { claude, due, server } = await imported(t, "claude-opus-5-6");
+for (const [detail, model] of [
+  ["models_unavailable", "claude-opus-5-6"], ["claude_models_unconfirmed", "opus"], ["claude_models_unconfirmed", "claude-opus-5-6"],
+]) test("task models: " + detail + " neither authorizes nor disables " + model, async t => {
+  const { claude, due, server } = await imported(t, model);
   const look = claude.look.bind(claude);
-  claude.look = async () => ({ ...await look(), models: [], detail: "models_unavailable" });
+  claude.look = async () => ({ ...await look(), models: [], detail });
   const task = await due();
   assert.equal(claude.log.length, 0);
   assert.equal(task.runs[0]?.code, "provider_busy");

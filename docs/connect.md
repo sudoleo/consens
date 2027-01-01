@@ -358,7 +358,9 @@ providers: {claude: Provider, chatgpt: Provider, gemini: Provider}}`
     `opus` läuft mit der aktuellen Version weiter. Auch ältere Aufgaben behalten
     ihre gespeicherte Wahl. Ist die Version festgelegt, sendet Connect diese Kennung
     unverändert an Claude Code. Vor dem Versand prüft es das Angebot. Eine veraltete
-    Liste belegt keine Verfügbarkeit. Fehlt das Modell, meldet Connect beim ersten
+    Liste belegt keine Verfügbarkeit. Bestätigt die Modellabfrage die Anmeldung
+    nicht, wird der Ausfall gemeldet und der nächste Termin bleibt bestehen.
+    Fehlt das Modell im bestätigten Angebot, meldet Connect beim ersten
     Ausfall `model_unavailable` und pausiert die Aufgabe. Abmeldung bleibt `signed_out`.
     Unter „Geplant“ zeigt jeder belegte Lauf sein tatsächliches Modell. Bei einer
     Änderung gegenüber dem vorherigen Ergebnis oder Abweichung vom festen Modell

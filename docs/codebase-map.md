@@ -17148,6 +17148,7 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `model_id`. `taken_model` hält die Quelle fest. Für ältere Seiten merkt sich
   `Schedules.read` das Original zur Aufgaben-ID. Aliase bleiben beweglich.
   `Planned.refusal` prüft die Verfügbarkeit auch nach der Warteschlange.
+  Bei `claude_models_unconfirmed` scheitert der Lauf mit `provider_busy`, die Aufgabe bleibt aktiv.
   `Planned.settle` merkt sich das antwortende Modell am Lauf. `plan-schedules.js`
   und `watch-dashboard.js` zeigen Wechsel und Abweichungen zur festen Auswahl.
   `ClaudeTurn.answeredBy` führt die Kennung pro Nachricht, auch für `opened.mjs`.
