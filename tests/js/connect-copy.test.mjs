@@ -270,7 +270,7 @@ describe('a worktree', () => {
     await vi.waitFor(() => expect(env.App.toast).toHaveBeenCalled());
     expect(env.App.confirm).not.toHaveBeenCalled();
     expect(env.asked[0][2]).toBe('/agent/chats/c1/copy/merge');
-    expect(env.asked[0][3]).toEqual({ shown: { branch: 'consens/prices', commit: MINE, open: 1, seen: SEEN, into: 'main', head: HEAD } });
+    expect(env.asked[0][3]).toEqual({ wait: true, shown: { branch: 'consens/prices', commit: MINE, open: 1, seen: SEEN, into: 'main', head: HEAD } });
     expect(env.App.toast.mock.calls[0][0].message).toBe('Changes applied to your project on this computer.');
     await vi.waitFor(() => expect(env.link('Bring into the project')).toBeUndefined());
   });
@@ -377,7 +377,7 @@ describe('without the copy', () => {
   it('updates the panel without confirmation if the copy is already gone', async () => {
     const { App, asked } = await boot({ follow: false, answer: () => ({ status: 'success', project: { id: 'p', access: 'folder' } }) });
     await App.connectCopy.drop(CHAT);
-    expect(asked).toEqual([['mac', 'POST', '/agent/chats/c1/copy/drop', {}, { sign: true }]]);
+    expect(asked).toEqual([['mac', 'POST', '/agent/chats/c1/copy/drop', { wait: true }, { sign: true }]]);
     expect(App.confirm).not.toHaveBeenCalled();
     expect(App.connect.learn).toHaveBeenCalledWith(CHAT, { id: 'p', access: 'folder' });
     expect(App.connectAccess.dropped).toHaveBeenCalledWith(CHAT);
@@ -389,7 +389,7 @@ describe('without the copy', () => {
     link('Discard the copy').click();
     await settle();
     expect(App.confirm.mock.calls[0][0]).toMatchObject({ danger: true, body: '3 files are only in this copy. Commits or unfinished Git operations may exist only in this copy. They would be gone for good.' });
-    expect(asked.map(([, , , body]) => body)).toEqual([{}, { sure: true, ...shown }]);
+    expect(asked.map(([, , , body]) => body)).toEqual([{ wait: true }, { sure: true, ...shown, wait: true }]);
     expect(host.childElementCount).toBe(0);
   });
 
@@ -402,7 +402,7 @@ describe('without the copy', () => {
       return { status: 'success', project: {} };
     } });
     await App.connectCopy.drop(CHAT);
-    expect(asked.map(([, , , body]) => body)).toEqual([{}, ...[shown, next, other].map(state => ({ sure: true, ...state }))]);
+    expect(asked.map(([, , , body]) => body)).toEqual([{ wait: true }, ...[shown, next, other].map(state => ({ sure: true, ...state, wait: true }))]);
     const messages = App.confirm.mock.calls.map(([dialog]) => dialog.body);
     expect(messages[0]).toBe('This will delete the copy. The chat will continue in the project.');
     expect(messages[1]).toContain('The copy or project has changed.');

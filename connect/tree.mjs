@@ -707,7 +707,7 @@ export class Trees {
     const to = await this.writer(folder);
     if (!to) throw problem("merge_unable");
     return this.alone(to.common, async () => {
-      if (fs.lstatSync(path.join(to.git, "consens-merge"), { throwIfNoEntry: false })) throw problem("merge_recover");
+      if ([to.git, to.common].some(dir => fs.lstatSync(path.join(dir, "consens-merge"), { throwIfNoEntry: false }))) throw problem("merge_recover");
       if (pending(to.git)) throw problem("merge_pending");
       const { commit, branch } = new Names(to).head;
       if (!commit || !branch) throw problem("merge_unable");
@@ -804,7 +804,7 @@ export class Trees {
     return this.alone(to.common, async () => {
       const stands = () => { const names = new Names(to); return names.head.branch === into && names.head.commit === head && names.commit(`refs/heads/${branch}`) === commit; };
       if (!stands()) throw problem("merge_moved");
-      if (fs.lstatSync(path.join(to.git, "consens-merge"), { throwIfNoEntry: false })) throw problem("merge_recover");
+      if ([to.git, to.common].some(dir => fs.lstatSync(path.join(dir, "consens-merge"), { throwIfNoEntry: false }))) throw problem("merge_recover");
       if (pending(to.git)) throw problem("merge_pending");
       const is = (one, two) => to.ask("merge-base", "--is-ancestor", one, two).then(() => true, () => false);
       if (await is(commit, head)) return { commit: head, files: 0 };
@@ -817,7 +817,7 @@ export class Trees {
         next = (await to.ask("commit-tree", ...await this.signs(to.ask), "-p", head, "-p", commit, "-m", `Merge branch '${branch}' into ${into}`, made.tree)).trim();
       }
       const rows = records(await to.ask("diff", "--no-ext-diff", "--no-renames", "--raw", "--no-abbrev", "-z", head, next, "--"));
-      const files = rows.map(row => row.name), batch = new MergeFiles(project, to.git, rows);
+      const files = rows.map(row => row.name), batch = new MergeFiles(project, to.git, rows, to.common);
       const refuse = (names) => { if (names.length) throw Object.assign(problem("merge_open"), { files: names.slice(0, MOST_NAMED) }); };
       try {
         await this.moving(to, { branch: into, from: head, commit: next, why: `merge ${branch}: ${straight ? "Fast-forward" : "Merge made by consens."}` }, () => this.holding(to, async (ask) => {

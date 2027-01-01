@@ -505,7 +505,7 @@ test("a copy this program died over while it was made or went is gone with its n
   const { ids } = await answered(made, { "a.txt": "new\n" });
   const own = ids.map((id) => path.basename(app.store.get(id).folder)).sort();
   const { copies } = app.runs.projects;
-  copies.leaving((await copies.make(project, "Nobody")).id);
+  await copies.leaving((await copies.make(project, "Nobody")).id);
   const { id } = await copies.make(project, "Half");
   const { ready: _ready, ...half } = JSON.parse(fs.readFileSync(copies.path(id, "copy.json"), "utf8"));
   copies.save(half);

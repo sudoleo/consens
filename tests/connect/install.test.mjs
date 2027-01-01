@@ -367,8 +367,8 @@ test("doctor explains why a different folder was spared", async (t) => {
   const driver = { look: async () => ({ state: "ready" }) };
   const lines = await examine({ paths, service: { installed: () => true }, drivers: { claude: driver, chatgpt: driver }, minutes: async () => null, sandbox: async () => true });
   const [, key] = lines.find(([, name]) => name === "doctor.copy_kept");
-  assert.match(say(key, "de"), /anderer Ordner.*nicht gelöscht/);
-  assert.match(say(key, "en"), /different folder.*left untouched/);
+  assert.match(say(key, "de"), /nicht sicher entfernen.*Prüfe die Kopie/);
+  assert.match(say(key, "en"), /could not safely remove.*Check the copy/);
 });
 
 test("status names the installed Claude binary even before a new PATH takes effect", t => {

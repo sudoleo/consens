@@ -9,7 +9,7 @@ import { tempDir } from "./helpers.mjs";
 
 const posix = { skip: process.platform === "win32" };
 const text = (words, mode = 0o644) => (words === null ? null : { bytes: Buffer.from(words), sum: sumOf(Buffer.from(words)), mode });
-const NAMES = { fresh: ".consens-1.new", aside: ".consens-1.old" };
+const NAMES = { get recovery() { return tempDir(); }, fresh: ".consens-1.new", aside: ".consens-1.old" };
 
 function place(files = {}) {
   const folder = path.join(tempDir(), "project");
@@ -80,7 +80,7 @@ test("what somebody else saved stays, whenever they did", (t) => {
 for (const step of ["linkSync", "unlinkSync"]) {
   test(`two saves during the exchange both survive (${step})`, (t) => {
     const { folder, at, read } = place({ "a.txt": "mine" });
-    before(t, step, 2, () => {
+    before(t, step, step === "linkSync" ? 2 : 3, () => {
       fs.writeFileSync(at(NAMES.aside), "late");
       fs.writeFileSync(at("a.txt"), "another save");
     });
@@ -145,7 +145,7 @@ test("cut off at any step, the next start leaves one of the two versions and not
           return done;
         };
       }
-      const names = besides();
+      const names = { ...besides(), recovery: tempDir() };
       try { exchange(folder, "a.txt", now, next, names); } catch (error) { assert.equal(error.code, "DEAD"); }
       Object.assign(fs, real);
       const done = mend(folder, "a.txt", now, next, names);

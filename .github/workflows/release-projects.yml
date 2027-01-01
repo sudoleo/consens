@@ -22,5 +22,41 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci --ignore-scripts
+      - if: runner.os == 'Linux'
+        run: |
+          npm run build
+          git add -A static/dist
+          git diff --cached --binary -- static/dist > bundle.patch
+      - if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v7
+        with:
+          name: web
+          path: bundle.patch
+      - if: always() && runner.os == 'Linux'
+        run: npm test -- tests/js/connect-copy.test.mjs
+      - if: always()
+        run: node --test --test-force-exit tests/connect/retention.test.mjs tests/connect/git_contents.test.mjs
+      - if: always()
+        shell: bash
+        run: node --import ./tests/connect/no_fsync.mjs --test --test-force-exit tests/connect/{coordinate,setup,install,exchange,undo,project,projects,twin,tree,repository}.test.mjs
+  selection:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 50
+      - uses: actions/setup-python@v7
+        with:
+          python-version-file: .python-version
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
       - run: |
-          node --test --test-name-pattern="retention: (installed packages|a busy|a long|a volume)" tests/connect/retention.test.mjs tests/connect/twin.test.mjs
+          python -m venv venv
+          venv/bin/python -m pip install -q -r requirements-test.txt
+          npm ci --ignore-scripts
+          npm run build
+          pwsh ./dev.ps1 check changed -Base 0f04e31ab

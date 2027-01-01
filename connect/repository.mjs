@@ -100,10 +100,12 @@ export const parts = (text) => text.split("\0").slice(0, -1);
 // Inspect hidden entries only in the throwaway index. Never write through them.
 export async function recheck(ask, selected = null, listed = null) {
   const lines = listed || parts(await ask("ls-files", "-v", "--stage", "-z"));
+  // update-index would turn intent-to-add into a staged empty file.
+  const intents = new Set(parts(await ask("diff-files", "--no-ext-diff", "--diff-filter=A", "--name-only", "-z")));
   const records = [];
   for (const line of lines) {
     const name = line.slice(line.indexOf("\t") + 1);
-    if (selected && !selected.has(name)) continue;
+    if (intents.has(name) || (selected && !selected.has(name))) continue;
     if (name.includes("\ufffd")) throw new Error("unreadable");
     if (!/^[HhSs] (100644|100755|120000) [0-9a-f]+ 0\t/.test(line) || (selected && !line.startsWith("H "))) {
       if (selected) throw Object.assign(new Error("merge_open"), { code: "merge_open", files: [name] });

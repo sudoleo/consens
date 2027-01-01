@@ -6,7 +6,7 @@ import path from "node:path";
 import { createHash, randomBytes } from "node:crypto";
 import { setImmediate } from "node:timers/promises";
 
-import { inside } from "./exchange.mjs";
+import { inside, restoreName } from "./exchange.mjs";
 import { parts } from "./repository.mjs";
 import { contentOf, copyPlain, openNoLinks } from "./workspace.mjs";
 
@@ -54,11 +54,13 @@ export function records(raw) {
 }
 
 export class MergeFiles {
-  constructor(project, git, rows) {
+  constructor(project, git, rows, common = git) {
     this.project = project;
     this.git = git;
     this.rows = rows;
-    this.dir = path.join(git, "consens-merge");
+    // Removing a linked worktree also removes its private Git directory.
+    this.common = common;
+    this.dir = path.join(common, "consens-merge");
     this.stage = path.join(this.dir, "new");
     this.old = path.join(this.dir, "old");
     this.original = path.join(this.dir, "original");
@@ -76,13 +78,21 @@ export class MergeFiles {
           row.stored = value.stored;
         } catch { throw problem("merge_open", row.name); }
       }
-      if (i % 512 === 511) await setImmediate();
+      if (i % 64 === 63) await setImmediate();
     }
   }
 
   async prepare(ask, head, next) {
     fs.mkdirSync(this.dir, { mode: 0o700 });
     this.owned = true;
+    // Test with our own files. A probe must never be another name for an
+    // editor's file, even for an instant before an unexpected exit.
+    const probe = path.join(this.dir, "probe");
+    fs.writeFileSync(probe, "", { flag: "wx" });
+    try { fs.linkSync(probe, probe + ".link"); }
+    catch { throw problem("merge_volume"); }
+    fs.unlinkSync(probe + ".link");
+    fs.unlinkSync(probe);
     for (const dir of [this.stage, this.old, this.undo]) fs.mkdirSync(dir, { mode: 0o700 });
     const index = path.join(this.dir, "index.before");
     fs.copyFileSync(this.index, index, fs.constants.COPYFILE_EXCL);
@@ -107,14 +117,14 @@ export class MergeFiles {
         sync(saved);
       }
       if (row.put) row.after = version(this.stage, native(row.name)).sum;
-      if (i % 512 === 511) await setImmediate();
+      if (i % 64 === 63) await setImmediate();
     }
     const plan = path.join(this.dir, "plan.json");
-    fs.writeFileSync(plan, JSON.stringify({ head, next, before: this.before, after: this.after, files: this.rows }), { flag: "wx", mode: 0o600 });
+    fs.writeFileSync(plan, JSON.stringify({ head, next, project: this.project, git: this.git, before: this.before, after: this.after, files: this.rows }), { flag: "wx", mode: 0o600 });
     sync(plan);
     syncDir(this.original);
     syncDir(this.dir);
-    syncDir(this.git);
+    syncDir(this.common);
   }
 
   async install() {
@@ -140,11 +150,11 @@ export class MergeFiles {
         if (error.code === "merge_recover") throw error;
         throw problem("merge_open", row.name);
       }
-      if (i % 256 === 255) await setImmediate();
+      if (i % 64 === 63) await setImmediate();
     }
     syncDir(this.old);
     for (const [i, row] of this.rows.entries()) {
-      if (i % 512 === 511) await setImmediate();
+      if (i % 64 === 63) await setImmediate();
       if (row.moved && version(this.old, row.slot).sum !== row.before) throw problem("merge_open", row.name);
     }
   }
@@ -159,13 +169,12 @@ export class MergeFiles {
         const kept = path.join(this.undo, row.slot);
         fs.renameSync(target, kept);
         if (version(this.undo, row.slot).sum !== row.after) {
-          fs.linkSync(kept, target);
+          restoreName(kept, target);
           throw problem("merge_recover");
         }
       }
       if (row.moved) {
-        fs.linkSync(saved, target);
-        fs.unlinkSync(saved);
+        restoreName(saved, target);
       }
     });
   }
@@ -187,28 +196,25 @@ export class MergeFiles {
 
   async finish(committed) {
     if (!this.owned) return;
-    let keep = false;
+
     if (!committed) {
       let failed = false;
-      for (const row of this.rows.slice().reverse()) {
+      for (const [i, row] of this.rows.slice().reverse().entries()) {
+        if (i % 64 === 63) await setImmediate();
         if (!row.moved && !row.installed) continue;
         try { this.restore(row); } catch { failed = true; }
       }
       try { this.restoreIndex(); } catch { failed = true; }
       if (failed) throw problem("merge_recover");
     }
-    for (const [i, row] of this.rows.entries()) {
-      if (i % 512 === 511) await setImmediate();
-      if (committed && row.moved) {
-        if (version(this.old, row.slot).sum !== row.before) { keep = true; continue; }
-        if (!row.stored) {
-          keep = true;
-          if (contentOf(this.original, row.slot) === row.before.split(":")[0]) fs.unlinkSync(path.join(this.original, row.slot));
-        } else fs.unlinkSync(path.join(this.old, row.slot));
-      }
-      if (!committed && row.installed && exists(path.join(this.undo, row.slot)) && version(this.undo, row.slot).sum !== row.after) throw problem("merge_recover");
+    if (!this.rows.some(row => row.moved || row.installed)) {
+      await fs.promises.rm(this.dir, { recursive: true, maxRetries: 3 });
+      return;
     }
-    if (keep) fs.renameSync(this.dir, path.join(this.git, "consens-saved-" + randomBytes(8).toString("hex")));
-    else fs.rmSync(this.dir, { recursive: true, maxRetries: 3 });
+    // A successful merge can outlive an editor's last write. Keep the
+    // original inode, including when its bytes are already in Git.
+    const destination = path.join(this.common, "consens-saved-" + randomBytes(8).toString("hex"));
+    fs.renameSync(this.dir, destination);
+    syncDir(this.common);
   }
 }

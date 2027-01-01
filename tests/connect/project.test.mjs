@@ -511,7 +511,7 @@ test("a copy this program died over while it went is found again and goes", asyn
   const { project, copies } = place(t);
   for (const moved of [true, false]) {
     const { id, folder } = await copies.make(project, "x");
-    copies.leaving(id);
+    await copies.leaving(id);
     if (moved) fs.renameSync(folder, path.join(path.dirname(folder), `.${path.basename(folder)}.leaving`));
     const restarted = new Copies(copies);
     await restarted.tidy(new Set());
@@ -572,7 +572,7 @@ for (const discard of [true, false]) {
     const file = path.join(folder, "a");
     fs.linkSync(file, path.join(folder, "b"));
     if (discard) copies.prepareDiscard(id, (await copies.unsaved(id)).snapshot);
-    copies.leaving(id);
+    await copies.leaving(id);
     const before = fs.statSync(file, { bigint: true });
     await new Promise(resolve => setTimeout(resolve, 20));
     fs.chmodSync(file, 0o400);
@@ -803,7 +803,7 @@ test("after a deletion was recorded, a restart spares a different folder at the 
   for (const moved of [false, true]) {
     const { project, copies, put } = place(t);
     const { id, folder } = await copies.make(project, "x");
-    copies.leaving(id);
+    await copies.leaving(id);
     const aside = path.join(path.dirname(folder), `.${path.basename(folder)}.leaving`);
     fs.renameSync(folder, moved ? aside : `${folder}-moved`);
     const bytes = Buffer.from([255, 0, 1, 2]);
@@ -1321,7 +1321,7 @@ test("restarted cleanup cannot assume a previously marked copy is safe with a mi
   for (const marker of ["", "MERGE_HEAD", "REVERT_HEAD", "rebase-apply", "sequencer", "BISECT_LOG", "index.lock"]) {
     const { project, copies, put, read } = place(t, { "a.txt": "a", ".git/HEAD": "ref: refs/heads/main\n", ".git/refs/heads/main": "1".repeat(40) });
     const { id, folder } = await copies.make(project, "x");
-    copies.leaving(id);
+    await copies.leaving(id);
     if (!marker) fs.renameSync(project, project + "-away");
     else if (["rebase-apply", "sequencer"].includes(marker)) fs.mkdirSync(path.join(folder, ".git", marker));
     else put(folder, { [`.git/${marker}`]: "pending" });
@@ -1536,7 +1536,7 @@ test("incomplete scans never authorize a discard and one damaged record does not
 test("a missing workspace drive cannot be mistaken for a completed removal", async t => {
   const { project, copies } = place(t);
   const { id, folder } = await copies.make(project, "x");
-  copies.leaving(id);
+  await copies.leaving(id);
   fs.renameSync(copies.files, copies.files + "-away");
   fs.mkdirSync(copies.files);
   await new Copies(copies).tidy(new Set());

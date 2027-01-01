@@ -85,6 +85,8 @@ export class Api {
     this.copySession = randomBytes(32).toString("hex");
     this.shortening = new Shortening(runs);
     this.arriving = new Map();
+    this.receipts = new Map();
+    this.listings = new Map();
     this.objections = new Objections({ store, place: (id) => runs.placeOf(id) });
     this.whole = new Whole(runs, reviews.mender, { repository, objections: this.objections });
     this.carried = new Carried(runs);
@@ -831,12 +833,40 @@ export class Api {
     return this.written(asked, () => projects.take(id, { undo, names: paths && new Set(paths) }), id);
   }
 
+  // A relay deadline ends the request, not the disk operation. A receipt
+  // can only read this browser's result and never repeats a write.
+  async copyAction(asked, id, action, work) {
+    const device = this.access.admit(asked, { always: true });
+    const { check, wait } = asked.json;
+    if (check === undefined && wait !== true) return work();
+    const key = check === undefined ? randomBytes(16).toString("hex") : check;
+    let item = this.receipts.get(key);
+    if (check !== undefined) {
+      if (!item || item.device !== device || item.id !== id || item.action !== action) return refuse(409, "copy_unknown_result");
+    } else {
+      if (this.receipts.size >= 64) return refuse(409, "folder_busy");
+      const result = work().catch(error => refuse(500, noSpace(error) ? "disk_full" : "program_error"));
+      item = { device, id, action, result };
+      this.receipts.set(key, item);
+      result.then(() => setTimeout(() => this.receipts.delete(key), 60_000).unref());
+    }
+    let timer;
+    try {
+      const response = await Promise.race([item.result, new Promise(resolve => { timer = setTimeout(resolve, 2000); })]);
+      if (!response) return json(202, { status: "working", check: key });
+      this.receipts.delete(key);
+      return response;
+    } finally { clearTimeout(timer); }
+  }
+
   /** Merges the branch of a chat's worktree into the one the project is on (projects.mjs). The click covers what the page has shown, and nothing that came since. */
-  async merge(asked, id) {
-    const { json: { shown } } = asked;
+  merge(asked, id) {
+    return this.copyAction(asked, id, "merge", () => this.mergeNow(asked.json.shown, id));
+  }
+
+  async mergeNow(shown, id) {
     const word = (value) => typeof value === "string" && value.length > 0 && value.length <= 500;
     if (!shown || ![shown.branch, shown.into].every(word) || ![shown.commit, shown.head].every((one) => COMMIT.test(one || "")) || !Number.isSafeInteger(shown.open) || !/^[0-9a-f]{64}$/.test(shown.seen || "")) return refuse(422, "invalid_request");
-    this.access.admit(asked, { always: true });
     try {
       const { branch, into, files } = await this.runs.projects.merge(id, shown, { undo: this.runs.undo, idle: () => !this.runs.shut && !this.runs.going.has(id) && !this.runs.of(id).length });
       this.runs.tasks.changed(id);
@@ -930,9 +960,11 @@ export class Api {
   }
 
   /** The signed yes must name the copy and the state from this particular warning. */
-  async rejoin(asked, id) {
-    const { json: { sure, copy, seen } } = asked;
-    this.access.admit(asked, { always: true });
+  rejoin(asked, id) {
+    return this.copyAction(asked, id, "drop", () => this.rejoinNow(asked.json, id));
+  }
+
+  async rejoinNow({ sure, copy, seen, wait }, id) {
     const { twin, apart } = this.store.get(id);
     if (!twin && !apart) return success({ project: publicProject(this.store.get(id)) });
     await this.runs.projects.settled(id);
@@ -941,7 +973,7 @@ export class Api {
     if (run) return refuse(409, "folder_busy", "An answer is at work in this folder.", this.runs.atWork(run.folder) || { chat: id, title: "" });
     this.runs.going.add(id);
     try {
-      const lost = await this.runs.projects.rejoin(id, sure === true ? { copy, seen } : null, async () => {
+      const lost = await this.runs.projects.rejoin(id, sure === true ? { copy, seen } : wait === true && twin ? { sizes: true } : null, async () => {
         this.runs.closeWarm(id);
         await this.hosting.running.forget(id);
         await Promise.all([...this.runs.leaving]);
@@ -951,7 +983,7 @@ export class Api {
     } finally {
       this.runs.going.delete(id);
     }
-    return success({ project: publicProject(this.store.get(id)) });
+    return success({ project: publicProject(this.store.get(id)), ...(wait && twin ? { saved: true } : {}) });
   }
 
   /** What a chat changed in its copy of the project and the project does not have (projects.mjs). */
@@ -962,7 +994,30 @@ export class Api {
     if ((chat?.apart === "automatic" || chat?.started_by) && !this.runs.projects.planted(chat.twin?.id) && this.runs.coordination?.fresh(id) && this.runs.projects.there(id)) {
       return json(200, { own: true, files: [], left: 0, delivery: chat.brought?.state === "waits" ? "waits" : "pending" });
     }
-    return json(200, await this.runs.projects.changes(id));
+    const projects = this.runs.projects, copy = chat?.twin?.id;
+    if (!copy || !projects.planted(copy) || !projects.there(id)) return json(200, await projects.changes(id));
+    // Coalesce refreshes while the complete comparison is running. A
+    // provisional result has no approval token, even in an older browser.
+    let item = this.listings.get(copy);
+    if (!item) {
+      item = { result: projects.changes(id) };
+      this.listings.set(copy, item);
+      const expire = () => { if (this.listings.get(copy) === item) this.listings.delete(copy); };
+      item.result.then(() => setTimeout(expire, 30_000).unref(), expire);
+    }
+    let timer;
+    try {
+      const full = await Promise.race([item.result, new Promise(resolve => { timer = setTimeout(resolve, 850); })]);
+      if (this.store.get(id)?.twin?.id !== copy || !projects.there(id)) return refuse(409, "folder_gone");
+      if (full) {
+        this.listings.delete(copy);
+        return json(200, full);
+      }
+      item.quick ??= projects.copies.changes(copy, projects.permission(id), false, { preview: true }).catch(() => ({ files: [], left: 0 }));
+      const preview = await item.quick;
+      if (this.store.get(id)?.twin?.id !== copy || !projects.there(id)) return refuse(409, "folder_gone");
+      return json(200, { ...preview, own: true, checking: true, delivery: "pending" });
+    } finally { clearTimeout(timer); }
   }
 
   /** The file is named in the body, for an address ends up in logs. */

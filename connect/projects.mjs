@@ -272,7 +272,7 @@ export class Projects {
       });
       if (!made) return "folder_gone";
       if (!valid() || !this.copies.ours(made)) return "folder_gone";
-      this.rememberDiscard(this.store.get(id));
+      await this.rememberDiscard(this.store.get(id));
       pause();
       if (!valid() || !this.copies.ours(made)) return "folder_gone";
       const { takes: _takes, replaces: _replaces, ...now } = this.store.get(id);
@@ -341,7 +341,7 @@ export class Projects {
       // lacks different files. Keep the names and both digests local.
       const state = [copy, lost.snapshot, lost.comparison, lost.files, lost.git, lost.pushed, [...lost.names].sort(), lost.grown];
       const seen = createHash("sha256").update(JSON.stringify(state)).digest("hex");
-      if (!final || consent?.copy !== copy || consent.seen !== seen) return { files: lost.files, git: lost.git, copy, seen, savesFiles: true };
+      if (!final || consent?.copy !== copy || consent.seen !== seen) return { files: lost.files, git: lost.git, copy, seen, savesFiles: true, ...(lost.dependencies ? { dependencies: true } : {}), ...(consent?.sizes ? { bytes: lost.bytes } : {}) };
     }
     if (consent?.spare && (!consent.idle() || (lost.files && !consent.keep) || lost.git || lost.pushed)) return { unavailable: true };
     if (lost && (lost.git || lost.files !== lost.rest?.length)) return { unavailable: true, reason: "copy_uncertain" };
@@ -355,13 +355,22 @@ export class Projects {
     const { open: _open, ...found } = lost?.grown || {}, grown = found.commit ? found : null, stands = grown?.branch || waits?.branch || pinned || lost?.stands;
     const resume = consent?.spare ? grown || (apart === true && this.planted(twin?.id) ? { from: this.copies.get(twin.id).tree.from } : null) : null;
     try {
-      this.rememberDiscard(chat);
-      if (twin) this.copies.prepareDiscard(twin.id, lost.snapshot, grown?.branch, kept, lost.matches);
+      await this.rememberDiscard(chat);
+      if (twin) {
+        this.copies.prepareDiscard(twin.id, lost.snapshot, grown?.branch, kept, lost.matches);
+        try { this.copies.park(twin.id, lost); }
+        catch (error) {
+          this.copies.unpark(twin.id);
+          if (["EACCES", "EBUSY", "EPERM"].includes(error.code)) return { unavailable: true, reason: "copy_busy" };
+          if (error.code === "EXDEV") return { unavailable: true, reason: "copy_volume" };
+          if (error.code === "changed") return { unavailable: true, reason: "copy_uncertain" };
+          throw error;
+        }
+      }
       // The intent and the end of the chat's claim must survive a crash together.
       this.store.save({ ...chat, ...(resume ? { apart, resume } : {}), moved: { after: chat.turn_count, ...(twin ? { discarded: twin.id } : {}), ...(consent?.spare ? { spare: true } : {}), ...(kept?.folder ? { kept: kept.folder } : {}), lost: files.slice(0, MOST.most), more: Math.max(0, files.length - MOST.most), ...(lost?.pushed ? { pushed: lost.pushed } : {}), ...(stands ? { stands } : {}), ...(pinned && pinned !== stands ? { pinned } : {}), ...(resume ? grown ? { resumed: true } : { again: true } : {}) } });
     } catch (error) {
-      // The chat keeps its copy, so nothing was put aside.
-      if (kept?.folder && this.store.get(id)?.twin) await removeWorkspace(this.copies.files, kept.folder, kept.made).catch(() => {});
+      if (twin && this.store.get(id)?.twin?.id === twin.id) this.copies.unpark(twin.id);
       throw error;
     }
     if (kept?.folder) this.keeps(id, kept.folder);
@@ -380,9 +389,9 @@ export class Projects {
   }
 
   // A previous discard may have stopped before its own copy.json was marked.
-  rememberDiscard(chat) {
+  async rememberDiscard(chat) {
     const previous = chat.moved?.discarded;
-    if (previous && /^[0-9a-f]{16}$/.test(previous)) this.copies.leaving(previous);
+    if (previous && /^[0-9a-f]{16}$/.test(previous)) await this.copies.leaving(previous);
   }
 
   /** What would go with the copy of a chat. What was committed there and pushed is not lost, whatever the project has. */
@@ -530,7 +539,7 @@ export class Projects {
     const chat = this.store.get(id);
     if (!chat?.copy) return;
     const { copy, ...rest } = chat;
-    this.copies.leaving(copy, chosen);
+    await this.copies.leaving(copy, chosen);
     this.store.keep({ ...rest, folder: "", folder_at: "", sessions: {}, past: sessionsOf(chat) });
     await free;
     await this.setups?.end(copy);

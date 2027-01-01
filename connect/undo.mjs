@@ -126,6 +126,13 @@ export class Undo {
     this.steps = new Set();
   }
 
+  recovery() {
+    const dir = path.join(path.dirname(this.store.dir), "recovery");
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    if (fs.realpathSync(dir) !== dir) throw new Error("folder");
+    return dir;
+  }
+
   dir(chat) { return this.store.path(chat, "undo"); }
 
   file(chat, turn) { return path.join(this.dir(chat), `${turn}.json`); }
@@ -315,7 +322,7 @@ export class Undo {
       this.store.write(this.file(chat, turn), record);
       let changed;
       try {
-        changed = exchange(folder, file.path, now, next, names);
+        changed = exchange(folder, file.path, now, next, { ...names, recovery: this.recovery() });
       } catch (error) {
         this.finish(chat, turn, record);
         throw error;
@@ -358,7 +365,7 @@ export class Undo {
     // Recovery can also be requested by another click, outside its own reservation.
     if ([...this.steps].some(step => step.copying && !separate(step.folder, record.folder))) no("folder_busy");
     const file = record.files.find((one) => one.path === name);
-    if (mend(record.folder, name, from, to, { fresh, aside }) && file && Boolean(file.back) !== back) this.became(record, file, back, from, to, after);
+    if (mend(record.folder, name, from, to, { fresh, aside, recovery: this.recovery() }) && file && Boolean(file.back) !== back) this.became(record, file, back, from, to, after);
     this.over(chat, turn, record);
     return true;
   }

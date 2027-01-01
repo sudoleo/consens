@@ -234,7 +234,11 @@ test("guard: a skipped build directory is not proof that its contents exist else
   fs.mkdirSync(path.join(folder, "node_modules"));
   write(folder, "only here", "node_modules/draft");
   const lost = await copies.unsaved(id, () => true, true, true);
-  assert.ok(lost.git || lost.rest.some(entry => entry.name === "node_modules/draft"));
+  assert.equal(lost.dependencies, true);
+  copies.prepareDiscard(id, lost.snapshot);
+  await copies.drop(id, { checked: true });
+  const dir = copies.recovery(), slot = fs.readdirSync(dir).find(name => name.startsWith("copy-"));
+  assert.equal(read(path.join(dir, slot, "files"), "node_modules/draft"), "only here");
 });
 
 test("guard: a staged file with a second version on disk cannot be discarded", async t => {
@@ -282,14 +286,14 @@ test("guard: a late staging operation during removal keeps the index", async t =
   copies.prepareDiscard(id, lost.snapshot);
   const { git: area } = copies.get(id).tree;
   const blob = git(project, "rev-parse", "HEAD:.gitignore");
-  const { unlinkSync } = fs;
+  const { renameSync } = fs;
   let staged = false;
-  t.mock.method(fs, "unlinkSync", file => {
-    if (!staged && file.includes("." + path.basename(folder) + ".leaving")) {
+  t.mock.method(fs, "renameSync", (from, to) => {
+    renameSync(from, to);
+    if (!staged && from === folder) {
       staged = true;
-      git(project, "--git-dir=" + area, "--work-tree=" + path.dirname(file), "update-index", "--cacheinfo", "100644", blob, "a");
+      git(project, "--git-dir=" + area, "--work-tree=" + to, "update-index", "--cacheinfo", "100644", blob, "a");
     }
-    return unlinkSync(file);
   });
   await copies.drop(id, { checked: true });
   assert.equal(staged, true);
@@ -447,7 +451,7 @@ test("guard: the project can lose its matching file after the discard check", as
 test("guard: retiring a worktree keeps the original bytes from a merge into it", async t => {
   const { project, copies, id, folder, trees } = await setup(t, "a text eol=crlf\n");
   const other = await copies.make(project, "another");
-  const before = read(folder), area = copies.get(id).tree.git;
+  const before = read(folder), area = copies.get(id).tree.common;
   assert.ok(before.includes("\r\n"));
   write(other.folder, "changed\n");
   git(other.folder, "commit", "-qam", "answer");
@@ -459,10 +463,7 @@ test("guard: retiring a worktree keeps the original bytes from a merge into it",
   assert.ok(dir);
   const old = path.join(area, dir, "old", "0");
   assert.equal(fs.readFileSync(old, "utf8"), before);
-  const warning = await copies.unsaved(id);
   fs.renameSync(folder, path.join(path.dirname(project), "moved"));
-  const released = await copies.release(id);
+  assert.equal(await copies.release(id), true);
   assert.equal(fs.readFileSync(old, "utf8"), before);
-  assert.equal(released, false);
-  assert.equal(warning.git, true);
 });

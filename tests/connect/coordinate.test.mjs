@@ -969,9 +969,13 @@ test("what the person answered a task stands at it, and nowhere else", async (t)
   assert.equal(app.store.get(a).decided, undefined, "an answer that does not count is none");
   assert.equal(app.runs.decide(a, run.request, hold.id, { action: "choose", choice: 1 }), "");
   assert.equal(app.runs.decide(a, run.request, hold.id, { action: "choose", choice: 1 }), "", "the same click again");
-  // The result names the question, so the fake asks the same in the project chat.
+  // A quoted question cannot itself start a new choice in the parent.
+  await one.quiet();
+  assert.ok(one.reports().length);
+  const ownQuestion = one.say(one.main, "choose");
   const own = await until(() => app.runs.running.get(one.main)?.holds.hold && app.runs.running.get(one.main));
   assert.equal(app.runs.decide(one.main, own.request, own.holds.hold.id, { action: "choose", choice: 0 }), "");
+  await ownQuestion;
   await one.quiet();
   assert.equal(app.store.get(one.main).decided, undefined, "only a task has them on its row");
   const row = (await one.server.ask("GET", "/bookmarks")).json.bookmarks.find(({ title }) => title === "A").task;

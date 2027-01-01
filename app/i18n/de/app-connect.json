@@ -1688,5 +1688,16 @@
   "Changes in this chat": "Änderungen aus diesem Chat",
   "Git details": "Git-Details",
   "Files by answer": "Dateien nach Antwort",
-  "Update Connect": "Connect aktualisieren"
+  "Update Connect": "Connect aktualisieren",
+  "Connect may still be working. Open Chat details to check the result before trying again.": "Connect arbeitet möglicherweise noch. Öffne „Details zum Chat“ und prüfe das Ergebnis, bevor du es erneut versuchst.",
+  "This drive can’t safely replace files. Use a project folder on a drive that supports hard links.": "Auf diesem Laufwerk kann Connect Dateien nicht sicher ersetzen. Verwende einen Projektordner auf einem Laufwerk, das Hardlinks unterstützt.",
+  "Connect couldn’t safely replace {files}. Nothing was overwritten. Check those files in your project before trying again.": "Connect konnte folgende Dateien nicht sicher ersetzen – {files}. Nichts wurde überschrieben. Prüfe die Dateien im Projekt, bevor du es erneut versuchst.",
+  "Checking file contents… You can keep using the chat.": "Connect prüft die Dateiinhalte. Du kannst im Chat weiterarbeiten.",
+  "Checking changes…": "Änderungen werden geprüft …",
+  "Checking files… You can keep using the chat.": "Connect prüft die Dateien. Du kannst im Chat weiterarbeiten.",
+  "Connect sets the folder aside for at least 24 hours (about {size} MB). Files without a verified copy stay on this computer.": "Connect bewahrt den Ordner mindestens 24 Stunden auf (etwa {size} MB). Dateien ohne bestätigte zweite Fassung bleiben auf diesem Computer.",
+  "This includes node_modules. Check the recovery folder before deleting any packages.": "Dazu gehört node_modules. Prüfe den Sicherungsordner, bevor du Pakete löschst.",
+  "Connect couldn’t move the folder. Close programs using the copy, then discard it again.": "Connect konnte den Ordner nicht verschieben. Schließe Programme, die die Kopie verwenden, und versuche noch einmal, sie zu verwerfen.",
+  "The copy and its backup folder are on different drives. Keep the copy and move your files to the project manually.": "Die Kopie und der Sicherungsordner liegen auf verschiedenen Laufwerken. Behalte die Kopie und übertrage deine Dateien von Hand ins Projekt.",
+  "The folder is set aside. This chat now works in the project.": "Der Ordner wurde beiseitegelegt. Dieser Chat arbeitet jetzt im Projekt."
 }
