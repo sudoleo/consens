@@ -287,7 +287,7 @@ export class RealChatGPT {
     return command && !signal?.aborted && owner === this.whose().owner ? readCodexUsage({ command, user, workspace, signal }) : null;
   }
 
-  async open({ workspace, reads, tmp, model, effort, commands, access, session, instructions, home, tools, servers, memory, review, mend, copy, onIdleLimits, search }) {
+  async open({ workspace, reads, project, tmp, model, effort, commands, access, session, instructions, home, tools, servers, memory, review, mend, copy, onIdleLimits, search }) {
     const registration = this.account.registration;
     const command = await this.program.ensure();
     // Asked here so that a sign-in that ended says so, instead of a program that cannot start.
@@ -301,7 +301,7 @@ export class RealChatGPT {
     const opened = new ChatGPTSession({
       command, codexHome, workspace: mend ? privateDir(path.join(copy, "empty")) : workspace, tmp, model, effort: mend || review ? passedOn(effort, "") : effort, session, instructions, onIdleLimits, search, onSpent: this.onSpent, tokenCommand: [...this.tokenCommand, registration],
       token, log: this.log,
-      ...(mend ? { commands: "", mend } : { commands, access, reads, tools, servers, memory, review }),
+      ...(mend ? { commands: "", mend } : { commands, access, reads, project, tools, servers, memory, review }),
       ...(mend || review ? {} : { fast: () => this.fast() }),
     });
     opened.ready.then(() => { passOn(path.join(codexHome, "models_cache.json"), shared); takeBack(); }).catch(() => {});

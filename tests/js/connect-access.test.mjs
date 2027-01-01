@@ -840,6 +840,48 @@ describe('Full auto', () => {
     return booted;
   };
 
+  it('shows the computer default at the folder button, preserves a chat veto and sends the choice only to a capable computer', async () => {
+    const access = { auto_folder: true, full_auto: true };
+    const { App } = await boot({ auto: 1, access });
+    expect(App.connectAccess.shown().tucked).toBe(false);
+    expect(App.connectAccess.here().auto).toBe(true);
+    expect(await App.connectAccess.forMessage(DEVICE)).toEqual({ ...project('all'), follow_auto: true });
+    await App.connectAccess.setAuto(false);
+    expect(App.connectAccess.here().auto).toBe(false);
+    expect(await App.connectAccess.forMessage(DEVICE)).toEqual({ ...project('all'), auto: false });
+    const existing = await inChat({ access, has: { access: 'all', auto_off: true } });
+    expect(existing.App.connectAccess.here().auto).toBe(false);
+    const old = await boot({ auto: 1, access: { auto_folder: true } });
+    expect(await old.App.connectAccess.forMessage(DEVICE)).toEqual(project('all'));
+  });
+
+  it('shows the chat choice between sending and receiving the next list of chats', async () => {
+    const { App } = await inChat({ access: { full_auto: true }, has: { auto_off: true } });
+    const a = App.connectAccess;
+    const message = await a.forMessage(DEVICE, OWN);
+    a.going(DEVICE, OWN, message);
+    a.sent(DEVICE, OWN, message);
+    expect(a.here().auto).toBe(false);
+    const fresh = { ...project('all'), auto: false };
+    App.connect.learn(NEXT, project('all'));
+    a.going(DEVICE, NEXT, fresh);
+    expect(a.known(DEVICE, NEXT)).toEqual(fresh);
+    a.sent(DEVICE, NEXT, fresh);
+    expect(App.connect.project(NEXT).auto_off).toBe(true);
+  });
+
+  it('keeps an explicit off in a draft across levels and reloads', async () => {
+    const options = { auto: 1, access: { auto_folder: true, full_auto: true } };
+    const { App, w } = await boot(options);
+    await App.connectAccess.setAuto(false);
+    await App.connectAccess.choose('own');
+    await App.connectAccess.choose('all');
+    expect(App.connectAccess.here().auto).toBe(false);
+    const kept = JSON.parse(w.sessionStorage.getItem('consensio.planWork.v1'))[DEVICE];
+    const reload = await boot({ ...options, kept });
+    expect(await reload.App.connectAccess.forMessage(DEVICE)).toEqual({ ...project('all'), auto: false });
+  });
+
   it('is offered where a question can come, by a program that knows it', async () => {
     const { App, shown } = await boot({ auto: 1 });
     await App.connectAccess.choose('folder', FOLDER);
@@ -953,12 +995,12 @@ describe('Full auto', () => {
     const labels = card => [...card.querySelectorAll('button')].map(button => button.textContent);
     const command = { kind: 'command', command: 'make', why: '', folder: '' }, project = { kind: 'network', host: 'cdn.example', page: true, loads: true };
     App.seenOrder = row => row;
-    expect(labels(draw({ auto: true, access: command }))).toEqual(['Don’t allow', 'Don’t ask again in this chat', 'Allow once']);
-    expect(labels(draw({ access: command }))).toEqual(['Don’t allow', 'Always allow in this chat', 'Allow once']);
+    expect(labels(draw({ auto: true, access: command }))).toEqual(['Don’t allow', 'Turn on Full auto for this chat', 'Allow once']);
+    expect(labels(draw({ access: command }))).toEqual(['Don’t allow', 'Always allow this command in this chat', 'Allow once']);
     expect(labels(draw({ access: project }))).toEqual(['Don’t allow', 'Allow for this chat']);
     // Asked by a task, over the field of its project chat (order-asks.js): what holds from here on holds there.
     expect([{ auto: true, access: command }, { access: command }, { access: project }].map(hold => labels(draw(hold, { elsewhere: true }))))
-      .toEqual([['Don’t allow', 'Don’t ask again in this task', 'Allow once'], ['Don’t allow', 'Always allow in this task', 'Allow once'], ['Don’t allow', 'Allow for this task']]);
+      .toEqual([['Don’t allow', 'Turn on Full auto for this task', 'Allow once'], ['Don’t allow', 'Always allow this command in this task', 'Allow once'], ['Don’t allow', 'Allow for this task']]);
     const card = draw({ auto: true, access: { ...project, whole: true } });
     expect(card.querySelector('h2').textContent).toBe('May the project load from the web, starting with cdn.example?');
     [...card.querySelectorAll('button')].slice(1).forEach(button => button.click());

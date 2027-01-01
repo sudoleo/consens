@@ -40,8 +40,8 @@ export class Holds {
    * project, "back" for one that had one and "project" otherwise. What was allowed for good in one of them
    * does not hold in the other, although the folder is called the same.
    */
-  constructor({ show, remembered = () => ({}), remember = () => {}, free = () => false, offers = () => false, signed = false, readOnly = false, seconds = HOLD_SECONDS, where = () => "project", onChange = () => {} }) {
-    Object.assign(this, { show, remembered, remember, free, offers, signed, readOnly, seconds, where, onChange });
+  constructor({ show, remembered = () => ({}), remember = () => {}, free = () => false, offers = () => false, signed = false, readOnly = false, coordinator = false, seconds = HOLD_SECONDS, where = () => "project", onChange = () => {} }) {
+    Object.assign(this, { show, remembered, remember, free, offers, signed, readOnly, coordinator, seconds, where, onChange });
     this.queue = [];
     this.open = null;
     this.refused = new Set();
@@ -81,10 +81,13 @@ export class Holds {
   known({ command, folder = "", host, page, loads, stays, once, cloud, computer }) {
     // A provider cannot turn the parent’s Full auto or a saved grant into extra rights for a reader.
     if (this.readOnly && (command !== undefined || host !== undefined || cloud || computer)) return "deny";
-    if (computer) return "";
+    // A coordinator only runs commands inside the provider sandbox. No exception can be granted here.
+    if (this.coordinator && command !== undefined && !once) return "deny";
+    // The branch and the destination of a merge each need the person’s own yes.
+    if (computer || once) return "";
     if (cloud) return this.clouded ? "continue" : this.refused.has(CLOUD) ? "deny" : "";
     if ((command !== undefined || host !== undefined) && this.free()) return "continue";
-    if (stays || once) return "";
+    if (stays) return "";
     const { commands = [], hosts = [], pages = [], loads: all = false } = this.remembered();
     if (command !== undefined) return commands.some((entry) => entry.command === command && entry.folder === folder && (entry.where || "project") === this.where()) ? "continue" : "";
     if (host === undefined) return "";
@@ -118,7 +121,7 @@ export class Holds {
         ...(halt || (asks ? { ask: "choice", request: cut(question, TEXT), choices: options.map(({ label }) => cut(label, 200)), options: options.map(({ label, description }) => ({ label: cut(label, 200), description: cut(description, 1000) })), multiple: multiple === true }
           : cloud ? { access: { kind: "cloud", title: cut(cloud.title, 200), task: cut(cloud.task, TEXT) } }
           : computer ? { access: { kind: "computer" } }
-          : { ...(this.offers() ? { auto: true } : {}), access: host === undefined ? { kind: "command", command, why: cut(why, 500), folder: outside ? "" : cut(folder, 500), ...(outside ? { outside } : {}), ...(stays ? { stays } : {}), ...(once ? { once } : {}), ...(setup ? { setup: true } : {}) } : { kind: "network", host: cut(host, 300), ...(page ? { page } : {}), ...(loads ? { loads, whole: true } : {}) } })),
+          : { ...(!once && this.offers() ? { auto: true } : {}), access: host === undefined ? { kind: "command", command, why: cut(why, 500), folder: outside ? "" : cut(folder, 500), ...(outside ? { outside } : {}), ...(stays ? { stays } : {}), ...(once ? { once } : {}), ...(setup ? { setup: true } : {}) } : { kind: "network", host: cut(host, 300), ...(page ? { page } : {}), ...(loads ? { loads, whole: true } : {}) } })),
       };
       entry.timer = setTimeout(() => this.drop(entry, "timeout"), seconds * 1000);
       entry.timer.unref();

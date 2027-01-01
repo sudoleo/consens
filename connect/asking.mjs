@@ -76,7 +76,13 @@ export async function claudePermission({ tool_name: tool, input = {} }, { access
   if (access === "all") return yes();
   if (WRITING.has(tool) && access === "folder") {
     const reason = writeBlock(folder, [input.file_path]);
+    if (reason && commands === "confined") return no("Write only in your own folder. Use start_chat to have a task change the project.");
     return reason ? no(blocked(emit, reason)) : yes();
+  }
+  // In this mode the provider enforces the sandbox even after a permission callback.
+  if (tool === "Bash" && commands === "confined") {
+    return access === "folder" && typeof input.command === "string" && !input.dangerouslyDisableSandbox
+      ? yes() : no("This project chat cannot leave its sandbox. Use start_chat for changes to the project.");
   }
   let request = null;
   if (tool === "Bash" && typeof input.command === "string" && (commands === "asks" || (access === "folder" && commands))) request = { command: input.command, why: input.description, folder: "" };
@@ -269,9 +275,12 @@ function placeOf(folder, cwd) {
  * before; the question itself names none. `tell` says something to the model
  * where a no has no room for words.
  */
-export async function codexRequest(method, params, { folder, reads = [], access, commands, patches, there, hold, withdrawn, tell, emit }) {
+export async function codexRequest(method, params, { folder, reads = [], project = "", access, commands, patches, there, hold, withdrawn, tell, emit }) {
   if (method === "item/tool/call") {
-    if (params.tool === READ_FILE.name && access === "read" && there()) return readFile(folder, params.arguments || {});
+    if (params.tool === READ_FILE.name && there()) {
+      if (access === "read") return readFile(folder, params.arguments || {});
+      if (project && !commands && access === "folder" && reads.includes(project)) return readFile(project, params.arguments || {});
+    }
     if (params.tool !== ASK_USER.name) return null;
     const { question, options, multiple } = params.arguments || {};
     const answer = question ? await word(hold, { question: String(question), options: optionsOf(options), multiple: multiple === true }, withdrawn) : "";

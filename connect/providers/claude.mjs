@@ -566,10 +566,10 @@ const SHORT_CACHE = { FORCE_PROMPT_CACHING_5M: "1" };
  */
 export function commandsEnv({ access, commands, tmp, proxy = "", env = process.env, folder, dir = "", userHome }) {
   const file = writeGit({ access, tmp, home: userHome });
-  const login = access === "folder" && commands && dir ? writeGitLogin({ base: file, dir, folder, env, home: userHome }) : "";
+  const login = access === "folder" && commands && commands !== "confined" && dir ? writeGitLogin({ base: file, dir, folder, env, home: userHome }) : "";
   const inside = commands === "contained" ? login : "";
   return {
-    ...accessEnv({ access, env, file: inside ? file : login || file }),
+    ...accessEnv({ access: commands === "confined" ? "own" : access, env, file: inside ? file : login || file }),
     ...(proxy ? proxyEnv(proxy) : {}),
     ...(commands && (proxy || inside) ? writeCommandStart({ tmp, login: inside }) : {}),
   };

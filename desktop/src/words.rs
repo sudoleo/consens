@@ -42,13 +42,22 @@ words! {
     leave: "Trennen", "Disconnect";
 
     access_title: "Was darf consens\nauf diesem {}?", "What may consens\ndo on this {}?";
-    access_text: "Du kannst es jederzeit im Menü ändern.", "You can change it in the menu at any time.";
+    auto_name: "Full Auto", "Full auto";
+    access_all: "Alle Chats dürfen mit deinen Rechten überall Dateien lesen und ändern, Befehle ausführen und Internetadressen aufrufen, ohne zu fragen. Du kannst den Zugriff hier ändern.", "All chats can use your permissions to read and change files anywhere, run commands and open web addresses without asking. You can change access here.";
+    access_folder: "Du wählst die Ordner aus. Für alles andere fragen die Chats nach.", "You choose the folders. Chats ask before doing anything else.";
+    auto_off: "Full Auto ausschalten und die freigegebenen Ordner behalten.", "Turn off Full auto and keep the folders you allowed.";
+    merge_title: "Diese Änderungen ins Projekt übernehmen?", "Apply these changes to the project?";
     access_item: "Zugriff …", "Access …";
     save: "Übernehmen", "Save";
     level_all: "Ganzer Computer", "Whole computer";
     level_all_text: "Darf überall lesen, ändern und Befehle ausführen, ohne zu fragen.", "May read and change anything and run commands, without asking.";
     level_folder: "Deine Ordner", "Your folders";
     level_folder_text: "Du wählst die Ordner. Für alles andere fragt es.", "You choose the folders. It asks for anything else.";
+    folder_auto: "Full Auto für deine Ordner einschalten?", "Turn on Full auto for your folders?";
+    folder_auto_text: "Alle Chats dürfen ohne Rückfrage Internetadressen aufrufen und Befehle auch außerhalb deiner Ordner ausführen. Du kannst Full Auto hier wieder ausschalten.", "All chats can open web addresses and run commands even outside your folders without asking. You can turn Full auto off here.";
+    confirm_auto: "Full Auto einschalten", "Turn on Full auto";
+    address_text: "Über die Anfrage können Daten von deinem Computer gesendet werden.", "The request can send data from your computer.";
+    merge_text: "Die Änderungen werden ins gemeinsame Projekt übernommen. Dafür fragt consens jedes Mal nach.", "A merge changes the shared project and needs your approval each time.";
     level_own: "Neuer Ordner", "New folder";
     level_own_text: "Jeder Chat bekommt einen eigenen Ordner.", "Every chat gets a folder of its own.";
 
@@ -75,7 +84,7 @@ words! {
 
     command_text: "Er läuft mit deinen Rechten auf diesem {}.", "It runs with your rights on this {}.";
     once: "Einmal erlauben", "Allow once";
-    always: "In diesem Chat immer erlauben", "Always allow in this chat";
+    always: "Nur diesen Befehl im Chat immer erlauben", "Always allow this command in this chat";
     for_chat: "Für diesen Chat erlauben", "Allow for this chat";
     to_the_end: "Scrolle bis zum Ende, um ihn zu erlauben.", "Scroll to the end to allow it.";
     see_command: "Befehl ansehen …", "View command …";
@@ -128,6 +137,15 @@ impl Words {
             (false, 0) => format!("{provider} is working"),
             (false, 1..60) => format!("{provider} has been working for {minutes} min"),
             (false, _) => format!("{provider} has been working for {} h", minutes / 60),
+        }
+    }
+
+    pub fn access_text(&self, current: &str) -> String {
+        match (self.german, current.is_empty()) {
+            (true, false) => format!("Zurzeit gilt „{current}“. Du kannst den Zugriff hier jederzeit ändern."),
+            (true, true) => "Du kannst den Zugriff hier jederzeit ändern.".into(),
+            (false, false) => format!("“{current}” is in effect. You can change access here at any time."),
+            (false, true) => "You can change access here at any time.".into(),
         }
     }
 

@@ -183,6 +183,7 @@ export class Api {
       ["PUT", `/files/${chat}/([0-9a-f]{32})`, this.upload],
       ["GET", `/files/${chat}/([0-9a-f]{32})`, this.download],
       ["GET", "/access", this.shownAccess],
+      ["POST", "/access/auto", this.folderAuto],
       ["POST", "/access/ask", this.askAccess],
       ["POST", "/access/devices", this.askDevice],
       ["DELETE", "/access/devices/(?<key>[0-9a-f]{32})", this.removeDevice],
@@ -626,6 +627,7 @@ export class Api {
     const crowded = apart && !automatic && !taskCopy && this.runs.projects.full;
     if (crowded) return refuse(409, crowded, "", { recoverable: false });
     const auto = !right && !side && this.wantsAuto(id, body);
+    const follow = auto && body.project.follow_auto === true;
     if (auto) this.allSigned(id);
     // Taken back while this one asked.
     if (right && !right.still()) return refuse(409, "cancelled", "", { recoverable: false });
@@ -635,15 +637,17 @@ export class Api {
 
     const live = this.runs.start(id, {
       request, question, dictated: body.dictated === true, files, ...models[0], ...(models.length > 1 ? { several: models } : { named: side ? [] : namedModels(body.consens_models), images: !side && body.consens_images === true, memory: !side && body.consens_memory === true, consensChats: !side && body.consens_chats === true, cloud: !side && ["named", true].includes(body.consens_cloud) && body.consens_cloud, schedules: !side && body.schedules === true, raises: !side && body.raises === true, suggests: body.suggest_next === true }), place, device, signed, signedIn, later: right?.fixing || (right?.letters && right.letters[0].kind !== "task") ? null : { check: body.check, signed, round: right?.round || 0, device: key, order: right?.order }, fixing: right?.fixing, letters: right?.letters, tamed: right?.tamed, coordinates, agreed: right?.agreed, balance: right?.balance || picked?.balance, pledged: picked?.who,
-      apart, base, auto: auto ? key : "", guide: side ? undefined : guide.guide, page: side || right ? null : pageOf(body), timezone: typeof body.timezone === "string" ? body.timezone : "", resume: body.resume === true && models.length === 1, check: side ? null : this.checks.read(body.check, models[0].provider),
+      apart, base, auto: auto ? key : "", follow, autoOff: !right && !side && !current.turn_count && body.project?.auto === false, guide: side ? undefined : guide.guide, page: side || right ? null : pageOf(body), timezone: typeof body.timezone === "string" ? body.timezone : "", resume: body.resume === true && models.length === 1, check: side ? null : this.checks.read(body.check, models[0].provider),
     });
     return { status: 200, type: "text/event-stream", stream: live.follow() };
   }
 
   /** A page that was open for long says what was so back then. In a chat that has begun it switches nothing on, only keeps it over another folder or level. */
   wantsAuto(id, body) {
-    const { turn_count: begun, fresh } = this.store.get(id);
-    return body.project?.auto === true && (!begun || Boolean(fresh) || this.runs.auto(id));
+    const { turn_count: begun, fresh, autoOff, allowed } = this.store.get(id);
+    if (autoOff || body.project?.auto === false) return false;
+    if (body.project?.follow_auto === true) return this.access.fullAuto;
+    return body.project?.auto === true && (!begun || Boolean(fresh) || Boolean(allowed?.auto && this.runs.auto(id)));
   }
 
   /** A signature counts once, so what it allowed a moment ago is looked at once more without it. */
@@ -1262,6 +1266,14 @@ export class Api {
   async hurry(_request, id, request, note) {
     return this.runs.knowsNote(id, request, note) ? json(200, { status: await this.runs.hurry(id, note) ? "now" : "waiting" })
       : refuse(409, "not_running", "This response is no longer running. Send your message as a new one.");
+  }
+
+  folderAuto(asked) {
+    const { on } = asked.json;
+    if (typeof on !== "boolean") return refuse(422, "invalid_request");
+    const device = on ? this.access.admit(asked, { always: true }) : "";
+    this.access.setFolderAuto(on, device);
+    return success({ full_auto: this.access.fullAuto });
   }
 
   shownAccess({ query }) {

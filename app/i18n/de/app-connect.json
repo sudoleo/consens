@@ -1,4 +1,6 @@
 {
+  "Update Connect to change Full auto in this chat.": "Aktualisiere Connect, um Full Auto in diesem Chat zu ändern.",
+  "To use Full auto in all chats, confirm Whole computer in the desktop app.": "Für Full Auto in allen Chats bestätige in der Desktop-App „Ganzer Computer“.",
   "Automatic isn’t available. Choose a model.": "Automatisch ist nicht verfügbar. Wähle ein Modell.",
   "Automatic isn’t available. Your next message will use {model}.": "Automatisch ist nicht verfügbar. Deine nächste Nachricht geht an {model}.",
   "Use your plans automatically?": "Deine Abos automatisch nutzen?",
@@ -1741,5 +1743,19 @@
   "The connection request expired": "Die Verbindungsanfrage ist abgelaufen",
   "Set up the connection again": "Verbindung erneut einrichten",
   "Check the connection": "Verbindung prüfen",
-  "Your plan has changed. Check it before you start.": "Dein Abo hat sich geändert. Prüfe es vor dem Start."
+  "Your plan has changed. Check it before you start.": "Dein Abo hat sich geändert. Prüfe es vor dem Start.",
+  "Always allow this command in this chat": "Nur diesen Befehl im Chat immer erlauben",
+  "Always allow this command in this task": "Nur diesen Befehl bei dieser Aufgabe immer erlauben",
+  "This chat can read the project. Its tasks make changes. Full auto skips command and address prompts for both. Merges still need your approval.": "Der Projektchat liest, seine Aufgaben ändern Dateien. Mit Full Auto fragen beide bei Befehlen und Adressen nicht nach. Ein Merge braucht weiter dein Ja.",
+  "Full auto is on by default. You can turn it off for this chat.": "Full Auto ist standardmäßig an. Du kannst es für diesen Chat ausschalten.",
+  "Apply these changes to the project?": "Diese Änderungen ins Projekt übernehmen?",
+  "This changes the shared project and needs your approval each time.": "Das ändert das gemeinsame Projekt und braucht jedes Mal deine Zustimmung.",
+  "This command can run with your permissions and reach files outside the folder.": "Dieser Befehl kann mit deinen Rechten auch auf Dateien außerhalb des Ordners zugreifen.",
+  "A request to this address can send data from your computer.": "Eine Anfrage an diese Adresse kann Daten von deinem Computer senden.",
+  "All chats can open web addresses and run commands even outside your folders without asking. You can turn this off in each chat.": "Alle Chats dürfen ohne Rückfrage Internetadressen aufrufen und Befehle auch außerhalb deiner Ordner ausführen. Du kannst Full Auto in jedem Chat ausschalten.",
+  "Full auto is on for this computer. Commands and addresses won’t need your approval.": "Für diesen Computer ist Full Auto an. Bei Befehlen und Adressen fragt die Aufgabe nicht nach.",
+  "Turn on Full auto for this chat": "Full Auto für diesen Chat einschalten",
+  "Turn on Full auto for this task": "Full Auto für diese Aufgabe einschalten",
+  "Full auto skips future command and address prompts until you turn it off at the folder button.": "Full Auto erlaubt weitere Befehle und Adressen, bis du es am Ordnerknopf ausschaltest.",
+  "This lets the project load content from other websites in this chat.": "Damit darf das Projekt in diesem Chat auch Inhalte von weiteren Websites laden."
 }

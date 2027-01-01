@@ -54,6 +54,7 @@ const SIGNED = {
   "POST /access/folders/:id/branches": ({ folder }) => [`/access/folders/${folder}/branches`, {}],
   "POST /access/folders/:id/find": ({ folder }) => [`/access/folders/${folder}/find`, { words: "a" }],
   "POST /access/folders/:id/icon": ({ folder }) => [`/access/folders/${folder}/icon`, {}],
+  "POST /access/auto": () => ["/access/auto", { on: true }],
   "POST /access/devices": null, // access.test.mjs: signed with the key it asks for.
   "POST /access/tools/:id/login": () => ["/access/tools/abcdef012345/login", { provider: "claude" }],
   "PATCH /chats/:id/auto": ({ chat }) => [`/chats/${chat}/auto`, { on: true }], // Off needs none: full_auto.test.mjs

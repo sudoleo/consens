@@ -64,7 +64,7 @@ If the access request below an answer fails to load, choose [[Retry]]. This only
 There are three levels, chosen on the computer itself:
 - [[No folder]] (at the computer: “[[New folder]]”): every chat has a new folder of its own and works only there.
 - [[Your folders]]: it works in a folder one has allowed and asks before anything outside it, unless [[Full auto]] is on.
-- [[Whole computer]]: it may do everything the person may do there, without asking first.
+- [[Whole computer]] lets chats work with your permissions. [[Full auto]] is on for commands and addresses. You can turn it off for one chat with the folder button.
 
 The current level stays in place until you change it. {% set apps = downloads() %}{% if apps.mac is defined %}On Mac choose Access from the consens icon in the menu bar. {% endif %}{% if apps.windows is defined %}On Windows choose Access from the consens icon in the taskbar. {% endif %}For a terminal installation run `~/.consens/bin/consens-connect access`, on Windows `& "$HOME\.consens\bin\consens-connect.cmd" access`. The website cannot widen it, on purpose; it can only open the question on the computer.
 
@@ -75,7 +75,7 @@ With [[Whole computer]] on an approved device, describe the project. The agent c
 
 For project work, the agent selects the original folder. If it finds another chat’s copy first, it can still select the original. When the original is busy, consens can prepare a separate copy. To change only an existing copy, ask in the chat that owns it.
 
-Open (+) → [[Folder]] to check or narrow access. With restricted access or an older Connect, use the folder button beside (+) or at the top. Pick [[No folder]], an allowed folder or [[Whole computer]]. Another folder starts a new chat. To add one, use the computer's own browser → [[Choose a folder]] or [[Choose another folder]] and allow it there. On a phone choose from the list.
+Use the folder button beside (+) or at the top to check or narrow access. With an older Connect, look under (+) → [[Folder]] if the button is missing. Pick [[No folder]], an allowed folder or [[Whole computer]]. Another folder starts a new chat. To add one, use the computer's own browser → [[Choose a folder]] or [[Choose another folder]] and allow it there. On a phone choose from the list.
 
 If the folder was moved, renamed or deleted, choose another one; the chat's words stay readable.
 

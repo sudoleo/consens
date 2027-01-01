@@ -31,15 +31,15 @@ On a computer with a wide window, a project opens in its main chat: the project 
 ## The project chat, which hands out tasks {#project-chat}
 words: Projektchat, coordinator, Koordinator, orchestrate, distribute tasks, Aufgaben verteilen, delegate, parallel, several tasks at once, mehrere Aufgaben gleichzeitig, start chats, Unteraufgaben, project manager, collect results
 needs: own_plans
-One project chat manages the work. It gives each task its own chat, steers those chats, receives the results and reports to you. It does only the smallest things itself. The first message on the project page starts it with a model of your own plan on a reachable computer with a current consens program, in a folder or with the whole computer. Without a folder it finds the right one. Otherwise an ordinary chat begins.
+The first message on a project page starts a project chat with a model of your own plan, a connected computer running current consens, and either a folder or whole-computer access. Without a folder, give the path. Otherwise an ordinary chat starts.
 
-Tap the speech bubble ([[Open project chat]]) at the top for all of it. A dot marks a new answer. [[Back to project]] at its top left returns to your place on the project page. On a phone, tap the left arrow there. The keyboard keeps you on the project page. Sending a message opens the project chat.
+The project chat reads the project, writes in its own folder and assigns changes to other chats. It can run commands only inside a sandbox. At the folder button, [[Full auto]] covers commands and addresses for it and its tasks. Switching it off also applies to tasks you have not taken over. Merging needs separate approval.
 
-Tap “Working on 3 things” or “3 things done” under its answer for tasks and pictures. Answer questions in their row or on the project page. A dot at [[Projects]] means you are needed. Search finds individual tasks. Alerts tell you when someone needs you. The browser or the iPhone Live Activity shows when all tasks are done.
+Tap the speech bubble ([[Open project chat]]) for all messages. A dot marks a new answer. [[Back to project]] or the left arrow on a phone returns to your place. The keyboard keeps you on the page. Sending opens the chat.
 
-The chats it starts can be stopped or written to and are never allowed more than the project chat. It reads the project folder but changes nothing there itself.
+Tap “Working on 3 things” or “3 things done” under its answer for tasks and pictures. Answer questions there or on the project page. A dot at [[Projects]] or an alert means you are needed. Search finds tasks. The browser or iPhone Live Activity shows when all are done.
 
-After each message it can start up to {{ project_chat_starts }} chats and go on by itself up to {{ project_chat_wakes }} times. Stopping its answer lets the chats it started go on; [[Stop all]] in the menu “…” of the project ends all of them. All of it uses the limits of the own plan.
+You can write to or stop each task. Each message can start up to {{ project_chat_starts }} chats and continue up to {{ project_chat_wakes }} times on your plan. Stopping the answer leaves tasks running. [[Stop all]] in the project's “…” menu ends all of them.
 
 ## How the tasks of a project work together {#project-tasks}
 words: Kopie, own copy, working copy, merge, zusammenführen, übernehmen, taken over, Konflikt, conflict, wait for the folder, wartet auf den Ordner, parallel tasks, Prüfer im Projektchat, reviewer, one voice, report, Prüfbericht, Nachrichten zwischen Chats, Zustellung, vorgemerkt, Wartezeit, Statusantwort, Auskunft, message delivery, full report

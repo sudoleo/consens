@@ -856,7 +856,7 @@ test("on the whole computer it leads without a folder, finds the project's and g
   await say(`use ${JSON.stringify([["start_chat", { title: "Without", task: "Look for a name." }]])}`, { coordinates: true });
   assert.equal(app.store.get(lead).coordinates, true);
   const { instructions, access } = drivers.claude.log.find(({ text }) => text?.includes('"Without"'));
-  assert.equal(access, "all");
+  assert.equal(access, "folder");
   assert.match(instructions, /You are its manager, not its worker[\s\S]*No folder is chosen for it yet[\s\S]*call work_in_folder/i);
   const names = app.runs.toolbox.tools({ chat: lead, provider: "claude", place: { ...ALL, path: "" }, coordinates: true, locates: true }).map(({ name }) => name);
   for (const name of ["start_chat", "message_chat", "work_in_folder"]) assert.ok(names.includes(name), name);
@@ -1018,4 +1018,27 @@ test("on the lock screen an order is one entry, which waits where a task asks", 
   await one.give([{ title: "C", task: "work" }, { title: "D", task: "work" }]);
   await one.quiet();
   assert.deepEqual(all(), [[main, "done"]]);
+});
+
+test("the project chat never gets a free shell, and its tasks follow the computer until the chat opts out", async t => {
+  const one = await setup(t, { access: "all" });
+  const { app, main, folder, drivers } = one;
+  app.runs.commands = (plan, level) => level === "all" ? "free" : plan === "claude" ? "contained" : "asks";
+  const project = { access: "all", id: folder, follow_auto: true };
+  await one.say(main, "read the project", { project });
+  const opened = drivers.claude.log.at(-1);
+  assert.equal(opened.commands, "confined");
+  assert.equal(opened.access, "folder");
+  assert.doesNotMatch(opened.instructions, /dangerouslyDisableSandbox/);
+  assert.equal(app.runs.auto(main), true);
+  await one.say(main, "read it again", { project, model_id: "plan:chatgpt:gpt-test" });
+  assert.equal(drivers.chatgpt.log.at(-1).commands, "");
+  await one.give([{ title: "Work", task: "do it" }], { project });
+  await one.quiet();
+  const task = one.named("Work").id;
+  assert.equal(app.runs.auto(task), true);
+  app.runs.setAuto(main, false);
+  assert.equal(app.runs.auto(task), false);
+  await one.say(main, "resume", { project });
+  assert.equal(app.runs.auto(main), false);
 });
