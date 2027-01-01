@@ -7,8 +7,8 @@ import test from "node:test";
 import { RELEASE_KEY } from "../../connect/release-key.mjs";
 import { tempDir } from "./helpers.mjs";
 
-const unix = fs.readFileSync("static/connect/install.sh", "utf8");
-const windows = fs.readFileSync("static/connect/install.ps1", "utf8");
+const unix = fs.readFileSync("connect/install.sh", "utf8");
+const windows = fs.readFileSync("connect/install.ps1", "utf8");
 const posix = { skip: process.platform === "win32" };
 
 function attempt({ system = "Darwin", machine = "x86_64", chip = 0, release = "13.5", space = 600000, language = "en", unwritable = false, fail = false, reuse = false, shell = "/bin/sh", offline = false, leftovers = false } = {}) {
@@ -50,7 +50,7 @@ function attempt({ system = "Darwin", machine = "x86_64", chip = 0, release = "1
     }
     env.PATH = bin;
   }
-  const result = spawnSync(shell, ["static/connect/install.sh"], { env, encoding: "utf8", timeout: 5000 });
+  const result = spawnSync(shell, ["connect/install.sh"], { env, encoding: "utf8", timeout: 5000 });
   assert.ifError(result.error);
   const requests = path.join(HOME, "downloads");
   return { text: result.stderr + result.stdout, downloads: fs.existsSync(requests) ? fs.readFileSync(requests, "utf8") : "", old };

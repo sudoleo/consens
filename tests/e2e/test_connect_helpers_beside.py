@@ -69,12 +69,16 @@ def test_plan_and_helpers_go_beside_the_chat_and_back_with_one_button(browser, p
         expect(plan_bar).to_be_hidden()
         expect(over).to_be_focused()
         expect(back).to_have_count(0)
+        expect(rows.first).to_be_hidden()
+        expect(section.locator(".connect-panel-done")).to_be_visible()
+        picture(page, f"helfer-kompakt-{suffix(view)}")
+        section.locator(".side-fold").click()
         expect(section.get_by_text("Früher")).to_be_visible()
         level(panel)
         assert fits(page)
         expect(panel.locator(".plan-side")).to_be_visible()
         level(panel)
-        assert panel.locator(".plan-side").bounding_box()["y"] < section.bounding_box()["y"] < panel.get_by_text("MacBook Pro").bounding_box()["y"]
+        assert panel.locator(".plan-side").bounding_box()["y"] < section.bounding_box()["y"] < panel.get_by_text("Tools und Details").bounding_box()["y"]
         picture(page, f"helfer-und-plan-nachher-{suffix(view)}")
 
         # One level down the section is out of sight.
@@ -117,6 +121,7 @@ def test_beside_the_chat_a_question_and_the_finished_ones_stay_in_hand(browser, 
         hide.click()
         expect(page.get_by_role("button", name=BACK)).to_have_count(0)
         expect(bar).to_be_hidden()
+        panel.locator(".connect-panel-team .side-fold").click()
         panel.get_by_text("Früher").click()
         expect(panel.locator(".connect-panel-earlier .helper-row")).to_have_count(2)
     finally:
@@ -141,6 +146,7 @@ def test_waking_one_helper_keeps_the_others_in_history(browser, phase4_server):
         rows = panel.locator(".connect-panel-team > .helper-rows .helper-row")
         expect(rows).to_have_count(1)
         expect(rows).to_contain_text(again["title"])
+        panel.locator(".connect-panel-team .side-fold").click()
         expect(panel.get_by_text("Früher")).to_be_visible()
         picture(page, "helfer-einzeln")
         panel.get_by_text("Früher").click()

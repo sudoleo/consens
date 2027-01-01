@@ -35,7 +35,7 @@ async function boot({ found = {}, answer = () => ({ files: [] }), ready = true, 
 }
 const refuse = (code, data) => () => { throw Object.assign(new Error('no'), { code, data }); };
 
-describe('under the newest answer', () => {
+describe('the file list of a copy', () => {
   it('keeps even conflicts, commit details and file actions inside the disclosure', async () => {
     const { rows, title, action, all, host } = await boot({ found: { files: [file('a.js'), file('b.js', { replaces: true }), file('c.js', { open: 'clash' })], commits: 2 } });
     expect(title()).toBe('3 files not in your project yet');
@@ -80,40 +80,31 @@ describe('under the newest answer', () => {
   });
 });
 
-describe('a decision under the answer', () => {
+describe('project panel summaries', () => {
   it.each([
-    [{ delivery: 'pending' }, ''],
-    [{ published: true, files: [file('ready.txt')], commits: 1 }, ''],
-    [{ delivery: 'waits' }, ''],
-    [{ taken: { id: 't', files: [file('ready.txt')] } }, ''],
-    [{ files: [file('a', { open: 'clash' })] }, 'conflict'],
-    [{ files: [file('a', { replaces: true })] }, 'conflict'],
-    [{ files: [file('a', { open: 'guarded' })] }, 'Protected'],
-    [{ files: [file('a', { open: 'unreadable' })] }, 'read'],
-    [{ files: [file('a')] }, 'answer stopped'],
-    [{ commits: 2 }, 'Commits'],
-  ])('keeps details and destructive actions in the panel for %o', async (found, message) => {
+    { delivery: 'pending' }, { published: true, files: [file('ready.txt')], commits: 1 },
+    { delivery: 'waits' }, { taken: { id: 't', files: [file('ready.txt')] } },
+    { files: [file('a', { open: 'clash' })] }, { files: [file('a', { replaces: true })] },
+    { files: [file('a', { open: 'guarded' })] }, { files: [file('a', { open: 'unreadable' })] },
+    { files: [file('a')] }, { commits: 2 },
+  ])('keeps the answer empty for %o', async found => {
     const { App, host, spec, asked } = await boot({ found, follow: false });
-    App.connectPanel.showMissing = vi.fn();
-    await App.connectCopy.follow(host, { ...spec, inline: true, stopped: true });
-    expect(host.querySelector('.agent-changes, .copy-foot')).toBeNull();
-    if (message) {
-      expect(host.textContent).toContain(message);
-      host.querySelector('button').click();
-      expect(App.connectPanel.showMissing).toHaveBeenCalledOnce();
-    } else expect(host.childElementCount).toBe(0);
+    await App.connectCopy.follow(host, { ...spec, inline: true });
+    expect(host.childElementCount).toBe(0);
+    expect(host._copy.summary).toEqual({ files: found.files?.length || 0 });
     expect(asked).toEqual([]);
   });
 
-  it('reports an unavailable comparison and clears the notice on recovery', async () => {
+  it('keeps a failed comparison in the panel and clears it on recovery', async () => {
     const { App, host, spec, state } = await boot({ follow: false });
     const check = () => App.connectCopy.follow(host, { ...spec, inline: true });
     state.found = null;
     await expect(check()).rejects.toThrow('away');
-    expect(host.textContent).toContain('couldn’t check');
+    expect(host._copy.summary.error).toContain('couldn’t check');
+    expect(host.childElementCount).toBe(0);
     state.found = { own: true, files: [] };
     await check();
-    expect(host.childElementCount).toBe(0);
+    expect(host._copy.summary).toBeNull();
   });
 });
 
@@ -237,81 +228,93 @@ describe('into the project', () => {
 describe('a worktree', () => {
   const HEAD = 'a'.repeat(40), MINE = 'b'.repeat(40), SEEN = 'c'.repeat(64);
   const tree = (more = {}) => ({ branch: 'consens/prices', commit: MINE, commits: 2, open: 1, seen: SEEN, into: 'main', to: 'main', head: HEAD, remote: true, ...more });
-  const under = (more = {}, options = {}) => { const order = vi.fn(); return boot({ found: { files: [file('a.js')], tree: tree(more) }, more: { inline: true, order }, ...options }).then(env => ({ ...env, order })); };
-  const names = env => env.all('button').map(node => node.textContent);
+  const panel = (more = {}, options = {}) => { const order = vi.fn(); return boot({ found: { files: [file('a.js')], tree: tree(more) }, more: { apart: true, order }, ...options }).then(env => ({ ...env, order })); };
 
-  it('says under the answer where the work is, with the two ways on and no copying of files', async () => {
-    const env = await under();
-    expect(names(env)).toEqual(['On the branch consens/prices, not in your project yet: 2 commits, 1 file not committed', 'Merge into main', 'Commit, push and open a pull request into main']);
-    env.all('.copy-decision')[0].click();
-    expect(env.App.connectPanel.showMissing.mock.calls[0][0]).toMatchObject({ own: true, branch: 'consens/prices' });
+  it('keeps all details out of the answer even if applying is unavailable', async () => {
+    for (const extra of [{}, { remote: false }, { into: '' }, { branch: '' }, { head: 'bad' }, { commits: 0, open: 0 }]) {
+      const { host } = await boot({ found: { files: [file('a.js')], tree: tree(extra) }, more: { inline: true } });
+      expect(host.childElementCount).toBe(0);
+      if (extra.commits === 0) expect(host._copy.summary).toBeNull();
+      else expect(host._copy.summary).toMatchObject({ files: 1 });
+      ctx.window.close();
+    }
   });
 
-  it('is silent once the project has all of it, and has no way where there is none', async () => {
-    expect((await under({ commits: 0, open: 0 })).host.childElementCount).toBe(0);
-    ctx.window.close();
-    expect(names(await under({ remote: false }))).toHaveLength(2);
-    ctx.window.close();
-    expect(names(await under({ into: '', to: '' })).slice(1)).toEqual(['Commit, push and open a pull request']);
-    ctx.window.close();
-    expect(names(await under({ branch: '' }))).toEqual(['In a worktree on no branch, not in your project yet: 2 commits, 1 file not committed']);
-    ctx.window.close();
-    expect(names(await under({ head: 'main; rm' })).slice(1)).toEqual(['Commit, push and open a pull request into main']);
+  it('never applies an invalid destination and keeps the remote option in the panel', async () => {
+    const env = await panel({ head: 'bad' });
+    expect(env.link('Bring into the project')).toBeUndefined();
+    expect(env.link('Commit, push and open a pull request into main')).toBeDefined();
   });
 
-  it('is merged only after a yes, as it was shown, and says that nothing was pushed', async () => {
-    const no = await under({}, { confirm: false });
-    no.link('Merge into main').click();
+  it('applies the reviewed state directly but asks if there is extra work', async () => {
+    const no = await panel({ brings: 4 }, { confirm: false });
+    no.link('Bring into the project').click();
     await settle();
     expect(no.asked).toEqual([]);
     ctx.window.close();
-    const env = await under({}, { answer: (path, body, state) => { state.found = { ...state.found, files: [], tree: tree({ commits: 0, open: 0 }) }; return { status: 'success' }; } });
-    env.link('Merge into main').click();
+    const env = await panel({}, { answer: (path, body, state) => { state.found = { ...state.found, files: [], tree: tree({ commits: 0, open: 0 }) }; return { status: 'success' }; } });
+    env.link('Bring into the project').click();
     await vi.waitFor(() => expect(env.App.toast).toHaveBeenCalled());
-    expect(env.App.confirm.mock.calls[0][0].body).toBe('The branch consens/prices goes into your project: 2 commits, 1 file not committed. Open files are committed first. Nothing is pushed.');
+    expect(env.App.confirm).not.toHaveBeenCalled();
     expect(env.asked[0][2]).toBe('/agent/chats/c1/copy/merge');
     expect(env.asked[0][3]).toEqual({ shown: { branch: 'consens/prices', commit: MINE, open: 1, seen: SEEN, into: 'main', head: HEAD } });
-    expect(env.App.toast.mock.calls[0][0].message).toBe('Merged into main. Nothing was pushed.');
-    await vi.waitFor(() => expect(env.host.childElementCount).toBe(0));
+    expect(env.App.toast.mock.calls[0][0].message).toBe('Changes applied to your project on this computer.');
+    await vi.waitFor(() => expect(env.link('Bring into the project')).toBeUndefined());
   });
 
   it('hands a conflict to the AI of the chat only when the person wants that', async () => {
-    const env = await under({}, { answer: refuse('merge_conflict', { files: ['a.js', 7] }) });
-    env.link('Merge into main').click();
+    const env = await panel({}, { answer: refuse('merge_conflict', { files: ['a.js', 7] }) });
+    env.link('Bring into the project').click();
     await vi.waitFor(() => expect(env.order).toHaveBeenCalled());
-    expect(env.App.confirm.mock.calls[1][0].body).toMatch(/Nothing was merged.* a\.js$/);
-    expect(env.order.mock.calls).toEqual([['Merge the branch main of the project into this one and solve the conflicts so that both changes stay.']]);
+    expect(env.App.confirm.mock.calls[0][0].body).toMatch(/Your project is unchanged.* a\.js$/);
+    expect(env.order.mock.calls).toEqual([['Combine the latest project changes with mine in this chat only. Keep both versions where possible and ask me if a choice is needed. Leave the project itself unchanged.']]);
   });
 
   it('says in the way of what a merge did not go', async () => {
-    const env = await under({}, { answer: refuse('merge_open', { files: ['a.js'] }) });
-    env.link('Merge into main').click();
-    await vi.waitFor(() => expect(env.App.toast).toHaveBeenCalled());
-    expect(env.App.toast.mock.calls[0][0]).toMatchObject({ tone: 'error', message: 'Your project has files or changes of its own in the same places that nobody has committed: a.js. Commit them there or move them aside first.' });
+    const env = await panel({}, { answer: refuse('merge_open', { files: ['a.js'] }) });
+    env.link('Bring into the project').click();
+    await vi.waitFor(() => expect(env.App.confirm).toHaveBeenCalledTimes(1));
+    expect(env.App.confirm.mock.calls[0][0].body).toContain('a.js. Nothing was overwritten.');
+    expect(env.order.mock.calls[0][0]).toContain('Do not change any files or publish anything.');
+  });
+
+  it('refreshes the saved chat version before offering help, even when help is declined', async () => {
+    const saved = 'd'.repeat(40);
+    const env = await panel({}, { answer: (path, body, state) => {
+      if (body.shown.commit === saved) return { status: 'success' };
+      state.found.tree = tree({ commit: saved, open: 0 });
+      return refuse('merge_open', { files: ['a.js'] })();
+    } });
+    env.App.confirm.mockResolvedValueOnce(false);
+    env.link('Bring into the project').click();
+    await vi.waitFor(() => expect(env.App.confirm).toHaveBeenCalledTimes(1));
     expect(env.order).not.toHaveBeenCalled();
+    env.link('Bring into the project').click();
+    await vi.waitFor(() => expect(env.asked).toHaveLength(2));
+    expect(env.asked[1][3].shown).toMatchObject({ commit: saved, open: 0 });
   });
 
   it('names what else a merge would bring where the project went on to another branch, and still opens the pull request into the first', async () => {
-    const env = await under({ to: 'dev', brings: 7, open: 0 });
-    expect(names(env).slice(1)).toEqual(['Merge into main', 'Push and open a pull request into dev']);
-    env.link('Merge into main').click();
+    const env = await panel({ to: 'dev', brings: 7, open: 0 });
+    expect(env.link('Push and open a pull request into dev')).toBeDefined();
+    env.link('Bring into the project').click();
     await settle();
-    expect(env.App.confirm.mock.calls[0][0].body).toContain('5 commits of another branch come with it');
+    expect(env.App.confirm.mock.calls[0][0].body).toContain('now on main. Changes from outside this chat');
   });
 
   it('leaves the commit to the AI where the project checks each one itself', async () => {
-    const env = await under({}, { answer: refuse('merge_checks', { files: [] }) });
-    env.link('Merge into main').click();
+    const env = await panel({}, { answer: refuse('merge_checks', { files: [] }) });
+    env.link('Bring into the project').click();
     await vi.waitFor(() => expect(env.order).toHaveBeenCalled());
     expect(env.order.mock.calls).toEqual([['Commit the open changes.']]);
   });
 
   it('asks nothing about this chat once another one is open', async () => {
     let env;
-    env = await under({}, { answer: () => { env.host.remove(); refuse('merge_conflict', { files: ['a.js'] })(); } });
-    env.link('Merge into main').click();
+    env = await panel({}, { answer: () => { env.host.remove(); refuse('merge_conflict', { files: ['a.js'] })(); } });
+    env.link('Bring into the project').click();
     await vi.waitFor(() => expect(env.App.toast).toHaveBeenCalled());
-    expect([env.App.confirm.mock.calls.length, env.order.mock.calls.length, env.App.toast.mock.calls[0][0].message]).toEqual([1, 0, 'Both sides changed the same places. Nothing was merged into main.']);
+    expect([env.App.confirm.mock.calls.length, env.order.mock.calls.length, env.App.toast.mock.calls[0][0].message]).toEqual([0, 0, 'The same lines changed in both places. Your project is unchanged.']);
   });
 
   it('can still take back what an earlier version wrote into the project', async () => {
@@ -322,9 +325,14 @@ describe('a worktree', () => {
   });
 
   it('has its pull request opened by the AI of the chat, into the branch it began with', async () => {
-    const env = await under();
+    const order = vi.fn();
+    const env = await boot({ found: { files: [file('a.js')], tree: tree() }, more: { apart: true, order } });
+    const details = env.all('details')[0];
+    expect(details.open).toBe(false);
+    expect(details.textContent).toContain('consens/prices');
+    details.open = true;
     env.link('Commit, push and open a pull request into main').click();
-    expect(env.order.mock.calls).toEqual([['Commit the open changes, push the branch consens/prices and open a pull request into main.']]);
+    expect(order.mock.calls).toEqual([['Commit the open changes, push the branch consens/prices and open a pull request into main.']]);
   });
 
   it('is discarded with a word on what is lost and what stays', async () => {
@@ -431,6 +439,19 @@ describe('a missing working copy', () => {
     expect(App.connect.learn).not.toHaveBeenCalled();
   });
 
+  it('refreshes the panel when a missing drive returns during confirmation', async () => {
+    const { App, host } = await boot({ found, project, more: { inline: true }, answer: (_, body, state) => {
+      if (!body.sure) refuse('copy_missing', offer)();
+      state.found = { files: [file('again.txt')], own: true };
+      refuse('folder_gone', {})();
+    } });
+    const updated = [];
+    App.connectPanel.refresh.mockImplementation(() => updated.push(host._copy.summary?.files));
+    await App.connectCopy.replace(CHAT);
+    expect(updated.at(-1)).toBe(1);
+    expect(host.childElementCount).toBe(0);
+  });
+
   it('explains an unresolved undo without claiming another chat is working', async () => {
     const { App } = await boot({ found, project, answer: (_, body) => {
       if (!body.sure) refuse('copy_missing', offer)();
@@ -441,7 +462,7 @@ describe('a missing working copy', () => {
     expect(App.connect.learn).not.toHaveBeenCalled();
   });
 
-  it('one click from the answer and another from the panel make just one signed replacement', async () => {
+  it('two simultaneous clicks make just one signed replacement', async () => {
     const { App, link, asked } = await boot({ found, project, answer: (_, body, state) => {
       if (!body.sure) refuse('copy_missing', offer)();
       state.found = { files: [], own: true };

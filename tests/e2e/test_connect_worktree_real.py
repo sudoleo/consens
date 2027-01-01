@@ -113,35 +113,53 @@ def test_from_the_choice_of_a_branch_to_the_merge(browser, server, shop, tmp_pat
         assert branch and (tree / "preis.txt").read_text() == "neu\n"
         assert (tree / ".setup-lief").exists()
         assert git(shop, "status", "--porcelain") == "" and (shop / "preis.txt").read_text() == "alt\n"
-        ways = page.locator(".several-missing")
-        expect(ways.locator(".copy-decision")).to_contain_text(branch, timeout=20_000)
-        expect(ways.locator(".copy-decision")).to_contain_text("2 Dateien nicht committet")
-        # What the setup command made is not said to be the work of the AI.
-        expect(page.locator("body")).not_to_contain_text("1 neue Datei")
-        looks(desk, "antwort", lambda: ways)
+        def quiet_chat():
+            expect(page.locator(".several-missing")).to_have_count(1, timeout=20_000)
+            expect(page.locator(".several-missing button, .changed-files")).to_have_count(0)
+            expect(page.get_by_role("button", name="Ins Projekt übernehmen")).to_have_count(0)
 
-        # In the way of the merge: the project's own open work, which stays.
+        quiet_chat()
+        looks(desk, "antwort", lambda: page.locator("#agentAnswerBody"))
+        opener = page.locator("#connectPanelButton")
+        opener.click()
+        panel = page.locator("#connectPanel")
+        review = panel.get_by_role("button", name="Änderungen ansehen", exact=True)
+        review.click(timeout=20_000)
+        apply = panel.get_by_role("button", name="Ins Projekt übernehmen")
+        expect(apply).to_be_visible()
+        expect(panel.locator(".copy-git")).not_to_have_attribute("open", "")
+        def opened_panel():
+            # A narrower window hides the side panel until the person asks for it.
+            if opener.get_attribute("aria-expanded") == "false":
+                opener.click()
+            expect(apply).to_be_visible()
+            return apply
+
+        looks(desk, "projekt", opened_panel)
+
+        # A local edit is protected even though a routine transfer takes one click.
         (shop / "preis.txt").write_text("von mir\n", encoding="utf-8")
-        ways.get_by_role("button", name="In main mergen").click()
-        dialog = page.get_by_role("dialog")
-        expect(dialog).to_contain_text("Gepusht wird nichts.")
-        looks(desk, "mergen", lambda: dialog)
-        dialog.get_by_role("button", name="Mergen", exact=True).click()
-        expect(page.locator("body")).to_contain_text("die nicht committet sind: preis.txt", timeout=20_000)
+        apply.click()
+        dialog = page.locator("#appConfirmDialog")
+        expect(dialog).to_contain_text("in preis.txt. Nichts wurde überschrieben.", timeout=20_000)
+        dialog.locator(".confirm-cancel").click()
         assert (shop / "preis.txt").read_text() == "von mir\n"
         git(shop, "checkout", "--", "preis.txt")
-
-        page.evaluate("() => App.connectPanel.refresh()")
-        ways.get_by_role("button", name="In main mergen").click()
-        dialog.get_by_role("button", name="Mergen", exact=True).click()
-        expect(ways.locator("button")).to_have_count(0, timeout=20_000)
+        apply.click()
+        expect(apply).to_have_count(0, timeout=20_000)
         assert (shop / "preis.txt").read_text() == "neu\n" and (shop / "liste.txt").read_text() == "a\n"
         assert git(shop, "status", "--porcelain") == ""
         assert git(shop, "rev-parse", "origin/main") != git(shop, "rev-parse", "main")
+        if panel.is_visible():
+            panel.locator(".connect-panel-level:not([inert]) [data-close]").click()
+            expect(panel).to_be_hidden()
 
         # The next message goes on in the same worktree, and the command does not run again.
         sends(page, 'save {"preis.txt": "neuer\\n"}')
-        expect(ways.locator(".copy-decision")).to_contain_text("1 Datei nicht committet", timeout=20_000)
+        expect(page.locator("#agentAnswerBody")).to_contain_text("Hello from the fake plan.", timeout=20_000)
+        opener.click()
+        expect(review).to_be_visible(timeout=20_000)
+        expect(page.locator(".several-missing button, .changed-files")).to_have_count(0)
         assert worktrees(shop) == [tree]
         expect(card).to_have_count(0)
         assert not desk.errors

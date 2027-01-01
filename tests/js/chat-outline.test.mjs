@@ -77,3 +77,24 @@ it("lists the messages that are not built yet and builds the one a click asks fo
 it.each([["a narrow window or a finger", { wide: false }], ["a short chat", { turns: [["One", 0]] }], ["the start screen", { body: "is-hero" }]])("is not there with %s", async (_, options) => {
   expect((await boot(options)).nav()).toBeNull();
 });
+
+it("waits for a deliberate hover, cancels passing over it and closes without motion when requested", async () => {
+  const { window, nav } = await boot();
+  const list = nav().firstChild;
+  const enter = () => list.dispatchEvent(new window.Event("pointerenter"));
+  const leave = () => list.dispatchEvent(new window.Event("pointerleave"));
+  const open = () => list.classList.contains("is-open");
+  const later = vi.spyOn(window, "setTimeout");
+  const cancel = vi.spyOn(window, "clearTimeout");
+  enter();
+  expect(open()).toBe(false);
+  expect(later.mock.calls.at(-1)[1]).toBe(160);
+  const timer = later.mock.results.at(-1).value;
+  leave();
+  expect(cancel).toHaveBeenCalledWith(timer);
+  enter();
+  later.mock.calls.at(-1)[0]();
+  expect(open()).toBe(true);
+  leave();
+  expect(open()).toBe(false);
+});

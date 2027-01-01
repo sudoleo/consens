@@ -194,7 +194,7 @@ body.is-hero:not(.direct-comparison-active) {
       position: absolute; left: calc(clamp(0px, var(--outline-room) - 24px, 10px) - max(var(--outline-room), 24px)); top: 0;
       display: flex; flex-direction: column; box-sizing: border-box;
       max-height: 56vh; padding: 6px 0; border: 1px solid transparent; border-radius: var(--radius-md);
-      transform: translateY(-50%);
+      transform: translateY(-50%); transform-origin: left center;
       overflow: hidden;
     }
     .chat-outline button {
@@ -209,17 +209,17 @@ body.is-hero:not(.direct-comparison-active) {
     }
     .chat-outline button.is-seen::before { background: var(--ink); opacity: .85; }
     .chat-outline button > span { display: none; }
-    .chat-outline-list:is(:hover, :focus-within) {
+    .chat-outline-list:is(.is-open, :focus-within) {
       width: 300px; padding: 6px; overflow-y: auto; overscroll-behavior: contain;
       border-color: var(--line); background: var(--well); box-shadow: var(--lift);
     }
-    .chat-outline-list:is(:hover, :focus-within) button {
+    .chat-outline-list:is(.is-open, :focus-within) button {
       flex: none; width: 100%; padding: 6px 10px; border-radius: var(--radius-xs);
     }
-    .chat-outline-list:is(:hover, :focus-within) button::before { content: none; }
-    .chat-outline-list:is(:hover, :focus-within) button > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .chat-outline-list:is(.is-open, :focus-within) button::before { content: none; }
+    .chat-outline-list:is(.is-open, :focus-within) button > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .chat-outline button[aria-current] { color: var(--ink); font-weight: var(--font-weight-medium); }
-    .chat-outline button:is(:hover, :focus-visible) { background: var(--hover); color: var(--ink); }
+    .chat-outline-list:is(.is-open, :focus-within) button:is(:hover, :focus-visible) { background: var(--hover); color: var(--ink); }
     .chat-outline button:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
   }
 }

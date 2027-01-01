@@ -26,10 +26,10 @@ const OUT = path.join(DESKTOP, "target");
 const MB = 1024 * 1024;
 const run = (program, args, options = {}) => execFileSync(program, args, { stdio: ["ignore", "inherit", "inherit"], ...options });
 
-/** The runtime is the one the terminal installation uses, with the same sums: static/connect/install.sh and install.ps1. */
+/** The runtime is the one the terminal installation uses, with the same sums: connect/install.sh and install.ps1. */
 function runtime(platform, arch) {
-  const sh = fs.readFileSync(path.join(ROOT, "static", "connect", "install.sh"), "utf8");
-  const ps = fs.readFileSync(path.join(ROOT, "static", "connect", "install.ps1"), "utf8");
+  const sh = fs.readFileSync(path.join(ROOT, "connect", "install.sh"), "utf8");
+  const ps = fs.readFileSync(path.join(ROOT, "connect", "install.ps1"), "utf8");
   const version = /node_version=([\d.]+)/.exec(sh)[1];
   if (platform === "win32") return { name: `node-v${version}-win-${arch}`, version, sum: new RegExp(`'${arch}' = '([0-9a-f]{64})'`).exec(ps)[1], kind: "zip" };
   return { name: `node-v${version}-darwin-${arch}`, version, sum: new RegExp(`darwin-${arch}\\) node_sum=([0-9a-f]{64})`).exec(sh)[1], kind: "tar.gz" };
