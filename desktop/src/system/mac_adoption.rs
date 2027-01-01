@@ -91,6 +91,8 @@ mod tests {
         let handover = Adoption::at(&file, root, || Some(true)).unwrap().unwrap();
         assert!(file.exists());
         std::fs::write(&file, "another installation").unwrap();
+        handover.restore();
+        assert!(!file.with_extension("restored").exists());
         handover.finish();
         assert!(file.exists());
         std::fs::write(&file, plist).unwrap();

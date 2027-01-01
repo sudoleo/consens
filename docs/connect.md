@@ -527,6 +527,13 @@ läuft. Diese Pakete dienen nur zum Testen.
   das DMG an Apple, heftet beide Nachweise an und prüft das fertige Paket
   einschließlich G2, Gatekeeper und der Rechte je Prozessor. Die fertige Datei
   bleibt lokal unter `desktop/target/pack`. Eine Veröffentlichung ist ein eigener Schritt.
+  Pro Benutzer läuft eine lokale Signierung. Nach Abbruch im selben Checkout
+  denselben Befehl für denselben Stand wiederholen. Laufkennung, Prüfsummen,
+  Zwischenstände und Apple-Kennungen liegen im persönlichen Ordner
+  `~/Library/Application Support/consens/MacSigning`. Die Prüfung der Herkunft
+  und die persönliche Bestätigung gelten auch beim Fortsetzen. Bei verloren
+  gegangener Antwort gilt nur ein eindeutiger Eintrag im Apple-Verlauf.
+  Sonst anhalten und den Einreichungsstatus bei Apple klären.
   Nur die eingebettete Node-Laufzeit erhält `allow-jit` auf beiden Mac-Typen.
   Die Hülle hat keine zusätzlichen Signaturberechtigungen.
   Beim Doppelklick prüft `desktop/src/system/mac_move.rs` die Signatur und
@@ -537,11 +544,17 @@ läuft. Diese Pakete dienen nur zum Testen.
   Die Kopie behält die Quarantänemarkierung und wird vor dem Tausch geprüft.
   Erst dann darf die laufende App nach eigener letzter Leerlaufprüfung enden.
   Bei älteren Terminaldiensten ohne Leerlaufmeldung bleibt Connect in Betrieb.
-  Den Download nach der automatischen Aktualisierung des Dienstes erneut öffnen.
+  „Update öffnen“ erklärt, wann das automatische Update möglich ist.
+  „Update prüfen“ setzt den Wechsel bei bestätigtem Leerlauf fort. Bei
+  ausbleibendem Update führt „Hilfe öffnen“ zum Support.
   Beide Verzeichnisse tauschen atomar ihre Plätze. Die alte Fassung bleibt
   bis zur Startmeldung in `.consens-install`. Falls die neue nicht startet und
   kein Prozess mehr läuft, tauscht der Download nach einer Minute zurück.
-  Unklare Sicherungen bleiben erhalten. Bei einem Hindernis nennt ein Fenster
+  Das gesperrte `plan.json` in diesem Ordner beschreibt beide geprüften Kopien.
+  Ein erneuter Start aus dem Download oder aus Programme vergleicht die Kopien
+  mit dem Plan. Er kann den Wechsel fortsetzen, nach Bestätigung zurücktauschen
+  oder einen abgeschlossenen Start aufräumen. Unklare Reste bleiben erhalten.
+  Bei einem Hindernis nennt ein Fenster
   den nächsten Schritt. Aus dem Download selbst arbeitet die App nicht.
 - Windows: Das MSIX mit Testidentität dient der Installationsprobe auf GitHub.
   Die Website bietet keinen Windows-Download an. Der Ordner aus `desktop/target/app`

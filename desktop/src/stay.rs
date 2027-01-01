@@ -55,12 +55,12 @@ struct Stay {
 }
 
 pub(crate) fn after_exit(program: &mut Program, code: Option<i32>, begun: bool, trial: bool) -> Next {
+    let result = program.ended(code.filter(|code| *code != program::ALREADY || begun || !trial));
     #[cfg(target_os = "macos")]
     if !begun && trial && code != Some(program::ALREADY) {
         return Next::Quit;
     }
-    let code = code.filter(|code| *code != program::ALREADY || begun || !trial);
-    program.ended(code)
+    result
 }
 
 impl Stay {

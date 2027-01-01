@@ -1081,7 +1081,11 @@ Der erste Mac baut die App, prüft die Rechte beider Prozessoren und startet sie
 fertigen Test-DMG. Der zweite Mac mit dem anderen Prozessor lädt dasselbe DMG. Mit zusätzlichem `-f mac=macos-15-intel` baut Intel zuerst. Beide prüfen den Umzug nach Programme,
 Update und Rückfall, einen beschäftigten Dienst, einen älteren Download und eine unvollständige Sicherung. Finder wird hell und dunkel aufgenommen. Die Texterkennung von macOS prüft in der Aufnahme, dass Finder den Doppelklick und das Ziel in beiden Sprachen anzeigt. Die Finder-Aufnahmen liegen in `mac-pictures` und `mac-other-pictures`.
 `desktop/tests/mac-package.test.mjs` prüft das Bauprotokoll, die Dateiliste, Apple-Antworten
-mit Attrappen und auf dem zweiten Mac auch das erneute Verpacken mit Testsignaturen.
+mit Attrappen, die Sperre und die Fortsetzung einer lokalen Freigabe. Der zweite
+Mac verpackt mit Testsignaturen erneut und nimmt diesen Vorgang wieder auf.
+Die Rust-Tests beenden einen eigenen Prozess per SIGKILL in jedem Abschnitt des
+Wechsels und prüfen den nächsten Start. Beide Macs zeigen nach einem Abbruch
+des Installers die Rückfrage zur Wiederherstellung.
 Nur der lokale Befehl in `docs/connect.md` („Verteilung“) braucht persönliche
 Zugangsdaten. Sein GitHub-Lauf prüft `--check --release` und bleibt ein Testbau.
 

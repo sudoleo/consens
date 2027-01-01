@@ -39,8 +39,9 @@ export function image(args) {
   }
 }
 
-export function mounted(dmg, readonly, work) {
-  const volume = fs.mkdtempSync(path.join(os.tmpdir(), "consens-pack-"));
+export function mounted(dmg, readonly, work, workspace) {
+  const volume = workspace ? path.join(workspace, "volume") : fs.mkdtempSync(path.join(os.tmpdir(), "consens-pack-"));
+  if (workspace) fs.mkdirSync(volume, { mode: 0o700 });
   image(["attach", "-nobrowse", "-noautoopen", readonly ? "-readonly" : "-readwrite", "-mountpoint", volume, dmg]);
   try {
     return work(volume);
@@ -110,7 +111,7 @@ export function describe(file, slice = [], identity = "-") {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "consens-chain-"));
   try {
     const prefix = path.join(dir, "cert");
-    const result = spawnSync("/usr/bin/codesign", ["-dvvv", ...slice, ...(identity === "-" ? [] : ["--extract-certificates", prefix]), file], { encoding: "utf8" });
+    const result = spawnSync("/usr/bin/codesign", ["-dvvv", ...slice, ...(identity === "-" ? [] : ["--extract-certificates=" + prefix]), file], { encoding: "utf8" });
     assert.equal(result.status, 0, result.stderr);
     const text = result.stdout + result.stderr;
     if (identity === "-") assert.match(text, /^Signature=adhoc$/m);
@@ -145,11 +146,11 @@ export function signed(app, arch, identity = "-") {
   }
 }
 
-export function manifest(dmg, version, source) {
+export function manifest(dmg, version, source, workspace) {
   const files = mounted(dmg, true, volume => {
     signed(path.join(volume, "consens.app"), "universal");
     return contents(volume, version);
-  });
+  }, workspace);
   return { ...source, version, image: digest(dmg), files };
 }
 

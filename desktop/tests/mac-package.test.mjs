@@ -84,7 +84,8 @@ if (process.env.MAC_REHEARSE === "1") test("the second Mac independently checks 
   assert.equal(record.files["consens.app/Contents/Resources/connect.mjs"], hash(await bundle(VERSION, { desktop: true })));
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), "pack-"));
   t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
-  finish(folder, dmg, record);
+  const first = hash(fs.readFileSync(finish(folder, dmg, record)));
+  assert.equal(hash(fs.readFileSync(finish(folder, dmg, record))), first);
 });
 
 import { syncBuiltinESMExports } from "node:module";
@@ -157,4 +158,86 @@ test("after interruption the notary receipt is reused for this file only", t => 
   fs.writeFileSync(file, "changed");
   assert.throws(() => notarize(file, fake, dir));
   assert.equal(calls.length, 3);
+});
+
+import { createHash } from "node:crypto";
+import { team } from "../mac/package.mjs";
+
+test("the selected identity, the intermediate and the notarized origin are checked independently", t => {
+  const key = createHash("sha1").update("fixture").digest("hex");
+  let list = '1) ' + key + ' "Developer ID Application: Example (' + team() + ')"';
+  let origin = "source=Notarized Developer ID";
+  const checks = [];
+  const exec = t.mock.method(child, "execFileSync", (exe, args) => {
+    if (exe === "/usr/bin/security") {
+      assert.deepEqual(args, ["find-identity", "-v", "-p", "codesigning"]);
+      return list;
+    }
+    checks.push([exe, ...args]);
+    return "";
+  });
+  const spawn = t.mock.method(child, "spawnSync", (exe, args) => {
+    if (exe === "/usr/sbin/spctl") {
+      checks.push([exe, ...args]);
+      return { status: 0, stdout: "", stderr: origin };
+    }
+    assert.equal(exe, "/usr/bin/codesign");
+    const prefix = args.at(-2).split("=")[1];
+    fs.writeFileSync(prefix + "0", "fixture");
+    fs.writeFileSync(prefix + "1", "other");
+    return { status: 0, stdout: "", stderr: "Timestamp=now\nAuthority=Developer ID Application: Example\nTeamIdentifier=" + team() };
+  });
+  syncBuiltinESMExports();
+  try {
+    assert.equal(signer.identity(), key);
+    list += "\n" + list;
+    assert.throws(() => signer.identity());
+    assert.throws(() => describe("sample", [], key), /Developer ID G2/);
+    signer.trusted("sample", "-t", "execute");
+    assert.deepEqual(checks, [["/usr/sbin/spctl", "--assess", "-vv", "-t", "execute", "sample"], ["/usr/bin/xcrun", "stapler", "validate", "sample"]]);
+    origin = "source=Developer ID";
+    assert.throws(() => signer.trusted("sample"));
+  } finally {
+    spawn.mock.restore();
+    exec.mock.restore();
+    syncBuiltinESMExports();
+  }
+});
+
+test("a lost response is resolved only by a unique matching receipt, never by re-submission", t => {
+  const dir = scratch(t);
+  const file = path.join(dir, "sample.zip");
+  fs.writeFileSync(file, "sample");
+  const item = { name: "sample.zip", id: "8ced9704-fa95-4bfc-a0d8-c29dee23fbd1" };
+  let history = [];
+  const calls = [];
+  const fake = (exe, args) => {
+    calls.push(args[1]);
+    if (args[1] === "submit") return { status: 1, stderr: "offline" };
+    const data = args[1] === "history" ? { history } : args[1] === "wait" ? { status: "Accepted" } : { id: item.id, status: "Accepted" };
+    return { status: 0, stdout: JSON.stringify(data) };
+  };
+  assert.throws(() => notarize(file, fake, dir), /offline/);
+  assert.throws(() => notarize(file, fake, dir), /unklar/);
+  history = [item, item];
+  assert.throws(() => notarize(file, fake, dir), /unklar/);
+  history.pop();
+  notarize(file, fake, dir);
+  assert.deepEqual(calls, ["submit", "history", "history", "history", "wait", "info"]);
+  for (const status of [0, 1]) {
+    assert.throws(() => notarize(file, () => ({ status, stdout: JSON.stringify({ status: "Accepted", id: status ? item.id : item.id.replace("8", "a") }) }), dir));
+  }
+});
+
+test("the verified image never overwrites an earlier delivery or its neighbour", t => {
+  const dir = scratch(t);
+  const source = path.join(dir, "from");
+  const output = path.join(dir, "to");
+  fs.writeFileSync(source, "first");
+  fs.writeFileSync(output + ".new", "unrelated");
+  signer.deliver(source, output);
+  fs.writeFileSync(source, "second");
+  assert.throws(() => signer.deliver(source, output));
+  assert.equal(fs.readFileSync(output, "utf8"), "first");
+  assert.equal(fs.readFileSync(output + ".new", "utf8"), "unrelated");
 });

@@ -1,10 +1,10 @@
-//! Only the download owns the exchange. Its private directory holds the previous
-//! version until the copy in Applications has heard from its program.
+//! The two signed copies and a locked plan identify both sides of an interrupted
+//! exchange. The trial reports its first state before the old copy is retired.
 use std::ffi::CString;
 use std::fs;
 use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
 use std::os::unix::ffi::OsStrExt;
-use std::os::unix::fs::{DirBuilderExt, MetadataExt};
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -15,6 +15,7 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, AnyObject};
 use objc2_app_kit::NSRunningApplication;
 use objc2_foundation::NSString;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 const ID: &str = "io.consens.desktop";
@@ -29,6 +30,9 @@ enum Issue {
     Busy,
     Unknown,
     Service,
+    Check,
+    Pending,
+    Restore,
     Older,
     Permission,
     Space,
@@ -51,10 +55,28 @@ impl From<std::io::Error> for Issue {
 impl Issue {
     fn message(&self, de: bool) -> (&'static str, &'static str, &'static str) {
         match (self, de) {
-            (Self::Busy, true) => ("Download schließen?", "consens arbeitet noch. Öffne den Download erneut, sobald die Arbeit abgeschlossen ist.", "Download schließen"),
-            (Self::Busy, false) => ("Close the download?", "consens is still working. Open the download again when all replies and projects have finished.", "Close download"),
-            (Self::Service, true) => ("Später zu consens wechseln?", "Connect läuft im Hintergrund weiter. Öffne den Download nach der automatischen Aktualisierung von Connect erneut.", "Download schließen"),
-            (Self::Service, false) => ("Switch to consens later?", "Connect is still running in the background. Open the download again after Connect updates automatically.", "Close download"),
+            (Self::Busy, true) => ("consens arbeitet noch", "Deine Antworten und Projekte laufen weiter. Öffne den Download erneut, wenn die Arbeit abgeschlossen ist.", "Fenster schließen"),
+            (Self::Busy, false) => ("consens is still working", "Your replies and projects will keep running. Open the download again when they finish.", "Close window"),
+            (Self::Service, true) => ("Zu consens wechseln?", "Auf deinem Mac läuft eine frühere Version von Connect. Sie braucht zuerst ein Update. Deine Antworten und Projekte laufen weiter.", "Update öffnen"),
+            (Self::Service, false) => ("Switch to consens?", "The older version of Connect on this Mac needs an update first. Your replies and projects will keep running.", "Open update"),
+            (Self::Check, true) => (
+                "Ist Connect bereit?",
+                "Lass alle Antworten fertig werden. Wähle in jeder offenen Vorschau „Projekt stoppen“. Bleib online, damit Connect sich automatisch aktualisieren kann.",
+                "Update prüfen",
+            ),
+            (Self::Check, false) => (
+                "Is Connect ready?",
+                "Let all replies finish. Choose “Stop project” in each open preview. Stay online so Connect can update automatically.",
+                "Check update",
+            ),
+            (Self::Pending, true) => ("Hilfe zum Update öffnen?", "Das Update für Connect ist noch nicht fertig. Deine Verbindung bleibt erhalten. Der Support von consens hilft dir beim Wechsel.", "Hilfe öffnen"),
+            (Self::Pending, false) => ("Get help with the update?", "Connect hasn’t finished updating. You’ll stay connected. The consens support team can help you switch.", "Open help"),
+            (Self::Restore, true) => (
+                "Vorherige Version wiederherstellen?",
+                "Die Aktualisierung von consens wurde unterbrochen. Deine bisherige Version kann wieder geöffnet werden.",
+                "Version wiederherstellen",
+            ),
+            (Self::Restore, false) => ("Restore the previous version?", "The consens update was interrupted. You can reopen your previous version.", "Restore version"),
             (Self::Unknown, true) => ("Download schließen?", "consens läuft noch. Beende die App nach der letzten Antwort und öffne den Download erneut.", "Download schließen"),
             (Self::Unknown, false) => ("Close the download?", "consens is still running. Quit the app after the last reply and open the download again.", "Close download"),
             (Self::Older, true) => ("Installierte App öffnen?", "Auf deinem Mac ist bereits diese oder eine neuere Version von consens installiert.", "consens öffnen"),
@@ -65,19 +87,23 @@ impl Issue {
             (Self::Space, false) => ("Check available storage?", "There’s too little space on your Mac for consens. Open the download again after freeing up some space.", "Open Storage"),
             (Self::Different, true) => ("App im Finder zeigen?", "Diese Kopie von consens lässt sich nicht überprüfen. Sie bleibt unverändert.", "App zeigen"),
             (Self::Different, false) => ("Show the app in Finder?", "This copy of consens couldn’t be verified. It will stay as it is.", "Show app"),
-            (Self::Backup, true) => ("Sicherung im Finder zeigen?", "consens konnte die Installation nicht abschließen. Der Finder zeigt dir, wo die Sicherung liegt.", "Sicherung zeigen"),
-            (Self::Backup, false) => ("Show the backup in Finder?", "consens couldn’t finish the installation. Finder can show you where the backup is.", "Show backup"),
+            (Self::Backup, true) => ("Hilfe zu consens öffnen?", "consens kann die vorhandenen Dateien nicht sicher zuordnen. Sie bleiben erhalten. Der Support hilft dir bei der Installation.", "Hilfe öffnen"),
+            (Self::Backup, false) => ("Open consens help?", "consens can’t verify the existing files. They’ll stay in place. Support can help you finish installing.", "Open help"),
             (Self::Start, true) => ("Programme im Finder zeigen?", "consens konnte nicht starten. Öffne die App im Ordner „Programme“ erneut.", "Ordner zeigen"),
             (Self::Start, false) => ("Show Applications in Finder?", "consens couldn’t start. Try opening the app again in Applications.", "Show folder"),
         }
     }
 
-    fn show(&self, folder: &Path) {
+    fn ask(&self) -> bool {
+        #[cfg(test)]
+        if matches!(self, Self::Restore) {
+            return std::env::var("CONSENS_TEST_INTERRUPT").as_deref() == Ok("recover");
+        }
         let de = super::mac::language().starts_with("de");
         let (question, text, action) = self.message(de);
-        let Some(class) = AnyClass::get(c"NSAlert") else { return };
+        let Some(class) = AnyClass::get(c"NSAlert") else { return false };
         super::mac::to_front();
-        let close = matches!(self, Self::Busy | Self::Unknown | Self::Service);
+        let close = matches!(self, Self::Busy | Self::Unknown);
         // No default key equivalent. A Return intended for another window must not accept.
         let choice: isize = unsafe {
             let alert: Retained<AnyObject> = msg_send![class, new];
@@ -90,13 +116,17 @@ impl Issue {
             }
             msg_send![&*alert, runModal]
         };
-        if choice != 1000 || close {
+        choice == 1000 && !close
+    }
+
+    fn show(&self, folder: &Path) {
+        if !self.ask() {
             return;
         }
         let mut open = Command::new("/usr/bin/open");
         match self {
             Self::Space => open.arg("x-apple.systempreferences:com.apple.settings.Storage"),
-            Self::Backup => open.arg("-R").arg(if present(&folder.join(LEGACY)) { folder.join(LEGACY) } else { folder.join(STAGE) }),
+            Self::Backup | Self::Pending => open.arg("https://consens.io/support"),
             Self::Different => open.arg("-R").arg(folder.join(NAME)),
             Self::Older => open.arg(folder.join(NAME)),
             _ => open.arg(folder),
@@ -122,7 +152,7 @@ fn version(text: &str) -> Result<[u32; 3]> {
     parts.try_into().map_err(|_| Issue::Different)
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
 struct Copy {
     version: [u32; 3],
     test: bool,
@@ -273,10 +303,10 @@ fn open(app: &Path, trial: bool) -> bool {
     if let Ok(interruption) = std::env::var("CONSENS_TEST_INTERRUPT") {
         if trial {
             checkpoint("launched");
-            if interruption == "reverted" {
+            if matches!(interruption.as_str(), "reverted" | "reverting") {
                 return false;
             }
-            fs::File::create_new(app.with_file_name(STAGE).join("started")).unwrap();
+            mark(&app.with_file_name(STAGE), "started").unwrap();
             checkpoint("confirmed");
         }
         return true;
@@ -306,87 +336,243 @@ fn same(app: &Path, expected: &Copy) -> bool {
     inspect(app).as_ref() == Ok(expected)
 }
 
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Plan {
+    previous: Option<Copy>,
+    next: Copy,
+}
+
+fn private(folder: &Path) -> Result<PathBuf> {
+    let template = folder.join(".consens-prepare.XXXXXXXX");
+    let mut name = CString::new(template.as_os_str().as_bytes()).map_err(|_| Issue::Permission)?.into_bytes_with_nul();
+    if unsafe { libc::mkdtemp(name.as_mut_ptr().cast()) }.is_null() {
+        return Err(std::io::Error::last_os_error().into());
+    }
+    Ok(Path::new(std::ffi::OsStr::from_bytes(&name[..name.len() - 1])).to_path_buf())
+}
+
+fn sync(folder: &Path) -> Result<()> {
+    Ok(fs::File::open(folder)?.sync_all()?)
+}
+
+fn mark(stage: &Path, name: &str) -> Result<()> {
+    fs::File::create_new(stage.join(name))?.sync_all()?;
+    sync(stage)
+}
+
+// Publish only a complete copy. Until then a crash cannot reserve the installation slot.
+fn publish(app: &Path, folder: &Path, previous: Option<Copy>, source: &Copy) -> Result<(Plan, fs::File)> {
+    checkpoint("begin");
+    let temp = private(folder)?;
+    let result = (|| {
+        let next = prepare(app, &temp.join(NAME), source)?;
+        checkpoint("copied");
+        let plan = Plan { previous, next };
+        let mut file = fs::File::create_new(temp.join("plan.json"))?;
+        file.try_lock().map_err(|_| Issue::Backup)?;
+        let bytes = serde_json::to_vec(&plan).map_err(|_| Issue::Backup)?;
+        file.write_all(&bytes)?;
+        file.sync_all()?;
+        sync(&temp)?;
+        exchange(&temp, &folder.join(STAGE), false)?;
+        Ok((plan, file))
+    })();
+    if result.is_err() {
+        let _ = fs::remove_dir_all(&temp);
+    }
+    sync(folder)?;
+    result
+}
+
+fn resume(stage: &Path) -> Result<(Plan, fs::File)> {
+    let info = fs::symlink_metadata(stage)?;
+    if !info.is_dir() || info.uid() != unsafe { libc::getuid() } || info.mode() & 0o077 != 0 {
+        return Err(Issue::Backup);
+    }
+    let file = fs::OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK).open(stage.join("plan.json"))?;
+    file.try_lock().map_err(|_| Issue::Backup)?;
+    if !file.metadata()?.is_file() || file.metadata()?.len() > 4096 {
+        return Err(Issue::Backup);
+    }
+    let plan = serde_json::from_reader(&file).map_err(|_| Issue::Backup)?;
+    Ok((plan, file))
+}
+
+fn markers(stage: &Path, file: &fs::File) -> Result<(bool, bool)> {
+    for entry in fs::read_dir(stage)? {
+        let entry = entry?;
+        let info = fs::symlink_metadata(entry.path())?;
+        match entry.file_name().to_str() {
+            Some(NAME) if info.is_dir() => {}
+            Some("plan.json") if info.is_file() && info.ino() == file.metadata()?.ino() => {}
+            Some("started" | "reverting") if info.is_file() && info.len() == 0 && info.nlink() == 1 => {}
+            _ => return Err(Issue::Backup),
+        }
+    }
+    let ready = present(&stage.join("started"));
+    let reverting = present(&stage.join("reverting"));
+    if ready && reverting { Err(Issue::Backup) } else { Ok((ready, reverting)) }
+}
+
+fn retire(folder: &Path) -> Result<()> {
+    let temp = private(folder)?;
+    let done = temp.join("done");
+    exchange(&folder.join(STAGE), &done, false)?;
+    sync(folder)?;
+    checkpoint("retired");
+    fs::remove_dir_all(temp)?;
+    checkpoint("cleaned");
+    Ok(())
+}
+
+impl Plan {
+    fn check(&self, candidate: &Path, backup: &Path) -> bool {
+        same(candidate, &self.next)
+            && match &self.previous {
+                Some(old) => same(backup, old) && compatible(candidate, &self.next, backup, old).is_ok(),
+                None => !present(backup),
+            }
+    }
+}
+
+fn start_installed(there: &Path) -> Result<()> {
+    if open(there, false) { Ok(()) } else { Err(Issue::Start) }
+}
+
 fn install(app: &Path, folder: &Path, socket: &Path) -> Result<()> {
     let there = folder.join(NAME);
     let stage = folder.join(STAGE);
     let fresh = stage.join(NAME);
-    if present(&folder.join(LEGACY)) || present(&stage) {
+    if present(&folder.join(LEGACY)) {
         return Err(Issue::Backup);
     }
-    let active = status(socket)?;
-    let source = inspect(app)?;
-    let previous = if present(&there) {
-        let before = inspect(&there)?;
-        compatible(app, &source, &there, &before)?;
-        Some(before)
+    let resuming = present(&stage);
+    let (plan, lock) = if resuming {
+        resume(&stage).map_err(|_| Issue::Backup)?
     } else {
-        None
+        let active = status(socket)?;
+        let source = inspect(app)?;
+        let previous = if present(&there) {
+            let before = inspect(&there)?;
+            compatible(app, &source, &there, &before)?;
+            Some(before)
+        } else {
+            None
+        };
+        check_running(active, &source)?;
+        fs::create_dir_all(folder)?;
+        if !fs::symlink_metadata(folder)?.is_dir() {
+            return Err(Issue::Permission);
+        }
+        publish(app, folder, previous, &source)?
     };
+    checkpoint("prepared");
+    let (ready, reverting) = markers(&stage, &lock)?;
+    if plan.check(&fresh, &there) {
+        if ready {
+            return Err(Issue::Backup);
+        }
+        if reverting {
+            retire(folder)?;
+            return start_installed(&there);
+        }
+        if resuming {
+            check_running(status(socket)?, &plan.next)?;
+        }
+        let stopped = release(socket, plan.previous.is_some())?;
+        checkpoint("released");
+        if !plan.check(&fresh, &there) {
+            return Err(Issue::Backup);
+        }
+        if let Err(error) = exchange(&fresh, &there, plan.previous.is_some()) {
+            if stopped && plan.check(&fresh, &there) {
+                retire(folder)?;
+                start_installed(&there)?;
+            }
+            return Err(error);
+        }
+        sync(folder)?;
+        checkpoint("exchanged");
+    } else if plan.check(&there, &fresh) {
+        if ready {
+            retire(folder)?;
+            return start_installed(&there);
+        }
+        if plan.previous.is_some() {
+            if !reverting && !Issue::Restore.ask() {
+                return Ok(());
+            }
+            return restore(&plan, folder, socket, &lock);
+        }
+    } else {
+        return Err(Issue::Backup);
+    }
+    if !plan.check(&there, &fresh) {
+        return Err(Issue::Backup);
+    }
+    if plan.previous.is_none() {
+        retire(folder)?;
+        return start_installed(&there);
+    }
+    let started = stage.join("started");
+    let confirmed = open(&there, true) && until(PATIENCE, || started.is_file());
+    if !confirmed && !until(Duration::from_secs(8), || !others() || started.is_file()) {
+        return Err(Issue::Backup);
+    }
+    if !markers(&stage, &lock)?.0 {
+        return restore(&plan, folder, socket, &lock);
+    }
+    if !plan.check(&there, &fresh) {
+        return Err(Issue::Backup);
+    }
+    retire(folder)
+}
+
+fn restore(plan: &Plan, folder: &Path, socket: &Path, lock: &fs::File) -> Result<()> {
+    let there = folder.join(NAME);
+    let stage = folder.join(STAGE);
+    let fresh = stage.join(NAME);
+    let (ready, reverting) = markers(&stage, lock)?;
+    if ready || !plan.check(&there, &fresh) {
+        return Err(Issue::Backup);
+    }
+    if !reverting {
+        mark(&stage, "reverting")?;
+    }
+    checkpoint("reverting");
+    release(socket, true)?;
+    if others() || !plan.check(&there, &fresh) || markers(&stage, lock)? != (false, true) {
+        return Err(Issue::Backup);
+    }
+    exchange(&fresh, &there, true).map_err(|_| Issue::Backup)?;
+    sync(folder)?;
+    checkpoint("reverted");
+    if !plan.check(&fresh, &there) {
+        return Err(Issue::Backup);
+    }
+    retire(folder)?;
+    start_installed(&there)
+}
+
+fn check_running(active: Option<Value>, source: &Copy) -> Result<()> {
     if let Some(active) = active
         && let Some(running) = active["version"].as_str()
         && version(running)? > source.version
     {
         return Err(Issue::Unknown);
     }
-    fs::create_dir_all(folder)?;
-    if !fs::symlink_metadata(folder)?.is_dir() {
-        return Err(Issue::Permission);
-    }
-    fs::DirBuilder::new().mode(0o700).create(&stage)?;
-    checkpoint("begin");
-    let mut stopped = false;
-    let prepared = (|| {
-        let next = prepare(app, &fresh, &source)?;
-        checkpoint("prepared");
-        if let Some(old) = &previous
-            && !same(&there, old)
-        {
-            return Err(Issue::Different);
-        }
-        stopped = release(socket, previous.is_some())?;
-        checkpoint("released");
-        exchange(&fresh, &there, previous.is_some())?;
-        checkpoint("exchanged");
-        Ok(next)
-    })();
-    let next = match prepared {
-        Ok(next) => next,
-        Err(error) => {
-            let _ = fs::remove_dir_all(&stage);
-            if stopped && previous.as_ref().is_some_and(|old| same(&there, old)) {
-                open(&there, false);
-            }
-            return Err(error);
-        }
-    };
-    if !same(&there, &next) || previous.as_ref().is_some_and(|old| !same(&fresh, old)) {
-        return Err(Issue::Backup);
-    }
-    let Some(old) = previous else {
-        let _ = fs::remove_dir(&stage);
-        return if open(&there, false) { Ok(()) } else { Err(Issue::Start) };
-    };
-    let ready = stage.join("started");
-    let started = open(&there, true) && until(PATIENCE, || ready.is_file());
-    if !started && !until(Duration::from_secs(8), || !others() || ready.is_file()) {
-        return Err(Issue::Backup);
-    }
-    if !same(&fresh, &old) || !same(&there, &next) {
-        return Err(Issue::Backup);
-    }
-    if !ready.is_file() {
-        if others() {
-            return Err(Issue::Backup);
-        }
-        exchange(&fresh, &there, true).map_err(|_| Issue::Backup)?;
-        checkpoint("reverted");
-        if !same(&there, &old) || !same(&fresh, &next) || !open(&there, false) {
-            return Err(Issue::Backup);
-        }
-    }
-    fs::remove_dir_all(&stage).map_err(|_| Issue::Backup)?;
-    checkpoint("cleaned");
     Ok(())
+}
+
+// The socket can vanish briefly during the service's own update. Only a
+// positive idle reply from its successor allows us to continue here.
+fn updated(socket: &Path) -> Result<()> {
+    match status(socket) {
+        Ok(Some(reply)) if reply["host"].is_null() && reply["pid"].is_u64() && reply["version"].is_string() => Ok(()),
+        Err(Issue::Busy) => Err(Issue::Busy),
+        _ => Err(Issue::Pending),
+    }
 }
 
 fn bundle() -> Option<PathBuf> {
@@ -402,18 +588,34 @@ fn occupied(folder: &Path) -> bool {
 pub fn settle() -> bool {
     let (Some(home), Some(app)) = (std::env::var_os("HOME").map(PathBuf::from), bundle()) else { return false };
     let passing = app.starts_with("/Volumes") || app.starts_with(home.join("Downloads")) || app.components().any(|part| part.as_os_str() == "AppTranslocation");
-    if !passing {
-        return false;
-    }
     let system = Path::new("/Applications");
     let personal = home.join("Applications");
     let socket = socket(&home);
-    let folder = if occupied(&personal) && !occupied(system) { &personal } else { system };
+    let folder = if !passing {
+        let Some(parent) = app.parent() else { return false };
+        if on_trial() || (parent != system && parent != personal) || app != parent.join(NAME) || !present(&parent.join(STAGE)) {
+            return false;
+        }
+        parent
+    } else if occupied(&personal) && !occupied(system) {
+        &personal
+    } else {
+        system
+    };
     let mut result = install(&app, folder, &socket);
     let mut target = folder;
     if result == Err(Issue::Permission) && folder == system && !occupied(system) && !occupied(&personal) {
         target = &personal;
         result = install(&app, target, &socket);
+    }
+    if result == Err(Issue::Service) {
+        if !Issue::Service.ask() || !Issue::Check.ask() {
+            return true;
+        }
+        result = updated(&socket).and_then(|()| install(&app, target, &socket));
+        if result == Err(Issue::Service) {
+            result = Err(Issue::Pending);
+        }
     }
     if let Err(issue) = result {
         issue.show(target);
@@ -430,14 +632,14 @@ pub fn proven() {
         && let Some(app) = bundle()
         && app.file_name().is_some_and(|name| name == NAME)
     {
-        let _ = fs::File::create_new(app.with_file_name(STAGE).join("started"));
+        let _ = mark(&app.with_file_name(STAGE), "started");
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::os::unix::fs::{PermissionsExt, symlink};
+    use std::os::unix::fs::{DirBuilderExt, PermissionsExt, symlink};
     use std::os::unix::net::UnixListener;
 
     struct Place(PathBuf);
@@ -479,8 +681,8 @@ mod tests {
     #[test]
     fn a_hard_interruption_always_leaves_a_verified_app_after_restart() {
         use std::os::unix::process::ExitStatusExt;
-        for step in ["begin", "prepared", "released", "exchanged", "launched", "confirmed", "reverted", "cleaned"] {
-            let place = Place::new(step);
+        for step in ["begin", "copied", "prepared", "released", "exchanged", "launched", "confirmed", "reverting", "reverted", "retired", "cleaned"] {
+            let place = Place::new(&format!("kill-{step}"));
             let target = place.app(NAME, "1.0.0");
             place.app("from.app", "2.0.0");
             let run = |phase: &str| {
@@ -495,7 +697,7 @@ mod tests {
             assert!(run("recover").success(), "{step}");
             assert!(!present(&place.0.join(STAGE)), "{step}");
             let version = inspect(&target).unwrap().version;
-            assert_eq!(version, if matches!(step, "exchanged" | "launched" | "reverted") { [1, 0, 0] } else { [2, 0, 0] }, "{step}");
+            assert_eq!(version, if matches!(step, "exchanged" | "launched" | "reverting" | "reverted") { [1, 0, 0] } else { [2, 0, 0] }, "{step}");
         }
     }
 
@@ -606,13 +808,60 @@ mod tests {
     }
 
     #[test]
+    fn only_a_confirmed_idle_successor_can_complete_the_update() {
+        let place = Place::new("legacy");
+        let socket = place.0.join("connect.sock");
+        assert_eq!(updated(&socket), Err(Issue::Pending));
+        let listener = UnixListener::bind(&socket).unwrap();
+        let other = std::thread::spawn(move || {
+            for response in [json!({"version":"1.17.19","pid":77}), json!({"busy":true}), json!({"version":"1.18.0","pid":88,"busy":false})] {
+                let (mut client, _) = listener.accept().unwrap();
+                let mut line = String::new();
+                BufReader::new(&client).read_line(&mut line).unwrap();
+                assert_eq!(line, "status\n");
+                writeln!(client, "{response}").unwrap();
+            }
+        });
+        assert_eq!(updated(&socket), Err(Issue::Pending));
+        assert_eq!(updated(&socket), Err(Issue::Busy));
+        assert_eq!(updated(&socket), Ok(()));
+        other.join().unwrap();
+    }
+
+    #[test]
+    fn another_installer_and_unknown_files_preserve_both_copies() {
+        let place = Place::new("conflict");
+        let target = place.app(NAME, "1.0.0");
+        let source = place.app("from.app", "2.0.0");
+        let stage = place.0.join(STAGE);
+        let fresh = stage.join(NAME);
+        let socket = place.0.join("connect.sock");
+        let (plan, lock) = publish(&source, &place.0, Some(inspect(&target).unwrap()), &inspect(&source).unwrap()).unwrap();
+        assert_eq!(install(&source, &place.0, &socket), Err(Issue::Backup));
+        assert!(plan.check(&fresh, &target));
+        drop(lock);
+        exchange(&fresh, &target, true).unwrap();
+        assert_eq!(install(&source, &place.0, &socket), Ok(()));
+        assert!(plan.check(&target, &fresh));
+        fs::write(stage.join("unknown"), "keep").unwrap();
+        assert_eq!(install(&source, &place.0, &socket), Err(Issue::Backup));
+        assert!(plan.check(&target, &fresh));
+        assert_eq!(fs::read_to_string(stage.join("unknown")).unwrap(), "keep");
+        fs::remove_file(stage.join("unknown")).unwrap();
+        fs::write(fresh.join("Contents/Info.plist"), "incomplete").unwrap();
+        assert_eq!(install(&source, &place.0, &socket), Err(Issue::Backup));
+        assert!(same(&target, &plan.next) && fresh.exists());
+    }
+
+    #[test]
     fn installation_errors_offer_one_action_in_both_languages() {
         assert_eq!(Issue::from(std::io::Error::from_raw_os_error(libc::ENOSPC)), Issue::Space);
         assert_eq!(Issue::from(std::io::Error::from_raw_os_error(libc::EACCES)), Issue::Permission);
-        for issue in [Issue::Permission, Issue::Space, Issue::Backup, Issue::Busy, Issue::Older, Issue::Different, Issue::Start, Issue::Unknown, Issue::Service] {
+        for issue in [Issue::Permission, Issue::Space, Issue::Backup, Issue::Busy, Issue::Older, Issue::Different, Issue::Start, Issue::Unknown, Issue::Service, Issue::Restore, Issue::Check, Issue::Pending] {
             for de in [true, false] {
                 let (title, text, action) = issue.message(de);
-                assert!(title.ends_with('?') && !text.contains('?') && action.contains(' '));
+                assert_eq!(title.ends_with('?'), issue != Issue::Busy);
+                assert!(!text.contains('?') && action.contains(' '));
             }
         }
     }

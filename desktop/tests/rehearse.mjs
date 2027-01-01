@@ -329,14 +329,14 @@ async function move(app, dmg) {
   const there = "/Applications/consens.app";
   const word = (inside) => path.join(inside, "Contents", "Resources", "version.txt");
   const volumes = [];
-  let older;
+  let older, restore;
   const start = async (version, name, change = () => {}) => {
     const folder = path.join(home, version);
     const copy = path.join(folder, name);
     fs.mkdirSync(folder);
     run("/usr/bin/ditto", [app, copy]);
     fs.writeFileSync(word(copy), version);
-    const number = { one: "1.0.0", two: "90.0.0", broken: "91.0.0" }[version];
+    const number = { one: "1.0.0", two: "90.0.0", broken: "91.0.0", interrupted: "92.0.0" }[version];
     for (const field of ["CFBundleVersion", "CFBundleShortVersionString"])
       run("/usr/bin/plutil", ["-replace", field, "-string", number, path.join(copy, "Contents/Info.plist")]);
     change(copy);
@@ -345,6 +345,7 @@ async function move(app, dmg) {
     run("/usr/bin/hdiutil", ["create", "-quiet", "-volname", `consens ${version}`, "-srcfolder", folder, "-format", "UDRO", image]);
     run("/usr/bin/hdiutil", ["attach", "-quiet", "-nobrowse", image]);
     volumes.push(`/Volumes/consens ${version}`);
+    if (version === "interrupted") return spawn(path.join(volumes.at(-1), name, "Contents/MacOS/consens"), [], { stdio: ["ignore", "ignore", "inherit"] });
     // Right after the disk image is there, macOS may still say that the app in it has no executable.
     await until(() => { try { run("/usr/bin/open", [path.join(volumes.at(-1), name)]); return true; } catch { return false; } }, 30_000);
   };
@@ -409,8 +410,8 @@ async function move(app, dmg) {
           const picture = path.join(pictures, "move-" + name + ".png");
           hand("picture", id, picture);
           const words = hand("text", picture);
-          const expected = { busy: /arbeitet noch|still working/i, backup: /Sicherung|backup/i, older: /installiert|already on your Mac/i };
-          check("one visible next step for " + name, expected[name].test(words) && /schließen|schliessen|zeigen|Close|Show|Open|öffnen/i.test(words), words);
+          const expected = { busy: /arbeitet noch|still working/i, backup: /Hilfe|help/i, service: /Update öffnen|Open update/i, restore: /Version wiederherstellen|Restore version/i, older: /installiert|already on your Mac/i };
+          check("one visible next step for " + name, expected[name].test(words) && /schließen|schliessen|zeigen|Close|Show|Open|öffnen|wiederherstellen|Restore/i.test(words), words);
         } catch (error) {
           check("installer window for " + name, false, error.message + " " + JSON.stringify(family(child.pid)));
         } finally {
@@ -418,16 +419,21 @@ async function move(app, dmg) {
         }
       };
       older = () => defer("older");
+      restore = () => defer("restore");
+      let legacy = false;
       let stops = 0;
       let queries = 0;
       const service = await listen(paths, {
-        status: () => { queries++; return { pid: process.pid, busy: true }; },
+        status: () => { queries++; return legacy ? { pid: process.pid, version: "1.17.19", online: true } : { pid: process.pid, busy: true }; },
         stop: () => { stops++; },
       });
       try {
         await defer("busy");
         check("busy terminal service stays untouched", queries > 0 && stops === 0 && (await tell(paths, "status"))?.busy && !fs.existsSync(there),
           JSON.stringify({ queries, stops }));
+        legacy = true;
+        await defer("service");
+        check("the older service receives no stop command", stops === 0 && !fs.existsSync(there));
       } finally {
         await new Promise(resolve => service.close(resolve));
       }
@@ -460,6 +466,21 @@ async function move(app, dmg) {
     }, 120_000).catch(() => false);
     check("the old copy waits for the new one to begin", waiting, rest().join(", "));
     await settled("a copy that does not begin makes room for the old one", "two", 3);
+    if (restore) {
+      const installer = await start("interrupted", "consens 4.app", copy => fs.writeFileSync(path.join(copy, "Contents/Resources/connect.mjs"), "process.exit(1);\n"));
+      try {
+        await until(async () => {
+          await sleep(100);
+          return fs.existsSync(backupWord) && fs.readFileSync(backupWord, "utf8") === "two" && fs.readFileSync(word(there), "utf8") === "interrupted";
+        }, 120_000);
+      } finally {
+        if (installer.exitCode === null && !installer.signalCode && installer.kill("SIGKILL")) await once(installer, "exit");
+      }
+      check("the installer itself was interrupted", installer.signalCode === "SIGKILL");
+      await until(async () => { await sleep(500); return !running().length; }, 30_000);
+      await restore();
+      check("both copies remain until confirmation", fs.readFileSync(backupWord, "utf8") === "two" && fs.readFileSync(word(there), "utf8") === "interrupted");
+    }
     if (fs.existsSync(paths.log)) console.log(fs.readFileSync(paths.log, "utf8").slice(-2000));
   } finally {
     try { run("/usr/bin/pkill", ["-x", "consens"]); } catch { /* none was left */ }

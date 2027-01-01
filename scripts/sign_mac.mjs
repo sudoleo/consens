@@ -66,90 +66,224 @@ export function unpack(folder, bytes, expected, version) {
   return { dmg, record: JSON.parse(read("build.json", 65536)) };
 }
 
-async function obtain(folder, commit, version) {
-  const checkHead = () => assert.equal(api("git/ref/heads/main").object.sha, commit, "Der gewählte Stand muss die Spitze von main sein.");
-  checkHead();
+function save(file, value) {
+  const tmp = file + ".new";
+  fs.writeFileSync(tmp, JSON.stringify(value), { flush: true, mode: 0o600 });
+  fs.renameSync(tmp, file);
+  const fd = fs.openSync(path.dirname(file), "r");
+  try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+}
+
+const read = file => JSON.parse(fs.readFileSync(file, "utf8"));
+
+// shlock publishes the PID atomically and reclaims it if the owner died.
+export function exclusive(folder) {
+  const file = path.join(folder, "signing.lock");
+  const lock = spawnSync("/usr/bin/shlock", ["-p", String(process.pid), "-f", file], { encoding: "utf8" });
+  if (lock.error) throw lock.error;
+  if (lock.status !== 0) throw new Error("Die Signierung läuft bereits oder der Arbeitsordner ist gesperrt. " + (lock.stderr?.trim() || ""));
+  return () => {
+    if (fs.existsSync(file) && Number(fs.readFileSync(file, "utf8")) === process.pid) fs.unlinkSync(file);
+  };
+}
+
+function checkHead(commit) {
+  assert.equal(api("git/ref/heads/main").object.sha, commit, "Der gewählte Stand muss die Spitze von main sein.");
+}
+
+function obtain(folder, commit, version) {
+  checkHead(commit);
+  const ticket = path.join(folder, "run.json");
   const inputs = { mac_packages: true, mac: "macos-15", mac_source: commit };
-  const id = api("actions/workflows/desktop.yml/dispatches", { input: JSON.stringify({ ref: "main", inputs }) }).workflow_run_id;
+  const id = fs.existsSync(ticket) ? read(ticket).id :
+    api("actions/workflows/desktop.yml/dispatches", { input: JSON.stringify({ ref: "main", inputs }) }).workflow_run_id;
   assert(Number.isSafeInteger(id));
+  save(ticket, { id });
   console.log("GitHub prüft beide Mac-Typen. https://github.com/" + repo + "/actions/runs/" + id);
-  execFileSync("gh", ["run", "watch", String(id), "--repo", repo, "--interval", "20", "--exit-status"], { stdio: "inherit" });
   const route = "actions/runs/" + id;
-  const artifact = evidence(commit, id, api(route), api(route + "/jobs?per_page=100").jobs, api(route + "/artifacts").artifacts);
-  const bytes = api("actions/artifacts/" + artifact.id + "/zip", { binary: true });
+  if (api(route).status !== "completed") {
+    const watch = spawnSync("gh", ["run", "watch", String(id), "--repo", repo, "--interval", "20"], { stdio: "inherit" });
+    if (watch.signal) throw new Error("Abgebrochen. " + watch.signal);
+    if (watch.error) throw watch.error;
+  }
+  const result = api(route);
+  if (result.status === "completed" && result.conclusion !== "success") {
+    if (!fs.existsSync(path.join(folder, "signed.json"))) fs.unlinkSync(ticket);
+    throw new Error("GitHub-Lauf " + id + " endete mit " + result.conclusion + ".");
+  }
+  const artifact = evidence(commit, id, result, api(route + "/jobs?per_page=100").jobs, api(route + "/artifacts").artifacts);
+  const archive = path.join(folder, "build.zip");
+  const bytes = fs.existsSync(archive) && "sha256:" + digest(archive) === artifact.digest
+    ? fs.readFileSync(archive) : api("actions/artifacts/" + artifact.id + "/zip", { binary: true });
+  for (const name of ["build.zip", "consens-" + version + "-mac-universal.dmg"]) fs.rmSync(path.join(folder, name), { force: true });
   const { dmg, record } = unpack(folder, bytes, artifact.digest, version);
-  verify(dmg, record, version, source(commit, String(id), "1", "refs/heads/main", commit));
-  checkHead();
+  verify(dmg, record, version, source(commit, String(id), "1", "refs/heads/main", commit), folder);
+  checkHead(commit);
   return { dmg, record };
 }
 
-export function verify(dmg, record, version, origin) {
+export function verify(dmg, record, version, origin, folder) {
   assert.equal(digest(dmg), record.image);
-  assert.deepEqual(manifest(dmg, version, origin), record);
+  assert.deepEqual(manifest(dmg, version, origin, folder), record);
 }
 
-export function notarize(file, call = spawnSync) {
-  const result = call("/usr/bin/xcrun", ["notarytool", "submit", file, "--keychain-profile", "consens-mac", "--wait", "--output-format", "json"], { encoding: "utf8" });
-  assert.equal(result.status, 0, "Apple-Prüfung fehlgeschlagen. Prüfe das Profil consens-mac.");
-  const answer = JSON.parse(result.stdout);
-  assert.match(answer.id, /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i);
-  assert.equal(answer.status, "Accepted", "Apple hat die Einreichung " + answer.id + " nicht angenommen.");
-  console.log("Apple hat " + path.basename(file) + " angenommen. " + answer.id);
+const uuid = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;
+
+function apple(call, command, argument) {
+  const args = ["notarytool", command, ...(argument ? [argument] : []), "--keychain-profile", "consens-mac", "--output-format", "json"];
+  const result = call("/usr/bin/xcrun", args, { encoding: "utf8" });
+  if (result.error) throw result.error;
+  if (result.signal) throw new Error("Abgebrochen. " + result.signal);
+  let reply;
+  try { reply = JSON.parse(result.stdout); } catch { /* diagnostic below */ }
+  if (result.status !== 0 || !reply) {
+    const cause = result.stderr?.trim() || reply?.message || result.stdout?.trim() || "Keine lesbare Antwort von Apple.";
+    throw new Error("notarytool " + command + " (" + result.status + ") " + cause);
+  }
+  return reply;
 }
 
-function trusted(file, ...args) {
+// A submission can outlive the terminal. Save its ID before waiting and never
+// attach it to different bytes. A lost submit response needs reconciliation.
+export function notarize(file, call = spawnSync, folder) {
+  const name = path.basename(file);
+  const ticket = folder && path.join(folder, name + ".json");
+  const sum = folder && digest(file);
+  let receipt;
+  if (ticket && fs.existsSync(ticket)) {
+    receipt = read(ticket);
+    assert.equal(receipt.sum, sum, "Die Datei passt nicht mehr zur Apple-Einreichung.");
+    if (!receipt.id) {
+      const history = apple(call, "history");
+      const found = history.history.filter(item => item.name === name);
+      assert.equal(found.length, 1, "Einreichung unklar. Prüfe bei Apple den Eintrag für " + name + ". Keine erneute Übermittlung.");
+      receipt.id = found[0].id;
+    }
+  } else {
+    if (ticket) save(ticket, { sum });
+    receipt = { sum, id: apple(call, "submit", file).id };
+  }
+  assert.match(receipt.id, uuid, "Apple hat keine gültige Einreichungskennung geliefert.");
+  if (ticket) save(ticket, receipt);
+  console.log("Apple prüft " + name + " · " + receipt.id);
+  const waited = apple(call, "wait", receipt.id);
+  if (waited.status !== "Accepted") throw new Error("Apple · " + receipt.id + " · " + waited.status + " · " + (waited.message || "Einreichung nicht angenommen."));
+  const answer = waited.id === undefined ? apple(call, "info", receipt.id) : waited;
+  assert.equal(answer.id, receipt.id, "Die Einreichungskennung der Antwort stimmt nicht überein.");
+  if (answer.status !== "Accepted") throw new Error("Apple · " + receipt.id + " · " + answer.status + " · " + (answer.message || "Einreichung nicht angenommen."));
+  console.log("Apple hat " + name + " angenommen. " + receipt.id);
+}
+
+export function trusted(file, ...args) {
   const result = spawnSync("/usr/sbin/spctl", ["--assess", "-vv", ...args, file], { encoding: "utf8" });
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stderr + result.stdout, /source=Notarized Developer ID/);
   run("xcrun", ["stapler", "validate", file]);
 }
 
-function identity() {
+export function identity() {
   const list = run("security", ["find-identity", "-v", "-p", "codesigning"]);
   const matches = list.split("\n").filter(line => line.includes('"Developer ID Application: ') && line.endsWith("(" + team() + ')"'));
   assert.equal(matches.length, 1, "Genau ein gültiges Zertifikat „Developer ID Application“ für das Team von consens wählen.");
   return /\b[\da-f]{40}\b/i.exec(matches[0])[0];
 }
 
-// Reuse the tested Finder volume, including its alias and layout. The rehearsal only uses ad hoc signatures.
+// Only detach a volume belonging to a known image at our private mount point.
+export function recoverVolume(folder, files) {
+  const volume = path.join(folder, "volume");
+  if (!fs.existsSync(volume)) return;
+  const plist = image(["info", "-plist"]);
+  const owners = [];
+  // hdiutil also reports dates and binary data that cannot be represented as JSON.
+  const extract = key => run("plutil", ["-extract", key, "raw", "-o", "-", "-"], { input: plist });
+  const count = Number(extract("images"));
+  assert(Number.isSafeInteger(count));
+  for (let i = 0; i < count; i++) {
+    const key = "images." + i;
+    const devices = JSON.parse(run("plutil", ["-extract", key + ".system-entities", "json", "-o", "-", "-"], { input: plist }));
+    if (devices.some(device => device["mount-point"] === volume)) owners.push(extract(key + ".image-path"));
+  }
+  if (owners.length) {
+    assert(owners.length === 1 && files.includes(owners[0]), "Unbekanntes Volume. Bitte im Finder prüfen.");
+    image(["detach", "-quiet", volume]);
+  }
+  if (fs.existsSync(volume)) fs.rmdirSync(volume);
+}
+
+function checkApp(volume, record, key, stapled = false) {
+  const app = path.join(volume, "consens.app");
+  unchanged(contents(volume, record.version, stapled), record.files);
+  signed(app, "universal", key);
+  return app;
+}
+
+// All mounts close before the network wait. Preserve each signed input byte for byte.
 export function finish(folder, dmg, record, key = "-") {
   const draft = path.join(folder, "copy.dmg");
-  const final = path.join(folder, "consens.dmg");
-  image(["convert", dmg, "-format", "UDRW", "-o", draft]);
-  mounted(draft, false, volume => {
-    assert.deepEqual(contents(volume, record.version), record.files);
-    const app = path.join(volume, "consens.app");
-    signed(app, "universal");
-    sign(app, "universal", folder, key);
-    unchanged(contents(volume, record.version), record.files);
-    if (key !== "-") {
-      const zip = path.join(folder, "consens.zip");
-      run("ditto", ["-c", "-k", "--keepParent", app, zip]);
-      notarize(zip);
-      run("xcrun", ["stapler", "staple", app]);
+  const signedState = path.join(folder, "signed.json");
+  const finalState = path.join(folder, "final.json");
+  const stem = "consens-" + record.image;
+  const zip = path.join(folder, stem + ".zip");
+  const final = path.join(folder, stem + ".dmg");
+  const real = key !== "-";
+  if (!fs.existsSync(signedState)) {
+    assert(!fs.existsSync(zip + ".json") && !fs.existsSync(finalState));
+    image(["convert", "-ov", dmg, "-format", "UDRW", "-o", draft]);
+    mounted(draft, false, volume => {
+      assert.deepEqual(contents(volume, record.version), record.files);
+      const app = path.join(volume, "consens.app");
+      signed(app, "universal");
+      sign(app, "universal", folder, key);
+      unchanged(contents(volume, record.version), record.files);
+      if (real) {
+        fs.rmSync(zip, { force: true });
+        run("ditto", ["-c", "-k", "--keepParent", app, zip]);
+      }
+    }, folder);
+    save(signedState, { key, source: record.image, draft: digest(draft), zip: real ? digest(zip) : null });
+  }
+  assert.deepEqual(read(signedState), { key, source: record.image, draft: digest(draft), zip: real ? digest(zip) : null });
+  if (!fs.existsSync(finalState)) {
+    assert(!fs.existsSync(final + ".json"));
+    let input = draft;
+    if (real) {
+      mounted(draft, true, volume => checkApp(volume, record, key), folder);
+      notarize(zip, spawnSync, folder);
+      input = path.join(folder, "stapled.dmg");
+      fs.copyFileSync(draft, input);
+      mounted(input, false, volume => {
+        const app = checkApp(volume, record, key);
+        run("xcrun", ["stapler", "staple", app]);
+        run("xcrun", ["stapler", "validate", app]);
+      }, folder);
     }
-  });
-  image(["convert", draft, "-format", "ULMO", "-o", final]);
-  if (key !== "-") {
-    run("codesign", ["--sign", key, "--timestamp", final]);
-    describe(final, [], key);
-    notarize(final);
-    run("xcrun", ["stapler", "staple", final]);
+    image(["convert", "-ov", input, "-format", "ULMO", "-o", final]);
+    if (real) run("codesign", ["--sign", key, "--timestamp", final]);
+    save(finalState, { key, source: record.image, image: digest(final) });
+  }
+  assert.deepEqual(read(finalState), { key, source: record.image, image: digest(final) });
+  let output = final;
+  if (real) {
     run("codesign", ["--verify", "--strict", final]);
     describe(final, [], key);
-    trusted(final, "-t", "open", "--context", "context:primary-signature");
+    mounted(final, true, volume => checkApp(volume, record, key, true), folder);
+    notarize(final, spawnSync, folder);
+    output = path.join(folder, "consens.dmg");
+    fs.copyFileSync(final, output);
+    run("xcrun", ["stapler", "staple", output]);
+    run("codesign", ["--verify", "--strict", output]);
+    describe(output, [], key);
+    trusted(output, "-t", "open", "--context", "context:primary-signature");
   }
-  assert(fs.statSync(final).size <= limit);
-  mounted(final, true, volume => {
-    unchanged(contents(volume, record.version, key !== "-"), record.files);
-    const app = path.join(volume, "consens.app");
-    signed(app, "universal", key);
-    if (key !== "-") {
+  assert(fs.statSync(output).size <= limit);
+  mounted(output, true, volume => {
+    const app = checkApp(volume, record, key, real);
+    if (real) {
       trusted(app, "-t", "execute");
       run("syspolicy_check", ["distribution", app]);
     }
-  });
-  return final;
+  }, folder);
+  return output;
 }
 
 function checkout(commit) {
@@ -164,33 +298,81 @@ function checkout(commit) {
   return version;
 }
 
+export function confirm(message, input = process.stdin, output = process.stdout) {
+  return new Promise((resolve, reject) => {
+    const terminal = createInterface({ input, output });
+    const cancel = () => reject(new Error("Abgebrochen. Keine Freigabe erteilt."));
+    terminal.once("close", cancel);
+    terminal.once("SIGINT", () => terminal.close());
+    terminal.once("line", answer => {
+      if (answer === "SIGNIEREN") resolve();
+      else cancel();
+      terminal.close();
+    });
+    output.write(message);
+  });
+}
+
+function privateDirectory(dir) {
+  fs.mkdirSync(dir, { mode: 0o700, recursive: true });
+  const info = fs.lstatSync(dir);
+  assert(info.isDirectory() && info.uid === process.getuid() && !(info.mode & 0o077), "Privaten Arbeitsordner prüfen. " + dir);
+}
+
+export function deliver(final, output) {
+  const temp = fs.mkdtempSync(path.join(path.dirname(output), ".signing-"));
+  const staged = path.join(temp, "verified.dmg");
+  try {
+    fs.copyFileSync(final, staged, fs.constants.COPYFILE_EXCL);
+    assert.equal(digest(staged), digest(final));
+    fs.linkSync(staged, output);
+  } finally {
+    fs.rmSync(staged, { force: true });
+    fs.rmdirSync(temp);
+  }
+}
+
 async function main(commit) {
   assert(process.platform === "darwin" && !process.env.CI && process.stdin.isTTY && process.stdout.isTTY, "Nur persönlich in Terminal auf dem Mac starten.");
   process.chdir(root);
   process.umask(0o077);
   const version = checkout(commit);
   const output = path.join(root, "desktop/target/pack", "consens-" + version + "-" + commit + ".dmg");
-  assert(!fs.existsSync(output), output);
-  const folder = fs.mkdtempSync(path.join(os.tmpdir(), "consens-sign-"));
-  const cleanup = () => fs.rmSync(folder, { recursive: true, force: true });
-  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.once(signal, () => process.exit(1));
-  process.once("exit", cleanup);
-  const { dmg, record } = await obtain(folder, commit, version);
+  const base = path.join(os.homedir(), "Library/Application Support/consens/MacSigning");
+  privateDirectory(base);
+  const unlock = exclusive(base);
+  process.once("exit", unlock);
+  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.once(signal, () => {
+    console.error("Abgebrochen. " + signal);
+    process.exit(1);
+  });
+  const folder = path.join(base, commit);
+  assert(!fs.existsSync(output), "Das Paket existiert bereits. " + output);
+  privateDirectory(folder);
+  const done = path.join(folder, "done.json");
+  if (fs.existsSync(done)) throw new Error("Dieses Paket wurde bereits fertiggestellt. " + read(done).output);
+  const input = "consens-" + version + "-mac-universal.dmg";
+  const names = [input, "copy.dmg", "stapled.dmg", "consens.dmg"];
+  const state = path.join(folder, "signed.json");
+  if (fs.existsSync(state)) names.push("consens-" + read(state).source + ".dmg");
+  recoverVolume(folder, names.map(name => path.join(folder, name)));
+  const { dmg, record } = obtain(folder, commit, version);
   assert.equal(checkout(commit), version);
-  const terminal = createInterface({ input: process.stdin, output: process.stdout });
-  const answer = await terminal.question("consens " + version + " (" + commit + ") lokal signieren und zur Prüfung an Apple senden? Tippe SIGNIEREN zum Fortfahren. ");
-  terminal.close();
-  assert.equal(answer, "SIGNIEREN", "Abgebrochen.");
+  await confirm("consens " + version + " (" + commit + ") lokal signieren und zur Prüfung an Apple senden? Tippe SIGNIEREN zum Fortfahren. ");
   assert.equal(checkout(commit), version);
-  assert.equal(api("git/ref/heads/main").object.sha, commit, "main hat sich während der Bestätigung geändert.");
-  const key = identity();
-  const final = finish(folder, dmg, record, key);
+  checkHead(commit);
+  const final = finish(folder, dmg, record, identity());
   fs.mkdirSync(path.dirname(output), { recursive: true });
-  fs.copyFileSync(final, output, fs.constants.COPYFILE_EXCL);
-  assert.equal(digest(output), digest(final));
+  deliver(final, output);
   console.log("Geprüft und lokal gespeichert. " + output + "\nSHA-256 " + digest(output));
+  save(path.join(folder, "done.json"), { output, sum: digest(output) });
+  const stem = "consens-" + record.image;
+  for (const file of [...names, "build.zip", stem + ".dmg", stem + ".zip"]) fs.rmSync(path.join(folder, file), { force: true });
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  main(process.argv[2]).catch(error => { console.error(error.message); process.exitCode = 1; });
+  main(process.argv[2]).catch(error => {
+    console.error(error.signal ? "Abgebrochen. " + error.signal : error.message);
+    process.exitCode = 1;
+  });
 }
