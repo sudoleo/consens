@@ -16552,6 +16552,9 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `MergeFiles` (`merge_files.mjs`) führt den Austausch über offene Ordner, einen Wiederherstellungsplan im
   Git-Verzeichnis und exklusive Dateinamen aus. `merge_staged` und `merge_recover` halten die Übernahme an.
   `Copies.discardMark` prüft neben dem Inhalt der Arbeitskopie auch den externen Index und Branch.
+  `Projects.given` sichert noch benötigte Dateien auch bei einem bestätigten Verwerfen in einem Rest-Ordner
+  (`savesFiles`). `copy_uncertain` lässt die Kopie bestehen. `hasUnique` prüft auch ausgelassene Ordner.
+  `Projects.leave` bindet das Entfernen beim Löschen des Chats an denselben Inhaltsvergleich.
   `joinedText` in `project.mjs` berücksichtigt Git-Zeilenenden nur bei bestätigter automatischer Konvertierung.
   Bei einer Ordnerkopie im Git-Projekt geben `Runs.parted`, `FolderTool.call` und `Several.drive` über
   `Runs.copyNotice` einen bleibenden Hinweis in der Antwort (`text.mjs`). Bestehende Kopien bleiben unverändert.
@@ -16580,8 +16583,8 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Kopien prüft `Copies.removeReady` den Ordner vor und nach dem Umbenennen in `.<name>.leaving`.
   `Copies.tidy` erkennt ein unterbrochenes Verwerfen an `moved.discarded` im Chat oder `going`
   in `copy.json`. Vor Löschbeginn prüft es den bestätigten Kopienbaum (`snapshot`) auch unter
-  dem vorläufigen Namen. Für nicht gewählte
-  Antworten gelten der Dateistand bei der Auswahl (`answer`) und der Git-Ausgangsstand (`initial`,
+  dem vorläufigen Namen. Nicht gewählte Ordnerkopien brauchen einen Abgleich mit der gewählten Antwort
+  (`chosen` in `copy.json`) oder dem Projekt. Für nicht gewählte Antworten gelten zusätzlich der Dateistand bei der Auswahl (`answer`) und der Git-Ausgangsstand (`initial`,
   einschließlich offener Vorgänge, Submodule und Index, `Repository.indexState`). Für den
   Indexvergleich schließt Connect zuerst Verlinkungen im Pfad der Kopie aus. Es löst dann
   den Kopienpfad ebenso wie das Git-Verzeichnis eines Submoduls mit `fs.realpathSync.native`

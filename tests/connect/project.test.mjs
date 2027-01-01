@@ -1418,7 +1418,8 @@ test("a restart finishes exactly the confirmed discard, including a commit, only
   git(project, "commit", "-qm", "one");
   for (const change of ["", "file", "git", "ignored"]) {
     const { id, folder } = await copies.make(project, "x");
-    git(folder, "commit", "--allow-empty", "-qm", "only here");
+    // Keep Git's background maintenance out of this fixed discard snapshot.
+    git(folder, "-c", "maintenance.auto=false", "-c", "gc.auto=0", "commit", "--allow-empty", "-qm", "only here");
     const lost = await copies.unsaved(id);
     assert.equal(lost.git, true);
     copies.prepareDiscard(id, lost.snapshot);

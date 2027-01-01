@@ -1303,10 +1303,18 @@ for (const interrupt of [false, true]) {
     assert.deepEqual(during, [null, "answer\n", turn.id]);
     assert.deepEqual([result.status, result.json.code], [409, "folder_busy"]);
     assert.equal(copy(), old);
-    assert.deepEqual(folders(), before);
+    // The replacement is the only proven copy of x.txt at its normal
+    // name until recovery restores the project. Then it can go.
+    if (!interrupt) {
+      const extra = folders().filter(name => !before.includes(name));
+      assert.equal(extra.length, 1);
+      assert.equal(read("x.txt", path.join(copies.files, extra[0])), "answer\n");
+    }
     assert.equal(undo.steps.size, 0);
     undo.recover();
     assert.deepEqual([read("x.txt"), read(aside), app.store.get(other).undoing], ["answer\n", null, undefined]);
+    await app.runs.projects.tidy();
+    assert.deepEqual(folders(), before);
   });
 }
 

@@ -2596,16 +2596,18 @@ schreiben auf demselben Weg.
     Unterordner eines Repositorys und wenn `git worktree add` scheitert (`tree_failed` im Protokoll).
   - Unter Windows löst `gitOf` den gemeinsamen Git-Ordner auf beiden Seiten mit `realpathSync.native` auf.
     So bezeichnen auch ein kurzer 8.3-Name und der lange Pfad denselben Ordner. Der Rückverweis
-    muss weiter genau zur `.git`-Datei des Worktrees führen. Bekommt ein Chat in einem Git-Projekt hier
-    eine Ordnerkopie, erklärt Connect im Chat, wie man die Dateien übernimmt. Das gilt auch für Aufgaben.
+    muss weiter genau zur `.git`-Datei des Worktrees führen. Auch `Repository.alone`, `held` und `ownGit`
+    vergleichen lokale Git-Verzeichnisse mit der aufgelösten Schreibweise (`localGit`).
+    Auf allen Systemen erklärt Connect in einer Ordnerkopie eines Git-Projekts den Weg über „Details zum Chat“
+    und „Ins Projekt übernehmen“. Das gilt auch bei Aufgaben und nachträglicher Ordnerwahl.
     Bei mehreren Antworten steht der Hinweis einmal im gemeinsamen Chat.
   - Wer nicht den ganzen Rechner darf, darf dafür das `.git` und den Ordner des Projekts lesen, nicht beschreiben
     (`Projects.besides`): für Fragen an Git und für das, was noch niemand committet hat. Ein Commit braucht dort wie im Projekt selbst eine Freigabe.
   - Verglichen wird wie bei jeder Kopie mit dem Beginn (`base`). `…/copy/take` lehnt der eigene Worktree eines Chats ab (409 `use_git`); nur eine gewählte Antwort mehrerer Modelle kommt weiter als Dateien herüber. Große
-    Dateien gelten nur dann als unberührt im Projekt, wenn ihr Inhalt gleich ist. Ignorierte Ordner, die ein Build
-    oder eine Installation wieder füllt (`dist`, `target`, `vendor` …), werden nicht verglichen und halten nichts auf
-    (`Copies.generated`), ebenso `test-results` nur mit `.last-run.json` oder in voller Größe; jeder andere ignorierte zählt. Liegt in einem
-    davon ein Repository, egal wie tief und ob nur geklont, geht der Worktree wie bei T3 Code nicht von selbst.
+    Dateien gelten nur dann als unberührt im Projekt, wenn ihr Inhalt gleich ist. Die Anzeige lässt z. B. ignorierte
+    Build-Ordner aus (`Copies.generated`). Beim Löschen vergleicht `hasUnique` die darin enthaltenen Dateien mit
+    denen im Projekt. Fehlt dort eine Fassung, ist eine Datei unlesbar oder liegt dort ein weiteres Repository,
+    bleibt die Kopie erhalten. Auch eine Installation in `node_modules` kann daher das Aufräumen verhindern.
   - `copy.json` trägt `tree: {branch, commit, common, git, base, made, from: {ref, name, base?, lacks?}}` und `behind`, was im Projekt schon zu Beginn anders war.
 - **Eine Kopie** bekommen alle anderen Projekte. Bestehende Kopien bleiben, wie sie sind. Sie hat, was der Ordner gerade
   hat, auch noch nicht Gespeichertes in git und
@@ -2627,8 +2629,9 @@ schreiben auf demselben Weg.
   in `node_modules`, fehlt in ihr: Ein Commit dort wäre einer beim Nutzer.
 
 **Mit der Wahl einer Antwort kommt noch nichts ins Projekt.** Ihr Chat trägt danach `chosen`,
-die anderen Antworten geben ihre Kopien frei. Connect vergleicht den Git-Stand mit dem beim
-Kopieren. Bereits vorgemerkte Dateien, offene Vorgänge und Submodule dürfen unverändert bleiben.
+die anderen Antworten geben ihre Kopien zur Prüfung frei. Dateien einer gewöhnlichen Kopie müssen mit der
+gewählten Antwort oder dem Projekt übereinstimmen. Bei einem Worktree prüft Connect auch ungesicherte und
+ignorierte Dateien. Connect vergleicht den Git-Stand mit dem beim Kopieren. Bereits vorgemerkte Dateien, offene Vorgänge und Submodule dürfen unverändert bleiben.
 Bei einem neu geschriebenen Index vergleicht isoliertes Git die Einträge. Fehlt Git, muss der
 Index unverändert sein. Fehlt das Projekt, hat sich der Git-Stand geändert oder ist seit der
 Auswahl neue Arbeit hinzugekommen, bleiben Ordner und Eintrag erhalten. Beim nächsten Start prüft
@@ -2682,8 +2685,8 @@ Connect erneut. Solange im Projekt etwas von der gewählten Antwort fehlt:
   `going` in `copy.json`). Beim Verwerfen speichert der Chat die Kennung der Kopie mit der
   Freigabe des Projekts in `moved.discarded`. Erst damit gilt der zuvor in `copy.json` hinterlegte
   Fingerabdruck der Kopie als bestätigt. Der nächste Start prüft die Identität beider Ordner sowie
-  den vollständigen Kopienbaum einschließlich Git und Abhängigkeiten. Stimmt der Stand noch,
-  kann auch eine Kopie mit eigenen Commits gehen. Nach der Prüfung und vor der ersten Löschung hält
+  den vollständigen Kopienbaum einschließlich Git und Abhängigkeiten am Inhalt. Bei Worktrees gehören dazu
+  der extern gespeicherte Index und die Spitze des Branches. Nach der Prüfung und vor der ersten Löschung hält
   Connect in `copy.json` fest, welcher Ordner und welche Einträge gehen dürfen (`removing`).
   Bricht das Löschen ab, darf Connect nur im selben versteckten Ordner fortfahren und nur,
   wenn alle verbleibenden Einträge in der erwarteten Reihenfolge unverändert vorliegen.
@@ -2694,7 +2697,8 @@ Connect erneut. Solange im Projekt etwas von der gewählten Antwort fehlt:
   Gehören die Namen einem symbolischen Link, prüft Connect den gespeicherten Zielpfad, ohne
   dem Link zu folgen. Große Dateien liest Connect in kleinen Abschnitten, damit andere Aufgaben
   weiterlaufen. Vor dem Löschen prüft es erneut, ob Projekt, Kopie und Datei noch übereinstimmen.
-  Kann Connect den Inhalt einer mehrfach verlinkten Datei nicht lesen, bleibt die Kopie erhalten.
+  Vor jedem Entfernen prüft Connect den Dateiinhalt erneut. Bei einem Lesefehler oder einer Abweichung
+  hält Connect an. Es prüft auch den Git-Stand nach dem Entfernen der Dateien und vor dem Freigeben des Index.
   Vor dem nächsten Verwerfen sichert Connect einen noch ausstehenden Löschauftrag in der
   zugehörigen `copy.json`. Ein ausgetauschter Ordner
   bleibt erhalten (`copy_folder_changed` ohne Pfad im lokalen Log). Kopien ohne Löschauftrag
@@ -2827,17 +2831,20 @@ Ein Commit in einer Kopie bleibt in der Kopie, dort zählt sie `commits`; übern
 **Mergen.** `POST …/copy/merge {shown: {branch, commit, open, seen, into, head}}`, unterschrieben, mit zusätzlicher Bestätigung bei weiteren Änderungen oder anderem Zielbranch
 (`Projects.merge`, `Trees.commit`, `Trees.merge`). Beide Ordner sind solange reserviert. Offene Dateien des Worktrees werden zuerst committet, dann
 kommt der Branch in den Branch, auf dem das Projekt steht. Gepusht wird nichts. `git merge` selbst läuft nicht: Es ersetzt ignorierte Dateien und schreibt,
-bevor es weiß, ob es fertig wird. Das Programm berechnet das Ergebnis mit `merge-tree`, hält Index und Branch des Projekts fest und schreibt erst dann. Geht etwas schief, steht das Projekt da wie zuvor.
+bevor es weiß, ob es fertig wird. Das Programm berechnet das Ergebnis mit `merge-tree`, hält Index und Branch des Projekts fest und schreibt erst dann.
+Bei einem Fehler stellt Connect nur eindeutige Fassungen wieder her. Sonst bleibt der Wiederherstellungsordner erhalten.
 Auf allen Systemen prüft Git im vorläufigen Index die Dateien am Inhalt (`recheck`, ein Sammelaufruf).
 Weichen die vorgemerkte und die gespeicherte Fassung voneinander ab, hält `merge_staged` den Commit an.
 Bei der Übernahme einer gewählten Antwort berücksichtigt `joinedText` durchgehend andere Zeilenenden nur
 für eine automatische CRLF-Ausgabe ohne entgegenstehende Git-Attribute. Gemischte Zeilenenden bleiben erhalten.
 
 Vor dem Austausch legt Connect im Git-Verzeichnis `consens-merge/plan.json` und `index.before` an.
-Die Nummer `slot` in der Dateiliste nennt die Originaldatei unter `old/`. Die neuen Dateien liegen zuerst
+Die Nummer `slot` in der Dateiliste nennt die Originaldatei unter `old/`. Für Inhalte, die Git beim
+Speichern umwandelt, liegt schon vor der ersten Umbenennung eine geprüfte Sicherung unter `original/`.
+Die neuen Dateien liegen zuerst
 in `new/`. Connect setzt sie nur an einen freien Platz. Ist die Übernahme unterbrochen (`merge_recover`),
 alle Bearbeitungen anhalten und zuerst das Projekt einschließlich Git-Verzeichnis und die Arbeitskopie
-separat sichern. Branch mit `head` und `next` aus dem Plan vergleichen. Die Dateien in `old/`, `undo/`
+separat sichern. Branch mit `head` und `next` aus dem Plan vergleichen. Die Dateien in `old/`, `original/`, `undo/`
 und im Projekt anhand der im Plan genannten Namen einzeln vergleichen. Fehlende Fassungen zunächst
 unter freien Namen retten. Den Index mit der Sicherung vergleichen und im Zweifel Git-Hilfe hinzuziehen.
 Erst nach Prüfung den Wiederherstellungsordner separat aufbewahren und die Arbeit fortsetzen.
@@ -2901,6 +2908,11 @@ bestätigten ab, fragt Connect auch bei gleich vielen Dateien erneut. Ohne volls
 bei einem ausgetauschten Ordner oder fehlendem Laufwerk bleibt die Kopie beim Chat (409 `folder_gone`).
 Wurde noch keine Kopie angelegt oder ist sie bereits verworfen, genügt der erste Klick. Bei Erfolg
 kommt `{project}` zurück.
+
+Mit `savesFiles: true` sichert Connect auch beim bestätigten Verwerfen die nur hier vorhandenen Dateien
+in einem eigenen Rest-Ordner (`Copies.setAside`, höchstens 300 Dateien und 50 MB). Lässt sich eine Fassung
+nicht prüfen oder sichern oder ist der Git-Stand unklar, bleibt die Kopie am Chat (409 `copy_uncertain`).
+Bei einer älteren Connect-Fassung ohne dieses Feld gilt weiterhin die Warnung vor endgültigem Löschen.
 
 Für die Warnung zählt der aktuelle Projektstand. Was schon einmal übernommen wurde, kann im Projekt
 wieder verschwunden sein. Als gesichert zählt, was in der Kopie

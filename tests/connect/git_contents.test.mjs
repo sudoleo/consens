@@ -352,3 +352,24 @@ test("guard: deleting the chat does not authorize later additions to a folder co
   assert.equal(read(folder, "draft"), "new work");
   assert.equal(kept, true);
 });
+
+test("guard: before a rename the recovery plan has the bytes Git converted", async t => {
+  const { project, save, merge } = await setup(t, "a text eol=crlf\n");
+  const actual = "one\r\ntwo\r\nthree\r\nfour\r\n";
+  write(project, actual);
+  save("answer\n");
+  const original = fs.renameSync;
+  let protectedAtRename = false;
+  t.mock.method(fs, "renameSync", (from, to) => {
+    if (path.basename(path.dirname(to)) === "old") {
+      const area = path.dirname(path.dirname(to));
+      const { files } = JSON.parse(read(area, "plan.json"));
+      const saved = path.join(area, "original", files[0].slot);
+      protectedAtRename = fs.existsSync(saved) && fs.readFileSync(saved, "utf8") === actual;
+    }
+    return original(from, to);
+  });
+  await merge();
+  assert.ok(protectedAtRename);
+  assert.equal(read(project), "answer\r\n");
+});

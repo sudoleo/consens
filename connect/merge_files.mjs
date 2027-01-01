@@ -8,7 +8,7 @@ import { setImmediate } from "node:timers/promises";
 
 import { inside } from "./exchange.mjs";
 import { parts } from "./repository.mjs";
-import { contentOf, openNoLinks } from "./workspace.mjs";
+import { contentOf, copyPlain, openNoLinks } from "./workspace.mjs";
 
 const problem = (code, name) => Object.assign(new Error(code), { code, files: name ? [name] : [] });
 const exists = file => fs.lstatSync(file, { throwIfNoEntry: false });
@@ -61,6 +61,7 @@ export class MergeFiles {
     this.dir = path.join(git, "consens-merge");
     this.stage = path.join(this.dir, "new");
     this.old = path.join(this.dir, "old");
+    this.original = path.join(this.dir, "original");
     this.undo = path.join(this.dir, "undo");
     this.index = path.join(git, "index");
     if (exists(this.dir)) throw problem("merge_recover");
@@ -95,13 +96,23 @@ export class MergeFiles {
       await ask("checkout-index", "--prefix=" + prefix, "-z", "--stdin", Buffer.from(names.join("\0") + "\0"));
     }
     this.after = contentOf(this.git, "index.lock");
+    // A Git blob can differ from its checkout. Make those bytes durable
+    // before renaming anything, even if the directory update never lands.
+    fs.mkdirSync(this.original, { mode: 0o700 });
     for (const [i, row] of this.rows.entries()) {
+      if (row.before && !row.stored) {
+        const saved = path.join(this.original, row.slot);
+        await copyPlain(this.project, native(row.name), saved, Infinity);
+        if (contentOf(this.original, row.slot) !== row.before.split(":")[0]) throw problem("merge_open", row.name);
+        sync(saved);
+      }
       if (row.put) row.after = version(this.stage, native(row.name)).sum;
       if (i % 512 === 511) await setImmediate();
     }
     const plan = path.join(this.dir, "plan.json");
     fs.writeFileSync(plan, JSON.stringify({ head, next, before: this.before, after: this.after, files: this.rows }), { flag: "wx", mode: 0o600 });
     sync(plan);
+    syncDir(this.original);
     syncDir(this.dir);
     syncDir(this.git);
   }
@@ -189,8 +200,11 @@ export class MergeFiles {
     for (const [i, row] of this.rows.entries()) {
       if (i % 512 === 511) await setImmediate();
       if (committed && row.moved) {
-        if (!row.stored || version(this.old, row.slot).sum !== row.before) { keep = true; continue; }
-        fs.unlinkSync(path.join(this.old, row.slot));
+        if (version(this.old, row.slot).sum !== row.before) { keep = true; continue; }
+        if (!row.stored) {
+          keep = true;
+          if (contentOf(this.original, row.slot) === row.before.split(":")[0]) fs.unlinkSync(path.join(this.original, row.slot));
+        } else fs.unlinkSync(path.join(this.old, row.slot));
       }
       if (!committed && row.installed && exists(path.join(this.undo, row.slot)) && version(this.undo, row.slot).sum !== row.after) throw problem("merge_recover");
     }
