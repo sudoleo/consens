@@ -686,6 +686,24 @@ describe('the chats this browser remembers', () => {
     expect(saved(w).chats[0]).toEqual({ id: id(59), title: 'Chat 59', time: iso(59 * HOUR), plan: 'claude' });
   });
 
+  it('keep what is open in them, so their sign stands after a reload while the computer is away', async () => {
+    const asked = { id: 'aaaaaaaa', question: 'Auch für Mac?', options: ['Ja', 'Nein'], recommended: true };
+    const read = raw => (Array.isArray(raw) ? raw : []).filter(one => one.id === asked.id);
+    const { w } = await withChats(0);
+    w.App.openQuestions = { read };
+    w.bookmarksData = [{ id: id(0), title: 'A', timestamp: iso(0), questions: [asked, { id: 'x' }] }, { id: id(1), title: 'B', timestamp: iso(HOUR) }];
+    w.App.connectChats.keep();
+    await vi.waitFor(() => expect(saved(w)?.chats).toHaveLength(2));
+    expect(saved(w).chats.map(chat => chat.questions)).toEqual([undefined, [asked]]);
+    const later = loadScripts(['static/js/connect-details.js', 'static/js/connect.js', 'static/js/connect-chats.js'], { body: '<div id="bookmarksContainer"></div>', before(win) {
+      win.localStorage.setItem(KEY, w.localStorage.getItem(KEY));
+      win.auth = { currentUser: { uid: 'u1', getIdToken: async () => 'token' } };
+      win.App = { bookmarkUi: { addListRows: vi.fn() }, openQuestions: { read } };
+    } });
+    contexts.push(later);
+    expect(later.window.App.bookmarkUi.addListRows.mock.calls[0][0].map(row => row.questions)).toEqual([undefined, [asked]]);
+  });
+
   it('stay in the list, greyed, when their computer cannot read them any more or right now', async () => {
     let list = page(3);
     const { w, connect } = await withChats(3);

@@ -725,6 +725,7 @@ Oberfläche sie zeichnet. Ein Chat hat genau einen Listeneintrag; `{chat}` und
 - `GET`/`POST /planned`, `PATCH`/`DELETE /planned/{task}`, `POST /planned/{task}/run`: siehe
   [Über das eigene Abo planen](#über-das-eigene-abo-planen)
 - `POST /agent/chats/{chat}/requests/{request}/stop`, `…/notes`, `…/notes/{id}/now`
+- `POST /agent/chats/{chat}/questions {ids, closed}`: [Offene Fragen](#offene-fragen)
 - `POST /agent/chats/{chat}/turns/{turn}/review`: [Gegenprüfung](#gegenprüfung)
 - `GET /files/{chat}` → `{files: [...]}`, Dateien wie bei
   `GET /agent/chats/{chat}/files`: Anhänge und Ergebnisse, älteste zuerst
@@ -1240,6 +1241,7 @@ es wollte: Kein Chat wird von selbst zum Projektchat, und nur er hat `start_chat
 
 **Er führt und arbeitet nicht selbst.** Seine Anweisungen (`MANAGES` in `connect/instructions.mjs`) sagen ihm: Aufgaben
 abgeben, die Chats steuern, berichten; selbst erledigt er nur Kleinstes, etwa eine Auskunft oder ein kurzes Nachsehen.
+Was eine Aufgabe offen lässt, entscheidet er selbst oder stellt es dem Nutzer als [offene Frage](#offene-fragen).
 
 **Ohne Ordner** (`leads` in `connect/coordinate.mjs`: ein Ordner oder `access: "all"`) sucht er das Projekt aus der Bitte und legt es
 mit `work_in_folder` fest. Vorher lehnt `start_chat` ab. Danach ist es sein Projekt wie ein gewählter Ordner; sein eigener Arbeitsordner
@@ -1594,6 +1596,9 @@ Wortlaut und Bereinigung). consens erfährt davon nichts: Die Frage geht nur an 
 - **Gespeichert** als `title_source: "generated"`, `tasks.listed` bringt ihn auf alle offenen Seiten, auch während
   die Antwort noch läuft. Ordner behalten den Namen, mit dem sie entstanden. Die Seite fragt consens für einen
   solchen Chat nie nach einem Titel (`firebase.js`).
+- **Ein kurzer Name fürs Projekt** kommt in derselben Antwort mit (`topic`, höchstens 3 Wörter und 24 Zeichen,
+  `readTopic`). Die Liste nennt ihn neben dem Titel, und die Seite benennt damit ein Projekt, das mit diesem Chat
+  beginnt und noch keinen Namen des Nutzers hat. Fehlt er (älteres Programm, Gemini, unbrauchbar), nimmt sie den Titel.
 
 In den Tests ist es aus (`naming: false`, `tests/connect/helpers.mjs`), `CONSENS_TEST_NAMES=1` schaltet es im
 Test-Rechner ein. Tests: `tests/connect/naming.test.mjs`, `tests/e2e/test_connect_naming_real.py`.
@@ -4580,6 +4585,40 @@ ein Befehl beginnt.
 Im Terminal: `consens-connect asks` zeigt offene Rückfragen und Geräte und nimmt die
 Antwort an. Dort und im Fenster am Computer braucht es keine Unterschrift.
 
+### Offene Fragen
+
+Was am Ende einer Antwort der Nutzer entscheiden muss, ohne dass etwas darauf wartet (`connect/questions.mjs`; bei Chats
+von consens `app/services/agent_questions.py`, gleiche Grenzen, gleicher Text, gemeinsame Probe
+`tests/fixtures/open_questions.json`). Das Werkzeug `leave_questions` kehrt sofort zurück, die Fragen stehen nach der
+Antwort zum Antippen darunter, und der Chat braucht den Nutzer, bis sie erledigt sind. Wo es ohne Antwort gar nicht
+weitergeht, fragt die KI weiter mit einer [Rückfrage](#rückfragen).
+
+- **Sie gehören dem Chat, nicht der Antwort** (`chat.questions`, die einzige Stelle, die es weiß): Berichte von Aufgaben,
+  geplante Läufe und Fortsetzungen lassen sie stehen, ebenso Lesen und Erledigen anderer Zeichen. Höchstens drei sind offen, jede
+  mit zwei bis vier Antworten, die empfohlene zuerst. Gleicher Wortlaut ersetzt die alte, und `withdraw` nimmt eine zurück.
+- **Eine Antwort ist eine Nachricht in Worten und erlaubt nichts.** Sie geht als gewöhnliches `POST /agent` oder als Notiz in
+  die laufende Antwort, mit `answers: [Kennungen]` (8 Hex-Zeichen). Alle anderen bleiben offen, auch wenn der Nutzer
+  etwas schreibt: In einem Projektchat ist das meist etwas Neues, und eine so verschwundene Frage vermisst niemand. Die KI hört mit jeder Nachricht, was
+  noch offen ist, und nimmt zurück, was sich nebenbei erledigt hat; vergisst sie es, schließt der Nutzer die Frage mit einem Klick. Freigaben haben nur ihren eigenen Weg (`…/hold`). Wo eine Nachricht eine [Unterschrift](#unterschrift) braucht, braucht auch diese eine.
+- **Nie zweimal:** Ist eine der genannten nicht mehr offen, kommt 409 `questions_changed`, und nichts beginnt. Dieselbe Nachricht noch
+  einmal ist wieder dieselbe, und nach einem Fehlschlag gelten ihre Antworten weiter. Eine Notiz nimmt ihre Fragen sofort weg
+  (`note`); liest die KI sie nicht mehr oder holt der Nutzer sie zurück, sind sie wieder offen.
+- `POST /agent/chats/{chat}/questions {ids, closed}` → `{bookmark}`: schließt ohne Antwort oder nimmt das zurück, 409
+  `questions_changed`. Die KI erfährt es mit der nächsten Nachricht. Ohne Unterschrift, denn es beginnt und beantwortet nichts.
+- **Wer sie sieht:** `bookmark_meta` trägt `questions: [{id, question, options, recommended?}]`, der Turn `open_questions: {ids, text}`.
+  `text` steht auch am Ende der Antwort, damit Kopien, geteilte Chats, andere Modelle und ältere Seiten sie haben; eine neue Seite
+  lässt ihn weg, solange die Fragen darunterstehen. Der erste Rahmen von `GET /tasks` nennt in `asking` alle Chats mit offenen
+  Fragen und gibt ihre Einträge mit, auch sehr alte: Wer dort fehlt, hat nichts mehr offen.
+- **Wer das Werkzeug nicht hat:** Helfer, „Nebenbei fragen“, temporäre Chats, Antworten mehrerer Modelle und Aufgaben, die noch ihr
+  [Projektchat](#koordinierender-chat) führt. Deren Fragen kommen mit dem Bericht zu ihm, und er stellt sie dem Nutzer.
+- **Ältere Programme** kennen nichts davon: kein `questions`, kein `asking`, und alles bleibt, wie es war.
+- Der Server reicht die Fragen eines Chats auf dem Rechner nur durch und speichert sie nicht ([Grenze](#die-grenze-die-alles-bestimmt)).
+  Der Browser behält sie mit seiner Chatliste, damit der Punkt auch ohne den Computer stehen bleibt.
+
+Auf der Seite hält `static/js/open-questions.js` (`App.openQuestions`), was offen ist, und `open-questions-card.js` zeigt es. Tests: `tests/connect/questions.test.mjs`,
+`tests/test_agent_questions.py`, `tests/js/open-questions.test.mjs`, `tests/e2e/test_open_questions_real.py` (alles echt bis
+auf das Modell).
+
 ### Full Auto
 
 Ein Schalter je Chat: Solange er an ist, fragt in diesem Chat niemand mehr nach einem Befehl oder einer Adresse. Er
@@ -6490,7 +6529,7 @@ im Log. Unlesbares übergeht er, mehr als 120 je Minute auch.
 - Nur wenn `welcome` `news: true` trägt. Es fehlt, wenn der Server keine Mitteilungen
   verschicken kann, und bei älteren Servern. Ältere Programme sagen nichts: Dann gibt es für
   diese Chats keine Mitteilung, sonst ändert sich nichts.
-- Je Rückfrage einmal `waiting`, am Ende einmal `done` oder `failed`. Ein Stop des Nutzers ist
+- Je Rückfrage einmal `waiting`, am Ende einmal `done` oder `failed`; endet sie mit [offenen Fragen](#offene-fragen), stattdessen `waiting`, auch bei einer kurzen, und `over`, sobald keine mehr offen ist. Ein Stop des Nutzers ist
   keine Nachricht, ein Ende innerhalb von 10 s auch nicht: Wer gefragt hat, ist noch da. Ein
   geplanter Lauf meldet sich, so kurz er auch war. Was die Nachricht eines
   [anderen Chats](#chats-schreiben-sich) begann, meldet kein `done`.
@@ -6545,7 +6584,7 @@ kein Wort aus dem Chat. Der Name geht über Apple auf den Sperrbildschirm.
   verlorenen Leitung oder einem neuen Server-Prozess nichts Altes stehen bleiben.
 - Helfer zählen für den Chat, dem sie helfen. Temporäre Chats fehlen, ebenso Chats, die
   weitergehen, sobald das Abo wieder frei ist.
-- Ein Auftrag an einen [Projektchat](#koordinierender-chat) ist ein Eintrag unter dessen Namen (`Standing.whole`): `waiting`, solange er oder eine Aufgabe fragt, sonst `working`, bis nichts davon mehr läuft oder ihn wecken könnte,
+- Ein Auftrag an einen [Projektchat](#koordinierender-chat) ist ein Eintrag unter dessen Namen (`Standing.whole`): `waiting`, solange er oder eine Aufgabe fragt oder er eine [offene Frage](#offene-fragen) hat, sonst `working`, bis nichts davon mehr läuft oder ihn wecken könnte,
   so alt wie das, was am längsten läuft. Eine fertige Aufgabe hat keinen eigenen, eine fehlgeschlagene schon, ebenso eine, in der der Nutzer selbst weitermacht.
 - Der Server hält den Stand nur im Arbeitsspeicher und nur, solange etwas läuft. Ein Ende
   zählt er nur, wenn er die Antwort laufen sah. Ohne Leitung gilt ein laufender Stand noch 90 s.
@@ -6949,9 +6988,10 @@ Alles andere, was im Ordner arbeitet, auch jeder Lauf einer geplanten Aufgabe, g
   ist keiner.
 - **Gleiche Namen.** Nur dann steht beim Namen ein leiser Zusatz: der Rechner, wenn ein anderer
   Rechner oder ein eigenes Projekt so heißt, der übergeordnete Ordner bei zweien auf einem Rechner.
-- **Menü** auf seiner Seite: wo er liegt, „Neuer Chat“, „Alles stoppen“ und „Projekt ausblenden“. Umbenennen und Löschen fehlen, weil Name und Ordner dem
+- **Menü** auf seiner Seite: „In Seitenleiste anheften“, wo er liegt, „Neuer Chat“, „Alles stoppen“ und „Projekt ausblenden“. Umbenennen und Löschen fehlen, weil Name und Ordner dem
   Rechner gehören. Ausgeblendet fehlt es unter den Projekten, bis dort eine neue Aufgabe beginnt; seine
-  Chats stehen so lange einzeln in der Liste und nennen den Ordner weiter.
+  Chats stehen so lange einzeln in der Liste und nennen den Ordner weiter. Angeheftet wird es wie ausgeblendet nur in
+  diesem Browser (`consensio.pinnedFolders.v1`).
 - **Verschieben.** Ein begonnener Chat behält seinen Ordner (`project_fixed`), deshalb bietet „In Projekt
   verschieben“ nur eigene Projekte an. Von dort zurück steht er wieder für sich, oder im Projekt seines Ordners, wenn er dazugehört.
 - **Rechner aus.** Name, Logo-Platz und Chats kommen aus dem, was der Browser behielt, blass und an ihrem Platz.

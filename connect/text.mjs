@@ -99,6 +99,7 @@ const MESSAGES = {
     "consens zeigt dieses Bild nicht, weil der Pfad geschützt ist. Ordner wie .claude und .git können Zugangsdaten oder Einstellungen enthalten. Du kannst ein unbedenkliches Bild direkt im Chat anhängen.",
     "consens can’t show this image from a protected path. Folders such as .claude and .git can contain credentials or settings. You can attach a safe image directly in the chat.",
   ],
+  "question.recommended": ["empfohlen", "recommended"],
   "balance.go_on": ["Das Abo davor ist aufgebraucht, du machst hier weiter. Mach dort weiter, wo die Arbeit steht.", "The plan before is used up and you take over here. Continue where the work stands."],
   "later.go_on": ["Das Limit ist wieder frei. Mach weiter.", "The limit is free again. Continue."],
   "pair.code": ["Code von consens.io: ", "Code from consens.io: "],

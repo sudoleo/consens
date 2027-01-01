@@ -54,7 +54,7 @@ function boot({ chats = [], tasks = [], project = FOLDER, device = {}, next = nu
         temporaryChat: { current: () => null, armed: () => false, arm() {}, ...temporary }, agentChat: { suggest: calls.suggest },
         connect: { chat: parts, chatComputer: () => "Mac", isTemporary: () => false, status: () => state.status, allowed: () => ["claude"],
           devices: () => state.devices, deviceName: () => "Mac", request: calls.request, subscribe(listener) { state.heard = listener; } },
-        connectTasks: { endedAt: (id) => state.ends?.[id] || 0, all: () => state.tasks, get: (id) => state.tasks.find((task) => task.id === id) || null, gist: (id) => state.tasks.find((task) => task.id === id)?.gist || `Gist ${id.slice(-1)}`, partOf: (meta) => (meta?.task && !meta.task.taken ? meta.task.by : ""), connected: () => true, heard: () => state.streams !== false,
+        connectTasks: { rests: () => false, endedAt: (id) => state.ends?.[id] || 0, all: () => state.tasks, get: (id) => state.tasks.find((task) => task.id === id) || null, gist: (id) => state.tasks.find((task) => task.id === id)?.gist || `Gist ${id.slice(-1)}`, partOf: (meta) => (meta?.task && !meta.task.taken ? meta.task.by : ""), connected: () => true, heard: () => state.streams !== false,
           // Its row says how a project chat stands with all it gave away (connect-tasks.js).
           whole(id, own) {
             const open = state.tasks.filter((task) => chats.find((meta) => meta.id === task.id)?.task?.by === id && task.state !== "done"), asks = open.find((task) => task.state === "asking");
@@ -810,16 +810,16 @@ describe("the page of a project", () => {
   it("has the rest in its menu: where the folder lies, a new chat, and stopping all while something goes on", () => {
     const { document, state, draw } = boot({ chats: [row(1, 1)], tasks: [task(1, "queued")] });
     // The instructions of a folder are the computer's.
-    expect(menu(document)).toEqual(["Mac · ~/dev/shop", "Stop all", "Hide project"]);
+    expect(menu(document)).toEqual(["Mac · ~/dev/shop", "Pin to sidebar", "Stop all", "Hide project"]);
     document.getElementById("projectPageMenu").click();
     expect(document.querySelector(".bookmark-menu")).toBeNull();
     state.tasks = [];
     draw();
-    expect(menu(document)).toEqual(["Mac · ~/dev/shop", "Hide project"]);
+    expect(menu(document)).toEqual(["Mac · ~/dev/shop", "Pin to sidebar", "Hide project"]);
     // Where the field goes on with the project chat, a new one is something else.
-    expect(menu(boot({ chats: [lead(1)] }).document)).toEqual(["Mac · ~/dev/shop", "New chat", "Hide project"]);
+    expect(menu(boot({ chats: [lead(1)] }).document)).toEqual(["Mac · ~/dev/shop", "Pin to sidebar", "New chat", "Hide project"]);
     expect(menu(boot({ chats: [row(1, 1)], tasks: [task(1, "later")] }).document)).toContain("Stop all");
-    expect(menu(boot({ project: OWN, projects: [{ id: OWN, name: "Shop" }] }).document)).toEqual(["Rename", "Instructions", "Delete project"]);
+    expect(menu(boot({ project: OWN, projects: [{ id: OWN, name: "Shop" }] }).document)).toEqual(["Pin to sidebar", "Rename", "Instructions", "Delete project"]);
   });
 
   it("stops the whole project where the computer knows how, and what runs on this page with it", () => {

@@ -5,7 +5,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { smallest } from "../../connect/aside.mjs";
-import { NAMING, readTitle, titleRequest } from "../../connect/naming.mjs";
+import { NAMING, readTitle, readTopic, titleRequest } from "../../connect/naming.mjs";
 import { claudeReviewArgs, claudeReviewSettings } from "../../connect/policy.mjs";
 import { ChatGPTSession } from "../../connect/providers/chatgpt.mjs";
 import { FakeDriver } from "./fake_driver.mjs";
@@ -28,6 +28,8 @@ test("the words and the cleaning are those of consens' own chats", () => {
   assert.equal(NAMING, rules.system);
   assert.equal(titleRequest(rules.question), rules.prompt);
   for (const { title, named: wanted } of rules.cases) assert.equal(readTitle(JSON.stringify({ title }), rules.question), wanted, title);
+  for (const { topic, named: wanted } of rules.topics) assert.equal(readTopic(JSON.stringify({ title: "Heat pump", topic })), wanted, String(topic));
+  for (const reply of ["", "Heat pump", "[]", "null", '{"title": "Heat pump"}']) assert.equal(readTopic(reply), "", reply);
   assert.equal(readTitle('Sure!\n```json\n{"title": "Heat pump"}\n```', "q"), "Heat pump");
   for (const reply of ["", "Heat pump", "[]", "null", '{"title": 7}', '{"name": "x"}']) assert.equal(readTitle(reply, "q"), "", reply);
   const long = `${ASKED} und danach noch einen von der Handy-Ansicht`;
@@ -70,6 +72,18 @@ test("the first question gives the chat a name on every page, and the next one l
   assert.deepEqual(titleOf(app, chat), ["The fake topic", "generated"]);
   const { json } = await server.ask("GET", "/bookmarks");
   assert.deepEqual(json.bookmarks.map(({ title, title_source: source }) => [title, source]), [["The fake topic", "generated"]]);
+});
+
+test("the topic comes to the pages with the name, and no longer once the person gives another", async (t) => {
+  const { app, server, drivers } = await named(t);
+  drivers.claude.titles = async () => '{"title": "Heat pump for a 1978 house", "topic": "Heat pump"}';
+  const chat = await newChat(server);
+  await ask(server, chat, ASKED);
+  await quiet(app);
+  const entry = async () => { const [{ title, topic }] = (await server.ask("GET", "/bookmarks")).json.bookmarks; return [title, topic]; };
+  assert.deepEqual(await entry(), ["Heat pump for a 1978 house", "Heat pump"]);
+  await server.ask("PATCH", `/bookmarks/${chat}/title`, { title: "Our cellar" });
+  assert.deepEqual(await entry(), ["Our cellar", undefined]);
 });
 
 test("a program that names the chat by itself is not asked, and its first real name stays", async (t) => {

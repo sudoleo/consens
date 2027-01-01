@@ -8,6 +8,7 @@
  * person wants a mail or a Telegram message as well, for a server that sends
  * them (`planned_news`).
  */
+import { openIn } from "./questions.mjs";
 import { helpersOf, waits } from "./tasks.mjs";
 
 /** Whoever asked is still there: an answer within this time is no news. */
@@ -47,8 +48,10 @@ export class News {
 
   holds(id, kind) {
     const run = this.running.get(id);
-    if (kind === "over") return !run || !waits(run);
-    return kind === "waiting" ? Boolean(run && waits(run)) : !run && this.store.known(id)?.unseen?.state === kind;
+    // What an answer left open goes on waiting after it (questions.mjs).
+    const waiting = Boolean((run && waits(run)) || openIn(this.store.known(id)).length);
+    if (kind === "over") return !waiting;
+    return kind === "waiting" ? waiting : !run && this.store.known(id)?.unseen?.state === kind;
   }
 
   /** A question before the person, each of them once, and that it is answered. One of a helper stops the answer it helps, so it is told as that chat's. */
@@ -76,6 +79,9 @@ export class News {
     else this.tell(chat, "answered", null, run.parent ? before : "main");
   }
 
+  /** Nothing is open any more of what an answer had left to the person. */
+  settled(chat) { if (this.holds(chat, "over")) this.tell(chat, "over"); }
+
   interrupted(chat, turn) {
     // Recovery clears the keys on the parent turn. No helper is running to withdraw them.
     const keys = helpersOf(turn).map(one => one.question_key).filter(Boolean);
@@ -89,13 +95,15 @@ export class News {
     if (run.planned?.early && run.turn.error_code === "clock_changed") return;
     if (run.resumes) return;
     const unseen = this.store.known(run.chat)?.unseen;
+    // It ended with questions: the person is needed, whatever else goes on.
+    const asks = run.left && unseen?.state === "done";
     // The list shows that there is something new, and only what is stuck is worth a message. An open page is told so as well.
-    if (unseen?.state === "done" && unseen.request === run.request && !this.worth(run)) {
+    if (unseen?.state === "done" && unseen.request === run.request && !asks && !this.worth(run)) {
       this.store.keep({ ...this.store.known(run.chat), unseen: { ...unseen, quiet: true } });
       return;
     }
     // Nobody was waiting for one that began by itself, however quick it was.
-    if (unseen?.request === run.request && (run.unprompted || Date.now() - run.startedAt >= this.short)) this.tell(run.chat, unseen.state, this.telling(run));
+    if (unseen?.request === run.request && (run.unprompted || Date.now() - run.startedAt >= this.short)) this.tell(run.chat, asks ? "waiting" : unseen.state, this.telling(run));
   }
 
   tell(id, kind, task = null, question = "") {

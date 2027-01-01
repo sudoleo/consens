@@ -129,7 +129,7 @@
     owner = whose;
     rows = new Map(all.filter(([id, item]) => (onPlan(item) ? connect.allowed().length && (isNew(id) || connect.chat(id)) : item.body)).map(([id, item]) => [id,
       { id: item.id, text: item.text, files: item.files.length, at: item.at, tried: item.tried === true, lease: item.lease || 0, since: since(id, item), locked: item.locked, stopped: item.stopped || "",
-        plan: onPlan(item), bookmark: item.body?.bookmark_id || id, busy: item.busy === true, after: item.after || "",
+        plan: onPlan(item), bookmark: item.body?.bookmark_id || id, answers: [...(item.answers || []), ...(item.next?.answers || [])], busy: item.busy === true, after: item.after || "",
         next: item.next ? { id: item.next.id, text: item.next.text, files: item.next.files.length, tried: item.next.tried === true } : null,
         project: item.begins || null, moved: item.moved || "", mover: item.mover || "", moved_at: item.moved_at || 0,
         pick: { model_id: item.model_id, device_id: onPlan(item) ? connect.chat(id)?.device || item.device || "" : "" } }]));
@@ -145,7 +145,8 @@
   const there = (work, whose) => old => (old && holds(whose) ? work(old) : undefined);
   const upNext = old => (old.next ? { ...old.next, ...(old.moved ? { moved: old.moved, mover: old.mover, moved_at: old.moved_at } : {}) } : null);
   const joined = (one, two) => ({ text: App.quote?.join?.([one.text, two.text], [one.files, two.files]) ?? [one.text, two.text].join("\n\n"),
-    files: [...one.files, ...two.files], spoken: [...(one.spoken || []), ...(two.spoken || [])] });
+    files: [...one.files, ...two.files], spoken: [...(one.spoken || []), ...(two.spoken || [])],
+    answers: one.answers || two.answers ? [...(one.answers || []), ...(two.answers || [])] : undefined });
   const whole = ({ next, ...item }) => (next ? { ...item, ...joined(item, next) } : item);
   async function change(id, work, whose = session(), { all = false } = {}) {
     if (!holds(whose)) return null;
@@ -421,7 +422,7 @@
       const user = window.auth?.currentUser;
       if (!user || user.uid !== whose.uid) return await leave();
       const headers = { Authorization: `Bearer ${await still(user.getIdToken())}` };
-      const message = { question: item.text, client_request_id: item.id, ...(item.spoken?.length ? { dictated: true } : {}) };
+      const message = { question: item.text, client_request_id: item.id, ...(item.spoken?.length ? { dictated: true } : {}), ...(item.answers?.length ? { answers: item.answers } : {}) };
       const extra = plan ? {} : { ...item.body, google_selection: null, google_data_consent: false };
       let chat = item.chat || (isNew(id) ? "" : id);
       if (item.tried) {
@@ -507,7 +508,7 @@
     if (item.after && ["busy", "closing", ""].includes(code) && status === 409 && Date.now() - item.at >= AFTER_MOST_MS) return tooLong(id, item);
     if (["busy", "provider_busy", "closing"].includes(code) || status === 429 || (!device && status === 409 && !code)) { await release({ tried: false, busy: true }); return "again"; }
     if (!certain) { await release({}); return "again"; }
-    const reason = code === "request_conflict" ? t("Not sent. Another message has the same request ID.")
+    const reason = code === "questions_changed" ? t("Not sent. This has already been answered.") : code === "request_conflict" ? t("Not sent. Another message has the same request ID.")
       : (device ? words(code, item, device) : said) || t("Not sent");
     await release({ tried: false, stopped: reason });
     return "";
@@ -619,7 +620,7 @@
     return !late(row) && (!row.plan || connect.entry(row.pick)?.available) && !works(id, row);
   }
   // An answer runs in its chat.
-  const works = (id, row) => (row.plan && ["running", "queued", "asking"].includes(App.connectTasks?.get?.(id)?.state))
+  const works = (id, row) => (row.plan && App.connectTasks?.works?.(id))
     || (App.runRegistry?.list?.() || []).some(run => run.bookmark?.id === row.bookmark && App.runRegistry.isExecuting(run.runId));
 
   // The stopped answer still saves its end. consens is asked before the message
@@ -748,5 +749,7 @@
   });
   document.addEventListener("visibilitychange", () => { if (document.visibilityState !== "hidden") load().then(run); });
 
-  App.connectOutbox = Object.freeze({ takes, put, stay, waiting, draw, offline, moved, gone: id => lost(id), drop, begins, apart });
+  App.connectOutbox = Object.freeze({ takes, put, stay, waiting, draw, offline, moved, gone: id => lost(id), drop, begins, apart,
+    // The open questions that a waiting message of this chat answers (open-questions.js).
+    answers: bookmark => (holds(owner) ? [...rows.values()].find(row => row.bookmark === bookmark && !row.stopped)?.answers || [] : []) });
 })();

@@ -1,0 +1,8 @@
+{
+  "questions": [
+    {"question": "Mac *live*?", "options": ["Ja", "Nein"], "recommended": true},
+    {"question": "Welches Symbol?", "options": ["Stern", "Nadel"]}
+  ],
+  "de": "**Mac \\*live\\*?**\n\n- Ja (empfohlen)\n- Nein\n\n**Welches Symbol?**\n\n- Stern\n- Nadel",
+  "en": "**Mac \\*live\\*?**\n\n- Ja (recommended)\n- Nein\n\n**Welches Symbol?**\n\n- Stern\n- Nadel"
+}

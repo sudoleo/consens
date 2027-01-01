@@ -81,6 +81,7 @@ const OPEN = {
   "POST /load/free": "ends what is there again as soon as it is needed",
   "POST /agent/chats/:id/requests/:id/notes/:id/now": "knows only notes that had a signature",
   "DELETE /agent/chats/:id/requests/:id/notes/:id": "takes back",
+  "POST /agent/chats/:id/questions": "puts a question out of sight or back; begins no work and answers nothing",
   "POST /agent/chats/:id/branch": "begins no work and may do no more than its chat",
   "POST /agent/chats/:id/side": "begins no work, and its questions need what the chat needs",
   "POST /agent/chats/:id/turns/:id/review": "reads the text and nothing of the computer; what it finds goes on only signed (access.test.mjs)",

@@ -95,6 +95,8 @@
     // What a task says to the person on the page of its project.
     post_update: ['Update', 'Posting an update…', 'Posted an update'],
     ask_user: ['Your turn', 'Waiting for you…', 'Asked you'],
+    // Nothing waits for these (open-questions.js).
+    leave_questions: ['Your turn', 'Asking you…', 'Asked you'],
   };
   // Why there is no picture, a fact about the call and never a reproach.
   const MADE_NOT = {

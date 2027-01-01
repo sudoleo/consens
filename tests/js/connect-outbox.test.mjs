@@ -198,6 +198,25 @@ describe("App.connectOutbox", () => {
     expect(mac.begun[0]).not.toHaveProperty("spoken");
   });
 
+  it("keeps which open questions it answers, also where other words join it", async () => {
+    const base = database(), mac = computer(), page = boot(base, mac);
+    await page.outbox.put(CHAT, message("Mac?\n→ Ja", { answers: ["aaaaaaaa"] }));
+    await page.outbox.put(CHAT, message("Symbol?\n→ Stern", { answers: ["bbbbbbbb"] }));
+    expect(page.outbox.answers(CHAT)).toEqual(["aaaaaaaa", "bbbbbbbb"]);
+    mac.online = true;
+    page.tell();
+    await settle(120);
+    expect(mac.begun).toMatchObject([{ question: "Mac?\n→ Ja\n\nSymbol?\n→ Stern", answers: ["aaaaaaaa", "bbbbbbbb"] }]);
+    expect(page.outbox.answers(CHAT)).toEqual([]);
+    mac.online = false;
+    await page.outbox.put(CHAT, message("Mac?\n→ Ja", { answers: ["aaaaaaaa"] }));
+    await page.outbox.put(CHAT, message("And hurry"));
+    mac.online = true;
+    page.tell();
+    await settle(120);
+    expect(mac.begun[1]).toMatchObject({ question: "Mac?\n→ Ja\n\nAnd hurry", answers: ["aaaaaaaa"] });
+  });
+
   it("goes out from one of two pages, and both show the answer", async () => {
     const base = database(), mac = computer(), bus = [];
     const one = boot(base, mac, { bus }), two = boot(base, mac, { bus });
@@ -1022,6 +1041,19 @@ describe("App.connectOutbox without network", () => {
     await back(page, mac);
     await vi.waitFor(() => expect(mac.begun.map(body => body.question)).toEqual(["First", "Second\n\nThird"]), { timeout: 4000 });
     await vi.waitFor(() => expect(lines()).toEqual([]));
+  });
+
+  it("carries answers to open questions behind a message that may have arrived", async () => {
+    const mac = computer(), page = boot(database(), mac), server = mac.consens;
+    mac.consens = async () => { throw new TypeError("Failed to fetch"); };
+    await page.outbox.put(HERE, plain("First", { id: "r1", tried: true }));
+    await page.outbox.put(HERE, plain("Mac?\n→ Ja", { answers: ["aaaaaaaa"] }));
+    await page.outbox.put(HERE, plain("And hurry"));
+    expect(page.outbox.answers("b_1")).toEqual(["aaaaaaaa"]);
+    mac.consens = server;
+    await back(page, mac);
+    await vi.waitFor(() => expect(mac.begun.map(body => [body.question, body.answers])).toEqual([["First", undefined], ["Mac?\n→ Ja\n\nAnd hurry", ["aaaaaaaa"]]]), { timeout: 4000 });
+    await vi.waitFor(() => expect(page.outbox.answers("b_1")).toEqual([]));
   });
 
   it("takes back either of two that wait", async () => {

@@ -8,6 +8,7 @@ import { createHash } from "node:crypto";
 
 import { TOOL_FIELD_LIMIT } from "./answer.mjs";
 import { publicProject } from "./access.mjs";
+import { shownOpen } from "./questions.mjs";
 
 const NOTE_CHARS = 8000;
 const REASONING_CHARS = 16_000;
@@ -590,6 +591,9 @@ export class Writer {
     this.turn.assistant_response += rest;
     this.record("delta", { type: "delta", text: rest });
   }
+
+  /** At the end of the answer. Nobody sees it come, for the page draws it in its own way once the answer stands. */
+  adds(text) { this.turn.assistant_response += text; }
 }
 
 export const hashOf = (text) => createHash("sha256").update(text, "utf8").digest("hex");
@@ -624,12 +628,14 @@ export function chatMeta(chat) {
 }
 
 export function bookmarkMeta(chat) {
+  const open = shownOpen(chat);
   return {
-    id: chat.id, query: chat.query, title: chat.title || chat.query, title_source: chat.title_source || "",
+    id: chat.id, query: chat.query, title: chat.title || chat.query, title_source: chat.title_source || "", ...(chat.topic && chat.title_source === "generated" ? { topic: chat.topic } : {}),
     mode: "Agent", model_label: chat.model_label || "", timestamp: chat.updated_at, began: chat.created_at,
     pinned: Boolean(chat.pinned_at), pinned_at: chat.pinned_at || null, project_id: null, archived: Boolean(chat.archived_at), archived_at: chat.archived_at || null,
     has_consensus: chat.answered === true, model_count: 0, source_count: 0, attachment_count: chat.attachment_count || 0,
     provider: chat.provider || "", gist: chat.gist || "", project: publicProject(chat), ...(chat.damaged ? { damaged: true } : {}),
+    ...(open.length ? { questions: open } : {}),
     // Why the app gave its last message to this plan (balancer.mjs).
     ...(chat.balance ? { balance: chat.balance } : {}),
     // The one in which a project is coordinated, and one that it began (coordinate.mjs).

@@ -86,7 +86,10 @@
       short: raw.state === "queued" && ["memory", "easy", "folder"].includes(raw.short) ? raw.short : "" };
   }
 
-  const working = task => ["running", "queued", "asking"].includes(task?.state);
+  // A chat with an open question reads "asking" whatever else it does (open-questions.js over).
+  const working = task => ["running", "queued", "asking"].includes(task?.behind ?? task?.state);
+  // Nothing of it runs: it only has a question left.
+  const rests = task => task?.behind !== undefined && !working(task);
   const ours = request => Boolean(request) && Boolean(App.runRegistry?.list?.().some(run => run.requestIdentity === request));
   // The chat on screen goes on with what another page asked in it, or takes
   // the answer that page has heard. Once for each: the chat then follows by itself.
@@ -134,6 +137,11 @@
       line.tasks.delete(id);
     }
     for (const raw of Array.isArray(data.deleted) ? data.deleted : []) App.connectChats?.forget?.(App.connect.chatId(device, raw));
+    // Where something waits for an answer. An older program leaves no questions and says nothing of it.
+    if (Array.isArray(data.asking)) {
+      const still = new Set(data.asking.map(raw => App.connect.chatId(device, raw)));
+      for (const meta of window.bookmarksData || []) if (meta?.questions && !still.has(meta.id) && App.connect.chat(meta.id)?.device === device) delete meta.questions;
+    }
     // Named, pinned or settled on another page. An older program does not say so.
     const listed = new Map(), archived = line.archived;
     for (const raw of Array.isArray(data.rows) ? data.rows : []) {
@@ -186,7 +194,7 @@
     // An idle coordinator on reconnect need not have a task in this snapshot.
     // The ordinary list can defer older entries beyond its cursor.
     if (data.all) for (const entry of listed.values()) {
-      if (entry.coordinates && !known.has(entry.id) && !line.tasks.has(entry.id)
+      if ((entry.coordinates || entry.questions) && !known.has(entry.id) && !line.tasks.has(entry.id)
           && !App.runRegistry?.list?.().some(run => run.bookmark?.id === entry.id)) rows.push(entry);
     }
     if (rows.length) App.bookmarkUi?.addListRows?.(rows);
@@ -377,7 +385,7 @@
     if (view) return view;
     view = new Map();
     for (const run of App.accountLine?.elsewhere?.() || []) view.set(run.id, fromElsewhere(run));
-    if (!connected()) return view;
+    if (!connected()) return App.openQuestions?.over(view) || view;
     for (const line of lines.values()) for (const task of line.tasks.values()) view.set(task.id, task);
     for (const run of App.runRegistry?.list?.() || []) {
       if (!EXECUTING.has(run.status) || !run.bookmark?.id || run.config?.executionMode !== "agent" || run.config?.temporary) continue;
@@ -399,7 +407,7 @@
       own.short = own.state === "queued" && said?.request === own.request ? said?.short || "" : "";
       view.set(own.id, said && EXECUTING.has(said.state) && !own.step ? { ...own, step: said.step, said: said.said } : own);
     }
-    return view;
+    return App.openQuestions?.over(view) || view;
   }
 
   const busy = () => [...all().values()].some(working);
@@ -413,7 +421,7 @@
   // what is at work. `progress`: how many tasks of the order that is under way are done.
   function whole(id, own) {
     const metas = (window.bookmarksData || []).filter(meta => partOf(meta) === id);
-    const parts = metas.map(meta => all().get(meta.id)).filter(task => working(task) || ["later", "failed"].includes(task?.state));
+    const parts = metas.map(meta => all().get(meta.id)).filter(task => working(task) || ["later", "failed", "asking"].includes(task?.state));
     if (!parts.length || own?.state === "asking") return own;
     const asks = parts.find(task => task.state === "asking"), fails = !asks && parts.find(task => task.state === "failed");
     const lead = (window.bookmarksData || []).find(meta => meta?.id === id), order = lead?.order || lead?.orders?.at(-1)?.id;
@@ -602,7 +610,7 @@
 
   function stop(id) {
     const task = all().get(id);
-    if (!task) return;
+    if (!task || rests(task)) return;
     if (task.run) { App.runRegistry.cancel(task.run, "user"); return; }
     const own = App.connect.chat(id);
     if (!own) App.accountLine?.stopRun(id);
@@ -675,7 +683,9 @@
     }),
     // Back at the chat from a page that lay over it.
     look() { bring(); look(); },
-    line, age, tell, stop, begin, resume, canResume, freeAt, connected, listed,
+    line, age, tell, stop, begin, works: id => working(all().get(id)), rests: id => rests(all().get(id)),
+    // What is open in a chat changed (open-questions.js).
+    recount: () => changed(), resume, canResume, freeAt, connected, listed,
     // Whether every computer that is on, or each of these, has said what it works on.
     heard: only => [...lines].every(([device, { online, stood }]) => stood || !online || (only && !only.includes(device))),
     // How far this page's clock is ahead of the computer's.

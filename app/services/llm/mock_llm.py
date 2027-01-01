@@ -273,7 +273,7 @@ def _mock_engine_output(prompt: str, json_mode: bool) -> str:
             # Sidebar-Titel (chat_titles.py): deterministisch aus der Frage.
             question = prompt.split("<CHAT_TITLE_QUESTION>", 1)[1].split("</CHAT_TITLE_QUESTION>", 1)[0]
             words = question.split()[:4]
-            return json.dumps({"title": "Topic: " + " ".join(words).rstrip("?.!,")})
+            return json.dumps({"title": "Topic: " + " ".join(words).rstrip("?.!,"), "topic": " ".join(words[:2]).rstrip("?.!,")})
         if "<LAST_ANSWER>" in prompt:
             # Die naechste Nachricht (next_message.py): nur wo die Frage
             # danach verlangt, sonst faende jede andere Suite ein graues Wort im Feld.
