@@ -54,11 +54,11 @@ At {{ computers }} computers, choose one to [[Disconnect]] and confirm before ad
 
 If copying fails, press Command+C or Ctrl+C on the selected line. Find Terminal with Command+Space. Use PowerShell on Windows. See [[What does this line do?]] for removal.
 
-At [[Everything is ready]] check the computer, account, model and plan. [[Get started]] selects it and focuses the chat without sending. If the plan changes, check and confirm again. If offline, reconnect and choose [[Check again]]. See [[Check and repair connection]] in [[Connections]].
+At [[Everything is ready]] check computer, account, model and plan. [[Get started]] opens chat without sending. Reconfirm plan changes. If offline, reconnect and choose [[Check again]]. See [[Check and repair connection]] in [[Connections]].
 
-With two ready plans, the first choice checks account and model and opens the chat. Setup waits for running work. If the update is postponed, keep working in the current account and try switching again later. If instructed to restart, finish your work first. The current account stays connected until you confirm the switch and consens saves it.
+With two ready plans, choosing one checks account and model and opens chat. Setup waits for work to finish. If asked, restart afterwards. For a postponed update, try later. The current account stays connected until the switch is confirmed and saved.
 
-With [[Both plans]] choose the first model. From Claude instructions go back or use ChatGPT if ready. At a limit, wait until the time shown or choose another ready plan. For an empty list use [[Reload models]].
+With [[Both plans]] choose the first model. From Claude instructions go back or use ChatGPT if ready. At a limit, wait until the time shown or switch plans. For an empty list use [[Reload models]].
 
 ## What the AI may do on the computer {#plan-access}
 words: permission, access level, Zugriff, Rechte, which files, welche Dateien, sicher, safe, no folder, your folders, whole computer, ganzer Computer, Ordner freigeben, allow folder, ändern, limit access, was darf der auf meinem Rechner, kann der alles lesen, can it read my files, darf er auf meine Fotos, access to everything, einschränken, nur einen Ordner erlauben, mehr Rechte geben, allow more, dangerous, gefährlich, löscht er was
