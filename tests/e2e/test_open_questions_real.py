@@ -123,8 +123,10 @@ def test_the_dot_stays_until_the_questions_are_answered(browser, served, view):
     send.click()
     expect(page.locator(".open-questions")).to_have_count(0)
     ended(page, "dann heute Abend nur Mac")
-    expect(page.locator(".thread-ask-bubble:visible").last).to_have_text(f"{MAC}\n→ Nur für Mac\n\n{TEST}\n→ Nein, später")
-    assert [turn["question"] for turn in computer.turns()].count(f"{MAC}\n→ Nur für Mac\n\n{TEST}\n→ Nein, später") == 1
+    said = f"{MAC}\n→ Nur für Mac\n\n{TEST}\n→ Nein, später"
+    expect(page.locator("#threadAskText")).to_have_attribute("data-question", said)
+    assert [line for line in page.locator("#threadAskText").inner_text().splitlines() if line] == [line for line in said.splitlines() if line]
+    assert [turn["question"] for turn in computer.turns()].count(said) == 1
     until(lambda: not waits(page))
     until(lambda: not waits(other))
     page.wait_for_timeout(400)
