@@ -1020,3 +1020,30 @@ test("no other project and no other branch is taken for the one that was meant",
   const { tree } = await copies.make(project, "work", undefined, undefined, { resume: { branch: "consens/work", commit: "1".repeat(40), made: true } });
   assert.equal(tree.lost, true);
 });
+
+test("Windows checks the project contents before merging even when Git remembers the same size and time", { skip: process.platform !== "win32" || withGit.skip }, async (t) => {
+  const { project, merge, commit, head } = await finished(t);
+  const file = path.join(project, "a.txt"), then = new Date(Date.now() - 60_000);
+  fs.utimesSync(file, then, then);
+  git(project, "update-index", "--refresh");
+  commit("changed\n");
+  const was = head();
+  put(project, { "a.txt": "x\n" });
+  fs.utimesSync(file, then, then);
+  await assert.rejects(merge(), { code: "merge_open" });
+  assert.deepEqual([read(project, "a.txt"), head()], ["x\n", was]);
+});
+
+test("Windows worktree transfer keeps the project's line endings and real conflicts", { skip: process.platform !== "win32" || withGit.skip }, async (t) => {
+  const { project, copies } = place(t, { "a.txt": "one\ntwo\nthree\nfour\n" });
+  git(project, "config", "core.autocrlf", "true");
+  const { id, folder } = await copies.make(project, "work", undefined, undefined, { carry: true });
+  const compare = async () => (await copies.changed(copies.get(id))).found[0];
+  put(folder, { "a.txt": "mine\r\ntwo\r\nthree\r\nfour\r\n" });
+  put(project, { "a.txt": "one\ntwo\nthree\ntheirs\n" });
+  assert.equal((await compare()).joined, "mine\ntwo\nthree\ntheirs\n");
+  put(project, { "a.txt": "theirs\ntwo\nthree\nfour\n" });
+  assert.equal((await compare()).how, "clash");
+  put(project, { "a.txt": "one\ntwo\r\nthree\nfour\n" });
+  assert.equal((await compare()).how, "clash");
+});

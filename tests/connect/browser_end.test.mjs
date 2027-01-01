@@ -100,6 +100,7 @@ async function shop(t, options = {}) {
   const { folder } = app.store.get(chat);
   fs.writeFileSync(path.join(folder, "shop.cjs"), SHOP);
   const { id } = app.running.start({ chat, command: `${JSON.stringify(process.execPath)} shop.cjs`, folder, title: "Shop" });
+  app.hosting.enforce();
   // On Windows a single process lookup can take 20 s before the port
   // check even begins. Use the project's normal readiness deadline.
   const { state, code, exit } = await app.running.ready(id);
