@@ -413,7 +413,7 @@ def test_comparison_review_and_saved_projection(browser, phase4_server, width, d
         expect(level).to_have_text('High')
         expect(level).to_be_visible(visible=width > 700 or 420 <= width <= 640)
         page.evaluate("dark => { document.documentElement.classList.toggle('dark-mode', dark); document.body.classList.toggle('dark-mode', dark); }", dark)
-        expect(page.locator('#quotaTrigger')).to_have_attribute('aria-label', re.compile(r'^75% of today'))
+        expect(page.locator('#quotaTrigger')).to_have_attribute('aria-label', 'Limits, consens: 75% left')
         expect(page.locator("#agentTokenBudget")).to_have_count(0)
         def assert_composer_layout():
             input_box = page.locator("#questionInput").bounding_box()
@@ -457,7 +457,7 @@ def test_comparison_review_and_saved_projection(browser, phase4_server, width, d
         # The request carries no comparison-mode options.
         assert 'agent_preferences' not in requests[0]
         assert requests[0]['reasoning_effort'] == 'high'
-        expect(page.locator('#quotaTrigger')).to_have_attribute('aria-label', re.compile(r'^56% of today'))
+        expect(page.locator('#quotaTrigger')).to_have_attribute('aria-label', 'Limits, consens: 56% left')
         expect(page.locator('.agent-evidence-link[data-section="sources"]')).to_have_text('Sources3')
         page.wait_for_function("() => App.runRegistry.visible()?.status === 'succeeded'")
         evidence_links = page.locator('#agentAnswer .agent-evidence-link')

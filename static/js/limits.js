@@ -1,5 +1,5 @@
-// App.limits: what is left of each of the user's own plans, as the Limits
-// window shows it (sidebar-quota.js draws it, also for the ring). Numbers in,
+// App.limits: what is left of each of the user's own plans, as the page Limits
+// shows it (quota-panel.js; the row in the sidebar: sidebar-quota.js). Numbers in,
 // words out; nothing here touches the page or asks a computer.
 (function () {
   "use strict";
@@ -53,7 +53,7 @@
   function briefly(full, at, now) {
     const day = new Date(at).toDateString();
     const near = [now, now + 24 * HOUR].some(other => new Date(other).toDateString() === day);
-    return near || at - now > 6 * 24 * HOUR ? full : t("Full again {time}", { time: App.format.weekday(at) });
+    return near || at - now > 6 * 24 * HOUR ? full : t("Full again on {day}", { day: App.format.weekday(at) });
   }
 
   function asOf(at, now) {
@@ -116,7 +116,8 @@
       if (plan === "chatgpt" && rows.every(item => item.over)) rows.length = 0;
       return { id: `${plan}:${device.id}`, plan, device: device.id, name: App.connect.PROVIDERS[plan].name,
         about: [tariff, list.length > 1 ? device.name : "", dated(rows) ? asOf(at, now) : ""].filter(Boolean).join(" · "),
-        where: list.length > 1 ? device.name : "", old: old && rows.length ? asOf(at, now) : "",
+        where: list.length > 1 ? device.name : "", old: old && rows.length ? asOf(at, now) : "", stale: old, at: rows.length ? at : 0, dated: Boolean(dated(rows)),
+        computer: device.name, away: !device.online, silent: plan === "chatgpt",
         manage: App.connect.PROVIDERS[plan].usage, limited, rows };
     });
   }
@@ -135,10 +136,13 @@
     return { sources, joins };
   }
 
-  // What the ring shows while a plan answers the next message: its window
-  // that ends first. `share` is null as long as nobody knows.
+  // The limit that ends first; one that is full again says nothing.
+  const tightest = rows => rows.filter(row => !row.over).sort((a, b) => a.share - b.share)[0] || null;
+
+  // What stands for a plan that answers the next message: its window that
+  // ends first. `share` is null as long as nobody knows.
   function ring(plan, device, now = Date.now()) {
-    // A choice across plans has no single quota to put on the ring.
+    // A choice across plans has no single quota.
     if (plan === "auto") return { share: null, state: "old", label: t("Limits") };
     const provider = App.connect.PROVIDERS[plan].name;
     const selected = device && App.connect.devices().find(item => item.id === device);
@@ -147,12 +151,12 @@
     const found = reading?.device;
     const at = found ? stateTime(found, plan) : 0;
     const old = !found?.online || !at || now - at > OLD_MS;
-    const row = (found ? rowsOf(found, plan, at, old, now) : []).filter(item => !item.over).sort((a, b) => a.share - b.share)[0];
+    const row = tightest(found ? rowsOf(found, plan, at, old, now) : []);
     if (!row) return { share: null, state: "old", label: reading?.limited ? t("Usage limit reached") : t("Nothing is known yet about the limits of your {provider} plan.", { provider }) };
     const vars = { provider, share: row.left };
     return { share: row.share, state: row.state, plan, provider, left: row.left, window: row.id, pot: `${plan}:${key}:${row.id}`, until: row.resetsAt, full: row.full, label: row.id === "five_hour" ? t("Your {provider} plan has {share} of its five-hour limit left.", vars)
       : t("Your {provider} plan has {share} of its weekly limit left.", vars) };
   }
 
-  App.limits = Object.freeze({ pace, lasts, paceWords, stateOf, scarce, plans, ring, LENGTH });
+  App.limits = Object.freeze({ pace, lasts, paceWords, stateOf, scarce, asOf, tightest, plans, ring, LENGTH });
 })();

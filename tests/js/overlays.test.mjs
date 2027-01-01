@@ -336,7 +336,7 @@ describe("App.popover (C4, E6, E10)", () => {
 
   it("gives every popover a way in and a way out in CSS", () => {
     const overlays = read("static/css/overlays.css");
-    for (const popover of [".attach-menu", ".email-popup", ".model-picker-menu", ".sidebar-quota",
+    for (const popover of [".attach-menu", ".email-popup", ".model-picker-menu",
       ".consensus-actions-menu", ".claim-popover", ".bookmark-menu", ".agent-files-menu"]) {
       expect(overlays).toContain(popover);
     }
