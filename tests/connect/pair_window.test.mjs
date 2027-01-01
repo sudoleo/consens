@@ -135,8 +135,10 @@ for (const platform of ["darwin", "win32"]) {
       const answer = await openPairWindow(q, { signal, platform, startup, ready: async () => { visible++; },
         start: (file, args, opts) => {
           assert.ok(!opts.shell);
+          if (platform === "win32") assert.ok(file.length + args.join(" ").length < 32000);
           const source = platform === "win32" ? Buffer.from(args.at(-1), "base64").toString("utf16le") : args.at(-1);
           assert.ok(!source.includes(name) && !args.join(" ").includes(name));
+          assert.match(source, platform === "win32" ? /HighContrast/ : /NSImageView/);
           assert.match(source, platform === "win32" ? /IsDefault = \$false/ : /keyEquivalent = ""/);
           assert.match(source, platform === "win32" ? /IsEnabled = \$false/ : /enabled = false/);
           return spawn(process.execPath, ["-e", "const q=JSON.parse(require('fs').readFileSync(0,'utf8')); if(q.guard<600||q.name!=="+JSON.stringify(name)+") process.exit(2);"+script], opts);
@@ -175,3 +177,29 @@ test("a failed progress request closes the attempt, without exchanging the code 
   assert.ok(!server.asked.includes("/connect/pair"));
   assert.equal(server.asked.at(-1), "/connect/pair/decline");
 });
+
+for (const lang of ["de", "en"]) {
+  test(lang + ": one question, explicit actions and the scope of full access", async () => {
+    const { PairQuestions } = await import("../../connect/pair_questions.mjs");
+    const q = Object.assign(new PairQuestions({ lang }), { account, name: "Safari" });
+    for (const previous of ["", "kim@example.org"]) {
+      for (const number of ["", "4186 0927"]) {
+        const question = Object.assign(q, { previous, number }).question("");
+        assert.match(question.title, /\?$/);
+        assert.equal(question.buttons.at(-1).id, "cancel");
+        assert.equal(question.buttons.some(b => b.id === "mismatch"), !!number);
+        if (number) assert.match(question.buttons[0].label, lang === "de" ? /Zahl stimmt/ : /Numbers match/);
+        if (previous) assert.match(question.text, lang === "de" ? /unterbricht/ : /interrupts/);
+      }
+    }
+    const access = q.question("access"), full = q.question("all");
+    for (const question of [access, full]) assert.match(question.title, /\?$/);
+    const [own, folder, all] = access.buttons;
+    assert.match(own.detail, lang === "de" ? /nur/ : /only/);
+    assert.match(folder.detail, lang === "de" ? /fragt/ : /asks/);
+    assert.match(all.detail, lang === "de" ? /allen Chats.*ohne Rückfrage.*Befehle.*Internetadressen/ : /all chats.*commands.*web addresses.*without asking/);
+    assert.match(full.text, lang === "de" ? /allen Chats.*Rechten.*Dateien.*Befehle/ : /all chats.*permissions.*files.*commands/);
+    assert.match(full.hint, lang === "de" ? /Zugriff.*(?:Terminal|PowerShell).*Hilfe/ : /access.*help.*(?:terminal|PowerShell)/);
+    assert.equal(full.buttons[0].label, lang === "de" ? "Vollzugriff erlauben" : "Allow full access");
+  });
+}

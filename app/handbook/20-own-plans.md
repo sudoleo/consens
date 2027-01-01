@@ -22,7 +22,7 @@ Open /app#connect or [[Settings]] → [[Connections]]. From a phone send or copy
 
 Continue in the consens window on Mac or Windows. If already paired, choose the connected computer. Connect only if the email is yours and the numbers match. Switching interrupts running tasks. Escape or closing keeps the old account. After cancellation or expiry choose [[Get a new line]].
 
-Choose access. Nothing is selected. [[Whole computer]] needs separate confirmation. On Linux, over SSH, with older versions or if the window fails, answer in the terminal. Type y (German j) to confirm each match, then 3 for [[New folder]]. If Connect runs in the terminal, keep it open. See /help/connect#setup.
+Choose access. Nothing is selected. [[Whole computer]] needs separate confirmation. The original browser tab automatically shows the next step. Close the terminal yourself when setup says it is done. On Linux, over SSH, with older versions or if the window fails, answer in the terminal. Type y (German j) to confirm each match, then 3 for [[New folder]]. If Connect runs in the terminal, keep it open. See /help/connect#setup.
 
 ## Sign in to Claude or ChatGPT {#plan-sign-in}
 words: login plan, anmelden bei Claude, anmelden ChatGPT, Claude Code install, installieren, signed out, abgemeldet, wrong account, anderes Konto, use another account, claude login, authenticate, bei Claude anmelden, log in to ChatGPT, Claude Code fehlt, wo melde ich mein Abo an, sign in with my ChatGPT, anderes Claude Konto{% if has.gemini_plan %}, Gemini anmelden, Google-Konto bestätigen, QR-Code Gemini, verify Google account, Google still needs confirmation{% endif %}
@@ -66,7 +66,7 @@ If the access request below an answer fails to load, choose [[Retry]]. This only
 There are three levels, chosen on the computer itself:
 - [[No folder]] (at the computer: “[[New folder]]”): every chat has a new folder of its own and works only there.
 - [[Your folders]]: it works in a folder one has allowed and asks before anything outside it, unless [[Full auto]] is on.
-- [[Whole computer]]: it may do everything the person may do there, without asking first.
+- [[Whole computer]]: in all chats on this computer the AI can read and change files with your permissions, run commands and open web addresses without asking. See /help/connect#files to change access.
 
 The current level stays in place until you change it. {% set apps = downloads() %}{% if apps.mac is defined %}On Mac choose Access from the consens icon in the menu bar. {% endif %}{% if apps.windows is defined %}On Windows choose Access from the consens icon in the taskbar. {% endif %}For a terminal installation run `~/.consens/bin/consens-connect access`, on Windows `& "$HOME\.consens\bin\consens-connect.cmd" access`. The website cannot widen it, on purpose; it can only open the question on the computer.
 

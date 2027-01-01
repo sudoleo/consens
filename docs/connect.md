@@ -4691,6 +4691,18 @@ anfangs für 650 ms gesperrt. Tab steuert sie an, Escape und Schließen brechen 
 Das Fenster liegt über den anderen und lässt auf breiten Bildschirmen die Mitte
 für die Zahl im Browser frei. Der Zugriff hat drei gleichwertige Knöpfe mit
 Erklärungen. Nur „Ganzen Computer freigeben …“ öffnet eine weitere Frage.
+Die Erklärung gilt für alle Chats auf diesem Computer. Das Fenster nennt
+die Rechte und verweist zum Ändern auf die Zeile in der Hilfe unter
+`/help/connect#files`. Die in `access.json` gespeicherte Obergrenze
+`most` ist `own`, `folder` oder nach der zusätzlichen Bestätigung `all`.
+
+AppKit nutzt Systemfarben und die AppKit-Knöpfe. Windows PowerShell nutzt
+die vorhandenen WPF-Knöpfe mit einem festen Erscheinungsbild für hell und
+dunkel, bei hohem Kontrast die Systemdarstellung. Ins Markup gelangen keine
+Nutzdaten. Das Zeichen von consens ist im Programm enthalten. Die
+Installationstests prüfen die echten Bedienelemente ohne Anmeldung am
+Desktop in beiden Sprachen und Farbschemata. Vordergrund, Bildschirmleser
+und die Position vor dem Browser prüft man zusätzlich am Bildschirm.
 
 Der offene Browser-Tab fragt den Stand selbst ab und geht nach erfolgreicher
 Verbindung zur Anmeldung oder zur Modellauswahl weiter. Bei der Rückkehr in

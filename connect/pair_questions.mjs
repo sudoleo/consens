@@ -13,7 +13,8 @@ export class PairQuestions {
     const button = (id, label = id, detail) => ({ id, label: this.words(label), ...(detail && { detail: this.words(detail) }) });
     const cancel = button("cancel");
     if (step === "all") return {
-      title: this.words("full"), text: say("window.whole", this.lang),
+      title: this.words("full"), text: this.words("full_text"),
+      hint: this.words(process.platform === "win32" ? "full_windows" : "full_help"),
       buttons: [{ id: "allow", label: say("window.confirm_all", this.lang) }, cancel],
     };
     if (step === "access") return {

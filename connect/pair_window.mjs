@@ -11,6 +11,9 @@ export function localScreen(env, platform = process.platform) {
   } catch { return false; }
 }
 
+// 2× copy of static/brand/icon-192.png. The standalone program has no web assets.
+const ICON = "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";
+
 const MAC = String.raw`
 ObjC.import("AppKit");
 ObjC.bindFunction("getppid", ["int", []]);
@@ -40,12 +43,12 @@ function run() {
     } }
   } });
   const actions = $.PairActions.alloc.init;
-  const width = 420, inset = 24, inner = width - 2 * inset;
+  const width = 400, inset = 24, inner = width - 2 * inset;
   const items = [];
-  let y = 16;
-  const add = (view, height, gap) => {
+  let y = 14;
+  const add = (view, height, gap, left = inset, size = inner) => {
     y += gap;
-    items.push({view, top: y, height});
+    items.push({view, top: y, height, left, size});
     y += height;
   };
   const label = (value, size, gap, bold = false, secondary = false) => {
@@ -55,16 +58,23 @@ function run() {
     field.alignment = 1;
     field.lineBreakMode = value === q.account || value === q.previous ? 1 : 0;
     field.textColor = secondary ? $.NSColor.secondaryLabelColor : $.NSColor.labelColor;
-    field.preferredMaxLayoutWidth = inner;
+    // NSTextField also uses horizontal insets when drawing wrapped text.
+    field.preferredMaxLayoutWidth = inner - 8;
     add(field, Math.ceil(field.intrinsicContentSize.height) + 2, gap);
   };
-  label(q.title, 20, 2, true);
+  const image = $.NSImage.alloc.initWithData($.NSData.alloc.initWithBase64EncodedStringOptions(q.icon, 0));
+  const mark = $.NSImageView.imageViewWithImage(image);
+  mark.imageScaling = 3;
+  mark.setAccessibilityElement(false);
+  add(mark, 48, 0, (width - 48) / 2, 48);
+  label(q.title, 18, 12, true);
   label(q.previous, 13, 12, false, true);
   label(q.account, 15, q.previous ? 3 : 12, true);
-  label(q.text, 14, 8);
+  label(q.text, 13, 8);
+  label(q.hint, 13, 8, false, true);
   label(q.name, 13, 16, false, true);
-  label(q.number, 32, 1, true);
-  label(q.compare, 14, 2);
+  label(q.number, 32, 2, true);
+  label(q.compare, 13, 4);
   for (const [i, choice] of q.buttons.entries()) {
     const b = $.NSButton.buttonWithTitleTargetAction(choice.label, actions, "clicked:");
     b.tag = i;
@@ -75,8 +85,15 @@ function run() {
     b.font = $.NSFont.systemFontOfSize(14);
     if (choice.detail) b.setAccessibilityHelp(choice.detail);
     buttons.push(b);
-    add(b, 36, i === 0 ? 20 : q.buttons[i-1].detail ? 12 : 4);
-    label(choice.detail, 13, 3, false, true);
+    if (q.buttons.length === 2 && !q.account) {
+      // The action belongs on the right. Keep the same tab order as the other questions.
+      const half = (inner - 8) / 2;
+      if (i === 0) add(b, 36, 18, inset + half + 8, half);
+      else add(b, 36, -36, inset, half);
+    } else {
+      add(b, 36, i === 0 ? 18 : q.buttons[i-1].detail ? 14 : 4);
+      label(choice.detail, 13, 2, false, true);
+    }
   }
   const height = y + 20;
   const screen = $.NSScreen.mainScreen.visibleFrame;
@@ -88,8 +105,8 @@ function run() {
   win.level = 8;
   win.collectionBehavior = 1 | 256;
   const panel = $.NSView.alloc.initWithFrame($.NSMakeRect(0, 0, width, height));
-  for (const {view, top, height:h} of items) {
-    view.frame = $.NSMakeRect(inset, height - top - h, inner, h);
+  for (const {view, top, height:h, left, size} of items) {
+    view.frame = $.NSMakeRect(left, height - top - h, size, h);
     panel.addSubview(view);
   }
   if (height > visible) {
@@ -131,7 +148,7 @@ function run() {
   win.orderFrontRegardless;
   win.makeFirstResponder($());
   win.display;
-  if (!win.isVisible) return;
+  if (!win.isVisible) return "cancel";
   shown = Date.now();
   io.fileHandleWithStandardOutput.writeData($("ready\n").dataUsingEncoding(4));
   app.runModalForWindow(win);
@@ -161,32 +178,87 @@ if ($area.Width -gt 1060) {
   $win.Top = $area.Top + 48
 }
 $scroll = [Windows.Controls.ScrollViewer]::new()
-$scroll.MaxHeight = [Math]::Max(180, $area.Height - 110)
+$scroll.MaxHeight = [Math]::Max(180.0, $area.Height - 110)
 $scroll.VerticalScrollBarVisibility = 'Auto'
 $scroll.Focusable = $false
 $win.Content = $scroll
+$win.UseLayoutRounding = $true
+$win.SnapsToDevicePixels = $true
+$win.FontFamily = 'Segoe UI Variable Text, Segoe UI'
+$win.FontSize = 14
+$contrast = [Windows.SystemParameters]::HighContrast
+$dark = $false
+try {
+  $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
+  $dark = (Get-ItemPropertyValue $key AppsUseLightTheme -ErrorAction Stop) -eq 0
+} catch {}
+if (!$contrast) {
+  $win.Background = if ($dark) { '#252525' } else { '#FFFFFF' }
+  $win.Foreground = if ($dark) { '#FFFFFF' } else { '#1A1A1A' }
+  $template = [Windows.Markup.XamlReader]::Parse(@'
+<ControlTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" TargetType="Button">
+  <Grid>
+    <Border Background="{TemplateBinding Background}" CornerRadius="4"
+            BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" />
+    <Border Name="tint" Background="{TemplateBinding Foreground}" Opacity="0" CornerRadius="4"/>
+    <ContentPresenter Margin="{TemplateBinding Padding}" VerticalAlignment="Center"
+                      HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"/>
+    <Border Name="ring" CornerRadius="4" BorderBrush="{TemplateBinding Foreground}"/>
+  </Grid>
+  <ControlTemplate.Triggers>
+    <Trigger Property="IsMouseOver" Value="True">
+      <Setter TargetName="tint" Property="Opacity" Value="0.05"/>
+    </Trigger>
+    <Trigger Property="IsPressed" Value="True">
+      <Setter TargetName="tint" Property="Opacity" Value="0.12"/>
+    </Trigger>
+    <Trigger Property="IsKeyboardFocused" Value="True">
+      <Setter TargetName="ring" Property="BorderThickness" Value="2"/>
+    </Trigger>
+    <Trigger Property="IsEnabled" Value="False">
+      <Setter Property="Opacity" Value="0.5"/>
+    </Trigger>
+  </ControlTemplate.Triggers>
+</ControlTemplate>
+'@)
+}
+$logo = [Windows.Media.Imaging.BitmapFrame]::Create([IO.MemoryStream]::new([Convert]::FromBase64String($q.icon)))
+$win.Icon = $logo
+$sheet = [Windows.Controls.Border]::new()
+$sheet.Background = $win.Background
+$sheet.Padding = '24,20,24,24'
+$scroll.Content = $sheet
 $panel = [Windows.Controls.StackPanel]::new()
-$panel.Width = 380
-$panel.Margin = '24,16,24,24'
-$scroll.Content = $panel
-function Label($value, $size, $gap, $bold = $false) {
+$panel.Width = [Math]::Min(384.0, $area.Width - 100)
+$sheet.Child = $panel
+function Label($value, $size, $gap, $bold = $false, $box = $panel) {
   if (!$value) { return }
   $label = [Windows.Controls.TextBlock]::new()
   $label.Text = $value
   $label.FontSize = $size
-  $label.TextAlignment = 'Center'
   $label.TextWrapping = 'Wrap'
   $label.Margin = [Windows.Thickness]::new(0,$gap,0,0)
   if ($bold) { $label.FontWeight = 'SemiBold' }
-  [void]$panel.Children.Add($label)
+  [void]$box.Children.Add($label)
 }
-Label $q.title 22 2 $true
-Label $q.previous 14 12
-Label $q.account 16 6 $true
-Label $q.text 15 8
-Label $q.name 14 14
-Label $q.number 34 2 $true
-Label $q.compare 15 2
+$heading = [Windows.Controls.DockPanel]::new()
+$mark = [Windows.Controls.Image]::new()
+$mark.Source = $logo
+$mark.Width = $mark.Height = 28
+$mark.Margin = '0,0,12,0'
+[void]$heading.Children.Add($mark)
+Label $q.title 20 0 $true $heading
+[void]$panel.Children.Add($heading)
+Label $q.previous 14 16
+Label $q.account 16 8 $true
+Label $q.text 14 8
+Label $q.hint 14 10
+Label $q.name 14 16
+Label $q.number 32 0 $true
+Label $q.compare 14 4
+$row = [Windows.Controls.Primitives.UniformGrid]::new()
+$row.Columns = if ($panel.Width -lt 340) { 1 } else { 2 }
+$row.Margin = '-4,16,-4,0'
 $buttons = @()
 $watch = [Diagnostics.Stopwatch]::new()
 $win.Tag = 'cancel'
@@ -196,20 +268,47 @@ foreach ($choice in $q.buttons) {
   $button.Tag = $choice.id
   $button.IsDefault = $false
   $button.IsEnabled = $false
-  $button.FontSize = 15
-  $button.MinHeight = 38
-  $button.Margin = '0,12,0,0'
-  if ($choice.detail) { [Windows.Automation.AutomationProperties]::SetHelpText($button, $choice.detail) }
+  $button.MinHeight = 34
+  $button.Padding = '10,6'
+  $button.Margin = '0,8,0,0'
+  [Windows.Automation.AutomationProperties]::SetName($button, $choice.label)
+  if (!$contrast) {
+    $button.Template = $template
+    $button.FocusVisualStyle = $null
+    $button.Foreground = $win.Foreground
+    $button.Background = if ($dark) { '#343434' } else { '#FAFAFA' }
+    $button.BorderBrush = if ($dark) { '#595959' } else { '#CECECE' }
+  }
+  if ($choice.detail) {
+    $info = [Windows.Controls.StackPanel]::new()
+    $button.Content = $info
+    $button.HorizontalContentAlignment = 'Stretch'
+    $button.Padding = '14,10'
+    Label $choice.label 14 0 $true $info
+    Label $choice.detail 14 3 $false $info
+    [Windows.Automation.AutomationProperties]::SetHelpText($button, $choice.detail)
+  }
+  if ($q.buttons.Count -eq 2 -and !$q.account) {
+    $button.Margin = '4,0'
+    [void]$row.Children.Add($button)
+  } else {
+    if (!$buttons.Count) { $button.Margin = '0,20,0,0' }
+    if ($choice.id -eq 'cancel') {
+      $button.HorizontalAlignment = 'Right'
+      $button.MinWidth = 120
+      $button.Margin = '0,16,0,0'
+    }
+    [void]$panel.Children.Add($button)
+  }
   $button.Add_Click({
     if ($watch.ElapsedMilliseconds -ge $q.guard) {
       $win.Tag = $this.Tag
       $win.Close()
     }
   })
-  [void]$panel.Children.Add($button)
   $buttons += $button
-  Label $choice.detail 14 3
 }
+if ($row.Children.Count) { [void]$panel.Children.Add($row) }
 $onKey = {
   param($sender, $eventArgs)
   if ($eventArgs.Key -eq 'Escape') { $eventArgs.Handled = $true; $win.Close() }
@@ -268,7 +367,7 @@ export async function openPairWindow(question, { signal, ready, platform = proce
     }
   });
   child.stdin.on("error", stop);
-  child.stdin.end(JSON.stringify({ ...question, parent: process.pid, guard: 650 }));
+  child.stdin.end(JSON.stringify({ ...question, icon: ICON, parent: process.pid, guard: 650 }));
   const status = await exit;
   clearTimeout(timer);
   signal.removeEventListener("abort", stop);
