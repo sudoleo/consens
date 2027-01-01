@@ -27,10 +27,11 @@
   const get = name => App.userSettings?.get?.(name);
   const modelSetting = plan => `plan_checker_${plan}`;
   // What was agreed to, the latest first: switched on again, that one is back.
-  const known = () => String(get(KNOWN) || "").split(",").filter(id => SOURCES.includes(id));
+  const confirmed = id => SOURCES.includes(id) && (id !== "consens" || !App.planReview.hint);
+  const known = () => String(get(KNOWN) || "").split(",").filter(confirmed);
   function active() {
     const id = get(SETTING);
-    return SOURCES.includes(id) && !(id === "consens" && App.planReview.hint) ? id : "";
+    return confirmed(id) ? id : "";
   }
 
   function modelsOf(device, plan, choice) {
@@ -178,7 +179,7 @@
     const author = connect.blocked(device, plan);
     const ids = author && author.kind !== "limited" ? ["consens"] : [...connect.allowed().filter(id => id !== plan), plan, "consens"];
     return ids.map(id => reviewer(id, { plan, device }, { check, lineup }))
-      .filter(item => item.state !== "away" || (item.plan ? connect.side(item.plan).parts.length : item.why.kind !== "disabled"));
+      .filter(item => item.state !== "away" || (item.plan ? connect.side(item.plan).parts.length : check.requested || item.why.kind !== "disabled"));
   }
 
   function sources(from = writer(), chosen = active()) {
@@ -212,6 +213,7 @@
 
   // The press that starts it, after reading who gets what and which limit it uses.
   function start(id) {
+    if (id === "consens") App.userSettings.set("plan_check_confirmed", true);
     change({ [KNOWN]: [id, ...known().filter(item => item !== id)].join(","), [SETTING]: id });
   }
 

@@ -281,7 +281,7 @@ it('discloses both terms again beside the start in the lineup reached from the a
 });
 
 it.each(['disabled', 'unavailable', 'busy'])('offers a ready plan by name when the preferred consens is %s', async status => {
-  const { main, more, calls, rows, settings } = await boot({ status, settings: { plan_checker: 'consens', plan_checker_known: 'consens' } });
+  const { main, more, calls, rows, settings } = await boot({ status, settings: { plan_checker: 'consens', plan_checker_known: 'consens', plan_check_confirmed: true } });
   expect(main()?.textContent).toBe('Have Claude check this');
   more().click();
   expect(rows().filter(row => row[3]).map(row => row[0])).toEqual(['Claude', 'ChatGPT']);
@@ -290,7 +290,7 @@ it.each(['disabled', 'unavailable', 'busy'])('offers a ready plan by name when t
 });
 
 it('offers the answering plan explicitly if it alone can check', async () => {
-  const { main, calls } = await boot({ plans: { chatgpt: true }, status: 'disabled', settings: { plan_checker: 'consens', plan_checker_known: 'consens' } });
+  const { main, calls } = await boot({ plans: { chatgpt: true }, status: 'disabled', settings: { plan_checker: 'consens', plan_checker_known: 'consens', plan_check_confirmed: true } });
   expect(main()?.textContent).toBe('Have ChatGPT check this');
   expect(calls).toEqual([]);
 });
@@ -352,7 +352,7 @@ it('does not send a check from a menu after its computer goes offline', async ()
 });
 
 it('still offers a plan for this answer from an empty consens selection', async () => {
-  const { d, more, calls } = await boot({ lineup: ['openai'], settings: { plan_checker: 'consens', plan_checker_known: 'consens' } });
+  const { d, more, calls } = await boot({ lineup: ['openai'], settings: { plan_checker: 'consens', plan_checker_known: 'consens', plan_check_confirmed: true } });
   more().click();
   expect(d.querySelector('.reviewer-menu .reviewer-alternative')?.textContent).toContain('Claude');
   expect(calls).toEqual([]);
@@ -369,7 +369,7 @@ it('offers no dead-end menu when the computer rejected its only model and consen
 });
 
 it.each([[false, false], [true, false], [false, true], [true, true]])('describes the consens action before a request (explained: %s, lineup: %s)', async (explained, lineup) => {
-  const { d, more, calls } = await boot({ lineup: ['gemini'], settings: { plan_check_explained: explained } });
+  const { d, more, calls, settings } = await boot({ lineup: ['gemini'], settings: { plan_check_explained: explained } });
   more().click();
   if (lineup) d.querySelector('.reviewer-set').click();
   const action = d.querySelector(lineup ? '.reviewer-foot .reviewer-go' : '.reviewer-apart .reviewer-row');
@@ -377,6 +377,10 @@ it.each([[false, false], [true, false], [false, true], [true, true]])('describes
   expect(hint?.textContent).toMatch(/chat up to this answer.*daily allowance/i);
   expect(hint.textContent).toContain('consens');
   expect(calls).toEqual([]);
+  expect(settings.has('plan_check_confirmed')).toBe(false);
+  action.click();
+  await vi.waitFor(() => expect(calls).toHaveLength(1));
+  expect(settings.get('plan_check_confirmed')).toBe(true);
 });
 
 it('does not offer an own reviewer when the answering plan is signed out', async () => {
@@ -428,7 +432,7 @@ it('describes the main action with its visible terms and drops the reference wit
   const hint = d.querySelector('.plan-check-hint');
   expect(hint).toBeTruthy();
   expect(d.getElementById(main().getAttribute('aria-describedby')) === hint).toBe(true);
-  settings.set('plan_check_explained', true);
+  settings.set('plan_check_confirmed', true);
   w.App.planReview.refresh();
   expect(main().hasAttribute('aria-describedby')).toBe(false);
 });

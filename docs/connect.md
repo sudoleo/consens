@@ -3561,15 +3561,20 @@ unter der Zeile. An einer älteren Antwort oder wenn dort ein anderer Hinweis st
 zeigt ihn der erste Klick, der nächste startet. Das Pfeilmenü nennt ihn sowohl am
 Eintrag „consens“ als auch vor „Mit … KIs prüfen“, unabhängig von der Kontoeinstellung.
 Am Hauptknopf ist er über `aria-describedby` zugeordnet. Ein Fehler ersetzt den Hinweis.
-Eine erfolgreiche Prüfung oder die bestätigte Wahl von consens im Prüfermenü einer
-geplanten Aufgabe merkt sich das Konto mit `plan_check_explained`. Bei der Automatik
-steht der Hinweis vor dem Einschalten (`plan_checker_known`). Fehlt beides, beginnt
-auch beim Öffnen einer geplanten Antwort keine Prüfung von selbst. „consens-Prüfung
-einschalten“ bestätigt den Hinweis für dieses Konto und startet die Prüfung dieser
-Antwort samt gewählter Nachbesserung, auch nach abgeschlossenen Unteraufgaben.
-Die Prüferwahl für normale Chats bleibt unverändert. Auch mit bereits bestätigtem
-Hinweis erinnert der Hauptknopf einmal je Konto und Browser an die Weitergabe. Ist die Automatik
-gesperrt, lässt sich die Antwort weiterhin einzeln prüfen, sofern ein Prüfer bereit ist.
+Das Konto merkt sich mit `plan_check_confirmed` den Start mit sichtbarem Hinweis
+oder die ausdrückliche Bestätigung beim Einrichten der Automatik oder einer
+geplanten Aufgabe. Das Anzeigen der Zeile, ein Prüfergebnis und die Einstellungen
+`plan_check_explained` und `plan_checker_known` genügen dafür nicht.
+Ohne Bestätigung startet beim Öffnen des Chats keine Prüfung. „consens-Prüfung
+einschalten“ bestätigt den Hinweis und startet diese Prüfung mit der gewählten
+Nachbesserung. Die Prüferwahl für normale Chats bleibt unverändert.
+
+Der Grund für eine ausgebliebene geplante Prüfung steht auch bei eingeklappten
+Unteraufgaben an der Antwort. War die Auslastung vorab bekannt, kann die Prüfung
+bei Rückkehr der Prüfer einmal starten. Nach einer abgelehnten Anfrage erfolgt
+die Wiederholung per Klick. Meldet ein Server ohne `review_status` dauerhaft
+fehlenden Zugang oder `model_unavailable`, bleibt der Weg für diese Antwort
+gesperrt, bis der Server einen Stand liefert oder die Seite neu geladen wird.
 
 1. **Beim Chat vormerken:** `PATCH /agent/chats/{chat}/turns/{turn}/review {request_id,
    automatic, findings_to_agent?, tell_agent?}` → `{chat_id, turn_id, review, request}`. `automatic` sagt,

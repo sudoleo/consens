@@ -328,7 +328,8 @@ def test_older_check_finishing_after_reload_preserves_the_end_or_the_readers_pla
 @pytest.mark.parametrize("view", [DESKTOP, PHONE_DARK], ids=suffix)
 def test_an_older_answer_says_what_goes_out_before_anything_does(browser, phase4_server, view):  # noqa: F811
     computer = Checks(device(), access=("chatgpt",), turns=2)
-    context, page = open_app(browser, phase4_server, computer, view)
+    context, page = open_app(browser, phase4_server, computer, view,
+                             before="localStorage.setItem('consensio.planCheckExplained.v1','true');")
     try:
         open_chat(page)
         older = page.locator(".thread-history-turn").first
@@ -345,8 +346,8 @@ def test_an_older_answer_says_what_goes_out_before_anything_does(browser, phase4
         said = older.locator(".review-message-body")
         expect(older.locator(".plan-check-now")).to_have_text("consens prüft…Stoppen")
         assert len(computer.asked) == 1
-        # The same notice also disappears from the latest answer when the
-        # first check finishes elsewhere in the chat.
+        assert page.evaluate("App.userSettings.get('plan_check_confirmed')")
+        expect(page.locator(".plan-check-hint")).to_have_count(0)
         page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
         page.wait_for_timeout(300)
         reading = places(page)
@@ -920,7 +921,8 @@ def test_one_answer_can_choose_its_own_model_without_automatic_checks(browser, p
     original = computer.state
     computer.state = lambda: {**original(), "review_status": {"chatgpt": "disabled"}}
     consent = """localStorage.setItem('consensio.planChecker.v2','consens');
-        localStorage.setItem('consensio.planCheckerKnown.v1','consens');"""
+        localStorage.setItem('consensio.planCheckerKnown.v1','consens');
+        localStorage.setItem('consensio.planCheckConfirmed.v1','true');"""
     context, page = open_app(browser, phase4_server, computer, view, before=consent)
     try:
         open_chat(page)
@@ -956,12 +958,18 @@ def test_one_answer_can_choose_its_own_model_without_automatic_checks(browser, p
         context.close()
 
 
-def test_older_scheduled_check_waits_for_the_notice(browser, phase4_server):
+def planned_answer():
     computer = Checks(device())
     computer.turn["agent_settings"].update(planned={"task": "f" * 32}, check="consens")
     computer.turn["tasks"] = [{"id": "a" * 32, "title": "Daten prüfen", "by": CHAT["id"],
                               "serves": [computer.turn["id"]], "state": "done", "begun": _iso(minutes=-5)}]
-    context, page = open_app(browser, phase4_server, computer, (390, 844, "light"))
+    return computer
+
+
+def test_older_scheduled_check_waits_for_the_notice(browser, phase4_server):
+    computer = planned_answer()
+    context, page = open_app(browser, phase4_server, computer, (390, 844, "light"),
+                             before="localStorage.setItem('consensio.planCheckExplained.v1','true');")
     try:
         open_chat(page)
         expect(page.locator("#agentAnswer .tasks-count-words")).to_have_text("1 Sache fertig")
@@ -987,6 +995,53 @@ def test_older_scheduled_check_waits_for_the_notice(browser, phase4_server):
                 enable.click()
         assert mark.value.post_data_json["findings_to_agent"] is True
         assert len(computer.asked) == 1
-        assert page.evaluate("App.userSettings.get('plan_check_explained')")
+        assert page.evaluate("App.userSettings.get('plan_check_confirmed')")
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("known", [True, False], ids=["before", "at-start"])
+def test_scheduled_check_explains_a_busy_reviewer_after_folding(browser, phase4_server, known):
+    computer = planned_answer()
+    state = computer.state
+    status = {"chatgpt": "busy" if known else "ready"}
+    computer.state = lambda: {**state(), "review_status": status}
+    if not known:
+        computer.refuse = ({"error": "x", "code": "busy"}, 429)
+    context, page = open_app(browser, phase4_server, computer, (390, 844, "light" if known else "dark"),
+                             before="localStorage.setItem('consensio.planCheckConfirmed.v1','true');")
+    try:
+        page.clock.install()
+        open_chat(page)
+        tasks = page.locator("#agentAnswer .order-tasks")
+        reason = page.locator("#agentAnswer .plan-check-words")
+        for index, folded in enumerate((True, False, True)):
+            if index:
+                tasks.locator(".tasks-count").click()
+            expect(tasks.locator(".tasks-count")).to_have_attribute("aria-expanded", str(not folded).lower())
+            expect(reason).to_be_visible()
+            expect(reason).to_contain_text("ausgelastet")
+            expect(press(page, CLAUDE)).to_be_visible()
+            expect(page.locator(".plan-check-hint, .review-message")).to_have_count(0)
+        expect(tasks).to_have_attribute("data-folded", "")
+        shot(page, "geplant-wartet" if known else "geplant-absage")
+        assert len(computer.asked) == (0 if known else 1)
+        computer.refuse = None
+        status["chatgpt"] = "ready"
+        if known:
+            with page.expect_response(lambda response: response.url.endswith("/agent/connect/reviews")):
+                page.evaluate("App.connect.load({force:true})")
+        else:
+            retry = press(page, "Erneut von consens prüfen lassen")
+            page.clock.fast_forward(31000)
+            expect(retry).to_be_visible()
+            expect(reason).to_contain_text("waren ausgelastet")
+            shot(page, "geplant-erneut")
+            with page.expect_response(lambda response: response.url.endswith("/agent/connect/reviews")):
+                retry.click()
+        page.evaluate("App.connect.load({force:true})")
+        expect(page.locator("#agentAnswer .plan-check-now, #agentAnswer .plan-check-stop").first).to_be_visible()
+        assert len(computer.asked) == (1 if known else 2)
+        assert bool(computer.asked[-1].get("automatic")) == known
     finally:
         context.close()

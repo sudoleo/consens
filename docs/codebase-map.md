@@ -14575,9 +14575,9 @@ getrimmt, leer = keine; `reviewer-instructions.js` hält das Feld
 (`AgentRequest.reviewer_instructions`), Watch-Läufe lesen ihn mit `reviewers`;
 nur der Systemprompt der Prüfer enthält ihn, der Agent sieht und ändert ihn
 nie; siehe „Anweisung an die Prüfer“ in §4),
-`plan_check_explained` (gesetzt nach einer fertigen consens-Prüfung, beim Speichern
-einer ausdrücklich gewählten geplanten consens-Prüfung oder beim Einschalten unter
-der Antwort. Der Hinweis bleibt im Menü auf beiden Ebenen sichtbar),
+`plan_check_confirmed` (Bestätigung mit sichtbarem Hinweis beim Start oder
+beim Einrichten einer automatischen oder geplanten Prüfung. Das getrennte
+`plan_check_explained` für offene Tabs gibt keine Prüfung frei),
 `plan_offer` (`{days: 1..3, last}`: an wie vielen Tagen das Angebot des eigenen
 Abos unter dem leeren Kontingent stand), `plan_wish` (`{day, opened, scope?}` mit optionaler Abo-Wahl: der Tag, an
 dem jemand die Einrichtung am Handy wollte; `opened`, sobald sie sich am Computer
@@ -15852,8 +15852,9 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Der Hauptknopf verweist über `aria-describedby` auf den sichtbaren Hinweis.
   `order-tasks.js` und `tasks.css` lassen die Zeile mit einer aktiven Prüfaktion
   beim Einklappen abgeschlossener Unteraufgaben sichtbar.
-  Auch bei gesetztem `plan_check_explained` erinnert er einmal je Konto und Browser
-  (`consensio.reviewNotice.v2.`, lokales Merkmal ohne Chatinhalt).
+  `finished` hält die vorgesehene Prüfung in `check.requested` fest. Nach einer
+  Absage verhindert `check.tried` weitere automatische Starts für diese geplante
+  Antwort. Sobald ein Prüfer bereit ist, kann man ihn per Klick wählen.
   Bei geplanten Aufgaben speichert `wish` mit `scheduled` die Wahl auch während einer
   Wartezeit. `check.pick` bleibt bei dieser Antwort auf ihrem Rechner.
   `drawModels` und `drawLineup` ändern weder die Automatik noch die Kontowahl.

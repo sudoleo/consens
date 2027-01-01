@@ -487,6 +487,7 @@
   "Choose another reviewer for this answer.": "Wähl für diese Antwort einen anderen Prüfer.",
   "Checking by consens is off.": "Die Prüfung durch consens ist ausgeschaltet.",
   "No reviewer is available right now. Try again later.": "Aktuell ist kein Prüfer verfügbar. Versuch es später erneut.",
+  "The consens reviewers were busy.": "Die Prüfer von consens waren ausgelastet.",
   "The reviewers are busy. Try again later.": "Die Prüfer sind ausgelastet. Versuch es später erneut.",
   "The provider couldn’t complete the check. Try again later.": "Die Prüfung beim Anbieter ist fehlgeschlagen. Versuch es später erneut.",
   "The check didn’t work.": "Die Prüfung hat nicht geklappt.",

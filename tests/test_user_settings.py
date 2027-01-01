@@ -86,6 +86,11 @@ def test_changes_are_checked_setting_by_setting():
     assert rejected == ["claim_counts", "theme"]
 
 
+def test_review_notice_is_confirmed_separately_from_a_completed_check():
+    for key in ("plan_check_explained", "plan_check_confirmed"):
+        assert user_settings.validate_changes({key: True}) == ({key: True}, [])
+
+
 def test_the_way_to_an_own_plan_is_kept_in_whole_days():
     way = {"plan_offer": {"days": 2, "last": "2026-12-22"}, "plan_wish": {"day": "2026-12-22"},
            "plan_hint_hidden": True, "plan_welcomed": True}

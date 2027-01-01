@@ -419,9 +419,9 @@
     // message whose work is reviewed.
     reviewer_instructions: reviewerInstructions,
 
-    // Set once a check by consens' models of an own plan's answer is through:
-    // the sentence about what it sends is known then (plan-review.js).
+    // A completed check and confirmation of the notice are independent.
     plan_check_explained: booleanSetting("consensio.planCheckExplained.v1"),
+    plan_check_confirmed: booleanSetting("consensio.planCheckConfirmed.v1"),
     plan_offer: jsonSetting("consensio.planOffer.v1", planOfferValue),
     plan_wish: jsonSetting("consensio.planWish.v1", planWishValue),
     // Set once the start screen's line about own plans was put away (plan-hint.js).

@@ -21,8 +21,8 @@ afterEach(() => { ctx?.dom.window.close(); ctx = null; });
 
 async function boot({ status, choice = 'consens', check = 1, checks = OPEN, depths = ['work', 'along'], consent = false, refine = true, lineup = ['anthropic', 'openai'], preset = 'fast',
   answer = () => new Promise(() => {}), online = true, saved, seen = true, budget = 'ok', settings: more = {}, access = { claude: true, chatgpt: true }, writer = 'plan:chatgpt:gpt-big' } = {}) {
-  const calls = [], state = { answer, checks, check };
-  const settings = new Map(Object.entries({ plan_checker: choice, plan_checker_known: choice, findings_to_agent: refine, ...more }));
+  const calls = [], state = { answer, checks, check, status };
+  const settings = new Map(Object.entries({ plan_checker: choice, plan_checker_known: choice, plan_check_confirmed: choice === 'consens', findings_to_agent: refine, ...more }));
   ctx = loadScripts(['static/js/connect.js', 'static/js/connect-key.js', 'static/js/plan-checker.js', 'static/js/agent-corrections.js', 'static/js/agent-review.js', 'static/js/review-message.js', 'static/js/plan-review.js'], {
     body: `${['anthropic', 'openai', 'gemini', 'glm'].map(id => `<input type="checkbox" id="on-${id}" ${lineup.includes(id) ? 'checked' : ''}><select id="of-${id}"><option value="m-${id}"></option></select>`).join('')}
       <p id="answerStatus"></p><div class="agent-answer"><div id="body"></div><div class="agent-watch-pill-row"><button class="agent-copy-pill"></button></div></div>`,
@@ -45,7 +45,7 @@ async function boot({ status, choice = 'consens', check = 1, checks = OPEN, dept
       w.fetch = async (url, options = {}) => {
         const method = options.method || 'GET', path = String(url), body = options.body ? JSON.parse(options.body) : undefined;
         if (path === '/agent/connect') {
-          return new Response(JSON.stringify({ review_status: { chatgpt: status }, checks: state.checks, check_depths: depths, reviewers: { claude: ['openai', 'gemini'], chatgpt: ['anthropic', 'gemini'], gemini: ['anthropic', 'openai'] },
+          return new Response(JSON.stringify({ review_status: { chatgpt: state.status }, checks: state.checks, check_depths: depths, reviewers: { claude: ['openai', 'gemini'], chatgpt: ['anthropic', 'gemini'], gemini: ['anthropic', 'openai'] },
             devices: [{ id: DEVICE, name: 'MacBook', platform: 'macos', online, ...(state.check ? { check: state.check } : {}), providers: { claude: plan('claude'), chatgpt: plan('gpt'), ...(access.gemini ? { gemini: plan('gemini') } : {}) } }] }));
         }
         calls.push([method, path, body]);
@@ -235,7 +235,7 @@ describe('consens as the chosen reviewer', () => {
     const answer = (method, path, body) => (method === 'PATCH' ? [200, { review: review({ request_id: body.request_id }), request: { question: 'When?', answer: ANSWER } }]
       : method === 'POST' ? [202, { review: review({ request_id: body.review_id }) }] : new Promise(() => {}));
     const planned = async (options, id = 'agentAnswerBody') => {
-      const it = await boot({ seen: false, choice: 'other', settings: { plan_check_explained: true }, answer, ...options });
+      const it = await boot({ seen: false, choice: 'other', settings: { plan_check_confirmed: true }, answer, ...options });
       it.d.getElementById('body').id = id;
       it.turn.agent_settings.watch_run = { once: true, plan: true };
       it.draw();
@@ -244,7 +244,7 @@ describe('consens as the chosen reviewer', () => {
     };
 
     it.each([false, true])('starts a planned check with feedback on the final answer (subtasks: %s)', async subtasks => {
-      const { turn, draw, starts, calls, d } = await boot({ seen: false, choice: 'off', settings: { plan_check_explained: true }, answer });
+      const { turn, draw, starts, calls, d } = await boot({ seen: false, choice: 'off', settings: { plan_check_confirmed: true }, answer });
       d.getElementById('body').id = 'agentAnswerBody';
       turn.agent_settings.watch_run = { once: true, plan: true };
       if (subtasks) turn.tasks = [{ task: { state: 'done' } }];
@@ -391,7 +391,7 @@ it('does not ask for automatic checks when the daily allowance is empty', async 
 });
 
 it.each([false, true])('shows the terms before an unconfirmed automatic check (scheduled: %s)', async scheduled => {
-  const { w, turn, calls, draw, d, button } = await boot({ choice: scheduled ? 'other' : 'consens', settings: { plan_checker_known: '' } });
+  const { w, turn, calls, draw, d, button } = await boot({ choice: scheduled ? 'other' : 'consens', settings: { plan_checker_known: '', plan_check_confirmed: false } });
   d.getElementById('body').id = 'agentAnswerBody';
   if (scheduled) turn.agent_settings.watch_run = { plan: true };
   else w.App.planReview.finished(turn);
@@ -419,7 +419,7 @@ it('offers to enable planned checks for an earlier task before sending anything'
   expect(d.querySelector('.plan-check-hint')?.textContent).toMatch(/chat up to this answer.*daily allowance/i);
   button().click();
   await vi.waitFor(() => expect(calls[0]?.slice(0, 2)).toEqual(['PATCH', REVIEW]));
-  expect(settings.get('plan_check_explained')).toBe(true);
+  expect(settings.get('plan_check_confirmed')).toBe(true);
   expect(settings.get('plan_checker')).toBe('other');
   w.App.planReview.finished(turn);
   await rest();
@@ -458,4 +458,82 @@ it.each([false, true])('keeps the planned feedback when enabled by hand (subtask
   await vi.waitFor(() => expect(calls[0]?.[2]).toMatchObject({ automatic: false, findings_to_agent: true }));
   expect(calls[0][2]).not.toHaveProperty('tell_agent');
   expect(settings.get('plan_checker')).toBe('off');
+});
+
+it.each([true, false])('does not infer confirmation from account history (scheduled: %s)', async scheduled => {
+  const { w, turn, d, draw, calls, button, settings } = await boot({ settings: { plan_check_explained: true, plan_check_confirmed: false } });
+  const { planChecker, planReview } = w.App;
+  d.getElementById('body').id = 'agentAnswerBody';
+  if (scheduled) turn.agent_settings.watch_run = { plan: true };
+  else planReview.finished(turn);
+  draw();
+  await rest();
+  expect(calls).toEqual([]);
+  expect(button()?.textContent).toContain(scheduled ? 'Enable consens' : 'Have consens');
+  expect(d.querySelector('.plan-check-hint')?.textContent).toMatch(/chat up to this answer.*daily allowance/i);
+  expect(planChecker.agreed('consens')).toBe(false);
+  planChecker.turn(true);
+  expect(planChecker.source()).toBe('');
+  planChecker.start('consens');
+  expect(settings.get('plan_check_confirmed')).toBe(true);
+  expect(planChecker.source()).toBe('consens');
+});
+
+it.each([
+  ['busy', { status: 'busy' }, /busy/i],
+  ['allowance', { budget: 'out' }, /01:00/],
+  ['off', { status: 'disabled' }, /checking by consens is off/i],
+  ['offline', { online: false }, /reachable|offline/i],
+])('explains a planned check with completed tasks while waiting (%s)', async (_, options, words) => {
+  const { turn, d, draw, calls, button, w, state } = await boot({ ...options, choice: 'off', settings: { plan_check_confirmed: true } });
+  d.getElementById('body').id = 'agentAnswerBody';
+  turn.agent_settings.watch_run = { plan: true };
+  turn.tasks = [{ state: 'done' }];
+  draw();
+  expect(d.querySelector('.plan-check-words')?.textContent).toMatch(words);
+  expect(calls).toEqual([]);
+  if (options.status !== 'busy') return;
+  expect(button()?.textContent).toContain('Claude');
+  state.status = 'ready';
+  await w.App.connect.load({ force: true });
+  draw();
+  draw();
+  await vi.waitFor(() => expect(calls).toHaveLength(1));
+  expect(calls[0][2]).toMatchObject({ automatic: true, findings_to_agent: true });
+});
+
+it('keeps a refused scheduled check actionable after the order folds, with one manual retry', async () => {
+  const { w, turn, d, draw, calls, starts, button } = await boot({ choice: 'off', settings: { plan_check_confirmed: true, plan_check_explained: true },
+    answer: (method, path, body) => method === 'POST' ? [429, { code: 'busy' }] : [200, body.code
+      ? { review: null } : { review: review({ request_id: body.request_id }), request: { answer: ANSWER } }] });
+  d.getElementById('body').id = 'agentAnswerBody';
+  turn.agent_settings.watch_run = { plan: true };
+  turn.tasks = [{ state: 'done' }];
+  const timer = vi.spyOn(w, 'setTimeout');
+  draw();
+  await vi.waitFor(() => expect(starts()).toHaveLength(1));
+  await vi.waitFor(() => expect(d.querySelector('.plan-check-words')?.textContent).toMatch(/busy/i));
+  expect(button()?.textContent).toContain('Claude');
+  for (const [wake, ms] of timer.mock.calls) if (ms === 30000) wake();
+  await w.App.connect.load({ force: true });
+  draw();
+  expect(starts()).toHaveLength(1);
+  expect(button()?.textContent).toMatch(/retry.*consens/i);
+  expect(d.querySelector('.plan-check-words')?.textContent).toMatch(/were busy/i);
+  button().click();
+  draw();
+  await vi.waitFor(() => expect(starts()).toHaveLength(2));
+  expect(calls.filter(([method,, body]) => method === 'PATCH' && !body.code).map(([, , body]) => [body.automatic, body.findings_to_agent]))
+    .toEqual([[true, true], [false, true]]);
+});
+
+it('keeps the reason when the scheduled computer is missing', async () => {
+  const { turn, d, draw, calls, w } = await boot({ choice: 'off', settings: { plan_check_confirmed: true } });
+  d.getElementById('body').id = 'agentAnswerBody';
+  turn.agent_settings.watch_run = { plan: true };
+  turn.tasks = [{ state: 'done' }];
+  w.App.connect.devices = () => [];
+  draw();
+  expect(d.querySelector('.plan-check-words')?.textContent).toMatch(/no longer connected/i);
+  expect(calls).toEqual([]);
 });

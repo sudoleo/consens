@@ -27,6 +27,8 @@ VIEWS = pytest.mark.parametrize("view", [DESKTOP, PHONE_DARK], ids=suffix)
 def chosen(source="other", **models):
     """The account's choice as an earlier visit left it."""
     lines = {"planChecker.v2": source, "planCheckerKnown.v1": source, **{f"planChecker{plan.capitalize()}.v1": model for plan, model in models.items()}}
+    if source == "consens":
+        lines["planCheckConfirmed.v1"] = "true"
     return "".join(f"localStorage.setItem('consensio.{key}', '{value}');" for key, value in lines.items())
 
 

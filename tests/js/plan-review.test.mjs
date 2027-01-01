@@ -27,7 +27,7 @@ async function boot({ providers = { claude: plan(), chatgpt: plan() }, online = 
   answer = () => [404, { code: 'interrupted' }], budget = 'ok', explained, consent = true, saved, history = false, pass, check = 0 } = {}) {
   const calls = [];
   const state = { answer, providers, online, status: 'ready' };
-  const settings = new Map([['plan_check_explained', explained], ['findings_to_agent', pass]]);
+  const settings = new Map([['plan_check_confirmed', explained], ['findings_to_agent', pass]]);
   ctx = loadScripts(['static/js/connect.js', 'static/js/connect-key.js', 'static/js/composer-quote.js', 'static/js/agent-corrections.js', 'static/js/agent-review.js', 'static/js/review-message.js', 'static/js/plan-review.js', 'static/js/plan-checker.js'], {
     body: `<p id="answerStatus"></p><div class="agent-answer"><div id="body" class="${history ? 'thread-history-answer-body' : ''}"></div><div class="agent-watch-pill-row"><button class="agent-copy-pill"></button></div></div>`,
     before(w) {
@@ -143,7 +143,7 @@ it('keeps the first notice’s space only under the latest answer that lost it',
   const { w, d, turn, body, settings, draw, hint } = await boot({ plans: { chatgpt: true } });
   body.id = 'agentAnswerBody';
   expect(hint()).toContain('consens receives the chat up to this answer');
-  settings.set('plan_check_explained', true);
+  settings.set('plan_check_confirmed', true);
   draw();
   const space = d.querySelector('.plan-check-space');
   expect(space.inert).toBe(true);
@@ -178,7 +178,7 @@ it('writes a check by consens down first, keeps the result with the chat and the
   expect(calls[1][2]).toMatchObject({ review_id: id, written_by: 'chatgpt', request: { answer: ANSWER } });
   expect([running(), hint(), button()]).toEqual([true, '', null]);
   expect(turn.agent_review).toBeUndefined();
-  expect(settings.get('plan_check_explained')).toBeUndefined();
+  expect(settings.get('plan_check_confirmed')).toBe(true);
   ended = true;
   await vi.waitFor(() => expect(sent(calls, 'DELETE', `/agent/connect/reviews/${id}`)).toHaveLength(1), { timeout: 5000 });
   const stored = calls.findIndex(([method, , body]) => method === 'PATCH' && body.review);
@@ -186,7 +186,7 @@ it('writes a check by consens down first, keeps the result with the chat and the
   expect(stored).toBeLessThan(calls.findIndex(([method]) => method === 'DELETE'));
   expect(turn.agent_review).toMatchObject({ status: 'succeeded', versions: [{ text: ANSWER }], audit: { claims: [{ anchor: ANSWER }] } });
   expect(w.App.agentReview.render).toHaveBeenLastCalledWith(d.getElementById('body'), turn.agent_review, expect.objectContaining({ reveal: true }));
-  expect([running(), hint(), settings.get('plan_check_explained')]).toEqual([false, '', true]);
+  expect([running(), hint(), settings.get('plan_check_confirmed')]).toEqual([false, '', true]);
   expect(sent(calls, 'POST', '/agent/connect/reviews')).toHaveLength(1);
   await vi.waitFor(() => expect(w.App.connectKept.renew.mock.calls).toEqual([[turn.plan_chat]]));
 }, 10000);
@@ -576,7 +576,7 @@ it('keeps a result with the chat that was there with the answer to the start', a
   button().click();
   await vi.waitFor(() => expect(sent(calls, 'DELETE', `/agent/connect/reviews/${kept.id}`)).toHaveLength(1), { timeout: 5000 });
   expect(kept.stored).toMatchObject({ status: 'succeeded', request_id: kept.id });
-  expect([turn.agent_review.status, settings.get('plan_check_explained')]).toEqual(['succeeded', true]);
+  expect([turn.agent_review.status, settings.get('plan_check_confirmed')]).toEqual(['succeeded', true]);
   expect(sent(calls, 'GET', `/agent/connect/reviews/${kept.id}`)).toHaveLength(0);
 });
 
@@ -834,6 +834,7 @@ it('a rejected model of the other plan cannot be retried under the same name', a
 
 it('an older server may lack credentials: its ambiguous refusal never recommends changing model', async () => {
   const { w, state, button, words } = await boot({ plans: { chatgpt: true } });
+  const timer = vi.spyOn(w, 'setTimeout');
   state.status = undefined;
   await w.App.connect.load({ force: true });
   state.answer = (method, path, body) => method === 'POST' ? [422, { code: 'model_unavailable' }]
@@ -841,6 +842,12 @@ it('an older server may lack credentials: its ambiguous refusal never recommends
   button().click();
   await vi.waitFor(() => expect(words()).toContain('Try again later'));
   expect(button()).toBeNull();
+  for (const [wake, ms] of timer.mock.calls) if (ms === 30000) wake();
+  await w.App.connect.load({ force: true });
+  expect(button()).toBeNull();
+  state.status = 'ready';
+  await w.App.connect.load({ force: true });
+  expect(button()).toBeTruthy();
 });
 
 it.each(['unavailable', 'disabled'])('refreshes shared availability without another click when %s', async status => {
@@ -872,8 +879,12 @@ it('does not scroll or reserve the verdict until the own plan accepts', async ()
   expect(d.querySelector('.review-message')).toBeNull();
 });
 
-it('reminds an existing account at the main button once without adding a confirmation', async () => {
-  const { w, d, body, button, hint, turn, draw, calls } = await boot({ plans: { chatgpt: true }, explained: true });
+it('explains until the first informed press, across answers and despite a previous completion', async () => {
+  const { w, d, body, button, hint, turn, draw, calls, settings } = await boot({ plans: { chatgpt: true } });
+  settings.set('plan_check_explained', true);
+  w.App.planReview.attach(body, { ...turn, id: 'c'.repeat(32) }, { eligible: true });
+  expect(hint()).toMatch(/daily allowance/);
+  expect(settings.has('plan_check_confirmed') && settings.get('plan_check_confirmed')).toBeFalsy();
   body.id = 'agentAnswerBody';
   draw();
   draw();
@@ -883,4 +894,23 @@ it('reminds an existing account at the main button once without adding a confirm
   await vi.waitFor(() => expect(calls[0]?.slice(0, 2)).toEqual(['PATCH', REVIEW]));
   w.App.planReview.attach(body, { ...turn, id: 'b'.repeat(32) }, { eligible: true });
   expect(hint()).toBe('');
+});
+
+it('requires the notice on an older answer even after a previous completion', async () => {
+  const { button, calls, settings, draw, hint } = await boot({ history: true, plans: { chatgpt: true } });
+  settings.set('plan_check_explained', true);
+  draw();
+  button().click();
+  await new Promise(resolve => setTimeout(resolve, 20));
+  expect(calls).toEqual([]);
+  expect(hint()).toMatch(/chat up to this answer.*daily allowance/i);
+  expect(settings.get('plan_check_confirmed')).toBeUndefined();
+});
+
+it('does not confirm on behalf of the page that started a check', async () => {
+  const { settings, turn } = await boot({ saved: review(), answer: (method) => method === 'GET'
+    ? [200, { review: review({ status: 'succeeded', audit: found }) }] : [200, {}] });
+  await vi.waitFor(() => expect(turn.agent_review?.status).toBe('succeeded'));
+  expect(settings.get('plan_check_confirmed')).toBeUndefined();
+  expect(settings.get('plan_check_explained')).toBeUndefined();
 });

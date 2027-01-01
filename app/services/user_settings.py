@@ -173,10 +173,10 @@ class UserSettings(_Strict):
     # (AgentRequest.reviewer_instructions).
     reviewer_instructions: Optional[str] = Field(default=None, max_length=MAX_REVIEWER_INSTRUCTIONS_CHARS)
 
-    # The check of an own plan's answer by consens' models (plan-review.js):
-    # once one is through, the sentence about what it sends stays away, on
-    # every device. No choice of the user, so Settings does not show it.
+    # Open tabs can report a completed check independently of the notice.
     plan_check_explained: Optional[bool] = None
+    # Only an informed start or an explicit choice during setup confirms it.
+    plan_check_confirmed: Optional[bool] = None
     # The way to the user's own ChatGPT plan (plan-offer.js, connect-setup.js):
     # the account remembers it, so that neither the offer nor the greeting
     # comes again in the next browser.

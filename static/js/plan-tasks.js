@@ -556,7 +556,7 @@
         const same = JSON.stringify(body);
         if (state.last?.same !== same) state.last = { same, id: item?.id || proposal?.id || newId() };
         const task = await save({ device: now.device, plan: now.plan, id: state.last.id, change: Boolean(item), body });
-        if (task && state.picked && body.check?.source === "consens") App.userSettings.set("plan_check_explained", true);
+        if (task && state.picked && body.check?.source === "consens") App.userSettings.set("plan_check_confirmed", true);
         return task;
       },
       error: error => errorText(error, target()?.device || (fixed || taken)?.device),

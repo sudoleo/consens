@@ -22,7 +22,7 @@
   // A page can close between "written down" and "started". Until then no
   // other page may call the check lost.
   const ORPHAN_MS = 60000;
-  const EXPLAINED = "plan_check_explained";
+  const EXPLAINED = "plan_check_confirmed";
   // The setting says the sentence has been read, not which answer was
   // on screen when it disappeared. Only that turn needs the gap on reload.
   const HINT_TURN = "plan-check-hint-turn";
@@ -185,7 +185,7 @@
     const all = App.planChecker.byHand(check);
     const ready = all.filter(item => item.state === "on");
     const prior = failed(check) && (check.review.source === "consens" ? "consens" : checkerOf(check));
-    const source = check.pendingNotice && !explained() ? "consens" : sourceOf();
+    const source = check.requested ? "consens" : sourceOf();
     const id = check.pick?.id || prior || (source === "same" ? check.writer : source === "consens" ? source : otherOf(check));
     const wanted = all.find(item => item.id === id);
     const consens = all.find(item => item.id === "consens");
@@ -194,6 +194,7 @@
     let reason;
     if (item?.state === "gone") reason = item;
     else if (!usable(wanted) && consens?.state === "limited") reason = consens;
+    else if (check.requested && !usable(consens)) reason = consens || automatic(check) || { why: connect.blocked(null, check.writer) };
     else if (!item?.plan) reason = consens?.why ? consens : wanted;
     if (item?.plan && item.state === "gone" && !ready.length && item.models.every(model => model.rejected)) return { reason };
     return { item, more: ready.length > 1, reason };
@@ -229,7 +230,7 @@
       case "device_offline": return t("{computer} isn’t reachable.", vars);
       case "device_unknown": case "proof_required": return t("Allow this device on {computer} first.", vars);
       case "proof_expired": return t("The confirmation for this check expired. Try again.");
-      case "busy": case "provider_busy": return t("There is too much going on right now. Try again in a moment.");
+      case "busy": case "provider_busy": return problem.block === "" ? t("The consens reviewers were busy.") : t("There is too much going on right now. Try again in a moment.");
       case "too_large": return t("This answer is too long to be checked.");
       case "disk_full": return `${t(connect.card({ code: "disk_full", plan: check.writer }, { device: check.device }).title)}.`;
       case "interrupted": return t("The check was interrupted.");
@@ -260,7 +261,8 @@
   }
 
   function button(plan, check, enable = false) {
-    const label = enable ? t("Enable consens checks") : failed(check) ? t("Retry check with {provider}", { provider: plan ? nameOf(plan) : "consens" }) : askFor(plan);
+    const retry = failed(check) || (check.tried && !plan);
+    const label = enable ? t("Enable consens checks") : retry ? t("Retry check with {provider}", { provider: plan ? nameOf(plan) : "consens" }) : askFor(plan);
     const press = node("button", "connect-btn is-small is-light plan-check-press", label);
     press.type = "button";
     press.prepend(markOf(plan));
@@ -269,12 +271,12 @@
       // send to a different provider than the one the person clicked.
       const { item } = offer(check);
       if (item?.state !== "on" || item.plan !== plan) { each(place); return; }
-      const unread = !plan && check.asked !== "consens" && !explained();
-      if (unread && !hintStands(check)) {
+      const unread = !plan && !explained();
+      if (unread && !document.getElementById(press.getAttribute("aria-describedby"))) {
         check.told = true;
         each(place);
         announce(HINT);
-      } else if (!(unread && check.told && event.detail > 1)) start(check, item, enable);
+      } else if (!(unread && check.told && event.detail > 1)) start(check, item);
     });
     return press;
   }
@@ -300,9 +302,7 @@
     return both;
   }
 
-  // Whoever chose consens as reviewer read it there (model-picker.js).
-  const explained = () => get(EXPLAINED) === true || App.planChecker.agreed("consens");
-  const hintStands = check => [...views.values()].some(view => view.check === check && view.hint.isConnected && view.hint.matches(".plan-check-hint"));
+  const explained = () => get(EXPLAINED) === true;
 
   function stopButton(check) {
     const press = node("button", "connect-link plan-check-stop", t("Stop"));
@@ -333,32 +333,19 @@
   // The answer says which tasks came of it, once it is read again; until then the list of chats does.
   const gaveOut = turn => turn.tasks?.length > 0 || (window.bookmarksData || []).some(item => item?.task?.by === turn.plan_chat && item.task?.serves?.includes(turn.id || turn.turn_id));
 
-  // An account flag can come from any successful check. Show the terms once
-  // at the main button in this browser without adding a confirmation.
-  function remind(check) {
-    if (check.reminder === undefined) {
-      const key = "consensio.reviewNotice.v2." + connect.user();
-      try {
-        check.reminder = get(EXPLAINED) === true && !localStorage.getItem(key);
-        localStorage.setItem(key, "1");
-      } catch { check.reminder = true; }
-    }
-    return check.reminder && !check.asked;
-  }
-
   function cells(view) {
     const { check, turn } = view;
     if (check.review?.going) return { cells: [stopButton(check)] };
     if (running(check)) return { cells: [progress(check)] };
-    if (["succeeded", "partial"].includes(check.review?.status) || turn.interim || (!check.pendingNotice && !failed(check) && gaveOut(turn))) return { cells: [] };
+    if (["succeeded", "partial"].includes(check.review?.status) || turn.interim || (!check.requested && !failed(check) && gaveOut(turn))) return { cells: [] };
     const { item, reason, more } = offer(check);
     check.more = more;
     const disclose = item?.id === "consens" && item.state === "on";
-    const enable = disclose && check.pendingNotice === "scheduled" && !explained() && automatic(check)?.state === "on";
+    const enable = disclose && check.requested === "scheduled" && !explained() && automatic(check)?.state === "on";
     const press = item?.state === "gone" ? chooser(check, item.id) : item && choice(button(item.plan, check, enable), check, more);
     const words = check.told && disclose ? "" : wordsFor(check, { reason });
     const hint = !words && disclose && (check.told || !view.body.classList.contains("thread-history-answer-body"))
-      && (remind(check) || !explained());
+      && !explained();
     return { cells: press ? [press] : [], words, hint, enable };
   }
 
@@ -467,6 +454,8 @@
 
   // The newest answer of a chat stands there and its computer can be asked.
   function arrive(view) {
+    const { check } = view;
+    if (check.problem?.legacy && connect.reviewStatus(check.writer)) check.problem = null;
     if (view.body.id === "agentAnswerBody" && view.turn.agent_settings?.watch_run?.plan) finished(view.turn);
     place(view);
   }
@@ -574,9 +563,12 @@
     if (check.asked === "consens" && ["busy", "provider_busy", "disabled", "review_disabled", "review_unavailable"].includes(code)) {
       const problem = check.problem;
       problem.block = code.endsWith("busy") ? "busy" : code.endsWith("disabled") ? "disabled" : "unavailable";
-      setTimeout(() => {
+      // Without a server status, time alone cannot establish availability.
+      if (problem.block !== "busy" && !connect.reviewStatus(check.writer)) problem.legacy = true;
+      else setTimeout(() => {
         if (check.problem !== problem) return;
-        check.problem = null;
+        if (check.requested && problem.block === "busy") problem.block = "";
+        else check.problem = null;
         each(place);
       }, 30000);
     }
@@ -596,7 +588,7 @@
     const device = deviceOf(check);
     // A refinement already includes the notes in the next message (corrections.mjs).
     // Some computers ask for a separate confirmation for each flag.
-    return (automatic || sourceOf() || (check.pendingNotice === "scheduled" && check.asked === "consens")) && device?.check && !connect.PROVIDERS?.[check.writer]?.lacks?.refining
+    return (automatic || sourceOf() || (check.requested === "scheduled" && check.asked === "consens")) && device?.check && !connect.PROVIDERS?.[check.writer]?.lacks?.refining
       ? { findings_to_agent: true } : { tell_agent: true };
   }
 
@@ -612,7 +604,7 @@
       audit: refines ? { feedback: { status: "live" } } : {} }, check.answer);
   }
 
-  async function start(check, item, enable = false) {
+  async function start(check, item) {
     const own = item.plan && { plan: item.plan, model_id: `plan:${item.plan}:${item.model.id}` };
     if (check.starting || going(check) || ["succeeded", "partial"].includes(check.review?.status)) return;
     const asked = generation;
@@ -624,10 +616,8 @@
       if (!agreed) check.starting = false;
     }
     if (!agreed) return;
-    if (enable) {
-      check.tried = true;
-      App.userSettings.set(EXPLAINED, true);
-    }
+    if (check.requested) check.tried = true;
+    if (!own && !explained()) App.userSettings.set(EXPLAINED, true);
     open(check, own);
     const under = [...views.values()].find(view => view.check === check && view.body.isConnected);
     // A refused start must not scroll the answer to an empty verdict.
@@ -661,10 +651,9 @@
     const since = Date.now() + (App.connectAccess?.ahead?.(check?.device) || 0) - Date.parse(turn?.completed_at || "");
     if (!check || turn.interim || check.review || check.starting || (planned && check.tried) || turn.agent_review || turn.status !== "completed" || (!chosen && turn.agent_settings?.check !== "consens")
       || !text(turn.consensus).trim() || !(chosen || planned || since < FRESH_MS)) return;
-    if (!explained()) {
-      if (planned || choice || lineup || get("plan_checker") === "consens") check.pendingNotice = planned ? "scheduled" : "once";
-      return;
-    }
+    // Keep the intended reviewer and any refusal visible when subtasks fold.
+    if (planned || choice || lineup || get("plan_checker") === "consens") check.requested = planned ? "scheduled" : "once";
+    if (!explained()) return;
     if (!(planned || (lineup === undefined ? sourceOf() === "consens" : lineup)) || App.aiConsent.needed()
       || !connect.allowed().includes(check.writer) || connect.isDamaged?.(turn.plan_chat) || automatic(check, lineup || undefined)?.state !== "on") return;
     check.starting = check.tried = true;
@@ -845,10 +834,9 @@
       check.problem = next ? problemOf(next) : gone;
     }
     redraw(check, { reveal: Boolean(shown(next)) && !going(check) });
-    // Settings and budget observers call place synchronously. Let redraw
+    // Budget observers call place synchronously. Let redraw
     // capture the reader's position before they insert the review.
     if (!going(check)) {
-      if (next?.source === "consens" && ["succeeded", "partial"].includes(next.status)) App.userSettings?.set?.(EXPLAINED, true);
       if (check.problem?.code === "limit_reached") connect.load({ force: true });
       if (next?.source === "consens") App.agentChat?.refreshBudget?.();
       announce(shown(next) ? resultWords(check) : wordsFor(check));

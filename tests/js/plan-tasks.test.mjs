@@ -798,7 +798,7 @@ it.each(['out', 'busy', 'unavailable'])('saves the chosen daily reviewer when th
   sheet.querySelector('.wc-start').click();
   await vi.waitFor(() => expect(it.sent('POST')).toHaveLength(1));
   expect(it.sent('POST')[0][2].check).toMatchObject({ source: 'consens' });
-  expect(it.App.userSettings.set).toHaveBeenCalledWith('plan_check_explained', true);
+  expect(it.App.userSettings.set).toHaveBeenCalledWith('plan_check_confirmed', true);
   expect(it.App.planChecker.wish('claude', 'd1', 'consens')).toBeNull();
   it.state.status = 'ready';
   it.state.budget = 'ok';
