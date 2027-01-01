@@ -204,7 +204,7 @@ def test_steering_a_running_response(browser, phase4_server, width, dark, alread
         chosen.get_by_role("button", name="Send only this").click()
         expect(waiting.locator(".agent-queue-text")).to_have_text(["In German, please"])
         note = page.evaluate("window.__notes.at(-1)")
-        assert page.evaluate("window.__withdrawals") == [f"{note['url']}/{note['body']['note_id']}"]
+        assert page.evaluate("window.__withdrawals") == [f"{note['url']}/{note['body']['note_id']}?bookmark_id={note['body']['bookmark_id']}"]
         if already_read:
             assert page.evaluate("window.__asked") == ["Compare the mortgage rates"]
         else:
