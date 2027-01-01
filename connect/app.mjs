@@ -112,7 +112,7 @@ function whileConnected(paths, device, work) {
 }
 
 /** What the person chose while this very `device`, as `pair` returned it, was being connected. Returns false when the computer has another connection by now: then the choice counts for nothing. */
-export const beginAccess = (paths, device, level, browser) => whileConnected(paths, device, () => openAccess(paths, device).begin(level, browser));
+export const beginAccess = (paths, device, level, browser, consent = 0) => whileConnected(paths, device, () => openAccess(paths, device).begin(level, browser, consent));
 
 export class App {
   /**
@@ -182,7 +182,7 @@ export class App {
     this.runs.simulator = new SimulatorTools(this.runs, this.simulators, projects, { dir: phones });
     this.runs.toolbox.parts.push(this.runs.simulator);
     // On the pages of consens the person answers what the AI may do.
-    this.computer = new Computer({ dir: paths.computer, closed: [new URL(device.base).hostname.toLowerCase()], log, ...hosts.computer });
+    this.computer = new Computer({ dir: paths.computer, desktop: terminal ? 0 : process.ppid, closed: [new URL(device.base).hostname.toLowerCase()], log, ...hosts.computer });
     this.runs.computer = new ComputerTools(this.runs, this.computer, projects, { ownName, leave: new ComputerLeave({ file: path.join(device.dir, "computer.json") }) });
     this.runs.toolbox.parts.push(this.runs.computer);
     this.spent = new Spent({ paths, device, home, allowed: [], current: () => connectedAs(paths, device), strained: () => this.strain.level > 0, log, ...hosts.spent });
@@ -242,7 +242,7 @@ export class App {
     });
     this.runs.news.worth = (run) => this.coordination.worthTelling(run);
     this.runs.standing.goesOn = (id) => this.coordination.goesOn(id);
-    this.windows = windows ? new Windows({ access: this.access, decide: (request) => this.person(request), log, ...windows }) : null;
+    this.windows = windows ? new Windows({ access: this.access, dir: paths.computer, account: device.account, decide: (request) => this.person(request), log, ...windows }) : null;
     this.api = new Api({
       store: this.store, live: this.live, runs: this.runs, reviews, checks: this.checks, providers: this.providers, access: this.access, extras: this.extras, schedules, planned: this.planned, changes: this.changes, lookup: this.lookup, repository, pulls, hosting: this.hosting, load: this.load, gauges: new Gauges({ strain: this.strain }), fast: this.fast, easy: this.easy, goEasy: (on) => this.goEasy(on), holding: () => this.holding, balancer: this.balancer, spent: this.spent, later: this.later, fixer: this.fixer, letters: this.letters, coordination: this.coordination, search, install: (plan, action, accepted, target) => this.installProgram(plan, awake, action, accepted, target), signIn: (verify) => this.providers.drivers.gemini?.signIn?.serve(this.providers, verify), terminal, windows: this.windows, log,
       forgetSessions: (folder, sessions) => Object.values(drivers).forEach((driver) => driver.forget?.(folder, sessions)),

@@ -853,10 +853,15 @@ test("on the whole computer it leads without a folder, finds the project's and g
   const { app, server, browser, drivers, folder, project } = one, ALL = { id: "", access: "all" };
   const lead = await newChat(server), say = (text, more = {}) => browser.send(server, "POST /agent", question(lead, text, { project: ALL, ...more }));
   const begun = (title) => [...app.store.chats.values()].find((chat) => chat.started_by?.chat === lead && chat.title === title);
+  // A task that finishes inside start_chat can report in that answer instead of starting another one.
+  const started = Promise.withResolvers();
+  drivers.claude.before = () => begun("Without") && started.promise;
   await say(`use ${JSON.stringify([["start_chat", { title: "Without", task: "Look for a name." }]])}`, { coordinates: true });
+  drivers.claude.before = null;
+  started.resolve();
   assert.equal(app.store.get(lead).coordinates, true);
   const { instructions, access } = drivers.claude.log.find(({ text }) => text?.includes('"Without"'));
-  assert.equal(access, "all");
+  assert.equal(access, "folder");
   assert.match(instructions, /You are its manager, not its worker[\s\S]*No folder is chosen for it yet[\s\S]*call work_in_folder/i);
   const names = app.runs.toolbox.tools({ chat: lead, provider: "claude", place: { ...ALL, path: "" }, coordinates: true, locates: true }).map(({ name }) => name);
   for (const name of ["start_chat", "message_chat", "work_in_folder"]) assert.ok(names.includes(name), name);
@@ -872,8 +877,8 @@ test("on the whole computer it leads without a folder, finds the project's and g
   assert.notEqual(found.folder, project, "its own folder stays the one it works in");
   const within = begun("Within");
   assert.deepEqual([within.project.id, within.project.access], [folder, "all"]);
-  assert.ok(within.twin, "the task has its own copy of the project");
   await one.quiet();
+  assert.ok(app.store.get(within.id).twin, "the task has its own copy of the project");
   await browser.send(server, "POST /agent", question(lead, "and now", { project: { id: folder, access: "all" } }));
   const next = drivers.claude.log.findLast(({ text }) => text?.includes("and now"));
   assert.ok(next.instructions.includes(`The project lies in ${project}. You can read it there, not change it`));
@@ -1018,4 +1023,27 @@ test("on the lock screen an order is one entry, which waits where a task asks", 
   await one.give([{ title: "C", task: "work" }, { title: "D", task: "work" }]);
   await one.quiet();
   assert.deepEqual(all(), [[main, "done"]]);
+});
+
+test("the project chat never gets a free shell, and its tasks follow the computer until the chat opts out", async t => {
+  const one = await setup(t, { access: "all" });
+  const { app, main, folder, drivers } = one;
+  app.runs.commands = (plan, level) => level === "all" ? "free" : plan === "claude" ? "contained" : "asks";
+  const project = { access: "all", id: folder, follow_auto: true };
+  await one.say(main, "read the project", { project });
+  const opened = drivers.claude.log.at(-1);
+  assert.equal(opened.commands, "confined");
+  assert.equal(opened.access, "folder");
+  assert.doesNotMatch(opened.instructions, /dangerouslyDisableSandbox/);
+  assert.equal(app.runs.auto(main), true);
+  await one.say(main, "read it again", { project, model_id: "plan:chatgpt:gpt-test" });
+  assert.equal(drivers.chatgpt.log.at(-1).commands, "");
+  await one.give([{ title: "Work", task: "do it" }], { project });
+  await one.quiet();
+  const task = one.named("Work").id;
+  assert.equal(app.runs.auto(task), true);
+  app.runs.setAuto(main, false);
+  assert.equal(app.runs.auto(task), false);
+  await one.say(main, "resume", { project });
+  assert.equal(app.runs.auto(main), false);
 });

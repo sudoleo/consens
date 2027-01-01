@@ -108,7 +108,13 @@
     const { work } = at, switches = [];
     if (work) {
       list.push(divider(), el("p", "place-title", "How this chat works"));
-      for (const { mode, name, note } of access.ways(work)) list.push(row(`work:${mode}`, name, { path: { auto: FORK, project: FOLDER, apart: BRANCH }[mode], note, chosen: work.mode === mode, run: () => access.setWork(mode) }).node);
+      const notes = {
+        auto: work.branches !== null ? "In the project folder. While another chat works there, in a worktree of its own." : "In the project folder. While another chat works there, in a copy of its own.",
+        project: "Waits while another chat works there.",
+        apart: work.branches === null ? "The folder stays as it is until you take the changes over." : work.branches
+          ? "On a branch of its own. It comes into the project once you merge it." : "On a branch of its own. In a folder without Git it is a copy.",
+      };
+      for (const { mode, name } of access.ways(work)) list.push(row(`work:${mode}`, name, { path: { auto: FORK, project: FOLDER, apart: BRANCH }[mode], note: notes[mode], chosen: work.mode === mode, run: () => access.setWork(mode) }).node);
       if (work.mode === "apart" && work.branches && access.starts(work).length > 1) list.push(begins(work));
       else if (work.mode === "apart" && work.failed) list.push(el("p", "place-hint", work.wish ? t("The branches could not be loaded. It begins with {branch}.", { branch: work.wish }) : "The branches could not be loaded. It begins with the main one."));
     }
@@ -116,12 +122,14 @@
       switches.push(toggle("copy", "In a copy of its own", copy, { path: "M9.5 8.5h9A1.5 1.5 0 0 1 20 10v9a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 8 19v-9a1.5 1.5 0 0 1 1.5-1.5zM16 5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16",
         note: "The folder stays as it is until you take the changes over.", run: () => access.setCopy(!copy) }));
     }
-    if (auto !== null) switches.push(toggle("auto", "Full auto", auto, { path: AUTO, note: at.autoNote, run: () => access.setAuto(!auto) }));
+    if (auto !== null) switches.push(toggle("auto", "Full auto", auto, { path: AUTO, note: (chat ? App.chatProjects?.handsOut?.(chat) : App.chatProjects?.leads?.())
+      ? t("This chat can read the project. Its tasks make changes. Full auto skips command and address prompts for both. Merges still need your approval.") : at.autoNote, run: () => access.setAuto(!auto) }));
     if (switches.length) list.push(divider(), ...switches);
     const running = chat && window.isRunActive?.(), lower = level => running && (has?.access === "all" || (has?.access === "folder" && level === "own"));
     list.push(divider(),
       row("own", "No folder", { path: NONE, chosen: now.access === "own", note: lower("own") ? "Ends the running answer." : "A new, empty folder.", run: () => pick("own") }).node,
-      row("all", "Whole computer", { path: COMPUTER, chosen: now.access === "all", note: "Works everywhere and doesn’t ask first.",
+      row("all", "Whole computer", { path: COMPUTER, chosen: now.access === "all", note: own.fullAuto == null ? "Update Connect to change Full auto in this chat." : own.most === "all" && !own.fullAuto
+        ? "To use Full auto in all chats, confirm Whole computer in the desktop app." : "Full auto is on by default. You can turn it off for this chat.",
         run: () => (granted >= 2 ? pick("all") : access.askThere(device, "access", "all")) }).node,
       ...(own.wanted === "all" ? todo(at, "access") : []));
     if (connect.systemOf(connect.devices().find(item => item.id === device)?.platform) === "mac") {

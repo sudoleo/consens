@@ -14,4 +14,6 @@ outside dev.ps1“, „ERROR: An object at the specified path …/check-firebase
 exist.“ Wartedatei: `dev.ps1`, `Join-QueueLine` und `Get-RunsAhead`. Vermutet: Zwischen Öffnen und
 Sperren hielt ein anderer Lauf die alte Datei für verwaist und löschte sie.
 
+2027-01-01 sind unter macOS zwei wartende Browserläufe vor dem Start mit „An object at the specified path …/check-firebase-queue/….ticket does not exist.“ abgebrochen. Beide Protokolle nennen dasselbe Ticket bei unterschiedlicher Zahl früherer Läufe.
+
 **Vorschlag:** Fehlt die eigene Datei, legt der Lauf sie unter demselben Namen neu an.

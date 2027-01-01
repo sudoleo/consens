@@ -281,6 +281,7 @@ export async function pair({ paths, code, verifier, installing = false, base = B
     const level = selected || (choose && await choose(savedFolders(paths, key)));
     clearInterval(timer);
     if ((choose && !level) || !active()) return null;
+    const consent = level === "all" && guidance ? 2 : 0;
     if (pending) await progress(device, request, false);
     try {
       saved = locked(paths.device, (held) => {
@@ -289,7 +290,7 @@ export async function pair({ paths, code, verifier, installing = false, base = B
           // A different account has its own access file. Prepare that before giving up the current connection.
           if (before.key === key) throw new Error("account");
           const file = path.join(accountDir(paths, key), "access.json");
-          new Access({ file, device: id, own: [paths.home, paths.files] }).begin(level, browser);
+          new Access({ file, device: id, own: [paths.home, paths.files] }).begin(level, browser, consent);
         }
         room.settle();
         sweep(paths.left);
@@ -298,7 +299,7 @@ export async function pair({ paths, code, verifier, installing = false, base = B
     } catch (error) {
       throw unwritten(error);
     }
-    return saved ? { ...device, dir: accountDir(paths, key), browser, level } : null;
+    return saved ? { ...device, dir: accountDir(paths, key), browser, level, consent } : null;
   } catch (error) {
     // A window can already be visible when a progress request fails.
     if (steps && !device && mine()) await closeCode("cancelled");

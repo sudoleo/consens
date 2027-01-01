@@ -40,13 +40,13 @@ def test_long_command_keeps_refusal_visible_and_requires_reading(browser, availa
 
 def test_full_access_needs_a_deliberate_choice_and_another_key_press(browser):
     view = {
-        "title": "Diesen Mac mit consens verbinden?", "name": "person@example.com",
+        "title": "Was dürfen deine Chats?", "name": "person@example.com",
         "choices": [
-            {"title": "Ganzen Computer freigeben …", "text": "Darf überall arbeiten.", "command": "confirm all next confirmed", "confirm": "Vollzugriff erlauben"},
+            {"title": "Ganzer Computer", "text": "Darf überall arbeiten.", "command": "confirm all next confirmed-2", "confirm": "Vollzugriff erlauben"},
             {"title": "Deine Ordner", "text": "Du wählst die Ordner.", "command": "confirm folder next"},
-            {"title": "Neuen Ordner verwenden", "text": "Jeder Chat bekommt einen eigenen Ordner.", "command": "confirm own next"},
+            {"title": "Neuer Ordner", "text": "Jeder Chat bekommt einen eigenen Ordner.", "command": "confirm own next"},
         ],
-        "facts": [], "careful": False,
+        "facts": [], "careful": True,
         "button": {"text": "Mein Konto verbinden", "command": ""},
         "cancel": {"text": "Abbrechen", "command": "decline next"},
     }
@@ -54,18 +54,23 @@ def test_full_access_needs_a_deliberate_choice_and_another_key_press(browser):
         page = context.new_page()
         page.add_init_script("window.messages = []; window.ipc = {postMessage: m => messages.push(m)}; window.first = " + json.dumps(view))
         page.goto((Path(__file__).resolve().parents[2] / "desktop/ui/page.html").as_uri())
-        own = page.get_by_role("radio", name="Neuen Ordner verwenden", exact=False)
-        expect(page.get_by_role("button", name="Mein Konto verbinden")).to_be_disabled()
+        own = page.get_by_role("radio", name="Neuer Ordner", exact=False)
         expect(own).not_to_be_checked()
-        own.click()
-        own.press("ArrowDown")
-        expect(page.get_by_role("radio", name="Ganzen Computer freigeben …", exact=False)).to_be_checked()
+        expect(page.get_by_role("button", name="Mein Konto verbinden")).to_be_disabled()
+        page.get_by_role("radio", name="Ganzer Computer", exact=False).click()
+        expect(page.get_by_role("radio", name="Ganzer Computer", exact=False)).to_be_checked()
         page.keyboard.press("Tab")
+        page.wait_for_timeout(700)
         page.keyboard.press("Enter")
+        expect(page.get_by_role("button", name="Mein Konto verbinden")).to_be_focused()
+        page.keyboard.press("Space")
         expect(page.get_by_role("button", name="Abbrechen")).to_be_focused()
         expect(page.get_by_text("person@example.com")).to_be_visible()
         confirm = page.get_by_role("button", name="Vollzugriff erlauben")
         confirm.press("Enter")
         assert page.evaluate("messages.filter(m => m.startsWith('do '))") == []
         confirm.press("Space")
-        assert page.evaluate("messages.filter(m => m.startsWith('do '))") == ["do confirm all next confirmed"]
+        assert page.evaluate("messages.filter(m => m.startsWith('do '))") == []
+        page.wait_for_timeout(700)
+        confirm.press("Space")
+        assert page.evaluate("messages.filter(m => m.startsWith('do '))") == ["do confirm all next confirmed-2"]

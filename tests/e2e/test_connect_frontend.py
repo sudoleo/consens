@@ -2198,6 +2198,7 @@ def test_limits_say_from_when_they_are(browser, phase4_server, view):
             open_limits(page)
         else:
             page.evaluate("() => App.sidebarQuota.setOpen(true, { trigger: document.querySelector('.agent-model-picker .model-picker-display') })")
+        expect(page.locator("#sidebarQuota .limits-source")).to_have_count(3)
         _own, chatgpt, claude = limits(page)
         assert re.match(r"Stand ", chatgpt[-1]) and re.match(r"Stand ", claude[-1])
         assert claude[1:3] == ["5 Stunden", "Wieder voll"]

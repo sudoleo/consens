@@ -215,6 +215,7 @@ for (const lang of ["de", "en"]) {
     assert.match(folder.detail, lang === "de" ? /Zustimmung/ : /approval/);
     assert.match(all.detail, lang === "de" ? /Full Auto.*Befehle.*Internetadressen/ : /Full auto.*commands.*web addresses/);
     assert.match(full.text, lang === "de" ? /Rechten.*Dateien.*löschen.*Befehle.*Schutzregeln/ : /permissions.*files.*delete|delete files.*commands.*safeguards/);
+    assert.match(full.hint, lang === "de" ? /Einstellungen → Verbindungen/ : /Settings → Connections/);
     assert.match(full.text, lang === "de" ? /Daten ins Internet senden/ : /send data over the internet/);
     for (const view of [access, full]) assert.match(view.hint, lang === "de" ? /geöffneten Tab/ : /open consens.io tab/);
     assert.equal(full.buttons[0].label, lang === "de" ? "Vollzugriff erlauben" : "Allow full access");

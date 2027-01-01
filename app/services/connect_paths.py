@@ -163,6 +163,7 @@ ROUTES = (
     # Working on real projects. None of these grants anything: that happens at
     # the computer, and it checks each signature itself (connect/access.mjs).
     Route("GET", "access", {"key": _KEY}),
+    Route("POST", "access/auto", body="json"),
     Route("POST", "access/ask", body="json"),
     Route("POST", "access/devices", body="json"),
     Route("DELETE", "access/devices/{key}"),

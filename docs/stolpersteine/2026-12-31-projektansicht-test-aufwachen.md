@@ -8,4 +8,6 @@
 
 **Belege:** Am 31.12.2026 meldete `tests/js/connect-projects.test.mjs:442` bei `keeps a complete page through a transient error checking the project on wake` den Fehler `AssertionError: expected true to be false`. Nach dem Verbindungswechsel wartet der Test mit `settle(15)`. Vermutlich ist das bei paralleler Last zu kurz.
 
+Am 01.01.2027 trat „AssertionError: expected true to be false“ im selben Test erneut auf. Alle 37 Prüfungen der Datei bestanden anschließend einzeln.
+
 **Vorschlag:** Die Rückkehr der Verbindung und das Ende der erneuten Abfrage im Test gezielt abwarten.

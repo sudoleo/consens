@@ -82,6 +82,8 @@ def test_desktop_confirmation_and_retry(browser, phase4_server, language, view, 
             expect(press).to_be_in_viewport(ratio=1)
             expect(dialog.locator("#connectTitle")).to_be_focused()
             expect(dialog.locator(".connect-identity")).to_have_text("account-a@example.invalid")
+            assert dialog.evaluate("""element => getComputedStyle(element.querySelector('[data-focus=cancel]')).color ===
+                getComputedStyle(element.querySelector('#connectTitle')).color""")
             assert page.evaluate("location.search") == ""
             shot(page, name + "-ask")
             page.keyboard.press("Enter")
@@ -104,7 +106,7 @@ def test_desktop_confirmation_and_retry(browser, phase4_server, language, view, 
             check_window(browser, language, desktop, 320 if view[0] < 700 else 420, view[2], number, key["name"])
             if view[0] < 700:
                 answer(app, "over")
-                expect(dialog.locator("h2")).to_have_text("Verbindung nicht abgeschlossen" if language == "de" else "Connection not completed")
+                expect(dialog.locator("#connectTitle")).to_have_text("Verbindung nicht abgeschlossen" if language == "de" else "Connection not completed")
                 shot(page, name + "-over")
             else:
                 computer.devices.append(device())
@@ -234,9 +236,9 @@ def check_window(browser, language, platform, width, theme, number, browser_name
     view = {
         "title": words["connect_title"], "name": "account-a@example.invalid", "text": words["compare"],
         "code": number, "back": words["pair_back"], "change_access": words["pair_change"],
-        "careful": False, "busy": False, "full_access": [words["pair_full"], words["pair_full_text"]], "choices": [
-            {"title": words[f"pair_{level}"], "text": words[f"pair_{level}_text"],
-             "command": f"confirm {level} test " + ("confirmed" if level == "all" else "") + digits, "confirm": words["confirm_all"] if level == "all" else None}
+        "careful": True, "busy": False, "full_access": [words["pair_full"], words["access_all"]], "choices": [
+            {"title": words[f"level_{level}"], "text": words["pair_all_text" if level == "all" else f"level_{level}_text"],
+             "command": f"confirm {level} test " + ("confirmed-2:" if level == "all" else "") + digits, "confirm": words["confirm_all"] if level == "all" else None}
             for level in ("own", "folder", "all")],
         "facts": [{"icon": "browser", "text": browser_name + "\n" + words["also_allowed"]}],
         "button": {"text": words["match_account"], "command": ""}, "cancel": {"text": words["cancel"], "command": "decline test"},
@@ -264,22 +266,26 @@ def check_window(browser, language, platform, width, theme, number, browser_name
         shot(page, name)
         page.get_by_role("radio").first.click()
         expect(page.locator(".go")).to_be_enabled()
+        page.wait_for_timeout(700)
         page.locator(".go").click()
         assert page.evaluate("sent.at(-1)") == f"do confirm own test {digits}"
         page.get_by_role("radio").last.click()
+        page.wait_for_timeout(700)
         page.locator(".go").click()
         expect(page.locator(".back")).to_be_focused()
         expect(page.locator("h1")).to_have_text(words["pair_full"])
-        expect(page.locator(".text")).to_have_text(words["pair_full_text"])
+        expect(page.locator(".text")).to_have_text(words["access_all"])
         height = page.evaluate("sent.filter(m => m.startsWith('height ')).at(-1).split(' ')[1]")
         page.set_viewport_size({"width": width, "height": int(height)})
         shot(page, name + "-all")
         page.locator(".back").click()
         expect(page.get_by_role("radio").last).to_be_checked()
         assert page.evaluate("sent.filter(m => m.startsWith('do '))") == [f"do confirm own test {digits}"]
+        page.wait_for_timeout(700)
         page.locator(".go").click()
+        page.wait_for_timeout(700)
         page.locator(".go").click()
-        assert page.evaluate("sent.at(-1)") == f"do confirm all test confirmed{digits}"
+        assert page.evaluate("sent.at(-1)") == f"do confirm all test confirmed-2:{digits}"
     finally:
         context.close()
 

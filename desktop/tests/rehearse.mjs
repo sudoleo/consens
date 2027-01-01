@@ -50,9 +50,9 @@ const files = (dir) => fs.readdirSync(dir, { recursive: true, withFileTypes: tru
 async function stage({ port = 0, ownHome = true } = {}) {
   const browser = await Browser.make("Browser");
   const number = pairingNumber("K7QXM-3PRTA", browser.id);
-  const check = createHash("sha256").update(JSON.stringify(["K7QXM-3PRTA", ACCOUNT, number])).digest("hex");
+  const match = createHash("sha256").update(JSON.stringify(["K7QXM-3PRTA", ACCOUNT, number])).digest("hex");
   const server = new FakeServer({ pages: {
-    "/app": () => [200, PAGE(check)],
+    "/app": () => [200, PAGE(match)],
     "/connect/pair/inspect": () => [200, { account: ACCOUNT, key: { spki: browser.spki, name: browser.name } }],
     "/connect/pair": () => [201, { device_id: DEVICE.id, token: TOKEN, account_key: DEVICE.key }],
   } });
@@ -168,7 +168,11 @@ async function fromTerminal({ server, paths, root, pictures }) {
     await sleep(1200);
     check(`${name}: the keyboard stays where it was`, hand("front", 0) !== String(window.pid));
     hand("picture", window.id, path.join(pictures, `${name}.png`));
-    if (name === "terminal-pair") hand("click", window.x + window.width / 2, window.y + window.height - 304);
+    if (name === "terminal-pair") {
+      hand("click", window.x + window.width / 2, window.y + window.height - 304);
+      // The first click also focuses a quiet window. Its confirmation waits 650 ms.
+      await sleep(800);
+    }
     hand("click", window.x + window.width / 2, window.y + window.height - height);
   };
   const gone = () => until(() => !family(root()).some(({ name }) => name.includes("--window")), 10_000).catch(() => {});
@@ -201,8 +205,8 @@ async function pair({ server, paths, root, pictures, again }) {
   await sleep(1000);
   hand("picture", window.id, path.join(pictures, "connect.png"));
   check("nothing is connected before the click", !server.asked.includes("/connect/pair") && !fs.existsSync(paths.device));
-  // The first choice is New folder.
   hand("click", window.x + window.width / 2, window.y + window.height - 304);
+  await sleep(800);
   hand("click", window.x + window.width / 2, window.y + window.height - 85);
   await until(() => readJson(paths.device)?.token, 20_000).catch(() => {});
   check("connected after the click", readJson(paths.device)?.account === ACCOUNT);
@@ -281,7 +285,7 @@ async function asks(program, pictures, look) {
     { kind: "hold", about: "long", name: "hold-long", press: up(121), expect: "" },
     { kind: "commands", press: up(85), state: { question: "commands", commands: ["claude", "chatgpt"] }, expect: '"ids":["claude","chatgpt"]' },
     { kind: "tool", about: "t1", press: up(85), state: { question: "tool", tool: { id: "t1", print: "p1", kind: "server", name: "notes", source: "claude", place: "", text: "npx notes-server --fast", given: ["NOTES_KEY"] } }, expect: '"do":"enable"' },
-    { kind: "access", press: up(85), state: { most: "" }, expect: '"level":"own"' },
+    { kind: "access", press: up(85), state: { most: "" }, expect: "" },
     // Without choosing anything: the user's own folder, which the program refuses.
     { kind: "folder", state: { question: "folder" }, press: ({ x, y, width, height }) => (WINDOWS ? [x + width - 150, y + height - 28] : [x + width - 55, y + height - 30]), expect: `"path":${JSON.stringify(os.homedir())}` },
   ];

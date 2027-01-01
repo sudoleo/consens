@@ -104,6 +104,7 @@ function run() {
   label(q.title, 18, 12, true);
   label(q.previous, 15, 12, true);
   label(q.account, 15, q.previous ? 3 : 12, true);
+  label(q.current, 13, 6, false, true);
   label(q.text, 13, 8);
   for (const folder of q.folders || []) label(folder, 13, 3);
   label(q.hint, 13, 8, false, true);
@@ -333,6 +334,7 @@ Label $q.title 20 0 $true $heading
 [void]$panel.Children.Add($heading)
 Label $q.previous 16 16 $true
 Label $q.account 16 8 $true
+Label $q.current 14 6
 Label $q.text 14 8
 foreach ($folder in $q.folders) { Label $folder 14 4 }
 Label $q.hint 14 10
@@ -375,7 +377,7 @@ foreach ($choice in $q.buttons) {
     [Windows.Automation.AutomationProperties]::SetHelpText($button, $choice.detail)
   }
   if ($q.buttons.Count -eq 2 -and !$q.number) {
-    $button.Margin = '4,0'
+    $button.Margin = if ($row.Columns -eq 1) { '4,4' } else { '4,0' }
     [void]$row.Children.Add($button)
   } else {
     if (!$buttons.Count) { $button.Margin = '0,20,0,0' }

@@ -183,7 +183,8 @@ public static class ConsensHands {
     catch (IOException) { }
     return uint.MaxValue;
   }
-  static bool Persons(Window one) { return LocalPrompt() == one.Process || Theirs.Contains(ProgramOf(one.Process)); }
+  static readonly uint DesktopPid = Convert.ToUInt32(Environment.GetEnvironmentVariable("CONSENS_DESKTOP_PID"));
+  static bool Persons(Window one) { return DesktopPid == one.Process || LocalPrompt() == one.Process || Theirs.Contains(ProgramOf(one.Process)); }
 
   static bool? higher;
   static bool Higher(uint process) {

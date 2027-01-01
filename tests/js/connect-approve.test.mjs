@@ -50,3 +50,57 @@ it("has the switch for fast answers only where the program knows it and ChatGPT 
   device.providers.chatgpt.state = "ready";
   expect(row()).toBeUndefined();
 });
+
+it("asks only the computer for access, describes the result and leaves older versions alone", async () => {
+  const own = { status: "ready", most: "own", folders: [], devices: [], key: {} };
+  const askThere = vi.fn();
+  const { window: { App }, document } = loadScripts(["static/js/app-core.js", "static/js/connect-scene.js", "static/js/connect-approve.js"], {
+    before(win) {
+      win.App = { connect: { subscribe() {}, deviceName: () => "Office PC" }, connectAccess: { of: () => own, refresh() {}, askThere } };
+    },
+  });
+  const node = (tag, style, value) => {
+    const element = document.createElement(tag);
+    element.className = style;
+    element.textContent = value || "";
+    return element;
+  };
+  const action = (_, id, text, run) => {
+    const b = node("button", id, text);
+    b.addEventListener("click", run);
+    return b;
+  };
+  const rows = () => App.connectApprove.rows({ id: "desktop", online: true }, { node, action, data: node, rerender() {} });
+  expect(rows()).toHaveLength(0);
+  own.accessWindow = "ready";
+  const [row] = rows();
+  expect(row.textContent).toContain("New folder");
+  expect(row.querySelector("button").textContent).toBe("Change access");
+  row.querySelector("button").click();
+  expect(askThere).toHaveBeenCalledExactlyOnceWith("desktop", "access");
+  own.asking = "access";
+  expect(rows()[0].textContent).toMatch(/consens window/);
+  own.asking = "";
+  for (const [status, message] of [["away", /Unlock/], ["timeout", /Time ran out/], ["cancelled", /unchanged/]]) {
+    own.accessWindow = status;
+    expect(rows()[0].textContent).toMatch(message);
+  }
+});
+
+it("only asks for Full auto at the computer and still offers to turn it off on older versions", async () => {
+  const own = { status: "ready", most: "folder", fullAuto: false, key: { state: "allowed" } };
+  const askThere = vi.fn(), ask = vi.fn();
+  const { window: { App } } = loadScripts(["static/js/app-core.js", "static/js/connect-approve.js"], { before(win) {
+    win.App = { connect: { subscribe() {}, ask }, connectAccess: { of: () => own, refresh() {}, askThere } };
+  } });
+  const row = () => App.connectApprove.habits({ id: "mac", online: true }, { switchRow: (_, name, label, note, on, run) => ({ name, on, run }) })[0];
+  expect(row()).toBeUndefined();
+  own.accessWindow = "ready";
+  await row().run(true);
+  expect(askThere).toHaveBeenCalledExactlyOnceWith("mac", "access");
+  expect(ask).not.toHaveBeenCalled();
+  own.fullAuto = true;
+  delete own.accessWindow;
+  await row().run(false);
+  expect(ask).toHaveBeenCalledExactlyOnceWith("mac", "POST", "/access/auto", { on: false }, { sign: false });
+});

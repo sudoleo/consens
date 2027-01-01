@@ -1,17 +1,10 @@
-/**
- * The questions of the page as small windows of the Mac, for whoever connected
- * in the terminal and has no desktop app (desktop/, which has windows of its
- * own): how far the chats may go, a folder, a browser that waits. Whoever
- * clicked on the page looks for something to click here, not for a command to
- * type. The terminal answers the same questions; whichever comes first counts.
- *
- * A script every Mac can run shows them. The window lies above the others and
- * leaves the keyboard where it is, and neither Enter nor a click it opened
- * under gives a yes: nothing is chosen in advance, and an answer within
- * `SURE` seconds shows the question again.
- */
+/** Local questions for installations that use the background service. Access
+ * uses the setup controls. Folder and device requests use macOS panels. */
 import { execFile } from "node:child_process";
 
+import { PairQuestions } from "./pair_questions.mjs";
+import { localScreen, openPairWindow } from "./pair_window.mjs";
+import { plainAddress } from "./pair.mjs";
 import { LABEL } from "./service.mjs";
 import { language, say } from "./text.mjs";
 
@@ -68,14 +61,17 @@ export function show(question) {
 }
 
 /** Only the service of somebody who is logged in has a screen to show them on: over SSH there is none, and a program started by hand has its terminal. */
-export const hasScreen = (env = process.env, platform = process.platform) => platform === "darwin" && env.XPC_SERVICE_NAME === LABEL;
+export const hasScreen = (env = process.env, platform = process.platform) =>
+  platform === "win32" ? localScreen(env, platform) : platform === "darwin" && env.XPC_SERVICE_NAME === LABEL;
 
 export class Windows {
   /** `decide` is App.person, `access` says what is open. */
-  constructor({ access, decide, log = () => {}, lang = language(), open = show }) {
-    Object.assign(this, { access, decide, log, lang, open });
+  constructor({ access, decide, account, dir, platform = process.platform, openPair = openPairWindow,
+    wait = 120_000, log = () => {}, lang = language(), open = show }) {
+    Object.assign(this, { access, decide, account, dir, platform, openPair, wait, log, lang, open });
+    this.status = "ready";
     /** Whether a question opens one. When that failed, the page names the command instead. */
-    this.able = true;
+    this.able = platform === "darwin";
     this.now = null;
     /** Why the folder chosen last could not be taken. */
     this.trouble = "";
@@ -86,7 +82,9 @@ export class Windows {
   /** What is open now: the question of the page before the browsers that wait. */
   get next() {
     const { question, waiting: [browser] } = this.access.local();
-    if (question === "access" || question === "folder") return { key: question, what: question };
+    if (question === "access") return { key: question, what: question };
+    if (!this.able) return null;
+    if (question === "folder") return { key: question, what: question };
     return browser ? { key: browser.id, what: "device", browser } : null;
   }
 
@@ -99,7 +97,52 @@ export class Windows {
   look() {
     if (this.now) {
       if (!this.isOpen(this.now.key)) this.now.close();
-    } else if (this.able && this.next) this.put(this.next);
+    } else if (!this.closed) {
+      const next = this.next;
+      if (next?.what === "access") this.choose();
+      else if (next) this.put(next);
+    }
+  }
+
+  async choose() {
+    const { access, lang, dir } = this;
+    const pending = access.question;
+    const cancel = new AbortController();
+    const timeout = AbortSignal.timeout(this.wait);
+    const signal = AbortSignal.any([cancel.signal, timeout]);
+    const current = () => access.asking === "access" && access.question === pending && access.connected;
+    this.now = { key: "access", close: () => cancel.abort() };
+    this.status = "opening";
+    const timer = setInterval(() => { if (!current()) cancel.abort(); }, 500);
+    let answered = false;
+    try {
+      const q = new PairQuestions({
+        lang, dir, signal, changing: true, account: plainAddress(this.account), most: access.most, auto: access.fullAuto,
+        open: this.openPair, print() {}, report: () => { this.status = "open"; },
+      });
+      const folders = access.state.folders.filter(folder => !folder.removed).map(folder => folder.path);
+      const level = q.account && await q.choose(folders);
+      if (cancel.signal.aborted || !current()) return;
+      const permitted = !timeout.aborted && level;
+      const request = permitted ? {
+        do: "grant", device: access.device, level: level === "auto" ? "folder" : level,
+        ...(level === "auto" || (level === "folder" && q.most === "folder") ? { folder_auto: level === "auto" } : {}),
+        ...(["auto", "all"].includes(level) && { confirmed: true, consent: 2 }),
+      } : { do: "decline" };
+      this.status = timeout.aborted ? "timeout" : q.away || !q.account ? "away" : level ? "ready" : "cancelled";
+      answered = true;
+      const result = await this.decide(request);
+      if (result?.error) this.status = "failed";
+    } catch (error) {
+      this.status = "failed";
+      this.log("window_failed", { error: error.code || error.name });
+    } finally {
+      clearInterval(timer);
+      if (access.question === pending) access.question = null;
+      if (!answered && cancel.signal.aborted) this.status = "ready";
+      this.now = null;
+      this.look();
+    }
   }
 
   async put({ key, what, browser }) {
@@ -126,22 +169,11 @@ export class Windows {
     const allow = this.text("allow");
     const folder = { text: [this.trouble, this.text("folder")].filter(Boolean).join(" "), button: allow };
     if (what === "folder") return { folder };
-    if (what === "whole") return { title: this.text("all"), text: this.text("whole"), buttons: [this.text("keep"), this.text("confirm_all")] };
-    if (what === "device") return { title: this.text("device"), text: this.text("device_text", browser), buttons: [allow, this.text("deny")] };
-    return { title: this.text("access"), text: this.text("access_text"), folder, buttons: [this.text("folders"), this.text("all"), this.text("keep")] };
+    return { title: this.text("device"), text: this.text("device_text", browser), buttons: [allow, this.text("deny")] };
   }
 
   async answer(what, browser, { button, path }) {
     if (what === "device") return this.decide({ do: button === 0 ? "approve" : "decline", id: browser.id });
-    if (what === "access" && button === 1) {
-      const question = this.access.question;
-      if (!question || !this.isOpen("access")) return;
-      const { said, close } = this.open(this.words("whole"));
-      this.now = { key: "access", close };
-      const answer = await said;
-      if (this.access.question !== question || !this.isOpen("access")) return;
-      return this.decide(answer?.button === 1 ? { do: "grant", level: "all", confirmed: true } : { do: "decline" });
-    }
     this.trouble = "";
     if (!path) return this.decide({ do: "decline" });
     const { error, most } = await this.decide({ do: "folder", path });
@@ -150,11 +182,11 @@ export class Windows {
       return undefined;
     }
     // Who picks a folder here for the chats wants them to work there. What they may already do stays.
-    if (most === "all") return what === "access" ? this.decide({ do: "decline" }) : undefined;
-    return what === "access" || !most || most === "own" ? this.decide({ do: "grant", level: "folder" }) : undefined;
+    return !most || most === "own" ? this.decide({ do: "grant", level: "folder" }) : undefined;
   }
 
   close() {
+    this.closed = true;
     this.able = false;
     this.now?.close();
   }

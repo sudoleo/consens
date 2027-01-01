@@ -27,14 +27,8 @@ words! {
     confirm_all: "Vollzugriff erlauben", "Allow full access";
     also_allowed: "Auch dieser Browser erhält den gewählten Zugriff.", "This browser also gets the access you choose.";
     connect: "Mein Konto verbinden", "Connect my account";
-    pair_own: "Neuer Ordner", "New folder";
-    pair_own_text: "Jeder Chat bekommt einen eigenen Ordner. Erlaubst du einen Befehl, kann er auch andere Dateien erreichen.", "Each chat gets its own folder. A command you allow may also reach other files.";
-    pair_folder: "Deine Ordner", "Your folders";
-    pair_folder_text: "Du wählst die Ordner im Chat aus. Manche Befehle brauchen auch dort deine Zustimmung.", "You choose folders in the chat. Some commands need your approval even there.";
-    pair_all: "Ganzer Computer", "Whole computer";
-    pair_all_text: "Die KI darf mit deinen Rechten auf Dateien zugreifen, Befehle ausführen und Daten ins Internet senden.", "The AI can use your permissions to access files, run commands and send data over the internet.";
+    pair_all_text: "Mit Full Auto darf die KI in allen Chats Befehle ausführen und Internetadressen aufrufen, ohne zu fragen.", "With Full auto, the AI can run commands and open web addresses in all chats without asking.";
     pair_full: "Vollzugriff erlauben?", "Allow full access?";
-    pair_full_text: "Die KI kann mit deinen Rechten Dateien lesen, ändern und löschen sowie Befehle ausführen und Daten ins Internet senden, ohne zu fragen. Besondere Schutzregeln gelten weiterhin.", "The AI can use your permissions to read, change and delete files, run commands and send data over the internet without asking. Additional safeguards still apply.";
     pair_change: "Du kannst den Zugriff jederzeit im Menü von consens unter „Zugriff …“ ändern.", "You can change access at any time under “Access …” in the consens menu.";
     update_pair: "consens aktualisieren", "Update consens";
     update_pair_text: "Öffne die aktuelle App von consens auf diesem Computer.", "Open the latest version of the consens app on this computer.";
@@ -56,15 +50,24 @@ words! {
     leave: "Trennen", "Disconnect";
 
     access_title: "Was darf consens\nauf diesem {}?", "What may consens\ndo on this {}?";
-    access_text: "Du kannst es jederzeit im Menü ändern.", "You can change it in the menu at any time.";
+    auto_name: "Full Auto", "Full auto";
+    access_all: "In allen Chats und geplanten Aufgaben darf die KI mit deinen Rechten Dateien lesen, ändern und löschen, Befehle ausführen und Daten ins Internet senden, ohne zu fragen. Besondere Schutzregeln gelten weiterhin.", "In all chats and scheduled tasks, the AI can use your permissions to read, change and delete files, run commands and send data over the internet without asking. Additional safeguards still apply.";
+    access_folder: "Du wählst die Ordner im Chat aus. Manche Befehle brauchen auch dort deine Zustimmung.", "You choose folders in the chat. Some commands need your approval even there.";
+    auto_off: "Full Auto ausschalten und die freigegebenen Ordner behalten.", "Turn off Full auto and keep the folders you allowed.";
+    merge_title: "Diese Änderungen ins Projekt übernehmen?", "Apply these changes to the project?";
     access_item: "Zugriff …", "Access …";
     save: "Übernehmen", "Save";
     level_all: "Ganzer Computer", "Whole computer";
-    level_all_text: "Darf überall lesen, ändern und Befehle ausführen, ohne zu fragen.", "May read and change anything and run commands, without asking.";
+    level_all_text: "In allen Chats und geplanten Aufgaben darf die KI mit deinen Rechten Dateien lesen, ändern und löschen, Befehle ausführen und Daten ins Internet senden, ohne zu fragen. Besondere Schutzregeln gelten weiterhin.", "In all chats and scheduled tasks, the AI can use your permissions to read, change and delete files, run commands and send data over the internet without asking. Additional safeguards still apply.";
     level_folder: "Deine Ordner", "Your folders";
-    level_folder_text: "Du wählst die Ordner. Für alles andere fragt es.", "You choose the folders. It asks for anything else.";
+    level_folder_text: "Du wählst die Ordner im Chat aus. Manche Befehle brauchen auch dort deine Zustimmung.", "You choose folders in the chat. Some commands need your approval even there.";
+    folder_auto: "Full Auto für deine Ordner einschalten?", "Turn on Full auto for your folders?";
+    folder_auto_text: "In allen Chats und geplanten Aufgaben darf die KI auch außerhalb deiner Ordner mit deinen Rechten Dateien lesen, ändern und löschen, Befehle ausführen und Daten ins Internet senden, ohne zu fragen. Besondere Schutzregeln gelten weiterhin.", "In all chats and scheduled tasks, the AI can use your permissions to read, change and delete files even outside your folders, run commands and send data over the internet without asking. Additional safeguards still apply.";
+    confirm_auto: "Full Auto einschalten", "Turn on Full auto";
+    address_text: "Über die Anfrage können Daten von deinem Computer gesendet werden.", "The request can send data from your computer.";
+    merge_text: "Die Änderungen werden ins gemeinsame Projekt übernommen. Dafür fragt consens jedes Mal nach.", "A merge changes the shared project and needs your approval each time.";
     level_own: "Neuer Ordner", "New folder";
-    level_own_text: "Jeder Chat bekommt einen eigenen Ordner.", "Every chat gets a folder of its own.";
+    level_own_text: "Jeder Chat bekommt einen eigenen Ordner. Erlaubst du einen Befehl, kann er auch andere Dateien erreichen.", "Each chat gets its own folder. A command you allow may also reach other files.";
 
     folder_title: "In welchem Ordner darf consens arbeiten?", "Which folder may consens work in?";
     folder_choose: "Erlauben", "Allow";
@@ -89,7 +92,7 @@ words! {
 
     command_text: "Er läuft mit deinen Rechten auf diesem {}.", "It runs with your rights on this {}.";
     once: "Einmal erlauben", "Allow once";
-    always: "In diesem Chat immer erlauben", "Always allow in this chat";
+    always: "Nur diesen Befehl im Chat immer erlauben", "Always allow this command in this chat";
     for_chat: "Für diesen Chat erlauben", "Allow for this chat";
     to_the_end: "Scrolle bis zum Ende, um ihn zu erlauben.", "Scroll to the end to allow it.";
     see_command: "Befehl ansehen …", "View command …";
@@ -142,6 +145,19 @@ impl Words {
             (false, 0) => format!("{provider} is working"),
             (false, 1..60) => format!("{provider} has been working for {minutes} min"),
             (false, _) => format!("{provider} has been working for {} h", minutes / 60),
+        }
+    }
+
+    pub fn merge_into(&self, target: &str) -> String {
+        if self.german { format!("Nach {target} übernehmen") } else { format!("Merge into {target}") }
+    }
+
+    pub fn access_text(&self, current: &str) -> String {
+        match (self.german, current.is_empty()) {
+            (true, false) => format!("Zurzeit gilt „{current}“. Du kannst den Zugriff hier jederzeit ändern."),
+            (true, true) => "Du kannst den Zugriff hier jederzeit ändern.".into(),
+            (false, false) => format!("“{current}” is in effect. You can change access here at any time."),
+            (false, true) => "You can change access here at any time.".into(),
         }
     }
 

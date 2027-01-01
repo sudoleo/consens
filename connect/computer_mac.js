@@ -263,7 +263,8 @@ function localPrompt() {
   if (!$.NSFileManager.defaultManager.fileExistsAtPath(promptFile)) return 0;
   return Number(ObjC.unwrap($.NSString.stringWithContentsOfFileEncodingError(promptFile, 4, null))) || -1;
 }
-const persons = ({ pid, app }) => localPrompt() === pid || PERSONS.has(bundleOf(pid)) || (app === "osascript" && parentOf(pid) === $.getppid());
+const desktopPid = Number(ObjC.unwrap($.NSProcessInfo.processInfo.environment.objectForKey("CONSENS_DESKTOP_PID")));
+const persons = ({ pid, app }) => desktopPid === pid || localPrompt() === pid || PERSONS.has(bundleOf(pid)) || (app === "osascript" && parentOf(pid) === $.getppid());
 
 /** Pages of Chrome and of programs built on it tell what stands on them only once somebody asks for it. */
 const told = new Set();

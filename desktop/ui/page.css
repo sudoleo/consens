@@ -72,6 +72,12 @@ html:not(.mac) h1 { font-family: "Segoe UI Variable Display", "Segoe UI", sans-s
 .cancel:hover { color: var(--ink); }
 .cancel:active { opacity: .6; }
 .go[aria-busy] ~ .cancel { visibility: hidden; }
+[data-access] :is(.go, .cancel) {
+  display: grid; place-items: center; width: 100%; height: 36px; padding: 0 12px; border-radius: 18px;
+  color: var(--ink); background: var(--win); border: 1px solid var(--line); font-size: 14px; font-weight: 500;
+}
+[data-access] :is(.go, .cancel):hover { background: color-mix(in srgb, var(--ink) 5%, var(--win)); }
+[data-access] .go:disabled, [data-access] [aria-disabled] { color: var(--dim); background: var(--win); }
 [data-long="unread"] [aria-disabled] { opacity: .35; }
 
 @media (prefers-reduced-motion: reduce) { .spin { animation-duration: 3s; } * { transition: none !important; } }

@@ -36,6 +36,7 @@ pub struct Person {
     pub device: String,
     /// How far the chats may go: "all", "folder", "own", or empty when nobody has been asked yet.
     pub most: String,
+    pub full_auto: Option<bool>,
     pub question: String,
     /// Whose commands `question` is about when it is "commands".
     pub commands: Vec<String>,
@@ -93,8 +94,11 @@ pub struct Hold {
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(default)]
 pub struct Wanted {
+    pub target: String,
     pub kind: String,
     pub command: String,
+    pub once: bool,
+    pub stays: bool,
     pub why: String,
     /// Inside the chat's folder relative to it, outside the whole path.
     pub folder: String,

@@ -132,7 +132,7 @@ schließen; die Texte der öffentlichen Seiten richten sich danach
    `{key: {spki, name}}` kann der Browser am neuen Rechner gleich mit
    [freigegeben](#unterschrift) werden. Im Terminal gehört dazu die
    [Zahl](#die-zahl-beim-verbinden), die die Seite neben der Zeile zeigt.
-2. Die Skripte in `static/connect` prüfen vor dem ersten Paket die Plattform,
+2. Die Skripte `connect/install.sh` und `connect/install.ps1` prüfen vor dem ersten Paket die Plattform,
    den Prozessor, den nötigen Platz und die Schreibrechte für Programm,
    Starter und Node. Windows braucht ab 10 Version 1809 ein 64-Bit-System
    (x64 oder ARM64), macOS mindestens 13.5. Bei emulierter Shell entscheidet
@@ -473,7 +473,7 @@ Sie besteht aus zwei Prozessen und enthält keine zweite Logik:
   desktop`. Über seine Ausgabe schreibt es bei jeder Änderung den ganzen Zustand als
   eine Zeile JSON (`connect/desktop.mjs`, `desktop/src/state.rs`), über die Eingabe
   liest es einen Befehl je Zeile: `connect`, `confirm <level> <id> [Bestätigung]`
-  (im Browserweg die acht Ziffern, bei Vollzugriff mit Präfix `confirmed`),
+  (im Browserweg die acht Ziffern, bei Vollzugriff mit Präfix `confirmed-2:`),
   `decline <id> [window]`, `pause`, `resume`,
   `disconnect`, `signin`, `seen`, `folder`, `web`, `download`, `adopted`,
   `person <JSON>` ([Am Computer entscheiden](#am-computer-entscheiden)),
@@ -1290,7 +1290,7 @@ und der Zugriff bleiben. Ein Programm, das das kann, meldet `coordinates: 2`; be
 |---|---|
 | `start_chat` `{title, task, model?, effort?, reason?, own_copy?}` | beginnt einen Chat im selben Projekt mit dieser Aufgabe und kehrt sofort zurück. Er arbeitet in eigener Kopie; `own_copy: false` nur, wenn die Aufgabe im Ordner selbst laufen muss. Ohne `model` mit dem Modell des Projektchats; jedes Modell der erlaubten Abos geht, also auch Claude und ChatGPT in einem Projekt |
 | `message_chat`, `read_chat`, `list_chats` | wie in [jedem anderen Chat](#chats-schreiben-sich). Schreibt der Projektchat, kommt auch das Ergebnis dieser Antwort von selbst |
-| `merge_chat` `{chat_id}` | holt den Branch einer Aufgabe in den Branch, auf dem das Projekt steht, nur wenn der Nutzer es will. Ohne Full auto fragt eine Karte vorher; was sich seitdem geändert hat, verlangt eine neue. Gepusht wird nichts ([Mergen](#mergen)) |
+| `merge_chat` `{chat_id}` | holt den Branch einer Aufgabe in den Branch, auf dem das Projekt steht, nur wenn der Nutzer es will. Eine Karte fragt auch mit Full Auto vor dem Merge. Ändert sich der Stand, ist eine neue Zustimmung nötig. Gepusht wird nichts ([Mergen](#mergen)) |
 | `post_update` `{text, pictures?}` | nur für die begonnenen Chats: ein Satz und bis zu vier Bilder für die Seite des Projekts, siehe „Updates“ |
 
 **Ein begonnener Chat ist ein gewöhnlicher Chat des Nutzers.** Er steht in derselben Liste, hat dieselbe Warteschlange für den
@@ -1298,7 +1298,7 @@ Ordner, dieselben Rückfragen, denselben Prüfer (`check` des Projektchats) und 
 Nutzer liest mit, schreibt dort, stoppt ihn. Er selbst beginnt keine weiteren.
 
 **Der Projektchat ändert im Ordner nichts.** Er liest das Projekt und arbeitet in seinem eigenen Ordner (`projectOf`, `placeOf`,
-`reads`), ohne Browser, laufende Projekte, Simulator oder Full Auto für die eigene Arbeit. Deshalb belegt er den Ordner nicht und kann antworten, während andere
+`reads`), ohne Browser, laufende Projekte oder Simulator. [Full Auto](#full-auto) hebt den Schreibschutz nicht auf. Deshalb belegt er den Ordner nicht und kann antworten, während andere
 arbeiten.
 
 **Jede Aufgabe arbeitet sofort, in ihrer [eigenen Kopie](#ein-chat-in-eigener-kopie).** Niemand wartet auf den Ordner.
@@ -3012,7 +3012,7 @@ aller Commits, die ein Merge mitbrächte, wenn es mehr sind. Nach einem Squash-M
 Ein Commit in einer Kopie bleibt in der Kopie, dort zählt sie `commits`; übernommen werden Dateien, nie Commits.
 
 <a id="mergen"></a>
-**Mergen.** `POST …/copy/merge {shown: {branch, commit, open, seen, into, head}}`, unterschrieben, nach einer Rückfrage
+**Mergen.** `POST …/copy/merge {shown: {branch, commit, open, seen, into, head}}`, unterschrieben, mit zusätzlicher Bestätigung bei weiteren Änderungen oder anderem Zielbranch
 (`Projects.merge`, `Trees.commit`, `Trees.merge`). Beide Ordner sind solange reserviert. Offene Dateien des Worktrees werden zuerst committet, dann
 kommt der Branch in den Branch, auf dem das Projekt steht. Gepusht wird nichts. `git merge` selbst läuft nicht: Es ersetzt ignorierte Dateien und schreibt,
 bevor es weiß, ob es fertig wird. Das Programm berechnet das Ergebnis mit `merge-tree`, hält Index und Branch des Projekts fest und schreibt erst dann. Geht etwas schief, steht das Projekt da wie zuvor.
@@ -3115,7 +3115,7 @@ Zurücknehmen gilt derselbe Ablauf wie für die übrigen konfliktfreien Dateien.
 **Auf der Seite.**
 - **Ab `copies: 3`** hat das Menü des Ordner-Knopfs für einen neuen Chat drei Zeilen (`connect-access.js ways`): „Automatisch wählen“
   (`auto_workspace`), „Im Projektordner“ (wartet dort) und „In einem eigenen Worktree“ (`own_copy`), dazu „Beginnt mit“ für `base`. Am Knopf steht „website · Worktree“.
-- Unter der Antwort eines Worktrees stehen Branch und Stand, „In main mergen“ und „Pull Request öffnen“ (`connect-copy.js branched`), nichts, sobald das Projekt alles hat.
+- In „Details zum Chat“ öffnet „Änderungen ansehen“ die noch ausstehenden Änderungen mit „Ins Projekt übernehmen“, aufklappbaren Git-Details und der Option für einen Pull Request. Sobald das Projekt alles hat, verschwindet dieser Eintrag. „Dateien nach Antwort“ zeigt den Verlauf mit der Möglichkeit, einzelne Änderungen zurückzunehmen.
 - Bei älteren Programmen zeigt „In eigener Kopie“ im Menü des [Ordner-Knopfs](#wo-ein-chat-arbeitet) die Auswahl.
   Wer den Schalter ausschaltet, arbeitet im Original. Die Antwort wartet dann auf den freien Ordner.
   Der Browser merkt sich die direkte Auswahl für 50 Chats (`consensio.planDirect.v1`).
@@ -3127,9 +3127,9 @@ Zurücknehmen gilt derselbe Ablauf wie für die übrigen konfliktfreien Dateien.
   „Arbeitet in einer eigenen Kopie“ und hat „Kopie verwerfen“.
 - Im Menü der Chatleiste stehen die Dateien, Konflikte, „Ins Projekt übernehmen“, „Kopie verwerfen“
   und die Zahl der Commits. Nach der Übernahme bleibt „Übernahme zurücknehmen“ dort erreichbar.
-  Unter der Antwort steht nur bei Handlungsbedarf ein kurzer Hinweis, der die Dateiliste öffnet
-  (`connect-copy.js`). Solange Connect auf den Projektordner wartet, prüft die Seite den Stand weiter.
-  Hat ein anderes Fenster die Kopie verworfen, verschwindet auch der Hinweis.
+  Auch nach der Wahl einer Modellantwort stehen Dateizahlen und Übernahme nur in der Leiste.
+  Solange Connect auf den Projektordner wartet, prüft die Seite den Stand weiter.
+  Verwirft ein anderes Fenster die Kopie, entfällt der Eintrag.
 - Bleibt nur, was sich überschneidet, heißt der Knopf „Von der KI zusammenführen lassen“ und schickt eine
   sichtbare Nachricht. Die automatische Prüfung davor braucht keine weitere Nachricht.
 - Ohne `copies` im `hello` des Programms bietet die Seite nichts davon an.
@@ -4031,9 +4031,9 @@ Servers. Wer ein consens-Konto übernimmt, soll nicht den Computer bekommen.
   Sitzung, Ordner und Ausgabe löst; es bleibt in der Sandbox gefangen.
 - Lesen im Heimatordner nur dort; insbesondere nie Zugänge, Schlüssel, Browser-
   und Mailprofile, `~/.consens`.
-- Kein Weg, die Absperrung durch eine Nachricht zu öffnen. Ob vor einem Befehl außerhalb gefragt wird, entscheidet der
-  Nutzer je Chat, mit der Unterschrift eines freigegebenen Browsers ([Full Auto](#full-auto)). Fehlt die Absperrung auf dem
-  System, fragt jeder Befehl vorher. Lässt sich nicht prüfen, ob das Anbieterprogramm
+- Im Projektchat bleiben Befehle in der Absperrung. Fehlt sie, gibt es dort keine Befehle.
+  Für andere Chats gilt die Wahl am Computer und im einzelnen Chat ([Full Auto](#full-auto)).
+  Ohne Full Auto braucht ein Befehl außerhalb der Absperrung eine Freigabe. Lässt sich nicht prüfen, ob das Anbieterprogramm
   fragt, beginnt die Antwort nicht (`sandbox_unavailable`).
 - Eigene Einstellungen, Hooks, MCP-Server und Plugins des Nutzers in Claude Code
   und Codex werden weder geladen noch verändert. Von selbst gibt es nur den MCP-Server des
@@ -4416,6 +4416,8 @@ weder Seite noch Server. Solange `asking` etwas enthält, fragt die Seite alle 2
 - `PATCH /chats/{chat}/access {access}` → 200 `{project}`. Nur nach unten (`own` <
   `folder` < `all`), ohne Unterschrift und sofort: Eine Antwort mit mehr Rechten endet
   (`cancelled`). Nach oben: 409 `access_denied`.
+- `POST /access/auto {on, proof?}` → 200 `{full_auto}` beim Ausschalten für „Deine Ordner“.
+  Beim Einschalten öffnet die unterschriebene Anfrage nur die lokale Auswahl (202).
 - `PATCH /chats/{chat}/auto {on, proof?}` → 200 `{project}`: [Full Auto](#full-auto). An nur mit Unterschrift,
   aus immer und sofort.
 
@@ -4501,9 +4503,9 @@ sein Name. Bei `own` und bei `all` ohne Ordner arbeitet der Chat in seinem eigen
 `copy: true`, wenn der Chat in [eigener Kopie](#ein-chat-in-eigener-kopie) arbeitet oder arbeiten soll. Dazu `keyed: true`, wenn die nächste Nachricht in diesem Chat eine Unterschrift braucht,
 auf jeder Stufe (sonst fehlt das Feld), auch in der Antwort von `PATCH …/access` und bei
 409 `access_changed` und `project_fixed`. Es kommt vom Programm und gehört nicht in das `project` einer Anfrage.
-`auto: true`, solange [Full Auto](#full-auto) an ist, überall außer in `agent_settings`.
+[Full Auto](#full-auto) im Chat wird als `auto: true` gemeldet, die Bindung an die Vorgabe als `follow_auto: true`, die ausdrückliche Ablehnung als `auto_off: true`.
 
-`POST /agent` nimmt `project: {id, access, auto?}`:
+`POST /agent` nimmt `project: {id, access, auto?, follow_auto?}`:
 - Fehlt es, gilt `own`, solange der Chat auf `own` steht. Sonst 409
   `access_changed` mit dem Stand in `project`: Die Stufe steht in jeder unterschriebenen
   Nachricht, nie nur im Chat.
@@ -4580,7 +4582,7 @@ sie zeichnet. Immer eine zur Zeit, die übrigen warten dahinter.
   erreichen. Mit `loads: true` lädt ein Projekt des Chats, das die KI [ausprobiert](#der-browser-der-ki), etwas von dort;
   `whole: true` heißt, `always` gilt für alles, was die Projekte dieses Chats laden.
 - `auto: true`: Hier lässt sich [Full Auto](#full-auto) einschalten, und das beantwortet auch diese Frage. Die Karte zeigt es
-  als dritte, ruhige Wahl („In diesem Chat nicht mehr fragen“) an der Stelle von „Immer erlauben“.
+  als dritte, ruhige Wahl („Full Auto für diesen Chat einschalten“) an der Stelle von „Immer erlauben“.
 - `proof: true` heißt, jede Antwort außer `deny` braucht eine Unterschrift.
 - Hält ein Prüfer die Arbeit an, ist `kind` der Grund und `ask`/`access` fehlen („Anhalten
   und Hinweise während der Arbeit“).
@@ -4622,48 +4624,42 @@ Antwort an. Dort und im Fenster am Computer braucht es keine Unterschrift.
 
 ### Full Auto
 
-Ein Schalter je Chat: Solange er an ist, fragt in diesem Chat niemand mehr nach einem Befehl oder einer Adresse. Er
-steht im Menü des Ordner-Knopfs, für einen neuen Chat und für einen, der schon läuft, und als dritte Wahl an jeder
-Rückfrage nach Zugriff. Dort beantwortet er sie gleich mit. Am Knopf selbst steht davon nichts, der nennt nur den Ordner.
-Angeboten wird er nur, wo es etwas zu fragen gibt: auf `folder`, und auf `own`, wenn Befehle dort fragen
-(`commands` = `asks`, eine fehlende Sandbox). Auf „Ganzer Computer“ fragt ohnehin nichts.
+**Am Computer entscheiden.** Die Zugriffsfrage gilt für diese Verbindung und dieses Konto. Eine bestätigte Wahl
+„Ganzer Computer“ (`most: "all"`, `wholeConfirmed`) umfasst Befehle und Internetadressen in allen Chats.
+Bei „Deine Ordner“ (`folder`) ist `folderAuto` zunächst aus. Die Person kann es im Zugriffsfenster oder unter
+Einstellungen → Verbindungen einschalten. „Neuer Ordner“ (`own`) setzt keine gemeinsame Freigabe.
+Erneutes Verbinden setzt die Wahl neu. Eine ältere gespeicherte Stufe ohne Bestätigungsmerkmal genügt
+für die gemeinsame Freigabe nicht. Die Person kann „Ganzer Computer“ im Zugriffsfenster bestätigen.
 
-**Vorgabe:** In einem Ordner beginnt ein neuer Chat mit Full Auto, wenn der Nutzer der KI am Computer den ganzen Computer
-erlaubt hat (`most` = `all`). Ein Befehl ohne Rückfrage reicht so weit, wie er es dort schon zugelassen hat. Wer weniger
-erlaubt hat, schaltet selbst ein, ebenso auf `own` (`startsAuto` in `connect-access.js`). Einmal ausgeschaltet bleibt aus.
+**Je Chat.** Der Ordnerknopf zeigt den Schalter auch im Projektchat und bei „Ganzer Computer“.
+`GET /access` liefert die Vorgabe `full_auto`. Fehlt sie, spricht die Seite nur das Protokoll des älteren Programms.
+Die Seite übernimmt die Vorgabe beim nächsten Senden auch in bestehenden Chats (`project.follow_auto: true`).
+Connect prüft selbst `Access.fullAuto`, Verbindung, freigegebenes Gerät, Unterschrift und die Unterschriften des
+bisherigen Gesprächs. Eine fehlende Unterschrift lässt sich durch den Schalter nicht ersetzen (`chat_unsigned`).
+Ein begonnenes Gespräch nimmt nach der Freigabe nur noch unterschriebene Nachrichten an (`keyed`).
 
-**Was er ändert und was nicht.** Das Anbieterprogramm fragt weiter wie immer, unser Programm antwortet selbst mit Ja
-(`Holds.known` in `connect/holds.mjs`): Befehle außerhalb der Sandbox, Adressen für Befehle und Seiten, was ein Projekt
-lädt, und ein Projekt mit `unrestricted`. Welche Dateien zum Chat gehören, sagt weiter die Stufe; ein Befehl außerhalb
-der Sandbox hatte nach einem Ja schon immer die Rechte des Nutzers, und dieses Ja gibt Full Auto im Voraus. Es bleiben:
-Fragen der KI an den Nutzer, das Anhalten durch einen Prüfer, die gesperrten Dateien für das Schreiben ohne Befehl,
-nur öffentliche Adressen, keine Passwörter im Browser der KI und alle Grenzen von Plan und Computer.
+- `allowed.follow` bindet die Vorgabe an Verbindung und Gerät. Sie wird bei jeder Nachfrage erneut geprüft.
+  Eine einzelne Freigabe (`allowed.auto`) ist davon unabhängig. Die Seite setzt sie mit
+  `PATCH /chats/{chat}/auto` oder gibt `project.auto: true` beim ersten Senden mit.
+- Ausschalten (`autoOff`, vor dem ersten Senden `project.auto: false`) bleibt über einen Wechsel der Vorgabe
+  hinweg bestehen. Eine wartende Nachricht darf die Entscheidung nicht umkehren. Ein unbeschränkt gestartetes
+  Anbieterprogramm auf `all` wird beim Ausschalten beendet. Bereits ausgeführte Schritte bleiben bestehen.
+- Bei Entzug des Ordners, der Stufe, des Geräts oder der Verbindung prüft `Runs.endAuto` die Freigaben erneut.
+  Das Gerät muss weiterhin erlaubt sein. Die Seite kann die Rechte mit einer unsignierten Nachricht nur verringern.
 
-**Wer ihn einschaltet.** Nur ein am Computer freigegebener Browser, mit Unterschrift (`Access.admit` mit `always`), auf jeder
-Stufe und mit derselben Regel wie beim Hochstufen: Jede Nachricht im Chat muss unterschrieben sein, sonst 409
-`chat_unsigned`. Die KI liest sie alle, und eine untergeschobene könnte jetzt ohne Rückfrage etwas ausführen. Ab dann ist der
-Chat `keyed` und bleibt es, auch wenn der Schalter wieder aus ist. Server und übernommenes Konto können ihn also nicht
-einschalten und einem Chat, in dem er an ist, nichts sagen. Zwei Wege:
-- `PATCH /chats/{chat}/auto {on: true}` für einen Chat, den es gibt. Eine wartende Rückfrage nach Zugriff bekommt ihr Ja.
-- `project.auto: true` mit der ersten Nachricht eines neuen Chats. In einem begonnenen schaltet das Feld nichts ein, es
-  behält Full Auto nur über einen Wechsel der Stufe nach oben: Eine lange offene Seite kennt den Stand von damals.
+**Reichweite.** `Holds.known` beantwortet Befehls- und Adressfragen im normalen Chat und für seine Helfer.
+Ein erlaubter Befehl außerhalb der Absperrung läuft mit den Rechten der Person und kann auch andere Dateien erreichen.
+Die Dateiregeln für direkte Bearbeitung und die Grenzen der Absperrung gelten weiter. Ein Projektchat arbeitet immer
+neben dem Projekt. Nur Claude mit verfügbarer Absperrung erhält dort Befehle (`confined`, keine Ausnahme,
+Projekt unter `denyWrite`). Fehlt sie, bleiben Dateiwerkzeuge. ChatGPT liest über `read_file` im Projekt.
+Eine Änderung erledigt ein mit `start_chat` begonnener Chat mit höchstens den Rechten seines Auftraggebers.
+`merge_chat` braucht eine eigene Zustimmung (`once`). Auch Bildschirmbedienung, Prüferstopps und Fragen der KI
+entscheidet der Schalter nicht.
 
-**Aus** geht von jeder Seite und ohne Unterschrift. Es gilt für den nächsten Schritt, auch mitten in einer Antwort, denn
-gefragt wird jedes Mal neu. Was schon läuft, läuft zu Ende. Eine Adresse, die Claude Code selbst schon freigegeben hat, kann für
-Befehle bis zum Ende dieser Antwort erreichbar bleiben.
-
-**Wo er steht.** Im Chat auf dem Computer (`allowed.auto` = `{device, at}` in `chat.json`), mit den übrigen Freigaben des
-Chats: an die Verbindung gebunden und weg, wenn die Stufe sinkt. Fällt der Ordner, die Stufe, die Verbindung oder der
-Browser weg, der ihn eingeschaltet hat, löscht ihn das Programm (`Runs.endAuto`), und er kommt mit dem Ordner nicht
-wieder. Alle Seiten sehen ihn als `project.auto`.
-
-**Für wen er gilt.** Für den Chat und was für ihn arbeitet: Helfer und mehrere Modelle nebeneinander fragen über ihn
-(`Runs.owner`). Bei Helfern mit `read_only` lehnt `Holds.known` Befehle, Adressen und Cloud-Aufträge
-auch bei Full Auto ab. „Immer erlauben“ gilt nur im Chat des fragenden Helfers.
-Eine geplante Aufgabe hat ihre eigene Abmachung. Läuft sie auf derselben Stufe in diesem Chat, gelten dessen
-Freigaben wie bisher auch bei `always`. Ein abgezweigter Chat erbt nichts. Für neue Chats merkt sich der Browser je
-Computer die letzte Wahl, die vor einem neuen Chat getroffen wurde, an oder aus, wie bei der Stufe. Ein Klick an einer Rückfrage oder in
-einem laufenden Chat ändert daran nichts.
+**Aufträge.** Ein geplanter Lauf mit unterschriebenem Auftrag kann der Vorgabe folgen.
+Aufträge mit Bedingung (`fixedPermissions`), reine Leser und eine Antwort auf eine Nachricht mit geringeren Rechten
+(`tamed`) erhalten daraus keine Freigabe. „Immer erlauben“ gilt im Chat des fragenden Helfers nur für
+denselben Befehl am selben Arbeitsort.
 
 **Eine Ausnahme:** Eine Antwort auf `own`, der das Gedächtnis über die Leitung mitgegeben wurde, fragt bis zu ihrem Ende
 weiter (`Runs.heardMemory`), und ihre Karte bietet den Schalter nicht an. Sonst könnte ein übernommenes Konto dort einen
@@ -4740,17 +4736,20 @@ eine zweite, ausdrücklich bestätigte Frage, auch bei `access all`. Enter heiß
 Bei `access` behält Enter die bestehende Auswahl. `repair` ohne Code versucht für eine bestehende
 Terminalinstallation den Hintergrundstart wiederherzustellen. Es koppelt keinen Rechner.
 
-**Kleine Fenster ohne die App** (`connect/window.mjs`). Am Mac zeigt das im Terminal eingerichtete
-Programm, was die Seite fragt, selbst: Zugriff, Ordner und ein wartendes Gerät, über `osascript` und die
-Dialoge des Systems. Das gilt nur für den Dienst von launchd (`hasScreen`), ein von Hand gestartetes
-Programm hat sein Terminal.
-- Das Fenster nimmt die Tastatur nicht weg, wählt nichts vor, und ein Ja zählt erst nach 0,6 s. Es
-  schließt sich, wenn sich die Frage erledigt hat oder das Programm endet.
-- „Ganzer Computer“ öffnet eine zweite Frage. Erst „Vollzugriff erlauben“ gibt ihn frei.
-- Beim Zugriff führt „Ordner auswählen …“ gleich in die Ordnerauswahl. Der gewählte Ordner erteilt die
-  Stufe `folder` mit, die Seite nimmt ihn aus `chosen` und fragt nicht noch einmal.
-- Rückfragen zu Befehlen und Werkzeugen bleiben auf der Seite und im Terminal.
-- Geht einmal kein Fenster auf, nennt die Seite ab da wieder die Zeile fürs Terminal.
+**Zugriff ändern.** Einstellungen → Verbindungen zeigt die aktuelle Stufe und
+„Zugriff ändern“, wenn `GET /access` das Feld `access_window` enthält.
+`POST /access/ask {what: "access"}` stellt die Frage, die Person entscheidet am
+Computer. Ohne App nutzt `window.mjs` auf Mac und Windows die Systemfenster
+der Einrichtung. Der Dienst meldet `opening` und `open`, nach der Antwort
+`ready`, `cancelled`, `timeout`, `away` oder `failed`. Nach zwei Minuten
+schließt die unbeantwortete Auswahl. Dabei bleiben die Rechte erhalten.
+Die Seite wartet anhand von `asking`. Bei einem älteren Programm fehlen
+die Angaben zum Fenster, dann gilt der bisherige Weg.
+Alle drei Stufen sind wählbar, auch „Neuer Ordner“. Die Stufe „Deine Ordner“
+und die Auswahl eines konkreten Ordners im Chat sind zwei Schritte.
+Bei „Deine Ordner“ lässt sich Full Auto nach einer eigenen Bestätigung einschalten.
+Das Mac-Programm öffnet für einzelne Ordner und wartende Geräte zusätzlich
+Systemdialoge. Für diese Fragen bleibt unter Windows der Terminalweg.
 
 **Die App** bekommt im Zustand (eine Zeile JSON je Änderung):
 
@@ -4765,14 +4764,16 @@ person: null | {device, most, question: "" | "access" | "folder" | "commands" | 
 decided: null | {do, error, count}                    // wie die letzte Entscheidung ausging
 ```
 
-Die App antwortet mit `confirm <level> <id>` oder `decline <id>` für genau diesen Versuch.
-Nur `confirm all <id> confirmed` nach einer zweiten Frage erlaubt Vollzugriff. Dabei
-steht der Fokus auf Abbrechen und Enter erteilt keine Erlaubnis. Für spätere
+Die App antwortet mit `confirm <level> <id> [Bestätigung]` oder `decline <id>` für genau diesen Versuch.
+Bei der Übergabe vom Browser enthält die Bestätigung die acht Ziffern.
+Vollzugriff braucht die zweite Frage und `confirmed-2:<Ziffern>` bzw. `confirmed-2`
+bei manueller Codeeingabe. Der Fokus liegt auf „Zurück zur Auswahl“.
+Enter erteilt keine Erlaubnis. Für spätere
 Entscheidungen schreibt sie `person <JSON>` in einer Zeile:
 
 | `do` | dazu | Wirkung |
 |---|---|---|
-| `grant` | `level`, `device`, für `all` auch `confirmed: true` | Höchststufe der angegebenen Verbindung, niedriger gilt sofort |
+| `grant` | `level`, `device`, für `all` bzw. `folder_auto: true` auch `confirmed: true, consent: 2` | Höchststufe der angegebenen Verbindung, niedriger gilt sofort |
 | `folder` | `path` | Ordner aus dem Dialog des Systems freigeben |
 | `remove`, `forget` | `id` | Ordner bzw. Gerät wegnehmen |
 | `commands` | `ids` | Ja zu `question: "commands"`: Befehle genau der Anbieter erlauben, die das Fenster nannte (`commands`); fragt die Frage inzwischen nach anderen, `over` |
@@ -6485,7 +6486,9 @@ jeden Abruf Pflicht.
    müssen alle Rechner das Installationsskript noch einmal ausführen.
 2. **Einmal vor dem Veröffentlichen, nicht nach jeder Änderung:** `connect/version.mjs` erhöhen, dann `npm run build:connect` und die Dateien einchecken. Der Bau nutzt
    `CONSENS_CONNECT_SIGNING_KEY` oder die Datei `~/.consens-release/connect-signing-key.pem` außerhalb des Projekts.
-   Der Bau hält Version und Prüfsumme getrennt vom Paket in
+   Änderungen an der Einrichtung gehören in `connect/install.sh` und `connect/install.ps1`.
+   Der Bau kopiert beide Dateien zusammen mit dem signierten Programm nach
+   `static/connect/`. Der Bau hält Version und Prüfsumme getrennt vom Paket in
    `scripts/connect-release.json` fest. Die Datei gehört zum selben Commit.
    Bau und Freigabeprüfung verlangen für andere Bytes eine höhere Version.
    Für unveränderte Bytes bleibt die gültige Signatur erhalten. Ohne gültige Signatur bricht der Bau vor dem Schreiben ab.
@@ -6496,13 +6499,14 @@ jeden Abruf Pflicht.
    Bis dahin liegt in `static/connect` die letzte veröffentlichte Fassung, auch wenn `connect/` schon weiter ist. Die Version
    steigt nur zusammen mit dem Bau, denn der Server nennt sie den Rechnern.
    `node scripts/build_connect.mjs --check` läuft mit den Tests und prüft mit dem öffentlichen Schlüssel, dass die Fassung dort
-   vollständig, signiert und die genannte ist. `--check --release` verlangt auch, dass sie dem Stand von `connect/`
-   entspricht. Die Prüfung lässt beide Installer denselben Prüfschritt verwenden
+   vollständig, signiert und die genannte ist. `--check --release` verlangt auch, dass das Programm
+   und beide Installer den Quellen in `connect/` entsprechen. Die Prüfung lässt beide Installer denselben Prüfschritt verwenden
    und führt die geprüfte Fassung mit einem Testkonto ohne Dienst aus. Enter
    muss in der Zugriffsdatei `own` („Neuer Ordner“) speichern.
-3. **Vor der Freigabe des Onboardings** eine höhere Fassung als 1.17.17
-   vorbereiten. 1.17.17 nimmt bei
-   Enter Vollzugriff an. In alten Terminalfassungen ausdrücklich **3** wählen.
+3. **Vor der Freigabe des Onboardings** die nächste freie Version oberhalb aller
+   veröffentlichten oder bereits für andere Releases vorgesehenen Fassungen wählen.
+   1.17.19 wählt bei Enter „Neuer Ordner“, enthält aber noch nicht die zusätzliche
+   Bestätigung für Vollzugriff. In 1.17.17 ausdrücklich **3** wählen, weil Enter dort Vollzugriff gewährt.
    `node scripts/build_connect.mjs --check --release` und die Installationsprobe
    mit dem Freigabestand ausführen. Ohne Desktop-Angebot bleiben
    `CONNECT_APP_MAC_URL`, `CONNECT_APP_MAC_INTEL_URL` und `CONNECT_APP_WINDOWS_URL`
@@ -7185,12 +7189,14 @@ einem, der arbeitet, die zwei Schritte davor, soweit diese Seite sie gesehen hat
 eine Ebene tiefer hinter „Dieser Chat“, in der gewohnten Breite. Sie geht, wenn der Nutzer das Projekt verlässt,
 und macht nur Platz für eine Datei, einen Nebenchat oder eine Antwort im Lesefenster.
 
-Von oben nach unten: was auf den Nutzer wartet (Frage eines Helfers, Dateien der gewählten
-Antwort, die im Projekt noch fehlen), der Plan der laufenden Antwort, wenn der Nutzer ihn aus dem
-Eingabefeld hierher geschoben hat (`plan-bar.js`), die Helfer der laufenden Antwort und zugeklappt die
-früheren, [laufende Projekte](#laufende-projekte), Rechner und Ordner, eine [eigene Kopie](#ein-chat-in-eigener-kopie)
-und was dem Projekt aus ihr fehlt, den [Stand des Projekts](#stand-des-projekts) und die Änderungen, die
-Dateien aus diesem Chat (`GET /files/{chat}`, gefragt nur bei offener Leiste; einklappbar, das merkt sich der Browser). **Jede Zeile mit Pfeil führt in der
+Fragen und ausstehende Entscheidungen stehen oben. Vom Plan neben dem Chat zeigt die Leiste
+zunächst den aktuellen oder nächsten Schritt und den Fortschritt, von den Helfern nur die
+Zusammenfassung. Beide lassen sich unabhängig aufklappen. [Laufende Projekte](#laufende-projekte)
+und die Übernahme aus einer [eigenen Kopie](#ein-chat-in-eigener-kopie) bleiben direkt erreichbar.
+„Tools und Details“ enthält Browser, Simulator, beendete Vorschauen, Rechner, Ordner und den
+[Stand des Projekts](#stand-des-projekts). Die Dateien aus diesem Chat (`GET /files/{chat}`, nur bei
+offener Leiste) sind zunächst eingeklappt. Der Browser merkt sich die Wahl.
+**Jede Zeile mit Pfeil führt in der
 Leiste eine Ebene tiefer**, „Zurück“ und Escape führen zurück auf dieselbe Zeile: ein Helfer
 mit seiner Arbeit, dem Feld und Stopp, ein laufendes Projekt, die geänderten Dateien je Antwort mit Unterschied.
 **Ein Klick auf einen Helfer im Chat öffnet ihn ab 1200 px hier.** War die Leiste zu, steht er
@@ -7536,7 +7542,7 @@ seltenen unter „Weitere Meldungen“.
 Alle Bilder (Deutsch/Englisch, hell/dunkel, Mac/Windows) macht
 `scripts/render_connect_guide.py` in einem Lauf neu, aus der gebauten App, den Helfern
 in `tests/e2e/test_connect_frontend.py` und dem Fenster aus `desktop/ui`. Die Terminals sind
-gezeichnet, ihre Worte kommen aus `static/connect/install.*` und `connect/text.mjs`: Wer dort
+gezeichnet, ihre Worte kommen aus `connect/install.*` und `connect/text.mjs`: Wer dort
 etwas ändert, was beim Verbinden erscheint, macht `terminal-…` und die Zeile neu (`--only terminal-,line-`). Was ein Abo
 zeigt, gibt es je Fassung (`…-both-…`, `…-claude-…`, ohne Zusatz für ChatGPT allein).
 

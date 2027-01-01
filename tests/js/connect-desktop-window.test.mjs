@@ -163,3 +163,18 @@ test("the browser belongs with the account and Back keeps the access choice loca
   expect(commands()).toEqual(["deny"]);
   expect(said.some(line => line.startsWith("do "))).toBe(false);
 });
+
+test("access can wait for an explicit choice without selecting a level", () => {
+  const { document, commands, press } = open({
+    button: { text: "Übernehmen", command: "" }, more: null,
+    choices: [{ title: "Deine Ordner", command: "folder" }, { title: "Neuer Ordner", command: "own" }],
+  });
+  const first = document.querySelector(".choice");
+  expect(first.tabIndex).toBe(0);
+  expect(document.querySelector('[aria-checked="true"]')).toBeNull();
+  expect(document.querySelector(".go").disabled).toBe(true);
+  expect(commands()).toEqual(["deny"]);
+  press("ArrowDown", first);
+  expect(commands()).toEqual(["folder", "deny"]);
+  expect(document.querySelector(".go").disabled).toBe(false);
+});

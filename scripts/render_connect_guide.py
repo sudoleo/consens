@@ -21,7 +21,7 @@ whose static/dist is behind its sources needs FRONTEND_DEV=1.
 The Windows window is drawn: the program's page is the real one, the title bar
 around it and, away from Windows, the typeface are not. The terminals are drawn
 as well: what stands in them are the words of the installers
-(static/connect/install.*) and of the program (connect/text.mjs).
+(connect/install.*) and of the program (connect/text.mjs).
 """
 from __future__ import annotations
 
@@ -334,8 +334,8 @@ class Shots:
             return json.loads(f'"{words[key][0 if language == "de" else 1]}"').replace("{}", own)
 
         view = {"title": say("connect_title"), "text": say("compare"), "name": "name@example.com", "code": "9470 9092",
-                "choices": [{"title": say(f"pair_{level}"), "text": say(f"pair_{level}_text"), "command": level} for level in ("own", "folder", "all")],
-                "full_access": [say("pair_full"), say("pair_full_text")],
+                "choices": [{"title": say(f"level_{level}"), "text": say("pair_all_text" if level == "all" else f"level_{level}_text"), "command": level} for level in ("own", "folder", "all")],
+                "full_access": [say("pair_full"), say("access_all")],
                 "facts": [{"icon": "browser", "text": ("Mac, Safari" if system == "mac" else "Windows, Edge") + "\n" + say("also_allowed")}],
                 "button": {"text": say("match_account"), "command": ""}, "cancel": {"text": say("cancel"), "command": "x"}}
         context = self.browser.new_context(viewport={"width": 420, "height": 940}, device_scale_factor=SCALE, color_scheme=theme)
@@ -356,7 +356,7 @@ class Shots:
 
     def terminal(self, name, system, language, theme):
         german, mac = language == "de", system == "mac"
-        script = (self.root / f"static/connect/install.{'sh' if mac else 'ps1'}").read_text("utf-8")
+        script = (self.root / f"connect/install.{'sh' if mac else 'ps1'}").read_text("utf-8")
         said = re.findall(r"""^ +say (['"])(.+?)\1 (['"])(.+?)\3$""", script, re.M | re.I)[:1]
         words = (self.root / "connect/text.mjs").read_text("utf-8")
         asked = [re.search(rf'"pair\.{key}": \[\s*("(?:[^"\\]|\\.)*"),\s*("(?:[^"\\]|\\.)*")', words) for key in ("next", "done")]

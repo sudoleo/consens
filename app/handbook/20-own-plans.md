@@ -69,7 +69,7 @@ There are three levels, chosen on the computer itself:
 - [[Your folders]]: choose folders in the chat. Some commands need approval even there unless [[Full auto]] is on.
 - [[Whole computer]]: in all chats on this computer the AI can read, change and delete files with your permissions, run commands and send data over the internet without asking. Additional safeguards apply. See /help/connect#files to change access.
 
-The current level stays in place until you change it. {% set apps = downloads() %}{% if apps.mac is defined %}On Mac choose Access from the consens icon in the menu bar. {% endif %}{% if apps.windows is defined %}On Windows choose Access from the consens icon in the taskbar. {% endif %}For a terminal installation run `~/.consens/bin/consens-connect access`, on Windows `& "$HOME\.consens\bin\consens-connect.cmd" access`. The website cannot widen it, on purpose; it can only open the question on the computer.
+In [[Settings]] → [[Connections]], choose [[Change access]] for the computer. Choose a level in the consens window on that computer. To limit it again, choose [[New folder]]. [[Whole computer]] and switching on [[Full auto]] for [[Your folders]] need a second confirmation. This also applies to scheduled tasks. The website can only ask. If nobody answers, unlock the computer and try again there. {% set apps = downloads() %}{% if apps.mac is defined %}In the Mac app you can also choose Access from the consens icon in the menu bar. {% endif %}{% if apps.windows is defined %}In the Windows app you can also choose Access from the consens icon in the taskbar. {% endif %}With older programs or without a desktop see /help/connect#files.
 
 ## Choose the folder of a chat {#plan-folder}
 words: working directory, Projektordner, Ordner wählen, choose folder, change folder, where does it work, Arbeitsordner, repo, repository, anderer Ordner, in welchem Ordner arbeitet er, falscher Ordner, which directory, anderes Projekt öffnen, mein Repo auswählen, work in my repo, Verzeichnis, Ordner wechseln
@@ -78,7 +78,7 @@ With [[Whole computer]] on an approved device, describe the project. The agent c
 
 For project work, the agent selects the original folder. If it finds another chat’s copy first, it can still select the original. When the original is busy, consens can prepare a separate copy. To change only an existing copy, ask in the chat that owns it.
 
-Open (+) → [[Folder]] to check or narrow access. With restricted access or an older Connect, use the folder button beside (+) or at the top. Pick [[No folder]], an allowed folder or [[Whole computer]]. Another folder starts a new chat. To add one, use the computer's own browser → [[Choose a folder]] or [[Choose another folder]] and allow it there. On a phone choose from the list.
+Use the folder button beside (+) or at the top to check or narrow access. With an older Connect, look under (+) → [[Folder]] if the button is missing. Pick [[No folder]], an allowed folder or [[Whole computer]]. Another folder starts a new chat. To add one, use the computer's own browser → [[Choose a folder]] or [[Choose another folder]] and allow it there. On a phone choose from the list.
 
 If the folder was moved, renamed or deleted, choose another one; the chat's words stay readable.
 

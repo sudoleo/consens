@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { expect, it, vi, onTestFinished } from "vitest";
 import { loadScripts } from "./helpers/appWindow.mjs";
@@ -623,6 +624,18 @@ it("never silently adopts an existing computer after going back from the compute
   expect(dialog().dataset.step).toBe("4");
   dialog().querySelector(".connect-back").click();
   expect(dialog().dataset.view).toBe("computers");
+});
+
+it("keeps Cancel as legible as the question on a dark background", async () => {
+  const { w, App, document, dialog } = await wizard([]);
+  const style = document.createElement("style");
+  style.textContent = readFileSync(new URL("../../static/css/connect.css", import.meta.url), "utf8");
+  document.head.append(style);
+  const pending = App.connectSetup.handOver(vi.fn());
+  const cancel = dialog().querySelector('[data-focus="cancel"]');
+  expect(w.getComputedStyle(cancel).color).toBe(w.getComputedStyle(dialog().querySelector("h2")).color);
+  cancel.click();
+  expect(await pending).toBe(false);
 });
 
 it("names the account and focuses the question before every desktop confirmation", async () => {

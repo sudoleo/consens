@@ -136,9 +136,9 @@ export class Looks {
     await screen.close().catch(() => {});
   }
 
-  tools({ place, auto = false }) {
+  tools({ place, auto = false, limited = false }) {
     const tool = (name, title, description, inputSchema, readOnlyHint) => ({ name, description, inputSchema, annotations: { title, readOnlyHint, destructiveHint: false, openWorldHint: false } });
-    const reach = place.access === "folder" && !auto ? "The person is asked once for each site you open, and once for what your projects load from the web." : "";
+    const reach = (limited || place.access === "folder") && !auto ? "The person is asked once for each site you open, and once for what your projects load from the web." : "";
     const minutes = (time) => Math.round(time / 60_000);
     return [
       tool("look_at_page", "Look at the page", [
@@ -406,7 +406,7 @@ export class Looks {
     // Where the person goes themselves, they are the one who would be asked.
     if (person || (web && !page)) return "";
     const { run } = screen;
-    if (run && run.place.access !== "folder") return "";
+    if (run && !run.entry?.limited && run.place.access !== "folder") return "";
     const request = { host, page: true, ...(page ? {} : { loads: true }) };
     const known = run?.holds.known(request);
     if (!run || run.over) return known === "continue" ? "" : "no answer is running that could ask the person";

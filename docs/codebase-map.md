@@ -2871,7 +2871,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Tests: `tests/js/chat-title.test.mjs`.
 - **Fragen eines langen Chats (ab 1200 px, mit Zeiger)** — `chat-outline.js` (`App.chatOutline.draw`): ab vier
   Fragen eine Spalte feiner Striche am linken Rand des Chats, `nav.chat-outline` als erstes Kind von `#appMain`, `position: sticky`,
-  damit sie mit der Textspalte wandert, wenn eine Leiste aufgeht. Hell sind die, deren Frage oder Antwort zu sehen ist (`.is-seen`). Unter Zeiger oder Fokus wird sie zur Liste der Fragen, ein Klick
+  damit sie mit der Textspalte wandert, wenn eine Leiste aufgeht. Hell sind die, deren Frage oder Antwort zu sehen ist (`.is-seen`). Nach 160 ms unter dem Zeiger öffnet sich die Liste der Fragen. Erst dann lädt sie bei Bedarf ältere Fragen nach. Das Einblenden dauert 140 ms, beim Verlassen läuft es rückwärts. Tastaturfokus öffnet sofort, bei reduzierter Bewegung entfällt die Animation. Ein Klick
   geht hin wie ein Suchtreffer (`chatScroll.returnTo` und `opened`, die Stelle hält, während darüber gebaut wird). Gelesen wird
   aus dem DOM (`.thread-history-question`, `#threadAsk`) und aus `followup.waitingTurns()` (noch nicht gebaut); wer in der Liste
   oben ankommt, holt mit `followup.further` die Seite davor.
@@ -9269,7 +9269,8 @@ unter der Render-Frist bleiben; wer die Frist erhöht, erhöht beide. Prod (seit
 ein laufender Turn beim Deploy gut sechs Minuten. Ein Deploy erfolgt nur auf Max’ ausdrückliche Ansage.
 Der manuelle Workflow `.github/workflows/deploy-render.yml` (`workflow_dispatch`)
 prüft mit `node scripts/build_connect.mjs --check --release` das signierte
-Connect-Paket und die Installer für `github.sha`. Erst nach Erfolg erhält ein
+Connect-Paket und die Installer für `github.sha`. Bei der Installationsprobe muss
+Enter „Neuer Ordner“ wählen. Erst nach Erfolg erhält ein
 eigener Job die Render-Zugangsdaten, liest den Live-Stand, übergibt genau
 diesen Commit an die Render-API und wartet auf `live`.
 Ein direkter Aufruf der Render-API außerhalb des Workflows hat diese Sperre
@@ -12218,7 +12219,10 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   `given`, wie eine verteilte Aufgabe steht, und `swap`, das ein Wort weich durch ein anderes ersetzt). Neue Zeilen kommen gestaffelt, Zeichen und Wörter blenden um, alles mit den Dauern von `App.motion`
   und ohne Bewegung, wenn die abgeschaltet ist. Welche Chats dazugehören, sagt
   `App.chatProjects.chatsOf(id)` aus dem, was `chat-list.js` zuletzt an `arrange` gab (Ereignis `consensio:projects`).
-  **Projektchat** ([Vertrag](connect.md#koordinierender-chat)): `leadOf(id)` ist der zuletzt benutzte Chat des Projekts mit
+  **Projektchat** ([Vertrag](connect.md#koordinierender-chat)) liest im Projekt und schreibt in seinem eigenen Ordner.
+  `Runs.opened` erlaubt dort nur abgesperrte Claude-Befehle (`confined`). ChatGPT erhält das an das Projekt gebundene
+  `read_file`. Änderungen gehen an `start_chat`, `merge_chat` erfordert auch mit Full Auto eine eigene Zustimmung.
+  Der Einstieg über `leadOf(id)` ist der zuletzt benutzte Chat des Projekts mit
   `coordinates`. Gibt es keinen, beginnt `startLead(id)` einen neuen Chat und merkt ihn vor; `leads()` sagt `agent-chat.js`, ob die nächste
   Nachricht ihn dazu macht (`config.coordinates` → `coordinates: true`). Das gilt nur, solange ein Modell eines Rechners mit der
   Fähigkeit `coordinates` und ein Ordner gewählt sind, ab `coordinates: 2` (`leadsAnywhere`) auch mit dem ganzen Rechner; sonst wird es ein gewöhnlicher Chat des Projekts. `canLead(id)` nennt den Rechner;
@@ -15694,8 +15698,11 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   nichts, dafür gibt es keine Route; Stufe, Ordner und Unterschriften prüft der Rechner
   (`connect/access.mjs`). Läuft die
   App, kommen ein Ja und jedes Erteilen nur aus ihrem Fenster, der Socket nimmt nur
-  Weniger an (`onlyLess` in `connect/person.mjs`). Ohne die App zeigt am Mac
-  `connect/window.mjs` die Fragen der Seite als Fenster des Systems. `test_connect_shapes.py` hält beide Routenlisten gleich.
+  Weniger an (`onlyLess` in `connect/person.mjs`). Bei Terminalinstallationen öffnet
+  `connect/window.mjs` für `POST /access/ask` die Zugriffswahl mit `PairQuestions`
+  auf Mac und Windows. `GET /access` nennt über `access_window` den Stand für
+  „Zugriff ändern“ in `connect-approve.js`. Die Seite erhält keine lokalen Pfade.
+  Auf dem Mac gibt es weitere Systemfenster für Ordner und Geräte. `test_connect_shapes.py` hält beide Routenlisten gleich.
 - **Inhalte nie in Speicher, Logs oder Ausnahmen**: `LineError` trägt nur einen Code,
   `observability.OAuthAccessFilter` kürzt `/connect/d/…` im Zugriffslog, der
   Dateiname reist in `X-File-Name`. `test_nothing_that_passes_is_stored_or_logged`
@@ -16151,9 +16158,15 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Entscheidung. Für einen verbundenen Mac erklären dieses Menü und der Einrichtungsschritt
   „Was auf deinem Mac passiert“, warum auch „node“ um Ordnerzugriff bitten kann.
   Maßgeblich ist das verbundene Gerät, unabhängig vom Browser des Chats.
-  Full Auto (`docs/connect.md` „Full Auto“) schaltet `setAuto` im Menü und `autoAt` an einer
-  Rückfrage (`decide("auto")` in `agent-chat.js` und `connect-hold.js`); vor dem ersten Senden steht es an der
-  gemerkten Stufe, ohne Wahl gilt `startsAuto`, und geht als `project.auto` mit.
+  Für die lokale Anfrage (`askThere`) und schnelle Antworten (`hurry`) lädt
+  `App.connectAccess` über `App.connectApprove` die Gruppe `connect-setup`.
+  Beide prüfen nach dem Laden, ob das Konto noch mit diesem Computer verbunden ist.
+  [Full Auto](connect.md#full-auto) kommt von `Access.fullAuto` (`GET /access`, `full_auto`), bei „Ganzer Computer“
+  aus der bestätigten Wahl, bei „Deine Ordner“ nach ausdrücklicher Bestätigung im Zugriffsfenster.
+  `POST /access/auto` schaltet aus oder bittet darum, die Auswahl zu öffnen. `connect-access.js` übermittelt `project.follow_auto` in der unterschriebenen
+  Nachricht. `Runs.auto` prüft die Bindung bei jeder Anfrage, auch für Helfer und geplante Aufgaben.
+  `setAuto` im Menü und `autoAt` an einer Rückfrage setzen die einzelne Wahl (`project.auto` oder `auto_off`).
+  Ohne `full_auto` gilt das Protokoll für ältere Programme.
 - `connect-key.js` (`App.connectKey`): der Schlüssel dieses Browsers, einer je Konto,
   nicht auslesbar, in IndexedDB `consens-connect`; ohne IndexedDB hält er so lange wie
   die Seite (`lasting: false`). `sent` unterschreibt und wiederholt höchstens einmal, mit
@@ -16336,8 +16349,10 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Gespeicherte Kommentare können dagegen innerhalb desselben Repositorys im selben Projekt und Chat
   (`noteSource`) mit ihrem Auszug wandern.
   `line-selection.js` (`App.lineSelection`) lädt mit `project-files` vor `file-diff.js` und betreut
-  Maus, Touch und Tastatur im Vergleich. Das Eingabefeld kann Kommentare schon vorher speichern
-  und senden. Beim Zeichnen und Wiederherstellen sucht `line-selection.js` in derselben Quelle
+  Maus, Touch und Tastatur im Vergleich. `bind` richtet die Zeilentasten ein,
+  `rove` und `focusRow` steuern den Fokus. `mark` zeichnet die Auswahl und die
+  Kommentare zu den Zeilen. Die Regeln dafür aus `line-notes.css` lädt der Browser
+  mit dem Vergleich. Das Eingabefeld kann Kommentare schon vorher speichern und senden. Beim Zeichnen und Wiederherstellen sucht `line-selection.js` in derselben Quelle
   und demselben Pfad den vollständigen Auszug samt Zeilenarten. War er schon beim Auswählen
   nicht eindeutig, verhindert `ambiguousOrigin` auch im gespeicherten Entwurf eine spätere
   Zuordnung zu einem übrig gebliebenen Duplikat. Nur ein beidseitig eindeutiger Treffer
@@ -16478,7 +16493,7 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   mit privaten Rechten wieder an. Das gilt für Chats, Zusammenfassungen, Prüfungen, Korrekturen und
   Anmeldungen. `process.mjs` erkennt zurückgebliebene Prozesse am zugehörigen Pfad.
   Auch der längste Unterpfad für Claude Code muss auf dem Mac in 33 Zeichen passen.
-- `static/connect/install.sh` und `install.ps1` prüfen Betriebssystem,
+- `connect/install.sh` und `connect/install.ps1` prüfen Betriebssystem,
   Architektur, Speicher und Schreibrechte vor dem Download. Sie installieren Node
   neben der bisherigen Fassung, prüfen das signierte Paket und schalten den
   Starter atomar um. Der Platzbedarf hängt von der vorhandenen Laufzeit ab.
@@ -17302,9 +17317,12 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
 - `scripts/build_connect.mjs` baut daraus `static/connect/consens-connect-<version>.mjs`
   und `manifest.json`. Das Manifest nennt nur die aktuelle Fassung. Die vorige
   Paketdatei bleibt für laufende Downloads unter derselben URL eingecheckt.
-  Einmal vor dem
-  Veröffentlichen erzeugt `npm run build:connect` beide Dateien neu und signiert das Manifest ([Ablauf](connect.md)); dazwischen sind sie älter
-  als `connect/`. Bau und `--check` prüfen die Signatur mit dem eingebauten öffentlichen Schlüssel, `--check --release` auch den Stand. Auch unter Windows muss das
+  Vor dem Veröffentlichen erzeugt `npm run build:connect` beide Dateien, signiert
+  das Manifest und kopiert die Installer aus `connect/install.sh` und `connect/install.ps1`
+  nach `static/connect/` ([Ablauf](connect.md)). Bis dahin bleiben die Downloads
+  zusammen auf dem veröffentlichten Stand. Bau und `--check` prüfen die Signatur
+  mit dem eingebauten öffentlichen Schlüssel. `--check --release` vergleicht auch
+  Programm und beide Installer mit ihren Quellen. Auch unter Windows muss das
   Programm `connect/simulator.swift` einbetten, damit es als Einzeldatei startet.
   Die festen LF-Zeilenenden halten die Prüfsumme auf allen Systemen gleich.
 - `tests/fixtures/connect_shapes.json` hält die Formen fest, die der Server liefert
@@ -17582,6 +17600,9 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   (`chat-address.js`).
   Sie gehört zum Chat: Auf Seiten (`body.is-watch-view`: Aufgaben, Projekte, Geplant …) steht sie nicht und
   kommt mit dem Chat zurück, wie sie war.
+  Plan und Helfer starten kompakt. `plan-bar.js` zeigt den aktiven oder nächsten Schritt.
+  Die Schalter bleiben bei Fortschritt offen. `parts.details` bündelt Werkzeuge, gestoppte
+  Vorschauen, Ort und Git. Fragen, Warnungen, aktive Vorschauen und Übernahme bleiben außerhalb.
   Grund, Kopf und Bewegung kommen von der Aktivitätsleiste (`agent-sidebar`), den Platz neben
   dem Chat teilen sich beide über `App.sideLane(who, open, sheet)` aus `agent-delegation.js`.
   Öffnet `take` sie für einen einzelnen Helfer (`isAlone`, `body.is-helper-beside`), geht sie als
@@ -17598,15 +17619,16 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   auch Konflikte, Knöpfe und die Hinweise zur Kopie werden erst beim Öffnen sichtbar. `follow(host, {chat,
   bring, apart})` holt die Änderungen einer Kopie (Fenster und Spalten mehrerer Modelle), bietet mit
   `bring` „Ins Projekt übernehmen“ an und lässt die Liste mit `apart` offen, wo sie der ganze Inhalt ist.
-  Unter der gewählten Antwort führt sie `connect-several.js missing` (`body._missing`), unter der
-  neuesten eines Chats mit eigener Kopie `body._apart`, beide von `App.answerTail` beachtet. Es sieht nach
-  jeder späteren Antwort des Chats neu nach. Aussehen in `project-changes.css`.
+  `connect-several.js missing` hält nur verborgene Anker an der gewählten Antwort (`body._missing`)
+  und der neuesten mit eigener Kopie (`body._apart`). Nach jeder Antwort aktualisiert es die Angaben
+  für `connectPanel` über `waiting`. Bei getrennter Arbeit zeigt nur die Leiste über `drawTurns` und
+  `changedFiles.draw` die Dateien je Antwort mit Rücknahme. Aussehen in `project-changes.css`.
 - `connect-copy.js` (`App.connectCopy`: `follow(host, spec)`, `drop(chat)`, `replace(chat)`): dieselbe Liste, aber mit
   „Ins Projekt übernehmen“, „Übernahme zurücknehmen“ und „Kopie verwerfen“, die der Rechner ohne Modell
   ausführt ([Vertrag](connect.md#ein-chat-in-eigener-kopie)). `connect-several.js follows` nimmt sie, sobald
   der Rechner `copies` meldet, sonst `projectChanges.follow`. Nur was sich überschneidet, geht über
   `App.agentChat.bringOver(question, turnId)` als sichtbare Nachricht an das Modell.
-  Bei `missing` bieten die letzte Antwort und `connect-panel.js` eine neue Kopie aus dem
+  Bei `missing` bietet `connect-panel.js` eine neue Kopie aus dem
   Original an. Erst der bestätigte zweite Klick legt sie an, ohne eine Nachricht zu senden.
 - `connect/folder_tool.mjs` bietet `work_in_folder` für signierte, direkt gestellte Aufgaben mit `all`
   und leerer Ordner-ID an. Chatordner bleiben gesperrt. Bei einer Kopie oder einem ihrer Unterordner

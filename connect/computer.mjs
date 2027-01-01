@@ -99,8 +99,8 @@ const boot = (file) => [
 
 export class Computer {
   /** `closed`: hosts of pages the AI never presses anything on, as those of consens itself are. */
-  constructor({ dir, closed = [], platform = process.platform, log = () => {}, command = null, run = execute, times = {} }) {
-    Object.assign(this, { dir, closed, platform, log, command, run, times: { idle: IDLE, up: COMES_UP, answers: ANSWERS, ...times } });
+  constructor({ dir, desktop = 0, closed = [], platform = process.platform, log = () => {}, command = null, run = execute, times = {} }) {
+    Object.assign(this, { dir, desktop, closed, platform, log, command, run, times: { idle: IDLE, up: COMES_UP, answers: ANSWERS, ...times } });
     this.count = 0;
     /** The chat that has mouse and keyboard now, for there is one of each. */
     this.holder = null;
@@ -135,7 +135,7 @@ export class Computer {
     if (!this.there) throw new NoHands("not_here");
     if (this.hands) return this.hands.ready;
     const { program, args, first } = this.begins();
-    const child = spawn(program, args, { cwd: os.homedir(), env: { ...childEnv(), CONSENS_PROMPT: promptFile(this.dir) }, stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
+    const child = spawn(program, args, { cwd: os.homedir(), env: { ...childEnv(), CONSENS_PROMPT: promptFile(this.dir), CONSENS_DESKTOP_PID: String(this.desktop) }, stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
     const hands = { child, waiting: new Map(), rest: "", said: "" };
     this.hands = hands;
     const over = (code) => {

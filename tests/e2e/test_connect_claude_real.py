@@ -108,7 +108,7 @@ def ended(page, computer=None, name=""):
             break
         picture(page, computer, f"{name}-frage-{number}")
         print("ASKED", page.locator(".agent-hold:visible").first.inner_text())
-        always = page.locator(".agent-hold:visible").get_by_role("button", name="In diesem Chat immer erlauben")
+        always = page.locator(".agent-hold:visible").get_by_role("button", name="Nur diesen Befehl im Chat immer erlauben")
         (always if always.count() else page.locator(".agent-hold-allow:visible")).first.click()
         page.wait_for_timeout(800)
     return page.locator("#agentAnswerBody").inner_text().strip()
@@ -139,6 +139,8 @@ def test_a_change_is_checked_refined_committed_and_taken_back(browser, world, sh
 
     if not page.locator("#connectPanel").is_visible():
         page.locator("#connectPanelButton").click()
+    if not page.locator(".connect-panel-tools[open]").count():
+        page.locator(".connect-panel-tools summary").click()
     page.locator("button.connect-panel-row", has_text="feat/mehrwertsteuer").click()
     level = page.locator('.connect-panel-scroll[data-kind="git"]')
     level.get_by_role("button", name="Committen, pushen und Pull Request öffnen").wait_for()

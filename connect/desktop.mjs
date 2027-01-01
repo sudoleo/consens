@@ -440,7 +440,7 @@ export class Desktop {
           }
           try {
             // Connected anew somewhere else meanwhile: that one goes on, and what was chosen here is over.
-            if (!beginAccess(this.paths, device, attempt.level, typed ? null : device.browser)) throw Object.assign(new Error("replaced"), { code: "network" });
+            if (!beginAccess(this.paths, device, attempt.level, typed ? null : device.browser, attempt.consent)) throw Object.assign(new Error("replaced"), { code: "network" });
             this.set("paused", false);
           } catch (error) {
             // Without what was chosen there is no connection either: nobody would know what holds.
@@ -476,11 +476,12 @@ export class Desktop {
     if (this.attempt?.step !== "confirm" || this.attempt.id !== id) return;
     if (!["own", "folder", "all"].includes(level)) return;
     const digits = this.attempt.number?.replace(" ", "") || "";
-    const expected = (level === "all" ? "confirmed" : "") + digits;
+    const expected = level === "all" ? (digits ? "confirmed-2:" + digits : "confirmed-2") : digits;
     if ((confirmation || "") !== expected) return;
     if (this.attempt.arrival && !this.attempt.arrival.live()) return this.decline();
     this.attempt.step = "connecting";
     this.attempt.level = level;
+    this.attempt.consent = level === "all" ? 2 : 0;
     this.tell();
     this.attempt.decide(true);
   }
