@@ -159,10 +159,10 @@ jobs:
         if: ${{ !cancelled() && !inputs.mac_packages }}
         run: node desktop/tests/rehearse.mjs budget "$APP"/Contents/MacOS/consens
       - name: Connect as a person would
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.dmg.outcome == 'success' }}
         run: node desktop/tests/rehearse.mjs pair "$APP"/Contents/MacOS/consens desktop/target/pictures
       - name: Every window that opens by itself
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.dmg.outcome == 'success' }}
         run: node desktop/tests/rehearse.mjs ask "$APP"/Contents/MacOS/consens desktop/target/pictures/ask
       - name: Move to the applications, update, and come back from a broken update
         if: ${{ !cancelled() && steps.dmg.outcome == 'success' }}

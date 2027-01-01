@@ -259,7 +259,28 @@ fn exchange(from: &Path, to: &Path, existing: bool) -> Result<()> {
     if unsafe { renamex_np(from.as_ptr(), to.as_ptr(), flags) } == 0 { Ok(()) } else { Err(std::io::Error::last_os_error().into()) }
 }
 
+fn checkpoint(name: &str) {
+    #[cfg(test)]
+    if std::env::var("CONSENS_TEST_INTERRUPT").as_deref() == Ok(name) {
+        unsafe { libc::raise(libc::SIGKILL) };
+    }
+    #[cfg(not(test))]
+    let _ = name;
+}
+
 fn open(app: &Path, trial: bool) -> bool {
+    #[cfg(test)]
+    if let Ok(interruption) = std::env::var("CONSENS_TEST_INTERRUPT") {
+        if trial {
+            checkpoint("launched");
+            if interruption == "reverted" {
+                return false;
+            }
+            fs::File::create_new(app.with_file_name(STAGE).join("started")).unwrap();
+            checkpoint("confirmed");
+        }
+        return true;
+    }
     let mut command = Command::new("/usr/bin/open");
     command.arg("-n").arg(app);
     if trial {
@@ -312,16 +333,20 @@ fn install(app: &Path, folder: &Path, socket: &Path) -> Result<()> {
         return Err(Issue::Permission);
     }
     fs::DirBuilder::new().mode(0o700).create(&stage)?;
+    checkpoint("begin");
     let mut stopped = false;
     let prepared = (|| {
         let next = prepare(app, &fresh, &source)?;
+        checkpoint("prepared");
         if let Some(old) = &previous
             && !same(&there, old)
         {
             return Err(Issue::Different);
         }
         stopped = release(socket, previous.is_some())?;
+        checkpoint("released");
         exchange(&fresh, &there, previous.is_some())?;
+        checkpoint("exchanged");
         Ok(next)
     })();
     let next = match prepared {
@@ -354,11 +379,13 @@ fn install(app: &Path, folder: &Path, socket: &Path) -> Result<()> {
             return Err(Issue::Backup);
         }
         exchange(&fresh, &there, true).map_err(|_| Issue::Backup)?;
+        checkpoint("reverted");
         if !same(&there, &old) || !same(&fresh, &next) || !open(&there, false) {
             return Err(Issue::Backup);
         }
     }
     fs::remove_dir_all(&stage).map_err(|_| Issue::Backup)?;
+    checkpoint("cleaned");
     Ok(())
 }
 
@@ -440,6 +467,44 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
+    }
+
+    #[test]
+    fn interruption_worker() {
+        let Some(dir) = std::env::var_os("CONSENS_TEST_FOLDER").map(PathBuf::from) else { return };
+        let result = install(&dir.join("from.app"), &dir, &dir.join("connect.sock"));
+        assert!(result.is_ok() || result == Err(Issue::Older), "{result:?}");
+    }
+
+    #[test]
+    fn a_hard_interruption_always_leaves_a_verified_app_after_restart() {
+        use std::os::unix::process::ExitStatusExt;
+        for step in ["begin", "prepared", "released", "exchanged", "launched", "confirmed", "reverted", "cleaned"] {
+            let place = Place::new(step);
+            let target = place.app(NAME, "1.0.0");
+            place.app("from.app", "2.0.0");
+            let run = |phase: &str| {
+                Command::new(std::env::current_exe().unwrap())
+                    .args(["--exact", "system::mac_move::tests::interruption_worker", "--nocapture"])
+                    .env("CONSENS_TEST_FOLDER", &place.0)
+                    .env("CONSENS_TEST_INTERRUPT", phase)
+                    .status()
+                    .unwrap()
+            };
+            assert_eq!(run(step).signal(), Some(libc::SIGKILL), "{step}");
+            assert!(run("recover").success(), "{step}");
+            assert!(!present(&place.0.join(STAGE)), "{step}");
+            let version = inspect(&target).unwrap().version;
+            assert_eq!(version, if matches!(step, "exchanged" | "launched" | "reverted") { [1, 0, 0] } else { [2, 0, 0] }, "{step}");
+        }
+    }
+
+    #[test]
+    fn a_wait_has_one_action_and_an_old_service_has_an_update_path() {
+        assert_eq!(Issue::Busy.message(true).0, "consens arbeitet noch");
+        assert_eq!(Issue::Busy.message(true).2, "Fenster schließen");
+        assert_eq!(Issue::Service.message(true).2, "Update öffnen");
+        assert_eq!(Issue::Backup.message(true).2, "Hilfe öffnen");
     }
 
     #[test]

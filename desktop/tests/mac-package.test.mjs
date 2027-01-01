@@ -86,3 +86,75 @@ if (process.env.MAC_REHEARSE === "1") test("the second Mac independently checks 
   t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
   finish(folder, dmg, record);
 });
+
+import { syncBuiltinESMExports } from "node:module";
+import child from "node:child_process";
+import { PassThrough } from "node:stream";
+import { describe } from "../mac/package.mjs";
+import * as signer from "../../scripts/sign_mac.mjs";
+
+test("the certificate prefix is part of the codesign option for every slice and the DMG", t => {
+  const calls = [];
+  const stub = t.mock.method(child, "spawnSync", (exe, args) => {
+    calls.push([exe, ...args]);
+    return { status: 1, stderr: "fixture" };
+  });
+  syncBuiltinESMExports();
+  try {
+    for (const slice of [[], ["--architecture", "arm64"], ["--architecture", "x86_64"]]) {
+      assert.throws(() => describe("sample", slice, sha), /fixture/);
+      const call = calls.shift();
+      assert.match(call.at(-2), /^--extract-certificates=.+\/cert$/);
+      assert.deepEqual(call, ["/usr/bin/codesign", "-dvvv", ...slice, call.at(-2), "sample"]);
+    }
+  } finally {
+    stub.mock.restore();
+    syncBuiltinESMExports();
+  }
+});
+
+test("a network error reports the actual cause", () => {
+  assert.throws(() => notarize("fixture", () => ({ status: 69, stderr: "network unreachable", stdout: "" })), /network unreachable/);
+});
+
+function scratch(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sign-test-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+test("a second signing session waits for the first to end", t => {
+  const dir = scratch(t);
+  const unlock = signer.exclusive(dir);
+  assert.throws(() => signer.exclusive(dir), /bereits/);
+  unlock();
+  signer.exclusive(dir)();
+});
+
+test("end of input cancels a signing request", async () => {
+  const input = new PassThrough();
+  const reply = signer.confirm("fixture", input, new PassThrough());
+  input.end();
+  await assert.rejects(reply, /Abgebrochen/);
+});
+
+test("after interruption the notary receipt is reused for this file only", t => {
+  const dir = scratch(t);
+  const file = path.join(dir, "sample.dmg");
+  fs.writeFileSync(file, "sample");
+  const receipt = "8ced9704-fa95-4bfc-a0d8-c29dee23fbd1";
+  const calls = [];
+  const fake = (exe, args) => {
+    calls.push(args[1]);
+    if (args[1] === "submit") return { status: 0, stdout: JSON.stringify({ id: receipt }) };
+    assert.equal(args[2], receipt);
+    if (calls.length === 2) return { status: 69, stderr: "network unreachable" };
+    return { status: 0, stdout: JSON.stringify({ id: receipt, status: "Accepted" }) };
+  };
+  assert.throws(() => notarize(file, fake, dir), /network unreachable/);
+  notarize(file, fake, dir);
+  assert.deepEqual(calls, ["submit", "wait", "wait"]);
+  fs.writeFileSync(file, "changed");
+  assert.throws(() => notarize(file, fake, dir));
+  assert.equal(calls.length, 3);
+});

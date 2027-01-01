@@ -49,7 +49,11 @@ impl Adoption {
 
     pub fn restore(&self) {
         if self.unchanged() {
+            #[cfg(test)]
+            std::fs::write(self.file.with_extension("restored"), b"bootstrap").unwrap();
+            #[cfg(not(test))]
             let domain = format!("gui/{}", unsafe { libc::getuid() });
+            #[cfg(not(test))]
             let _ = Command::new("/bin/launchctl").args(["bootstrap", &domain]).arg(&self.file).status();
         }
     }
@@ -58,6 +62,20 @@ impl Adoption {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn early_trial_exit_restores_the_terminal_service() {
+        let file = std::env::temp_dir().join(format!("consens-trial-{}.plist", std::process::id()));
+        let root = Path::new("/home/test");
+        std::fs::write(&file, "<plist version=\"1.0\"><dict><key>EnvironmentVariables</key><dict><key>CONSENS_HOME</key><string>/home/test</string></dict></dict></plist>").unwrap();
+        let mut program = crate::program::Program::new();
+        program.adoption = Adoption::at(&file, root, || Some(true)).unwrap();
+        assert!(program.adoption.is_some());
+        assert_eq!(crate::stay::after_exit(&mut program, Some(1), false, true), crate::program::Next::Quit);
+        assert!(program.adoption.is_none() && file.is_file() && file.with_extension("restored").is_file());
+        std::fs::remove_file(file.with_extension("restored")).unwrap();
+        std::fs::remove_file(file).unwrap();
+    }
 
     #[test]
     fn only_a_confirmed_login_and_a_working_app_can_retire_the_same_service() {
