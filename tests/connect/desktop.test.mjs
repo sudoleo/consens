@@ -322,6 +322,26 @@ test("status shows a pending Stop until consens confirms that request", async (t
   assert.doesNotMatch(await status("en"), /awaiting confirmation/);
 });
 
+test("a desktop update lets a reply that began during the copy finish", async t => {
+  const one = await app(t, { paired: true });
+  await one.is("ready");
+  const status = () => tell(one.paths, "status");
+  const replace = pid => tell(one.paths, "replace " + JSON.stringify({ pid }));
+  const idle = await status();
+  assert.equal(idle.busy, false);
+  assert.deepEqual(await replace(idle.pid + 1), { error: "busy" });
+  const chat = await newChat(one.server);
+  one.server.request("POST", "/agent", question(chat, "slow"));
+  await until(() => one.last().running.length === 1);
+  assert.equal((await status()).busy, true);
+  assert.deepEqual(await replace(idle.pid), { error: "busy" });
+  assert.equal(one.last().running.length, 1);
+  one.program.receive(`stop_run ${chat}`);
+  await until(async () => !(await status()).busy);
+  assert.deepEqual(await replace(idle.pid), { replacing: true });
+  assert.equal(await one.program.ended, 0);
+});
+
 test("what runs is shown and can be stopped, a pause ends it and outlasts a restart", async (t) => {
   const one = await app(t, { paired: true });
   await one.is("ready");

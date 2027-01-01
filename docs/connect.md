@@ -455,9 +455,8 @@ prüft die Hülle vor der Übernahme eines eigenen LaunchAgent die Zuordnung zu
 `CONSENS_HOME` und den tatsächlichen Status des Anmeldeobjekts. Ohne Freigabe
 bleibt der alte Dienst in Betrieb, das Menü bietet einen neuen Versuch an.
 Die Hülle übergibt den bestätigten Pfad als `CONSENS_ADOPT`. Bei laufender
-Arbeit oder einer Fassung ohne Auskunft darüber fragt die App ausdrücklich,
-ob sie laufende Antworten und Projekte beenden darf. Abbrechen behält den
-Dienst. Ein zunächst freier Prozess prüft beim Stopp noch einmal, ob eine
+Arbeit oder einer Fassung ohne Auskunft darüber verschiebt der Mac den Wechsel,
+unter Windows ist die ausdrückliche Bestätigung einer Unterbrechung nötig. Ein zunächst freier Prozess prüft beim Stopp noch einmal, ob eine
 Antwort oder ein Projekt begonnen hat. Ein belegter Socket ohne Antwort
 verhindert die Übernahme. Das Programm merkt sich die Übergabe über `adopt`
 in `settings.json`. Eine ältere Hülle darf ohne Kennung keinen neuen
@@ -530,14 +529,19 @@ nur zum Probieren.
   einschließlich G2, Gatekeeper und der Rechte je Prozessor. Die fertige Datei
   bleibt lokal unter `desktop/target/pack`. Eine Veröffentlichung ist ein eigener Schritt.
   Mehr Rechte als `allow-jit` bekommt nur Node für Intel (`allow-unsigned-executable-memory`);
-  ohne das startet es nicht. Aus Downloads oder dem DMG gestartet
-  kopiert sich die App nach Programme und startet dort neu; so ersetzt auch eine neue
-  Fassung die alte (`desktop/src/system/mac_move.rs`). Das Ziel heißt immer
-  `consens.app`, gleich wie der Download heißt; ersetzt wird nur eine App mit unserer
-  Bundle-ID, sonst nimmt sie den Programme-Ordner des Benutzers. Die alte Fassung bleibt
-  als `.consens-old.app` daneben, bis das Programm der neuen geantwortet hat. Geschieht
-  das 60 s lang nicht, kommt sie zurück; ein abgebrochener Umzug wird beim nächsten
-  nachgeholt.
+  die Gegenprobe mit der eingebetteten Laufzeit steht im Intel-Paketlauf.
+  Beim Doppelklick prüft `desktop/src/system/mac_move.rs` die Signatur und
+  Versionsnummer. Eine vorhandene App darf nur eine neuere Developer-ID-Fassung
+  desselben Teams ersetzen. Provisorisch signierte Testkopien dürfen nur gleichartige
+  Testkopien mit bytegleicher Node-Laufzeit ersetzen. Bei der Erstinstallation dient
+  der persönliche Programme-Ordner als Alternative zum gemeinsamen Ordner.
+  Die Kopie behält die Quarantänemarkierung und wird vor dem Tausch geprüft.
+  Erst dann darf die laufende App nach eigener letzter Leerlaufprüfung enden.
+  Beide Verzeichnisse tauschen atomar ihre Plätze. Die alte Fassung bleibt
+  bis zur Startmeldung in `.consens-install`. Falls die neue nicht startet und
+  kein Prozess mehr läuft, tauscht der Download nach einer Minute zurück.
+  Unklare Sicherungen bleiben erhalten. Bei einem Hindernis nennt ein Fenster
+  den nächsten Schritt. Aus dem Download selbst arbeitet die App nicht.
 - Windows: MSIX für den Microsoft Store, der es signiert und aktualisiert. Name und
   Herausgeber kommen aus dem Partner Center. Ein eigenes Installationsprogramm gibt es
   nicht: Unsigniert würde Windows davor warnen. Der Ordner aus

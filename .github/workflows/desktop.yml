@@ -116,9 +116,11 @@ jobs:
       - name: Rust
         working-directory: desktop
         run: |
-          cargo fmt -- --check
-          cargo clippy --locked --all-targets --features picture -- -D warnings
+          failed=0
+          cargo fmt -- --check || failed=1
+          cargo clippy --locked --all-targets --features picture -- -D warnings || failed=1
           cargo test --locked
+          exit "$failed"
       - id: connect
         if: ${{ !inputs.mac_packages }}
         run: npm run test:connect

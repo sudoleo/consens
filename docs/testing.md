@@ -1075,7 +1075,7 @@ Push oder PR. Die Tests aus `tests/connect/` laufen auf Linux trotzdem bei jedem
 Für das gemeinsame Mac-Paket allein dient `gh workflow run desktop.yml --ref <branch> -f mac_packages=true`.
 Der erste Mac baut die App, prüft die Rechte beider Prozessoren und startet sie aus dem
 fertigen Test-DMG. Der zweite Mac mit dem anderen Prozessor lädt dasselbe DMG. Mit zusätzlichem `-f mac=macos-15-intel` baut Intel zuerst. Beide prüfen den Umzug nach Programme,
-Update und Rückfall. Die Texterkennung von macOS prüft in der Aufnahme, dass Finder den Doppelklick und das Ziel in beiden Sprachen anzeigt. Die Finder-Aufnahmen liegen in `mac-pictures` und `mac-other-pictures`.
+Update und Rückfall, einen beschäftigten Dienst, einen älteren Download und eine unvollständige Sicherung. Finder wird hell und dunkel aufgenommen. Die Texterkennung von macOS prüft in der Aufnahme, dass Finder den Doppelklick und das Ziel in beiden Sprachen anzeigt. Die Finder-Aufnahmen liegen in `mac-pictures` und `mac-other-pictures`.
 `desktop/tests/mac-package.test.mjs` prüft das Bauprotokoll, die Dateiliste, Apple-Antworten
 mit Attrappen und auf dem zweiten Mac auch das erneute Verpacken mit Testsignaturen.
 Nur der lokale Befehl in `docs/connect.md` („Verteilung“) braucht persönliche

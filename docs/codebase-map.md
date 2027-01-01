@@ -17668,8 +17668,8 @@ Verteilung in [`docs/connect.md`](connect.md#einrichten-ohne-terminal-mac-und-wi
   `repair` nur den Dienst. Mit Installationscode prüft `pair.mjs` das Konto.
   Nur nach einem ausdrücklichen Ja und gespeicherter neuer Freigabe ersetzt
   der Installer die Verbindung. Vor der Übernahme eines Dienstes prüft die
-  Desktop-App `status.busy`. Bei unbekannter oder laufender Arbeit braucht sie
-  die ausdrückliche Bestätigung der Unterbrechung. Sonst prüft `work.mjs`
+  Desktop-App `status.busy`. Bei unbekannter oder laufender Arbeit verschiebt
+  der Mac den Wechsel. Windows fragt vor der Unterbrechung. Sonst prüft `work.mjs`
   nochmals beim Stopp, ob es noch frei ist. Der Desktopstatus enthält
   `autostart` und `update.available`. Unter dem Lock von `device.json` müssen
   Versuch und bisherige Verbindung noch stimmen, sonst gibt das Programm den
@@ -17690,6 +17690,10 @@ Verteilung in [`docs/connect.md`](connect.md#einrichten-ohne-terminal-mac-und-wi
   `mac_source` einen sauberen Bau des genannten Hauptbranch-Commits samt Connect-
   Freigabeprüfung. Nur lokal entstehen mit Schlüsselbund und Apple-Beglaubigung
   die endgültigen Signaturen. Einrichtung unter „Verteilung“ in `docs/connect.md`.
+  `mac_move.rs` bereitet die Kopie in Programme vor, prüft Herausgeber und Version
+  und tauscht die Verzeichnisse atomar. `desktop.mjs` meldet `busy` und `parent`
+  und prüft beim Kommando `replace` die Prozessnummer und laufende Arbeit erneut.
+  `stay.rs` bestätigt den Start der neuen Kopie nach der ersten Programmmeldung.
   Der Job `windows-plans` prüft auf x64 und ARM64 die Ersteinrichtung ohne Administratorrechte.
   `dev.ps1 check windows-plans` startet `desktop/tests/windows-plans.ps1` auf kurzlebigen Windows-Runnern.
   Es startet `desktop/tests/windows-plans.mjs` unter einem frischen Standardkonto mit den

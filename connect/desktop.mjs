@@ -47,8 +47,14 @@ async function confirmHandover() {
   const text = de ? "Die Übernahme beendet laufende Antworten und Projekte. Trotzdem jetzt übernehmen?"
     : "Moving now will stop any running replies and projects. Continue?";
   if (process.platform === "darwin") {
-    const { said } = show({ title, text, buttons: de ? ["Abbrechen", "Jetzt übernehmen"] : ["Cancel", "Move now"] });
-    return (await said)?.button === 1;
+    const { said } = show({
+      title: de ? "Später zu consens wechseln?" : "Switch to consens later?",
+      text: de ? "Connect läuft weiter. Öffne consens erneut, wenn alle Antworten und Projekte fertig sind."
+        : "Connect will keep running. Open consens again when all replies and projects have finished.",
+      buttons: [de ? "Fenster schließen" : "Close window"],
+    });
+    await said;
+    return false;
   }
   if (process.platform !== "win32") return false;
   const script = `Add-Type -AssemblyName PresentationFramework; [Windows.MessageBox]::Show('${text}', '${title}', 'YesNo', 'Warning', 'No')`;
@@ -78,6 +84,10 @@ export class Desktop {
     this.typed = { attempt: "", state: "" };
   }
 
+  get busy() {
+    return Boolean(this.attempt || (this.app && (!this.app.idle || this.app.running.active.length)));
+  }
+
   /** Resolves to false when another desktop app is at work here already. */
   async start() {
     const other = await tell(this.paths, "status", { timeout: 3000 });
@@ -94,6 +104,7 @@ export class Desktop {
       const idle = other.busy === false && !other.update?.holding?.answers;
       if (!idle && !await this.confirmInterruption()) return false;
       const reply = await tell(this.paths, `stop ${JSON.stringify({ pid: other.pid, idle })}`, { timeout: 5000 });
+      if (reply?.error === "busy" && process.platform === "darwin" && this.confirmInterruption === confirmHandover) await this.confirmInterruption();
       if (!reply || reply.error) return false;
     }
     if (served) {
@@ -110,7 +121,13 @@ export class Desktop {
     // One that ends lets go of its place last, and one that hangs keeps it.
     for (let i = 0; (other || served) && i < 100 && await taken(this.paths); i += 1) await new Promise((resolve) => { setTimeout(resolve, 100); });
     this.door = await listen(this.paths, {
-      status: () => ({ host: "desktop", autostart: this.autostart, update: { available: this.newest }, pid: process.pid, version: VERSION, online: Boolean(this.app?.link.up), stopping: Boolean(this.app?.runs.consens.stopping), keptOther: this.app?.runs.projects.made?.keptOther, allowed: this.app?.providers.allowed || [], providers: this.app?.providers.shown() || {}, pairing: this.typed }),
+      // A late answer may have started while Finder was copying the app.
+      replace: request => {
+        if (request?.pid !== process.pid || this.busy) return { error: "busy" };
+        this.finish(0);
+        return { replacing: true };
+      },
+      status: () => ({ host: "desktop", busy: this.busy, parent: process.ppid, autostart: this.autostart, update: { available: this.newest }, pid: process.pid, version: VERSION, online: Boolean(this.app?.link.up), stopping: Boolean(this.app?.runs.consens.stopping), keptOther: this.app?.runs.projects.made?.keptOther, allowed: this.app?.providers.allowed || [], providers: this.app?.providers.shown() || {}, pairing: this.typed }),
       login: () => { this.app?.providers.login(); return { started: Boolean(this.app) }; },
       logout: async () => ({ revoked: this.app ? await this.app.logout() : false }),
       refresh: async () => { await this.app?.providers.seen(); return {}; },

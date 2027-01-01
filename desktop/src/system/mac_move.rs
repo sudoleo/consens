@@ -1,87 +1,164 @@
-//! Opened from the downloads or a disk image, the app moves itself to where
-//! apps live and starts again there. An older copy is kept beside it until the
-//! new one has really begun, and comes back when it does not.
+//! Only the download owns the exchange. Its private directory holds the previous
+//! version until the copy in Applications has heard from its program.
+use std::ffi::CString;
+use std::fs;
+use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
+use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::{DirBuilderExt, MetadataExt};
+use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
+use objc2::msg_send;
 use objc2::rc::Retained;
+use objc2::runtime::{AnyClass, AnyObject};
 use objc2_app_kit::NSRunningApplication;
 use objc2_foundation::NSString;
+use serde_json::{Value, json};
 
 const ID: &str = "io.consens.desktop";
-/// Never the name of the download: that one can be "consens 2.app" or anything else.
 const NAME: &str = "consens.app";
-const NEW: &str = ".consens-new.app";
-const OLD: &str = ".consens-old.app";
-const GONE: &str = ".consens-gone.app";
-/// macOS checks a new app before its first start, which takes a while on an old Mac.
+const STAGE: &str = ".consens-install";
+const LEGACY: &str = ".consens-old.app";
 const PATIENCE: Duration = Duration::from_secs(60);
+const TRIAL: &str = "--consens-trial";
 
-fn done(command: &mut Command) -> bool {
-    command.status().is_ok_and(|status| status.success())
+#[derive(Debug, PartialEq)]
+enum Issue {
+    Busy,
+    Unknown,
+    Older,
+    Permission,
+    Space,
+    Different,
+    Backup,
+    Start,
 }
 
-fn ours(app: &Path) -> bool {
-    let found = Command::new("/usr/bin/plutil").args(["-extract", "CFBundleIdentifier", "raw", "-o", "-"]).arg(app.join("Contents").join("Info.plist")).output();
-    found.is_ok_and(|found| found.status.success() && String::from_utf8_lossy(&found.stdout).trim() == ID)
+type Result<T> = std::result::Result<T, Issue>;
+
+impl From<std::io::Error> for Issue {
+    fn from(error: std::io::Error) -> Self {
+        match error.raw_os_error() {
+            Some(libc::ENOSPC | libc::EDQUOT) => Self::Space,
+            _ => Self::Permission,
+        }
+    }
 }
 
-/// Out of the way first: an app that is half deleted must not stand under its name.
-fn discard(app: &Path) -> bool {
-    let gone = app.with_file_name(GONE);
-    let _ = std::fs::remove_dir_all(&gone);
-    let moved = std::fs::rename(app, &gone).is_ok();
-    let _ = std::fs::remove_dir_all(&gone);
-    moved
+impl Issue {
+    fn message(&self, de: bool) -> (&'static str, &'static str, &'static str) {
+        match (self, de) {
+            (Self::Busy, true) => ("Download schließen?", "consens arbeitet noch. Öffne den Download erneut, wenn alle Antworten und Projekte fertig sind.", "Download schließen"),
+            (Self::Busy, false) => ("Close the download?", "consens is still working. Open the download again when all replies and projects have finished.", "Close download"),
+            (Self::Unknown, true) => ("Download schließen?", "consens läuft noch. Beende die App nach der letzten Antwort und öffne den Download erneut.", "Download schließen"),
+            (Self::Unknown, false) => ("Close the download?", "consens is still running. Quit the app after the last reply and open the download again.", "Close download"),
+            (Self::Older, true) => ("Installierte App öffnen?", "Auf deinem Mac ist bereits diese oder eine neuere Version von consens installiert.", "consens öffnen"),
+            (Self::Older, false) => ("Open the installed app?", "This version of consens or a newer one is already on your Mac.", "Open consens"),
+            (Self::Permission, true) => ("Programme im Finder zeigen?", "Du kannst hier keine Apps installieren. Bitte die Person, die diesen Mac verwaltet, um Schreibzugriff auf diesen Ordner.", "Ordner zeigen"),
+            (Self::Permission, false) => ("Show Applications in Finder?", "You can’t install apps here. Ask the person who manages this Mac for permission to write to this folder.", "Show folder"),
+            (Self::Space, true) => ("Speicherplatz prüfen?", "Für consens ist zu wenig Platz auf deinem Mac. Öffne den Download erneut, sobald Platz frei ist.", "Speicher öffnen"),
+            (Self::Space, false) => ("Check available storage?", "There’s too little space on your Mac for consens. Open the download again after freeing up some space.", "Open Storage"),
+            (Self::Different, true) => ("App im Finder zeigen?", "Diese Kopie von consens lässt sich nicht überprüfen. Sie bleibt unverändert.", "App zeigen"),
+            (Self::Different, false) => ("Show the app in Finder?", "This copy of consens couldn’t be verified. It will stay as it is.", "Show app"),
+            (Self::Backup, true) => ("Sicherung im Finder zeigen?", "consens konnte die Installation nicht abschließen. Bewahre die Sicherung auf und wende dich an den Support.", "Sicherung zeigen"),
+            (Self::Backup, false) => ("Show the backup in Finder?", "consens couldn’t finish the installation. Keep the backup and contact support.", "Show backup"),
+            (Self::Start, true) => ("Programme im Finder zeigen?", "consens konnte nicht starten. Öffne die App im Ordner „Programme“ erneut.", "Ordner zeigen"),
+            (Self::Start, false) => ("Show Applications in Finder?", "consens couldn’t start. Try opening the app again in Applications.", "Show folder"),
+        }
+    }
+
+    fn show(&self, folder: &Path) {
+        let de = super::mac::language().starts_with("de");
+        let (question, text, action) = self.message(de);
+        let Some(class) = AnyClass::get(c"NSAlert") else { return };
+        super::mac::to_front();
+        let close = matches!(self, Self::Busy | Self::Unknown);
+        // No default key equivalent. A Return intended for another window must not accept.
+        let choice: isize = unsafe {
+            let alert: Retained<AnyObject> = msg_send![class, new];
+            let _: () = msg_send![&*alert, setMessageText: &*NSString::from_str(question)];
+            let _: () = msg_send![&*alert, setInformativeText: &*NSString::from_str(text)];
+            let cancel = if de { "Abbrechen" } else { "Cancel" };
+            for label in [action, cancel].into_iter().take(if close { 1 } else { 2 }) {
+                let button: Retained<AnyObject> = msg_send![&*alert, addButtonWithTitle: &*NSString::from_str(label)];
+                let _: () = msg_send![&*button, setKeyEquivalent: &*NSString::from_str("")];
+            }
+            msg_send![&*alert, runModal]
+        };
+        if choice != 1000 || close {
+            return;
+        }
+        let mut open = Command::new("/usr/bin/open");
+        match self {
+            Self::Space => open.arg("x-apple.systempreferences:com.apple.settings.Storage"),
+            Self::Backup => open.arg("-R").arg(if present(&folder.join(LEGACY)) { folder.join(LEGACY) } else { folder.join(STAGE) }),
+            Self::Different => open.arg("-R").arg(folder.join(NAME)),
+            Self::Older => open.arg(folder.join(NAME)),
+            _ => open.arg(folder),
+        };
+        let _ = open.status();
+    }
 }
 
-/// Complete or not at all. A copy that was there lies beside the new one afterwards.
-fn move_into(app: &Path, folder: &Path) -> Option<PathBuf> {
-    let (there, fresh, old) = (folder.join(NAME), folder.join(NEW), folder.join(OLD));
-    std::fs::create_dir_all(folder).ok()?;
-    // Left by a move that was cut short: the last copy known to work.
-    if old.exists() && !there.exists() {
-        std::fs::rename(&old, &there).ok()?;
-    }
-    if there.exists() && !ours(&there) {
-        return None;
-    }
-    let _ = std::fs::remove_dir_all(&fresh);
-    if !done(Command::new("/usr/bin/ditto").arg(app).arg(&fresh)) || !ours(&fresh) {
-        let _ = std::fs::remove_dir_all(&fresh);
-        return None;
-    }
-    // The person has opened it and macOS has agreed; it would ask a second time for the copy.
-    done(Command::new("/usr/bin/xattr").args(["-dr", "com.apple.quarantine"]).arg(&fresh));
-    // With both there, the one in the middle has never begun and is not worth keeping.
-    let free = if !there.exists() {
-        true
-    } else if old.exists() {
-        discard(&there)
-    } else {
-        std::fs::rename(&there, &old).is_ok()
-    };
-    if free && std::fs::rename(&fresh, &there).is_ok() {
-        return Some(there);
-    }
-    if !there.exists() {
-        // Should this fail as well, the old copy stays where the next move finds it.
-        let _ = std::fs::rename(&old, &there);
-    }
-    let _ = std::fs::remove_dir_all(&fresh);
-    None
+fn present(path: &Path) -> bool {
+    !matches!(fs::symlink_metadata(path), Err(e) if e.kind() == ErrorKind::NotFound)
 }
 
-/// The new copy has not begun: the old one takes its place again.
-fn put_back(folder: &Path) -> bool {
-    let (there, old) = (folder.join(NAME), folder.join(OLD));
-    old.exists() && (!there.exists() || discard(&there)) && std::fs::rename(&old, &there).is_ok()
+fn field(app: &Path, name: &str) -> Result<String> {
+    let output = Command::new("/usr/bin/plutil").args(["-extract", name, "raw", "-o", "-"]).arg(app.join("Contents/Info.plist")).output()?;
+    if !output.status.success() {
+        return Err(Issue::Different);
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
 }
 
-fn others() -> Vec<Retained<NSRunningApplication>> {
-    let own = std::process::id() as i32;
-    NSRunningApplication::runningApplicationsWithBundleIdentifier(&NSString::from_str(ID)).iter().filter(|other| other.processIdentifier() != own).collect()
+fn version(text: &str) -> Result<[u32; 3]> {
+    let parts: Vec<_> = text.split('.').map(str::parse::<u32>).collect::<std::result::Result<_, _>>().map_err(|_| Issue::Different)?;
+    parts.try_into().map_err(|_| Issue::Different)
+}
+
+#[derive(Debug, PartialEq)]
+struct Copy {
+    version: [u32; 3],
+    test: bool,
+    inode: u64,
+    hash: String,
+}
+
+fn inspect(app: &Path) -> Result<Copy> {
+    let info = fs::symlink_metadata(app).map_err(|_| Issue::Different)?;
+    if !info.is_dir() || field(app, "CFBundleIdentifier")? != ID || field(app, "CFBundleExecutable")? != "consens" {
+        return Err(Issue::Different);
+    }
+    let version = version(&field(app, "CFBundleVersion")?)?;
+    let description = Command::new("/usr/bin/codesign").arg("-dvvv").arg(app).output()?;
+    let details = String::from_utf8_lossy(&description.stderr);
+    let test = details.lines().any(|line| line == "Signature=adhoc");
+    let hash = details.lines().find_map(|line| line.strip_prefix("CDHash=")).ok_or(Issue::Different)?.to_owned();
+    let mut verify = Command::new("/usr/bin/codesign");
+    verify.args(["--verify", "--deep", "--strict", "--all-architectures"]);
+    if !test {
+        let team = include_str!("../../mac/team.txt").trim();
+        verify.arg(format!(r#"-R=anchor apple generic and identifier "{ID}" and certificate leaf[subject.OU] = "{team}" and certificate leaf[field.1.2.840.113635.100.6.1.13] exists"#));
+    }
+    if !description.status.success() || !verify.arg(app).status()?.success() {
+        return Err(Issue::Different);
+    }
+    Ok(Copy { version, test, inode: info.ino(), hash })
+}
+
+fn compatible(source: &Path, next: &Copy, installed: &Path, before: &Copy) -> Result<()> {
+    // Test copies only exchange with test copies carrying the exact same embedded runtime.
+    let runtime = "Contents/MacOS/consens-connect";
+    if next.test != before.test || (next.test && !Command::new("/usr/bin/cmp").arg("-s").arg(source.join(runtime)).arg(installed.join(runtime)).status()?.success()) {
+        return Err(Issue::Different);
+    }
+    if next.version <= before.version {
+        return Err(Issue::Older);
+    }
+    Ok(())
 }
 
 fn until(limit: Duration, reached: impl Fn() -> bool) -> bool {
@@ -95,168 +172,358 @@ fn until(limit: Duration, reached: impl Fn() -> bool) -> bool {
     true
 }
 
-/// The program under it ends with it.
-fn end(others: &[Retained<NSRunningApplication>]) {
-    // Not `isTerminated`, which only changes while an event loop runs.
-    let ended = || others.iter().all(|other| unsafe { libc::kill(other.processIdentifier(), 0) } != 0);
-    others.iter().for_each(|other| {
-        other.terminate();
-    });
-    if !until(Duration::from_secs(10), ended) {
-        others.iter().for_each(|other| {
-            other.forceTerminate();
-        });
-        until(Duration::from_secs(5), ended);
+fn others() -> bool {
+    let own = std::process::id() as i32;
+    NSRunningApplication::runningApplicationsWithBundleIdentifier(&NSString::from_str(ID)).iter().any(|other| other.processIdentifier() != own)
+}
+
+fn request(socket: &Path, line: &str) -> Result<Option<Value>> {
+    let mut stream = match UnixStream::connect(socket) {
+        Ok(stream) => stream,
+        Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::ConnectionRefused) => return Ok(None),
+        Err(_) => return Err(Issue::Unknown),
+    };
+    let wait = Some(Duration::from_secs(3));
+    stream.set_read_timeout(wait)?;
+    stream.set_write_timeout(wait)?;
+    writeln!(stream, "{line}").map_err(|_| Issue::Unknown)?;
+    let mut reply = String::new();
+    BufReader::new(stream.take(128 * 1024)).read_line(&mut reply).map_err(|_| Issue::Unknown)?;
+    serde_json::from_str(&reply).map(Some).map_err(|_| Issue::Unknown)
+}
+
+fn status(socket: &Path) -> Result<Option<Value>> {
+    let Some(answer) = request(socket, "status")? else {
+        return if others() { Err(Issue::Unknown) } else { Ok(None) };
+    };
+    match answer["busy"].as_bool() {
+        Some(true) => Err(Issue::Busy),
+        Some(false) if answer["update"]["holding"]["answers"].as_u64().unwrap_or_default() == 0 => Ok(Some(answer)),
+        _ => Err(Issue::Unknown),
     }
 }
 
-/// With LSMultipleInstancesProhibited in Info.plist this would report success and start nothing while this process still runs.
-fn open(app: &Path) -> bool {
-    done(Command::new("/usr/bin/open").arg("-n").arg(app))
+// The terminal service keeps its own handover with an idle check at the moment it stops.
+fn release(socket: &Path, update: bool) -> Result<bool> {
+    let Some(current) = status(socket)? else { return Ok(false) };
+    if current["host"] != "desktop" {
+        return Ok(false);
+    }
+    let pid = current["pid"].as_u64().ok_or(Issue::Unknown)?;
+    let parent = current["parent"].as_u64().ok_or(Issue::Unknown)?;
+    if !update || parent == 0 {
+        return Err(Issue::Unknown);
+    }
+    let command = format!("replace {}", json!({ "pid": pid }));
+    let response = request(socket, &command)?.ok_or(Issue::Unknown)?;
+    if response["replacing"] != true {
+        return Err(Issue::Busy);
+    }
+    if !until(Duration::from_secs(15), || unsafe { libc::kill(parent as i32, 0) } != 0 && matches!(request(socket, "status"), Ok(None))) {
+        return Err(Issue::Unknown);
+    }
+    Ok(true)
 }
 
-/// This bundle, when it is one.
+fn socket(home: &Path) -> PathBuf {
+    let root = std::env::var_os("CONSENS_HOME").map(PathBuf::from).unwrap_or_else(|| home.join(".consens"));
+    let file = root.join("connect.sock");
+    if file.as_os_str().len() < 100 {
+        return file;
+    }
+    // Same fallback address as connect/control.mjs for long home directories.
+    unsafe extern "C" {
+        fn CC_SHA256(bytes: *const u8, len: u32, digest: *mut u8) -> *mut u8;
+    }
+    let bytes = root.as_os_str().as_bytes();
+    let mut digest = [0; 32];
+    unsafe { CC_SHA256(bytes.as_ptr(), bytes.len() as u32, digest.as_mut_ptr()) };
+    let key = format!("{:016x}", u64::from_be_bytes(digest[..8].try_into().unwrap()));
+    PathBuf::from(format!("/tmp/consens-{key}.sock"))
+}
+
+// macOS can exchange both directories as one filesystem operation. A first install must not overwrite a concurrent one.
+fn exchange(from: &Path, to: &Path, existing: bool) -> Result<()> {
+    unsafe extern "C" {
+        fn renamex_np(from: *const libc::c_char, to: *const libc::c_char, flags: u32) -> i32;
+    }
+    let from = CString::new(from.as_os_str().as_bytes()).map_err(|_| Issue::Permission)?;
+    let to = CString::new(to.as_os_str().as_bytes()).map_err(|_| Issue::Permission)?;
+    const RENAME_SWAP: u32 = 2;
+    const RENAME_EXCL: u32 = 4;
+    let flags = if existing { RENAME_SWAP } else { RENAME_EXCL };
+    if unsafe { renamex_np(from.as_ptr(), to.as_ptr(), flags) } == 0 {
+        Ok(())
+    } else {
+        Err(std::io::Error::last_os_error().into())
+    }
+}
+
+fn open(app: &Path, trial: bool) -> bool {
+    let mut command = Command::new("/usr/bin/open");
+    command.arg("-n").arg(app);
+    if trial {
+        command.args(["--args", TRIAL]);
+    }
+    command.status().is_ok_and(|status| status.success())
+}
+
+fn prepare(app: &Path, fresh: &Path, expected: &Copy) -> Result<Copy> {
+    let copy = Command::new("/usr/bin/ditto").env_remove("DITTONORSRC").env("LC_ALL", "C").arg("--qtn").arg(app).arg(fresh).output()?;
+    if !copy.status.success() {
+        let reason = String::from_utf8_lossy(&copy.stderr);
+        return Err(if reason.contains("No space left") || reason.contains("quota exceeded") { Issue::Space } else { Issue::Permission });
+    }
+    let next = inspect(fresh)?;
+    if next.hash != expected.hash || next.test != expected.test || next.version != expected.version {
+        return Err(Issue::Different);
+    }
+    Ok(next)
+}
+
+fn same(app: &Path, expected: &Copy) -> bool {
+    inspect(app).as_ref() == Ok(expected)
+}
+
+fn install(app: &Path, folder: &Path, socket: &Path) -> Result<()> {
+    let there = folder.join(NAME);
+    let stage = folder.join(STAGE);
+    let fresh = stage.join(NAME);
+    if present(&folder.join(LEGACY)) || present(&stage) {
+        return Err(Issue::Backup);
+    }
+    let source = inspect(app)?;
+    let previous = if present(&there) {
+        let before = inspect(&there)?;
+        compatible(app, &source, &there, &before)?;
+        Some(before)
+    } else {
+        None
+    };
+    if let Some(active) = status(socket)?
+        && let Some(running) = active["version"].as_str()
+        && version(running)? > source.version
+    {
+        return Err(Issue::Unknown);
+    }
+    fs::create_dir_all(folder)?;
+    if !fs::symlink_metadata(folder)?.is_dir() {
+        return Err(Issue::Permission);
+    }
+    fs::DirBuilder::new().mode(0o700).create(&stage)?;
+    let mut stopped = false;
+    let prepared = (|| {
+        let next = prepare(app, &fresh, &source)?;
+        if let Some(old) = &previous
+            && !same(&there, old)
+        {
+            return Err(Issue::Different);
+        }
+        stopped = release(socket, previous.is_some())?;
+        exchange(&fresh, &there, previous.is_some())?;
+        Ok(next)
+    })();
+    let next = match prepared {
+        Ok(next) => next,
+        Err(error) => {
+            let _ = fs::remove_dir_all(&stage);
+            if stopped && previous.as_ref().is_some_and(|old| same(&there, old)) {
+                open(&there, false);
+            }
+            return Err(error);
+        }
+    };
+    if !same(&there, &next) || previous.as_ref().is_some_and(|old| !same(&fresh, old)) {
+        return Err(Issue::Backup);
+    }
+    let Some(old) = previous else {
+        let _ = fs::remove_dir(&stage);
+        return if open(&there, false) { Ok(()) } else { Err(Issue::Start) };
+    };
+    let ready = stage.join("started");
+    let started = open(&there, true) && until(PATIENCE, || ready.is_file());
+    if !started && !until(Duration::from_secs(8), || !others() || ready.is_file()) {
+        return Err(Issue::Backup);
+    }
+    if !same(&fresh, &old) || !same(&there, &next) {
+        return Err(Issue::Backup);
+    }
+    if !ready.is_file() {
+        if others() {
+            return Err(Issue::Backup);
+        }
+        exchange(&fresh, &there, true).map_err(|_| Issue::Backup)?;
+        if !same(&there, &old) || !same(&fresh, &next) || !open(&there, false) {
+            return Err(Issue::Backup);
+        }
+    }
+    fs::remove_dir_all(&stage).map_err(|_| Issue::Backup)?;
+    Ok(())
+}
+
 fn bundle() -> Option<PathBuf> {
     let app = std::env::current_exe().ok()?.canonicalize().ok()?.ancestors().nth(3)?.to_path_buf();
     app.extension().is_some_and(|end| end == "app").then_some(app)
 }
 
-/// Returns true when another copy has taken over.
+fn occupied(folder: &Path) -> bool {
+    [NAME, LEGACY, STAGE].iter().any(|name| present(&folder.join(name)))
+}
+
+/// A download never becomes the running app itself.
 pub fn settle() -> bool {
     let (Some(home), Some(app)) = (std::env::var_os("HOME").map(PathBuf::from), bundle()) else { return false };
-    // macOS runs an app it does not know yet from a random read-only place.
     let passing = app.starts_with("/Volumes") || app.starts_with(home.join("Downloads")) || app.components().any(|part| part.as_os_str() == "AppTranslocation");
-    if !passing || !ours(&app) {
+    if !passing {
         return false;
     }
-    end(&others());
-    let Some(there) = [PathBuf::from("/Applications"), home.join("Applications")].iter().find_map(|folder| move_into(&app, folder)) else { return false };
-    let old = there.with_file_name(OLD);
-    let opened = open(&there);
-    if !old.exists() || (opened && until(PATIENCE, || !old.exists())) {
-        return opened;
+    let system = Path::new("/Applications");
+    let personal = home.join("Applications");
+    let socket = socket(&home);
+    let folder = if occupied(&personal) && !occupied(system) { &personal } else { system };
+    let mut result = install(&app, folder, &socket);
+    let mut target = folder;
+    if result == Err(Issue::Permission) && folder == system && !occupied(system) && !occupied(&personal) {
+        target = &personal;
+        result = install(&app, target, &socket);
     }
-    end(&others());
-    // It may have begun in this very moment; then its own copy is what there is.
-    let _ = there.parent().is_some_and(put_back);
-    open(&there)
+    if let Err(issue) = result {
+        issue.show(target);
+    }
+    true
 }
 
-fn kept(name: &str) -> Option<PathBuf> {
-    let app = bundle()?;
-    let found = app.with_file_name(name);
-    (app.file_name()? == NAME && found.exists()).then_some(found)
-}
-
-/// This copy is new here and the one before it still waits beside it.
 pub fn on_trial() -> bool {
-    kept(OLD).is_some()
+    std::env::args_os().nth(1).is_some_and(|argument| argument == TRIAL)
 }
 
-/// The program has answered: the copy before this one is not needed any more.
 pub fn proven() {
-    let old = kept(OLD);
-    if old.is_none() && kept(GONE).is_none() {
-        return;
+    if on_trial()
+        && let Some(app) = bundle()
+        && app.file_name().is_some_and(|name| name == NAME)
+    {
+        let _ = fs::File::create_new(app.with_file_name(STAGE).join("started"));
     }
-    let Some(app) = bundle() else { return };
-    // At once under another name, which is what the waiting copy looks for.
-    let gone = app.with_file_name(GONE);
-    if let Some(old) = old {
-        let _ = std::fs::remove_dir_all(&gone);
-        let _ = std::fs::rename(old, &gone);
-    }
-    std::thread::spawn(move || std::fs::remove_dir_all(gone));
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::os::unix::fs::symlink;
+    use std::os::unix::net::UnixListener;
 
     struct Place(PathBuf);
 
     impl Place {
         fn new(name: &str) -> Self {
-            let place = std::env::temp_dir().join(format!("consens-{name}-{}", std::process::id()));
-            let _ = std::fs::remove_dir_all(&place);
-            std::fs::create_dir_all(place.join("Applications")).unwrap();
-            Self(place)
+            let path = PathBuf::from(format!("/tmp/consens-move-{}-{name}", std::process::id()));
+            fs::DirBuilder::new().mode(0o700).create(&path).unwrap();
+            Self(path)
         }
 
-        fn folder(&self) -> PathBuf {
-            self.0.join("Applications")
-        }
-
-        /// An app that is only its name and a word to tell it by.
-        fn app(&self, at: &str, id: &str, word: &str) -> PathBuf {
-            let app = self.0.join(at);
-            std::fs::create_dir_all(app.join("Contents")).unwrap();
-            std::fs::write(app.join("Contents").join("Info.plist"), format!("<plist version=\"1.0\"><dict><key>CFBundleIdentifier</key><string>{id}</string></dict></plist>")).unwrap();
-            std::fs::write(app.join("word"), word).unwrap();
+        fn app(&self, name: &str, version: &str) -> PathBuf {
+            let app = self.0.join(name);
+            let contents = app.join("Contents");
+            fs::create_dir_all(contents.join("MacOS")).unwrap();
+            let plist = include_str!("../../mac/Info.plist").replace("VERSION", version);
+            fs::write(contents.join("Info.plist"), plist).unwrap();
+            fs::copy("/usr/bin/true", contents.join("MacOS/consens")).unwrap();
+            fs::copy("/usr/bin/true", contents.join("MacOS/consens-connect")).unwrap();
+        assert!(Command::new("/usr/bin/codesign").args(["--force", "-s", "-"]).arg(contents.join("MacOS/consens-connect")).status().unwrap().success());
+            assert!(Command::new("/usr/bin/codesign").args(["--force", "-s", "-"]).arg(&app).status().unwrap().success());
             app
-        }
-
-        fn word(&self, name: &str) -> String {
-            std::fs::read_to_string(self.folder().join(name).join("word")).unwrap_or_default()
-        }
-
-        fn names(&self) -> Vec<String> {
-            let mut names: Vec<_> = std::fs::read_dir(self.folder()).unwrap().map(|entry| entry.unwrap().file_name().into_string().unwrap()).collect();
-            names.sort();
-            names
         }
     }
 
     impl Drop for Place {
         fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0);
+            let _ = fs::remove_dir_all(&self.0);
         }
     }
 
     #[test]
-    fn the_new_copy_gets_the_fixed_name_and_the_old_one_stays_beside_it() {
-        let place = Place::new("move");
-        let app = place.app("Downloads/consens 2.app", ID, "new");
-        assert!(done(Command::new("/usr/bin/xattr").args(["-w", "com.apple.quarantine", "0081;0;x;"]).arg(&app)));
-        let there = move_into(&app, &place.folder()).unwrap();
-        assert_eq!((there.file_name().unwrap().to_str(), place.names()), (Some(NAME), vec![NAME.to_string()]));
-        let marks = Command::new("/usr/bin/xattr").arg(&there).output().unwrap();
-        assert!(!String::from_utf8_lossy(&marks.stdout).contains("quarantine"));
-
-        let newer = place.app("Downloads/consens 3.app", ID, "newer");
-        assert!(move_into(&newer, &place.folder()).is_some());
-        assert_eq!((place.word(NAME), place.word(OLD)), ("newer".into(), "new".into()));
-        assert!(put_back(&place.folder()));
-        assert_eq!((place.word(NAME), place.names()), ("new".into(), vec![NAME.to_string()]));
-        assert!(!put_back(&place.folder()));
-        assert_eq!(place.word(NAME), "new");
+    fn numeric_versions_and_publishers_must_agree() {
+        let path = Path::new("unused");
+        let copy = |text| Copy { version: version(text).unwrap(), test: false, inode: 1, hash: String::new() };
+        let old = copy("1.2.9");
+        let newer = copy("1.2.10");
+        assert!(version("1.2").is_err());
+        assert!(version("1.x.3").is_err());
+        assert_eq!(compatible(path, &newer, path, &old), Ok(()));
+        assert_eq!(compatible(path, &old, path, &newer), Err(Issue::Older));
+        assert_eq!(compatible(path, &old, path, &old), Err(Issue::Older));
+        assert_eq!(compatible(path, &Copy { test: true, ..newer }, path, &old), Err(Issue::Different));
     }
 
     #[test]
-    fn what_is_not_ours_is_neither_replaced_nor_moved_in() {
-        let place = Place::new("foreign");
-        place.app("Applications/consens.app", "com.example.consens", "theirs");
-        let app = place.app("Downloads/consens.app", ID, "new");
-        assert!(move_into(&app, &place.folder()).is_none());
-        assert_eq!((place.word(NAME), place.names()), ("theirs".into(), vec![NAME.to_string()]));
-        let other = place.app("Downloads/other.app", "com.example.other", "other");
-        assert!(move_into(&other, &place.0.join("empty")).is_none());
-        assert_eq!(std::fs::read_dir(place.0.join("empty")).unwrap().count(), 0);
-        std::fs::write(place.0.join("file"), "").unwrap();
-        assert!(move_into(&app, &place.0.join("file").join("no")).is_none());
+    fn prepare_keeps_quarantine_and_the_exchange_is_reversible() {
+        let place = Place::new("prepared");
+        let first = place.app(NAME, "1.0.0");
+        let source = place.app("from.app", "2.0.0");
+        let fresh = place.0.join("prepared.app");
+        let old = inspect(&first).unwrap();
+        assert!(Command::new("/usr/bin/xattr").args(["-w", "com.apple.quarantine", "0081;0;x;"]).arg(&source).status().unwrap().success());
+        let next = prepare(&source, &fresh, &inspect(&source).unwrap()).unwrap();
+        assert!(Command::new("/usr/bin/xattr").args(["-p", "com.apple.quarantine"]).arg(&fresh).status().unwrap().success());
+        assert!(exchange(&fresh, &first, false).is_err());
+        assert!(same(&first, &old));
+        exchange(&fresh, &first, true).unwrap();
+        assert!(same(&first, &next) && same(&fresh, &old));
+        exchange(&fresh, &first, true).unwrap();
+        assert!(same(&first, &old) && same(&fresh, &next));
+        fs::write(fresh.join("Contents/Info.plist"), "broken").unwrap();
+        assert!(!same(&fresh, &next));
     }
 
     #[test]
-    fn a_move_cut_short_never_costs_the_copy_that_worked() {
-        let place = Place::new("cut");
-        place.app("Applications/.consens-old.app", ID, "works");
-        // The copy does not succeed: the last good one is in its place again.
-        assert!(move_into(&place.0.join("Downloads/missing.app"), &place.folder()).is_none());
-        assert_eq!((place.word(NAME), place.names()), ("works".into(), vec![NAME.to_string()]));
+    fn a_backup_is_never_taken_on_its_name_alone() {
+        let place = Place::new("backup");
+        let outside = place.0.join("other");
+        fs::create_dir(&outside).unwrap();
+        fs::write(outside.join("keep"), "unchanged").unwrap();
+        for name in [LEGACY, STAGE] {
+            let link = place.0.join(name);
+            symlink(&outside, &link).unwrap();
+            assert_eq!(install(&outside, &place.0, &outside), Err(Issue::Backup));
+            assert!(link.is_symlink());
+            assert!(outside.join("keep").exists());
+            fs::remove_file(link).unwrap();
+        }
+    }
 
-        // Moved, but never begun; then the next version comes.
-        assert!(move_into(&place.app("Downloads/2.app", ID, "never began"), &place.folder()).is_some());
-        assert!(move_into(&place.app("Downloads/3.app", ID, "third"), &place.folder()).is_some());
-        assert_eq!((place.word(NAME), place.word(OLD), place.names().len()), ("third".into(), "works".into(), 2));
+    #[test]
+    fn a_running_or_unknown_answer_defers_the_move() {
+        let place = Place::new("busy");
+        let socket = place.0.join("connect.sock");
+        let listener = UnixListener::bind(&socket).unwrap();
+        let other = std::thread::spawn(move || {
+            for response in [json!({"busy":true}), json!({}), json!({"host":"desktop","pid":88,"parent":3,"busy":false}), json!({"error":"busy"})] {
+                let (mut client, _) = listener.accept().unwrap();
+                let mut line = String::new();
+                BufReader::new(&client).read_line(&mut line).unwrap();
+                if response["error"] == "busy" {
+                    assert_eq!(line, "replace {\"pid\":88}\n");
+                } else {
+                    assert_eq!(line, "status\n");
+                }
+                writeln!(client, "{response}").unwrap();
+            }
+        });
+        assert_eq!(status(&socket), Err(Issue::Busy));
+        assert_eq!(status(&socket), Err(Issue::Unknown));
+        assert_eq!(release(&socket, true), Err(Issue::Busy));
+        other.join().unwrap();
+    }
+
+    #[test]
+    fn installation_errors_offer_one_action_in_both_languages() {
+        assert_eq!(Issue::from(std::io::Error::from_raw_os_error(libc::ENOSPC)), Issue::Space);
+        assert_eq!(Issue::from(std::io::Error::from_raw_os_error(libc::EACCES)), Issue::Permission);
+        for issue in [Issue::Permission, Issue::Space, Issue::Backup, Issue::Busy, Issue::Older, Issue::Different, Issue::Start, Issue::Unknown] {
+            for de in [true, false] {
+                let (title, text, action) = issue.message(de);
+                assert!(title.ends_with('?') && !text.contains('?') && action.contains(' '));
+            }
+        }
     }
 }
