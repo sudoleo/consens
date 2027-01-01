@@ -11,7 +11,7 @@ jobs:
       matrix:
         os: [windows-latest, macos-latest, ubuntu-24.04]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@v7
         with:
@@ -21,4 +21,6 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci --ignore-scripts
-      - run: node --import ./tests/connect/no_fsync.mjs --test --test-force-exit --test-name-pattern="contents:" tests/connect/git_contents.test.mjs tests/connect/folder_tool.test.mjs
+      - run: node --import ./tests/connect/no_fsync.mjs --test --test-force-exit --test-name-pattern="boundary:" tests/connect/git_contents.test.mjs tests/connect/folder_tool.test.mjs
+      - if: always()
+        run: node tests/connect/measure_projects.mjs 10000 100000

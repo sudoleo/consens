@@ -146,3 +146,45 @@ test("contents: explicit binary attributes preserve a deliberate change of line 
   const { found } = await copies.changed(copies.get(id));
   assert.equal(found[0].how, "clash");
 });
+
+test("boundary: an in-place save in the same second cannot be merged over", async t => {
+  const { project, merge, save, head } = await setup(t);
+  save("theirs");
+  const was = head();
+  // Git on some systems records ctime in whole seconds. Refresh the entry and
+  // immediately write to the same inode while that second still lasts.
+  write(project, "base");
+  git(project, "add", "a");
+  restoreTime(project);
+  git(project, "update-index", "--refresh");
+  write(project, "mine");
+  restoreTime(project);
+  const result = await merge().then(() => "merged", e => e.code);
+  assert.deepEqual([result, read(project), head()], ["merge_open", "mine", was]);
+});
+
+test("boundary: an editor can create an ignored file just as Git prepares the new index", async t => {
+  const { project, merge, save, head, trees } = await setup(t);
+  save("branch", ".env");
+  const was = head(), holding = trees.holding.bind(trees);
+  trees.holding = (to, work) => holding(to, ask => work((...args) => {
+    if (args[0] === "read-tree") write(project, "saved", ".env");
+    return ask(...args);
+  }));
+  const result = await merge().then(() => "merged", e => e.code);
+  assert.deepEqual([result, read(project, ".env"), head()], ["merge_open", "saved", was]);
+});
+
+test("boundary: unpublished merge work remains recoverable if updating the branch fails", async t => {
+  const { project, merge, save, head, trees } = await setup(t);
+  save("theirs");
+  const was = head();
+  trees.moving = async (_to, _spec, work) => {
+    await work();
+    throw new Error("interrupted");
+  };
+  await assert.rejects(merge());
+  assert.equal(head(), was);
+  assert.equal(read(project), "base");
+  assert.equal(git(project, "show", ":a"), "base");
+});
