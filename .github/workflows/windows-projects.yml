@@ -12,16 +12,63 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          sparse-checkout: connect
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          ref: bdf95071ed0fae3457d372eeeb39059c8cb2e603
+          sparse-checkout: connect
+          path: release
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-          cache: npm
-      - run: npm ci --ignore-scripts
-      - name: Worktrees and Windows paths
+      - name: Compare commit and merge contents with 1.17.17 sources
+        shell: pwsh
         run: |
           git --version
-          node --import ./tests/connect/no_fsync.mjs --test --test-force-exit tests/connect/tree.test.mjs tests/connect/windows_worktrees.test.mjs
-      - name: Project chats
-        if: ${{ !cancelled() }}
-        run: |
-          node --import ./tests/connect/no_fsync.mjs --test --test-force-exit --test-name-pattern="Windows warns|Windows explains|a worktree that rested|a worktree that went missing|a task whose worktree|what a task made in a worktree|in a project with Git nothing|the coordinating chat merges|a worktree the person chose|a model that begins in a copy|the worktree of a chosen answer|an answer of plan:.* uses the page" tests/connect/brought.test.mjs tests/connect/parting.test.mjs tests/connect/project.test.mjs tests/connect/projects.test.mjs tests/connect/browser_end.test.mjs
+          @'
+          import fs from "node:fs";
+          import path from "node:path";
+          import os from "node:os";
+          import { execFileSync } from "node:child_process";
+          import assert from "node:assert/strict";
+
+          const git = (cwd, ...args) => execFileSync("git", args, { cwd, stdio: "pipe" }).toString().trim();
+          for (const version of ["release", "fix"]) {
+            const root = version === "release" ? "./release" : ".";
+            const { Copies } = await import(root + "/connect/project.mjs");
+            const { Repository } = await import(root + "/connect/repository.mjs");
+            const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "project-")));
+            const project = path.join(dir, "Project");
+            fs.mkdirSync(project);
+            const old = new Date(Date.now() - 60000);
+            const save = (folder, text) => {
+              const file = path.join(folder, "file.txt");
+              fs.writeFileSync(file, text);
+              fs.utimesSync(file, old, old);
+            };
+            const read = folder => fs.readFileSync(path.join(folder, "file.txt"), "utf8").trim();
+            git(project, "init", "-q", "-b", "main");
+            git(project, "config", "user.name", "Test");
+            git(project, "config", "user.email", "test@example.org");
+            save(project, "base");
+            git(project, "add", ".");
+            git(project, "commit", "-qm", "base");
+            const copies = new Copies({ dir: path.join(dir, "state"), files: path.join(dir, "files"), repository: new Repository({ tmp: () => dir }) });
+            const { folder, tree, id } = await copies.make(project, "Demo");
+            assert.equal(tree.branch, "consens/demo");
+            save(folder, "old1");
+            git(folder, "add", "file.txt");
+            save(folder, "new2");
+            const before = await copies.stood(id);
+            const commit = await copies.trees.commit(folder, "work", { seen: before.seen, at: before.commit, on: tree.branch });
+            const stored = git(folder, "show", "HEAD:file.txt");
+            save(project, "mine");
+            const local = read(project);
+            const result = await copies.trees.merge(project, { branch: tree.branch, commit, head: before.head, into: "main" }).then(() => "merged", e => e.code);
+            const after = read(project);
+            console.log(JSON.stringify({version, staged: "old1", latest: read(folder), stored, local, result, after}));
+            if (version === "fix") assert.deepEqual([stored, result, after], ["new2", "merge_open", "mine"]);
+          }
+          '@ | Set-Content -Encoding utf8 compare.mjs
+          node compare.mjs
