@@ -132,6 +132,15 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build:check
+      - name: Produce workspace file on the Windows project branch
+        if: failure() && github.head_ref == 'fix/windows-projekte-git' && matrix.shard == 1
+        run: node scripts/build_workspace.mjs
+      - uses: actions/upload-artifact@v7
+        if: failure() && github.head_ref == 'fix/windows-projekte-git' && matrix.shard == 1
+        with:
+          name: workspace-file
+          path: app/services/workspace_vm/changes/bundle.mjs
+          retention-days: 1
       - id: tests
         run: npm test -- --shard=${{ matrix.shard }}/${{ strategy.job-total }} --reporter=default --reporter=junit --outputFile=test-results/frontend.xml
       - name: Failed tests as annotations
