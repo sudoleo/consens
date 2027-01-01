@@ -33,6 +33,8 @@ words: revert, rückgängig machen, changed files, geänderte Dateien, take back
 needs: own_plans
 In its own folder, a chat automatically offers up to 20 new or changed files per answer for download, each up to {{ plan_file_mb }} MB. Files at the top level come first. For four or more entries, tap [[Files]] to open the list. Temporary work in `.consens-tmp/` stays on the computer.
 
+In [[Chat details]], expand the plan for all steps or the helpers for individual updates. Questions and running previews stay visible. Open [[Tools and details]] for the browser, simulator, stopped previews, computer, folder and Git. Expand [[Files]] for files made in the chat.
+
 In a worktree, a separate copy or after choosing a model’s answer, open [[Chat details]] → [[Files by answer]]. For direct edits, open the summary below the answer. Tap a file for the changed lines. [[Take back]] returns one or all of them to how they were before the answer, [[Bring back]] reverses that. One can write comments on single lines and send them.
 
 If a file was changed again since, only this answer's part is taken out where that is clear; otherwise it stays, and the list says why. Files that are too large and what commands did outside the folder stay as they are; commits stay in Git. It needs a device that is allowed on the computer. Older versions are kept up to about {{ undo_mb }} MB per chat. A backup or Git is still a good idea.
@@ -80,12 +82,12 @@ They stand in the folder “consens” in your home folder, worktrees under “w
 - Up to 300 files (50 MB) nobody has committed are first put into a folder ending in “Rest”, which the panel at the right of the chat names. With more than that, nothing goes.
 - If you delete a chat, its worktree goes too. With uncommitted files it stays for three more days, and these files are kept the same way.
 
-A copy you asked for yourself stays until you choose [[Discard the copy]]. The clean-up can’t be switched off or set to other days.
+A copy you asked for yourself stays until you choose [[Tools and details]] → [[Discard the copy]]. The clean-up can’t be switched off or set to other days.
 
 ## Git, commits and pull requests {#plan-git}
 words: commit, push, branch, PR, CI, checks failed, Pull-Request, GitHub Actions, merge, conflicts, Konflikte, rerun, automatisch reparieren, fix checks, review whole change, mach einen PR, Tests rot, build failed, push it, hochladen zu GitHub, create a PR, CI ist rot, red checks, main einmischen, merge conflicts, Pull Request erstellen, committen
 needs: own_plans
-In a folder with Git, the panel beside the chat ([[This chat]]) shows branch, open files and the pull request with its checks. Its buttons ask the AI to [[Commit]], [[Commit and push]], [[Push and open a pull request]] or bring in the newest main branch; it uses the Git and GitHub login of the computer. Existing local history needs no GitHub connection. Connecting GitHub in consens is for the cloud workspace.
+In a folder with Git, [[Tools and details]] in the panel beside the chat shows branch, open files and the pull request with its checks. Its buttons ask the AI to [[Commit]], [[Commit and push]], [[Push and open a pull request]] or bring in the newest main branch; it uses the Git and GitHub login of the computer. Existing local history needs no GitHub connection. Connecting GitHub in consens is for the cloud workspace.
 
 Failed checks: read the log there, rerun a job, or [[Fix failed checks automatically]]: the AI then tries up to {{ fix_tries }} times and pushes, as long as the computer is on; it stops when the same checks fail again without a new commit, at the limit of the plan, when one writes in the chat oneself, or when the computer was away for more than 2 hours. [[Checks need approval on GitHub]]: somebody has to allow them there. [[Choose a pull request]]: several belong to the folder. [[Have the AI fix it]] does it once, [[Have the AI combine them]] solves conflicts with the main branch. [[Have {provider} check the whole change]] lets an own plan read the complete change once. All of it counts towards the plan.
 

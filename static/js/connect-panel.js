@@ -178,6 +178,11 @@
   function show(next) {
     if (!next && !now) return;
     if (now?.chat !== next?.chat) {
+      if (parts) {
+        parts.details.open = false;
+        parts.expand.setAttribute("aria-expanded", "false");
+        delete parts.earlier.dataset.asked;
+      }
       back({ still: true });
       if (opened && !wide()) shut();
     }
@@ -299,12 +304,21 @@
     const files = element("div", ""), made = element("details", "connect-panel-made", [element("summary", "connect-panel-fold", [element("h3", "", ["Files"]), element("span", "chevron")]), files]);
     made.querySelector(".chevron").setAttribute("aria-hidden", "true");
     made.hidden = true;
-    try { made.open = localStorage.getItem(FILES_KEY) !== "folded"; } catch (_) { made.open = true; }
+    try { made.open = localStorage.getItem(FILES_KEY) === "open"; } catch (_) { made.open = false; }
     made.addEventListener("toggle", () => {
-      try { if (made.open) localStorage.removeItem(FILES_KEY); else localStorage.setItem(FILES_KEY, "folded"); } catch (_) { /* this page remembers it */ }
+      try { if (made.open) localStorage.setItem(FILES_KEY, "open"); else localStorage.removeItem(FILES_KEY); } catch (_) { /* this page remembers it */ }
     });
-    const team = element("section", "connect-panel-block connect-panel-team", [element("div", "connect-panel-count", [element("h3", "", ["Helpers"]), said, tools]), segments, list, earlier]);
-    const more = element("div", "connect-panel-block connect-panel-more"), own = element("div", "connect-panel-own", [team, running, where, work, made]);
+    const expand = button("side-fold", [App.t("Helpers"), said, element("span", "chevron")], node => {
+      node.setAttribute("aria-expanded", String(node.getAttribute("aria-expanded") !== "true"));
+    });
+    expand.setAttribute("aria-expanded", "false");
+    const team = element("section", "connect-panel-block connect-panel-team", [element("div", "connect-panel-count", [element("h3", "", [expand]), tools]), segments, list, earlier]);
+    const utilities = element("div", ""), git = element("div", ""), notices = element("div", "connect-panel-block");
+    const details = element("details", "connect-panel-tools connect-panel-block", [
+      element("summary", "connect-panel-fold", [element("h3", "", ["Tools and details"]), element("span", "chevron")]),
+      utilities, where, git,
+    ]);
+    const more = element("div", "connect-panel-block connect-panel-more"), own = element("div", "connect-panel-own", [team, notices, running, details, work, made]);
     more.hidden = true;
     const top = element("div", "connect-panel-level", [header(title, [menu]), element("div", "connect-panel-scroll", [waits, runs, plan, more, own])]);
     const second = header(under);
@@ -319,7 +333,7 @@
     scrim.hidden = true;
     scrim.setAttribute("aria-hidden", "true");
     scrim.addEventListener("click", () => leave());
-    parts = { panel, scrim, top, lower, title, under, turnBack, options: menu, runs, more, own, waits, running, where, work, made, files, team, said, segments, list, old, earlier, body };
+    parts = { panel, scrim, top, lower, title, under, turnBack, options: menu, runs, more, own, waits, running, where, work, details, utilities, git, notices, expand, made, files, team, said, segments, list, old, earlier, body };
     panel.addEventListener("keydown", keys);
     swipe();
     // What had the focus can go while it covers the page: Escape still leads out.
@@ -677,7 +691,7 @@
 
   function projectsOf(view) {
     if (!App.connectProjects?.able(view.chat)) return [];
-    return App.connectProjects.of(view.chat).map(project => ({ key: project.id, glyph: "project", words: project.title, own: true, arrow: true,
+    return App.connectProjects.of(view.chat).map(project => ({ key: project.id, ended: project.state === "ended", glyph: "project", words: project.title, own: true, arrow: true,
       tail: project.state === "up" ? "" : App.connectProjects.words(view.chat, project), run: node => App.projectView.open(view.chat, project.id, node) }));
   }
 
@@ -817,9 +831,16 @@
       rows(parts.more, lane() ? [{ key: "chat", glyph: "options", words: App.t("This chat"), arrow: true, run: showOwn }] : []);
       if (below?.kind !== "chat") parts.own.hidden = lane();
       rows(parts.waits, waiting(now));
-      rows(parts.running, [...browserOf(now), ...simulatorOf(now), ...projectsOf(now)]);
-      rows(parts.where, whereabouts(now, project));
-      rows(parts.work, workOf(now));
+      const previews = projectsOf(now), location = whereabouts(now, project), work = workOf(now);
+      const notice = row => row.key === "balance" || (row.key === "computer" && row.tail) ||
+        (placeOf(now.chat)?.missing && (row.key === "copy" || row.key === "replace"));
+      const changes = row => row.key === "changes" || row.key.startsWith("missing:");
+      rows(parts.notices, location.filter(notice));
+      rows(parts.running, previews.filter(row => !row.ended));
+      rows(parts.utilities, [...browserOf(now), ...simulatorOf(now), ...previews.filter(row => row.ended)]);
+      rows(parts.where, location.filter(row => !notice(row)));
+      rows(parts.git, work.filter(row => !changes(row)));
+      rows(parts.work, work.filter(changes));
       drawTeam(now);
       below?.draw?.();
     }

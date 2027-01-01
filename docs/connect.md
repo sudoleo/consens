@@ -6743,12 +6743,14 @@ einem, der arbeitet, die zwei Schritte davor, soweit diese Seite sie gesehen hat
 eine Ebene tiefer hinter „Dieser Chat“, in der gewohnten Breite. Sie geht, wenn der Nutzer das Projekt verlässt,
 und macht nur Platz für eine Datei, einen Nebenchat oder eine Antwort im Lesefenster.
 
-Von oben nach unten: was auf den Nutzer wartet (Frage eines Helfers, Dateien der gewählten
-Antwort, die im Projekt noch fehlen), der Plan der laufenden Antwort, wenn der Nutzer ihn aus dem
-Eingabefeld hierher geschoben hat (`plan-bar.js`), die Helfer der laufenden Antwort und zugeklappt die
-früheren, [laufende Projekte](#laufende-projekte), Rechner und Ordner, eine [eigene Kopie](#ein-chat-in-eigener-kopie)
-und was dem Projekt aus ihr fehlt, den [Stand des Projekts](#stand-des-projekts) und die Änderungen, die
-Dateien aus diesem Chat (`GET /files/{chat}`, gefragt nur bei offener Leiste; einklappbar, das merkt sich der Browser). **Jede Zeile mit Pfeil führt in der
+Fragen und ausstehende Entscheidungen stehen oben. Vom Plan neben dem Chat zeigt die Leiste
+zunächst den aktuellen oder nächsten Schritt und den Fortschritt, von den Helfern nur die
+Zusammenfassung. Beide lassen sich unabhängig aufklappen. [Laufende Projekte](#laufende-projekte)
+und die Übernahme aus einer [eigenen Kopie](#ein-chat-in-eigener-kopie) bleiben direkt erreichbar.
+„Tools und Details“ enthält Browser, Simulator, beendete Vorschauen, Rechner, Ordner und den
+[Stand des Projekts](#stand-des-projekts). Die Dateien aus diesem Chat (`GET /files/{chat}`, nur bei
+offener Leiste) sind zunächst eingeklappt. Der Browser merkt sich die Wahl.
+**Jede Zeile mit Pfeil führt in der
 Leiste eine Ebene tiefer**, „Zurück“ und Escape führen zurück auf dieselbe Zeile: ein Helfer
 mit seiner Arbeit, dem Feld und Stopp, ein laufendes Projekt, die geänderten Dateien je Antwort mit Unterschied.
 **Ein Klick auf einen Helfer im Chat öffnet ihn ab 1200 px hier.** War die Leiste zu, steht er

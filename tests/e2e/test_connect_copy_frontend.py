@@ -294,6 +294,7 @@ def test_discard_keeps_the_copy_when_the_project_disappears_during_confirmation(
     try:
         page.locator("#connectPanelButton").click()
         panel = page.locator("#connectPanel")
+        panel.get_by_text("Tools und Details").click()
         panel.get_by_role("button", name="Kopie verwerfen").click()
         dialog = page.locator("#appConfirmDialog")
         expect(dialog).to_contain_text("Commits oder laufende Git-Vorgänge gibt es vielleicht nur in dieser Kopie.")
@@ -314,6 +315,7 @@ def test_a_copy_goes_when_nobody_needs_it(browser, phase4_server, view):  # noqa
         expect(panel).to_contain_text("Arbeitet in einer eigenen Kopie")
         expect(panel).to_contain_text("3 Dateien noch nicht im Projekt")
         picture(page, "8-leiste", view)
+        panel.get_by_text("Tools und Details").click()
         panel.get_by_role("button", name="Kopie verwerfen").click()
         dialog = page.locator("#appConfirmDialog")
         expect(dialog).to_contain_text("3 Dateien gibt es nur in dieser Kopie. Danach ist das endgültig weg.")

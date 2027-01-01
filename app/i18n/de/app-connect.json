@@ -833,6 +833,7 @@
   "May the page {provider} has open load from {host}?": "Darf die Seite, die {provider} geöffnet hat, etwas von {host} laden?",
   "May {provider} read pages from {host}?": "Darf {provider} Seiten von {host} lesen?",
   "May {provider} reach {host} with a command?": "Darf {provider} mit einem Befehl auf {host} zugreifen?",
+  "Tools and details": "Tools und Details",
   "Chat details": "Details zum Chat",
   "Open folder": "Ordner öffnen",
   "Open in Finder": "Im Finder öffnen",

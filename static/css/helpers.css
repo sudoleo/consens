@@ -154,6 +154,13 @@
 .plan-side-head > h3 { flex: 1; margin: 0; color: inherit; font: inherit; }
 .plan-side-head > .bar-move { margin-right: -6px; }
 .plan-side .agent-plan-list { padding: 4px 0 0; }
+.side-fold { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; color: inherit; font: inherit; text-align: left; }
+.side-fold > :first-child { margin-left: auto; }
+.side-fold[aria-expanded="true"] > .chevron { --chevron-turn: 180deg; }
+.plan-side:has(.side-fold[aria-expanded="false"]) .agent-plan-list > li:not(.is-next),
+.plan-side:has(.side-fold[aria-expanded="false"]) .agent-plan-list:not(:has(.is-next)) { display: none; }
+.plan-side:has(.side-fold[aria-expanded="false"]) .agent-plan-list > li.is-next { padding-bottom: 0; background: none; }
+@media (pointer: coarse) { .side-fold { min-height: 44px; } }
 @media (hover: hover) and (pointer: fine) {
   .bar-move:hover { background: var(--hover); color: var(--ink); }
 }

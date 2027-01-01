@@ -17353,6 +17353,9 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   (`chat-address.js`).
   Sie gehört zum Chat: Auf Seiten (`body.is-watch-view`: Aufgaben, Projekte, Geplant …) steht sie nicht und
   kommt mit dem Chat zurück, wie sie war.
+  Plan und Helfer starten kompakt. `plan-bar.js` zeigt den aktiven oder nächsten Schritt.
+  Die Schalter bleiben bei Fortschritt offen. `parts.details` bündelt Werkzeuge, gestoppte
+  Vorschauen, Ort und Git. Fragen, Warnungen, aktive Vorschauen und Übernahme bleiben außerhalb.
   Grund, Kopf und Bewegung kommen von der Aktivitätsleiste (`agent-sidebar`), den Platz neben
   dem Chat teilen sich beide über `App.sideLane(who, open, sheet)` aus `agent-delegation.js`.
   Öffnet `take` sie für einen einzelnen Helfer (`isAlone`, `body.is-helper-beside`), geht sie als

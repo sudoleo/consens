@@ -98,20 +98,20 @@ describe("App.connectPanel", () => {
     expect(section.hidden).toBe(true);
   });
 
-  it("folds the files away, and they stay so in the next chat", async () => {
+  it("starts with files folded and remembers opening them in the next chat", async () => {
     const { follow, button, window, document } = boot();
     window.App.agentWorkspace = { besideFiles: async (host) => host.append(document.createElement("p")) };
     follow();
     button.click();
     await settle();
     const section = document.querySelector(".connect-panel-made"), kept = () => window.localStorage.getItem("consensio.panelFiles.v1");
-    expect([section.open, kept()]).toEqual([true, null]);
+    expect([section.open, kept()]).toEqual([false, null]);
     section.querySelector("summary").click();
     await settle();
-    expect([section.open, kept()]).toEqual([false, "folded"]);
+    expect([section.open, kept()]).toEqual([true, "open"]);
     follow({ chat: `pc_${MAC}_${HEX(9)}` });
     await settle();
-    expect([section.hidden, section.open]).toEqual([false, false]);
+    expect([section.hidden, section.open]).toEqual([false, true]);
     section.querySelector("summary").click();
     await settle();
     expect(kept()).toBeNull();
@@ -500,7 +500,13 @@ describe("App.connectPanel", () => {
     await settle();
     button.click();
     expect(words().slice(0, 2)).toEqual(["Shop", "Api"]);
-    expect(panel().textContent).toContain("Crashed");
+    const details = panel().querySelector(".connect-panel-tools");
+    expect(details.open).toBe(false);
+    expect(details.textContent).toContain("Crashed");
+    expect(details.textContent).not.toContain("Shop");
+    details.open = true;
+    follow();
+    expect(details.open).toBe(true);
     [...panel().querySelectorAll("button")].find((node) => node.textContent.includes("Shop")).click();
     expect(window.App.projectView.open).toHaveBeenCalledWith(CHAT, "p1", expect.anything());
     const leave = vi.fn();
