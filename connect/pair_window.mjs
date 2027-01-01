@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import { spawn } from "node:child_process";
+import { picker } from "./folder_window.mjs";
 import { registerPrompt } from "./local_prompt.mjs";
 import { POWERSHELL } from "./process.mjs";
 
@@ -15,7 +16,7 @@ export function localScreen(env, platform = process.platform) {
 // 2× copy of static/brand/icon-192.png. The standalone program has no web assets.
 const ICON = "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";
 
-const MAC = String.raw`
+const CONSOLE = String.raw`
 ObjC.import("AppKit");
 ObjC.import("CoreGraphics");
 ObjC.import("Security");
@@ -29,6 +30,9 @@ function consoleSession() {
     && !d.CGSSessionScreenIsLocked && !d.CGSSessionScreenIsShared && !d.kCGSSessionIsRemote;
 }
 ObjC.bindFunction("getppid", ["int", []]);
+`;
+
+const MAC = String.raw`${CONSOLE}
 function run() {
   const io = $.NSFileHandle;
   const raw = $.NSString.alloc.initWithDataEncoding(io.fileHandleWithStandardInput.readDataToEndOfFile, 4);
@@ -127,10 +131,17 @@ function run() {
       title.addAttributeValueRange($.NSFontAttributeName, $.NSFont.boldSystemFontOfSize(14 * scale), $.NSMakeRange(0, choice.label.length));
       title.addAttributeValueRange($.NSForegroundColorAttributeName, $.NSColor.labelColor, all);
       const style = $.NSMutableParagraphStyle.alloc.init;
-      style.alignment = 1;
+      style.alignment = 0;
+      style.firstLineHeadIndent = style.headIndent = 12;
+      style.tailIndent = -12;
       style.paragraphSpacing = 3;
       title.addAttributeValueRange($.NSParagraphStyleAttributeName, style, all);
-      b.bezelStyle = 2;
+      b.bezelStyle = 6;
+      b.bordered = false;
+      b.wantsLayer = true;
+      b.layer.cornerRadius = 10;
+      b.layer.backgroundColor = $.NSColor.systemGrayColor.colorWithAlphaComponent(0.14).CGColor;
+      b.alignment = 0;
       b.cell.wraps = true;
       b.attributedTitle = title;
       b.setAccessibilityLabel(choice.label);
@@ -215,7 +226,7 @@ function run() {
   return result;
 }`;
 
-const WINDOWS = String.raw`
+const SEAT = String.raw`
 $ErrorActionPreference = 'Stop'
 if (-not [Environment]::UserInteractive -or [Diagnostics.Process]::GetCurrentProcess().SessionId -eq 0) { exit 1 }
 Add-Type -AssemblyName PresentationFramework
@@ -242,6 +253,9 @@ public static class LocalSeat {
 }
 '@
 $session = [Diagnostics.Process]::GetCurrentProcess().SessionId
+`;
+
+const WINDOWS = String.raw`${SEAT}
 function Here { $win.IsActive -and [LocalSeat]::Active($session) }
 [Console]::InputEncoding = [Text.UTF8Encoding]::new($false)
 $q = [Console]::In.ReadToEnd() | ConvertFrom-Json
@@ -439,11 +453,12 @@ $timer.Stop()
 
 /** Only static script text goes into argv. The helper has no terminal input.
  * A ready line commits to the window. Even a crash after that is a cancellation. */
-export async function openPairWindow(question, { signal, ready, dir, platform = process.platform, start = spawn, startup = 8000 }) {
+export async function openPairWindow(question, { signal, ready, dir, changing, platform = process.platform, start = spawn, startup = 8000 }) {
   if (signal.aborted) return "cancel";
   const mac = platform === "darwin";
-  const args = mac ? ["-l", "JavaScript", "-e", MAC]
-    : ["-NoLogo", "-NoProfile", "-NonInteractive", "-STA", "-EncodedCommand", Buffer.from(WINDOWS, "utf16le").toString("base64")];
+  const source = question.folder ? picker(mac, CONSOLE, SEAT) : mac ? MAC : WINDOWS;
+  const args = mac ? ["-l", "JavaScript", "-e", source]
+    : ["-NoLogo", "-NoProfile", "-NonInteractive", "-STA", "-EncodedCommand", Buffer.from(source, "utf16le").toString("base64")];
   let child;
   try {
     child = start(mac ? "/usr/bin/osascript" : POWERSHELL, args, { windowsHide: true, stdio: ["pipe", "pipe", "ignore"] });
@@ -478,10 +493,19 @@ export async function openPairWindow(question, { signal, ready, dir, platform = 
   signal.removeEventListener("abort", stop);
   const error = await progress;
   if (error) throw error;
-  if (signal.aborted || (dir && child.pid && !unregister)) return "cancel";
+  if (signal.aborted || (dir && child.pid && !unregister)) return changing ? "failed" : "cancel";
   // WPF can close before ContentRendered. A close is already a decision.
   if (!opened && output.trim() === "away") return "away";
   if (!opened) return output.trim() === "cancel" ? "cancel" : null;
   const id = output.trim().split(/\r?\n/)[1];
-  return !failed && status === 0 && question.buttons.some(b => b.id === id) ? id : "cancel";
+  if (question.folder) {
+    if (failed || status !== 0) return "failed";
+    if (["away", "cancel"].includes(id)) return id;
+    try {
+      const path = JSON.parse(id);
+      if (typeof path === "string" && path) return { path };
+    } catch { /* No choice. */ }
+    return "failed";
+  }
+  return !failed && status === 0 && question.buttons.some(b => b.id === id) ? id : changing ? "failed" : "cancel";
 }

@@ -1,5 +1,5 @@
 /** Local questions for installations that use the background service. Access
- * uses the setup controls. Folder and device requests use macOS panels. */
+ * uses the setup controls. Folder requests use the system picker. */
 import { execFile } from "node:child_process";
 
 import { PairQuestions } from "./pair_questions.mjs";
@@ -15,7 +15,7 @@ const LOOK = 15_000;
 const SCRIPT = `
 ObjC.import("AppKit");
 function run(given) {
-  const { title, text, buttons, folder, sure } = JSON.parse(given[0]);
+  const { title, text, buttons, sure } = JSON.parse(given[0]);
   const app = $.NSApplication.sharedApplication;
   app.setActivationPolicy(1);
   // Without the program that asked, a click here would lead nowhere.
@@ -23,14 +23,6 @@ function run(given) {
   ObjC.registerSubclass({ name: "Left", methods: { "look:": { types: ["void", ["id"]], implementation() { if ($.getppid() === 1) $.exit(0); } } } });
   const timer = $.NSTimer.timerWithTimeIntervalTargetSelectorUserInfoRepeats(2, $.Left.alloc.init, "look:", $(), true);
   $.NSRunLoop.currentRunLoop.addTimerForMode(timer, $.NSRunLoopCommonModes);
-  const pick = () => {
-    const panel = $.NSOpenPanel.openPanel;
-    Object.assign(panel, { canChooseFiles: false, canChooseDirectories: true, allowsMultipleSelection: false, canCreateDirectories: true, message: folder.text, prompt: folder.button });
-    panel.directoryURL = $.NSURL.fileURLWithPath($.NSHomeDirectory());
-    panel.level = 8;
-    return Number(panel.runModal) === 1 ? ObjC.unwrap(panel.URL.path) : "";
-  };
-  if (!buttons) return JSON.stringify({ path: pick() });
   const alert = $.NSAlert.alloc.init;
   alert.icon = $.NSImage.imageNamed("NSComputer");
   alert.messageText = title;
@@ -41,7 +33,7 @@ function run(given) {
     const button = Number(alert.runModal) - 1000;
     if (Date.now() - from < sure * 1000) continue;
     alert.window.orderOut(null);
-    return JSON.stringify(folder && button === 0 ? { button, path: pick() } : { button });
+    return JSON.stringify({ button });
   }
 }`;
 
@@ -67,9 +59,10 @@ export const hasScreen = (env = process.env, platform = process.platform) =>
 export class Windows {
   /** `decide` is App.person, `access` says what is open. */
   constructor({ access, decide, account, dir, platform = process.platform, openPair = openPairWindow,
-    wait = 120_000, log = () => {}, lang = language(), open = show }) {
-    Object.assign(this, { access, decide, account, dir, platform, openPair, wait, log, lang, open });
+    active = () => false, wait = 120_000, log = () => {}, lang = language(), open = show }) {
+    Object.assign(this, { access, decide, account, dir, platform, openPair, active, wait, log, lang, open });
     this.status = "ready";
+    this.folderStatus = "ready";
     /** Whether a question opens one. When that failed, the page names the command instead. */
     this.able = platform === "darwin";
     this.now = null;
@@ -83,8 +76,8 @@ export class Windows {
   get next() {
     const { question, waiting: [browser] } = this.access.local();
     if (question === "access") return { key: question, what: question };
+    if (question === "folder") return this.terminal === this.access.question ? null : { key: question, what: question };
     if (!this.able) return null;
-    if (question === "folder") return { key: question, what: question };
     return browser ? { key: browser.id, what: "device", browser } : null;
   }
 
@@ -100,6 +93,7 @@ export class Windows {
     } else if (!this.closed) {
       const next = this.next;
       if (next?.what === "access") this.choose();
+      else if (next?.what === "folder") this.folder();
       else if (next) this.put(next);
     }
   }
@@ -117,29 +111,71 @@ export class Windows {
     let answered = false;
     try {
       const q = new PairQuestions({
-        lang, dir, signal, changing: true, account: plainAddress(this.account), most: access.most, auto: access.fullAuto,
+        lang, dir, signal, running: this.active(), changing: true, account: plainAddress(this.account), most: access.most, auto: access.fullAuto,
         open: this.openPair, print() {}, report: () => { this.status = "open"; },
       });
       const folders = access.state.folders.filter(folder => !folder.removed).map(folder => folder.path);
       const level = q.account && await q.choose(folders);
       if (cancel.signal.aborted || !current()) return;
-      const permitted = !timeout.aborted && level;
-      const request = permitted ? {
+      const missed = timeout.aborted ? "timeout" : q.failure || (!q.account ? "failed" : "");
+      if (missed) {
+        answered = true;
+        this.status = missed;
+        access.unanswered(pending);
+        return;
+      }
+      const request = level ? {
         do: "grant", device: access.device, level: level === "auto" ? "folder" : level,
         ...(level === "auto" || (level === "folder" && q.most === "folder") ? { folder_auto: level === "auto" } : {}),
         ...(["auto", "all"].includes(level) && { confirmed: true, consent: 2 }),
       } : { do: "decline" };
-      this.status = timeout.aborted ? "timeout" : q.away || !q.account ? "away" : level ? "ready" : "cancelled";
+      this.status = level ? "ready" : "cancelled";
       answered = true;
       const result = await this.decide(request);
       if (result?.error) this.status = "failed";
     } catch (error) {
+      answered = true;
       this.status = "failed";
+      access.unanswered(pending);
       this.log("window_failed", { error: error.code || error.name });
     } finally {
       clearInterval(timer);
       if (access.question === pending) access.question = null;
       if (!answered && cancel.signal.aborted) this.status = "ready";
+      this.now = null;
+      this.look();
+    }
+  }
+
+  async folder() {
+    const { access, dir } = this;
+    const pending = access.question;
+    const cancel = new AbortController();
+    const timeout = AbortSignal.timeout(this.wait);
+    const signal = AbortSignal.any([cancel.signal, timeout]);
+    const current = () => access.asking === "folder" && access.question === pending && access.connected;
+    this.now = { key: "folder", close: () => cancel.abort() };
+    this.folderStatus = "opening";
+    const timer = setInterval(() => { if (!current()) cancel.abort(); }, 500);
+    try {
+      const picked = await this.openPair(this.words("folder"), { dir, signal, changing: true, ready: () => { this.folderStatus = "open"; } });
+      if (cancel.signal.aborted || !current()) return;
+      if (timeout.aborted || picked === "away" || picked === "failed") {
+        this.folderStatus = timeout.aborted ? "timeout" : picked;
+        access.unanswered(pending);
+      } else if (picked === null) {
+        this.folderStatus = "terminal";
+        this.terminal = pending;
+      } else {
+        this.folderStatus = picked?.path ? "ready" : "cancelled";
+        await this.answer("folder", null, picked);
+      }
+    } catch (error) {
+      this.folderStatus = "failed";
+      access.unanswered(pending);
+      this.log("window_failed", { error: error.code || error.name });
+    } finally {
+      clearInterval(timer);
       this.now = null;
       this.look();
     }

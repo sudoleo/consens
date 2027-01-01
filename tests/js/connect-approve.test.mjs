@@ -81,6 +81,10 @@ it("asks only the computer for access, describes the result and leaves older ver
   own.asking = "access";
   expect(rows()[0].textContent).toMatch(/consens window/);
   own.asking = "";
+  own.local = { retry: Date.now() + 1800000 };
+  own.most = "all";
+  expect(rows()[0].textContent).toMatch(/again at .*:.*Use only a new folder/);
+  own.local = {};
   for (const [status, message] of [["away", /Unlock/], ["timeout", /Time ran out/], ["cancelled", /unchanged/]]) {
     own.accessWindow = status;
     expect(rows()[0].textContent).toMatch(message);

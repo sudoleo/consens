@@ -202,7 +202,7 @@ for (const lang of ["de", "en"]) {
         assert.match(question.title, /\?$/);
         assert.equal(question.buttons.at(-1).id, "cancel");
         assert.equal(question.buttons.length, 2);
-        if (number) assert.match(question.compare, lang === "de" ? /dauerhaft/ : /stays approved/);
+        if (number) assert.match(question.compare, lang === "de" ? /später wieder entfernen/ : /remove it later/);
         if (previous) assert.match(question.account, lang === "de" ? /^Neu/ : /^New/);
         if (number) assert.match(question.buttons[0].label, lang === "de" ? /Zahl stimmt/ : /Numbers match/);
         if (previous) assert.match(question.text, lang === "de" ? /unterbricht/ : /interrupts/);

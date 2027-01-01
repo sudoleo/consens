@@ -1,4 +1,11 @@
 {
+  "You can ask again at {time}.": "Ab {time} Uhr kannst du erneut fragen.",
+  "Access is unchanged. Unlock the computer and try again there.": "Der Zugriff ist unverändert. Entsperre den Computer und versuche es dort erneut.",
+  "Running replies that need more access will stop.": "Laufende Antworten mit mehr Zugriff werden beendet.",
+  "Use only a new folder": "Auf „Neuer Ordner“ beschränken",
+  "Saved folders · currently inactive": "Gespeicherte Ordner · derzeit inaktiv",
+  "Couldn’t open the folder. Try again on your computer.": "Der Ordner ließ sich nicht öffnen. Versuche es am Computer erneut.",
+  "No folder selected. You can try again.": "Kein Ordner ausgewählt. Du kannst es erneut versuchen.",
   "New folder": "Neuer Ordner",
   "Change access": "Zugriff ändern",
   "Choose access in the consens window on this computer.": "Wähle den Zugriff im Fenster „consens“ auf diesem Computer.",

@@ -1531,3 +1531,12 @@ describe('a computer that finds the folder by itself', () => {
     expect(look()).toEqual(IN_MENU('Whole computer'));
   });
 });
+
+it("clears a competing tab's message when its question is answered", async () => {
+  const { App, shown } = await boot({ access: { access_window: "open", most: "all" }, answer: path =>
+    path === "/access/ask" ? [409, { code: "busy" }] : null });
+  await App.connectAccess.askThere(DEVICE, "access");
+  Object.assign(shown, { access_window: "ready", most: "own" });
+  await App.connectAccess.refresh(DEVICE, { force: true });
+  expect(App.connectAccess.of(DEVICE).trouble).toBe("");
+});

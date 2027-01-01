@@ -11,7 +11,8 @@ import { computer, tempDir, until } from "./helpers.mjs";
 /** `click(answer)` answers the window that is open; it says what stood in it. */
 async function screen(t, options = {}) {
   const shown = [];
-  const windows = { lang: "en", platform: "darwin",
+  const { platform = "darwin", ...rest } = options;
+  const windows = { lang: "en", platform,
     openPair: (question, { signal, ready }) => {
       const pair = windows.open(question);
       signal.addEventListener("abort", pair.close, { once: true });
@@ -28,7 +29,7 @@ async function screen(t, options = {}) {
   const user = tempDir();
   const project = path.join(user, "shop");
   fs.mkdirSync(project);
-  const setup = await computer(t, { userHome: user, windows, ...options });
+  const setup = await computer(t, { userHome: user, windows, ...rest });
   const click = async (answer) => {
     const count = shown.length;
     await until(() => shown[count - 1] && !shown[count - 1].closed);
@@ -116,7 +117,7 @@ test("answered elsewhere, the window goes; if none opens, the page offers a retr
   await ask(server, "access");
   shown[1].done(null);
   await until(() => !app.windows.now);
-  assert.equal((await server.ask("GET", "/access")).json.access_window, "away");
+  assert.equal((await server.ask("GET", "/access")).json.access_window, "failed");
   assert.equal((await ask(server, "access")).json.command, undefined);
   assert.equal(shown.length, 3);
   shown[2].done("cancel");
@@ -220,7 +221,74 @@ for (const platform of ["darwin", "win32"]) {
       const { json } = await server.ask("GET", "/access");
       assert.equal(json.asking, "");
       assert.equal(json.most, reason === "replaced" ? "own" : "");
-      if (reason !== "replaced") assert.equal(json.access_window, reason === "timeout" ? reason : "away");
+      if (reason !== "replaced") assert.equal(json.access_window, reason || "failed");
     });
   }
+}
+
+for (const platform of ["darwin", "win32"]) {
+  for (const [result, status] of [["away", "away"], [null, "failed"], ["timeout", "timeout"]]) {
+    test(platform + " can retry after two unanswered windows: " + status, async t => {
+      const { app, server } = await computer(t, { windows: { platform, wait: 50, openPair: async (_, { signal }) => {
+        if (result === "timeout") await new Promise(resolve => signal.addEventListener("abort", resolve, { once: true }));
+        return result;
+      } } });
+      app.access.grant("all");
+      for (let i = 0; i < 3; i++) {
+        assert.equal((await ask(server, "access")).status, 202);
+        await until(() => !app.windows.now);
+      }
+      const state = (await server.ask("GET", "/access")).json;
+      assert.equal(state.access_window, status);
+      assert.equal(state.most, "all");
+      assert.deepEqual(app.access.state.declined, []);
+      assert.equal((await ask(server, "access")).json.code, "paused");
+      assert.ok(state.local.retry > state.now);
+    });
+  }
+}
+
+test("a quiet period limits questions but still permits immediate restriction", async t => {
+  const { app, server, click } = await screen(t);
+  app.access.grant("all");
+  for (let i = 0; i < 2; i++) {
+    await ask(server, "access");
+    await click("cancel");
+  }
+  assert.equal((await ask(server, "access")).json.code, "declined");
+  const { json } = await server.ask("GET", "/access");
+  assert.equal(json.local?.retry, app.access.state.declined[0] + 3600000);
+  assert.equal((await server.ask("POST", "/access/ask", { what: "restrict", level: "all" })).status, 200);
+  assert.equal(app.access.most, "own");
+  assert.equal((await ask(server, "access")).json.code, "declined");
+});
+
+test("Windows offers a local folder choice and keeps the selected path local", async t => {
+  const { app, server, click, project } = await screen(t, { platform: "win32" });
+  app.access.grant("folder");
+  const { json } = await server.ask("POST", "/access/ask", { what: "folder", path: project });
+  assert.deepEqual(json, { asking: "folder" });
+  assert.equal(app.access.places.length, 0);
+  const choice = await click({ path: project });
+  assert.ok(choice.folder);
+  assert.equal(app.access.places[0].path, fs.realpathSync(project));
+  assert.ok(!JSON.stringify((await server.ask("GET", "/access")).json).includes(project));
+});
+
+for (const platform of ["darwin", "win32"]) {
+  test(platform + " handles an absent folder selection separately from a local cancellation", async t => {
+    const { app, server, click } = await screen(t, { platform });
+    app.access.grant("folder");
+    await ask(server, "folder");
+    await click("away");
+    const { json } = await server.ask("GET", "/access");
+    assert.equal(json.local.folder, "away");
+    assert.equal(json.asking, "");
+    assert.equal(app.access.state.declined.length, 0);
+    await ask(server, "folder");
+    await click(null);
+    const failed = (await server.ask("GET", "/access")).json;
+    assert.equal(failed.local.folder, "terminal");
+    assert.equal(app.access.state.declined.length, 0);
+  });
 }

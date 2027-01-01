@@ -15702,7 +15702,10 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   `connect/window.mjs` für `POST /access/ask` die Zugriffswahl mit `PairQuestions`
   auf Mac und Windows. `GET /access` nennt über `access_window` den Stand für
   „Zugriff ändern“ in `connect-approve.js`. Die Seite erhält keine lokalen Pfade.
-  Auf dem Mac gibt es weitere Systemfenster für Ordner und Geräte. `test_connect_shapes.py` hält beide Routenlisten gleich.
+  `local` meldet die nächste Fragezeit, die Ordnerwahl und ob Antworten mit
+  Ordnerzugriff laufen. `what: "restrict"` schränkt direkt auf `own` ein.
+  `folder_window.mjs` nutzt über `pair_window.mjs` NSOpenPanel bzw. IFileDialog.
+  Auf dem Mac gibt es ein weiteres Systemfenster für Geräte. `test_connect_shapes.py` hält beide Routenlisten gleich.
 - **Inhalte nie in Speicher, Logs oder Ausnahmen**: `LineError` trägt nur einen Code,
   `observability.OAuthAccessFilter` kürzt `/connect/d/…` im Zugriffslog, der
   Dateiname reist in `X-File-Name`. `test_nothing_that_passes_is_stored_or_logged`

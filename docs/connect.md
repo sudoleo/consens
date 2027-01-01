@@ -4733,8 +4733,17 @@ die Angaben zum Fenster, dann gilt der bisherige Weg.
 Alle drei Stufen sind wählbar, auch „Neuer Ordner“. Die Stufe „Deine Ordner“
 und die Auswahl eines konkreten Ordners im Chat sind zwei Schritte.
 Bei „Deine Ordner“ lässt sich Full Auto nach einer eigenen Bestätigung einschalten.
-Das Mac-Programm öffnet für einzelne Ordner und wartende Geräte zusätzlich
-Systemdialoge. Für diese Fragen bleibt unter Windows der Terminalweg.
+Die Ordnerwahl läuft auf dem Mac im NSOpenPanel und unter Windows im
+Explorer-Dialog IFileDialog. Nur die Person wählt den Pfad. Wenn der Dialog
+nicht starten kann, bietet der Chat den Terminalweg an. Für wartende Geräte
+gibt es auf dem Mac einen weiteren Systemdialog.
+`local.folder` meldet den Stand der Ordnerwahl, `local.running` laufende
+Antworten mit Ordnerzugriff und `local.retry` den frühesten nächsten Versuch
+in Millisekunden seit 1970. Zwei bewusste Absagen in einer Stunde begrenzen
+weitere Fragen. Drei unbeantwortete Fenster innerhalb von zehn Minuten führen
+zu einer Minute Pause. Auch dann kann die Seite über `POST /access/ask` mit
+`what: "restrict"` auf „Neuer Ordner“ einschränken. Bei laufenden Antworten
+mit mehr Zugriff zeigt sie die Folge an und sendet `stop: true` mit.
 
 **Die App** bekommt im Zustand (eine Zeile JSON je Änderung):
 

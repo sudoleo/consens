@@ -269,8 +269,8 @@
               <p id="provider_busy"><span id="provider_error"></span>Wait a moment, then click “Try again”. If that doesn’t help, pick another model.</p>
             </details>
             <details>
-              {% if apps %}<summary>The window shows the wrong account</summary>{% else %}<summary>The terminal shows the wrong account</summary>{% endif %}
-              <p id="account">{% if apps %}Click “Cancel” in the app or type “n” in the terminal. Switch accounts in consens and start again.{% else %}Type “n” and press Return. Sign in to the right consens account in your browser and copy a new line there.{% endif %}</p>
+              <summary>The window shows the wrong account</summary>
+              <p id="account">Click “Cancel” in the consens window. If the terminal asks, type “n” and press Return. Sign in to the right consens account in your browser and start again.</p>
             </details>
             <details>
               <summary>Your computer is busy right now</summary>
@@ -398,7 +398,8 @@
             <div class="on-windows">{% if apps.windows %}{{ shot("confirm-windows", "Window of the app: “Connect this PC to consens?” with your account and the button “Connect”") }}{% else %}{{ shot("terminal-windows", "PowerShell with the setup line and a message to continue in the consens window") }}{% endif %}</div>
           </div>
           <p>If the access request below an answer doesn’t load, choose “Retry”. This only loads the question.</p>
-          <p id="access">Choose “New folder” for a separate space. Choose “Your folders” for specific projects. “Whole computer” gives the AI all your rights. Check the selection before confirming. If setup is waiting, look for an unanswered question on your computer.</p>
+          <p id="access">Choose “New folder” for a separate space or “Your folders” for specific projects. With “Whole computer”, the AI can read, change and delete files, run commands and send data over the internet without asking in all chats and scheduled tasks.</p>
+          <p>If someone is controlling your computer remotely, end the remote session before approving access.</p>
         </details>
         <details>
           <summary>Download blocked, no space or no write access</summary>
