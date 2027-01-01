@@ -2914,9 +2914,10 @@ in einem eigenen Rest-Ordner (`Copies.setAside`, höchstens 300 Dateien und 50 M
 nicht prüfen oder sichern oder ist der Git-Stand unklar, bleibt die Kopie am Chat (409 `copy_uncertain`).
 Bei einer älteren Connect-Fassung ohne dieses Feld gilt weiterhin die Warnung vor endgültigem Löschen.
 
-Für die Warnung zählt der aktuelle Projektstand. Was schon einmal übernommen wurde, kann im Projekt
-wieder verschwunden sein. Als gesichert zählt, was in der Kopie
-committet und gepusht wurde (`connect/repository.mjs alone`). Dazu prüft Connect auch die Einträge
+Für die Warnung zählt der aktuelle Projektstand. Auch ein unveränderter Entwurf in einer Ordnerkopie
+kann inzwischen die letzte Fassung sein. Connect prüft vor dem Entfernen die Sicherung und vergleicht
+kopierte Git-Arbeitsverzeichnisse in `.git/worktrees` nach ihrem Inhalt. Als gesichert zählt eine
+Datei, wenn ihr Inhalt genau so in der Kopie committet und gepusht wurde (`connect/repository.mjs alone`). Dazu prüft Connect auch die Einträge
 im HEAD-Reflog seit dem Kopieren. Ein offener Cherry-Pick, Merge, Rebase, Revert oder Bisect löst
 selbst bei gleichen Dateien eine Git-Warnung aus. Das gilt auch bei unklarem Git-Stand oder einem Submodul.
 In ein Repository, das in einem anderen liegt, sieht das Programm dabei nicht hinein: Hat sich in der Kopie an

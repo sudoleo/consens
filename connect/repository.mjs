@@ -187,26 +187,28 @@ function sinceCopy(git, since, name = "HEAD") {
   return [...commits];
 }
 
-/**
- * Whether a copy has only the worktrees it began with. Nobody looks into
- * another one, and what is not committed there stands nowhere else. The
- * project may have removed or used its own since. Then the record in the copy
- * counts as taken over while nothing in it is newer than the copy. That its
- * folder is missing says nothing: it can have been moved.
- */
-function sameWorktrees(folder, git, original) {
-  const dir = path.join(git, "worktrees");
-  if (!fs.existsSync(dir)) return true;
-  const said = (common, name, file) => readPlain(common, path.join("worktrees", name, file), 4096)?.bytes?.toString("utf8");
-  const { birthtimeMs, ctimeMs } = fs.statSync(folder);
-  // Some disks on Linux keep no birth and name the last change instead.
-  const began = process.platform === "linux" && birthtimeMs === ctimeMs ? 0 : birthtimeMs;
-  const untouched = (record) => fs.readdirSync(record, { recursive: true, withFileTypes: true })
-    .every((entry) => entry.isDirectory() || fs.lstatSync(path.join(entry.parentPath ?? entry.path, entry.name)).mtimeMs < began);
-  return fs.readdirSync(dir).every((name) => ["gitdir", "HEAD"].every((file) => {
-    const own = said(git, name, file);
-    return own !== undefined && own === said(original, name, file);
-  }) || untouched(path.join(dir, name)));
+// A copied worktree record can contain its own staged version. Neither its
+// age nor an unchanged HEAD proves that the project still has those bytes.
+function sameWorktrees(git, original) {
+  const dirs = ["worktrees"];
+  if (!fs.lstatSync(path.join(git, "worktrees"), { throwIfNoEntry: false })) return true;
+  while (dirs.length) {
+    const dir = dirs.pop();
+    if (!fs.lstatSync(path.join(git, dir)).isDirectory()) return false;
+    for (const entry of fs.readdirSync(path.join(git, dir), { withFileTypes: true })) {
+      const file = path.join(dir, entry.name);
+      if (entry.isDirectory()) dirs.push(file);
+      else if (!entry.isFile() || contentOf(git, file) !== contentOf(original, file)) return false;
+    }
+  }
+  return true;
+}
+
+// Check raw bytes: a clean status also covers converted line endings.
+function stored(folder, name, blob) {
+  const file = readPlain(folder, name.split("/").join(path.sep), FILE_BYTES);
+  return Boolean(blob && file?.bytes && createHash(blob.length === 64 ? "sha256" : "sha1")
+    .update("blob " + file.bytes.length + "\0").update(file.bytes).digest("hex") === blob);
 }
 
 /** The names a repository has for its commits, read where Git keeps them. */
@@ -680,12 +682,12 @@ export class Repository {
       const git = localGit(place);
       if (other?.root !== path.join(original, repository) || !git) return null;
       const source = new Names(other);
-      if (pending(git) || !source.resolved()) return null;
+      if (pending(git) || !source.resolved() || !sameWorktrees(git, source.common)) return null;
       const index = indexOf(git);
       const inside = repository ? `${repository}/` : "";
       const kept = await this.inside(place, async (ask, { names: refs }) => {
         if (refs.git !== git || !refs.resolved()) return null;
-        const listed = parts(await ask("ls-files", "--stage", "-z")).map((line) => [line.slice(0, 6), line.slice(line.indexOf("\t") + 1)]);
+        const listed = parts(await ask("ls-files", "--stage", "-z")).map((line) => [line.slice(0, 6), line.slice(line.indexOf("\t") + 1), line.split(" ", 2)[1]]);
         // What stands in one that Git only names here, nobody has looked at.
         if (listed.some(([mode]) => mode === "160000")) return null;
         // The fingerprint ignores the index: even staging a blob Git already
@@ -701,11 +703,11 @@ export class Repository {
         const there = new Set([...source.tips("heads"), source.head.commit, source.commit("refs/stash"), ...far]);
         const mine = [...refs.tips("heads"), refs.head.commit, refs.commit("refs/stash"), ...recent].filter((commit) => commit && !there.has(commit));
         if (mine.length > MOST_TIPS || (mine.length && !far.size) || (mine.length && (await ask("rev-list", "--max-count=1", ...mine, "--not", ...[...far].slice(-MOST_TIPS))).trim())) return null;
-        return new Set(listed.map(([, name]) => name));
+        return new Map(listed.map(([, name, blob]) => [name, blob]));
       });
       if (!kept || pending(git) || index !== indexOf(git)) return null;
       if (unchanged) continue;
-      for (const name of left) if (name.startsWith(inside) && (kept.has(name.slice(inside.length)) || !fs.lstatSync(path.join(folder, name), { throwIfNoEntry: false }))) left.delete(name);
+      for (const name of left) if (name.startsWith(inside) && (stored(folder, name, kept.get(name.slice(inside.length))) || !fs.lstatSync(path.join(folder, name), { throwIfNoEntry: false }))) left.delete(name);
       branch ||= headOf(path.join(place, ".git"));
     }
     return { left: [...left], branch };
@@ -727,7 +729,7 @@ export class Repository {
       const git = localGit(path.join(folder, repository)), root = path.join(original, repository), other = gitOf(root, this.home);
       if (other?.root !== root || !git) return false;
       const source = new Names(other);
-      if (pending(git) || !source.resolved() || !sameWorktrees(folder, git, source.common)) return false;
+      if (pending(git) || !source.resolved() || !sameWorktrees(git, source.common)) return false;
       const index = indexOf(git), inside = repository ? `${repository}/` : "";
       const mine = await this.inside(path.join(folder, repository), async (ask, { names: refs }) => {
         if (refs.git !== git || !refs.resolved()) return null;
@@ -783,7 +785,9 @@ export class Repository {
         const missing = mine.map((name) => name.slice(inside.length)).filter((name) => !fs.lstatSync(path.join(place, name), { throwIfNoEntry: false }));
         const tracked = missing.length ? new Set(parts(await this.inside(path.join(original, repository), (there) => there("ls-files", "-z")).catch(() => null) || "").map(spelled)) : null;
         for (const name of missing) if (!tracked.has(spelled(name)) && !open.has(spelled(name))) unknown.add(inside + name);
-        return new Set([...parts(await ask("ls-files", "-z")), ...missing.filter((name) => !unknown.has(inside + name))].map(spelled).filter((name) => !open.has(name)));
+        const blobs = new Map(parts(await ask("ls-files", "--stage", "-z")).map(line => [spelled(line.slice(line.indexOf("\t") + 1)), line.split(" ", 2)[1]]));
+        const trackedHere = mine.map(name => name.slice(inside.length)).filter(name => stored(place, name, blobs.get(spelled(name))));
+        return new Set([...trackedHere, ...missing.filter((name) => !unknown.has(inside + name))].map(spelled).filter((name) => !open.has(name)));
       }).catch(() => null);
       if (!kept) continue;
       for (const name of mine) if (kept.has(spelled(name.slice(inside.length)))) gone.add(name);

@@ -1124,7 +1124,7 @@ export class Copies {
         one.how = joined?.text != null ? "join" : "clash";
         one.joined = joined?.text ?? null;
         // Somebody brought this change over and left what else the project had.
-        if (one.joined !== null && one.joined === texts[2] && sameRights(mine, there) && alike) {
+        if (!inventory.repositories && one.joined !== null && one.joined === texts[2] && sameRights(mine, there) && alike) {
           both.push(one);
           continue;
         }
@@ -1365,8 +1365,25 @@ export class Copies {
     const { layers: _layers, ...copy } = this.get(id);
     const start = this.discardMark(copy, (await treeState(copy.folder)).tree);
     const inventory = { repositories: [], skipped: [] };
-    const { found, past, both, aside, left, closed, now } = await this.changed(copy, may, inventory);
+    const { found, past, both, aside, closed, now } = await this.changed(copy, may, inventory);
     if (closed) throw problem("folder_gone");
+    // A folder copy may be the last place with an uncommitted draft the
+    // project has changed since the chat began. It is not a proposed edit.
+    if (!copy.tree) {
+      let checked = 0;
+      for (const [name, file] of now) {
+        if (!file.plain || copy.marks[name] !== file.mark) continue;
+        if (checked++ % 512 === 0) {
+          await setImmediate();
+          if (!may() || !this.here(copy)) throw problem("folder_gone");
+        }
+        const there = await this.version(copy.project, name);
+        const sum = there?.bytes ? createHash("sha256").update(there.bytes).digest("hex") : there?.print;
+        if (!sum || !file.mark.startsWith(sum + ":")) {
+          aside.push({ name, was: name, mine: await this.version(copy.folder, name), there });
+        }
+      }
+    }
     const names = [...found, ...past].map(({ name }) => name);
     const safe = await this.checked(copy, now, automatic ? null : names, automatic, inventory);
     const hash = createHash("sha256");
@@ -1401,9 +1418,9 @@ export class Copies {
     }
     if (safe?.left) {
       const remaining = new Set(safe.left);
-      return { files: safe.left.length + left, names: safe.left, git: false, pushed: safe.branch, snapshot, comparison, rest: restOf(copy, [...found, ...past].filter(one => remaining.has(one.name)).concat(aside)) };
+      return { files: safe.left.length + aside.length, names: safe.left, git: false, pushed: safe.branch, snapshot, comparison, rest: restOf(copy, [...found, ...past].filter(one => remaining.has(one.name)).concat(aside)) };
     }
-    return { files: names.length + left, names, git: !safe, snapshot, comparison, rest: restOf(copy, [...found, ...past, ...aside]) };
+    return { files: names.length + aside.length, names, git: !safe, snapshot, comparison, rest: restOf(copy, [...found, ...past, ...aside]) };
   }
 
   /** What the next worktree has to know of where this one began. */
@@ -1455,12 +1472,21 @@ export class Copies {
         if (!was || !same({ ...was, mode: is?.mode }, is)) throw problem("folder_gone");
       }
       if (deleted.length) fs.writeFileSync(path.join(folder, unused(files.map(({ name }) => name))), `${deleted.map(({ name }) => name).join("\n")}\n`, { flag: "wx", mode: 0o600 });
-      return { folder, made };
+      return { folder, made, tree: currentTree(folder), files: files.map(({ name }) => name) };
     } catch (error) {
       this.log("copy_kept", { copy: id, error: error.code || error.name });
       await removeWorkspace(this.files, folder, made);
       return null;
     }
+  }
+
+  /** A backup can change independently of the copy, including after a restart. */
+  secured(kept, source) {
+    if (!kept?.folder) return true;
+    try {
+      return sameFolder(kept.made, identityOf(kept.folder)) && kept.tree === currentTree(kept.folder)
+        && (!source || kept.files.every(name => contentOf(source, native(name)) === contentOf(kept.folder, native(name))));
+    } catch { return false; }
   }
 
   /** Gives commits of a worktree that no branch has one, so that it can go. Resolves to its name, which stays with the copy (`pinned`), or to "". */
@@ -1507,10 +1533,10 @@ export class Copies {
   }
 
   /** Inert until the chat durably gives up this exact copy. `keep`: this branch stays, because the chat goes on there or the person was told of it. */
-  prepareDiscard(id, snapshot, keep = "") {
+  prepareDiscard(id, snapshot, keep = "", backup = null) {
     if (!/^[0-9a-f]{64}$/.test(snapshot)) throw problem("folder_gone");
     const copy = this.get(id);
-    this.save({ ...copy, snapshot, ...(copy.tree ? { tree: { ...copy.tree, keep: Boolean(keep) && keep === copy.tree.branch } } : {}) });
+    this.save({ ...copy, snapshot, backup, ...(copy.tree ? { tree: { ...copy.tree, keep: Boolean(keep) && keep === copy.tree.branch } } : {}) });
   }
 
   /** For automatic removal even a pushed commit is a reason to keep the copy. */
@@ -1694,6 +1720,7 @@ export class Copies {
       return exists(copy.folder) || exists(aside) ? "other" : null;
     }
     if (!copy.going) return "unclaimed";
+    if (!this.secured(copy.backup, copy.removing ? null : current.folder)) return "changed";
     if (!this.stands(copy) || (copy.root && !sameFolder(copy.root, identityOf(this.files)))) return "folder_gone";
 
     const entries = [];
@@ -1744,7 +1771,8 @@ export class Copies {
     }
 
     const sameGit = () => !copy.tree || copy.removing.git === this.discardMark(copy, "");
-    if (!sameGit()) return "changed";
+    if (!sameGit() || !this.secured(copy.backup)) return "changed";
+    const saved = new Set(copy.backup?.files);
     // Reverse scan order leaves a prefix after every unlink, including a crash
     // before the next instruction. Never recursively remove a late arrival.
     while (entries.length) {
@@ -1760,6 +1788,8 @@ export class Copies {
         if (!valid() || !straight(aside, name)) return "folder_gone";
         if (!sameLink(entry, fs.lstatSync(file, { bigint: true }))) return "changed";
       } else if (mark !== entry.mark) return "changed";
+      if (saved.has(posix(name)) && (!sameFolder(copy.backup.made, identityOf(copy.backup.folder))
+        || contentOf(aside, name) !== contentOf(copy.backup.folder, name))) return "changed";
       if (stat.isDirectory()) fs.rmdirSync(file);
       else fs.unlinkSync(file);
       if (entries.length % LOOK_EVERY === 0) await setImmediate();

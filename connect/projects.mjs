@@ -356,7 +356,7 @@ export class Projects {
     const resume = consent?.spare ? grown || (apart === true && this.planted(twin?.id) ? { from: this.copies.get(twin.id).tree.from } : null) : null;
     try {
       this.rememberDiscard(chat);
-      if (twin) this.copies.prepareDiscard(twin.id, lost.snapshot, grown?.branch);
+      if (twin) this.copies.prepareDiscard(twin.id, lost.snapshot, grown?.branch, kept);
       // The intent and the end of the chat's claim must survive a crash together.
       this.store.save({ ...chat, ...(resume ? { apart, resume } : {}), moved: { after: chat.turn_count, ...(twin ? { discarded: twin.id } : {}), ...(consent?.spare ? { spare: true } : {}), ...(kept?.folder ? { kept: kept.folder } : {}), lost: files.slice(0, MOST.most), more: Math.max(0, files.length - MOST.most), ...(lost?.pushed ? { pushed: lost.pushed } : {}), ...(stands ? { stands } : {}), ...(pinned && pinned !== stands ? { pinned } : {}), ...(resume ? grown ? { resumed: true } : { again: true } : {}) } });
     } catch (error) {
@@ -373,7 +373,8 @@ export class Projects {
   async putAside(id, lost, { idle }) {
     const chat = this.store.get(id), copy = chat.twin.id;
     const kept = await this.copies.setAside(copy, lost.rest, `${chat.title} Rest`);
-    if (!kept || (idle() && this.reached(id) && this.store.get(id)?.twin?.id === copy)) return kept;
+    if (!kept || !this.copies.secured(kept, this.copies.get(copy).folder)) return null;
+    if (idle() && this.reached(id) && this.store.get(id)?.twin?.id === copy) return kept;
     if (kept.folder) await removeWorkspace(this.copies.files, kept.folder, kept.made);
     return null;
   }
@@ -446,8 +447,9 @@ export class Projects {
     const kept = await this.copies.setAside(copy, first.rest, `${title} Rest`);
     if (!kept) return null;
     const last = await look(true);
-    if (last && !last.git && last.comparison === first.comparison && may()) {
-      this.copies.prepareDiscard(copy, last.snapshot, last.grown?.branch);
+    if (!this.copies.secured(kept, this.copies.get(copy).folder)) return null;
+    if (last && !last.git && last.snapshot === first.snapshot && last.comparison === first.comparison && may()) {
+      this.copies.prepareDiscard(copy, last.snapshot, last.grown?.branch, kept);
       return kept.folder;
     }
     if (kept.folder) await removeWorkspace(this.copies.files, kept.folder, kept.made);

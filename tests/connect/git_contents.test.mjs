@@ -373,3 +373,60 @@ test("guard: before a rename the recovery plan has the bytes Git converted", asy
   assert.ok(protectedAtRename);
   assert.equal(read(project), "answer\r\n");
 });
+
+test("guard: the last remaining copy of a draft can predate the chat", async t => {
+  const { project, copies } = await setup(t);
+  copies.worktrees = false;
+  write(project, "mine", ".env");
+  const { id, folder } = await copies.make(project, "another");
+  write(project, "next", ".env");
+  assert.equal(read(folder, ".env"), "mine");
+  for (const automatic of [false, true]) {
+    const lost = await copies.unsaved(id, () => true, true, automatic);
+    assert.ok(lost.git || lost.rest.some(entry => entry.name === ".env"));
+  }
+});
+
+test("guard: a matching worktree name does not prove that the copied index is safe", async t => {
+  const { project, copies } = await setup(t);
+  copies.worktrees = false;
+  const { id, folder } = await copies.make(project, "another");
+  const area = path.join(folder, ".git", "worktrees");
+  const name = fs.readdirSync(area)[0];
+  const file = path.join(area, name, "index");
+  fs.writeFileSync(file, "mine");
+  fs.utimesSync(file, early, early);
+  for (const automatic of [true, false]) {
+    assert.ok((await copies.unsaved(id, () => true, true, automatic)).git);
+  }
+});
+
+test("guard: a saved draft must still match when the copy is released", async t => {
+  const { Projects } = await import("../../connect/projects.mjs");
+  const { copies, id, folder } = await setup(t);
+  const projects = Object.assign(Object.create(Projects.prototype), { made: copies });
+  write(folder, "mine", ".env");
+  const setAside = copies.setAside.bind(copies);
+  copies.setAside = async (...args) => {
+    const result = await setAside(...args);
+    write(result.folder, "next", ".env");
+    return result;
+  };
+  const kept = await projects.readied(id, "work", () => true, { open: true });
+  if (kept !== null) await copies.drop(id);
+  assert.equal(read(folder, ".env"), "mine");
+  assert.equal(kept, null);
+});
+
+test("guard: the exact bytes of a folder copy can differ from a pushed commit", async t => {
+  const { project, copies } = await setup(t, "a text eol=lf\n");
+  copies.worktrees = false;
+  const { id, folder } = await copies.make(project, "another");
+  git(folder, "switch", "-qc", "answer");
+  write(folder, "first\nsecond\n");
+  git(folder, "commit", "-qam", "answer");
+  git(folder, "update-ref", "refs/remotes/origin/answer", "HEAD");
+  write(folder, "first\r\nsecond\r\n");
+  const lost = await copies.unsaved(id);
+  assert.ok(lost.git || lost.rest.some(entry => entry.name === "a"));
+});

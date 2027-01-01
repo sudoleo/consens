@@ -16553,7 +16553,8 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Git-Verzeichnis und exklusive Dateinamen aus. `merge_staged` und `merge_recover` halten die Übernahme an.
   `Copies.discardMark` prüft neben dem Inhalt der Arbeitskopie auch den externen Index und Branch.
   `Projects.given` sichert noch benötigte Dateien auch bei einem bestätigten Verwerfen in einem Rest-Ordner
-  (`savesFiles`). `copy_uncertain` lässt die Kopie bestehen. `hasUnique` prüft auch ausgelassene Ordner.
+  (`savesFiles`). `Copies.secured` prüft die Sicherung erneut, auch nach einem Neustart.
+  `copy_uncertain` lässt die Kopie bestehen. `hasUnique` prüft auch ausgelassene Ordner.
   `Projects.leave` bindet das Entfernen beim Löschen des Chats an denselben Inhaltsvergleich.
   `joinedText` in `project.mjs` berücksichtigt Git-Zeilenenden nur bei bestätigter automatischer Konvertierung.
   Bei einer Ordnerkopie im Git-Projekt geben `Runs.parted`, `FolderTool.call` und `Several.drive` über
