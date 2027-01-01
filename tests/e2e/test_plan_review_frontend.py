@@ -501,7 +501,8 @@ def test_consens_is_a_choice_beside_the_plans(browser, phase4_server, view):  # 
 @VIEWS
 def test_who_reads_at_consens_is_chosen_in_the_menu(browser, phase4_server, view):  # noqa: F811
     computer = Checks(device())
-    context, page = open_app(browser, phase4_server, computer, view)
+    context, page = open_app(browser, phase4_server, computer, view,
+                             before="localStorage.setItem('consensio.planCheckExplained.v1','true');")
     menu = page.locator(".reviewer-menu:not(.is-leaving)").last
     chosen = "() => [...document.querySelectorAll('.reviewer-family[aria-checked=true]')].map(node => node.dataset.family)"
     try:
@@ -867,6 +868,9 @@ def test_review_availability_before_and_after_click(browser, phase4_server, view
         page.wait_for_function("id => (window.bookmarksData || []).some(item => item.id === id)", arg=PAGE)
         page.evaluate("id => window.openBookmark(id)", PAGE)
         expect(open_button).to_be_visible()
+        hint = page.locator("#agentAnswer .plan-check-hint")
+        expect(hint).to_have_text(HINT)
+        expect(open_button).to_have_attribute("aria-describedby", hint.get_attribute("id"))
         page.wait_for_timeout(600)
         shot(page, f"pruefzeile-bereit-{suffix(view)}")
         before = places(page)
@@ -937,8 +941,10 @@ def test_one_answer_can_choose_its_own_model_without_automatic_checks(browser, p
         expect(menu.locator('[data-model="sonnet"]')).to_be_visible()
         page.mouse.move(2, 2)
         shot(page, f"modellwahl-{suffix(view)}")
-        menu.locator('[data-model="sonnet"]').click()
-        expect(press(page, CLAUDE)).to_be_visible()
+        sonnet = menu.locator('[data-model="sonnet"]')
+        sonnet.focus()
+        sonnet.press("Enter")
+        expect(press(page, CLAUDE)).to_be_focused()
         assert len(computer.asked) == 1
         assert page.evaluate("App.planChecker.source()") == ""
         computer.refuse = None
@@ -946,5 +952,32 @@ def test_one_answer_can_choose_its_own_model_without_automatic_checks(browser, p
             press(page, CLAUDE).click()
         assert [request["model_id"] for request in computer.asked] == ["plan:claude:opus", "plan:claude:sonnet"]
         assert not [path for _, path in computer.calls if "/reviews" in path]
+    finally:
+        context.close()
+
+
+def test_older_scheduled_check_waits_for_the_notice(browser, phase4_server):
+    computer = Checks(device())
+    computer.turn["agent_settings"].update(planned={"task": "f" * 32}, check="consens")
+    computer.turn["tasks"] = [{"id": "a" * 32, "title": "Daten prüfen", "by": CHAT["id"],
+                              "serves": [computer.turn["id"]], "state": "done", "begun": _iso(minutes=-5)}]
+    context, page = open_app(browser, phase4_server, computer, (390, 844, "light"))
+    try:
+        open_chat(page)
+        expect(page.locator("#agentAnswer .tasks-count-words")).to_have_text("1 Sache fertig")
+        enable = press(page, "consens-Prüfung einschalten")
+        expect(enable).to_be_visible()
+        hint = page.locator("#agentAnswer .plan-check-hint")
+        expect(hint).to_contain_text(HINT)
+        expect(hint).to_contain_text("beim Öffnen des Chats")
+        expect(enable).to_have_attribute("aria-describedby", hint.get_attribute("id"))
+        assert not computer.asked
+        shot(page, "geplant-hinweis")
+        with page.expect_request(lambda request: request.method == "PATCH" and request.url.endswith("/review")) as mark:
+            with page.expect_response(lambda response: response.url.endswith("/agent/connect/reviews")):
+                enable.click()
+        assert mark.value.post_data_json["findings_to_agent"] is True
+        assert len(computer.asked) == 1
+        assert page.evaluate("App.userSettings.get('plan_check_explained')")
     finally:
         context.close()

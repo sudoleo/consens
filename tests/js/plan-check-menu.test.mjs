@@ -17,7 +17,7 @@ afterEach(() => { ctx?.dom.window.close(); ctx = null; });
 
 async function boot({ status, providers = {}, extra = [], plans = { claude: true, chatgpt: true }, check = 3, checks = { claude: [], chatgpt: [] }, budget = { state: 'ok' }, settings: own = {}, reviewers = ['anthropic', 'gemini'], lineup, saved, answer } = {}) {
   const calls = [], settings = new Map(Object.entries(own));
-  ctx = loadScripts(['static/js/connect.js', 'static/js/connect-key.js', 'static/js/limits.js', 'static/js/plan-checker.js', 'static/js/popover.js', 'static/js/agent-corrections.js', 'static/js/agent-review.js', 'static/js/review-message.js', 'static/js/plan-review.js', 'static/js/plan-check-menu.js'], {
+  ctx = loadScripts(['static/js/connect.js', 'static/js/connect-details.js', 'static/js/connect-key.js', 'static/js/limits.js', 'static/js/plan-checker.js', 'static/js/popover.js', 'static/js/agent-corrections.js', 'static/js/agent-review.js', 'static/js/review-message.js', 'static/js/plan-review.js', 'static/js/plan-check-menu.js'], {
     body: '<select id="agentModelDropdown"></select><p id="answerStatus"></p><div class="agent-answer"><div id="body"></div><div class="agent-watch-pill-row"><button class="agent-copy-pill"></button></div></div>',
     before(w) {
       w.auth = { currentUser: { uid: 'u1', getIdToken: async () => 'token' } };
@@ -366,4 +366,74 @@ it('offers no dead-end menu when the computer rejected its only model and consen
   expect(main()).toBeNull();
   expect(more()).toBeNull();
   expect(calls).toHaveLength(1);
+});
+
+it.each([[false, false], [true, false], [false, true], [true, true]])('describes the consens action before a request (explained: %s, lineup: %s)', async (explained, lineup) => {
+  const { d, more, calls } = await boot({ lineup: ['gemini'], settings: { plan_check_explained: explained } });
+  more().click();
+  if (lineup) d.querySelector('.reviewer-set').click();
+  const action = d.querySelector(lineup ? '.reviewer-foot .reviewer-go' : '.reviewer-apart .reviewer-row');
+  const hint = d.getElementById(action.getAttribute('aria-describedby'));
+  expect(hint?.textContent).toMatch(/chat up to this answer.*daily allowance/i);
+  expect(hint.textContent).toContain('consens');
+  expect(calls).toEqual([]);
+});
+
+it('does not offer an own reviewer when the answering plan is signed out', async () => {
+  const { main, more, calls } = await boot({ providers: { chatgpt: plan('sol', { state: 'signed_out' }) } });
+  expect(main()?.textContent).toBe('Have consens check this');
+  expect(more()).toBeNull();
+  expect(calls).toEqual([]);
+});
+
+it.each(['signed_out', 'login_expired'])('names the author if it signed out during a request to a different reviewer (%s)', async detail => {
+  const providers = {};
+  const { d, main, calls } = await boot({ providers, status: 'disabled', answer() {
+    providers.chatgpt = plan('sol', { state: 'signed_out', detail });
+    return [409, { code: 'signed_out' }];
+  } });
+  main().click();
+  await vi.waitFor(() => expect(d.querySelector('.plan-check-words')?.textContent).toContain('ChatGPT'));
+  expect(main()).toBeNull();
+  expect(calls).toHaveLength(1);
+});
+
+it('does not guess which plan signed out before the computer reports it', async () => {
+  const { d, main } = await boot({ answer: () => [409, { code: 'signed_out' }] });
+  main().click();
+  await vi.waitFor(() => expect(d.querySelector('.plan-check-words')?.textContent).toBeTruthy());
+  expect(d.querySelector('.plan-check-words').textContent).not.toContain('Claude is signed out');
+});
+
+it('shows the reset time when no model selection could fix the allowance', async () => {
+  const { main, more, d, calls } = await boot({ check: 0, plans: { chatgpt: true }, lineup: ['openai'], budget: { state: 'out' } });
+  expect(main()).toBeNull();
+  expect(more()).toBeNull();
+  expect(d.querySelector('.plan-check-words')?.textContent).toContain('01:00');
+  expect(calls).toEqual([]);
+});
+
+it('returns keyboard focus to the replacement action when choosing a model', async () => {
+  const { d, more, main } = await boot({ settings: { plan_checker_claude: 'retired' } });
+  more().focus();
+  more().click();
+  const model = d.querySelector('[data-model="opus"]');
+  model.focus();
+  model.click();
+  expect(d.activeElement === main()).toBe(true);
+});
+
+it('describes the main action with its visible terms and drops the reference with the terms', async () => {
+  const { w, d, main, settings } = await boot({ plans: { chatgpt: true } });
+  const hint = d.querySelector('.plan-check-hint');
+  expect(hint).toBeTruthy();
+  expect(d.getElementById(main().getAttribute('aria-describedby')) === hint).toBe(true);
+  settings.set('plan_check_explained', true);
+  w.App.planReview.refresh();
+  expect(main().hasAttribute('aria-describedby')).toBe(false);
+});
+
+it('can ask another plan when the author is only limited', async () => {
+  const { main } = await boot({ providers: { chatgpt: usedUp('sol') } });
+  expect(main().textContent).toBe('Have Claude check this');
 });

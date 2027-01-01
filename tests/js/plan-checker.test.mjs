@@ -243,6 +243,16 @@ describe('consens as the chosen reviewer', () => {
       return it;
     };
 
+    it.each([false, true])('starts a planned check with feedback on the final answer (subtasks: %s)', async subtasks => {
+      const { turn, draw, starts, calls, d } = await boot({ seen: false, choice: 'off', settings: { plan_check_explained: true }, answer });
+      d.getElementById('body').id = 'agentAnswerBody';
+      turn.agent_settings.watch_run = { once: true, plan: true };
+      if (subtasks) turn.tasks = [{ task: { state: 'done' } }];
+      draw();
+      await vi.waitFor(() => expect(starts()).toHaveLength(1));
+      expect(calls[0][2]).toMatchObject({ automatic: true, findings_to_agent: true });
+    });
+
     it('begins once as its chat is opened, whoever checks the chats of the account', async () => {
       const { starts, draw } = await planned();
       await vi.waitFor(() => expect(starts()).toHaveLength(1));
@@ -380,24 +390,72 @@ it('does not ask for automatic checks when the daily allowance is empty', async 
   expect(w.App.planChecker.wish('chatgpt', DEVICE)).toBeNull();
 });
 
-it('does not send an automatic check without prior disclosure', async () => {
-  const { w, turn, calls, draw } = await boot({ settings: { plan_checker_known: '' } });
-  w.App.planReview.finished(turn);
+it.each([false, true])('shows the terms before an unconfirmed automatic check (scheduled: %s)', async scheduled => {
+  const { w, turn, calls, draw, d, button } = await boot({ choice: scheduled ? 'other' : 'consens', settings: { plan_checker_known: '' } });
+  d.getElementById('body').id = 'agentAnswerBody';
+  if (scheduled) turn.agent_settings.watch_run = { plan: true };
+  else w.App.planReview.finished(turn);
   draw();
   await rest();
   expect(calls).toEqual([]);
-});
-
-it('does not send the chat for an older scheduled choice with no recorded disclosure', async () => {
-  const { w, turn, calls } = await boot({ choice: 'other' });
-  turn.agent_settings.watch_run = { plan: true };
-  w.App.planReview.finished(turn);
-  await rest();
-  expect(calls).toEqual([]);
+  expect(button().textContent).toContain('consens');
+  expect(d.querySelector('.plan-check-hint')?.textContent).toMatch(/chat up to this answer.*daily allowance/i);
 });
 
 it('makes no automatic promise for an offline computer', async () => {
   const { w } = await boot({ online: false });
   expect(w.App.planChecker.view().state).toBe('away');
   expect(w.App.planChecker.wish('chatgpt', DEVICE)).toBeNull();
+});
+
+it('offers to enable planned checks for an earlier task before sending anything', async () => {
+  const { w, turn, d, calls, draw, button, settings } = await boot({ choice: 'other', seen: false });
+  d.getElementById('body').id = 'agentAnswerBody';
+  turn.agent_settings.watch_run = { plan: true };
+  draw();
+  await rest();
+  expect(calls).toEqual([]);
+  expect(button().textContent).toMatch(/enable.*consens/i);
+  expect(d.querySelector('.plan-check-hint')?.textContent).toMatch(/chat up to this answer.*daily allowance/i);
+  button().click();
+  await vi.waitFor(() => expect(calls[0]?.slice(0, 2)).toEqual(['PATCH', REVIEW]));
+  expect(settings.get('plan_check_explained')).toBe(true);
+  expect(settings.get('plan_checker')).toBe('other');
+  w.App.planReview.finished(turn);
+  await rest();
+  expect(calls).toHaveLength(1);
+});
+
+it('offers only a manual check if scheduled checks are switched off for this plan', async () => {
+  const { turn, calls, draw, d, button } = await boot({ choice: 'other', checks: { ...OPEN, chatgpt: ['other'] } });
+  d.getElementById('body').id = 'agentAnswerBody';
+  turn.agent_settings.watch_run = { plan: true };
+  draw();
+  await rest();
+  expect(calls).toEqual([]);
+  expect(button().textContent).not.toMatch(/enable/i);
+});
+
+it('preserves the chosen plan model when its allowance is exhausted at scheduling time', async () => {
+  const { w } = await boot({ choice: 'other', settings: { plan_checker_claude: 'claude-small' } });
+  w.App.connect.devices()[0].providers.claude.state = 'limited';
+  expect(w.App.planChecker.wish('chatgpt', DEVICE)).toBeNull();
+  expect(w.App.planChecker.wish('chatgpt', DEVICE, 'other', null, { scheduled: true }))
+    .toMatchObject({ source: 'other', model_id: 'plan:claude:claude-small' });
+});
+
+it.each([false, true])('keeps the planned feedback when enabled by hand (subtasks: %s)', async subtasks => {
+  const { turn, draw, calls, d, button, settings } = await boot({ seen: false, choice: 'off' });
+  d.getElementById('body').id = 'agentAnswerBody';
+  turn.agent_settings.watch_run = { plan: true };
+  if (subtasks) turn.tasks = [{ task: { state: 'done' } }];
+  draw();
+  await rest();
+  expect(calls).toEqual([]);
+  expect(button()?.textContent).toMatch(/enable.*consens/i);
+  expect(d.querySelector('.plan-check-hint')?.textContent).toMatch(/chat up to this answer.*daily allowance/i);
+  button().click();
+  await vi.waitFor(() => expect(calls[0]?.[2]).toMatchObject({ automatic: false, findings_to_agent: true }));
+  expect(calls[0][2]).not.toHaveProperty('tell_agent');
+  expect(settings.get('plan_checker')).toBe('off');
 });

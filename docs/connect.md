@@ -2316,7 +2316,8 @@ höchstens 16.000 Zeichen, alle zusammen 600 KB, damit die Liste in eine Antwort
 - **Prüfer.** `check` ist derselbe Wunsch wie an einer Nachricht ([Prüfer](#prüfer)) und gehört der
   Aufgabe: Was der Nutzer später für seine Chats wählt, ändert ihn nicht. Aus einem Chat vorbereitet
   gilt der Prüfer, der für Chats gewählt ist, auf der Seite „Geplant“ ist keiner gewählt. Wessen Kontingent er
-  nutzt, steht an der Auswahl. Vor jedem Lauf wird neu gefragt, ob er noch darf. Kann er nicht, läuft
+  nutzt, steht an der Auswahl. Die Auftragskarte und der Dialog speichern die Wahl
+  auch bei Auslastung und aufgebrauchtem Kontingent. Vor jedem Lauf wird neu gefragt, ob er noch darf. Kann er nicht, läuft
   die Aufgabe trotzdem, und der Lauf trägt `unchecked: true`, sonst `objections` (Zahl der
   Anmerkungen). Ein anderes Abo als Verfasser ohne neuen `check` nimmt den Prüfer weg. Die Modelle von consens kosten
   das Tageskontingent, und das gibt nur eine Seite aus: Sie prüfen die neueste Antwort, sobald ihr
@@ -3558,11 +3559,17 @@ Vor der ersten Prüfung muss die Zustimmung zu den KI-Anbietern vorliegen. Der H
 „consens erhält den Chat bis hierher und nutzt dein Tageskontingent.“ steht direkt
 unter der Zeile. An einer älteren Antwort oder wenn dort ein anderer Hinweis steht,
 zeigt ihn der erste Klick, der nächste startet. Das Pfeilmenü nennt ihn sowohl am
-Eintrag „consens“ als auch vor „Mit … KIs prüfen“. Ein Fehler ersetzt den Hinweis.
+Eintrag „consens“ als auch vor „Mit … KIs prüfen“, unabhängig von der Kontoeinstellung.
+Am Hauptknopf ist er über `aria-describedby` zugeordnet. Ein Fehler ersetzt den Hinweis.
 Eine erfolgreiche Prüfung oder die bestätigte Wahl von consens im Prüfermenü einer
 geplanten Aufgabe merkt sich das Konto mit `plan_check_explained`. Bei der Automatik
 steht der Hinweis vor dem Einschalten (`plan_checker_known`). Fehlt beides, beginnt
-auch beim Öffnen einer geplanten Antwort keine Prüfung von selbst.
+auch beim Öffnen einer geplanten Antwort keine Prüfung von selbst. „consens-Prüfung
+einschalten“ bestätigt den Hinweis für dieses Konto und startet die Prüfung dieser
+Antwort samt gewählter Nachbesserung, auch nach abgeschlossenen Unteraufgaben.
+Die Prüferwahl für normale Chats bleibt unverändert. Auch mit bereits bestätigtem
+Hinweis erinnert der Hauptknopf einmal je Konto und Browser an die Weitergabe. Ist die Automatik
+gesperrt, lässt sich die Antwort weiterhin einzeln prüfen, sofern ein Prüfer bereit ist.
 
 1. **Beim Chat vormerken:** `PATCH /agent/chats/{chat}/turns/{turn}/review {request_id,
    automatic, findings_to_agent?, tell_agent?}` → `{chat_id, turn_id, review, request}`. `automatic` sagt,

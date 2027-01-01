@@ -42,8 +42,7 @@
   }
 
   function disclosure(parent, control) {
-    if (!App.planReview.hint) return;
-    const hint = given(el("p", "reviewer-out", App.t(App.planReview.hint)));
+    const hint = given(el("p", "reviewer-out", App.t(App.planReview.notice)));
     hint.id = `reviewTerms-${crypto.randomUUID()}`;
     control.setAttribute("aria-describedby", hint.id);
     parent.append(hint);
@@ -296,12 +295,12 @@
 
   function close({ focus = false } = {}) {
     if (!menu) return;
-    const old = menu;
+    const old = menu, row = button.closest(".plan-check");
     menu = null;
     button.setAttribute("aria-expanded", "false");
     App.planReview.refresh();
     App.popover.leave(old, () => { App.popover.unregister(old); old.remove(); });
-    if (focus && button.isConnected) button.focus({ preventScroll: true });
+    if (focus) (button.isConnected ? button : row?.querySelector(".plan-check-press, .plan-check-more"))?.focus({ preventScroll: true });
   }
 
   document.addEventListener("pointerdown", event => {

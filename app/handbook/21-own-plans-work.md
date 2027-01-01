@@ -140,11 +140,11 @@ Skills and tools (MCP servers) set up for Claude Code or ChatGPT on the computer
 ## Have an answer checked {#plan-reviewers}
 words: reviewer, prüfen lassen, check this, second opinion, Prüfer beim eigenen Abo, Quick Normal Thorough, Claude checks ChatGPT, consens checks, gegenprüfen, review depth, feedback, soll jemand gegenlesen, GPT soll drüberschauen, let GPT look over it, code review, vor dem Merge prüfen, before I merge, kontrollieren lassen, let the other one check, Zweitmeinung, reviewed by another AI
 needs: own_plans
-One plan is enough for [[Have consens check this]]. Before you start, the button or its menu tells you that consens receives the chat up to that answer and uses your daily allowance. [[Choose a reviewer]] changes only this answer’s reviewer.
+One plan is enough for [[Have consens check this]]. The menu always says that consens receives the chat up to that answer and uses your daily allowance. [[Choose a reviewer]] changes only this answer’s reviewer.
 
 If consens is unavailable, you can choose a ready plan. Otherwise try later or at the time shown. Retry checks the saved chat without repeating the task. Reviewers cannot open the project or run commands. For Git history, ask the answering agent to run git log.
 
-For automatic checks, open [[Reviewers]] in (+) or the model menu. Choose the same plan, another plan or consens. A plan uses its own limit. consens reads no files. Scheduled checks by consens start when you open the chat, after you have seen the notice.
+For automatic checks, open [[Reviewers]] in (+) or the model menu. Choose the same plan, another plan or consens. A plan uses its own limit. For attachments, consens receives only file names. A scheduled task keeps your choice even if a reviewer is busy or out of allowance. Each run checks again. Scheduled checks by consens start when you open the chat. If asked, read the notice and choose [[Enable consens checks]] for this and future scheduled checks.
 
 [[Quick]] reads the chat and answer. [[Normal]] also reads commands and file changes at the end. [[Thorough]] follows the work and can pause risky steps. The provider can improve its answer once from feedback{% if has.gemini_plan %} (except Gemini){% endif %}.
 
@@ -165,7 +165,7 @@ It does not go on if the account, the access or the folder has changed; the chat
 ## Planned tasks on the own plan {#plan-tasks}
 words: schedule, cron, Automatisierung, geplante Aufgabe, jeden Morgen, regelmäßig, daily task, recurring, automate, run every day, Zeitplan, Claude schedule, ChatGPT tasks, take over, jeden Morgen meinen Code prüfen, nightly job, automatisch jeden Tag am Rechner, run every night, wöchentlich ausführen, recurring job on my computer, zu bestimmter Zeit am Rechner
 needs: own_plans
-[[Scheduled]] → [[New]] and choose the own plan, or ask in the chat. A task has a text, a schedule, a model, a folder and, if wanted, a reviewer. A repeating task can report only when there is news and, in a folder, run only when the last Git commit has changed. Setting one up needs a browser that is allowed on the computer. Up to {{ planned }} tasks per computer.
+[[Scheduled]] → [[New]] and choose the own plan, or ask in the chat. A task has a text, a schedule, a model, a folder and an optional reviewer. A repeating task can report only when there is news and, in a folder, run only when the last Git commit has changed. Setting one up needs a browser that is allowed on the computer. Up to {{ planned }} tasks per computer.
 
 Next to the time of the latest visible report in its chat, [[Pause schedule]] stops future runs and [[Resume schedule]] turns them back on. The computer must be online and resuming needs its approval for this browser. If the task was switched off after an account, access or folder change, check it under [[Scheduled]] first.
 

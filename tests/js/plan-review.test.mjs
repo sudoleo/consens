@@ -871,3 +871,16 @@ it('does not scroll or reserve the verdict until the own plan accepts', async ()
   expect(w.App.chatScroll.latest).not.toHaveBeenCalled();
   expect(d.querySelector('.review-message')).toBeNull();
 });
+
+it('reminds an existing account at the main button once without adding a confirmation', async () => {
+  const { w, d, body, button, hint, turn, draw, calls } = await boot({ plans: { chatgpt: true }, explained: true });
+  body.id = 'agentAnswerBody';
+  draw();
+  draw();
+  expect(hint()).toMatch(/chat up to this answer.*daily allowance/i);
+  expect(d.getElementById(button().getAttribute('aria-describedby'))?.textContent).toBe(hint());
+  button().click();
+  await vi.waitFor(() => expect(calls[0]?.slice(0, 2)).toEqual(['PATCH', REVIEW]));
+  w.App.planReview.attach(body, { ...turn, id: 'b'.repeat(32) }, { eligible: true });
+  expect(hint()).toBe('');
+});

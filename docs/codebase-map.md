@@ -14575,9 +14575,9 @@ getrimmt, leer = keine; `reviewer-instructions.js` hält das Feld
 (`AgentRequest.reviewer_instructions`), Watch-Läufe lesen ihn mit `reviewers`;
 nur der Systemprompt der Prüfer enthält ihn, der Agent sieht und ändert ihn
 nie; siehe „Anweisung an die Prüfer“ in §4),
-`plan_check_explained` (keine Wahl, steht nicht in Settings: `plan-review.js` setzt sie
-nach der ersten fertigen Gegenprüfung durch consens-Modelle, danach bleibt der Satz unter
-dem Knopf weg),
+`plan_check_explained` (gesetzt nach einer fertigen consens-Prüfung, beim Speichern
+einer ausdrücklich gewählten geplanten consens-Prüfung oder beim Einschalten unter
+der Antwort. Der Hinweis bleibt im Menü auf beiden Ebenen sichtbar),
 `plan_offer` (`{days: 1..3, last}`: an wie vielen Tagen das Angebot des eigenen
 Abos unter dem leeren Kontingent stand), `plan_wish` (`{day, opened, scope?}` mit optionaler Abo-Wahl: der Tag, an
 dem jemand die Einrichtung am Handy wollte; `opened`, sobald sie sich am Computer
@@ -15846,8 +15846,14 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Anzeige der Automatik (`sources`), die Nachricht (`wish`) und den automatischen
   Start (`finished`) anhand von Rechner, Anbieter, Modellen und Kontingent.
   `offer` wählt daraus die beschriftete Aktion, auch wenn nur ein eigenes Abo
-  bereit ist. Das Menü nennt vor der ersten Weitergabe Inhalt und Kontingent
-  auf beiden Ebenen. `check.pick` bleibt bei dieser Antwort auf ihrem Rechner.
+  bereit ist. Bei Abo-Prüfungen muss auch der Verfasser angemeldet sein.
+  Beide Menüebenen zeigen vor dem Start `App.planReview.notice` auch bei bestehender Kontoeinstellung.
+  Fehlt die Bestätigung, bietet `finished` die Prüfung per Klick an.
+  Der Hauptknopf verweist über `aria-describedby` auf den sichtbaren Hinweis.
+  Auch bei gesetztem `plan_check_explained` erinnert er einmal je Konto und Browser
+  (`consensio.reviewNotice.v2.`, lokales Merkmal ohne Chatinhalt).
+  Bei geplanten Aufgaben speichert `wish` mit `scheduled` die Wahl auch während einer
+  Wartezeit. `check.pick` bleibt bei dieser Antwort auf ihrem Rechner.
   `drawModels` und `drawLineup` ändern weder die Automatik noch die Kontowahl.
   Der Platz für den Bericht und das Scrollen folgen erst nach Annahme der Anfrage.
   Bei `failed` bevorzugt `offer` den bisherigen Prüfer und sein Modell, sofern verfügbar.

@@ -14,6 +14,7 @@
 (function () {
   "use strict";
   const App = window.App = window.App || {};
+  const { connect } = App;
   const POLL_MS = 1500;
   const RETRY_MS = 8000;
   // An answer that ended longer ago was not seen ending.
@@ -38,6 +39,7 @@
   // Counts accounts: what was asked for the one before changes nothing.
   let generation = 0;
 
+  const get = name => App.userSettings?.get?.(name);
   const t = (text, vars) => App.t(text, vars);
   const node = (tag, cls, text) => {
     const element = document.createElement(tag);
@@ -104,12 +106,12 @@
 
   function checkOf(turn) {
     const id = text(turn?.id) || text(turn?.turn_id);
-    const own = App.connect?.chat?.(turn?.plan_chat);
+    const own = connect?.chat?.(turn?.plan_chat);
     // Of several answers one has to be chosen first, and who wrote it says who can check it.
     // One on the side only answers (connect/beside.mjs): its computer checks nothing there.
-    if (!own || !id || App.connect.isAside(turn.plan_chat) || App.connectSeveral?.undecided(turn)) return null;
+    if (!own || !id || connect.isAside(turn.plan_chat) || App.connectSeveral?.undecided(turn)) return null;
     const key = `${turn.plan_chat} ${id}`;
-    const writer = App.connect.planOf(turn.agent_settings?.model_id), answer = text(turn.consensus);
+    const writer = connect.planOf(turn.agent_settings?.model_id), answer = text(turn.consensus);
     // An answer of consens' own models that came along (chat-handoff.js): no plan stands behind it.
     if (!writer) return null;
     let check = checks.get(key);
@@ -156,14 +158,16 @@
     if (going(check)) follow(check);
   }
 
-  const otherOf = check => App.connect.otherPlan(check.writer);
+  const deviceOf = check => connect.devices().find(item => item.id === check.device);
+  const sourceOf = () => App.planChecker.source();
+  const otherOf = check => connect.otherPlan(check.writer);
 
   // Which of the user's plans checked, or would: the one that did, else the one
   // asked for on this page, else the account's choice (plan-checker.js), else the other one.
   function checkerOf(check) {
     const by = check.review?.audit.reviewers[0]?.provider;
-    return (check.review?.source === "plan" && App.connect.planOfFamily(by))
-      || (check.asked in App.connect.PROVIDERS && check.asked) || (App.planChecker?.source?.() === "same" ? check.writer : otherOf(check));
+    return (check.review?.source === "plan" && connect.planOfFamily(by))
+      || (check.asked in connect.PROVIDERS && check.asked) || (sourceOf() === "same" ? check.writer : otherOf(check));
   }
 
   function problemOf(review) {
@@ -181,7 +185,7 @@
     const all = App.planChecker.byHand(check);
     const ready = all.filter(item => item.state === "on");
     const prior = failed(check) && (check.review.source === "consens" ? "consens" : checkerOf(check));
-    const source = App.planChecker.source();
+    const source = check.pendingNotice && !explained() ? "consens" : sourceOf();
     const id = check.pick?.id || prior || (source === "same" ? check.writer : source === "consens" ? source : otherOf(check));
     const wanted = all.find(item => item.id === id);
     const consens = all.find(item => item.id === "consens");
@@ -195,33 +199,39 @@
     return { item, more: ready.length > 1, reason };
   }
 
-  const nameOf = plan => App.connect.PROVIDERS[plan].name;
+  const nameOf = plan => connect.PROVIDERS[plan].name;
 
   function limitWords(plan, at) {
     if (!at) return t("Your {provider} plan is used up for now.", { provider: nameOf(plan) });
     if (at <= Date.now()) return "";
-    return t("{provider} can check again from {time}.", { provider: nameOf(plan), time: App.connect.until(at) });
+    return t("{provider} can check again from {time}.", { provider: nameOf(plan), time: connect.until(at) });
   }
 
   function problemWords(check) {
     const { problem } = check;
     if (!problem) return "";
-    const device = App.connect.devices().find(item => item.id === check.device);
-    const vars = { provider: nameOf(checkerOf(check)), computer: App.connect.deviceName(check.device) };
+    const device = deviceOf(check);
+    const vars = { provider: nameOf(checkerOf(check)), computer: connect.deviceName(check.device) };
     switch (problem.code) {
       case "cancelled": case "token_budget_exhausted": return "";
       case "nobody": case "model_unavailable": return "";
       case "provider_access": case "provider_rate_limited": case "provider_error": case "provider_timeout": case "provider_unavailable":
         return t("The provider couldn’t complete the check. Try again later.");
       case "limit_reached": return limitWords(checkerOf(check), Date.parse(problem.at) || 0) || (failed(check) ? t("Not checked.") : "");
-      case "signed_out": case "not_eligible": case "update_required":
-        return (device && App.connect.blocked(device, checkerOf(check))?.words) || t("{provider} is signed out on {computer}.", vars);
+      case "signed_out": case "not_eligible": case "update_required": {
+        if (device) for (const plan of [check.writer, checkerOf(check)]) {
+          if (device.providers[plan]?.state === "signed_out") return t("Log back in to {provider} on {computer}.", { ...vars, provider: nameOf(plan) });
+          const why = connect.blocked(device, plan);
+          if (why && why.kind !== "limited") return why.words;
+        }
+        return t("Check your plan connections on {computer}.", vars);
+      }
       case "device_offline": return t("{computer} isn’t reachable.", vars);
       case "device_unknown": case "proof_required": return t("Allow this device on {computer} first.", vars);
       case "proof_expired": return t("The confirmation for this check expired. Try again.");
       case "busy": case "provider_busy": return t("There is too much going on right now. Try again in a moment.");
       case "too_large": return t("This answer is too long to be checked.");
-      case "disk_full": return `${t(App.connect.card({ code: "disk_full", plan: check.writer }, { device: check.device }).title)}.`;
+      case "disk_full": return `${t(connect.card({ code: "disk_full", plan: check.writer }, { device: check.device }).title)}.`;
       case "interrupted": return t("The check was interrupted.");
       case "review_unreadable": return t("The review from {provider} couldn’t be read. The answer is unchanged.", { provider: checkedByPlan(check) ? vars.provider : "consens" });
       case "disabled": case "review_disabled": return t("Checking by consens is off.");
@@ -241,7 +251,7 @@
 
   // Who checks: the plan's own logo, or the mark of consens.
   function markOf(plan) {
-    const logo = plan ? App.createModelMark?.(App.connect.PROVIDERS[plan].family) : node("span", "model-picker-consens-mark");
+    const logo = plan ? App.createModelMark?.(connect.PROVIDERS[plan].family) : node("span", "model-picker-consens-mark");
     if (!logo) return "";
     const mark = node("span", `connect-mark plan-check-mark${plan ? "" : " is-consens"}`);
     mark.setAttribute("aria-hidden", "true");
@@ -249,8 +259,8 @@
     return mark;
   }
 
-  function button(plan, check) {
-    const label = failed(check) ? t("Retry check with {provider}", { provider: plan ? nameOf(plan) : "consens" }) : askFor(plan);
+  function button(plan, check, enable = false) {
+    const label = enable ? t("Enable consens checks") : failed(check) ? t("Retry check with {provider}", { provider: plan ? nameOf(plan) : "consens" }) : askFor(plan);
     const press = node("button", "connect-btn is-small is-light plan-check-press", label);
     press.type = "button";
     press.prepend(markOf(plan));
@@ -264,7 +274,7 @@
         check.told = true;
         each(place);
         announce(HINT);
-      } else if (!(unread && check.told && event.detail > 1)) start(check, item);
+      } else if (!(unread && check.told && event.detail > 1)) start(check, item, enable);
     });
     return press;
   }
@@ -291,7 +301,7 @@
   }
 
   // Whoever chose consens as reviewer read it there (model-picker.js).
-  const explained = () => App.userSettings?.get?.(EXPLAINED) === true || App.planChecker?.agreed?.("consens") === true;
+  const explained = () => get(EXPLAINED) === true || App.planChecker.agreed("consens");
   const hintStands = check => [...views.values()].some(view => view.check === check && view.hint.isConnected && view.hint.matches(".plan-check-hint"));
 
   function stopButton(check) {
@@ -303,7 +313,7 @@
     return press;
   }
 
-  const checkedByPlan = check => check.review?.source === "plan" || (!check.review && check.asked in App.connect.PROVIDERS);
+  const checkedByPlan = check => check.review?.source === "plan" || (!check.review && check.asked in connect.PROVIDERS);
 
   const askFor = plan => t("Have {provider} check this", { provider: plan ? nameOf(plan) : "consens" });
 
@@ -323,18 +333,33 @@
   // The answer says which tasks came of it, once it is read again; until then the list of chats does.
   const gaveOut = turn => turn.tasks?.length > 0 || (window.bookmarksData || []).some(item => item?.task?.by === turn.plan_chat && item.task?.serves?.includes(turn.id || turn.turn_id));
 
+  // An account flag can come from any successful check. Show the terms once
+  // at the main button in this browser without adding a confirmation.
+  function remind(check) {
+    if (check.reminder === undefined) {
+      const key = "consensio.reviewNotice.v2." + connect.user();
+      try {
+        check.reminder = get(EXPLAINED) === true && !localStorage.getItem(key);
+        localStorage.setItem(key, "1");
+      } catch { check.reminder = true; }
+    }
+    return check.reminder && !check.asked;
+  }
+
   function cells(view) {
     const { check, turn } = view;
     if (check.review?.going) return { cells: [stopButton(check)] };
     if (running(check)) return { cells: [progress(check)] };
-    if (["succeeded", "partial"].includes(check.review?.status) || turn.interim || (!failed(check) && gaveOut(turn))) return { cells: [] };
+    if (["succeeded", "partial"].includes(check.review?.status) || turn.interim || (!check.pendingNotice && !failed(check) && gaveOut(turn))) return { cells: [] };
     const { item, reason, more } = offer(check);
     check.more = more;
-    const press = item?.state === "gone" ? chooser(check, item.id) : item && choice(button(item.plan, check), check, more);
-    const disclose = item?.id === "consens" && item.state === "on" && !explained();
+    const disclose = item?.id === "consens" && item.state === "on";
+    const enable = disclose && check.pendingNotice === "scheduled" && !explained() && automatic(check)?.state === "on";
+    const press = item?.state === "gone" ? chooser(check, item.id) : item && choice(button(item.plan, check, enable), check, more);
     const words = check.told && disclose ? "" : wordsFor(check, { reason });
-    const hint = !words && disclose && (check.told || !view.body.classList.contains("thread-history-answer-body"));
-    return { cells: press ? [press] : [], words, hint };
+    const hint = !words && disclose && (check.told || !view.body.classList.contains("thread-history-answer-body"))
+      && (remind(check) || !explained());
+    return { cells: press ? [press] : [], words, hint, enable };
   }
 
   function messageOf(view) {
@@ -346,8 +371,8 @@
   // One press gives the notes to the AI the next message goes to. Only under
   // the newest answer: that is the one it would go on from.
   function actOf({ body, check, turn }) {
-    if (body.id !== "agentAnswerBody" || !App.reviewMessage.worthPassing(check.review) || !App.connect.allowed().includes(check.writer)) return null;
-    const next = App.connect.planOf(App.agentChat?.pick?.()?.model_id) || check.writer;
+    if (body.id !== "agentAnswerBody" || !App.reviewMessage.worthPassing(check.review) || !connect.allowed().includes(check.writer)) return null;
+    const next = connect.planOf(App.agentChat?.pick?.()?.model_id) || check.writer;
     return { label: t("Give the feedback to {provider}", { provider: nameOf(next) }),
       press: () => App.agentChat.bringOver(App.reviewMessage.handover(check.review), turn.id || turn.turn_id) };
   }
@@ -383,7 +408,7 @@
   function place(view) {
     const row = view.body._copyPill?.parentElement;
     if (!row) return;
-    const { cells: content, hint: said, words } = cells(view);
+    const { cells: content, hint: said, words, enable } = cells(view);
     const signature = content.map(cell => cell.outerHTML).join("");
     if (view.signature !== signature) {
       view.signature = signature;
@@ -402,11 +427,14 @@
       hintTurn = view.check.turn;
       try { sessionStorage.setItem(HINT_TURN, hintTurn); } catch {}
     }
+    const press = view.element.querySelector(".plan-check-press");
+    if (said) press.setAttribute("aria-describedby", view.hint.id ||= `reviewTerms-${crypto.randomUUID()}`);
+    else press?.removeAttribute("aria-describedby");
     const keep = latest && !view.message && (view.check.turn === hintTurn || (view.check.starting && view.hint.isConnected));
     if (!words && !said && !keep) { view.hint.remove(); return; }
     view.hint.inert = !words && !said;
     view.hint.className = words ? "plan-check-words" : said ? "plan-check-hint" : "plan-check-space";
-    view.hint.textContent = words || t(HINT);
+    view.hint.textContent = words || (enable && said ? t("consens receives the chat up to this answer and uses your daily allowance. Future scheduled checks start when you open the chat.") : t(HINT));
     if (row.nextElementSibling !== view.hint) row.after(view.hint);
   }
 
@@ -518,9 +546,9 @@
   const atConsens = id => `/agent/connect/reviews/${encodeURIComponent(id)}`;
   // What a check found goes on to the plan that answered, so the computer wants
   // it signed where it wants a message signed (docs/connect.md "Unterschrift").
-  const signs = check => App.connect.signs(check.key.split(" ")[0]);
+  const signs = check => connect.signs(check.key.split(" ")[0]);
   const lineOf = (check, method) => ({ device: check.device, line: `${method} /agent/chats/${check.chat}/turns/${check.turn}/review` });
-  const mark = (check, id, fields = {}) => App.connect.request("PATCH", addressOf(check), { request_id: id, ...fields }, signs(check) ? lineOf(check, "PATCH") : null);
+  const mark = (check, id, fields = {}) => connect.request("PATCH", addressOf(check), { request_id: id, ...fields }, signs(check) ? lineOf(check, "PATCH") : null);
 
   // Whether an error is a refusal in so many words: nothing began. A gateway
   // that gave up, a body nobody can read or an error without a reason
@@ -538,7 +566,7 @@
     const data = record(error?.data);
     // A server without review_status also used model_unavailable for missing
     // credentials. Changing the selection there may not help.
-    const code = data.review_code || (!own && error?.code === "model_unavailable" && !App.connect.reviewStatus(check.writer)
+    const code = data.review_code || (!own && error?.code === "model_unavailable" && !connect.reviewStatus(check.writer)
       ? "review_unavailable" : error?.code || "");
     check.review = check.retry;
     if (own && code === "model_unavailable") check.pick = { id: own.plan };
@@ -556,7 +584,7 @@
       App.tokenBudget?.fromResponse?.(data, { uid: window.auth?.currentUser?.uid });
       check.emptyUntil = Date.now() + (App.tokenBudget?.resetInfo?.().ms || 0);
     }
-    if (["limit_reached", "signed_out", "not_eligible", "device_offline", "model_unavailable", "disabled", "review_disabled", "review_unavailable", "provider_busy"].includes(code)) App.connect.load({ force: true });
+    if (["limit_reached", "signed_out", "not_eligible", "device_offline", "model_unavailable", "disabled", "review_disabled", "review_unavailable", "provider_busy"].includes(code)) connect.load({ force: true });
   }
 
   // What goes along with a check, beyond the answer: only whoever chose a
@@ -564,27 +592,27 @@
   function wishes(check, automatic = false) {
     // Retrying only asks for a verdict. Never call the author to refine the saved answer.
     if (check.retry) return {};
-    if (App.userSettings?.get?.("findings_to_agent") === false) return {};
-    const device = App.connect.devices().find(item => item.id === check.device);
+    if (get("findings_to_agent") === false) return {};
+    const device = deviceOf(check);
     // A refinement already includes the notes in the next message (corrections.mjs).
     // Some computers ask for a separate confirmation for each flag.
-    return (automatic || App.planChecker?.source?.()) && device?.check && !App.connect.PROVIDERS?.[check.writer]?.lacks?.refining
+    return (automatic || sourceOf() || (check.pendingNotice === "scheduled" && check.asked === "consens")) && device?.check && !connect.PROVIDERS?.[check.writer]?.lacks?.refining
       ? { findings_to_agent: true } : { tell_agent: true };
   }
 
   function open(check, own, automatic = false) {
     check.retry = failed(check) ? check.review : null;
+    check.asked = own ? own.plan : "consens";
     const refines = Boolean(wishes(check, automatic).findings_to_agent);
     check.stopping = false;
     check.problem = null;
     check.told = false;
     check.unsaved = null;
-    check.asked = own ? own.plan : "consens";
     check.review = read({ mode: "audit", status: "running", source: own ? "plan" : "consens", request_id: crypto.randomUUID(), created_at: new Date().toISOString(),
       audit: refines ? { feedback: { status: "live" } } : {} }, check.answer);
   }
 
-  async function start(check, item) {
+  async function start(check, item, enable = false) {
     const own = item.plan && { plan: item.plan, model_id: `plan:${item.plan}:${item.model.id}` };
     if (check.starting || going(check) || ["succeeded", "partial"].includes(check.review?.status)) return;
     const asked = generation;
@@ -596,6 +624,10 @@
       if (!agreed) check.starting = false;
     }
     if (!agreed) return;
+    if (enable) {
+      check.tried = true;
+      App.userSettings.set(EXPLAINED, true);
+    }
     open(check, own);
     const under = [...views.values()].find(view => view.check === check && view.body.isConnected);
     // A refused start must not scroll the answer to an empty verdict.
@@ -611,6 +643,11 @@
     }
   }
 
+  function automatic(check, lineup) {
+    const device = deviceOf(check);
+    return device && App.planChecker.reviewer("consens", { plan: check.writer, device }, { lineup });
+  }
+
   // The end of an answer this page saw: consens, chosen as its reviewer, begins
   // now. A plan was begun by the computer. Nothing is asked and nothing opens
   // here, and an answer from before is never made up for.
@@ -623,12 +660,13 @@
     const check = checkOf(turn);
     const since = Date.now() + (App.connectAccess?.ahead?.(check?.device) || 0) - Date.parse(turn?.completed_at || "");
     if (!check || turn.interim || check.review || check.starting || (planned && check.tried) || turn.agent_review || turn.status !== "completed" || (!chosen && turn.agent_settings?.check !== "consens")
-      || !text(turn.consensus).trim() || !(chosen || planned || since < FRESH_MS)
-      || !(planned || (lineup === undefined ? App.planChecker?.source?.() === "consens" : lineup))
-      || App.aiConsent.needed() || !explained()) return;
-    const device = App.connect.devices().find(item => item.id === check.device);
-    if (!device || !App.connect.allowed().includes(check.writer)
-      || App.connect.isDamaged?.(turn.plan_chat) || App.planChecker.reviewer("consens", { plan: check.writer, device }, { lineup: lineup || undefined }).state !== "on") return;
+      || !text(turn.consensus).trim() || !(chosen || planned || since < FRESH_MS)) return;
+    if (!explained()) {
+      if (planned || choice || lineup || get("plan_checker") === "consens") check.pendingNotice = planned ? "scheduled" : "once";
+      return;
+    }
+    if (!(planned || (lineup === undefined ? sourceOf() === "consens" : lineup)) || App.aiConsent.needed()
+      || !connect.allowed().includes(check.writer) || connect.isDamaged?.(turn.plan_chat) || automatic(check, lineup || undefined)?.state !== "on") return;
     check.starting = check.tried = true;
     open(check, null, true);
     const selected = lineup || App.planChecker.reviewers();
@@ -685,13 +723,13 @@
   }
 
   const ownWords = () => {
-    const words = App.userSettings?.get?.("reviewer_instructions");
+    const words = get("reviewer_instructions");
     return words ? { reviewer_instructions: words } : {};
   };
 
   // An answer can finish in the background. The active picker can then
   // belong to an entirely different chat, including a different set of labs.
-  const lineup = () => App.planChecker.source() === "consens" ? App.planChecker.reviewers() : null;
+  const lineup = () => sourceOf() === "consens" ? App.planChecker.reviewers() : null;
 
   async function startConsens(check, id, automatic, asked) {
     let kept;
@@ -712,7 +750,7 @@
     }
     try {
       if (check.stopping) throw Object.assign(new Error("Stopped"), { status: 409, code: "cancelled" });
-      const { review } = await App.connect.request("POST", "/agent/connect/reviews", { review_id: id, written_by: check.writer, request: kept.request,
+      const { review } = await connect.request("POST", "/agent/connect/reviews", { review_id: id, written_by: check.writer, request: kept.request,
         ...asked, ...ownWords(), ...(automatic ? { automatic: true } : {}),
         timezone: Intl.DateTimeFormat().resolvedOptions().timeZone });
       return arrived(check, review) || undefined;
@@ -733,12 +771,12 @@
     // One that overtook the start would find nothing to stop.
     await Promise.resolve(check.begun).catch(() => {});
     if (!going(check) || check.review.request_id !== id) return;
-    const atComputer = App.connect.request("POST", `${base(check)}/agent/chats/${check.chat}/requests/${encodeURIComponent(id)}/stop`, {});
+    const atComputer = connect.request("POST", `${base(check)}/agent/chats/${check.chat}/requests/${encodeURIComponent(id)}/stop`, {});
     try {
       if (check.review.source === "consens" && running(check)) {
         // It may be over there already: then its notes still come, and the computer has to know that nothing is refined for them.
         atComputer.catch(() => {});
-        await App.connect.request("POST", `${atConsens(id)}/stop`);
+        await connect.request("POST", `${atConsens(id)}/stop`);
       } else await atComputer;
     } catch (_) {
       check.stopping = false;
@@ -811,7 +849,7 @@
     // capture the reader's position before they insert the review.
     if (!going(check)) {
       if (next?.source === "consens" && ["succeeded", "partial"].includes(next.status)) App.userSettings?.set?.(EXPLAINED, true);
-      if (check.problem?.code === "limit_reached") App.connect.load({ force: true });
+      if (check.problem?.code === "limit_reached") connect.load({ force: true });
       if (next?.source === "consens") App.agentChat?.refreshBudget?.();
       announce(shown(next) ? resultWords(check) : wordsFor(check));
     }
@@ -826,7 +864,7 @@
 
   async function askComputer(check) {
     const { request_id: id } = check.review;
-    const live = await App.connect.request("GET", `${base(check)}/agent/chats/${check.chat}/live?request_id=${encodeURIComponent(id)}&after=0`);
+    const live = await connect.request("GET", `${base(check)}/agent/chats/${check.chat}/live?request_id=${encodeURIComponent(id)}&after=0`);
     const last = list(live.events).map(event => record(event.data).review).filter(Boolean).at(-1);
     const review = live.known && last ? read(last, check.answer) : await saved(check);
     return review?.status === "running" && review.request_id === id && !review.going ? undefined : review;
@@ -837,7 +875,7 @@
   async function saved(check) {
     let cursor = "";
     do {
-      const page = await App.connect.request("GET", `${base(check)}/bookmarks/${check.chat}/conversation?limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`);
+      const page = await connect.request("GET", `${base(check)}/bookmarks/${check.chat}/conversation?limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`);
       const turn = list(page.turns).find(item => item.id === check.turn);
       if (turn) return read(turn.agent_review, check.answer);
       cursor = page.has_more ? text(page.next_cursor) : "";
@@ -849,7 +887,7 @@
     const { request_id: id, created_at: since } = check.review;
     let review;
     try {
-      ({ review } = await App.connect.request("GET", atConsens(id)));
+      ({ review } = await connect.request("GET", atConsens(id)));
     } catch (error) {
       if (error?.status !== 404) throw error;
       // Fetched by another device, taken back by it, or lost: the computer
@@ -879,11 +917,11 @@
     const review = check.unsaved;
     const { review: kept } = await mark(check, review.request_id, { review, ...(check.halted === review.request_id ? { stopped: true } : {}) });
     if (check.unsaved === review) check.unsaved = null;
-    App.connect.request("DELETE", atConsens(review.request_id)).catch(() => {});
+    connect.request("DELETE", atConsens(review.request_id)).catch(() => {});
     return check.review?.audit.feedback ? read(kept, check.answer) : undefined;
   }
 
-  App.connect?.subscribe?.(change => {
+  connect?.subscribe?.(change => {
     if (change?.account) {
       generation++;
       for (const view of views.values()) drop(view);
@@ -897,5 +935,5 @@
   // `toggle` does not bubble.
   document.addEventListener("toggle", event => { if (event.target.matches?.(".agent-activity")) each(view => { if (App.chatProjects?.handsOut?.(view.turn.plan_chat)) place(view); }); }, true);
 
-  App.planReview = { get hint() { return explained() ? "" : HINT; }, refresh: () => each(place), read, sync, attach, finished, lineup, get held() { return views.size; } };
+  App.planReview = { notice: HINT, get hint() { return explained() ? "" : HINT; }, refresh: () => each(place), read, sync, attach, finished, lineup, get held() { return views.size; } };
 })();
