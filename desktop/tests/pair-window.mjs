@@ -180,17 +180,26 @@ public static class Check {
 
 // Capture only the dialog owned by this test process on a disposable runner.
 const preview = String.raw`
-  [DllImport("user32")] static extern bool PrintWindow(IntPtr window, IntPtr dc, uint flags);
   [DllImport("user32")] static extern bool GetWindowRect(IntPtr window, out System.Drawing.Rectangle bounds);
+  [DllImport("user32")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint pid);
   static void Preview(IntPtr window) {
     System.Drawing.Rectangle r;
-    if (!GetWindowRect(window, out r)) throw new Exception("bounds");
-    using (var picture = new System.Drawing.Bitmap(r.Width - r.X, r.Height - r.Y))
-    using (var g = System.Drawing.Graphics.FromImage(picture)) {
-      var dc = g.GetHdc();
-      try { if (!PrintWindow(window, dc, 2)) throw new Exception("dialog"); }
-      finally { g.ReleaseHdc(dc); }
-      picture.Save(Environment.GetEnvironmentVariable("PAIR_PREVIEW"), System.Drawing.Imaging.ImageFormat.Png);
+    uint pid;
+    GetWindowThreadProcessId(window, out pid);
+    if (pid != Process.GetCurrentProcess().Id || !GetWindowRect(window, out r)
+        || window != GetForegroundWindow() || !IsWindowVisible(window)) throw new Exception("dialog");
+    using (var picture = new System.Drawing.Bitmap(r.Width - r.X, r.Height - r.Y)) {
+      using (var g = System.Drawing.Graphics.FromImage(picture))
+        g.CopyFromScreen(r.X, r.Y, 0, 0, picture.Size);
+      if (GetForegroundWindow() != window) throw new Exception("foreground");
+      var first = picture.GetPixel(0, 0);
+      for (int y = 0; y < picture.Height; y += 7)
+        for (int x = 0; x < picture.Width; x += 7)
+          if (picture.GetPixel(x, y) != first) {
+            picture.Save(Environment.GetEnvironmentVariable("PAIR_PREVIEW"), System.Drawing.Imaging.ImageFormat.Png);
+            return;
+          }
+      throw new Exception("empty preview");
     }
   }`;
 
@@ -220,11 +229,26 @@ for (const kind of ["switch", "access", "folder-de", "folder-en"]) {
         stop.abort();
       },
       start(file, args, opts) {
-        if (!mac && folder) {
+        if (mac && folder) {
+          args[args.length - 1] = args.at(-1)
+            .replace("let began = 0", "let shown = 0; let began = 0")
+            .replace("began = Date.now();", `
+              if (!shown) shown = Date.now();
+              if (Date.now() - shown < 750) return;
+              began = Date.now();
+              try {
+                const view = panel.contentView;
+                const image = view.bitmapImageRepForCachingDisplayInRect(view.bounds);
+                view.cacheDisplayInRectToBitmapImageRep(view.bounds, image);
+                const out = $.NSProcessInfo.processInfo.environment.objectForKey("PAIR_PREVIEW");
+                image.representationUsingTypeProperties(4, $()).writeToFileAtomically(out, true);
+              } catch (error) { console.log("No folder preview"); }`);
+        } else if (folder) {
           const script = Buffer.from(args.at(-1), "base64").toString("utf16le")
             .replace("System.Windows.Forms -TypeDefinition", "System.Windows.Forms,System.Drawing -TypeDefinition")
             .replace("public static class FolderChoice {", "public static class FolderChoice {" + preview)
-            .replace('Console.WriteLine("ready");', 'Preview(window); Console.WriteLine("ready");')
+            // Let the Explorer controls finish painting on the dialog thread.
+            .replace("age.Start();", "if (opening.ElapsedMilliseconds < 1000) return; age.Start(); Preview(window);")
             .replace(/if \(-not \[Environment\]::UserInteractive.*$/m, "")
             .replace("if (![LocalSeat]::Active", "if (-not [Environment]::UserInteractive -or $session -eq 0) { [Console]::WriteLine('away'); exit }\nif (![LocalSeat]::Active");
           args[args.length - 1] = Buffer.from(script, "utf16le").toString("base64");

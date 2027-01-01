@@ -22,7 +22,8 @@ for (const shell of windows ? ["powershell.exe", "pwsh.exe"] : ["/bin/sh", "pwsh
   const ps = shell !== "/bin/sh";
   test(shell + ": a verified launch survives all combinations of state, version and launcher", { timeout: 240_000 }, async t => {
     if (ps && !windows && !await exec(shell, ["-Version"]).catch(() => null)) return t.skip("no PowerShell");
-    const dir = tempDir(), root = path.join(dir, "Profile with space", ".consens");
+    // PowerShell expands short names in the Windows temp directory before the worker starts.
+    const dir = fs.realpathSync.native(tempDir()), root = path.join(dir, "Profile with space", ".consens");
     const paths = locate({ CONSENS_HOME: root });
     const app = new Updater({ paths });
     const { privateKey, publicKey } = generateKeyPairSync("ed25519");

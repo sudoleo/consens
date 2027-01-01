@@ -69,6 +69,7 @@ public static class FolderChoice {
     void GetDisplayName(uint kind, [MarshalAs(UnmanagedType.LPWStr)] out string name);
   }
   [DllImport("user32")] static extern IntPtr GetActiveWindow();
+  [DllImport("user32")] static extern bool IsWindowVisible(IntPtr window);
   [DllImport("user32")] static extern bool SetForegroundWindow(IntPtr window);
   [DllImport("user32")] static extern IntPtr GetForegroundWindow();
   public static string Pick(string title, string label, int guard, Process parent, Func<bool> here) {
@@ -80,10 +81,11 @@ public static class FolderChoice {
       dialog.SetTitle(title);
       dialog.SetOkButtonLabel(label);
       bool away = false;
+      var opening = Stopwatch.StartNew();
       var age = new Stopwatch();
       using (var timer = new Timer { Interval = 100 }) {
         timer.Tick += delegate {
-          if (parent.HasExited || !here()) {
+          if (parent.HasExited || !here() || (!age.IsRunning && opening.ElapsedMilliseconds > 3000)) {
             timer.Stop();
             away = true;
             dialog.Close(unchecked((int)0x800704C7));
@@ -91,7 +93,7 @@ public static class FolderChoice {
           }
           if (age.IsRunning) return;
           var window = GetActiveWindow();
-          if (window == IntPtr.Zero) return;
+          if (window == IntPtr.Zero || !IsWindowVisible(window)) return;
           SetForegroundWindow(window);
           if (GetForegroundWindow() != window) return;
           age.Start();
