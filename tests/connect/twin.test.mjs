@@ -1747,3 +1747,35 @@ for (const action of ["take", "undo"]) test("archive: an open folder file outliv
   assert.ok(fs.readdirSync(root, { recursive: true, withFileTypes: true })
     .some(e => e.isFile() && fs.readFileSync(path.join(e.parentPath, e.name), "utf8") === "late"));
 });
+
+test("compatibility: two clicks from a page without receipts share a pending merge", async t => {
+  const { app, chat, post } = await twin(t);
+  const gate = Promise.withResolvers();
+  let calls = 0;
+  t.mock.method(app.runs.projects, "merge", async () => {
+    calls++;
+    await gate.promise;
+    return { branch: "work", into: "main", files: 1 };
+  });
+  const shown = { branch: "work", commit: "a".repeat(40), open: 1, seen: "b".repeat(64), into: "main", head: "c".repeat(40) };
+  const first = post("merge", { shown });
+  await until(() => calls > 0);
+  const next = post("merge", { shown });
+  await new Promise(resolve => setTimeout(resolve, 150));
+  gate.resolve();
+  const results = await Promise.all([first, next]);
+  assert.deepEqual(results.map(r => r.status), [200, 200], chat);
+  assert.equal(calls, 1);
+});
+
+test("compatibility: a preview never promises automatic delivery", async t => {
+  const { app, changes } = await twin(t, {}, "hello", { prepare: at => committed(at(".")) });
+  const gate = Promise.withResolvers();
+  t.mock.method(app.runs.projects, "changes", () => gate.promise);
+  const pending = await changes();
+  gate.resolve({ files: [] });
+  assert.equal(pending.checking, true);
+  assert.equal(pending.delivery, undefined);
+  assert.equal(pending.tree, undefined);
+  assert.deepEqual(pending.files, []);
+});

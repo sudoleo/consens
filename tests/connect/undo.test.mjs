@@ -1126,3 +1126,19 @@ test("a warm side chat sees undo and the latest pending text without changing it
   assert.ok(app.runs.running.has(chat));
   app.runs.stopAll();
 });
+
+test("archive: undo keeps the previous file through a clock change", async t => {
+  const { editor } = await import("./open_editor.mjs");
+  const { uptime } = await import("node:os");
+  const { at, app, read, back } = await answered(t, { "a.txt": "base" }, { "a.txt": "next" });
+  const flush = await editor(t, at("a.txt"));
+  await back();
+  assert.equal(read("a.txt"), "base");
+  const later = Date.now() + (uptime() + 172800) * 1000;
+  t.mock.method(Date, "now", () => later);
+  const copies = app.runs.projects.copies;
+  await copies.tidy(new Set());
+  await flush();
+  assert.ok(fs.readdirSync(copies.recovery(), { recursive: true, withFileTypes: true })
+    .some(e => e.isFile() && fs.readFileSync(path.join(e.parentPath, e.name), "utf8") === "late"));
+});

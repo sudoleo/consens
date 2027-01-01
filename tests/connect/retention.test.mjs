@@ -380,3 +380,38 @@ for (const at of ["write", "mkdir"]) test("archive: a full disk before preparati
   await merge();
   assert.equal(read(path.join(project, "a")), "new");
 });
+
+for (const ignored of ["__pycache__", ".pytest_cache", ".venv", ".next", ".cache", ".gradle", "Pods", "dist"]) {
+  test("archive: release an ignored directory intact, " + ignored, async t => {
+    const { copies, project } = await setup(t);
+    write(project, ignored + "/\n.env\n", ".gitignore");
+    git(project, "add", ".gitignore");
+    git(project, "commit", "-qm", "ignore");
+    const { id, folder } = await copies.make(project, "cache");
+    fs.mkdirSync(path.join(folder, ignored));
+    write(folder, "author", ignored + "/draft.pyc");
+    assert.equal(git(folder, "status", "--porcelain"), "");
+    for (const automatic of [true, false]) {
+      const lost = await copies.unsaved(id, () => true, true, automatic);
+      assert.equal(lost.git, false);
+      if (automatic) continue;
+      copies.prepareDiscard(id, lost.snapshot);
+      copies.park(id, lost);
+    }
+    await copies.drop(id, { checked: true });
+    assert.ok(!fs.existsSync(folder));
+    assert.ok(has(copies.recovery(), "author"));
+  });
+}
+
+test("archive: a file opened in the saved folder is unaffected by startup", async t => {
+  const { copies, id } = await setup(t, true);
+  copies.prepareDiscard(id, (await copies.unsaved(id)).snapshot);
+  await copies.drop(id, { checked: true });
+  const dir = copies.recovery(), slot = path.join(dir, fs.readdirSync(dir).find(n => n.startsWith("copy-")));
+  const flush = await editor(t, path.join(slot, "files", "a"));
+  advance(t);
+  await new Copies(copies).tidy(new Set());
+  await flush();
+  assert.ok(has(dir, "late"));
+});

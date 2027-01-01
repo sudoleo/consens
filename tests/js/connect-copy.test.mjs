@@ -532,3 +532,28 @@ describe('a missing working copy', () => {
     expect(asked.map(call => call[3])).toEqual([{}, {}]);
   });
 });
+
+describe('the pending project operation', () => {
+  it('keeps the result visible on a timeout even when the next list fails', async () => {
+    const tree = { branch: 'mine', commit: 'a'.repeat(40), commits: 1, seen: 'b'.repeat(64), into: 'main', head: 'c'.repeat(40) };
+    const env = await boot({ found: { tree }, answer: (path, body, state) => {
+      state.found = null;
+      throw Object.assign(new Error(), { name: 'TimeoutError' });
+    } });
+    env.link('Bring into the project').click();
+    await vi.waitFor(() => expect(env.host.textContent).toContain('may still be working'));
+  });
+
+  it('reports the full waiting period in Chat details and releases only this chat', async () => {
+    const gate = Promise.withResolvers();
+    const env = await boot({ answer: () => gate.promise });
+    const waiting = env.App.connectCopy.drop(CHAT);
+    await settle();
+    try {
+      expect(env.App.connectCopy.discarding(CHAT)).toBe(true);
+      expect(env.App.connectCopy.discarding('elsewhere')).toBe(false);
+      expect(env.App.connectPanel.refresh).toHaveBeenCalled();
+    } finally { gate.resolve({ status: 'success', saved: true }); await waiting; }
+    expect(env.App.connectCopy.discarding(CHAT)).toBe(false);
+  });
+});
