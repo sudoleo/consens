@@ -279,16 +279,8 @@ def test_what_the_taken_answer_changed_waits_for_the_agent(browser, phase4_serve
             page.get_by_role("button", name="Seitenleiste").first.click()
         page.locator("#bookmarksContainer").get_by_text(CHATS[0]["title"]).click()
         page.get_by_role("button", name="Damit weiter: Opus 5.6").click()
-        missing = page.locator(".several-missing")
-        expect(missing.locator(".agent-changes-title")).to_have_text("2 Dateien noch nicht im Projekt")
-        unfold(missing)
-        missing.locator(".agent-changes-file").first.click()
-        expect(missing.locator(".file-diff-line.is-added")).to_contain_text("const preis = 140;")
-        assert page.evaluate("() => document.documentElement.scrollWidth <= document.documentElement.clientWidth"), "nothing stands out at the side"
-        missing.scroll_into_view_if_needed()
-        page.wait_for_timeout(400)
-        shot(page, f"mehrere-uebernehmen-{suffix(view)}")
-        # The panel says it first, and leads to the same files.
+        expect(page.locator(".several-missing")).to_be_hidden()
+        expect(page.get_by_role("button", name="Ins Projekt übernehmen")).to_have_count(0)
         page.locator("#connectPanelButton.is-asking").click()
         panel = page.locator("#connectPanel")
         panel.get_by_role("button", name="2 Dateien noch nicht im Projekt").click()
@@ -305,12 +297,9 @@ def test_what_the_taken_answer_changed_waits_for_the_agent(browser, phase4_serve
         if view == DESKTOP:
             choose_both(page)
             page.keyboard.press("Escape")
-        bring = missing.get_by_role("button", name="Ins Projekt übernehmen")
-        if view == DARK:  # from the panel it is the same message
-            page.locator("#connectPanelButton").click()
-            panel.get_by_role("button", name="2 Dateien noch nicht im Projekt").click()
-            bring = panel.get_by_role("button", name="Ins Projekt übernehmen")
-        bring.click()
+        page.locator("#connectPanelButton").click()
+        panel.get_by_role("button", name="2 Dateien noch nicht im Projekt").click()
+        panel.get_by_role("button", name="Ins Projekt übernehmen").click()
         page.wait_for_function("() => window.__asked.length")
         [sent] = page.evaluate("() => window.__asked.map(item => item.body)")
         assert sent["question"] == "Übernimm die Änderungen aus der Antwort von Opus 5.6 ins Projekt."

@@ -289,11 +289,8 @@
   }
 
   // --- What the project does not have yet --------------------------------------------------
-  // The answer that was taken worked in a copy of the project, and so does a
-  // chat with a copy of its own. What is only there stands under that answer,
-  // or under the newest of such a chat, and is looked at again after every
-  // later answer (connect-copy.js draws it).
-
+  // The connected anchor limits polling to the lifetime of the answer.
+  // Only the project panel renders the files and transfer actions.
   const lists = new Set();
   function drop(list) {
     list.host.remove();
@@ -306,7 +303,8 @@
       list = body[place] = null;
     }
     if (!list && wanted) {
-      list = body[place] = { ...wanted, host: element("div", "several-missing"), after: "", soon: 0 };
+      list = body[place] = { ...wanted, inline: true, host: element("div", "several-missing"), after: "", soon: 0 };
+      list.host.hidden = true;
       lists.add(list);
     }
     if (!list) return;
@@ -324,7 +322,7 @@
     // Only the newest answer of a chat has the list of its own copy.
     const newest = own && App.connect.project?.(chat)?.copy && ![...lists].some(list => list.own && list.chat === chat && list.at > at);
     if (newest) for (const list of lists) if (list.own && list.chat === chat && list.turn !== id) drop(list);
-    put(body, "_apart", newest ? { key: keyOf("copy"), own: true, inline: true, stopped: turn.status !== "completed", at, chat, answer: chat, turn: id, bring: () => App.agentChat.bringOver(App.t("Combine the changes with those made in the project."), id), order: words => App.agentChat.bringOver(words, id, chat) } : null);
+    put(body, "_apart", newest ? { key: keyOf("copy"), own: true, at, chat, answer: chat, turn: id, bring: () => App.agentChat.bringOver(App.t("Combine the changes with those made in the project."), id), order: words => App.agentChat.bringOver(words, id, chat) } : null);
     // A choice the computer refused is taken back, and another one can follow in the same turn.
     put(body, "_missing", helper ? { key: keyOf(picked), chat, answer: App.connect.chatId(own.device, picked), turn: id,
       bring: () => App.agentChat.bringOver(App.t("Bring the changes from {name}’s answer into the project.", { name: helper.label }), id) } : null);
@@ -344,7 +342,7 @@
     // Nobody clicked: a slow line or none is no news. It is asked again when the chat is drawn or the line is back.
     if (await App.later?.load("project-files", { quiet: true }) === false) throw new Error("not there yet");
     if (list.own || App.connect.devices?.().find(({ id }) => id === device)?.copies) await App.connectCopy.follow(host, list);
-    else await App.projectChanges?.follow(host, { chat: list.answer, bring: list.bring, apart: list.apart });
+    else await App.projectChanges?.follow(host, { chat: list.answer, bring: list.bring, apart: list.apart, summary: list.inline && !list.apart });
   }
   function look(list) {
     list.lost = false;
@@ -352,8 +350,8 @@
   }
   window.addEventListener("online", () => { for (const list of lists) if (list.lost && list.host.isConnected) look(list); });
   // What of it still waits, for the panel beside the chat (connect-panel.js).
-  const waiting = chat => [...lists].filter(list => list.chat === chat && list.host.isConnected && (list.host._changes?.count || list.host._copy?.summary))
-    .map(list => ({ list, own: list.own === true, answer: list.answer, ...(list.host._copy?.summary?.branch ? { branch: list.host._copy.summary.branch } : {}), files: list.host._copy?.summary?.files ?? list.host._changes?.count ?? 0 }));
+  const waiting = chat => [...lists].filter(list => list.chat === chat && list.host.isConnected && (list.host._remaining || list.host._changes?.count || list.host._copy?.summary))
+    .map(list => ({ list, own: list.own === true, answer: list.answer, files: list.host._remaining ?? list.host._changes?.count ?? 0, ...list.host._copy?.summary }));
 
   window.addEventListener("consensio:auth-state", () => { ids = null; lists.forEach(drop); });
   App.connectSeveral = Object.freeze({ STEP, on, offered, set, again, together, marked, blocked, flip, chosen, read, helpersIn, undecided, wordsOf, fitting, taken, render, renderTurn, missing, waiting, follows });
