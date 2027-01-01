@@ -464,7 +464,7 @@ test("an installer line keeps the same account and switches only after an explic
       return answers.shift() ?? null;
     },
   });
-  const worker = await listen(paths, { status: () => ({ device: old.id, online: true }) });
+  const worker = await listen(paths, { status: () => ({ pid: 3, device: old.id, online: true }) });
   try {
     assert.equal(await line(), 0);
     assert.equal(repairs.mock.callCount(), 1);
