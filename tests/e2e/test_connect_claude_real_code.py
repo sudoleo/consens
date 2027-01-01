@@ -181,6 +181,8 @@ def git_level(page):
     if not page.locator("#connectPanel").is_visible():
         page.locator("#connectPanelButton").click()
     if not page.locator(".connect-panel.is-deeper").count():
+        if not page.locator(".connect-panel-tools[open]").count():
+            page.locator(".connect-panel-tools summary").click()
         page.locator("button.connect-panel-row", has_text=BRANCH).first.click()
     return page.locator('.connect-panel-scroll[data-kind="git"]')
 

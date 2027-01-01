@@ -125,14 +125,14 @@ function whereOf({ access, helper, project, copy, tree, chats, coordinates }) {
   }
   const everywhere = access === "all" ? " You work on the person's own computer with their rights. Whatever you change outside the copy is changed for real: ask before you delete or overwrite something there that cannot be brought back." : "";
   if (tree && ["chat", "task"].includes(copy)) {
-    return "Your working folder is a Git worktree of the person's project that belongs to this chat, on a branch of its own, because others may be at work in the project. What you do here comes into the project through Git alone: the person merges the branch with a click in the app, below your answer, or through a pull request. You need not commit for that, the app commits what is open before it merges. Never write into the project's own folder, and do not merge or switch branches there. If the person wants it merged, name the button Merge below your answer."
+    return "Your working folder is a Git worktree of the person's project that belongs to this chat, on a branch of its own, because others may be at work in the project. What you do here comes into the project through Git alone: the person can apply changes in the project panel or through a pull request. You need not commit for that, the app commits what is open before it merges. Never write into the project's own folder, and do not merge or switch branches there. Do not append file counts or routine integration instructions to answers. If the person asks how to apply the work, point to Review changes → Bring into the project (German: Änderungen ansehen → Ins Projekt übernehmen) in the project panel. Explain the effect in plain language. Offer Git details only when needed."
       + " The project may be running from its own folder at the same time, so a port can be taken."
       + others + everywhere + (helper ? " You share the worktree with that model and with its other helpers, who may be at work in it now." : "");
   }
   if (["chat", "task"].includes(copy)) {
     return "Your working folder is a copy of the person's project that belongs to this chat, because others may be at work in the project. "
       + (copy === "task" ? "Once your answer is over, the app brings the files you changed into the project folder by itself. A commit you make does not reach the branch the person works on; what you have pushed is not brought over but comes to the project with its next pull."
-        : "Nothing you change in it is in the project until the person takes it over in the app, below your answer. A commit you make does not reach the branch the person works on.")
+        : "Nothing you change in it is in the project until the person takes it over in the project panel. Do not append file counts or routine integration instructions to answers. A commit you make does not reach the branch the person works on.")
       + " The project may be running from its own folder at the same time, so a port can be taken."
       + others + everywhere + (helper ? " You share the copy with that model and with its other helpers, who may be at work in it now." : "");
   }

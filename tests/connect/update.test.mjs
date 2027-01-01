@@ -38,6 +38,7 @@ test("the program in static/connect is whole, signed and the version that is ann
   assert.equal(status, 0, stderr);
   const manifest = JSON.parse(fs.readFileSync("static/connect/manifest.json"));
   assert.ok(trusted(manifest), "Existing installations must be able to verify the shipped version.");
+  checkInstallation();
 });
 
 test("a program that computers would refuse is found before it is shipped, one that is only older is not", () => {
@@ -438,12 +439,12 @@ test("an answer begun during a download finishes even when a queued request is s
 
 function installed(t, base, pinnedKey) {
   const installer = path.join(tempDir(t), "install.sh");
-  fs.writeFileSync(installer, fs.readFileSync("static/connect/install.sh", "utf8").replace(RELEASE_KEY, pinnedKey));
+  fs.writeFileSync(installer, fs.readFileSync("connect/install.sh", "utf8").replace(RELEASE_KEY, pinnedKey));
   const dir = tempDir(t);
   const paths = locate({ CONSENS_HOME: path.join(dir, ".consens"), CONSENS_FILES: path.join(dir, "consens") });
   // Stands in for the pinned Node, which is too large to download in a test.
   fs.mkdirSync(path.join(paths.home, "node", "bin"), { recursive: true });
-  const pinned = /node_version=(\S+)/.exec(fs.readFileSync("static/connect/install.sh", "utf8"))[1];
+  const pinned = /node_version=(\S+)/.exec(fs.readFileSync("connect/install.sh", "utf8"))[1];
   fs.writeFileSync(path.join(paths.home, "node", "bin", "node"), `#!/bin/sh\n[ "$1" = --version ] && { echo v${pinned}; exit; }\nexec "${process.execPath}" "$@"\n`, { mode: 0o755 });
   const env = { SSH_CONNECTION: "test", PATH: "/usr/bin:/bin:/usr/sbin:/sbin", HOME: dir, CONSENS_HOME: paths.home, CONSENS_FILES: paths.files, LANG: "de_DE.UTF-8", CONSENS_BASE: base };
   const install = (...args) => new Promise((resolve) => {
@@ -478,7 +479,7 @@ test("the install script checks the program and changes nothing when it is damag
   }
   const unsigned = describe(Buffer.from("process.exit(0)"));
   Object.assign(pages, shop(unsigned, Buffer.from("process.exit(0)")));
-  assert.match((await install()).text, /Signatur/);
+  assert.match((await install()).text, /Signatur.*Es wurde nichts verändert/);
   assert.ok(fs.readFileSync(path.join(paths.app, "consens-connect.mjs")).equals(bytes));
   Object.assign(pages, shop(describe(bytes, VERSION, own.file), bytes));
   pages[`/static/connect/consens-connect-${VERSION}.mjs`] = () => [200, Buffer.concat([bytes, Buffer.from("//")])];
@@ -684,7 +685,7 @@ test("release check uses both installer guards and the access saved by the bundl
   const own = key(out);
   const trusts = manifest => trusted(manifest, own.key);
   const install = name => path.join(out, "install." + name);
-  for (const ext of ["ps1", "sh"]) fs.writeFileSync(install(ext), fs.readFileSync("static/connect/install." + ext, "utf8").replace(RELEASE_KEY, own.key));
+  for (const ext of ["ps1", "sh"]) fs.writeFileSync(install(ext), fs.readFileSync("connect/install." + ext, "utf8").replace(RELEASE_KEY, own.key));
   const publish = bytes => {
     const manifest = describe(bytes, VERSION, own.file);
     writeJson(path.join(out, "manifest.json"), manifest);
@@ -748,6 +749,8 @@ test("the builder keeps the previous manifest's download through repeated builds
   fs.writeFileSync(path.join(dir, "scripts", "connect-release.json"), '{"version":"0.0.0"}');
   fs.writeFileSync(path.join(dir, "connect", "release-key.mjs"), `export const RELEASE_KEY = "${own.key}";`);
   fs.writeFileSync(path.join(dir, "connect", "cli.mjs"), 'import { VERSION } from "./version.mjs"; console.log(VERSION);');
+  const installers = ["install.sh", "install.ps1"];
+  for (const file of installers) fs.copyFileSync(path.join("connect", file), path.join(dir, "connect", file));
   const build = version => {
     fs.writeFileSync(path.join(dir, "connect", "version.mjs"), `export const VERSION = "${version}";`);
     const result = spawnSync(process.execPath, ["scripts/build_connect.mjs"], {
@@ -757,6 +760,9 @@ test("the builder keeps the previous manifest's download through repeated builds
     const manifest = JSON.parse(fs.readFileSync(path.join(out, "manifest.json")));
     assert.equal(manifest.version, version);
     assert.ok(trusted(manifest, own.key));
+    for (const file of installers) {
+      assert.deepEqual(fs.readFileSync(path.join(out, file)), fs.readFileSync(path.join(dir, "connect", file)));
+    }
     return manifest;
   };
   const first = build("0.0.1"), second = build("0.0.2");

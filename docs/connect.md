@@ -132,7 +132,7 @@ schließen; die Texte der öffentlichen Seiten richten sich danach
    `{key: {spki, name}}` kann der Browser am neuen Rechner gleich mit
    [freigegeben](#unterschrift) werden. Im Terminal gehört dazu die
    [Zahl](#die-zahl-beim-verbinden), die die Seite neben der Zeile zeigt.
-2. Die Skripte in `static/connect` prüfen vor dem ersten Paket die Plattform,
+2. Die Skripte `connect/install.sh` und `connect/install.ps1` prüfen vor dem ersten Paket die Plattform,
    den Prozessor, den nötigen Platz und die Schreibrechte für Programm,
    Starter und Node. Windows braucht ab 10 Version 1809 ein 64-Bit-System
    (x64 oder ARM64), macOS mindestens 13.5. Bei emulierter Shell entscheidet
@@ -2997,7 +2997,7 @@ aller Commits, die ein Merge mitbrächte, wenn es mehr sind. Nach einem Squash-M
 Ein Commit in einer Kopie bleibt in der Kopie, dort zählt sie `commits`; übernommen werden Dateien, nie Commits.
 
 <a id="mergen"></a>
-**Mergen.** `POST …/copy/merge {shown: {branch, commit, open, seen, into, head}}`, unterschrieben, nach einer Rückfrage
+**Mergen.** `POST …/copy/merge {shown: {branch, commit, open, seen, into, head}}`, unterschrieben, mit zusätzlicher Bestätigung bei weiteren Änderungen oder anderem Zielbranch
 (`Projects.merge`, `Trees.commit`, `Trees.merge`). Beide Ordner sind solange reserviert. Offene Dateien des Worktrees werden zuerst committet, dann
 kommt der Branch in den Branch, auf dem das Projekt steht. Gepusht wird nichts. `git merge` selbst läuft nicht: Es ersetzt ignorierte Dateien und schreibt,
 bevor es weiß, ob es fertig wird. Das Programm berechnet das Ergebnis mit `merge-tree`, hält Index und Branch des Projekts fest und schreibt erst dann. Geht etwas schief, steht das Projekt da wie zuvor.
@@ -3100,7 +3100,7 @@ Zurücknehmen gilt derselbe Ablauf wie für die übrigen konfliktfreien Dateien.
 **Auf der Seite.**
 - **Ab `copies: 3`** hat das Menü des Ordner-Knopfs für einen neuen Chat drei Zeilen (`connect-access.js ways`): „Automatisch wählen“
   (`auto_workspace`), „Im Projektordner“ (wartet dort) und „In einem eigenen Worktree“ (`own_copy`), dazu „Beginnt mit“ für `base`. Am Knopf steht „website · Worktree“.
-- Unter der Antwort eines Worktrees stehen Branch und Stand, „In main mergen“ und „Pull Request öffnen“ (`connect-copy.js branched`), nichts, sobald das Projekt alles hat.
+- In „Details zum Chat“ öffnet „Änderungen ansehen“ die noch ausstehenden Änderungen mit „Ins Projekt übernehmen“, aufklappbaren Git-Details und der Option für einen Pull Request. Sobald das Projekt alles hat, verschwindet dieser Eintrag. „Dateien nach Antwort“ zeigt den Verlauf mit der Möglichkeit, einzelne Änderungen zurückzunehmen.
 - Bei älteren Programmen zeigt „In eigener Kopie“ im Menü des [Ordner-Knopfs](#wo-ein-chat-arbeitet) die Auswahl.
   Wer den Schalter ausschaltet, arbeitet im Original. Die Antwort wartet dann auf den freien Ordner.
   Der Browser merkt sich die direkte Auswahl für 50 Chats (`consensio.planDirect.v1`).
@@ -3112,9 +3112,9 @@ Zurücknehmen gilt derselbe Ablauf wie für die übrigen konfliktfreien Dateien.
   „Arbeitet in einer eigenen Kopie“ und hat „Kopie verwerfen“.
 - Im Menü der Chatleiste stehen die Dateien, Konflikte, „Ins Projekt übernehmen“, „Kopie verwerfen“
   und die Zahl der Commits. Nach der Übernahme bleibt „Übernahme zurücknehmen“ dort erreichbar.
-  Unter der Antwort steht nur bei Handlungsbedarf ein kurzer Hinweis, der die Dateiliste öffnet
-  (`connect-copy.js`). Solange Connect auf den Projektordner wartet, prüft die Seite den Stand weiter.
-  Hat ein anderes Fenster die Kopie verworfen, verschwindet auch der Hinweis.
+  Auch nach der Wahl einer Modellantwort stehen Dateizahlen und Übernahme nur in der Leiste.
+  Solange Connect auf den Projektordner wartet, prüft die Seite den Stand weiter.
+  Verwirft ein anderes Fenster die Kopie, entfällt der Eintrag.
 - Bleibt nur, was sich überschneidet, heißt der Knopf „Von der KI zusammenführen lassen“ und schickt eine
   sichtbare Nachricht. Die automatische Prüfung davor braucht keine weitere Nachricht.
 - Ohne `copies` im `hello` des Programms bietet die Seite nichts davon an.
@@ -6469,7 +6469,9 @@ jeden Abruf Pflicht.
    müssen alle Rechner das Installationsskript noch einmal ausführen.
 2. **Einmal vor dem Veröffentlichen, nicht nach jeder Änderung:** `connect/version.mjs` erhöhen, dann `npm run build:connect` und die Dateien einchecken. Der Bau nutzt
    `CONSENS_CONNECT_SIGNING_KEY` oder die Datei `~/.consens-release/connect-signing-key.pem` außerhalb des Projekts.
-   Der Bau hält Version und Prüfsumme getrennt vom Paket in
+   Änderungen an der Einrichtung gehören in `connect/install.sh` und `connect/install.ps1`.
+   Der Bau kopiert beide Dateien zusammen mit dem signierten Programm nach
+   `static/connect/`. Der Bau hält Version und Prüfsumme getrennt vom Paket in
    `scripts/connect-release.json` fest. Die Datei gehört zum selben Commit.
    Bau und Freigabeprüfung verlangen für andere Bytes eine höhere Version.
    Für unveränderte Bytes bleibt die gültige Signatur erhalten. Ohne gültige Signatur bricht der Bau vor dem Schreiben ab.
@@ -6480,13 +6482,14 @@ jeden Abruf Pflicht.
    Bis dahin liegt in `static/connect` die letzte veröffentlichte Fassung, auch wenn `connect/` schon weiter ist. Die Version
    steigt nur zusammen mit dem Bau, denn der Server nennt sie den Rechnern.
    `node scripts/build_connect.mjs --check` läuft mit den Tests und prüft mit dem öffentlichen Schlüssel, dass die Fassung dort
-   vollständig, signiert und die genannte ist. `--check --release` verlangt auch, dass sie dem Stand von `connect/`
-   entspricht. Die Prüfung lässt beide Installer denselben Prüfschritt verwenden
+   vollständig, signiert und die genannte ist. `--check --release` verlangt auch, dass das Programm
+   und beide Installer den Quellen in `connect/` entsprechen. Die Prüfung lässt beide Installer denselben Prüfschritt verwenden
    und führt die geprüfte Fassung mit einem Testkonto ohne Dienst aus. Enter
    muss in der Zugriffsdatei `own` („Neuer Ordner“) speichern.
-3. **Vor der Freigabe des Onboardings** eine höhere Fassung als 1.17.17
-   vorbereiten. 1.17.17 nimmt bei
-   Enter Vollzugriff an. In alten Terminalfassungen ausdrücklich **3** wählen.
+3. **Vor der Freigabe des Onboardings** die nächste freie Version oberhalb aller
+   veröffentlichten oder bereits für andere Releases vorgesehenen Fassungen wählen.
+   1.17.19 wählt bei Enter „Neuer Ordner“, enthält aber noch nicht die zusätzliche
+   Bestätigung für Vollzugriff. In 1.17.17 ausdrücklich **3** wählen, weil Enter dort Vollzugriff gewährt.
    `node scripts/build_connect.mjs --check --release` und die Installationsprobe
    mit dem Freigabestand ausführen. Ohne Desktop-Angebot bleiben
    `CONNECT_APP_MAC_URL`, `CONNECT_APP_MAC_INTEL_URL` und `CONNECT_APP_WINDOWS_URL`
@@ -7164,12 +7167,14 @@ einem, der arbeitet, die zwei Schritte davor, soweit diese Seite sie gesehen hat
 eine Ebene tiefer hinter „Dieser Chat“, in der gewohnten Breite. Sie geht, wenn der Nutzer das Projekt verlässt,
 und macht nur Platz für eine Datei, einen Nebenchat oder eine Antwort im Lesefenster.
 
-Von oben nach unten: was auf den Nutzer wartet (Frage eines Helfers, Dateien der gewählten
-Antwort, die im Projekt noch fehlen), der Plan der laufenden Antwort, wenn der Nutzer ihn aus dem
-Eingabefeld hierher geschoben hat (`plan-bar.js`), die Helfer der laufenden Antwort und zugeklappt die
-früheren, [laufende Projekte](#laufende-projekte), Rechner und Ordner, eine [eigene Kopie](#ein-chat-in-eigener-kopie)
-und was dem Projekt aus ihr fehlt, den [Stand des Projekts](#stand-des-projekts) und die Änderungen, die
-Dateien aus diesem Chat (`GET /files/{chat}`, gefragt nur bei offener Leiste; einklappbar, das merkt sich der Browser). **Jede Zeile mit Pfeil führt in der
+Fragen und ausstehende Entscheidungen stehen oben. Vom Plan neben dem Chat zeigt die Leiste
+zunächst den aktuellen oder nächsten Schritt und den Fortschritt, von den Helfern nur die
+Zusammenfassung. Beide lassen sich unabhängig aufklappen. [Laufende Projekte](#laufende-projekte)
+und die Übernahme aus einer [eigenen Kopie](#ein-chat-in-eigener-kopie) bleiben direkt erreichbar.
+„Tools und Details“ enthält Browser, Simulator, beendete Vorschauen, Rechner, Ordner und den
+[Stand des Projekts](#stand-des-projekts). Die Dateien aus diesem Chat (`GET /files/{chat}`, nur bei
+offener Leiste) sind zunächst eingeklappt. Der Browser merkt sich die Wahl.
+**Jede Zeile mit Pfeil führt in der
 Leiste eine Ebene tiefer**, „Zurück“ und Escape führen zurück auf dieselbe Zeile: ein Helfer
 mit seiner Arbeit, dem Feld und Stopp, ein laufendes Projekt, die geänderten Dateien je Antwort mit Unterschied.
 **Ein Klick auf einen Helfer im Chat öffnet ihn ab 1200 px hier.** War die Leiste zu, steht er
@@ -7515,7 +7520,7 @@ seltenen unter „Weitere Meldungen“.
 Alle Bilder (Deutsch/Englisch, hell/dunkel, Mac/Windows) macht
 `scripts/render_connect_guide.py` in einem Lauf neu, aus der gebauten App, den Helfern
 in `tests/e2e/test_connect_frontend.py` und dem Fenster aus `desktop/ui`. Die Terminals sind
-gezeichnet, ihre Worte kommen aus `static/connect/install.*` und `connect/text.mjs`: Wer dort
+gezeichnet, ihre Worte kommen aus `connect/install.*` und `connect/text.mjs`: Wer dort
 etwas ändert, was beim Verbinden erscheint, macht `terminal-…` und die Zeile neu (`--only terminal-,line-`). Was ein Abo
 zeigt, gibt es je Fassung (`…-both-…`, `…-claude-…`, ohne Zusatz für ChatGPT allein).
 

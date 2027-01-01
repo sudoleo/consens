@@ -50,8 +50,55 @@
     const numbers = now.length ? now.map(row => row.is) : rows.map(row => row.was);
     return { path: view.path, first: numbers[0], last: numbers.at(-1), before: !now.length };
   }
-  function bind(view, { begin, end, paint, focusRow, writing, current }) {
+
+  function mark(view, own, here, comment) {
+    for (const node of view.lines.querySelectorAll(":scope > .line-note")) node.remove();
+    const range = of(view) || here;
+    view.rows.forEach((row, index) => {
+      row.node.classList.toggle("is-picked", Boolean(range) && index >= range.from && index <= range.to);
+      row.node.classList.toggle("is-noted", own.some(note => {
+        const { from, to } = view.ranges.get(note);
+        return index >= from && index <= to;
+      }));
+    });
+    for (const note of [...own].reverse()) {
+      if (here?.note === note) continue;
+      const { from, to } = view.ranges.get(note);
+      const node = document.createElement("div");
+      node.className = "line-note";
+      const words = document.createElement("button");
+      words.className = "line-note-text";
+      const remove = comment(note, words, () => view.edit(from, to, note), () => focusRow(view, to));
+      node.append(words, remove);
+      view.rows[to].node.after(node);
+    }
+  }
+
+  function rove(view, index) {
+    view.rows[view.at]?.button.setAttribute("tabindex", "-1");
+    view.at = index;
+    view.rows[index]?.button.setAttribute("tabindex", "0");
+  }
+  function focusRow(view, index) {
+    const row = view.rows[index];
+    if (!row) return;
+    rove(view, index);
+    row.button.focus({ preventScroll: true });
+    row.button.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }
+
+  function bind(view, { begin, end, paint, labelOf, writing, current }) {
     const { lines, rows } = view;
+    view.edit = (from, to, note) => begin(view, from, to, { note, focus: true });
+    view.box.classList.add("takes-notes");
+    rows.forEach((row, index) => {
+      row.node.classList.add("takes-note");
+      row.button.type = "button";
+      row.button.setAttribute("tabindex", "-1");
+      row.button.setAttribute("aria-label", labelOf(view, index, index));
+    });
+    rove(view, Math.max(0, rows.findIndex(row => row.kind !== " ")));
+
     const rowAt = node => {
       const found = node?.nodeType === 1 ? node : node?.parentElement;
       const row = found?.closest?.(".takes-note");
@@ -124,5 +171,5 @@
     });
   }
 
-  App.lineSelection = Object.freeze({ of, clear, about, locate, align, bind });
+  App.lineSelection = Object.freeze({ of, clear, about, locate, align, bind, mark, rove, focusRow });
 })();
