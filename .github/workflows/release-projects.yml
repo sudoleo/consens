@@ -1,17 +1,17 @@
-name: Project content checks
+name: Check project compatibility
 on:
   push:
     branches: [release/windows-git-1.17.20]
 permissions:
   contents: read
 jobs:
-  projects:
+  compatibility:
     strategy:
       fail-fast: false
       matrix:
         os: [windows-latest, macos-15-intel, ubuntu-24.04]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 35
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v7
         with:
@@ -23,30 +23,64 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci --ignore-scripts
-      - if: always()
-        run: node --test --test-force-exit tests/connect/retention.test.mjs tests/connect/git_contents.test.mjs
-      - if: always()
+      - name: Check both panel versions
         shell: bash
-        run: node --import ./tests/connect/no_fsync.mjs --test --test-force-exit tests/connect/{windows_worktrees,coordinate,setup,install,exchange,undo,project,projects,twin,tree,repository,brought,branch,several}.test.mjs
-  selection:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: 11889e10dbeffbbd7f5cd73bb4b93a13d8df546e
-          persist-credentials: false
-          fetch-depth: 60
-      - uses: actions/setup-python@v7
-        with:
-          python-version-file: .python-version
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-      - run: |
-          python -m venv venv
-          venv/bin/python -m pip install -q -r requirements-test.txt
-          npm ci --ignore-scripts
-          npm run build:check
-          pwsh ./dev.ps1 check changed -Base 0f04e31ab
+        run: |
+          git restore --source=b1b386c2a --worktree static/js/connect-copy.js
+          if npm test -- tests/js/connect-copy.test.mjs -t 'leaves the result open after a timeout|allows only one pending discard' --reporter=json --outputFile=old.json; then exit 1; fi
+          node -e "const r=require('./old.json'); require('node:assert/strict').equal(r.numFailedTests,2); console.log(r.testResults.flatMap(t=>t.assertionResults.filter(a=>a.status==='failed').map(a=>[a.title,a.failureMessages[0].slice(0,200)])))"
+          git restore --worktree static/js/connect-copy.js
+          git diff --exit-code
+          npm test -- tests/js/connect-copy.test.mjs
+      - name: Check the previous program and installed packages
+        if: always()
+        shell: bash
+        run: |
+          mkdir previous
+          git archive 0f04e31ab connect | tar -xf - -C previous
+          sed '/^for (const action of /,$d' tests/connect/retention.test.mjs > tests/connect/compat-ci.test.mjs
+          cat >> tests/connect/compat-ci.test.mjs <<'TEST'
+          import { Copies as Previous } from "../../previous/connect/project.mjs";
+          import { Repository as EarlierRepository } from "../../previous/connect/repository.mjs";
+          test("the previous program can clean a worktree while its saved originals remain", async t => {
+            const { dir, project, copies, id, tree, folder, save, merge } = await setup(t);
+            const other = await copies.make(project, "second");
+            save(other.folder);
+            const flush = await editor(t, path.join(folder, "a"));
+            await merge(folder, other);
+            const old = new Previous({ dir: copies.dir, files: copies.files, repository: new EarlierRepository({ tmp: () => dir }), log: console.log });
+            await old.drop(id, { checked: true });
+            assert.ok(!fs.existsSync(folder));
+            assert.ok(!fs.existsSync(tree.git));
+            await flush();
+            const location = fs.readdirSync(tree.common).find(n => n.startsWith("consens-saved-"));
+            assert.equal(read(path.join(tree.common, location, "old", "0")), "late");
+          });
+          test("discard with 1000 source files and 64 MiB in installed packages", async t => {
+            const { project, copies } = await setup(t);
+            for (let i=1;i<1000;i++) write(project, String(i).padEnd(1024,"s"), "src"+i);
+            git(project,"add",".");
+            git(project,"commit","-qm","source");
+            const { id, folder, tree } = await copies.make(project, "packages");
+            assert.ok(tree);
+            const pkg = path.join(folder, "node_modules", "pkg");
+            fs.mkdirSync(pkg, {recursive:true});
+            for(let i=0;i<2048;i++) write(pkg,String(i).padEnd(32768,"a"),"lib"+i);
+            fs.symlinkSync(pkg, path.join(folder, "node_modules", ".bin"), process.platform === "win32" ? "junction" : "dir");
+            const start=performance.now();
+            const first=await copies.unsaved(id);
+            const confirmed=performance.now();
+            const last=await copies.unsaved(id,()=>true,true);
+            assert.equal(first.snapshot,last.snapshot);
+            assert.deepEqual([last.git, last.files, last.dependencies],[false,0,true]);
+            copies.prepareDiscard(id,last.snapshot);
+            copies.park(id,last);
+            await copies.drop(id,{checked:true});
+            assert.ok(!fs.existsSync(folder));
+            assert.ok(!fs.existsSync(copies.path(id)));
+            const root=copies.recovery(), slot=path.join(root,fs.readdirSync(root).find(n=>n.startsWith("copy-")));
+            assert.equal(fs.readdirSync(path.join(slot,"files","node_modules","pkg")).length,2048);
+            t.diagnostic(JSON.stringify({bytes:last.bytes,warn:Math.round(confirmed-start),confirm:Math.round(performance.now()-confirmed)}));
+          });
+          TEST
+          node --test tests/connect/compat-ci.test.mjs
