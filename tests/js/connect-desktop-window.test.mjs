@@ -197,3 +197,33 @@ test.each(["pair", "access"])("approved folders in %s are readable before choosi
   expect(list()?.textContent).toContain(paths[1]);
   expect(document.querySelector(".go").textContent).toBe("Allow full access");
 });
+
+test("the comparison explains where setup continues before either confirmation", () => {
+  const view = { code: "1234 5678", next_step: "Then continue in the open consens.io tab.", full_access: ["Full access?", "Details"],
+    choices: [{ title: "Whole computer", text: "Details", command: "whole", confirm: "Allow full access" }],
+    button: { text: "Continue", command: "" } };
+  const { document } = open(view);
+  expect(document.querySelector(".go").previousElementSibling.textContent).toContain(view.next_step);
+  document.querySelector(".choice").click();
+  document.querySelector(".go").click();
+  expect(document.querySelector(".go").previousElementSibling.textContent).toContain(view.next_step);
+});
+
+test("the app describes access and the next step for the selected account in both languages", () => {
+  const words = readFileSync(new URL("../../desktop/src/words.rs", import.meta.url), "utf8");
+  expect(words).toContain("Dieser Browser bleibt für den gewählten Zugriff zugelassen.");
+  expect(words).toContain("This browser stays approved for the access you choose.");
+  expect(words).toContain("Danach geht es im geöffneten Tab auf consens.io weiter.");
+  expect(words).toContain("Then continue in the open consens.io tab.");
+  expect(words).toContain("Das gilt als Vorgabe für Chats und geplante Aufgaben auf diesem Computer.");
+  expect(words).toContain("This is the default for chats and scheduled tasks on this computer.");
+});
+
+test("the focus delay covers a choice and its confirmation, while individual questions accept the first click", () => {
+  expect(open({}).document.querySelector("[data-choice] .go")).toBeNull();
+  const { document } = open({ choices: [{ title: "All", text: "", command: "whole", confirm: "Allow" }], button: { text: "Save", command: "" } });
+  expect(document.querySelector("[data-choice] .go")).not.toBeNull();
+  document.querySelector(".choice").click();
+  document.querySelector(".go").click();
+  expect(document.querySelector("[data-choice][data-confirming] .go")).not.toBeNull();
+});

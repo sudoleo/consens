@@ -67,6 +67,7 @@ pub struct Question {
     pub full_access: Option<(String, String)>,
     pub back: String,
     pub change_access: String,
+    pub next_step: String,
     pub facts: Vec<Fact>,
     pub button: Action,
     /// A second, wider yes.
@@ -276,6 +277,7 @@ pub fn pair(state: &State) -> Question {
         full_access: Some((words.pair_full(), words.access_all())),
         back: words.pair_back(),
         change_access: words.pair_change(),
+        next_step: if digits.is_empty() { String::new() } else { words.next_step() },
         facts: if pairing.browser.is_empty() { vec![] } else { vec![Fact { icon: "browser", text: format!("{}\n{}", pairing.browser, words.also_allowed()) }] },
         button: Action { text: if digits.is_empty() { words.connect() } else { words.match_account() }, command: String::new() },
         busy: pairing.step == "connecting",
@@ -547,6 +549,7 @@ mod tests {
         assert!(["confirm all attempt confirmed-2:12345678", "confirm folder attempt 12345678", "confirm own attempt 12345678", "decline attempt"].iter().all(|command| view.allows(command)));
         assert!(view.button.command.is_empty() && view.facts[0].text.starts_with("Mac, Safari"));
         assert_eq!(view.code, "1234 5678");
+        assert!(view.next_step.contains("consens.io"));
         assert_eq!(view.button.text, "Zahl stimmt – Konto verbinden");
         assert_eq!(view.choices.iter().map(|one| one.title.as_str()).collect::<Vec<_>>(), ["Neuer Ordner", "Deine Ordner", "Ganzer Computer"]);
         assert!(!view.allows("confirm own attempt") && !view.allows("confirm folder attempt 11111111"));

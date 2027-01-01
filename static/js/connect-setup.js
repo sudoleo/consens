@@ -415,6 +415,7 @@
       ui.key = key;
       ui.name = name;
       ui.dialog.dataset.view = name;
+      ui.dialog.toggleAttribute("data-comparing", name === "joining" && Boolean(flow.comparison));
       const change = ui.sheet.querySelector(".connect-account button");
       if (change) write(change, ["chatgpt", "switchFailed", "claude"].includes(name) ? "Switch consens account" : "Switch account");
       const element = node("div", "connect-view");
@@ -2079,6 +2080,8 @@
     } else if (code === "update_page") {
       expiredReturn("Refresh this page", "A new version is available. Refresh the page to continue setup.",
         action("Refresh page", () => { restore?.(); location.reload(); }));
+    } else if (code === "used") {
+      expiredReturn("This link has already been used", "Check your connection in Settings.", connections);
     } else if (code === "uncertain") {
       expiredReturn("We couldn’t confirm the connection.", "Check Settings › Connections to see whether your computer is already connected.", connections);
     } else if (code === "mismatch") {
@@ -2097,9 +2100,9 @@
   }
 
   // A retry is a new decision in the same tab, with the original deadline.
-  async function handOver(run, { until = Date.now() + LINE_LASTS, restore } = {}) {
+  async function handOver(run, { until = Date.now() + LINE_LASTS, restore, resume } = {}) {
     if (!connect.allowed().length || !App.modalDialog) return false;
-    App.connectDesktop?.cancelReturn();
+    if (!resume) App.connectDesktop?.cancelReturn();
     build();
     decided(false);
     callOff();
@@ -2117,13 +2120,18 @@
       if (!ui.dialog.open) decided(false);
     });
     try {
-      while (await question() && active()) {
+      if (resume) {
+        flow.comparison = resume;
+        draw();
+        if (!ui.dialog.open) App.modalDialog.open(ui.dialog, { focus: focusTarget });
+      }
+      while ((resume || await question()) && active()) {
         if (Date.now() >= until) { expire(); break; }
         flow.error = "";
         draw();
         if (connect.status() === "loading") await connect.load();
         if (!active()) break;
-        if (connect.devices().length >= MAX_COMPUTERS) {
+        if (!resume && connect.devices().length >= MAX_COMPUTERS) {
           flow.full = true;
           if (!await question() || !active()) break;
         }

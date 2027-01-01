@@ -93,6 +93,7 @@ class AccessWindow {
   }
 
   get status() { this.check(); return this.result; }
+  set status(value) { this.result = value; }
 
   close() {
     this.closed = true;
@@ -392,7 +393,7 @@ export class Desktop {
     if (!device) return { error: "over" };
     app?.windows.check();
     if (request?.access_request && request.access_request !== app?.windows.id) return { error: "over" };
-    if (app?.windows.id && request?.do === "decline" && !request.id) app.windows.result = "cancelled";
+    if (app?.windows.id && request?.do === "decline" && !request.id) app.windows.status = "cancelled";
     const access = app ? null : accessOf(this.paths, device);
     const now = app ? await app.person(request) : { error: await decideHere({ access, paths: this.paths }, request), ...access.local(), ...besides({ access, paths: this.paths }, request), holds: [] };
     this.decided = { do: String(request?.do || ""), error: now.error, count: (this.decided?.count || 0) + 1 };

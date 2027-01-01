@@ -444,6 +444,7 @@ it("ends this local question when the account changes during comparison", async 
   const run = App.desktopPairing.run({ call: { port: 49152, state: "a".repeat(64) }, current: () => true, keep: vi.fn(), navigate });
   dialog().querySelector("[data-main]").click();
   await vi.waitFor(() => expect(Boolean(dialog().querySelector(".connect-comparison"))).toBe(true));
+  expect(dialog().hasAttribute("data-comparing")).toBe(true);
   w.auth.currentUser = null;
   App.connect.setAccess("", {});
   expect(w.fetch.mock.calls.at(-1)[1].body).toBe("cancel " + "1".repeat(32));

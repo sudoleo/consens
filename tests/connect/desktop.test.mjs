@@ -1010,7 +1010,7 @@ test("an older tab gets the next step when its request has ended", async t => {
   await bring(address);
   const after = await local(address, "/over?state=" + where(address).state);
   assert.match(after.text, /already been used/);
-  assert.match(after.text, /Continue in the consens app/);
+  assert.match(after.text, /Check your connection in Settings/);
   assert.ok(!one.server.asked.includes("/connect/pair"));
 });
 

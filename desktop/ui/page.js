@@ -131,6 +131,7 @@
       go.setAttribute("aria-label", view.button.text);
       go.setAttribute("aria-busy", "true");
     }
+    if (view.next_step) parts.push(make("p", "change next", view.next_step));
     parts.push(go);
     if (view.previous) {
       const back = make("button", "cancel back", view.back);
@@ -147,6 +148,7 @@
     main.setAttribute("role", "dialog");
     main.setAttribute("aria-label", title.replace("\n", " "));
     if (view.access) main.dataset.access = "";
+    if (view.confirming || view.choices.length) main.dataset.choice = "";
     if (view.full_access) {
       main.dataset.pair = "";
       main.querySelector(".app").after(make("strong", "brand", "consens"));
@@ -163,6 +165,8 @@
     const excess = main.getBoundingClientRect().height - limit;
     // Keep at least three lines readable. For even smaller screens the page
     // itself can still scroll, including the button to refuse.
+    const options = main.querySelector(".choices");
+    if (options && excess > 0) options.style.maxHeight = `${Math.max(156, options.getBoundingClientRect().height - excess)}px`;
     if (quote && excess > 0) quote.style.maxHeight = `${Math.max(88, quote.getBoundingClientRect().height - excess)}px`;
   }
 
@@ -216,7 +220,7 @@
   };
 
   document.addEventListener("click", event => {
-    if (event.isTrusted && event.target.closest(".go") && performance.now() < guardedUntil) event.stopImmediatePropagation();
+    if (event.isTrusted && event.target.closest("[data-choice] .go") && performance.now() < guardedUntil) event.stopImmediatePropagation();
   }, true);
   document.addEventListener("click", (event) => {
     // A real click only: nothing in the page may press "Connect" by itself.

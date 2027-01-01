@@ -188,7 +188,11 @@ pub fn run(kind: &str, quiet: bool, picture: Option<system::Picture>) {
                     if quiet {
                         return system::show_quietly(&window, target, size);
                     }
-                    system::place(&window, target, size);
+                    if kind == view::PAIR && !current.code.is_empty() {
+                        system::beside(&window, target, size);
+                    } else {
+                        system::place(&window, target, size);
+                    }
                     window.set_visible(true);
                     window.set_focus();
                     system::to_front();

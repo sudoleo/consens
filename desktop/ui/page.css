@@ -102,6 +102,12 @@ html:not(.mac) h1 { font-family: "Segoe UI Variable Display", "Segoe UI", sans-s
 [data-pair] .go { margin-top: 16px; height: auto; min-height: 46px; padding: 8px 12px; text-wrap: balance; }
 [data-pair] .cancel { color: var(--ink); font-size: 14px; font-weight: 600; }
 [data-pair] .cancel:hover { background: var(--line); }
-[data-pair][data-compact] .choice { padding-block: 6px; }
 [data-pair][data-compact] .app { display: none; }
 [data-pair][data-compact] h1 { margin-top: 8px; }
+
+[data-pair] .next { color: var(--dim); }
+[data-compact] .choices { overflow-y: auto; }
+[data-compact] .choices .choice { padding-block: 6px; }
+[data-compact][data-access] .choices { margin-top: 10px; }
+[data-compact][data-pair] .next { margin-top: 6px; }
+[data-compact][data-pair] .go { margin-top: 10px; }

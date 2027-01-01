@@ -123,6 +123,34 @@ def test_desktop_confirmation_and_retry(browser, phase4_server, language, view, 
             context.close()
 
 
+@pytest.mark.parametrize("zoom,agent", [(1, ""), (1.5, WINDOWS), (2, "")])
+def test_comparison_has_room_for_the_app_and_survives_reload(browser, phase4_server, zoom, agent):
+    computer = Computer()
+    with receiver(phase4_server) as (path, app):
+        view = (int(1280 / zoom), int(800 / zoom), "light")
+        context, page = open_app(browser, phase4_server, computer, view, agent=agent, path=path)
+        try:
+            page.get_by_role("button", name="Konto bestätigen").click()
+            number = page.locator(".connect-comparison")
+            expect(number).to_be_visible()
+            digits = number.inner_text()
+            shot(page, f"desktop-room-{zoom}")
+            right = number.evaluate("""el => {
+                const range = document.createRange();
+                range.selectNodeContents(el);
+                return range.getBoundingClientRect().right;
+            }""")
+            assert right * zoom < 1280 - 460
+            expect(number).to_be_in_viewport(ratio=1)
+            page.reload()
+            expect(number).to_have_text(digits)
+            assert computer.calls.count(("POST", "/agent/connect/pairings")) == 1
+            answer(app, "over")
+            expect(page.locator("#connectTitle")).to_have_text("Verbindung nicht abgeschlossen")
+        finally:
+            context.close()
+
+
 def test_two_tabs_share_one_desktop_confirmation(browser, phase4_server):
     computer = Computer()
     with receiver(phase4_server) as (path, app):
@@ -163,8 +191,8 @@ def test_desktop_question_closes_when_the_account_changes(browser, phase4_server
         expect(dialog.locator(".connect-identity")).to_have_text("account-a@example.invalid")
         expect(dialog.get_by_role("button", name="Konto wechseln")).to_be_visible()
         page.evaluate("() => window.__switchE2EUser('account-b')")
-        expect(dialog).to_be_hidden()
-        expect(page.locator("#appToasts")).to_contain_text("Dein Konto hat sich geändert")
+        expect(dialog).to_have_attribute("data-view", "expired")
+        expect(dialog).to_contain_text("Dein Konto hat sich geändert")
         shot(page, "desktop-account-changed")
         assert not computer.calls
         assert page.evaluate("sessionStorage.getItem('consensio.desktopCall.v1')") is None
@@ -178,8 +206,8 @@ def test_desktop_link_past_its_deadline(browser, phase4_server):
     context, page = open_app(browser, phase4_server, computer, DARK,
                              path=f"/app?connect=desktop&port=52431&state={CALL}&opened={opened}")
     try:
-        expect(page.locator("#appToasts")).to_contain_text("Verbindungsanfrage")
-        expect(page.locator("#connectDialog")).to_be_hidden()
+        expect(page.locator("#connectDialog")).to_have_attribute("data-view", "expired")
+        expect(page.locator("#connectDialog")).to_contain_text("Verbindungsanfrage")
         shot(page, "desktop-time")
         assert not computer.calls
     finally:
@@ -198,7 +226,7 @@ def test_one_app_accepts_one_browser(browser, phase4_server):
             expect(a.locator(".connect-comparison")).to_be_visible()
             b.get_by_role("button", name="Konto bestätigen").click()
             expect(b.locator("#connectTitle")).to_have_text("Dieser Link wurde schon verwendet")
-            expect(b.locator("#connectDialog")).to_contain_text("Mach in der App von consens")
+            expect(b.get_by_role("button", name="Verbindungen öffnen")).to_be_visible()
             shot(b, "desktop-two-browsers")
             assert a.url == phase4_server + "/app"
             answer(app, "over")
@@ -215,7 +243,11 @@ def test_desktop_link_needs_its_own_request(browser, phase4_server, link):
     try:
         dialog = page.locator("#connectDialog")
         expect(dialog).to_have_attribute("data-view", "expired")
-        expect(dialog.locator("code, [data-main]")).to_have_count(0)
+        expect(dialog.locator("code")).to_have_count(0)
+        if link.startswith("done"):
+            expect(dialog.get_by_role("button", name="Verbindungen öffnen")).to_be_visible()
+        else:
+            expect(dialog).to_contain_text("aktualisieren")
         expect(dialog).not_to_contain_text("MacBook Pro")
         shot(page, "desktop-" + link.split("&")[0])
         background = {("GET", f"/connect/d/{computer.devices[0]['id']}/{item}") for item in ("tasks", "bookmarks")}
@@ -235,7 +267,7 @@ def check_window(browser, language, platform, width, theme, number, browser_name
     digits = number.replace(" ", "")
     view = {
         "title": words["connect_title"], "name": "account-a@example.invalid", "text": words["compare"],
-        "code": number, "back": words["pair_back"], "change_access": words["pair_change"],
+        "code": number, "next_step": words["next_step"], "back": words["pair_back"], "change_access": words["pair_change"],
         "careful": True, "busy": False, "full_access": [words["pair_full"], words["access_all"]], "choices": [
             {"title": words[f"level_{level}"], "text": words["pair_all_text" if level == "all" else f"level_{level}_text"],
              "command": f"confirm {level} test " + ("confirmed-2:" if level == "all" else "") + digits, "confirm": words["confirm_all"] if level == "all" else None}

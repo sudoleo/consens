@@ -426,10 +426,16 @@ und markiert den Link in diesem Browser als verwendet. Mit der Quittung
 wartet der Tab auf das Ergebnis oder beendet seine Frage beim Abbrechen.
 Das lokale Geheimnis gibt das Programm nur bei consens an.
 
+Der Tab behält die Quittung und die Zahl für den Vergleich. Beim Neuladen prüft
+er die Kopplung im angemeldeten Konto. Wartet sie noch und bestätigt die App
+den Empfang, erscheint dieselbe Zahl bis zur ursprünglichen Frist. Die Seite
+erstellt dafür keinen weiteren Code. Ein Kontowechsel nach der Übergabe beendet
+den Versuch. Nach der Anmeldung weist die Seite auf den Neustart in der App hin.
+
 Die App berechnet aus dem Code und dem von consens bestätigten Browserschlüssel
 dieselbe [Vergleichszahl](#die-zahl-beim-verbinden) wie der Browser. Sie prüft
 den Prüfwert mit der von consens gemeldeten Kontoadresse. Das Fenster zeigt
-Konto, Browser und Zahl. Nach Wahl von „Neuer Ordner“, „Deine Ordner“ oder
+Konto, Browser und Zahl rechts neben dem Vergleich im Browser. Nach Wahl von „Neuer Ordner“, „Deine Ordner“ oder
 „Ganzer Computer“ wird „Zahl stimmt – Konto verbinden“ aktiv. Vollzugriff
 erfordert eine weitere Bestätigung. „Zurück zur Auswahl“ lässt die Frage offen.
 Die Antwort gehört zur Vorgangskennung, Zahl und Stufe.
@@ -508,6 +514,11 @@ aktivem Autostart quittiert die Hülle mit `adopted`. Für die Diagnose meldet s
 oder nach der Übernahme einer solchen Installation (macOS `SMAppService`, Windows `StartupTask` des Pakets); im Menü lässt er sich
 abschalten. Nach dem Hochfahren wartet sie 30 s, ihre Prozesse haben niedrigere
 Priorität. Wach hält sie den Computer nur, während eine Antwort läuft.
+
+Die Desktop-Prüfung auf GitHub hält die Kopplung und die Zugriffsauswahl
+in deutscher Sprache in beiden Erscheinungsbildern fest. Der Browser der
+Prüfung zeigt die Vergleichszahl mit Beispieldaten, die gebaute App daneben
+berechnet sie selbst. Die Bilder liegen in `mac-pictures` und `windows-pictures`.
 
 **Budget.** Die App muss auf einem schwachen Rechner unbemerkt bleiben. Wird eine
 Grenze gerissen, wird die CI rot (`scripts/build_desktop.mjs`,

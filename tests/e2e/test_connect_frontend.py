@@ -1332,9 +1332,9 @@ def test_the_program_gets_its_code_and_nobody_else(browser, phase4_server, query
         assert page.evaluate("location.search") == ""
         if not port:
             page.wait_for_timeout(800)
-            expect(page.locator("#appToasts")).to_contain_text("Verbindungsanfrage")
+            expect(dialog).to_contain_text("Verbindungsanfrage")
             assert not asked and not [path for _, path in computer.calls if path.endswith("/pairings")]
-            expect(dialog).to_have_count(0)
+            expect(dialog).to_have_attribute("data-view", "expired")
             return
         expect(dialog.locator("#connectTitle")).to_be_focused()
         page.keyboard.press("Enter")

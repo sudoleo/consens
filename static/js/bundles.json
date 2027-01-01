@@ -1161,6 +1161,7 @@
             "update",
             "switchAccount",
             "handOver",
+            "expiredReturn",
             "newPairing"
           ],
           "until": {

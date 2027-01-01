@@ -49,7 +49,7 @@ On an older version, choose [[Update Connect]] if offered. Otherwise, sign out o
 ## Finish setup and choose the first model {#finish-plan-setup}
 words: Alles bereit, Loslegen, Modell fehlt, erstes Modell, beide Abos, welches Abo, five computers, fünf Computer, Zeile kopieren, PowerShell, Intel, ARM64
 needs: own_plans
-Setup links start fresh. After reload, use [[Continue setup]] in the same tab’s model menu. The desktop app opens its own tab. Finish there. If the link expires, start again in the consens app on that computer. If the link was already used, continue in the app. Update older apps when asked.
+Setup links start fresh. After reload, use [[Continue setup]] in the same tab’s model menu. The desktop app opens its own tab. Compare the number there with the number in the app. Reloading that tab resumes a pending comparison. After switching accounts during comparison or if the link expires, start again in the app. For a used link or an unclear result, choose [[Open Connections]] and check the computer list. Update older apps when asked.
 
 At {{ computers }} computers, choose one to [[Disconnect]] and confirm before adding another. {% set apps = downloads() %}{% if apps.mac is defined %}For the right Mac download, look under Apple menu → About This Mac for Chip (Apple) or Processor (Intel).{% endif %}{% if apps.windows is defined %} Windows Settings → System → About shows the system type. The Microsoft Store chooses the build.{% endif %}
 
@@ -67,7 +67,7 @@ If the access request below an answer fails to load, choose [[Retry]]. This only
 There are three levels, chosen on the computer itself:
 - [[No folder]] (at the computer: “[[New folder]]”): each chat has its own folder. A command you allow may reach other files.
 - [[Your folders]]: choose folders in the chat. Some commands need approval even there unless [[Full auto]] is on.
-- [[Whole computer]]: in all chats on this computer the AI can read, change and delete files with your permissions, run commands and send data over the internet without asking. Additional safeguards apply. See /help/connect#files to change access.
+- [[Whole computer]]: by default the AI can read, change and delete files with your permissions, run commands and send data over the internet without asking. Additional safeguards apply. See /help/connect#files to change access.
 
 In [[Settings]] → [[Connections]], choose [[Change access]] for the computer. Check any folders already approved for this account and choose a level in the consens window on that computer. To limit it again, choose [[New folder]]. [[Whole computer]] and switching on [[Full auto]] for [[Your folders]] need a second confirmation. This also applies to scheduled tasks. The website can only ask. If nobody answers within two minutes, access stays the same. Unlock the computer and try again there. {% set apps = downloads() %}{% if apps.mac is defined %}In the Mac app you can also choose Access from the consens icon in the menu bar. {% endif %}{% if apps.windows is defined %}In the Windows app you can also choose Access from the consens icon in the taskbar. {% endif %}With older programs or without a desktop see /help/connect#files.
 

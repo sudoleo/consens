@@ -16111,12 +16111,17 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Abschluss. Erst nach Empfang greifen `takeDownload` für die Abo-Auswahl und
   `consensio.desktopUsed.v2` (bis zu 16 befristete Fingerabdrücke).
   Web Locks koordinieren die Übergabe zwischen Tabs. Abbruch, Kontowechsel
-  und Ablauf schließen die Frage am Computer.
+  und Ablauf schließen die Frage am Computer. Nach der Übergabe hält der Tab
+  Quittung, Zahl, Kopplungs-ID, Konto, Port und State bis zum Abschluss bereit.
+  Nach dem Neuladen entscheidet der Status dieser Kopplung. Bei `waiting` und
+  passender lokaler Empfangsbestätigung setzt der Tab nur den Vergleich fort.
+  Beim Kontowechsel bleibt danach nur der Hinweis zum Neustart erhalten.
   `connect-setup.js` und `connect/proof.mjs` bilden die Vergleichszahl aus
   Einmalcode und Browserkennung. `connect/desktop.mjs` gleicht Konto und Zahl
   mit der Übergabe ab. `desktop/src/view.rs` bindet die gewählte Stufe und
   Zahl an den aktuellen Vorgang. In `desktop/ui/page.js` beginnt die Wahl leer
-  und Vollzugriff hat eine eigene Frage mit Rückweg.
+  und Vollzugriff hat eine eigene Frage mit Rückweg. Der Vergleich steht im
+  Browser links (`data-comparing`), das Fenster der App rechts (`beside`).
   `connect=done&state=…` prüft State und Konto gegen die im Tab gespeicherte
   Kopplung. Bei einem Eintrag mit nur der Kopplungs-ID gilt die Statusabfrage
   im angemeldeten Konto. Ältere Programme und die Anmeldung im Menü nutzen

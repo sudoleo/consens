@@ -25,8 +25,8 @@ function notice(response, german, target, used) {
   const refresh = german ? "Aktualisiere die Seite, um die Einrichtung fortzusetzen." : "Refresh the page to continue setup.";
   const expired = german ? "Dieser Link gilt nicht mehr. Starte die Verbindung in der App von consens auf diesem Computer erneut."
     : "This link is no longer valid. Start the connection again in the consens app on this computer.";
-  const taken = german ? "Dieser Link wurde schon verwendet. Mach in der App von consens auf diesem Computer weiter."
-    : "This link has already been used. Continue in the consens app on this computer.";
+  const taken = german ? "Dieser Link wurde schon verwendet. Prüfe deine Verbindung in den Einstellungen."
+    : "This link has already been used. Check your connection in Settings.";
   const button = target ? `<a href="${target.replaceAll("&", "&amp;").replaceAll('"', "&quot;")}">${title}</a>` : "";
   const nonce = randomBytes(16).toString("base64");
   response.writeHead(200, {

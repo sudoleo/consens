@@ -6,6 +6,8 @@
   const RETURN_DELAYS = [0, 500, 1500];
   const CHALLENGE = /^[0-9a-f]{64}$/;
 
+  const TICKET = /^[a-f0-9]{32}$/;
+  const NUMBER = /^\d{4} \d{4}$/;
   const CODE = /^[A-Z0-9]{5}-[A-Z0-9]{5}$/;
 
   const failure = code => Object.assign(new Error(), { code });
@@ -72,11 +74,18 @@
     if (!call) {
       // The app also opens a plain "done" for sign-in. Only a matching
       // return can continue a specific pairing in the originating tab.
+      if (state && !saved?.pairing) {
+        keep(null);
+        return setup.returnIssue(failure("uncertain"));
+      }
       const legacy = saved?.pairing && !saved.uid && !saved.state;
-      if ((state && (!saved?.pairing || !legacy && saved.state !== state)) || (saved?.uid && saved.uid !== uid)) {
+      if ((state && !legacy && saved.state !== state) || (saved?.uid && saved.uid !== uid)) {
+        keep(null);
         return setup.expiredReturn("This link doesn’t match the connection request.");
       }
-      return finish(saved?.pairing, current, Boolean(legacy && state), () => keep({ ...saved, done: true, back: state }, saved?.at));
+      const resume = saved?.uid === uid && saved.state === state && TICKET.test(saved.ticket) && NUMBER.test(saved.number)
+        ? () => resumeComparison(saved) : null;
+      return finish(saved?.pairing, current, Boolean(legacy && state), () => keep({ ...saved, back: state }, saved?.at), resume, keep);
     }
     if (call.update) {
       keep(null);
@@ -92,7 +101,7 @@
     const key = call.state.slice(0, 32);
     const duplicate = () => {
       keep(null);
-      setup.expiredReturn("This link has already been used", "Continue in the consens app on this computer.");
+      setup.returnIssue(failure("used"));
     };
     if (used(key)) return duplicate();
 
@@ -115,21 +124,21 @@
       try {
         if (!live()) return;
         if (!CODE.test(made?.code) || !made.pairing_id) throw new Error("That didn’t work. Try again.");
-        if (!/^\d{4} \d{4}$/.test(made.number)) throw failure("missing_key");
+        if (!NUMBER.test(made.number)) throw failure("missing_key");
         const check = await sum(JSON.stringify([made.code, email, made.number]));
         if (!live()) return;
         if (!email || email !== window.auth.currentUser.email || !CHALLENGE.test(check)) throw failure("mismatch");
         const answer = await local(call, [call.state, made.code, check].join("\n"));
         if (!live()) {
-          if (/^[a-f0-9]{32}$/.test(answer?.ticket)) withdraw(answer.ticket);
+          if (TICKET.test(answer?.ticket)) withdraw(answer.ticket);
           return;
         }
         if (answer?.used) return duplicate();
-        if (!/^[a-f0-9]{32}$/.test(answer?.ticket)) throw failure("unreachable");
+        if (!TICKET.test(answer?.ticket)) throw failure("unreachable");
         accepted = true;
         used(key, until);
         setup.takeDownload();
-        keep({ pairing: String(made.pairing_id), uid, state: call.state, done: true });
+        keep({ pairing: String(made.pairing_id), uid, state: call.state, port: call.port, ticket: answer.ticket, number: made.number });
         App.connectFunnel?.handOff?.();
         return { ticket: answer.ticket, number: made.number, made };
       } finally {
@@ -137,10 +146,30 @@
       }
     }
 
-    const withdraw = ticket => local(call, "cancel " + ticket).catch(() => {});
+    function withdraw(ticket) { return local(call, "cancel " + ticket).catch(() => {}); }
+
+    async function resumeComparison(receipt) {
+      const receiver = await local(receipt).catch(() => null);
+      if (!receiver?.used || !CHALLENGE.test(receiver.challenge) || await sum("consens-desktop-1:" + receiver.challenge) !== receipt.state) return false;
+      if (!current()) return true;
+      call = receipt;
+      if (Date.now() >= until) {
+        await withdraw(receipt.ticket);
+        if (current()) { keep(null); setup.expiredReturn(); }
+        return true;
+      }
+      const sent = { ticket: receipt.ticket, number: receipt.number, made: { pairing_id: receipt.pairing } };
+      const continued = await setup.handOver((active, display) => compare(sent, active, display), { until, resume: sent.number });
+      if (!continued && current()) keep(null);
+      return true;
+    }
+
     async function hand(active = () => true, display) {
       const sent = navigator.locks ? await navigator.locks.request(USED + key, () => send(active)) : await send(active);
-      if (!sent) return;
+      if (sent) return compare(sent, active, display);
+    }
+
+    async function compare(sent, active, display) {
       const close = () => withdraw(sent.ticket);
       if (!current() || !active()) return close();
       stop = close;
@@ -162,7 +191,7 @@
     if (!await setup.handOver(hand, { until, restore }) && window.auth?.currentUser?.uid === uid) keep(null);
   }
 
-  async function finish(pairing, current, legacy, restore) {
+  async function finish(pairing, current, legacy, restore, resume, keep) {
     if (pairing) App.connectSetup.resumeHandover?.();
     let device = "";
     for (const delay of RETURN_DELAYS) {
@@ -174,7 +203,10 @@
         if (pairing) {
           const found = await App.connect.request("GET", `/agent/connect/pairings/${encodeURIComponent(pairing)}`);
           if (!current()) return;
+          if (found?.status === "waiting" && resume && await resume()) return;
+          if (!current()) return;
           if (found?.status === "expired") {
+            keep(null);
             if (legacy) break;
             App.connectFunnel?.error?.("pairing");
             App.connectFunnel?.close?.();
@@ -192,6 +224,7 @@
         if (current() && error?.status === 401) return App.connectSetup.returnIssue(error, restore);
         continue;
       }
+      keep(null);
       App.connectSetup.open({ device, fresh: true });
       return;
     }
@@ -199,7 +232,7 @@
       App.connectFunnel?.error?.("pairing");
       App.connectFunnel?.close?.();
     }
-    if (current()) App.connectSetup.returnIssue(failure("uncertain"));
+    if (current()) { keep(null); App.connectSetup.returnIssue(failure("uncertain")); }
   }
 
   App.desktopPairing = Object.freeze({ run, cancel });

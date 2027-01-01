@@ -36,52 +36,43 @@
   let saved;
   try { saved = JSON.parse(sessionStorage.getItem(KEY)); } catch (_) { /* optional */ }
   const resume = !raw && window.location.hash !== "#connect";
-  const back = arrived?.state || saved?.back;
-  let done = arrived?.done || (resume && saved?.done);
-  let call = done ? null : arrived;
+  const started = resume || arrived?.done ? saved?.at : Number(raw?.opened?.[0] ?? Date.now());
   const older = raw ? !raw.opened?.length : saved?.older;
-  const started = resume ? saved?.at : Number(raw?.opened?.[0] ?? Date.now());
-  if (!resume || done) keep(call?.port && older ? { ...call, older } : call, started);
-  else if (Number.isSafeInteger(started) && !saved.pairing) {
-    call = saved.update === true ? { update: true } : read({ connect: ["desktop"], port: [String(saved.port)], state: [String(saved.state)] });
+  let target = arrived;
+  if (raw && !target) target = { expired: true };
+  if (resume && Number.isSafeInteger(started)) {
+    target = saved.pairing || saved.done ? { done: true, state: saved.back || saved.state }
+      : saved.restart || saved.update ? saved : read({ connect: ["desktop"], port: [String(saved.port)], state: [String(saved.state)] });
   }
-  if (raw && !arrived) setTimeout(expired, 0);
-  function expired() {
-    call = null;
-    keep(null);
-    App.toast?.({ message: "The connection request expired. Open consens on your computer to start again." });
-  }
+  if (!resume && !target?.done) keep(target?.port && older ? { ...target, older } : target, started);
+
   let askedToSignIn = false;
   let running = false;
   let owner = null;
-  let request = null;
   const fresh = () => started <= Date.now() && Date.now() - started < LIFE_MS;
   function afterSwitch() {
-    const pending = request || call;
+    const pending = target;
     return () => {
       if (!pending || !fresh()) return false;
-      keep(pending, started);
+      keep(pending.pairing || pending.done ? { restart: true } : pending, started);
       return true;
     };
   }
 
   async function go() {
-    if ((!call && !done) || running || !App.connect) return;
-    if (call && !fresh()) return expired();
+    if (!target || running || !App.connect) return;
     const user = window.auth?.currentUser;
     if (!user) {
       if (askedToSignIn || !App.authState?.known || App.authState.uid || !App.openAuthModal) return;
       askedToSignIn = true;
-      if (done && saved?.pairing) keep({ ...saved, done, back }, saved.at);
-      App.openAuthModal("login", null, "connect", { lead: done ? "Log in again to continue setup." : call.update ? "Log in to update consens on your computer." : "Log in to connect your computer." });
+      if (target.done) keep({ ...saved, done: true, back: target.state }, started);
+      App.openAuthModal("login", null, "connect", { lead: target.done ? "Log in again to continue setup." : target.update ? "Log in to update consens on your computer." : "Log in to connect your computer." });
       return;
     }
-    if (App.planAccess?.uid !== user.uid) return;
-    // The sign-in made here is about to reload the page, which goes on then.
-    if (App.reloadingAfterSignIn) return;
+    if (App.planAccess?.uid !== user.uid || App.reloadingAfterSignIn) return;
     if (!App.connect.allowed().length) {
       const restore = afterSwitch();
-      call = null; done = false;
+      target = null;
       keep(null);
       App.toast?.({ message: "Your own plans aren’t available for this account yet.",
         action: { label: "Switch account", onAction: () => App.switchConnectAccount?.(restore) } });
@@ -89,40 +80,39 @@
     }
     running = true;
     owner = user;
-    const returning = done;
-    const current = () => (returning ? done : fresh()) && owner === user && user === window.auth?.currentUser && user.uid === App.planAccess?.uid;
+    const visit = target;
+    const current = () => owner === user && user === window.auth?.currentUser && user.uid === App.planAccess?.uid && (!visit.done || visit === target);
     try {
       if (App.later && !await App.later.load("connect-setup")) return;
-      if (call && !fresh()) return expired();
       if (!current()) return;
-      request = call;
-      call = null;
-      await App.desktopPairing.run({ call: request, saved, older, state: back, until: started + LIFE_MS, current, keep });
-      request = null;
-      done = false;
-    } finally {
-      running = false;
-    }
+      if (visit.expired || visit.restart || (!visit.done && !fresh())) {
+        keep(null);
+        target = null;
+        App.connectSetup.expiredReturn(visit.restart ? "Your account changed" : "");
+        return;
+      }
+      const remember = (value, at = started) => {
+        if (value?.pairing) visit.pairing = value.pairing;
+        keep(value, at);
+      };
+      await App.desktopPairing.run({ call: visit.done ? null : visit, saved, older, state: visit.state, until: started + LIFE_MS, current, keep: remember });
+      target = null;
+    } finally { running = false; }
   }
 
   function cancelPending() {
     if (window.auth?.currentUser) return;
-    done = false;
-    call = null;
+    target = null;
     keep(null);
   }
-  function cancelReturn() { done = false; }
-  App.connectDesktop = { read, check: go, cancelReturn, cancelPending, afterSwitch, pending: () => Boolean(call && fresh()) };
-  if (call || done) {
+  function cancelReturn() { if (target?.done) target = null; }
+  App.connectDesktop = { read, check: go, cancelReturn, cancelPending, afterSwitch, pending: () => Boolean(target && !target.done && fresh()) };
+  if (target) {
     window.addEventListener("consensio:auth-state", () => setTimeout(go, 0));
     App.connect?.subscribe(change => {
-      // A load, confirmation or retry may outlive the account that started it.
       if (owner && change?.account) {
-        if (window.auth?.currentUser && (call || request || done)) {
-          App.toast?.({ message: "Your account changed. Start the connection again in the consens app." });
-        }
-        owner = request = call = null;
-        done = false;
+        if (window.auth?.currentUser && target) setTimeout(() => App.connectSetup?.expiredReturn("Your account changed"), 0);
+        owner = target = null;
         keep(null);
       }
       setTimeout(go, 0);
