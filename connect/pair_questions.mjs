@@ -13,15 +13,20 @@ export class PairQuestions {
   question(step) {
     const button = (id, label = id, detail) => ({ id, label: this.words(label), ...(detail && { detail: this.words(detail) }) });
     const cancel = button("cancel");
-    if (step === "all") return {
-      title: this.words("full"), text: this.words("full_text"),
-      account: this.account, hint: this.words("later"),
-      buttons: [{ id: "allow", label: say("window.confirm_all", this.lang) }, cancel],
+    const hint = this.changing ? "" : this.words("later");
+    if (step === "all" || step === "auto") return {
+      title: this.words(step === "auto" ? "auto_title" : "full"),
+      text: this.words(step === "auto" ? "auto_text" : "full_text"),
+      account: this.account, hint: [this.words("settings"), hint].filter(Boolean).join(" "),
+      buttons: [{ id: "allow", label: step === "auto" ? this.words("turn_on") : say("window.confirm_all", this.lang) }, cancel],
     };
+    const levels = ["own", "folder", ...(this.changing && this.most === "folder" && !this.auto ? ["auto"] : []), "all"];
     if (step === "access") return {
-      title: this.words("limit"), account: this.account, hint: this.words("later"),
+      title: this.words("limit"), account: this.account, hint, current: this.changing && this.most
+        ? this.words("current", { level: say("level." + this.most, this.lang) }) + (this.auto ? " · " + this.words("auto_name") : "") : "",
       ...(this.folders?.length && { text: this.words("folders"), folders: this.folders }),
-      buttons: ["own", "folder", "all"].map(id => button(id, id, id + "_detail")).concat(cancel),
+      buttons: levels.map(id => id === "folder" && this.auto && this.most === "folder"
+        ? button("folder", "turn_off", "turn_off_detail") : button(id, id, id + "_detail")).concat(cancel),
     };
     const { account, previous, name, number } = this;
     const label = previous ? (number ? "replace_match" : "replace") : (number ? "match" : "connect");
@@ -35,13 +40,18 @@ export class PairQuestions {
   }
 
   async show(step) {
-    if (!this.open || this.signal.aborted) return null;
+    if (this.signal.aborted) return "cancel";
+    if (!this.open) return this.changing ? "cancel" : null;
     const answer = await this.open(this.question(step), { dir: this.dir, signal: this.signal, ready: () => {
       if (!this.shown) this.print(this.words("next"));
       this.shown = true;
       return this.report(step ? step + "_window" : "window");
     } });
     if (this.signal.aborted) return "cancel";
+    if (this.changing && (answer === null || answer === "away")) {
+      this.away = true;
+      return "cancel";
+    }
     if (answer === null) {
       this.open = null;
       this.print(this.words("here"));
@@ -78,6 +88,8 @@ export class PairQuestions {
       const answer = await this.prompt("access_terminal", "access.first");
       if (answer === null) return "";
       if (answer.trim() !== "1") return answer.trim() === "2" ? "folder" : "own";
+    } else if (level === "auto" && this.changing && this.most === "folder") {
+      return await this.show("auto") === "allow" ? "auto" : "";
     } else if (level !== "all") return ["folder", "own"].includes(level) ? level : "";
     const confirmation = await this.show("all");
     if (confirmation === null) this.print(this.account);

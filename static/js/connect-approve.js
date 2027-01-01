@@ -309,6 +309,29 @@
       return line;
     };
     const result = [];
+    if (own.accessWindow) {
+      const item = node("li", "connect-plan-item");
+      const row = node("div", "connect-plan connect-access-row");
+      const words = node("span", "connect-plan-words");
+      const level = own.most === "all" ? "Whole computer" : own.most === "folder" ? "Your folders" : "New folder";
+      const pending = own.asking === "access";
+      const hint = pending ? "Choose access in the consens window on this computer."
+        : own.accessWindow === "away" ? "Unlock the computer and try again there."
+          : own.accessWindow === "timeout" ? "Time ran out. Try again at the computer."
+            : own.accessWindow === "cancelled" ? "Access is unchanged. You can try again."
+              : own.accessWindow === "failed" ? "Couldn’t change access. Try again at the computer." : "";
+      words.append(node("strong", "", level));
+      if (own.trouble || hint) {
+        const note = data("small", "", own.trouble || t(hint));
+        note.setAttribute("role", "status");
+        words.append(note);
+      }
+      const change = action(device, "change-access", "Change access", () => access.askThere(device.id, "access"), "connect-btn is-quiet is-small");
+      if (pending) change.disabled = true;
+      row.append(App.connectScene.icon("devices", "connect-icon connect-access-icon"), words, change);
+      item.append(row);
+      result.push(item);
+    }
     if (own.folders.length) {
       result.push(openRow(device, "folders", "Folders", String(own.folders.length), () => own.folders.map(folder =>
         entry(folder.name, folder.gone ? t("No longer there") : folder.place, `folder-${folder.id}`,
@@ -339,9 +362,9 @@
   function habits(device, parts) {
     const own = device.online && !device.updateRequired ? access.of(device.id) : null;
     if (own?.status !== "ready") return [];
-    const auto = own.most === "folder" && own.fullAuto != null && parts.switchRow(device, "auto", "Full auto",
+    const auto = own.most === "folder" && own.fullAuto != null && (own.fullAuto || own.accessWindow) && parts.switchRow(device, "auto", "Full auto",
       "All chats can open web addresses and run commands even outside your folders without asking. You can turn this off in each chat.",
-      own.fullAuto, on => turn(device, own, "/access/auto", on));
+      own.fullAuto, on => on ? access.askThere(device.id, "access") : turn(device, own, "/access/auto", false));
     return [auto, usesIt(device, own, parts), balanceRow(device, parts), App.planLater?.row?.(device, parts), hurries(device, own, parts), App.computerLoad?.row?.(device, parts)].filter(Boolean);
   }
 
@@ -376,7 +399,6 @@
   }
 
   async function turn(device, own, path, on) {
-    if (on && path === "/access/auto" && own.key.state !== "allowed") return open(device.id);
     try {
       await App.connect.ask(device.id, "POST", path, { on }, { sign: on && own.key.state === "allowed" });
     } catch (error) {

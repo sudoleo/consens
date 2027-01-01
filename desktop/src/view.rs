@@ -200,9 +200,9 @@ pub fn menu(state: &State, now: f64) -> Menu {
     Menu { works, groups }
 }
 
-/// Three ways, from the widest to the narrowest. `command` makes what each one says to the program.
+/// Three ways, starting with a new folder. `command` makes what each one says to the program.
 fn levels(words: &Words, command: impl Fn(&str) -> String) -> Vec<Choice> {
-    [("all", words.level_all(), words.level_all_text()), ("folder", words.level_folder(), words.level_folder_text()), ("own", words.level_own(), words.level_own_text())]
+    [("own", words.level_own(), words.level_own_text()), ("folder", words.level_folder(), words.level_folder_text()), ("all", words.level_all(), words.level_all_text())]
         .map(|(level, title, text)| Choice { title, text, command: command(level), confirm: (level == "all").then(|| words.confirm_all()) })
         .into()
 }
@@ -243,10 +243,10 @@ pub fn pair(state: &State) -> Question {
         title: words.connect_title(),
         name: pairing.account,
         text: if here { format!("{} {}", words.replaces(&state.account), words.right_account()) } else { words.right_account() },
-        careful: !state.begun_here(),
-        choices: levels(&words, |level| format!("confirm {level} {}{}", pairing.id, if level == "all" { " confirmed" } else { "" })),
+        careful: true,
+        choices: levels(&words, |level| format!("confirm {level} {}{}", pairing.id, if level == "all" { " confirmed-2" } else { "" })),
         facts: if pairing.browser.is_empty() { vec![] } else { vec![Fact { icon: "browser", text: format!("{} {}", words.also_allowed(), pairing.browser) }] },
-        button: Action { text: words.connect(), command: format!("confirm own {}", pairing.id) },
+        button: Action { text: words.connect(), command: String::new() },
         busy: pairing.step == "connecting",
         cancel,
         ..Question::default()
@@ -273,15 +273,15 @@ fn access(state: &State) -> Question {
     let folder_auto = state.person.as_ref().filter(|_| most == "folder").and_then(|person| person.full_auto);
     let command = |level: &str| {
         if folder_auto.is_some() && matches!(level, "folder" | "auto") {
-            return person(json!({ "do": "grant", "device": device, "level": "folder", "folder_auto": level == "auto", "confirmed": level == "auto" }));
+            return person(json!({ "do": "grant", "device": device, "level": "folder", "folder_auto": level == "auto", "confirmed": level == "auto", "consent": if level == "auto" { 2 } else { 0 } }));
         }
-        person(json!({ "do": "grant", "device": device, "level": level, "confirmed": level == "all" }))
+        person(json!({ "do": "grant", "device": device, "level": level, "confirmed": level == "all", "consent": if level == "all" { 2 } else { 0 } }))
     };
     let mut choices = levels(&words, command);
-    choices[0].text = words.access_all();
+    choices[2].text = words.access_all();
     choices[1].text = if folder_auto == Some(true) { words.auto_off() } else { words.access_folder() };
-    if folder_auto.is_some() {
-        choices.insert(1, Choice { title: words.folder_auto(), text: words.folder_auto_text(), command: command("auto"), confirm: Some(words.confirm_auto()) });
+    if folder_auto == Some(false) {
+        choices.insert(2, Choice { title: words.folder_auto(), text: words.folder_auto_text(), command: command("auto"), confirm: Some(words.confirm_auto()) });
     }
     let current = match most {
         "folder" if folder_auto == Some(true) => format!("{} · {}", words.level_folder(), words.auto_name()),
@@ -292,7 +292,9 @@ fn access(state: &State) -> Question {
     };
     Question {
         access: true,
+        careful: true,
         title: words.access_title(),
+        name: state.account.clone(),
         text: if state.problem.is_empty() { words.access_text(&current) } else { failure(&words, &state.problem) },
         choices,
         button: Action { text: words.save(), command: String::new() },
@@ -375,7 +377,7 @@ fn hold(state: &State) -> Question {
     let Some((asked, wanted)) = holds.into_iter().filter(|asked| asked.hold.id == state.about).find_map(|asked| Some((asked, asked.hold.access.as_ref()?))) else { return Question::default() };
     let answer = |action: &str| person(json!({ "do": "decide", "chat": asked.chat, "request": asked.request, "id": asked.hold.id, "action": action }));
     let provider = name(&asked.provider);
-    let cancel = Action { text: words.deny(), command: answer("deny") };
+    let cancel = Action { text: if wanted.once { words.cancel() } else { words.deny() }, command: answer("deny") };
     let question = Question { access: true, careful: true, cancel, facts: around(&words, provider, asked, wanted), ..Question::default() };
     let problem = if state.problem.is_empty() { None } else { Some(failure(&words, &state.problem)) };
     if wanted.kind == "network" {
@@ -387,7 +389,7 @@ fn hold(state: &State) -> Question {
         text: problem.unwrap_or_else(|| if wanted.once { words.merge_text() } else { words.command_text() }),
         quote: wanted.command.clone(),
         to_the_end: words.to_the_end(),
-        button: Action { text: words.once(), command: answer("continue") },
+        button: Action { text: if wanted.once && !wanted.target.is_empty() { words.merge_into(&wanted.target) } else { words.once() }, command: answer("continue") },
         more: (!wanted.once && !wanted.stays).then(|| Action { text: words.always(), command: answer("always") }),
         ..question
     }
@@ -504,9 +506,9 @@ mod tests {
     fn a_window_can_only_ask_for_what_it_shows() {
         let asked = state(r#"{"language":"de","pairing":{"id":"attempt","step":"confirm","account":"max@beispiel.de","browser":"Mac, Safari"}}"#);
         let view = question("pair", &asked);
-        assert!(["confirm all attempt confirmed", "confirm folder attempt", "confirm own attempt", "decline attempt"].iter().all(|command| view.allows(command)));
-        assert_eq!((view.button.command.as_str(), view.facts[0].text.as_str()), ("confirm own attempt", "Erlaubt auch diesen Browser: Mac, Safari"));
-        assert_eq!(view.choices[0].confirm.as_deref(), Some("Vollzugriff erlauben"));
+        assert!(["confirm all attempt confirmed-2", "confirm folder attempt", "confirm own attempt", "decline attempt"].iter().all(|command| view.allows(command)));
+        assert_eq!((view.button.command.as_str(), view.facts[0].text.as_str()), ("", "Erlaubt auch diesen Browser: Mac, Safari"));
+        assert_eq!(view.choices.last().unwrap().confirm.as_deref(), Some("Vollzugriff erlauben"));
         assert!(!view.allows("confirm all attempt") && !view.allows("confirm own old"));
         assert!(!view.allows("disconnect") && !view.allows("quit") && !view.allows(""));
         let busy = state(r#"{"pairing":{"step":"connecting","account":"a@b.de"}}"#);
@@ -588,7 +590,8 @@ mod tests {
         let on = question(ACCESS, &state(r#"{"person":{"most":"folder","full_auto":true}}"#));
         assert!(on.button.command.is_empty() && on.text.contains("Full"));
         assert!(on.choices.iter().any(|choice| choice.confirm.is_none() && choice.command.contains("folder") && choice.text.contains("off")));
-        assert!(view.choices[0].text.contains("web addresses"));
+        assert!(view.choices.last().unwrap().text.contains("delete"));
+        assert!(extra.command.contains("\"consent\":2"));
     }
 
     #[test]

@@ -104,7 +104,7 @@
       tools: App.connectTools?.read(raw?.tools) ?? null,
       // Whether the program finds a chat's folder by itself: then nobody has to see the choice (tucked).
       autoFolder: raw?.auto_folder === true,
-      fullAuto: typeof raw?.full_auto === "boolean" ? raw.full_auto : null,
+      accessWindow: raw?.access_window, fullAuto: typeof raw?.full_auto === "boolean" ? raw.full_auto : null,
       // Whether its chats go on by themselves after a limit (plan-later.js); null where nobody knows.
       goesOn: typeof raw?.later?.auto === "boolean" ? raw.later.auto : null,
       balance: connect.automatic?.read(raw?.balance),
@@ -151,7 +151,7 @@
       }
       own.loading = null;
       own.at = Date.now();
-      const seen = JSON.stringify([own.status, own.icons, own.most, own.asking, own.folders, own.key, own.devices, own.command, own.trouble, own.tools, own.goesOn, own.easy, own.fast, own.computer, own.balance, own.autoFolder, own.fullAuto]);
+      const seen = JSON.stringify([own.status, own.icons, own.most, own.asking, own.folders, own.key, own.devices, own.command, own.trouble, own.tools, own.goesOn, own.easy, own.fast, own.computer, own.balance, own.autoFolder, own.fullAuto, own.accessWindow]);
       if (own.seen !== seen) { own.seen = seen; connect.changed(); }
       watch();
       return ok;

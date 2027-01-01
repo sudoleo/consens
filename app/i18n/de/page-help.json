@@ -1,4 +1,7 @@
 {
+  "In Settings → Connections, choose “Change access” for this computer. Choose the level in the consens window on the computer. To limit access again, choose “New folder”.": "Wähle unter Einstellungen → Verbindungen bei diesem Computer „Zugriff ändern“. Wähle die Stufe im Fenster „consens“ auf dem Computer. Mit „Neuer Ordner“ schränkst du den Zugriff wieder ein.",
+  "Confirm full access or Full auto for your folders separately. You can turn Full auto off in each chat.": "Bestätige Vollzugriff oder Full Auto für deine Ordner jeweils noch einmal. Du kannst Full Auto in jedem Chat ausschalten.",
+  "With an older version or without a desktop, use the terminal on that computer.": "Bei einer älteren Version oder ohne Bildschirm nutze das Terminal auf diesem Computer.",
   "How to connect your ChatGPT plan to consens on a Mac or a Windows PC, and what to do when something doesn’t work.": "So verbindest du dein ChatGPT-Abo am Mac oder Windows-PC mit consens, und das hilft, wenn etwas nicht klappt.",
   "Use your <0>ChatGPT plan</0> in consens": "Verbinde <0>ChatGPT</0> mit consens",
   "Use your ChatGPT plan in consens": "Verbinde ChatGPT mit consens",

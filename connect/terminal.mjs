@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { accessOf } from "./app.mjs";
 import { appSetUp, taken, tell } from "./control.mjs";
-import { readDevice } from "./pair.mjs";
+import { plainAddress, readDevice } from "./pair.mjs";
 import { besides, decideHere, onlyLess } from "./person.mjs";
 import { CATALOG } from "./providers/catalog.mjs";
 import { say } from "./text.mjs";
@@ -68,6 +68,7 @@ export class Terminal {
     const now = wanted === undefined || wanted === "all" ? await this.tell({ do: "show" }) : null;
     if ((wanted === undefined || wanted === "all") && !now) return 1;
     if (wanted === undefined) {
+      this.print(plainAddress(device?.account));
       this.say("access.now", { level: this.text(`level.${now.most || "none"}`) });
       const answer = await this.ask(this.text("access.question"));
       if (answer === null) return 1;
@@ -86,12 +87,13 @@ export class Terminal {
       this.say("person.window");
       return 1;
     }
+    if (whole) this.print(plainAddress(device?.account));
     if (whole && !YES.test(await this.ask(this.text("access.confirm_all")))) {
       this.say("cancelled");
       return 1;
     }
     if (readDevice(this.paths)?.token !== device?.token) return 1;
-    const done = await this.tell({ do: "grant", level: wanted, device: device?.id, confirmed: whole });
+    const done = await this.tell({ do: "grant", level: wanted, device: device?.id, confirmed: whole, ...(whole && { consent: 2 }) });
     if (!done || !this.well(done)) return 1;
     this.say("access.now", { level: this.text(`level.${wanted}`) });
     if (wanted === "folder" && !done.folders.length) this.say("folder.hint");

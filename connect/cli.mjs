@@ -172,7 +172,7 @@ class Cli {
     // Before anything connects: what an earlier connection was allowed is over. Without it there is no connection either.
     let failed = "";
     try {
-      if (!(installing && previous) && !beginAccess(this.paths, device, level, device.browser)) failed = "network";
+      if (!(installing && previous) && !beginAccess(this.paths, device, level, device.browser, device.consent)) failed = "network";
     } catch (error) {
       failed = unwritten(error).code;
     }

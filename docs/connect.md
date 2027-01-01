@@ -4401,7 +4401,8 @@ weder Seite noch Server. Solange `asking` etwas enthält, fragt die Seite alle 2
 - `PATCH /chats/{chat}/access {access}` → 200 `{project}`. Nur nach unten (`own` <
   `folder` < `all`), ohne Unterschrift und sofort: Eine Antwort mit mehr Rechten endet
   (`cancelled`). Nach oben: 409 `access_denied`.
-- `POST /access/auto {on, proof?}` → 200 `{full_auto}` für „Deine Ordner“. Einschalten nur mit Unterschrift eines freigegebenen Geräts.
+- `POST /access/auto {on, proof?}` → 200 `{full_auto}` beim Ausschalten für „Deine Ordner“.
+  Beim Einschalten öffnet die unterschriebene Anfrage nur die lokale Auswahl (202).
 - `PATCH /chats/{chat}/auto {on, proof?}` → 200 `{project}`: [Full Auto](#full-auto). An nur mit Unterschrift,
   aus immer und sofort.
 
@@ -4720,17 +4721,20 @@ eine zweite, ausdrücklich bestätigte Frage, auch bei `access all`. Enter heiß
 Bei `access` behält Enter die bestehende Auswahl. `repair` ohne Code versucht für eine bestehende
 Terminalinstallation den Hintergrundstart wiederherzustellen. Es koppelt keinen Rechner.
 
-**Kleine Fenster ohne die App** (`connect/window.mjs`). Am Mac zeigt das im Terminal eingerichtete
-Programm, was die Seite fragt, selbst: Zugriff, Ordner und ein wartendes Gerät, über `osascript` und die
-Dialoge des Systems. Das gilt nur für den Dienst von launchd (`hasScreen`), ein von Hand gestartetes
-Programm hat sein Terminal.
-- Das Fenster nimmt die Tastatur nicht weg, wählt nichts vor, und ein Ja zählt erst nach 0,6 s. Es
-  schließt sich, wenn sich die Frage erledigt hat oder das Programm endet.
-- „Ganzer Computer“ öffnet eine zweite Frage. Erst „Vollzugriff erlauben“ gibt ihn frei.
-- Beim Zugriff führt „Ordner auswählen …“ gleich in die Ordnerauswahl. Der gewählte Ordner erteilt die
-  Stufe `folder` mit, die Seite nimmt ihn aus `chosen` und fragt nicht noch einmal.
-- Rückfragen zu Befehlen und Werkzeugen bleiben auf der Seite und im Terminal.
-- Geht einmal kein Fenster auf, nennt die Seite ab da wieder die Zeile fürs Terminal.
+**Zugriff ändern.** Einstellungen → Verbindungen zeigt die aktuelle Stufe und
+„Zugriff ändern“, wenn `GET /access` das Feld `access_window` enthält.
+`POST /access/ask {what: "access"}` stellt die Frage, die Person entscheidet am
+Computer. Ohne App nutzt `window.mjs` auf Mac und Windows die Systemfenster
+der Einrichtung. Der Dienst meldet `opening` und `open`, nach der Antwort
+`ready`, `cancelled`, `timeout`, `away` oder `failed`. Nach zwei Minuten
+schließt die unbeantwortete Auswahl. Dabei bleiben die Rechte erhalten.
+Die Seite wartet anhand von `asking`. Bei einem älteren Programm fehlen
+die Angaben zum Fenster, dann gilt der bisherige Weg.
+Alle drei Stufen sind wählbar, auch „Neuer Ordner“. Die Stufe „Deine Ordner“
+und die Auswahl eines konkreten Ordners im Chat sind zwei Schritte.
+Bei „Deine Ordner“ lässt sich Full Auto nach einer eigenen Bestätigung einschalten.
+Das Mac-Programm öffnet für einzelne Ordner und wartende Geräte zusätzlich
+Systemdialoge. Für diese Fragen bleibt unter Windows der Terminalweg.
 
 **Die App** bekommt im Zustand (eine Zeile JSON je Änderung):
 
@@ -4746,13 +4750,13 @@ decided: null | {do, error, count}                    // wie die letzte Entschei
 ```
 
 Die App antwortet mit `confirm <level> <id>` oder `decline <id>` für genau diesen Versuch.
-Nur `confirm all <id> confirmed` nach einer zweiten Frage erlaubt Vollzugriff. Dabei
+Nur `confirm all <id> confirmed-2` nach einer zweiten Frage erlaubt Vollzugriff. Dabei
 steht der Fokus auf Abbrechen und Enter erteilt keine Erlaubnis. Für spätere
 Entscheidungen schreibt sie `person <JSON>` in einer Zeile:
 
 | `do` | dazu | Wirkung |
 |---|---|---|
-| `grant` | `level`, `device`, für `all` auch `confirmed: true` | Höchststufe der angegebenen Verbindung, niedriger gilt sofort |
+| `grant` | `level`, `device`, für `all` bzw. `folder_auto: true` auch `confirmed: true, consent: 2` | Höchststufe der angegebenen Verbindung, niedriger gilt sofort |
 | `folder` | `path` | Ordner aus dem Dialog des Systems freigeben |
 | `remove`, `forget` | `id` | Ordner bzw. Gerät wegnehmen |
 | `commands` | `ids` | Ja zu `question: "commands"`: Befehle genau der Anbieter erlauben, die das Fenster nannte (`commands`); fragt die Frage inzwischen nach anderen, `over` |

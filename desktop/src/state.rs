@@ -94,6 +94,7 @@ pub struct Hold {
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(default)]
 pub struct Wanted {
+    pub target: String,
     pub kind: String,
     pub command: String,
     pub once: bool,

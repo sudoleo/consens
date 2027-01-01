@@ -1273,19 +1273,25 @@ export class Api {
   folderAuto(asked) {
     const { on } = asked.json;
     if (typeof on !== "boolean") return refuse(422, "invalid_request");
-    const device = on ? this.access.admit(asked, { always: true }) : "";
-    this.access.setFolderAuto(on, device);
+    if (on) {
+      this.access.admit(asked, { always: true });
+      if (this.access.most !== "folder") return refuse(409, "access_denied");
+      return this.askAccess({ json: { what: "access" } });
+    }
+    this.access.setFolderAuto(false);
     return success({ full_auto: this.access.fullAuto });
   }
 
   shownAccess({ query }) {
     const key = query.get("key") || "";
     const ways = (id) => Object.fromEntries(LEVELS.map((level) => [level, this.providers.commands(id, level) || "off"]));
-    return json(200, { ...this.access.shown(KEY.test(key) ? key : "", Object.fromEntries(PROVIDERS.map((id) => [id, ways(id)]))), folder_icons: true, auto_folder: true, tools: this.extras.shown(), later: { auto: this.later.auto }, easy: { on: this.easy.on }, fast: { on: this.fast.on }, balance: this.balancer.shown(), ...(this.runs.computer?.shown() ? { computer: this.runs.computer.shown() } : {}) });
+    const window = this.windows?.status || (!this.terminal ? "ready" : "");
+    return json(200, { ...(window && { access_window: window }), ...this.access.shown(KEY.test(key) ? key : "", Object.fromEntries(PROVIDERS.map((id) => [id, ways(id)]))), folder_icons: true, auto_folder: true, tools: this.extras.shown(), later: { auto: this.later.auto }, easy: { on: this.easy.on }, fast: { on: this.fast.on }, balance: this.balancer.shown(), ...(this.runs.computer?.shown() ? { computer: this.runs.computer.shown() } : {}) });
   }
 
   /** What a person at the computer has to type where no window opens. */
   typed(command) {
+    if (command === "access" && this.windows) return {};
     return this.terminal && !this.windows?.able ? { command: `consens-connect ${command}` } : {};
   }
 

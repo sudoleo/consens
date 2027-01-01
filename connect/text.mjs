@@ -119,6 +119,7 @@ const MESSAGES = {
   "pair.replace_match": ["Zahl stimmt – Konto wechseln", "Numbers match – switch accounts"],
   "pair.cancel": ["Abbrechen", "Cancel"],
   "pair.limit": ["Was dürfen deine Chats?", "What can your chats do?"],
+  "pair.settings": ["Du kannst den Zugriff jederzeit unter Einstellungen → Verbindungen ändern.", "You can change access at any time in Settings → Connections."],
   "pair.later": ["Danach geht es im geöffneten Tab auf consens.io weiter.", "Then continue in the open consens.io tab."],
   "pair.own": ["Neuen Ordner verwenden", "Use a new folder"],
   "pair.own_detail": ["Jeder Chat bekommt einen eigenen Ordner. Erlaubst du einen Befehl, kann er auch andere Dateien erreichen.", "Each chat gets its own folder. A command you allow may also reach other files."],
@@ -129,8 +130,17 @@ const MESSAGES = {
   "pair.new_account": ["Neu: {account}", "New: {account}"],
   "pair.folders": ["Schon freigegeben für „Deine Ordner“:", "Already approved for “Your folders”:"],
   "pair.unavailable": ["Der Computer ist nicht erreichbar. Hol dir auf consens.io eine neue Zeile.", "This computer is unavailable. Get a new line on consens.io."],
+  "pair.current": ["Derzeit: {level}", "Currently: {level}"],
+  "pair.auto": ["Full Auto für deine Ordner einschalten …", "Turn on Full auto for your folders…"],
+  "pair.auto_detail": ["Befehle können auch außerhalb deiner Ordner ohne Rückfrage auf Dateien zugreifen.", "Commands can access files outside your folders without asking."],
+  "pair.auto_name": ["Full Auto", "Full auto"],
+  "pair.turn_on": ["Full Auto einschalten", "Turn on Full auto"],
+  "pair.turn_off": ["Full Auto ausschalten", "Turn off Full auto"],
+  "pair.turn_off_detail": ["Deine freigegebenen Ordner bleiben erhalten.", "Keep the folders you’ve allowed."],
+  "pair.auto_title": ["Full Auto für deine Ordner einschalten?", "Turn on Full auto for your folders?"],
+  "pair.auto_text": ["In allen Chats und geplanten Aufgaben darf die KI auch außerhalb deiner Ordner mit deinen Rechten Dateien lesen, ändern und löschen, Befehle ausführen und Daten ins Internet senden, ohne zu fragen. Besondere Schutzregeln gelten weiterhin.", "In all chats and scheduled tasks, the AI can use your permissions to read, change and delete files even outside your folders, run commands and send data over the internet without asking. Additional safeguards still apply."],
   "pair.full": ["Vollzugriff erlauben?", "Allow full access?"],
-  "pair.full_text": ["Die KI kann mit deinen Rechten Dateien lesen, ändern und löschen sowie Befehle ausführen und Daten ins Internet senden, ohne zu fragen. Besondere Schutzregeln gelten weiterhin.", "The AI can use your permissions to read, change and delete files, run commands and send data over the internet without asking. Additional safeguards still apply."],
+  "pair.full_text": ["In allen Chats und geplanten Aufgaben darf die KI mit deinen Rechten Dateien lesen, ändern und löschen, Befehle ausführen und Daten ins Internet senden, ohne zu fragen. Besondere Schutzregeln gelten weiterhin.", "In all chats and scheduled tasks, the AI can use your permissions to read, change and delete files, run commands and send data over the internet without asking. Additional safeguards still apply."],
   "pair.switch": [
     "Bisher: {previous}\nNeu: {account}\nDer Wechsel unterbricht laufende Antworten und Aufgaben. Deine Chats bleiben gespeichert. Konto wechseln? (j/n, Enter = nein) ",
     "Current: {previous}\nNew: {account}\nSwitching interrupts running answers and tasks. Your chats stay saved. Switch accounts? (y/n, Enter = no) ",
@@ -303,18 +313,18 @@ const MESSAGES = {
 1, 2 or 3 (Enter = 3): `,
   ],
   "access.confirm_all": [
-    "Die KI kann mit deinen Rechten Dateien lesen, ändern und löschen sowie Befehle ausführen und Daten ins Internet senden, ohne zu fragen. Besondere Schutzregeln gelten weiterhin. Vollzugriff erlauben? (j/n, Enter = nein) ",
-    "The AI can use your permissions to read, change and delete files, run commands and send data over the internet without asking. Additional safeguards still apply. Allow full access? (y/n, Enter = no) ",
+    "In allen Chats und geplanten Aufgaben darf die KI mit deinen Rechten Dateien lesen, ändern und löschen, Befehle ausführen und Daten ins Internet senden, ohne zu fragen. Besondere Schutzregeln gelten weiterhin. Vollzugriff erlauben? (j/n, Enter = nein) ",
+    "In all chats and scheduled tasks, the AI can use your permissions to read, change and delete files, run commands and send data over the internet without asking. Additional safeguards still apply. Allow full access? (y/n, Enter = no) ",
   ],
   "access.question": [
     `
-  1  Ganzer Computer: arbeiten überall, ohne zu fragen, mit allen Rechten, die du hier hast.
+  1  Ganzer Computer: Full Auto für Befehle und Internetadressen in allen Chats.
   2  Deine Ordner: du wählst die Ordner, manche Befehle brauchen deine Zustimmung.
   3  Neuer Ordner: erlaubte Befehle können auch andere Dateien erreichen.
 
 1, 2 oder 3 (Enter = nichts ändern): `,
     `
-  1  Whole computer: work everywhere, without asking, with all the rights you have here.
+  1  Whole computer: Full auto for commands and web addresses in all chats.
   2  Your folders: work in folders you choose and some commands need your approval.
   3  New folder: allowed commands may also reach other files.
 

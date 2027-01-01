@@ -44,6 +44,19 @@ async function program(t) {
   return { ...setup, paths: base, project, user };
 }
 
+test("manual access choices and full access identify the account in both languages", async t => {
+  const { paths } = await program(t);
+  for (const lang of ["de", "en"]) {
+    const question = typing(paths, ["1", "n"], { lang });
+    assert.equal(await question.terminal.access([]), 1);
+    const lines = question.text().split(DEVICE.account);
+    assert.equal(lines.length, 3);
+    assert.match(lines[1], /Full [Aa]uto/);
+    assert.match(lines[2], lang === "de" ? /löschen.*Internet/ : /delete.*internet/);
+    assert.doesNotMatch(lines[1], /überall|everywhere/);
+  }
+});
+
 test("level, folders and devices from a terminal, with and without a running program", async (t) => {
   const { app, paths, project, user } = await program(t);
   const run = async (command, args = [], answers = [], more = {}) => { const at = typing(paths, answers, more); return [await at.terminal[command](args), at.text()]; };

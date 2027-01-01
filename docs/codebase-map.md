@@ -15697,8 +15697,11 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   nichts, dafür gibt es keine Route; Stufe, Ordner und Unterschriften prüft der Rechner
   (`connect/access.mjs`). Läuft die
   App, kommen ein Ja und jedes Erteilen nur aus ihrem Fenster, der Socket nimmt nur
-  Weniger an (`onlyLess` in `connect/person.mjs`). Ohne die App zeigt am Mac
-  `connect/window.mjs` die Fragen der Seite als Fenster des Systems. `test_connect_shapes.py` hält beide Routenlisten gleich.
+  Weniger an (`onlyLess` in `connect/person.mjs`). Bei Terminalinstallationen öffnet
+  `connect/window.mjs` für `POST /access/ask` die Zugriffswahl mit `PairQuestions`
+  auf Mac und Windows. `GET /access` nennt über `access_window` den Stand für
+  „Zugriff ändern“ in `connect-approve.js`. Die Seite erhält keine lokalen Pfade.
+  Auf dem Mac gibt es weitere Systemfenster für Ordner und Geräte. `test_connect_shapes.py` hält beide Routenlisten gleich.
 - **Inhalte nie in Speicher, Logs oder Ausnahmen**: `LineError` trägt nur einen Code,
   `observability.OAuthAccessFilter` kürzt `/connect/d/…` im Zugriffslog, der
   Dateiname reist in `X-File-Name`. `test_nothing_that_passes_is_stored_or_logged`
@@ -16135,8 +16138,8 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   „Was auf deinem Mac passiert“, warum auch „node“ um Ordnerzugriff bitten kann.
   Maßgeblich ist das verbundene Gerät, unabhängig vom Browser des Chats.
   [Full Auto](connect.md#full-auto) kommt von `Access.fullAuto` (`GET /access`, `full_auto`), bei „Ganzer Computer“
-  aus der bestätigten Wahl, bei „Deine Ordner“ aus dem Zugriffsfenster oder `connect-approve.js` (Einstellungen →
-  Verbindungen, `POST /access/auto`). `connect-access.js` übermittelt `project.follow_auto` in der unterschriebenen
+  aus der bestätigten Wahl, bei „Deine Ordner“ nach ausdrücklicher Bestätigung im Zugriffsfenster.
+  `POST /access/auto` schaltet aus oder bittet darum, die Auswahl zu öffnen. `connect-access.js` übermittelt `project.follow_auto` in der unterschriebenen
   Nachricht. `Runs.auto` prüft die Bindung bei jeder Anfrage, auch für Helfer und geplante Aufgaben.
   `setAuto` im Menü und `autoAt` an einer Rückfrage setzen die einzelne Wahl (`project.auto` oder `auto_off`).
   Ohne `full_auto` gilt das Protokoll für ältere Programme.

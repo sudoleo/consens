@@ -68,7 +68,7 @@ There are three levels, chosen on the computer itself:
 - [[Your folders]]: choose folders in the chat. Some commands need approval even there unless [[Full auto]] is on.
 - [[Whole computer]]: in all chats on this computer the AI can read, change and delete files with your permissions, run commands and send data over the internet without asking. Additional safeguards apply. See /help/connect#files to change access.
 
-The current level stays in place until you change it. {% set apps = downloads() %}{% if apps.mac is defined %}On Mac choose Access from the consens icon in the menu bar. {% endif %}{% if apps.windows is defined %}On Windows choose Access from the consens icon in the taskbar. {% endif %}For a terminal installation run `~/.consens/bin/consens-connect access`, on Windows `& "$HOME\.consens\bin\consens-connect.cmd" access`. The website cannot widen it, on purpose; it can only open the question on the computer.
+In [[Settings]] → [[Connections]], choose [[Change access]] for the computer. Choose a level in the consens window on that computer. To limit it again, choose [[New folder]]. [[Whole computer]] and switching on [[Full auto]] for [[Your folders]] need a second confirmation. This also applies to scheduled tasks. The website can only ask. If nobody answers, unlock the computer and try again there. With older programs or without a desktop see /help/connect#files.
 
 ## Choose the folder of a chat {#plan-folder}
 words: working directory, Projektordner, Ordner wählen, choose folder, change folder, where does it work, Arbeitsordner, repo, repository, anderer Ordner, in welchem Ordner arbeitet er, falscher Ordner, which directory, anderes Projekt öffnen, mein Repo auswählen, work in my repo, Verzeichnis, Ordner wechseln

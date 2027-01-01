@@ -296,13 +296,17 @@ test("the computer default requires a signed chat, follows revocation and cannot
   assert.equal(app.runs.auto(chat), false);
   assert.equal((await server.ask("POST", "/access/auto", { on: true })).status, 403);
   assert.equal(app.access.fullAuto, false);
-  assert.equal((await browser.send(server, "POST /access/auto", { on: true })).status, 200);
+  assert.equal((await browser.send(server, "POST /access/auto", { on: true })).status, 202);
+  assert.equal(app.access.fullAuto, false);
+  assert.equal(app.access.asking, "access");
+  await app.person({ do: "grant", level: "folder", folder_auto: true, confirmed: true, device: app.device.id, consent: 2 });
   assert.equal((await server.ask("GET", "/access")).json.full_auto, true);
   await say(chat, "another", follow);
   assert.equal(app.runs.auto(chat), true);
   assert.equal((await server.ask("POST", "/access/auto", { on: false })).status, 200);
   assert.equal(app.runs.auto(chat), false);
   await browser.send(server, "POST /access/auto", { on: true });
+  await app.person({ do: "grant", level: "folder", folder_auto: true, confirmed: true, device: app.device.id, consent: 2 });
   await say(chat, "again", follow);
   assert.equal(app.runs.auto(chat), true);
   await off(chat);

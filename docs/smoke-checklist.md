@@ -2824,6 +2824,11 @@ Automatisiert: `letters.test.mjs`, `test_connect_letters_real.py`. Mit echten Ab
       Freigaben prüfen. Nach Sperre, Benutzerwechsel oder Fokusverlust erneut
       auf die Klicksperre achten. Eine zweite Zeile ersetzt die erste Frage.
       Dasselbe Konto nur bei erreichbarem Dienst als verbunden anzeigen.
+- [ ] Auf Mac und Windows unter Einstellungen → Verbindungen „Zugriff ändern“
+      öffnen. Stufe und Zielkonto prüfen, bis „Ganzer Computer“ erhöhen und
+      bis „Neuer Ordner“ einschränken. Full Auto für „Deine Ordner“ separat
+      bestätigen und wieder ausschalten. Auch vom Telefon anfragen. Abbrechen,
+      Sperre und Zeitablauf lassen die Stufe unverändert und erklären den nächsten Schritt.
 - [ ] Helle und dunkle Systemdarstellung, unter Windows auch hoher Kontrast
       und 150 % Skalierung. Titel „consens“, eigenes Zeichen, Knöpfe und
       längere Adressen vollständig lesbar. Keine Frage verdeckt die Zahl
