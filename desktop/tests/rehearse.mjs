@@ -8,7 +8,7 @@
  *                                                               every window that opens by itself, answered with one click. With
  *                                                               "look" nobody clicks: three windows, a few seconds each.
  *   node desktop/tests/rehearse.mjs package <id> <pictures>     the same with an installed Windows package
- *   node desktop/tests/rehearse.mjs move <consens.app>          a first start from a disk image, an update and a broken update.
+ *   node desktop/tests/rehearse.mjs move <consens.app> [DMG]    a first start from a disk image, an update and a broken update.
  *                                                               Writes to /Applications and ~/.consens, so only on a Mac that is thrown away.
  *
  * Exit code 1 when something is not as docs/connect.md promises.
@@ -319,7 +319,7 @@ async function pairPackage(id, pictures) {
 }
 
 /** Each version comes on a disk image of its own, which asks nobody for the downloads folder. */
-async function move(app) {
+async function move(app, dmg) {
   if (WINDOWS || !process.env.CI) throw new Error("Only in the CI: this replaces the app of whoever sits here.");
   const { server, home } = await stage({ ownHome: false });
   // Where the app looks by itself: what `open` starts, and what that opens in turn, gets no environment of ours.
@@ -352,8 +352,28 @@ async function move(app) {
     check(step, now.version === version && now.lines >= lines && !now.rest.length && now.running.length === 1 && now.running[0].trim().startsWith(there), JSON.stringify(now));
   };
   try {
-    await start("one", "consens.app");
-    await settled("it moves to the applications and begins there", "one", 1);
+    if (dmg) {
+      // Only a hosted runner has an empty desktop on which Finder can show the actual download.
+      if (process.env.RUNNER_ENVIRONMENT !== "github-hosted") throw new Error("The DMG rehearsal requires a hosted Mac.");
+      const volume = "/Volumes/consens";
+      run("/usr/bin/hdiutil", ["attach", "-readonly", "-nobrowse", dmg]);
+      volumes.push(volume);
+      run("/usr/bin/open", [volume]);
+      const finder = run("/usr/bin/pgrep", ["-x", "Finder"]).split("\n")[0];
+      const window = () => hand("windows", finder).split("\n").find(line => Number(line.split(" ")[3]) >= 500);
+      await until(window, 30_000);
+      await sleep(2500);
+      const pictures = path.join(HERE, "..", "target", "pictures");
+      fs.mkdirSync(pictures, { recursive: true });
+      hand("picture", window().split(" ")[0], path.join(pictures, "download-" + process.arch + ".png"));
+      const downloaded = path.join(volume, "consens.app");
+      const runtime = run(path.join(downloaded, "Contents", "MacOS", "consens-connect"), ["-p", "process.arch"]);
+      check("the downloaded runtime runs natively", runtime === process.arch, runtime);
+      run("/usr/bin/open", [downloaded]);
+    } else {
+      await start("one", "consens.app");
+    }
+    await settled("it moves to the applications and begins there", dmg ? "" : "one", 1);
     await start("two", "consens 2.app");
     await settled("an update takes the place of the old copy", "two", 2);
     await start("broken", "consens 3.app", (copy) => fs.writeFileSync(path.join(copy, "Contents", "Resources", "connect.mjs"), "process.exit(1);\n"));
@@ -376,7 +396,7 @@ if (what === "budget" && target) await budget(path.resolve(target));
 else if (what === "pair" && pictures) await pairProgram(path.resolve(target), path.resolve(pictures));
 else if (what === "ask" && pictures) await asks(path.resolve(target), path.resolve(pictures), how === "look");
 else if (what === "package" && pictures) await pairPackage(target, path.resolve(pictures));
-else if (what === "move" && target) await move(path.resolve(target));
+else if (what === "move" && target) await move(path.resolve(target), process.argv[4]);
 else {
   console.error("budget <program> | pair <program> <pictures> | ask <program> <pictures> [look] | package <id> <pictures> | move <consens.app>");
   process.exit(2);

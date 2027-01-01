@@ -1,8 +1,7 @@
 name: Computer app
 
-# desktop/ and the program in connect/ on the two systems people use
-# (docs/connect.md). Nothing here is published: the packages are signed ad hoc
-# or with a certificate that this run makes and throws away.
+# Only the manual mac-release job on main can request the protected environment.
+# Nothing here publishes a download. All other packages are for testing only.
 on:
   # Not for a PR or a push: a run takes over 20 minutes, and the Linux part of
   # tests/connect/ runs at every push anyway (tests.yml). In the evening for
@@ -11,6 +10,14 @@ on:
     - cron: '47 18 * * *'
   workflow_dispatch:
     inputs:
+      mac_packages:
+        description: "Only build and rehearse the universal Mac test DMG on Apple silicon and Intel"
+        type: boolean
+        default: false
+      mac_release:
+        description: "Prepare a signed, notarized Mac DMG on main (requires Apple access, no publication)"
+        type: boolean
+        default: false
       installation:
         description: "Only install, repair, update, roll back and uninstall on fresh Windows and Mac runners"
         type: boolean
@@ -31,7 +38,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: desktop-${{ github.ref }}-${{ github.event_name == 'schedule' && 'nightly' || inputs.installation && 'installation' || inputs.windows_plans && 'windows-plans' || inputs.computer && 'computer' || inputs.mac }}
+  group: desktop-${{ github.ref }}-${{ github.event_name == 'schedule' && 'nightly' || inputs.installation && 'installation' || inputs.windows_plans && 'windows-plans' || inputs.computer && 'computer' || inputs.mac_release && 'mac-release' || inputs.mac_packages && 'mac-packages' || inputs.mac }}
   cancel-in-progress: true
 
 env:
@@ -79,9 +86,11 @@ jobs:
     runs-on: ${{ inputs.mac || 'macos-latest' }}
     timeout-minutes: 60
     env:
-      APP: desktop/target/app/${{ inputs.mac && 'x64' || 'arm64' }}/consens.app
+      APP: desktop/target/app/universal/consens.app
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -103,23 +112,34 @@ jobs:
           cargo clippy --locked --all-targets --features picture -- -D warnings
           cargo test --locked
       - id: connect
+        if: ${{ !inputs.mac_packages && !inputs.mac_release }}
         run: npm run test:connect
         env:
           NODE_OPTIONS: >-
             --test-reporter=spec --test-reporter-destination=stdout
             --test-reporter=junit --test-reporter-destination=connect-results.xml
       - name: The real programs of the providers, without an account
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && !inputs.mac_packages && !inputs.mac_release }}
         run: |
           npm install --global @anthropic-ai/claude-code
           node desktop/tests/programs.mjs --claude
-      - name: Build, for both processors, within the budget for size
+      - name: Build one Mac test DMG for both processors
         if: ${{ !cancelled() }}
         run: |
-          node scripts/build_desktop.mjs --arch arm64 --pack
-          node scripts/build_desktop.mjs --arch x64 --pack
-      - name: Budget for memory, processor and disk
+          echo "### Test only — no Developer ID, no notarization. Do not distribute this DMG." >> "$GITHUB_STEP_SUMMARY"
+          python3 -m venv "$RUNNER_TEMP/layout"
+          source "$RUNNER_TEMP/layout/bin/activate"
+          python3 -m pip install --only-binary=:all: --require-hashes -r desktop/mac/requirements.txt
+          node scripts/build_desktop.mjs --arch universal --pack
+      - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
+        with:
+          name: mac-test-only
+          path: desktop/target/pack/*-mac-universal.dmg
+          if-no-files-found: error
+          compression-level: 0
+      - name: Budget for memory, processor and disk
+        if: ${{ !cancelled() && !inputs.mac_packages }}
         run: node desktop/tests/rehearse.mjs budget "$APP"/Contents/MacOS/consens
       - name: Connect as a person would
         if: ${{ !cancelled() }}
@@ -129,7 +149,7 @@ jobs:
         run: node desktop/tests/rehearse.mjs ask "$APP"/Contents/MacOS/consens desktop/target/pictures/ask
       - name: Move to the applications, update, and come back from a broken update
         if: ${{ !cancelled() }}
-        run: node desktop/tests/rehearse.mjs move "$APP"
+        run: node desktop/tests/rehearse.mjs move "$APP" desktop/target/pack/*-mac-universal.dmg
       - name: Failed Connect tests as annotations
         if: failure() && steps.connect.outcome == 'failure'
         run: python3 -X utf8 scripts/ci_annotate_failures.py connect-results.xml
@@ -139,15 +159,84 @@ jobs:
           name: mac-pictures
           path: desktop/target/pictures
           if-no-files-found: ignore
-      - uses: actions/upload-artifact@v7
+
+  mac-intel:
+    needs: mac
+    if: ${{ !inputs.mac && (inputs.mac_packages || inputs.mac_release) }}
+    runs-on: macos-15-intel
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v7
         with:
-          name: mac-packages
-          path: desktop/target/pack
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci
+      - uses: actions/download-artifact@v8
+        with:
+          name: mac-test-only
+          path: test-image
+      - name: Start the same DMG on Intel, update and recover from a broken update
+        run: |
+          test "$(uname -m)" = x86_64
+          hdiutil attach -nobrowse -readonly test-image/*.dmg
+          ditto /Volumes/consens/consens.app "$RUNNER_TEMP/consens.app"
+          hdiutil detach /Volumes/consens
+          node desktop/tests/rehearse.mjs move "$RUNNER_TEMP/consens.app" test-image/*.dmg
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: intel-pictures
+          path: desktop/target/pictures
           if-no-files-found: error
+
+  mac-release:
+    needs: [mac, mac-intel]
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
+      inputs.mac_release && !inputs.mac_packages && !inputs.mac &&
+      !inputs.installation && !inputs.windows_plans && !inputs.computer
+    runs-on: macos-latest
+    environment: mac-release
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: mac-test-only
+          path: test-image
+      - name: Finder layout
+        run: |
+          python3 -m venv "$RUNNER_TEMP/layout"
+          "$RUNNER_TEMP/layout/bin/python3" -m pip install --no-cache-dir --only-binary=:all: --require-hashes -r desktop/mac/requirements.txt
+          echo "$RUNNER_TEMP/layout/bin" >> "$GITHUB_PATH"
+      - name: Sign, notarize and check the final DMG, or report a test-only build
+        id: sign
+        env:
+          MAC_RELEASE: ${{ inputs.mac_release }}
+          MAC_CERTIFICATE: ${{ secrets.MAC_CERTIFICATE }}
+          MAC_CERTIFICATE_PASSWORD: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
+          MAC_APPLE_ID: ${{ secrets.MAC_APPLE_ID }}
+          MAC_APP_PASSWORD: ${{ secrets.MAC_APP_PASSWORD }}
+        run: bash desktop/mac/sign.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: steps.sign.outputs.ready == 'true'
+        with:
+          name: mac-notarized
+          path: desktop/target/pack/*-mac-universal.dmg
+          if-no-files-found: error
+          compression-level: 0
 
   # No package of its own, but the same program from the terminal.
   linux:
-    if: ${{ !inputs.installation && !inputs.windows_plans && !inputs.computer && !inputs.mac && !github.event.pull_request.draft }}
+    if: ${{ !inputs.installation && !inputs.windows_plans && !inputs.computer && !inputs.mac && !inputs.mac_packages && !inputs.mac_release && !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -164,7 +253,7 @@ jobs:
 
   # Mouse, keyboard and picture of a real screen, with a window of the test.
   computer:
-    if: ${{ !inputs.installation && !inputs.windows_plans && !inputs.mac && !github.event.pull_request.draft }}
+    if: ${{ !inputs.installation && !inputs.windows_plans && !inputs.mac && !inputs.mac_packages && !inputs.mac_release && !github.event.pull_request.draft }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     strategy:
@@ -220,7 +309,7 @@ jobs:
         run: ./dev.ps1 check windows-plans
 
   windows:
-    if: ${{ !inputs.installation && !inputs.windows_plans && !inputs.computer && !inputs.mac && !github.event.pull_request.draft }}
+    if: ${{ !inputs.installation && !inputs.windows_plans && !inputs.computer && !inputs.mac && !inputs.mac_packages && !inputs.mac_release && !github.event.pull_request.draft }}
     runs-on: windows-latest
     timeout-minutes: 60
     defaults:

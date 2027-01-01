@@ -3,7 +3,7 @@
  * Node as the runtime of the program, and the program itself.
  *
  *   node scripts/build_desktop.mjs                 for this computer, into desktop/target/app
- *   node scripts/build_desktop.mjs --arch x64      for another processor
+ *   node scripts/build_desktop.mjs --arch universal   for both Mac processors
  *   node scripts/build_desktop.mjs --pack          also what people download, into desktop/target/pack
  *
  * Without the variables under SIGNING the packages are for trying only. The last
@@ -16,8 +16,14 @@ import { createHash } from "node:crypto";
 import { execFileSync, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-import { bundle } from "./build_connect.mjs";
+
 import { VERSION } from "../connect/version.mjs";
+
+// A release signs the app from the tested image. It needs no compiler or npm packages.
+async function desktopProgram() {
+  const { bundle } = await import("./build_connect.mjs");
+  return bundle(VERSION, { desktop: true });
+}
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DESKTOP = path.join(ROOT, "desktop");
@@ -79,14 +85,21 @@ async function mac(arch) {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     return file;
   };
-  const built = shell(arch === "arm64" ? "aarch64-apple-darwin" : "x86_64-apple-darwin");
-  const { program, licence } = await node("darwin", arch);
-  fs.copyFileSync(path.join(built, "consens"), at("MacOS", "consens"));
-  fs.copyFileSync(program, at("MacOS", "consens-connect"));
-  // Symbols for debugging and for add-ons, which the program does not have: a sixth of the size.
-  run("/usr/bin/strip", ["-x", at("MacOS", "consens-connect")], { stdio: "ignore" });
-  fs.writeFileSync(at("Resources", "connect.mjs"), await bundle(VERSION, { desktop: true }));
-  fs.copyFileSync(licence, at("Resources", "node-license.txt"));
+  const shells = [], runtimes = [];
+  for (const cpu of processors(arch)) {
+    const built = shell(cpu === "arm64" ? "aarch64-apple-darwin" : "x86_64-apple-darwin");
+    const { program, licence } = await node("darwin", cpu);
+    const copy = path.join(OUT, `node-${cpu}`);
+    fs.copyFileSync(program, copy);
+    // Symbols for debugging and for add-ons, which the program does not have: a sixth of the size.
+    run("/usr/bin/strip", ["-x", copy], { stdio: "ignore" });
+    shells.push(path.join(built, "consens"));
+    runtimes.push(copy);
+    fs.copyFileSync(licence, at("Resources", "node-license.txt"));
+  }
+  combine(shells, at("MacOS", "consens"));
+  combine(runtimes, at("MacOS", "consens-connect"));
+  fs.writeFileSync(at("Resources", "connect.mjs"), await desktopProgram());
   icns(path.join(DESKTOP, "icons", "mac.png"), at("Resources", "consens.icns"));
   fs.writeFileSync(at("Info.plist"), fs.readFileSync(path.join(DESKTOP, "mac", "Info.plist"), "utf8").replaceAll("VERSION", VERSION));
   sign(app, arch);
@@ -102,6 +115,12 @@ async function mac(arch) {
  *            CONSENS_MSIX_CERT_PASSWORD are only for trying a package.
  */
 const TEAM = "LGQH8TJ4BQ";
+const processors = (arch) => arch === "universal" ? ["arm64", "x64"] : [arch];
+const mach = { arm64: "arm64", x64: "x86_64" };
+function combine(parts, file) {
+  if (parts.length === 1) fs.copyFileSync(parts[0], file);
+  else run("/usr/bin/lipo", ["-create", ...parts, "-output", file]);
+}
 const { CONSENS_SIGN_IDENTITY: IDENTITY = "", CONSENS_NOTARY_PROFILE: NOTARY = "" } = process.env;
 /** What Node needs under the hardened runtime, measured by leaving each one out: V8 for Intel does not start without the second. */
 const ENTITLED = { arm64: ["com.apple.security.cs.allow-jit"], x64: ["com.apple.security.cs.allow-jit", "com.apple.security.cs.allow-unsigned-executable-memory"] };
@@ -140,31 +159,49 @@ function programs(app) {
 
 function sign(app, arch) {
   const one = (file, ...args) => run("/usr/bin/codesign", ["--force", "--options", "runtime", ...(IDENTITY ? ["--timestamp"] : []), "--sign", IDENTITY || "-", ...args, file], { stdio: ["ignore", "ignore", "inherit"] });
-  one(path.join(app, "Contents", "MacOS", "consens-connect"), "--identifier", "io.consens.desktop.connect", "--entitlements", path.join(DESKTOP, "mac", `node-${arch}.entitlements`));
+  // codesign applies one entitlement file to every slice. Sign before joining so
+  // the extra Intel permission never reaches the Apple silicon runtime.
+  const runtime = path.join(app, "Contents", "MacOS", "consens-connect");
+  const parts = processors(arch).map((cpu) => {
+    const part = path.join(OUT, `sign-${cpu}`);
+    if (arch === "universal") run("/usr/bin/lipo", [runtime, "-thin", mach[cpu], "-output", part]);
+    else fs.copyFileSync(runtime, part);
+    one(part, "--identifier", "io.consens.desktop.connect", "--entitlements", path.join(DESKTOP, "mac", `node-${cpu}.entitlements`));
+    return part;
+  });
+  combine(parts, runtime);
   one(app);
   signed(app, arch);
 }
 
 /** Nothing unsigned, nothing without the hardened runtime and nothing allowed that is not needed. */
 function signed(app, arch) {
-  must("/usr/bin/codesign", ["--verify", "--deep", "--strict", "--verbose=2", app]);
+  must("/usr/bin/codesign", ["--verify", "--all-architectures", "--deep", "--strict", "--verbose=2", app]);
   const found = programs(app);
   if (found.join() !== "MacOS/consens,MacOS/consens-connect") throw new Error(`Other programs in the app than known: ${found.join(", ")}`);
   for (const name of found) {
     const file = path.join(app, "Contents", name);
-    const how = must("/usr/bin/codesign", ["-dvvv", file], ...(IDENTITY ? ["Timestamp=", `TeamIdentifier=${TEAM}`] : []));
-    if (!/flags=\S*\bruntime\b/.test(how)) throw new Error(`${name} has no hardened runtime.`);
-    const allowed = [...ask("/usr/bin/codesign", ["-d", "--entitlements", "-", "--xml", file]).said.matchAll(/<key>([^<]+)<\/key>/g)].map(([, key]) => key).sort();
-    const wanted = name.endsWith("consens-connect") ? ENTITLED[arch] : [];
-    if (allowed.join() !== wanted.join()) throw new Error(`${name} may do other things than it needs: ${allowed.join(", ") || "nothing"}`);
+    const cpus = processors(arch);
+    const actual = must("/usr/bin/lipo", ["-archs", file]).split(/\s+/).sort();
+    if (actual.join() !== cpus.map(cpu => mach[cpu]).sort().join()) throw new Error(`Wrong architectures for ${name}: ${actual}`);
+    for (const cpu of cpus) {
+      const slice = ["--architecture", mach[cpu]];
+      const how = must("/usr/bin/codesign", ["-dvvv", ...slice, file], ...(IDENTITY ? ["Timestamp=", `TeamIdentifier=${TEAM}`, "Authority=Developer ID Application:"] : []));
+      if (!/flags=\S*\bruntime\b/.test(how)) throw new Error(`${name} has no hardened runtime.`);
+      const entitlements = must("/usr/bin/codesign", ["-d", ...slice, "--entitlements", "-", "--xml", file]);
+      const allowed = [...entitlements.matchAll(/<key>([^<]+)<\/key>/g)].map(([, key]) => key).sort();
+      const wanted = name.endsWith("consens-connect") ? ENTITLED[cpu] : [];
+      if (allowed.join() !== wanted.join() || /<false\s*\/>/.test(entitlements)) throw new Error(`Unexpected rights for ${name} (${cpu}): ${allowed}`);
+      console.log(`ok   ${name} ${cpu}: ${allowed.join(", ") || "no entitlements"}`);
+    }
   }
 }
 
-/** Why Apple refuses a package is only in the log, and whether `submit` ends with an error then is not promised. */
+/** A zero exit status alone is not acceptance. Keep the private submission log off the public runner log. */
 function notarize(file) {
-  const tool = (...args) => spawnSync("/usr/bin/xcrun", ["notarytool", ...args, "--keychain-profile", NOTARY], { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] }).stdout;
+  const tool = (...args) => spawnSync("/usr/bin/xcrun", ["notarytool", ...args, "--keychain-profile", NOTARY, ...(process.env.CONSENS_KEYCHAIN ? ["--keychain", process.env.CONSENS_KEYCHAIN] : [])], { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] }).stdout;
   const { id, status } = JSON.parse(tool("submit", file, "--wait", "--output-format", "json") || "{}");
-  if (status !== "Accepted") throw new Error(`Apple says ${status || "nothing"}: ${path.basename(file)}\n${id ? tool("log", id) : ""}`);
+  if (status !== "Accepted") throw new Error(`Apple says ${status || "nothing"}: ${path.basename(file)}\n${id || "no submission ID"}`);
   console.log(`ok   Apple has accepted ${path.basename(file)} (${id})`);
 }
 
@@ -188,59 +225,64 @@ function image(args) {
   }
 }
 
-/** What people get, taken out of the packages again. */
-function unpacked(dmg, zip, arch) {
-  const place = fs.mkdtempSync(path.join(os.tmpdir(), "consens-pack-"));
-  const volume = path.join(place, "volume");
-  fs.mkdirSync(volume);
+function mounted(dmg, readonly, work) {
+  const volume = fs.mkdtempSync(path.join(os.tmpdir(), "consens-pack-"));
+  image(["attach", "-nobrowse", readonly ? "-readonly" : "-readwrite", "-mountpoint", volume, dmg]);
   try {
-    run("/usr/bin/ditto", ["-x", "-k", zip, place]);
-    image(["attach", "-nobrowse", "-readonly", "-mountpoint", volume, dmg]);
-    for (const folder of [place, volume]) {
-      const app = path.join(folder, "consens.app");
-      signed(app, arch);
-      if (NOTARY) trusted(app);
+    work(volume);
+  } finally {
+    run("/usr/bin/hdiutil", ["detach", "-quiet", "-force", volume]);
+  }
+}
+
+/** What people get, taken out of the final image. */
+function unpacked(dmg, arch) {
+  mounted(dmg, true, (volume) => {
+    const visible = fs.readdirSync(volume).filter(name => !name.startsWith("."));
+    if (visible.join() !== "consens.app" || !fs.existsSync(path.join(volume, ".DS_Store")) || !fs.existsSync(path.join(volume, ".background.tiff"))) {
+      throw new Error("Expected the Finder window and only consens.app.");
     }
+    const app = path.join(volume, "consens.app");
+    signed(app, arch);
+    if (NOTARY) trusted(app);
     if (IDENTITY) must("/usr/bin/codesign", ["--verify", "--strict", "--verbose=2", dmg]);
     if (IDENTITY) must("/usr/bin/codesign", ["-dvvv", dmg], "Timestamp=", `TeamIdentifier=${TEAM}`);
     if (NOTARY) trusted(dmg, "-t", "open", "--context", "context:primary-signature");
-  } finally {
-    if (fs.existsSync(path.join(volume, "consens.app"))) run("/usr/bin/hdiutil", ["detach", "-quiet", "-force", volume]);
-    fs.rmSync(place, { recursive: true, force: true });
-  }
-  console.log(NOTARY ? `ok   signed, notarized and stapled, to be handed out: ${arch}` : `ok   ${IDENTITY ? "signed, but not notarized" : "not signed"}, for trying only: ${arch}`);
+  });
+  console.log(NOTARY ? `ok   signed, notarized and stapled, to be handed out: ${arch}` : `ok   ${IDENTITY ? "signed, but not notarized" : "ad hoc, no Developer ID"}, for trying only: ${arch}`);
 }
 
 function packMac(app, arch) {
   const pack = path.join(OUT, "pack");
   fs.mkdirSync(pack, { recursive: true });
-  const zip = path.join(pack, `consens-${VERSION}-mac-${arch}.zip`);
-  const pressed = () => {
+  if (NOTARY) {
+    const zip = path.join(OUT, "notarize.zip");
     fs.rmSync(zip, { force: true });
     run("/usr/bin/ditto", ["-c", "-k", "--keepParent", app, zip]);
-  };
-  pressed();
-  if (NOTARY) {
     notarize(zip);
-    // The proof belongs to the app, so the archive is made once more with it.
+    fs.rmSync(zip);
     staple(app);
-    pressed();
   }
-  const content = path.join(OUT, "dmg");
-  fs.rmSync(content, { recursive: true, force: true });
-  fs.mkdirSync(content, { recursive: true });
-  run("/usr/bin/ditto", [app, path.join(content, "consens.app")]);
-  fs.symlinkSync("/Applications", path.join(content, "Applications"));
+  // The Finder alias needs the final volume's identity. Converting preserves it.
+  const draft = path.join(OUT, "window.dmg");
   const dmg = path.join(pack, `consens-${VERSION}-mac-${arch}.dmg`);
-  image(["create", "-ov", "-volname", "consens", "-srcfolder", content, "-format", "ULMO", dmg]);
-  fs.rmSync(content, { recursive: true });
+  const background = path.join(OUT, "window.tiff");
+  run("/usr/bin/xcrun", ["swift", path.join(DESKTOP, "mac", "window.swift"), background]);
+  image(["create", "-ov", "-volname", "consens", "-size", "320m", "-fs", "HFS+", "-format", "UDRW", draft]);
+  mounted(draft, false, (volume) => {
+    run("/usr/bin/ditto", [app, path.join(volume, "consens.app")]);
+    fs.copyFileSync(background, path.join(volume, ".background.tiff"));
+    run("python3", [path.join(DESKTOP, "mac", "window.py"), volume]);
+  });
+  image(["convert", "-ov", draft, "-format", "ULMO", "-o", dmg]);
+  fs.rmSync(draft);
   if (IDENTITY) run("/usr/bin/codesign", ["--sign", IDENTITY, "--timestamp", dmg]);
   if (NOTARY) {
     notarize(dmg);
     staple(dmg);
   }
-  unpacked(dmg, zip, arch);
-  return [dmg, zip];
+  unpacked(dmg, arch);
+  return [dmg];
 }
 
 const fill = (file, values) => fs.readFileSync(path.join(DESKTOP, "windows", file), "utf8").replace(/\{([A-Z_]+)\}/g, (whole, name) => values[name] ?? whole);
@@ -269,7 +311,7 @@ async function windows(arch) {
   const { program, licence } = await node("win32", arch);
   fs.copyFileSync(path.join(built, "consens.exe"), path.join(app, "consens.exe"));
   fs.copyFileSync(program, path.join(app, "node.exe"));
-  fs.writeFileSync(path.join(app, "connect.mjs"), await bundle(VERSION, { desktop: true }));
+  fs.writeFileSync(path.join(app, "connect.mjs"), await desktopProgram());
   fs.copyFileSync(licence, path.join(app, "node-license.txt"));
   return app;
 }
@@ -291,22 +333,33 @@ function packWindows(app, arch) {
 
 /** The budget of docs/connect.md. Whoever breaks it hears it here. */
 const size = (file) => (fs.lstatSync(file).isDirectory() ? fs.readdirSync(file).reduce((sum, name) => sum + size(path.join(file, name)), 0) : fs.lstatSync(file).size);
-function budget(app, packs) {
+function budget(app, packs, universal) {
   let good = true;
-  for (const [file, limit] of [[app, 200], ...packs.map((pack) => [pack, 50])]) {
+  for (const [file, limit] of [[app, universal ? 230 : 200], ...packs.map((pack) => [pack, universal ? 68 : 50])]) {
     const mb = size(file) / MB;
     good &&= mb <= limit;
-    console.log(`${mb <= limit ? "ok  " : "OVER"} ${mb.toFixed(1)} of ${limit} MB  ${file}`);
+    console.log(`${mb <= limit ? "ok  " : "OVER"} ${mb.toFixed(1)} of ${limit} MiB (${size(file)} bytes)  ${file}`);
   }
   return good;
 }
 
 const args = process.argv.slice(2);
-const arch = args.includes("--arch") ? args[args.indexOf("--arch") + 1] : process.arch;
-if (!["arm64", "x64"].includes(arch)) throw new Error("--arch arm64 or x64");
+const macOS = process.platform === "darwin";
+const arch = args.includes("--arch") ? args[args.indexOf("--arch") + 1] : macOS && args.includes("--pack") ? "universal" : process.arch;
+if (!["arm64", "x64"].includes(arch) && !(macOS && arch === "universal")) throw new Error("--arch arm64, x64 or universal (Mac)");
 if (!["darwin", "win32"].includes(process.platform)) throw new Error("The app is built on macOS or Windows.");
-const [build, pack] = process.platform === "darwin" ? [mac, packMac] : [windows, packWindows];
-if (process.platform === "darwin") ready();
-const app = await build(arch);
+const [build, pack] = macOS ? [mac, packMac] : [windows, packWindows];
+if (macOS) ready();
+let app;
+if (args.includes("--from-dmg")) {
+  if (!macOS || arch !== "universal" || !IDENTITY || !NOTARY) throw new Error("Signing a test image needs Developer ID and notarization.");
+  app = path.join(OUT, "app", arch, "consens.app");
+  fs.rmSync(app, { recursive: true, force: true });
+  fs.mkdirSync(path.dirname(app), { recursive: true });
+  mounted(args[args.indexOf("--from-dmg") + 1], true, volume => run("/usr/bin/ditto", [path.join(volume, "consens.app"), app]));
+  sign(app, arch);
+} else {
+  app = await build(arch);
+}
 const packs = args.includes("--pack") ? pack(app, arch) : [];
-if (!budget(app, packs)) process.exitCode = 1;
+if (!budget(app, packs, arch === "universal")) process.exitCode = 1;

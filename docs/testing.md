@@ -224,7 +224,7 @@ Benutzerordner aus dem Ordnerdialog ist dabei der, den das Programm ablehnt). Mi
 Ende klickt es nicht und zeigt nur drei Fenster für ein paar Sekunden. `rehearse.mjs move` spielt am Mac ersten Start, Update und
 ein kaputtes Update in `/Applications` durch und läuft nur in der CI. Hat GitHub keinen Mac mit Apple-Chip frei („not acquired by
 Runner“), prüft `gh workflow run desktop.yml -f mac=macos-26-intel` nur den Mac-Teil mit
-der Fassung für Intel. Als Beleg taugt dort der Umzug; der Rechner ist so langsam, dass
+dem gemeinsamen DMG auf Intel. Als Beleg taugt dort der Umzug; der Rechner ist so langsam, dass
 Rechenzeit und Ordnerdialog dort nichts aussagen. Ein Fenster zeichnet `consens --picture pair light
 <Datei>` unsichtbar (gebaut mit `--features picture`). Die Seite darin prüft
 `tests/js/connect-desktop-window.test.mjs`.
@@ -1071,6 +1071,13 @@ Prüfungen und bewusst angeforderte vollständige Regressionen:
 [`desktop.yml`](../.github/workflows/desktop.yml) („Computer app“, über 20 min) läuft
 geplant um 18:47 UTC auf `main` und auf Abruf (`gh workflow run desktop.yml --ref <branch>`), nie bei
 Push oder PR. Die Tests aus `tests/connect/` laufen auf Linux trotzdem bei jedem Push (`tests.yml`).
+
+Für das gemeinsame Mac-Paket allein dient `gh workflow run desktop.yml --ref <branch> -f mac_packages=true`.
+Der erste Mac baut die App, prüft die Rechte beider Prozessoren und startet sie aus dem
+fertigen Test-DMG. Der Intel-Job lädt dasselbe DMG. Beide prüfen den Umzug nach Programme,
+Update und Rückfall. Die Finder-Aufnahmen liegen in `mac-pictures` und `intel-pictures`.
+Der einzelne Schalter `mac_release` auf `main` prüft zusätzlich den Verbrauch in Ruhe
+und erlaubt danach die Signatur in der geschützten Umgebung (`docs/connect.md`, „Verteilung“).
 
 Für die Ersteinrichtung unter Windows läuft in diesem Workflow jede Nacht der Job
 `windows-plans` auf Windows Server 2025 x64 und Windows 11 ARM64. Einzeln starten

@@ -406,8 +406,8 @@ dort immer mit einer Umleitung auf eine Adresse ohne ihn und mit
 `Referrer-Policy: no-referrer`, und die Seite ersetzt ihren Eintrag im Verlauf.
 Der Rückweg setzt die Einrichtung am gekoppelten Computer fort.
 
-Am Mac lädt der Hauptknopf die App für Apple-Chips (`apps.mac`), ein kleiner Link
-darunter die für Intel (`apps.mac_intel`): Der Browser verrät den Chip nicht. Unter
+Auf dem Mac ist `apps.mac` das gemeinsame DMG. `apps.mac_intel` bleibt dafür leer.
+Eine zweite Adresse dient nur noch getrennten Downloads. Unter
 Windows führt der Knopf in den Store. `/app?connect=desktop-update` zeigt dasselbe
 Fenster für eine neue Fassung; meldet sich der Computer damit, geht es von selbst
 weiter. Auch bei einem freiwilligen Update merkt sich das Fenster den Computer
@@ -481,8 +481,8 @@ Grenze gerissen, wird die CI rot (`scripts/build_desktop.mjs`,
 | Speicher in Ruhe, beide Prozesse | Mac 50 MB, Windows 60 MB (Private Working Set) | 40 bis 42 MB (Hülle 16, der Rest Node); Windows in der CI 13 MB |
 | Rechenzeit in Ruhe | 1 s je Stunde (auf den geteilten Maschinen der CI 2 s) | 0,2 bis 0,6 s, hochgerechnet aus dem mittleren von sieben Abschnitten zu 30 s: Auf den geteilten Macs der CI braucht zeitweise auch ein Node, das nur auf die Uhr sieht, ein Vielfaches. Die Grenze wächst dort in diesem Verhältnis mit, höchstens auf das Vierfache (`processorLimit`) |
 | Schreiben in Ruhe | nichts | nichts |
-| Download | 50 MB | DMG 29 MB, Zip 38 MB (Intel 32 und 41) |
-| Installiert, ohne Codex | 200 MB | 106 MB (Intel 110) |
+| Download | Universal-DMG 68 MiB, sonst 50 MiB | Getrennt 29,4 MiB für Apple-Chips und 32,3 MiB für Intel |
+| Installiert, ohne Codex | Universal-App 230 MiB, sonst 200 MiB | Getrennt 107,0 und 111,4 MiB |
 
 Beim Start auf dem Mac gibt Node vorübergehend belegten Speicher mit `MallocSpaceEfficient=1` frühzeitig
 zurück. Vorgaben aus der Umgebung bleiben erhalten. Die Hülle begrenzt ihre Einstellung auf Connect,
@@ -495,21 +495,32 @@ einen nachgestellten Server).
 **Verteilung.** `node scripts/build_desktop.mjs --pack` baut für das System, auf dem es
 läuft. Ohne die Umgebungsvariablen, die dort unter SIGNING stehen, taugen die Pakete
 nur zum Probieren.
-- Mac: DMG und Zip, je eines für Apple-Chip und Intel (beide in einem wären über dem
-  Budget). Der Browser verrät den Chip nicht verlässlich, die Seite muss also fragen.
-  Verteilt wird nur signiert und von Apple beglaubigt, weil macOS sonst davor warnt;
-  das braucht ein bezahltes Apple-Entwicklerkonto (Team `LGQH8TJ4BQ`). Eine Fassung zum
-  Verteilen entsteht mit
+- Mac: ein DMG für Apple-Chips und Intel. Beide brauchen ihre eigene Hülle und
+  Laufzeit. Den Chip muss niemand kennen. Die Grenzen für das gemeinsame Paket
+  lassen gegenüber der Summe der beiden Downloads und Apps etwas Platz für die
+  Signaturen und das Finder-Fenster. Beim lokalen Packen in einer eigenen
+  Python-Umgebung zuerst `python3 -m pip install --only-binary=:all: --require-hashes -r desktop/mac/requirements.txt`.
+  `desktop/mac/window.swift` und `window.py` gestalten das Finder-Fenster. Darin
+  gibt es nur die App und den Hinweis zum Doppelklick in beiden Sprachen.
 
-  ```
-  export CONSENS_SIGN_IDENTITY="Developer ID Application" CONSENS_NOTARY_PROFILE=consens
-  node scripts/build_desktop.mjs --arch arm64 --pack && node scripts/build_desktop.mjs --arch x64 --pack
-  ```
+  `desktop.yml` baut zuerst `mac-test-only`. Nur der manuelle Lauf mit
+  `mac_release` allein auf `main` kann anschließend die geprüfte App auf einem
+  eigenen Mac unterschreiben. Die GitHub-Umgebung `mac-release` vor dem
+  Hinterlegen der vier Geheimnisse auf **ausschließlich den Branch main**
+  beschränken, keine Tags zulassen und einen Prüfer für die Freigabe eintragen.
+  Nur dort als Environment secrets hinterlegen, nie für das ganze Repository:
+  `MAC_CERTIFICATE` (Developer ID Application mit privatem Schlüssel als
+  Base64-kodierte p12-Datei), `MAC_CERTIFICATE_PASSWORD` (Exportpasswort),
+  `MAC_APPLE_ID` (E-Mail) und `MAC_APP_PASSWORD` (anwendungsspezifisches
+  Passwort). Fehlt etwas, bleibt es beim Testpaket. Ungültige Angaben führen
+  zum Fehler. Ein kurzlebiger Schlüsselbund auf dem GitHub-Rechner hält
+  Zertifikat und Anmeldeprofil für die Dauer der Prüfung.
 
-  Das Skript unterschreibt Hülle und Node mit Hardened Runtime und Zeitstempel, reicht Zip
-  und DMG bei Apple ein, heftet die Bestätigung an und packt beides wieder aus, um zu
-  prüfen, was die Leute bekommen: jedes Programm darin samt Rechten, Unterschrift,
-  Gatekeeper und Bestätigung. Nur wenn am Ende „to be handed out“ steht, darf es hinaus.
+  Das Skript unterschreibt Hülle und Node mit Hardened Runtime und Zeitstempel,
+  reicht die App in einem temporären ZIP und danach das DMG bei Apple ein,
+  heftet beide Nachweise an und prüft das fertige DMG samt Inhalt nochmals
+  mit codesign, Gatekeeper und stapler. Nur `mac-notarized` ist für die
+  Verteilung bestimmt. Der Lauf veröffentlicht nichts.
   Mehr Rechte als `allow-jit` bekommt nur Node für Intel (`allow-unsigned-executable-memory`);
   ohne das startet es nicht. Aus Downloads oder dem DMG gestartet
   kopiert sich die App nach Programme und startet dort neu; so ersetzt auch eine neue
@@ -7322,8 +7333,7 @@ Handy. Es steht in `static/js/plan-offer.js` (`App.planOffer`) und `plan-hint.js
   und entfernt die lokale Freigabe. Ein noch gültiger Desktop-Aufruf behält
   seine ursprüngliche Frist.
 - **Hilfe.** `/help/connect#setup` und das Handbuch richten den Einstieg
-  nach `connect_access.app_downloads()` je System aus. Ohne Intel-Download
-  gilt für einen Intel-Mac die Terminalzeile. Zur Messung der einzelnen
+  nach `connect_access.app_downloads()` je System aus. Vor einem reinen Mac-Start auch die Hinweise zu Intel und PC auf der Webseite prüfen. Zur Messung der einzelnen
   Schritte siehe [Analytics](analytics.md#ein-eigenes-abo-einrichten).
 
 **Vom Handy zum Computer.** Am Handy lässt sich nichts installieren. „Link per Mail
