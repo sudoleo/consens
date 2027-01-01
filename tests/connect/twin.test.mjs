@@ -525,9 +525,14 @@ test("a repository within the project is never asked how it stands, and its copy
   git(path.join(copy(), "inner"), "status");
   assert.ok(fs.existsSync(mark), "Git itself would have run it");
   fs.rmSync(mark);
+  // Git status can leave the index untouched. An actual edit must invalidate the first approval.
+  const part = path.join(copy(), "inner", "part.txt");
+  fs.writeFileSync(part, "second edit\n");
   const updated = await warning(post, consent(json));
+  assert.notEqual(updated.seen, json.seen);
   assert.equal((await post("drop", consent(updated))).json.code, "copy_uncertain");
   assert.deepEqual([copies().length, fs.existsSync(mark)], [1, false]);
+  assert.equal(fs.readFileSync(part, "utf8"), "second edit\n");
 });
 
 test("the same for a submodule whose state is another one in the copy", posix, async (t) => {
