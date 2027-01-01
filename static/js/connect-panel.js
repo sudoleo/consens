@@ -95,13 +95,20 @@
 
   // --- What there is to show ---------------------------------------------------------
 
-  function readTurn(turn) {
+  function separate(turn, chat = turn.plan_chat) {
+    return Boolean(chat && (turn.agent_settings?.project?.copy || turn.agent_settings?.picked || App.connect.project?.(chat)?.copy));
+  }
+
+  function readTurn(turn, chat) {
     const helpers = [];
     for (const step of turn.agent_activity || []) if (["delegate", "ask_several"].includes(step?.name)) helpers.push(...(App.connectHelpers?.read(step.helpers) || []));
     // Its own alone (`other`: somebody else's); `all` keeps the places its computer knows them by.
     const all = turn.changes?.files || [], files = all.filter(file => !file.other);
+    const beside = all.length && separate(turn, chat);
     return { reason: turn.agent_settings?.balance?.reason || "", id: String(turn.id || turn.turn_id || ""), question: String(turn.question || ""), helpers: App.connectHelpers?.once(helpers) || [],
-      changes: files.length ? { ...turn.changes, files, all } : null };
+      // Keep undo and review context out of the panel’s JSON signature.
+      ...(beside ? { source: () => turn } : {}),
+      changes: files.length || beside ? { ...turn.changes, files, all } : null };
   }
 
   // With the ones before them, as far as this page has the chat (chat-pages.js).
@@ -157,8 +164,8 @@
     const own = spec?.chat ? App.connect?.chat?.(spec.chat) : null;
     if (!own) { show(null); return; }
     const same = now?.chat === spec.chat && now.uid === uid();
-    const past = same && now.key === spec.key ? now.past : turnsOf(spec.past()).map(readTurn);
-    const latest = readTurn(spec.turn || { agent_activity: spec.events, agent_settings: { balance: spec.balance } });
+    const past = same && now.key === spec.key ? now.past : turnsOf(spec.past()).map(turn => readTurn(turn, spec.chat));
+    const latest = readTurn(spec.turn || { agent_activity: spec.events, agent_settings: { balance: spec.balance } }, spec.chat);
     const signature = JSON.stringify([spec.running, latest]);
     if (same && now.past === past && now.signature === signature) return;
     const turns = [...past.filter(turn => !latest.id || turn.id !== latest.id), latest];
@@ -607,18 +614,19 @@
 
   // The files of the answer they took that are not in their project yet.
   function showMissing(entry, from) {
-    const body = enter(from, { chat: entry.list.chat, kind: "missing", title: entry.own ? App.t(entry.branch !== undefined ? "Worktree" : "Working copy") : App.t("Not in your project yet") });
+    const body = enter(from, { chat: entry.list.chat, kind: "missing", title: entry.own ? App.t(entry.branch !== undefined ? "Changes" : "Working copy") : App.t("Not in your project yet") });
     if (!body) return;
     const host = element("div", "");
     body.append(host);
-    // Opening from an answer also refreshes the folder. That may finish
-    // before the file list has arrived. Only a loaded, cleared list is gone.
+    // The folder may refresh before the files arrive. Only a loaded, cleared list is gone.
     below.draw = () => { if (host._copy?.found && !host._changes) back(); };
-    App.connectSeveral.follows(host, { ...entry.list, apart: true, bring() {
+    const ask = send => (...args) => {
       if (wide()) back();
       else shut({ back: true });
-      entry.list.bring();
-    } }).catch(() => { if (host.isConnected) host.append(element("p", "agent-changes-why", [App.t("This change can’t be shown right now.")])); });
+      send(...args);
+    };
+    App.connectSeveral.follows(host, { ...entry.list, apart: true, bring: ask(entry.list.bring),
+      order: entry.list.order && ask(entry.list.order) }).catch(() => { if (host.isConnected) host.append(element("p", "agent-changes-why", [App.t("This change can’t be shown right now.")])); });
   }
 
   // --- The first level ---------------------------------------------------------------
@@ -664,7 +672,7 @@
   function lacking(view, own) {
     return view.running ? [] : (App.connectSeveral?.waiting?.(view.chat) || []).filter(entry => entry.own === own).map(entry => ({
       key: `missing:${entry.answer}`, glyph: "changes", arrow: true, run: node => showMissing(entry, node),
-      words: entry.branch ? App.t("{branch} is not merged yet", { branch: entry.branch }) : !entry.files ? App.t("Working copy") : entry.files === 1 ? App.t("1 file not in your project yet") : App.t("{count} files not in your project yet", { count: entry.files }) }));
+      words: entry.error || (entry.branch !== undefined ? App.t("Review changes") : !entry.files ? App.t("Working copy") : entry.files === 1 ? App.t("1 file not in your project yet") : App.t("{count} files not in your project yet", { count: entry.files })) }));
   }
 
   function projectsOf(view) {
@@ -728,7 +736,7 @@
       // nor of a chat whose beginning is still with its computer.
       const unknown = Boolean(App.chatPages?.turns(view.chat)[0]?.earlier) || changes.some(({ more }) => more);
       const [added, removed] = ["added", "removed"].map(way => unknown ? 0 : changes.reduce((sum, { files }) => files.reduce((all, file) => all + file[way], sum), 0));
-      list.push({ key: "changes", glyph: "changes", words: App.t("Changes"), arrow: true, run: showChanges,
+      list.push({ key: "changes", glyph: "changes", words: view.turns.some(turn => turn.source) ? App.t("Files by answer") : App.t("Changes"), arrow: true, run: showChanges,
         tail: [...(added ? [{ kind: "is-added", words: `+${count(added)}` }] : []), ...(removed ? [{ kind: "is-removed", words: `\u2212${count(removed)}` }] : [])] });
     }
     return list.concat(lacking(view, true));
@@ -884,6 +892,6 @@
     draw();
   }
 
-  App.connectPanel = Object.freeze({ follow, openQuestion, showMissing, open: openHere, take, back, shut, enter, room, helpersMoved, retitle, rest, wake, stepBack, refresh: () => { if (now) draw(); }, checkCopy: chat => { if (now?.chat === chat) askPlace(now); }, chat: () => now?.chat || "", isOpen: () => opened && Boolean(now),
+  App.connectPanel = Object.freeze({ separate, follow, openQuestion, showMissing, open: openHere, take, back, shut, enter, room, helpersMoved, retitle, rest, wake, stepBack, refresh: () => { if (now) draw(); }, checkCopy: chat => { if (now?.chat === chat) askPlace(now); }, chat: () => now?.chat || "", isOpen: () => opened && Boolean(now),
     isAlone: () => alone, level: () => (opened && below?.kind) || "" });
 })();

@@ -2819,7 +2819,7 @@ aller Commits, die ein Merge mitbrächte, wenn es mehr sind. Nach einem Squash-M
 Ein Commit in einer Kopie bleibt in der Kopie, dort zählt sie `commits`; übernommen werden Dateien, nie Commits.
 
 <a id="mergen"></a>
-**Mergen.** `POST …/copy/merge {shown: {branch, commit, open, seen, into, head}}`, unterschrieben, nach einer Rückfrage
+**Mergen.** `POST …/copy/merge {shown: {branch, commit, open, seen, into, head}}`, unterschrieben, mit zusätzlicher Bestätigung bei weiteren Änderungen oder anderem Zielbranch
 (`Projects.merge`, `Trees.commit`, `Trees.merge`). Beide Ordner sind solange reserviert. Offene Dateien des Worktrees werden zuerst committet, dann
 kommt der Branch in den Branch, auf dem das Projekt steht. Gepusht wird nichts. `git merge` selbst läuft nicht: Es ersetzt ignorierte Dateien und schreibt,
 bevor es weiß, ob es fertig wird. Das Programm berechnet das Ergebnis mit `merge-tree`, hält Index und Branch des Projekts fest und schreibt erst dann. Geht etwas schief, steht das Projekt da wie zuvor.
@@ -2922,7 +2922,7 @@ Zurücknehmen gilt derselbe Ablauf wie für die übrigen konfliktfreien Dateien.
 **Auf der Seite.**
 - **Ab `copies: 3`** hat das Menü des Ordner-Knopfs für einen neuen Chat drei Zeilen (`connect-access.js ways`): „Automatisch wählen“
   (`auto_workspace`), „Im Projektordner“ (wartet dort) und „In einem eigenen Worktree“ (`own_copy`), dazu „Beginnt mit“ für `base`. Am Knopf steht „website · Worktree“.
-- Unter der Antwort eines Worktrees stehen Branch und Stand, „In main mergen“ und „Pull Request öffnen“ (`connect-copy.js branched`), nichts, sobald das Projekt alles hat.
+- In „Details zum Chat“ öffnet „Änderungen ansehen“ die noch ausstehenden Änderungen mit „Ins Projekt übernehmen“, aufklappbaren Git-Details und der Option für einen Pull Request. Sobald das Projekt alles hat, verschwindet dieser Eintrag. „Dateien nach Antwort“ zeigt den Verlauf mit der Möglichkeit, einzelne Änderungen zurückzunehmen.
 - Bei älteren Programmen zeigt „In eigener Kopie“ im Menü des [Ordner-Knopfs](#wo-ein-chat-arbeitet) die Auswahl.
   Wer den Schalter ausschaltet, arbeitet im Original. Die Antwort wartet dann auf den freien Ordner.
   Der Browser merkt sich die direkte Auswahl für 50 Chats (`consensio.planDirect.v1`).
@@ -2934,9 +2934,9 @@ Zurücknehmen gilt derselbe Ablauf wie für die übrigen konfliktfreien Dateien.
   „Arbeitet in einer eigenen Kopie“ und hat „Kopie verwerfen“.
 - Im Menü der Chatleiste stehen die Dateien, Konflikte, „Ins Projekt übernehmen“, „Kopie verwerfen“
   und die Zahl der Commits. Nach der Übernahme bleibt „Übernahme zurücknehmen“ dort erreichbar.
-  Unter der Antwort steht nur bei Handlungsbedarf ein kurzer Hinweis, der die Dateiliste öffnet
-  (`connect-copy.js`). Solange Connect auf den Projektordner wartet, prüft die Seite den Stand weiter.
-  Hat ein anderes Fenster die Kopie verworfen, verschwindet auch der Hinweis.
+  Auch nach der Wahl einer Modellantwort stehen Dateizahlen und Übernahme nur in der Leiste.
+  Solange Connect auf den Projektordner wartet, prüft die Seite den Stand weiter.
+  Verwirft ein anderes Fenster die Kopie, entfällt der Eintrag.
 - Bleibt nur, was sich überschneidet, heißt der Knopf „Von der KI zusammenführen lassen“ und schickt eine
   sichtbare Nachricht. Die automatische Prüfung davor braucht keine weitere Nachricht.
 - Ohne `copies` im `hello` des Programms bietet die Seite nichts davon an.
@@ -4477,7 +4477,7 @@ ohnehin mit den vollen Rechten des Nutzers läuft, kann eine lokale App nie aufh
 nichts hier verspricht das.
 
 `pair` fragt nach der Adresse des Kontos auch nach
-der Stufe (Enter = „Ganzer Computer“).
+der Stufe (Enter = „Neuer Ordner“).
 
 **Kleine Fenster ohne die App** (`connect/window.mjs`). Am Mac zeigt das im Terminal eingerichtete
 Programm, was die Seite fragt, selbst: Zugriff, Ordner und ein wartendes Gerät, über `osascript` und die

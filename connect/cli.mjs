@@ -176,10 +176,10 @@ class Cli {
 
   async hosted() { return (await tell(this.paths, "status", { timeout: 3000 }))?.host === "desktop"; }
 
-  /** What this computer lets the chats do. Just Enter takes the first, any other word the least, "" stands for no answer. */
+  /** What this computer lets the chats do. Enter and unrecognized words grant the least, "" stands for no answer. */
   async first() {
     const answer = await this.ask(say("access.first", this.lang));
-    return answer === null ? "" : { "": "all", 1: "all", 2: "folder", 3: "own" }[answer.trim()] || "own";
+    return answer === null ? "" : { 1: "all", 2: "folder", 3: "own" }[answer.trim()] || "own";
   }
 
   level(name) { return say(`level.${name || "none"}`, this.lang); }

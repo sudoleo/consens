@@ -4,10 +4,10 @@ import json
 
 import pytest
 from playwright.sync_api import expect
-from test_connect_access import FILES, WEBSITE, FOLDERS, Station, open_saved
-from test_connect_frontend import MAC, OPUS, _iso, _json, chat_row, device, frame, open_app, phase4_server, pick, settled, turn  # noqa: F401 - pytest finds the server here
+from test_connect_access import FILES, WEBSITE, FOLDERS, open_saved
+from test_connect_frontend import MAC, OPUS, _iso, _json, chat_row, device, frame, open_app, phase4_server, pick, settled, turn, unfold  # noqa: F401 - pytest finds the server here
 from test_connect_tasks_frontend import TASKS, task
-from test_connect_undo_frontend import VIEWS, WIDTHS, picture
+from test_connect_undo_frontend import Undoing, VIEWS, WIDTHS, picture
 
 PROJECT = {"id": WEBSITE, "name": "website", "access": "folder", "keyed": True}
 OTHER = "Preise anpassen"
@@ -15,7 +15,7 @@ CONSENT = {"copy": "a" * 16, "seen": "b" * 64}
 LACKS = [{**file, "seen": "s"} for file in FILES]
 
 
-class Copying(Station):
+class Copying(Undoing):
     """`lacks`: what the project does not have. `takes`: what a click brings over ({path: why} stays)."""
 
     def __init__(self, **more):
@@ -73,9 +73,9 @@ def works():
     return task(7, OTHER, works_in=WEBSITE)
 
 
-def opened(browser, server, view, lacks, **more):
+def opened(browser, server, view, lacks, *, files=FILES, **more):
     row = chat_row(1, "Kontaktseite umbauen", provider="claude", project={**PROJECT, "copy": True})
-    answer = turn(1, "Bau die Kontaktseite um.", "Die Kontaktseite hat jetzt ein Formular. Das alte Bild habe ich entfernt.", "claude", changes={"files": FILES, "more": 0})
+    answer = turn(1, "Bau die Kontaktseite um.", "Die Kontaktseite hat jetzt ein Formular. Das alte Bild habe ich entfernt.", "claude", changes={"files": files, "more": 0})
     answer["agent_settings"]["project"] = {**PROJECT, "copy": True}
     station = Copying(chats=[row], turns={row["id"]: [answer]})
     station.lacks = lacks
@@ -84,14 +84,50 @@ def opened(browser, server, view, lacks, **more):
     context, page = open_app(browser, server, station, view, handheld=view[0] < 700, before=TASKS)
     page.wait_for_function("id => App.connectAccess.of(id)", arg=MAC)
     page.evaluate("id => App.connectAccess.refresh(id)", MAC)
-    open_saved(page)
+    open_saved(page, "#connectPanelButton")
+    expect(page.locator(".several-missing")).to_have_count(1)
+    expect(page.locator(".several-missing button, .changed-files")).to_have_count(0)
     return context, page, station, page.locator(".several-missing")
 
 
+@WIDTHS
+def test_the_file_history_stays_in_the_panel(browser, phase4_server, view):  # noqa: F811
+    context, page, station, _ = opened(browser, phase4_server, view, LACKS, files=[{**file, "undo": True} for file in FILES])
+    try:
+        page.locator("#connectPanelButton").click()
+        panel = page.locator("#connectPanel")
+        panel.get_by_text("Dateien nach Antwort", exact=True).click()
+        box = panel.locator(".changed-files")
+        unfold(box)
+        expect(box.locator(".changed-files-item")).to_have_count(3)
+        expect(box.locator(".changed-files-turn")).to_be_visible()
+        expect(box).to_contain_text("kontakt.html")
+        expect(page.locator(".changed-files")).to_have_count(1)
+        fits(page)
+        picture(page, "dateien-rechts", view)
+        box.locator(".changed-files-turn").click()
+        expect(box.locator(".changed-files-kind")).to_have_text(["Zurückgenommen"] * 3)
+        box.locator(".changed-files-turn").click()
+        expect(box.locator(".changed-files-turn")).to_have_text("Zurücknehmen")
+        assert station.undone == [{"back": True}, {"back": False}]
+    finally:
+        context.close()
+
+
+def review(page):
+    page.locator("#connectPanelButton").click()
+    panel = page.locator("#connectPanel")
+    panel.get_by_role("button", name="3 Dateien noch nicht im Projekt").click()
+    return panel
+
+
 def fits(page):
+    panel = page.locator("#connectPanel")
+    if panel.is_visible():
+        panel.evaluate("el => Promise.all([...el.querySelectorAll('.connect-panel-level')].flatMap(level => level.getAnimations().map(anim => anim.finished.catch(() => null))))")
     # A phone's innerWidth grows with a page that is too wide.
     assert page.evaluate("() => document.documentElement.scrollWidth <= document.documentElement.clientWidth")
-    assert page.evaluate("""() => [...document.querySelectorAll('.several-missing button, #agentComposerNotice button')].filter(node => node.offsetParent).every(node => {
+    assert page.evaluate("""() => [...document.querySelectorAll('#connectPanel button, #agentComposerNotice button')].filter(node => node.offsetParent && !node.closest("[inert]")).every(node => {
         const box = node.getBoundingClientRect(); return box.left >= 0 && box.right <= innerWidth; })""")
 
 
@@ -200,13 +236,8 @@ def test_a_new_chat_with_no_competition_skips_the_copy_switch(browser, phase4_se
 def test_the_project_gets_the_files_and_gives_them_back(browser, phase4_server, view):  # noqa: F811
     context, page, station, box = opened(browser, phase4_server, view, LACKS, commits=2)
     try:
-        expect(box).to_contain_text("Möchtest du die übrigen Änderungen")
-        expect(box.locator(".agent-changes-item, .copy-foot")).to_have_count(0)
-        expect(box.locator("button:visible")).to_have_count(1)
-        fits(page)
-        picture(page, "4-noch-nicht", view)
-        box.locator(".copy-decision").click()
-        box = page.locator("#connectPanel")
+        expect(box).to_be_hidden()
+        box = review(page)
         expect(box).to_have_attribute("data-level", "missing")
         expect(box.locator(".agent-changes-item:visible")).to_have_count(3)
         expect(box).to_contain_text("2 Commits bleiben in der Kopie.")
@@ -230,10 +261,8 @@ def test_conflicts_and_replacements_stay_inside_the_list(browser, phase4_server,
     lacks = [{**LACKS[0], "open": "clash"}, {**LACKS[1], "replaces": True}, LACKS[2]]
     context, page, station, box = opened(browser, phase4_server, view, lacks, stays={FILES[0]["path"]: "clash", FILES[2]["path"]: "denied"})
     try:
-        expect(box).to_contain_text("Welche der überschneidenden Änderungen")
-        expect(box.locator(".agent-changes-item, .copy-foot")).to_have_count(0)
-        box.locator(".copy-decision").click()
-        box = page.locator("#connectPanel")
+        expect(box).to_be_hidden()
+        box = review(page)
         expect(box).to_have_attribute("data-level", "missing")
         rows = box.locator(".agent-changes-item:visible")
         expect(rows).to_have_count(3)
@@ -300,7 +329,7 @@ def test_a_copy_goes_when_nobody_needs_it(browser, phase4_server, view):  # noqa
 def test_a_replacement_copy_needs_a_new_confirmation_even_with_the_same_count(browser, phase4_server):  # noqa: F811
     context, page, station, box = opened(browser, phase4_server, (390, 844, "light"), LACKS, unsaved={"files": 3, "git": False})
     try:
-        box.locator(".copy-decision").click()
+        review(page)
         box = page.locator("#connectPanel .connect-panel-level.is-below")
         box.get_by_role("button", name="Kopie verwerfen").click()
         dialog = page.locator("#appConfirmDialog")
@@ -360,7 +389,9 @@ def test_a_message_without_room_for_a_copy_says_so(browser, phase4_server, view)
 def test_replace_a_missing_copy_without_sending_or_switching_to_the_project(browser, phase4_server, view):  # noqa: F811
     context, page, station, box = opened(browser, phase4_server, view, [], missing=True)
     try:
-        expect(box).to_contain_text("Die Arbeitskopie fehlt.")
+        page.locator("#connectPanelButton").click()
+        box = page.locator("#connectPanel")
+        expect(box).to_contain_text("Die Arbeitskopie fehlt")
         fits(page)
         box.get_by_role("button", name="Neue Kopie erstellen").click()
         dialog = page.locator("#appConfirmDialog")
@@ -369,7 +400,6 @@ def test_replace_a_missing_copy_without_sending_or_switching_to_the_project(brow
         expect(dialog).to_contain_text("nicht mehr übernehmen oder rückgängig machen")
         dialog.get_by_role("button", name="Abbrechen").click()
         assert station.asked_for == [("replace", {})]
-        page.locator("#connectPanelButton").click()
         panel = page.locator("#connectPanel")
         expect(panel).not_to_contain_text("Kopie verwerfen")
         panel.get_by_role("button", name="Neue Kopie erstellen").click()
@@ -385,12 +415,14 @@ def test_replace_a_missing_copy_without_sending_or_switching_to_the_project(brow
 def test_a_drive_returning_during_confirmation_leaves_the_copy_in_place(browser, phase4_server):  # noqa: F811
     context, page, station, box = opened(browser, phase4_server, (390, 844, "light"), [], missing=True)
     try:
+        page.locator("#connectPanelButton").click()
+        box = page.locator("#connectPanel")
         box.get_by_role("button", name="Neue Kopie erstellen").click()
         dialog = page.locator("#appConfirmDialog")
         expect(dialog).to_be_visible()
         station.missing, station.lacks = False, LACKS
         dialog.get_by_role("button", name="Neue Kopie erstellen").click()
-        expect(box).to_contain_text("Möchtest du die übrigen Änderungen")
+        expect(box).to_contain_text("3 Dateien noch nicht im Projekt")
         assert station.asked_for == [("replace", {}), ("replace", {"sure": True, **CONSENT})]
         assert not page.evaluate("() => window.__asked?.length")
     finally:

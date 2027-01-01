@@ -33,7 +33,7 @@ words: revert, rückgängig machen, changed files, geänderte Dateien, take back
 needs: own_plans
 In its own folder, a chat automatically offers up to 20 new or changed files per answer for download, each up to {{ plan_file_mb }} MB. Files at the top level come first. For four or more entries, tap [[Files]] to open the list. Temporary work in `.consens-tmp/` stays on the computer.
 
-Open the summary below an answer to see the files it changed, even for a single file or a conflict. Tap a file for the changed lines. [[Take back]] returns one or all of them to how they were before the answer, [[Bring back]] reverses that. One can write comments on single lines and send them.
+In a worktree, a separate copy or after choosing a model’s answer, open [[Chat details]] → [[Files by answer]]. For direct edits, open the summary below the answer. Tap a file for the changed lines. [[Take back]] returns one or all of them to how they were before the answer, [[Bring back]] reverses that. One can write comments on single lines and send them.
 
 If a file was changed again since, only this answer's part is taken out where that is clear; otherwise it stays, and the list says why. Files that are too large and what commands did outside the folder stay as they are; commits stay in Git. It needs a device that is allowed on the computer. Older versions are kept up to about {{ undo_mb }} MB per chat. A backup or Git is still a good idea.
 
@@ -44,7 +44,7 @@ With Git a chat can work in a worktree: a folder of its own on a branch “conse
 
 Without a choice it starts from the main branch, as the server has it, with [[Choose automatically]] from your project’s branch. What is not committed or Git ignores, such as .env and node_modules, is not in it, nor what you have not pushed if the server has newer commits.
 
-**Nothing from a worktree goes into your project by itself.** Below the answer stand the branch and two ways: [[Merge into {branch}]] merges on this computer and pushes nothing, [[Push and open a pull request into {branch}]] has the AI commit, push and open one and needs a server. On a conflict nothing is merged; [[Have the AI combine them]] solves it on the chat’s branch. Your open files are never overwritten.
+Open [[Chat details]] → [[Review changes]]. [[Bring into the project]] checks and applies changes locally. Nothing is published. If changes from elsewhere could be included, confirm first. Expand [[Git details]] there to see the branch or use [[Push and open a pull request into {branch}]] with a server. Where both sides changed the same lines, [[Have the AI combine them]] prepares a result in the chat for you to review. Overlapping open files in your project stay untouched.
 
 [[Discard the worktree]] removes the folder; commits stay on their branch.
 
@@ -55,7 +55,7 @@ words: Kopie, ohne Git, no git, bring into the project, in Projekt übernehmen, 
 needs: own_plans
 Without Git a chat works in a copy ([[{folder} · copy]]) while another one uses the folder. So does one in a repository without a commit, with submodules or only partly checked out, and in a project that is a folder inside a repository.
 
-Without Git, Connect brings compatible changes of a copy it made itself into the project once the answer is over and the folder is free. A copy of a repository waits for your click. Open the notice below the answer for decisions. [[Bring into the project]] applies available files, [[Have the AI combine them]] is for conflicts, [[Take the files out of the project again]] undoes a transfer. [[Bring into the copy]] applies a chosen answer to this copy. Only you can change protected files. [[Discard the copy]] deletes unique work after confirmation.
+Without Git, Connect brings compatible changes of a copy it made itself into the project once the answer is over and the folder is free. A copy of a repository waits for your click. Open [[Chat details]] and select the files still waiting. [[Bring into the project]] applies available files, [[Have the AI combine them]] is for conflicts, [[Take the files out of the project again]] undoes a transfer. [[Bring into the copy]] applies a chosen answer to this copy. Only you can change protected files. [[Discard the copy]] deletes unique work after confirmation.
 
 Tests cover the copy. A warning about a stale or incomplete comparison leaves both folders unchanged. Each project can have up to {{ copy_files }} files. If a copy is missing, reconnect its drive or [[Create a new copy]].
 
@@ -155,7 +155,7 @@ A plan that checks uses its own limit; consens uses the daily allowance, reads t
 ## Several models answer the same task {#plan-several}
 words: ask several at once, compare answers, mehrere antworten, parallel models, Varianten, best of, two models, go on with this, vergleichen Claude ChatGPT, beide gleichzeitig machen lassen, let both try, Claude und ChatGPT gegeneinander, wer macht es besser, zwei Lösungen, several versions, run it with both
 needs: own_plans
-In the model list (iPhone app: under [[All models]]): [[Ask several at once]], up to {{ several }} models of the own plans on the same computer. In a project each works in a copy of its own. Look at the answers, then [[Go on with this]] at the best one; its changes can be brought into the project. The others remain readable. Every model uses its plan's limit.
+In the model list (iPhone app: under [[All models]]): [[Ask several at once]], up to {{ several }} models of the own plans on the same computer. In a project each works in a copy of its own. Look at the answers, then [[Go on with this]] at the best one; open [[Chat details]] to bring its changes into the project. The others remain readable. Every model uses its plan's limit.
 
 ## Continue after a limit {#plan-later}
 words: resume automatically, limit reached continue, automatisch weitermachen, weiter wenn Limit frei, wait for reset, später fortsetzen, continue by itself, over night, macht er nachts weiter, carry on by itself, while I'm asleep, von selbst weiter, wenn das Limit wieder da ist, pick up later, resume after the limit, muss ich wieder kommen, weiterlaufen lassen

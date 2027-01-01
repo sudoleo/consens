@@ -1,3 +1,4 @@
+import { RELEASE_KEY } from "../../connect/release-key.mjs";
 /** Building, installing and updating the shipped file, with throwaway keys. */
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -431,7 +432,9 @@ test("an answer begun during a download finishes even when a queued request is s
   assert.equal(readJson(path.join(paths.app, "current.json")).trial, true);
 });
 
-function installed(t, base) {
+function installed(t, base, pinnedKey) {
+  const installer = path.join(tempDir(t), "install.sh");
+  fs.writeFileSync(installer, fs.readFileSync("static/connect/install.sh", "utf8").replace(RELEASE_KEY, pinnedKey));
   const dir = tempDir(t);
   const paths = locate({ CONSENS_HOME: path.join(dir, ".consens"), CONSENS_FILES: path.join(dir, "consens") });
   // Stands in for the pinned Node, which is too large to download in a test.
@@ -440,7 +443,7 @@ function installed(t, base) {
   fs.writeFileSync(path.join(paths.home, "node", "bin", "node"), `#!/bin/sh\n[ "$1" = --version ] && { echo v${pinned}; exit; }\nexec "${process.execPath}" "$@"\n`, { mode: 0o755 });
   const env = { PATH: "/usr/bin:/bin:/usr/sbin:/sbin", HOME: dir, CONSENS_HOME: paths.home, CONSENS_FILES: paths.files, LANG: "de_DE.UTF-8", CONSENS_BASE: base };
   const install = (...args) => new Promise((resolve) => {
-    const child = spawn("/bin/sh", ["static/connect/install.sh", ...args], { env, stdio: ["ignore", "pipe", "pipe"], detached: true });
+    const child = spawn("/bin/sh", [installer, ...args], { env, stdio: ["ignore", "pipe", "pipe"], detached: true });
     let text = "";
     for (const stream of [child.stdout, child.stderr]) stream.on("data", (chunk) => { text += chunk; });
     child.on("close", (code) => resolve({ code, text }));
@@ -450,9 +453,10 @@ function installed(t, base) {
 
 test("the install script checks the program and changes nothing when it is damaged", posix, async (t) => {
   const bytes = await bundle();
-  const pages = shop(describe(bytes), bytes);
+  const own = key(tempDir(t));
+  const pages = shop(describe(bytes, VERSION, own.file), bytes);
   const server = await FakeServer.open(t, { pages });
-  const { paths, install } = installed(t, server.base);
+  const { paths, install } = installed(t, server.base, own.key);
   // Without a terminal nobody can say yes, so it ends at the question.
   const first = await install("K7QXM-3PRTA");
   assert.match(first.text, /consens connect wird installiert/);
@@ -468,6 +472,11 @@ test("the install script checks the program and changes nothing when it is damag
     assert.ok(fs.statSync(named).mode & 0o100);
     assert.equal(ownName(node), named);
   }
+  const unsigned = describe(Buffer.from("process.exit(0)"));
+  Object.assign(pages, shop(unsigned, Buffer.from("process.exit(0)")));
+  assert.match((await install()).text, /Es wurde nichts verändert/);
+  assert.ok(fs.readFileSync(path.join(paths.app, "consens-connect.mjs")).equals(bytes));
+  Object.assign(pages, shop(describe(bytes, VERSION, own.file), bytes));
   pages[`/static/connect/consens-connect-${VERSION}.mjs`] = () => [200, Buffer.concat([bytes, Buffer.from("//")])];
   const second = await install("K7QXM-3PRTA");
   assert.match(second.text, /Es wurde nichts verändert/);
@@ -483,7 +492,7 @@ test("the running program replaces itself, and comes back when the new one never
   const [now, next, broken] = [withKey(await bundle()), withKey(await bundle("99.0.1")), Buffer.from("process.exit(1);")];
   const pages = { ...shop(describe(now, VERSION, own.file), now), "/connect/profile": () => [200, {}] };
   const server = await FakeServer.open(t, { pages, providers: [] });
-  const { paths, env, install } = installed(t, server.base);
+  const { paths, env, install } = installed(t, server.base, own.key);
   await install("K7QXM-3PRTA");
   writeJson(paths.device, { id: "d", token: TOKEN, account: "a@example.com", key: "c0".repeat(12), base: server.base, name: "Test" });
   const running = tied(t, path.join(paths.home, "bin", "consens-connect"), ["run"], { env });

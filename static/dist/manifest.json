@@ -1,5 +1,5 @@
 {
-  "sources": "4c264be1a414",
+  "sources": "79318f724020",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -849,7 +849,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.7bf2f23658a4.js",
+      "src": "/static/dist/app.12fe41e7f1a1.js",
       "module": false,
       "defer": true
     }
@@ -866,8 +866,8 @@
     },
     {
       "name": "reading-line",
-      "src": "/static/dist/later-reading-line.bf5fcafa23af.js",
-      "style": "/static/dist/later-reading-line.33f3572e3efc.css"
+      "src": "/static/dist/later-reading-line.00a395c19d18.js",
+      "style": "/static/dist/later-reading-line.eeb248246645.css"
     },
     {
       "name": "text-bands",
@@ -1101,8 +1101,8 @@
     },
     {
       "name": "project-files",
-      "src": "/static/dist/later-project-files.c40579491423.js",
-      "style": "/static/dist/later-project-files.59c661b8878c.css"
+      "src": "/static/dist/later-project-files.77974705c8bd.js",
+      "style": "/static/dist/later-project-files.ac904cc439a8.css"
     },
     {
       "name": "chat-export",
@@ -1136,7 +1136,7 @@
     }
   ],
   "styles": {
-    "app": "/static/dist/app.ee6f63c775ca.css",
+    "app": "/static/dist/app.06fa061308c9.css",
     "home": "/static/dist/home.d48dba6a03af.css",
     "landing": "/static/dist/landing.22871f85f1ab.css",
     "public": "/static/dist/public.7f6b829c60da.css"
@@ -1144,7 +1144,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "9c74feacecf1",
+      "hash": "cea17e4ee114",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -1271,10 +1271,10 @@
     }
   },
   "previous_assets": [
+    "app.ee6f63c775ca.css",
     "app.290ed14f0dec.css",
-    "app.01f7bd5879e7.css",
+    "app.7bf2f23658a4.js",
     "app.2220af32cdb9.js",
-    "app.7b7914912e3e.js",
     "auth.469bac3988ce.js",
     "auth.51d417ae1d6a.js",
     "demo.61fd576c8eaf.js",
@@ -1380,10 +1380,10 @@
     "later-plan-later.9491f6bbf39d.js",
     "later-plan-later.d8f8ddfec02a.js",
     "later-plan-project.18fb3abc70d2.js",
+    "later-project-files.59c661b8878c.css",
     "later-project-files.aa1665ffc0b1.css",
-    "later-project-files.189731c84c0b.css",
+    "later-project-files.c40579491423.js",
     "later-project-files.1cfcd66422cd.js",
-    "later-project-files.5ada5b755f20.js",
     "later-project-view.e836ca9f41e8.css",
     "later-project-view.c65c01ef7323.css",
     "later-project-view.05ea0c2045f5.js",
@@ -1396,6 +1396,8 @@
     "later-reaction-bar.b8b92ec03f23.css",
     "later-reaction-bar.4455d451b9c3.js",
     "later-reaction-bar.e6e9d01ade22.js",
+    "later-reading-line.33f3572e3efc.css",
+    "later-reading-line.bf5fcafa23af.js",
     "later-reading-line.d5287154815d.js",
     "later-selection.2e816660c31c.css",
     "later-selection.e023df95feef.js",

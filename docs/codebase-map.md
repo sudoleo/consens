@@ -2856,7 +2856,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Tests: `tests/js/chat-title.test.mjs`.
 - **Fragen eines langen Chats (ab 1200 px, mit Zeiger)** — `chat-outline.js` (`App.chatOutline.draw`): ab vier
   Fragen eine Spalte feiner Striche am linken Rand des Chats, `nav.chat-outline` als erstes Kind von `#appMain`, `position: sticky`,
-  damit sie mit der Textspalte wandert, wenn eine Leiste aufgeht. Hell sind die, deren Frage oder Antwort zu sehen ist (`.is-seen`). Unter Zeiger oder Fokus wird sie zur Liste der Fragen, ein Klick
+  damit sie mit der Textspalte wandert, wenn eine Leiste aufgeht. Hell sind die, deren Frage oder Antwort zu sehen ist (`.is-seen`). Nach 160 ms unter dem Zeiger öffnet sich die Liste der Fragen. Erst dann lädt sie bei Bedarf ältere Fragen nach. Das Einblenden dauert 140 ms, beim Verlassen läuft es rückwärts. Tastaturfokus öffnet sofort, bei reduzierter Bewegung entfällt die Animation. Ein Klick
   geht hin wie ein Suchtreffer (`chatScroll.returnTo` und `opened`, die Stelle hält, während darüber gebaut wird). Gelesen wird
   aus dem DOM (`.thread-history-question`, `#threadAsk`) und aus `followup.waitingTurns()` (noch nicht gebaut); wer in der Liste
   oben ankommt, holt mit `followup.further` die Seite davor.
@@ -9239,7 +9239,7 @@ Render-API, manuell und nur auf Max' Ansage; ohne den Schlüssel auf dem
 Rechner (eine Sitzung in der Cloud) über `.github/workflows/deploy-render.yml`
 (nur `workflow_dispatch`, deployt den Commit des Laufs und wartet auf `live`,
 seit 2026-12-18). **Vor jedem Deploy** prüft `node scripts/build_connect.mjs --check --release`,
-ob das Programm für eigene Abos zum Stand von `connect/` passt, sonst vorher eine Fassung bauen
+ob das signierte Programm zu `connect/` passt und beide Installer die Signatur prüfen. Die Installationsprobe verlangt „Neuer Ordner“ bei Enter. Bei abweichendem Programm vorher eine Fassung bauen
 (`connect.md`, „Eine Fassung veröffentlichen“). Außerdem nennt
 `scripts/running_agent_turns.py` (nur lesend, seit 2026-10-29, A-R10) die
 laufenden und pausierten Agent-Turns aus ihren Root-Belegen (`run_status`,
@@ -17369,15 +17369,16 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   auch Konflikte, Knöpfe und die Hinweise zur Kopie werden erst beim Öffnen sichtbar. `follow(host, {chat,
   bring, apart})` holt die Änderungen einer Kopie (Fenster und Spalten mehrerer Modelle), bietet mit
   `bring` „Ins Projekt übernehmen“ an und lässt die Liste mit `apart` offen, wo sie der ganze Inhalt ist.
-  Unter der gewählten Antwort führt sie `connect-several.js missing` (`body._missing`), unter der
-  neuesten eines Chats mit eigener Kopie `body._apart`, beide von `App.answerTail` beachtet. Es sieht nach
-  jeder späteren Antwort des Chats neu nach. Aussehen in `project-changes.css`.
+  `connect-several.js missing` hält nur verborgene Anker an der gewählten Antwort (`body._missing`)
+  und der neuesten mit eigener Kopie (`body._apart`). Nach jeder Antwort aktualisiert es die Angaben
+  für `connectPanel` über `waiting`. Bei getrennter Arbeit zeigt nur die Leiste über `drawTurns` und
+  `changedFiles.draw` die Dateien je Antwort mit Rücknahme. Aussehen in `project-changes.css`.
 - `connect-copy.js` (`App.connectCopy`: `follow(host, spec)`, `drop(chat)`, `replace(chat)`): dieselbe Liste, aber mit
   „Ins Projekt übernehmen“, „Übernahme zurücknehmen“ und „Kopie verwerfen“, die der Rechner ohne Modell
   ausführt ([Vertrag](connect.md#ein-chat-in-eigener-kopie)). `connect-several.js follows` nimmt sie, sobald
   der Rechner `copies` meldet, sonst `projectChanges.follow`. Nur was sich überschneidet, geht über
   `App.agentChat.bringOver(question, turnId)` als sichtbare Nachricht an das Modell.
-  Bei `missing` bieten die letzte Antwort und `connect-panel.js` eine neue Kopie aus dem
+  Bei `missing` bietet `connect-panel.js` eine neue Kopie aus dem
   Original an. Erst der bestätigte zweite Klick legt sie an, ohne eine Nachricht zu senden.
 - `connect/folder_tool.mjs` bietet `work_in_folder` für signierte, direkt gestellte Aufgaben mit `all`
   und leerer Ordner-ID an. Chatordner bleiben gesperrt. Bei einer Kopie oder einem ihrer Unterordner

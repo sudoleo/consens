@@ -438,6 +438,23 @@ describe("App.connectPanel", () => {
     expect(document.activeElement).toBe(row);
   });
 
+  it("keeps the original order, review and undo context for the files of a separate answer", () => {
+    const { follow, button, window, document } = boot();
+    const { App } = window;
+    const files = [{ path: "other.txt", other: true }, { path: "mine.txt", undo: true }];
+    const turn = { id: "earlier", changes: { files }, agent_settings: { picked: HEX(3) },
+      agent_activity: [{ name: "vm_exec", command: "git commit" }], agent_review: { audit: { process: [] } } };
+    App.changedFileRows = { forTurn: vi.fn(), draw: vi.fn() };
+    follow({ past: () => [turn] });
+    button.click();
+    [...document.querySelectorAll(".connect-panel-row")].find(node => node.textContent.startsWith("Files by answer")).click();
+    const [[source]] = App.changedFileRows.forTurn.mock.calls;
+    expect(source).toEqual({ ...turn, plan_chat: CHAT });
+    expect(source.changes.files).toBe(files);
+    expect(App.connectPanel.separate({ ...turn, plan_chat: CHAT })).toBe(true);
+    expect(App.connectPanel.separate({ plan_chat: CHAT })).toBe(false);
+  });
+
   it("keeps the focus on a file when another answer comes with changes", () => {
     const { follow, button, document, window } = boot();
     follow({ turn: answer("t1") });

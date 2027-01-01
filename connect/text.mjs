@@ -236,7 +236,7 @@ const MESSAGES = {
   3  Neuer Ordner: arbeiten nur im Ordner des Chats.
 
 Im einzelnen Chat kannst du immer weniger wählen, hier später ändern: consens-connect access
-1, 2 oder 3 (Enter = 1): `,
+1, 2 oder 3 (Enter = 3): `,
     `What may your chats do on this computer at most?
 
   1  Whole computer: work everywhere, without asking, with all the rights you have here.
@@ -244,7 +244,7 @@ Im einzelnen Chat kannst du immer weniger wählen, hier später ändern: consens
   3  New folder: work only in the chat's folder.
 
 In a single chat you can always choose less, and change this later: consens-connect access
-1, 2 or 3 (Enter = 1): `,
+1, 2 or 3 (Enter = 3): `,
   ],
   "access.question": [
     `

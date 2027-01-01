@@ -62,7 +62,7 @@ function Install-ConsensConnect([string]$Code) {
         Say 'consens connect wird installiert.' 'Installing consens connect.'
         Get-File "$base/static/connect/manifest.json" (Join-Path $work 'manifest.json')
         $manifest = Get-Content -Raw -LiteralPath (Join-Path $work 'manifest.json') | ConvertFrom-Json
-        if ($manifest.file -notmatch '^consens-connect-[0-9.]+\.mjs$' -or $manifest.sha256 -notmatch '^[0-9a-f]{64}$') {
+        if ($manifest.file -notmatch '^consens-connect-[0-9]+\.[0-9]+\.[0-9]+\.mjs$' -or $manifest.sha256 -notmatch '^[0-9a-f]{64}$') {
             Stop-Install 'Der Download war fehlerhaft. Bitte versuche es noch einmal.' 'The download was damaged. Please try again.'
         }
         $program = Join-Path $work 'consens-connect.mjs'
@@ -81,18 +81,74 @@ function Install-ConsensConnect([string]$Code) {
             Move-Item -LiteralPath (Join-Path $work $name) -Destination (Join-Path $root 'node')
         }
         foreach ($folder in 'app', 'bin') { New-Item -ItemType Directory -Force -Path (Join-Path $root $folder) | Out-Null }
-        Move-Item -Force -LiteralPath $program -Destination (Join-Path $root 'app\consens-connect.mjs')
-        # What an earlier update chose no longer counts.
-        Remove-Item -Force -ErrorAction SilentlyContinue -LiteralPath (Join-Path $root 'app\current.json')
+        $verify = @'
+// BEGIN signature
+const fs = require('node:fs'), crypto = require('node:crypto'), path = require('node:path');
+const [work, home] = process.argv.slice(2);
+const program = path.join(work, 'consens-connect.mjs');
+const key = 'gx6qUm1vMJdLW3GSgPNOSSbLGm+vz0Y5/VhXT6QGk3Q=';
+const digest = data => crypto.createHash('sha256').update(data).digest('hex');
+try {
+  const {version, size, file, sha256, signature} = JSON.parse(fs.readFileSync(path.join(work, 'manifest.json')));
+  const publicKey = crypto.createPublicKey({type:'spki', format:'der', key:Buffer.concat([
+    Buffer.from('302a300506032b6570032100', 'hex'), Buffer.from(key, 'base64')])});
+  const signed = Buffer.from(['consens-connect', version, sha256, size, ''].join('\n'));
+  if (!/^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(version) || file !== 'consens-connect-' + version + '.mjs'
+    || !size || size > 10485760 || fs.statSync(program).size !== size || digest(fs.readFileSync(program)) !== sha256
+    || !crypto.verify(null, signed, publicKey, Buffer.from(signature, 'base64'))) process.exit(2);
+  const started = require('node:child_process').spawnSync(process.execPath, [program, '--version'], {encoding:'utf8', timeout:20000, windowsHide:true});
+  if (started.status !== 0 || started.stdout.trim() !== version) process.exit(3);
+} catch { process.exit(2); }
+function read(name) {
+  try { return JSON.parse(fs.readFileSync(path.join(home, name))); }
+  catch (error) { if (error.code !== 'ENOENT') process.exit(4); }
+}
+const token = read('device.json')?.token;
+const paired = token && digest(token) !== read('left.json')?.token;
+try {
+  const app = path.join(home, 'app');
+  const current = path.join(app, 'current.json');
+  const entry = path.join(app, 'consens-connect.mjs');
+  const bytes = file => {
+    try { return fs.readFileSync(file); }
+    catch (error) { if (error.code !== 'ENOENT') throw error; }
+  };
+  const launcher = bytes(entry);
+  let state;
+  try { state = paired && JSON.parse(bytes(current) || '{}'); }
+  catch (error) { if (!(error instanceof SyntaxError)) throw error; }
+  const matches = (file, sum) => file?.length && digest(file) === sum;
+  const valid = state && /^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(state.version) && /^[a-f0-9]{64}$/.test(state.sha256);
+  const selected = valid && bytes(path.join(app, 'versions', state.version + '.mjs'));
+  const keep = valid && (matches(selected, state.sha256) || matches(launcher, state.sha256));
+  // A trial still needs the old launcher for rollback. Never run a damaged file to identify it.
+  const previous = keep && (state.trial || state.pending) && matches(launcher, state.previousSha256);
+  const ready = keep ? (previous || matches(launcher, state.sha256) ? launcher : selected) : fs.readFileSync(program);
+  if (!launcher?.equals(ready)) {
+    const staged = path.join(work, 'launcher');
+    fs.writeFileSync(staged, ready, { flag: 'wx', mode: 0o600, flush: true });
+    fs.renameSync(staged, entry);
+  }
+  // With no selection the supervisor runs the verified launcher itself.
+  if (!keep) fs.rmSync(current, { force: true });
+} catch { process.exit(4); }
+console.log(paired ? 'repair' : 'pair');
+// END signature
+'@
+        $action = $verify | & $node --input-type=commonjs - $work $root
+        if ($LASTEXITCODE -or $action -notin 'repair', 'pair') {
+            Stop-Install 'Das Programm konnte nicht geprueft oder installiert werden.' 'The program could not be verified or installed.'
+        }
         $start = "@echo off`r`nsetlocal`r`nfor %%I in (`"%~dp0..`") do set `"CONSENS_HOME=%%~fI`"`r`n`"%CONSENS_HOME%\node\node.exe`" `"%CONSENS_HOME%\app\consens-connect.mjs`" %*`r`n"
         [IO.File]::WriteAllText((Join-Path $root 'bin\consens-connect.cmd'), $start, [Text.Encoding]::ASCII)
+        # A previous launcher may be pinned for rollback. Pair with the verified download.
+        $env:CONSENS_HOME = $root
+        $words = @($program, 'pair')
+        if ($Code) { $words += $Code }
+        & $node @words
     } finally {
         Remove-Item -Recurse -Force -ErrorAction SilentlyContinue -LiteralPath $work
     }
-    $env:CONSENS_HOME = $root
-    $words = @((Join-Path $root 'app\consens-connect.mjs'), 'pair')
-    if ($Code) { $words += $Code }
-    & $node @words
 }
 
 try { Install-ConsensConnect $Code }
