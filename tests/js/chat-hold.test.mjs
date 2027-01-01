@@ -135,7 +135,31 @@ describe("App.chatHold", () => {
     dom.window.close();
   });
 
-  it("does nothing in a browser, which holds the text itself, and while the chat places the page", () => {
+  it("moves by the whole change while the text still glides to its place", () => {
+    const { App, node, scroll, dom } = boot({ body: LONG });
+    scroll(1000);
+    node("c").dataset.drawn = 12;
+    App.chatHold.accept();
+    node("c").dataset.drawn = 3;
+    node("a").dataset.h = 924;
+    App.chatHold.check();
+    expect(App.chatScroll.carry).toHaveBeenCalledWith(24);
+    dom.window.close();
+  });
+
+  it("holds the text in a browser too while the page follows an answer: there the browser does not", () => {
+    const { App, node, at, scroll, document, dom } = boot({ body: LONG, native: false });
+    document.body.classList.add("chat-scroll-attached");
+    scroll(1000);
+    const stood = at("c");
+    node("a").dataset.h = 908;
+    App.chatHold.check();
+    expect(App.chatScroll.carry).toHaveBeenCalledWith(8);
+    expect(at("c")).toBe(stood);
+    dom.window.close();
+  });
+
+  it("does nothing in a browser that holds the text itself, and while the chat places the page", () => {
     const web = boot({ body: LONG, native: false });
     web.scroll(1000);
     web.node("a").dataset.h = 950;

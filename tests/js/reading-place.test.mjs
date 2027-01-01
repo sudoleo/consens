@@ -7,13 +7,14 @@ let app;
 afterEach(() => app?.dom.window.close());
 
 // Two chats of two turns; each turn is 1000px tall, the page as scrolled.
-function boot({ session = {}, uid = "u1" } = {}) {
+function boot({ session = {}, uid = "u1", native } = {}) {
   const state = { chat: "", run: null, running: "", opening: "", y: 0, uid };
   app = loadScripts(["static/js/reading-place.js"], {
     body: '<main class="container"></main>',
     before(window) {
-      for (const [key, value] of Object.entries(session)) window.sessionStorage.setItem(key, value);
+      for (const [key, value] of Object.entries(session)) (native ? window.localStorage : window.sessionStorage).setItem(key, value);
       window.App = {
+        native,
         get authState() { return { uid: state.uid }; },
         runRegistry: {
           opening: () => state.opening, visible: () => state.run,
@@ -178,6 +179,28 @@ describe("the place a chat was read at", () => {
     const other = boot({ session: { [KEY]: stored }, uid: "u2" });
     other.show("a", ["a1", "a2"]);
     expect(other.place().take()).toBeNull();
+  });
+
+  it("outlives the iPhone app, which iOS ends in the background without a word to the page", () => {
+    const first = boot({ native: {} });
+    let hidden = true;
+    Object.defineProperty(first.document, "hidden", { get: () => hidden });
+    const turned = () => first.document.dispatchEvent(new first.window.Event("visibilitychange"));
+    first.show("a", ["a1", "a2"], 1300);
+    turned();
+    const stored = first.window.localStorage.getItem(KEY);
+    expect(stored).not.toContain("private");
+    expect(first.window.sessionStorage.getItem(KEY)).toBeNull();
+    // The page lives on after all: its chat was not left and has no place to go back to.
+    hidden = false;
+    turned();
+    expect(first.place().take()).toBeNull();
+    first.dom.window.close();
+
+    const again = boot({ session: { [KEY]: stored }, native: {} });
+    expect(again.window.localStorage.getItem(KEY)).toBeNull();
+    again.show("a", ["a1", "a2"]);
+    expect(again.place().take()()).toBe(1300);
   });
 
   // Without the word it was kept by a page from before: at the end, as most are.

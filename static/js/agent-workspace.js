@@ -1639,10 +1639,15 @@
   async function upload(context, headers, signal) {
     const chatId = context.metadata.chatId;
     const files = context.attachments || [];
-    // Their places over the message wait in the skeleton's light until each
-    // file is stored (attachments.js markUploading, set when the message was
-    // sent), with no row per file under the message.
-    const waiting = index => App.attachments?.markUploading?.(context.runId, files.slice(index));
+    // Each says so until it is stored (attachments.js markUploading, set when
+    // the message was sent), and the answer's line which one it is
+    // (agent-chat.js uploadOf), with no row per file under the message.
+    const waiting = index => {
+      App.attachments?.markUploading?.(context.runId, files.slice(index));
+      if (!index) return;
+      context.metadata.uploaded = index;
+      App.runRegistry.update?.(context.runId, () => {});
+    };
     const stopped = () => App.attachments?.markUploading?.(context.runId, []);
     const result = [];
     if (files.length && chat !== chatId) refresh(chatId);
@@ -1683,6 +1688,7 @@
     context.metadata.fileIds = result.map(file => file.id);
     context.attachmentMeta = result;
     context.attachments = []; // Bytes never belong in saved turns or bookmarks.
+    if (files.length) App.runRegistry.update?.(context.runId, () => {});
     if (result.length) await refresh(chatId, true);
     return result;
   }

@@ -37,8 +37,10 @@ struct ShellScene: View {
     @State private var shell: Shell?
     @State private var chat = ChatSession()
     /// What the shell will remember too. Making it and its page takes a
-    /// tenth of a second, and the first frame does not wait for that.
-    @State private var start = StartMemory(store: Defaults()).remembered
+    /// tenth of a second, and the first frame does not wait for that. Not the
+    /// start where the app opens on the chat it was left in.
+    @State private var start =
+        ChatMemory(store: Defaults()).remembered() == nil ? StartMemory(store: Defaults()).remembered : nil
     @State private var appearance = AppearanceMemory(store: Defaults()).remembered
     /// A widget's link that arrived before the shell existed (a cold start
     /// from the widget): the shell starts on its page instead of `/app`.

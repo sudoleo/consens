@@ -1,5 +1,5 @@
 {
-  "sources": "c12e0fb26840",
+  "sources": "8e7432a3fbcc",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -836,19 +836,19 @@
   "scripts": [
     {
       "name": "head",
-      "src": "/static/dist/head.747845b1df2e.js",
+      "src": "/static/dist/head.9c1b0f07749e.js",
       "module": false,
       "defer": false
     },
     {
       "name": "auth",
-      "src": "/static/dist/auth.01954c8d7f6e.js",
+      "src": "/static/dist/auth.2d34778109a9.js",
       "module": false,
       "defer": true
     },
     {
       "name": "firebase",
-      "src": "/static/dist/firebase.580fa4e3da0a.js",
+      "src": "/static/dist/firebase.ad8503d6271f.js",
       "module": true,
       "defer": false
     },
@@ -860,7 +860,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.c5e3e65a5f80.js",
+      "src": "/static/dist/app.f6020cde11d5.js",
       "module": false,
       "defer": true
     }
@@ -877,8 +877,8 @@
     },
     {
       "name": "reading-line",
-      "src": "/static/dist/later-reading-line.00a395c19d18.js",
-      "style": "/static/dist/later-reading-line.eeb248246645.css"
+      "src": "/static/dist/later-reading-line.ed63e40c8908.js",
+      "style": "/static/dist/later-reading-line.c24015ce9b48.css"
     },
     {
       "name": "text-bands",
@@ -1162,7 +1162,7 @@
     }
   ],
   "styles": {
-    "app": "/static/dist/app.f7f7475e52bc.css",
+    "app": "/static/dist/app.6b4a10d7aa41.css",
     "home": "/static/dist/home.4f439260d66e.css",
     "landing": "/static/dist/landing.30198d74901b.css",
     "public": "/static/dist/public.8cefb4e746f2.css"
@@ -1170,7 +1170,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "8e02a3e4d94c",
+      "hash": "0a7101c5fbdf",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -1298,18 +1298,18 @@
     }
   },
   "previous_assets": [
+    "app.7e4f1f91fa5f.css",
     "app.eec3b71758a8.css",
-    "app.29f589fc8283.css",
+    "app.573e52ed0bbe.js",
     "app.aa850c651f15.js",
-    "app.c48f566aeda7.js",
+    "auth.3b45b106af91.js",
     "auth.827ae90e6211.js",
-    "auth.3c2fb4d46f34.js",
     "demo.61fd576c8eaf.js",
     "demo.148b634e6806.js",
+    "firebase.c19f880e5c19.js",
     "firebase.850f93291344.js",
-    "firebase.1abcba5c7829.js",
+    "head.747845b1df2e.js",
     "head.19cf9d2d8045.js",
-    "head.98e2a69906da.js",
     "home.d48dba6a03af.css",
     "home.fc33bcf24a9c.css",
     "landing.22871f85f1ab.css",
@@ -1427,9 +1427,10 @@
     "later-reaction-bar.b8b92ec03f23.css",
     "later-reaction-bar.4455d451b9c3.js",
     "later-reaction-bar.e6e9d01ade22.js",
+    "later-reading-line.eeb248246645.css",
     "later-reading-line.33f3572e3efc.css",
+    "later-reading-line.00a395c19d18.js",
     "later-reading-line.bf5fcafa23af.js",
-    "later-reading-line.d5287154815d.js",
     "later-selection.2e816660c31c.css",
     "later-selection.e023df95feef.js",
     "later-selection.1424e7011633.js",

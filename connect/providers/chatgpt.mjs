@@ -271,6 +271,11 @@ export class ChatGPTTurn {
       for (const [id, { text, as }] of this.notes) {
         if (id !== item.clientId && as !== item.clientId) continue;
         this.notes.delete(id);
+        // Said before the model saw the message, so it stands before it. In one piece with what follows it would move under the reader's eyes.
+        if (this.answer.text.trim()) {
+          this.spoken = this.answer.text;
+          this.answer.setAside();
+        }
         this.emit({ k: "note", id, text });
       }
     }

@@ -326,6 +326,14 @@ describe("App.composerNotice", () => {
     expect(notice.hidden).toBe(true);
     expect(document.getElementById("questionInput").hasAttribute("aria-describedby")).toBe(false);
   });
+
+  // Whoever said something takes back exactly that, in any language.
+  it("names what it was told, not what the page translated it to", () => {
+    const { window, document } = boot('<div id="agentComposerNotice" hidden></div>');
+    window.App.composerNotice.show("Goes out as soon as the files are ready.");
+    document.getElementById("composerInputNotice").textContent = "Geht raus, sobald die Dateien bereit sind.";
+    expect(window.App.composerNotice.current()).toBe("Goes out as soon as the files are ready.");
+  });
 });
 
 describe("App.composerNotice while it folds", () => {

@@ -33,6 +33,23 @@ import WebKit
         #expect(takesTaps(model, in: window))
     }
 
+    /// The start's empty field would flash over the cover of a chat on its way.
+    @Test func aChatOnItsWayShowsNoFieldBeforeItStands() async throws {
+        let shell = try await BridgeIntegrationTests().page(body: Self.unpainted)
+        let window = try show(shell)
+        defer { window.isHidden = true }
+        let input = try #require(await field(of: shell.chat))
+        let dock = try #require(sequence(first: input, next: \.superview).first { $0 is ChatComposer.Dock })
+        #expect(!dock.isHidden)
+        shell.enter(.chat("chat-1"))
+        try await until { dock.isHidden }
+        try await start(shell, surface: "thread")
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(shell.phase == .covered && dock.isHidden)
+        _ = try await shell.page.callJavaScript("await App.native.ready()")
+        try await until { !dock.isHidden }
+    }
+
     @Test func theActiveChatTabFocusesTheNativeFieldWithinTheTap() async throws {
         let shell = try await BridgeIntegrationTests().page(body: Self.unpainted)
         let window = try show(shell)

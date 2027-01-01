@@ -440,6 +440,24 @@ describe("App.runRegistry", () => {
     dom.window.close();
   });
 
+  it.each([["before it", false], ["with its own message already", true]])("lets a run picked up after a reload go on in its saved chat (saved %s)", (_, own) => {
+    const { registry, dom } = bootRegistry();
+    const chatId = "c".repeat(32), turn = n => ({ id: `t${n}`, turn_id: `t${n}`, question: `Q${n}`, consensus: `A${n}`, client_request_id: `r${n}` });
+    const run = registry.create(spec("Now", { bookmarkId: "b", requestIdentity: "now", background: true, metadata: { chatId, historyMissing: true } }));
+    registry.setStatus(run.runId, "running");
+    const mine = { ...turn(3), client_request_id: "now" };
+    registry.showSavedView({ type: "bookmark", bookmarkId: "b" }, { bookmarkId: "b", chatId, turnId: own ? "t3" : "t2", question: own ? "Q3" : "Q2",
+      currentTurn: own ? mine : turn(2), historyTurns: own ? [turn(1), turn(2)] : [turn(1)] });
+    expect(registry.goOnFromSaved(run.runId)).toBe(true);
+    registry.show(run.runId);
+    expect([run.historyTurns.map(item => item.id), run.basis.currentTurn.id, run.basis.question, run.basis.historyTurns.map(item => item.id)])
+      .toEqual([["t1", "t2"], "t2", "Q2", ["t1"]]);
+    // Like any other run of its chat: found while it runs and once it has ended.
+    registry.setStatus(run.runId, "succeeded");
+    expect(registry.findByBookmarkId("b")).toBe(run);
+    dom.window.close();
+  });
+
   it("owns costly post-actions under the same admission and logout boundary", () => {
     const { registry, window, dom } = bootRegistry();
     const runA = registry.create(spec("Action A"));
