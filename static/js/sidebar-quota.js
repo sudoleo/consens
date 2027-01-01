@@ -181,11 +181,12 @@
     var selection = window.getSelection();
     origin = { el: document.activeElement, range: selection && !selection.isCollapsed && selection.rangeCount ? selection.getRangeAt(0).cloneRange() : null };
   }
-  function giveBack() {
+  function giveBack(opener) {
     var was = origin;
     origin = null;
     if (!was) return;
-    var target = was.el;
+    // A menu that led here is gone: the button it belongs to has the focus again.
+    var target = opener && opener !== el("quotaTrigger") ? opener : was.el;
     if (target && target !== document.body && target.isConnected && target.getClientRects().length) target.focus({ preventScroll: true });
     else if (el("sidebarQuota").contains(document.activeElement)) document.activeElement.blur();
     if (was.range && was.range.startContainer.isConnected && was.range.endContainer.isConnected) {
@@ -266,10 +267,11 @@
     if (panel.dataset.as === "sheet") window.App.popover?.closed(panel);
     panel.classList.remove("is-open");
     uncover();
+    var opener = openedBy;
     openedBy = null;
     el("quotaTrigger")?.setAttribute("aria-expanded", "false");
     window.App.computerLoad?.setOpen(false);
-    if (back && panel.dataset.as === "page") giveBack();
+    if (back && panel.dataset.as === "page") giveBack(opener);
     origin = null;
   }
 
