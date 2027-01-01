@@ -71,15 +71,15 @@ for (const shell of windows ? ["powershell.exe", "pwsh.exe"] : ["/bin/sh", "pwsh
         seed(app.launcher, launcher, previous);
         const { stdout } = await exec(shell, args, { env, timeout: 30_000 }).catch(async error => {
           const version = ps && await exec(shell, ["-NoProfile", "-Command", "$PSVersionTable.PSVersion.ToString()"]).catch(() => null);
-          const reason = [shell, version?.stdout.trim(), process.arch, what, error.code, error.stderr].filter(Boolean).join(" ");
+          const reason = [shell, version?.stdout?.trim(), process.arch, what, error.code, error.stderr].filter(Boolean).join(" ");
           if (process.env.GITHUB_ACTIONS) console.error("::error::" + reason.replace(/[\r\n]+/g, " "));
           throw new Error(reason, { cause: error });
         });
         assert.ok(stdout.includes("verified " + (paired ? "status" : "pair")), what + stdout);
-        const expected = paired && state === "present" && (version === "present" || launcher === "present") ? previous : bytes;
-        assert.deepEqual(fs.readFileSync(app.launcher), expected, what);
+        const recoverable = paired && state === "present" && (version === "present" || launcher === "present");
+        assert.deepEqual(fs.readFileSync(app.launcher), recoverable ? previous : bytes, what);
         assert.equal(await supervise({ updater: app, start(selected) {
-          assert.deepEqual(fs.readFileSync(selected ? app.file(selected) : app.launcher), expected, what);
+          assert.deepEqual(fs.readFileSync(selected ? app.file(selected) : app.launcher), bytes, what);
           return { ended: Promise.resolve(0) };
         } }), 0, what);
         assert.deepEqual(readJson(paths.device), device);

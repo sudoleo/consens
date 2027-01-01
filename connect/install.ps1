@@ -192,6 +192,7 @@ const fs = require('node:fs'), crypto = require('node:crypto'), path = require('
 const [work, home] = process.argv.slice(2);
 const program = path.join(work, 'consens-connect.mjs');
 const key = 'gx6qUm1vMJdLW3GSgPNOSSbLGm+vz0Y5/VhXT6QGk3Q=';
+let release;
 const digest = data => crypto.createHash('sha256').update(data).digest('hex');
 try {
   const {version, size, file, sha256, signature} = JSON.parse(fs.readFileSync(path.join(work, 'manifest.json')));
@@ -201,6 +202,7 @@ try {
   if (!/^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(version) || file !== 'consens-connect-' + version + '.mjs'
     || !size || size > 10485760 || fs.statSync(program).size !== size || digest(fs.readFileSync(program)) !== sha256
     || !crypto.verify(null, signed, publicKey, Buffer.from(signature, 'base64'))) process.exit(2);
+  release = { version, sha256 };
   const started = require('node:child_process').spawnSync(process.execPath, [program, '--version'], {encoding:'utf8', timeout:20000, windowsHide:true});
   if (started.status !== 0 || started.stdout.trim() !== version) process.exit(3);
 } catch { process.exit(2); }
@@ -220,7 +222,8 @@ try {
   };
   const launcher = bytes(entry);
   let state;
-  try { state = paired && JSON.parse(bytes(current) || '{}'); }
+  const selection = paired && bytes(current);
+  try { state = paired && JSON.parse(selection || '{}'); }
   catch (error) { if (!(error instanceof SyntaxError)) throw error; }
   const matches = (file, sum) => file?.length && digest(file) === sum;
   const valid = state && /^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(state.version) && /^[a-f0-9]{64}$/.test(state.sha256);
@@ -233,6 +236,25 @@ try {
     const staged = path.join(work, 'launcher');
     fs.writeFileSync(staged, ready, { flag: 'wx', mode: 0o600, flush: true });
     fs.renameSync(staged, entry);
+  }
+  // A stable older selection can try the verified release at its next idle
+  // restart. Leave the working launcher in place for rollback.
+  if (keep && !state.trial && !state.pending && state.refused !== release.version) {
+    const next = release.version.split('.').map(Number), old = state.version.split('.').map(Number);
+    const i = next.findIndex((part, index) => part !== old[index]);
+    if (i >= 0 && next[i] > old[i]) {
+      const versions = path.join(app, 'versions');
+      fs.mkdirSync(versions, { recursive: true, mode: 0o700 });
+      const stage = (name, data, target) => {
+        const temp = path.join(work, name);
+        fs.writeFileSync(temp, data, { flag: 'wx', mode: 0o600, flush: true });
+        fs.renameSync(temp, target);
+      };
+      stage('candidate', fs.readFileSync(program), path.join(versions, release.version + '.mjs'));
+      if (bytes(current)?.equals(selection)) stage('choice', JSON.stringify({
+        ...release, previous: state.version, previousSha256: state.sha256, trial: true
+      }), current);
+    }
   }
   // With no selection the supervisor runs the verified launcher itself.
   if (!keep) fs.rmSync(current, { force: true });
