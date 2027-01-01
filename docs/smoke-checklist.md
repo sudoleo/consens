@@ -1557,6 +1557,9 @@ Server.
       anderen Programme; ihre Größen passen grob zur Aktivitätsanzeige. Ein
       nicht erlaubtes Gerät sieht keine fremden Namen. Eine wartende Frage hat
       „Trotzdem starten“, und das wirkt.
+- [ ] Limits mit verbundenem Rechner, mitten in einem langen Chat mit angefangenem Text: Die Seite steht sofort mit den letzten
+      Werten, „Wird aktualisiert…“ endet nach einigen Sekunden, neue Zahlen laufen ohne Sprung ein. Link unten links, zweiter Klick auf „Limits“,
+      Escape und Zurück im Browser führen an genau dieselbe Stelle. consens auf dem Rechner beenden: Die Karten sagen, warum nichts Neues kommt.
 - [ ] Limits mit verbundenem Rechner: Der letzte Abschnitt nennt ihn und was frei ist;
       die Werte passen grob zur Aktivitätsanzeige und gleiten. „Im Blick behalten“
       (beim Überfahren neben dem Namen) zeigt die Zeile über dem Konto, auch nach dem Neuladen sofort am selben
@@ -2799,8 +2802,8 @@ Automatisiert: `letters.test.mjs`, `test_connect_letters_real.py`. Mit echten Ab
 - [ ] Prüfen, stoppen, neu laden, auf dem zweiten Gerät öffnen: überall derselbe Stand.
 
 ### Nutzung
-- [ ] Ring › „Nutzung ansehen“: Die Seite steht mit den Limits oben, der Verbrauch füllt sich, ohne dass etwas springt.
-      Zurück führt in den Chat. Am Handy über Einstellungen › Konto › Limits.
+- [ ] „Limits“ › „Nutzung ansehen“: Die Seite steht mit den Limits oben, der Verbrauch füllt sich, ohne dass etwas springt.
+      Zurück führt zu „Limits“, von dort in den Chat.
 - [ ] Zeitraum und „Tokens“/„API-Wert“ wechseln: Die Kurve gleitet. Draufzeigen, wischen und Pfeiltasten zeigen Tag und Werte.
 - [ ] Bei „Modelle von consens“ und beim Tageskontingent steht nirgends Geld.
 - [ ] Computer ausschalten: Der letzte Stand bleibt mit seiner Zeit stehen. Seite schließen: Das Programm liest nicht weiter.
