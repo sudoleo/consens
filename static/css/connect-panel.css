@@ -45,7 +45,9 @@
 .connect-panel-row > .helper-mark > .model-picker-consens-mark { width: 16px; }
 
 .connect-panel-made { padding-top: 5px; }
-.connect-panel-team { padding-bottom: 10px; }
+.connect-panel-team:not(.is-folded) { padding-bottom: 10px; }
+.connect-panel-team.is-folded > :not(.connect-panel-count) { display: none; }
+.connect-panel-tools > .connect-panel-fold, .connect-panel-made > .connect-panel-fold { width: 100%; justify-content: space-between; }
 .connect-panel-made .agent-files-list { margin-top: 0; }
 .connect-panel-count { display: flex; align-items: center; gap: 8px; min-height: 28px; color: var(--ink-3); font-size: var(--font-size-xs); }
 :is(.connect-panel-count, .connect-panel-fold) > h3 { margin: 0; color: inherit; font: inherit; }

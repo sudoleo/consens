@@ -312,35 +312,24 @@
       : t(before ? "Comment on removed lines {first}–{last}" : "Comment on lines {first}–{last}", { first, last });
   };
 
+  function comment(note, words, edit, remove) {
+    given(words);
+    words.type = "button";
+    words.textContent = note.text;
+    words.title = t("Change the comment");
+    words.addEventListener("click", edit);
+    return cross(t("Remove the comment on {place}", { place: place(note) }), () => {
+      change(note, "");
+      remove();
+    });
+  }
+
   function paint(view) {
     view.seen ||= view.box.isConnected;
     if (view.seen && !view.box.isConnected) { views.delete(view); return; }
-    for (const node of view.lines.querySelectorAll(":scope > .line-note")) node.remove();
     const here = open?.view === view ? open : null;
-    const range = App.lineSelection.of(view) || here;
     const own = notes.filter(note => !note.stale && view.ranges.get(note));
-    view.rows.forEach((row, index) => {
-      row.node.classList.toggle("is-picked", Boolean(range) && index >= range.from && index <= range.to);
-      row.node.classList.toggle("is-noted", own.some(note => {
-        const { from, to } = view.ranges.get(note);
-        return index >= from && index <= to;
-      }));
-    });
-    for (const note of [...own].reverse()) {
-      if (here?.note === note) continue;
-      const { from, to } = view.ranges.get(note);
-      const last = view.rows[to];
-      const node = el("div", "line-note");
-      const words = given(el("button", "line-note-text", note.text));
-      words.type = "button";
-      words.title = t("Change the comment");
-      words.addEventListener("click", () => begin(view, from, to, { note, focus: true }));
-      node.append(words, cross(t("Remove the comment on {place}", { place: place(note) }), () => {
-        change(note, "");
-        focusRow(view, view.rows.indexOf(last));
-      }));
-      last.node.after(node);
-    }
+    App.lineSelection.mark(view, own, here, comment);
     if (here?.target.stale) {
       if (here.edit.node.parentNode !== view.lines) view.lines.append(here.edit.node);
       if (!here.warning) {
@@ -360,19 +349,6 @@
     }
   }
 
-  function rove(view, index) {
-    view.rows[view.at]?.button.setAttribute("tabindex", "-1");
-    view.at = index;
-    view.rows[index]?.button.setAttribute("tabindex", "0");
-  }
-  function focusRow(view, index) {
-    const row = view.rows[index];
-    if (!row) return;
-    rove(view, index);
-    row.button.focus({ preventScroll: true });
-    row.button.scrollIntoView?.({ block: "nearest", inline: "nearest" });
-  }
-
   function end({ focus = true } = {}) {
     if (!open) return;
     const { view, edit, to } = open;
@@ -381,7 +357,7 @@
     edit.node.remove();
     if (!view) return;
     paint(view);
-    if (focus && held) focusRow(view, to);
+    if (focus && held) App.lineSelection.focusRow(view, to);
   }
 
   // Keep the original excerpt, not a row number or the discarded comparison's DOM.
@@ -431,7 +407,7 @@
     Object.assign(open, { source: view.source, path: view.path, view, from, to, anchor, target: target(view, from, to) });
     if (old && old !== view) paint(old);
     paint(view);
-    rove(view, to);
+    App.lineSelection.rove(view, to);
     if (focus) open.edit.field.focus({ preventScroll: true });
     open.edit.node.scrollIntoView?.({ block: "nearest" });
   }
@@ -449,24 +425,16 @@
     else if (at >= 0) notes[at] = made;
     else notes.push(made);
     changed();
-    if (held && desk?.matches) focusRow(view, to);
+    if (held && desk?.matches) App.lineSelection.focusRow(view, to);
   }
 
   function on(host, lines, { source, noteSource = source, path, rows, drafts, cut }) {
     if (!source) return;
     const view = { box: host, lines, source, noteSource, path, rows, drafts, cut, ranges: new WeakMap(), at: 0, seen: false };
-    host.classList.add("takes-notes");
-    rows.forEach((row, index) => {
-      row.node.classList.add("takes-note");
-      row.button.type = "button";
-      row.button.setAttribute("tabindex", "-1");
-      row.button.setAttribute("aria-label", labelOf(view, index, index));
-    });
-    rove(view, Math.max(0, rows.findIndex(row => row.kind !== " ")));
     for (const other of views) if (other.seen && !other.box.isConnected) views.delete(other);
     views.add(view);
 
-    App.lineSelection.bind(view, { begin, end, paint, focusRow, writing, current: () => open?.view === view ? open : null });
+    App.lineSelection.bind(view, { begin, end, paint, labelOf, writing, current: () => open?.view === view ? open : null });
 
     // project-changes builds the replacement before it removes the old view.
     if ([...views].some(other => other !== view && same(other, view) && other.box.isConnected)) {

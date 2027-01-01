@@ -1,5 +1,5 @@
 {
-  "sources": "709c59e2664e",
+  "sources": "0dab08d3803f",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -857,7 +857,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.c5346f71d2d9.js",
+      "src": "/static/dist/app.c48f566aeda7.js",
       "module": false,
       "defer": true
     }
@@ -874,8 +874,8 @@
     },
     {
       "name": "reading-line",
-      "src": "/static/dist/later-reading-line.bf5fcafa23af.js",
-      "style": "/static/dist/later-reading-line.33f3572e3efc.css"
+      "src": "/static/dist/later-reading-line.00a395c19d18.js",
+      "style": "/static/dist/later-reading-line.eeb248246645.css"
     },
     {
       "name": "text-bands",
@@ -1119,8 +1119,8 @@
     },
     {
       "name": "project-files",
-      "src": "/static/dist/later-project-files.c40579491423.js",
-      "style": "/static/dist/later-project-files.59c661b8878c.css"
+      "src": "/static/dist/later-project-files.bec5ca6f2a74.js",
+      "style": "/static/dist/later-project-files.cf3573b32333.css"
     },
     {
       "name": "chat-export",
@@ -1154,7 +1154,7 @@
     }
   ],
   "styles": {
-    "app": "/static/dist/app.55853d70517a.css",
+    "app": "/static/dist/app.29f589fc8283.css",
     "home": "/static/dist/home.d48dba6a03af.css",
     "landing": "/static/dist/landing.22871f85f1ab.css",
     "public": "/static/dist/public.7f6b829c60da.css"
@@ -1162,7 +1162,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "b8084b579139",
+      "hash": "1d212c660064",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -1291,12 +1291,12 @@
     }
   },
   "previous_assets": [
-    "app.151e6ebd6928.css",
-    "app.2b6756fb604c.css",
-    "app.217c78be2a4d.js",
-    "app.b0cbe41c9ddb.js",
-    "auth.57aa7a91e112.js",
+    "app.191ef8da20c3.css",
+    "app.882041e7f185.css",
+    "app.6ed89af3b9a9.js",
+    "app.08c7337b7a45.js",
     "auth.3c2fb4d46f34.js",
+    "auth.469bac3988ce.js",
     "demo.61fd576c8eaf.js",
     "demo.148b634e6806.js",
     "firebase.1abcba5c7829.js",
@@ -1345,8 +1345,8 @@
     "later-connect-place.bf83a8c95a6c.js",
     "later-connect-setup.8cf2fac5d47f.css",
     "later-connect-setup.4e6d57ea6ea6.css",
-    "later-connect-setup.bf36098eb890.js",
     "later-connect-setup.423f1afa6807.js",
+    "later-connect-setup.859ebd7e9164.js",
     "later-connect-strain.84ab788201ec.css",
     "later-connect-strain.028aaf6adb45.css",
     "later-connect-strain.30f0562461ee.js",
@@ -1400,30 +1400,32 @@
     "later-plan-later.9491f6bbf39d.js",
     "later-plan-later.d8f8ddfec02a.js",
     "later-plan-project.18fb3abc70d2.js",
-    "later-project-files.aa1665ffc0b1.css",
-    "later-project-files.189731c84c0b.css",
-    "later-project-files.1cfcd66422cd.js",
-    "later-project-files.5ada5b755f20.js",
+    "later-project-files.ac904cc439a8.css",
+    "later-project-files.59c661b8878c.css",
+    "later-project-files.77974705c8bd.js",
+    "later-project-files.c40579491423.js",
     "later-project-view.e836ca9f41e8.css",
     "later-project-view.c65c01ef7323.css",
     "later-project-view.05ea0c2045f5.js",
     "later-project-view.91f542377146.js",
-    "later-quota-panel.65acfed70338.css",
-    "later-quota-panel.06f612eb1d47.css",
-    "later-quota-panel.f3d3c32073ac.js",
-    "later-quota-panel.a2d618fb5aef.js",
+    "later-quota-panel.0c830e5a3310.css",
+    "later-quota-panel.3c1f965c00eb.css",
+    "later-quota-panel.9b70c344031a.js",
+    "later-quota-panel.4cd2abffa8e3.js",
     "later-quote-back.a0fea24b4cad.css",
     "later-quote-back.eb8db3447186.css",
     "later-reaction-bar.3f586f0f7dcc.css",
     "later-reaction-bar.b8b92ec03f23.css",
     "later-reaction-bar.4455d451b9c3.js",
     "later-reaction-bar.e6e9d01ade22.js",
+    "later-reading-line.33f3572e3efc.css",
+    "later-reading-line.bf5fcafa23af.js",
     "later-reading-line.d5287154815d.js",
     "later-selection.2e816660c31c.css",
     "later-selection.e023df95feef.js",
     "later-selection.1424e7011633.js",
-    "later-settings.9d382b9ef86c.css",
     "later-settings.6bd18f315c9d.css",
+    "later-settings.c21e1940b752.css",
     "later-settings.d2e3d7ec1e89.js",
     "later-settings.d76ae34370e4.js",
     "later-share.f7bee1e69f62.css",
@@ -1445,6 +1447,7 @@
     "later-usage.9b728a9a5405.js",
     "later-usage.547d18a85c69.js",
     "later-watches.e19847ecb679.css",
+    "later-watches.6fbcc3f1d418.css",
     "later-watches.ef20dd84e00d.js",
     "later-watches.8f2a36db7de1.js",
     "later-work-log.e22232a0e7c5.js",
