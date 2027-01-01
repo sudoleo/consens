@@ -81,6 +81,7 @@ class GitHub:
     def __init__(self, monkeypatch, *, conclusion="success", sha=COMMIT, notes=None, going=0, status="", heads=None, polls=1):
         self.started, self.polls = [], polls
         self.conclusion, self.sha, self.going = conclusion, sha, going
+        self.title = "Browser files: x"
         self.notes = [{"title": "Browser tests", "message": "3 passed, 0 failed, 0 skipped", "annotation_level": "notice"}] if notes is None else notes
         answers = {"status": status, "remote": "https://github.com/someone/project.git\n",
                    "ls-remote": "".join(f"{sha}\trefs/heads/{name}\n" for name, sha in (heads or {"work": COMMIT}).items())}
@@ -102,7 +103,7 @@ class GitHub:
                               "completed_at": "2027-01-01T10:03:05Z", "steps": [{"name": github.TEST_STEP, "conclusion": self.conclusion,
                                                                                 "started_at": "2027-01-01T10:01:35Z", "completed_at": "2027-01-01T10:03:00Z"}]}]}
         self.polls -= 1
-        return {"id": 7, "display_title": "Browser files: x", "created_at": "2027-01-01T10:00:00Z", "head_sha": self.sha,
+        return {"id": 7, "display_title": self.title if self.polls <= 0 else "Regression tests", "created_at": "2027-01-01T10:00:00Z", "head_sha": self.sha,
                 "status": "completed" if self.polls <= 0 else "in_progress", "conclusion": self.conclusion if self.polls <= 0 else None}
 
 
@@ -139,6 +140,12 @@ def test_not_waiting_names_the_call_for_later_and_is_not_green(root, monkeypatch
     assert call(root, monkeypatch, "--files", FILES[0], "--no-wait") == 2
     assert "check browser -OnGitHub -Run 7" in capsys.readouterr().out
     assert call(root, monkeypatch, "--run", "7", "--no-wait") == 0
+
+
+def test_the_result_of_another_kind_of_run_is_not_taken(root, monkeypatch, capsys):
+    GitHub(monkeypatch).title = "Regression tests"
+    assert call(root, monkeypatch, "--run", "7") == 2
+    assert "not one of chosen browser files" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("answer, said", [

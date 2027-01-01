@@ -227,9 +227,10 @@ def follow(repo: str, number: int, commit: str, wait: bool) -> int:
     deadline, said = time.monotonic() + WAIT_MINUTES * 60, ""
     while True:
         run = gh(f"repos/{repo}/actions/runs/{number}")
-        if not run["display_title"].startswith(TITLE):
-            raise Refused(f"Run {number} is not one of chosen browser files.")
         if run["status"] == "completed":
+            # Not sooner: a run has its title only some seconds after its start.
+            if not run["display_title"].startswith(TITLE):
+                raise Refused(f"Run {number} is not one of chosen browser files.")
             return report(repo, run, commit)
         if run["status"] != said:
             said = run["status"]
