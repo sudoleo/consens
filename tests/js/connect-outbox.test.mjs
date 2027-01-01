@@ -621,8 +621,7 @@ describe("App.connectOutbox", () => {
     await page.outbox.put(CHAT, message("Go", { project, coordinates: true }));
     Object.assign(mac, { online: true, project });
     page.tell();
-    await settle();
-    expect(mac.begun[0]).toMatchObject({ project, coordinates: true });
+    await vi.waitFor(() => expect(mac.begun[0]).toMatchObject({ project, coordinates: true }));
   });
 
   it("still leaves it to the computer where the chat works, once the message goes out", async () => {
@@ -1156,6 +1155,7 @@ describe("App.connectOutbox without network", () => {
     await back(page, mac);
     expect(page.row("")).toMatchObject({ editable: false });
     await back(page, mac);
+    await vi.waitFor(() => expect(page.seen.begun).toHaveLength(1));
     expect(mac.made).toEqual([{ title: "Hello", execution_mode: "agent", mcp_servers: ["m1"] }]);
     expect([mac.files.length, mac.begun.length]).toEqual([1, 1]);
     expect(page.seen.begun).toEqual([expect.objectContaining({ id: HERE, bookmark: "b_1", title: "Hello" })]);
@@ -1166,9 +1166,19 @@ describe("App.connectOutbox without network", () => {
     const mac = Object.assign(away(), { online: true }), page = boot(database(), mac), folder = { id: "a00000000001", access: "folder" };
     await page.outbox.put("", message("Hello", { device: "mac", project: folder }));
     await back(page, mac);
+    await vi.waitFor(() => expect(page.seen.begun).toHaveLength(1));
     expect(mac.made).toEqual(["Hello"]);
     expect(mac.begun).toEqual([expect.objectContaining({ question: "Hello", project: folder })]);
     expect(page.seen.begun).toEqual([expect.objectContaining({ id: `pc_mac_${"d".repeat(32)}` })]);
+  });
+
+  it("keeps Full Auto off for the first offline message of a new project chat", async () => {
+    const mac = Object.assign(away(), { online: true }), page = boot(database(), mac);
+    const project = { id: "a00000000001", access: "folder", consent: 2, auto: false };
+    await page.outbox.put("", message("Hello", { device: "mac", project, coordinates: true }));
+    await back(page, mac);
+    await vi.waitFor(() => expect(page.seen.begun).toHaveLength(1));
+    expect(mac.begun).toEqual([expect.objectContaining({ project, coordinates: true })]);
   });
 
   it.each([false, true])("stops a conflicting request at consens, including receipt recovery (%s)", async tried => {
