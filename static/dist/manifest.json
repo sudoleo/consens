@@ -1,5 +1,5 @@
 {
-  "sources": "017d00a0bf0e",
+  "sources": "7506a7259485",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -1076,7 +1076,7 @@
     },
     {
       "name": "quota-panel",
-      "src": "/static/dist/later-quota-panel.f3d3c32073ac.js",
+      "src": "/static/dist/later-quota-panel.d21c5b3a6675.js",
       "style": "/static/dist/later-quota-panel.450f3ef9f9e8.css"
     },
     {
@@ -1410,8 +1410,8 @@
     "later-project-view.91f542377146.js",
     "later-quota-panel.65acfed70338.css",
     "later-quota-panel.06f612eb1d47.css",
+    "later-quota-panel.f3d3c32073ac.js",
     "later-quota-panel.a2d618fb5aef.js",
-    "later-quota-panel.7a92f7abf101.js",
     "later-quote-back.a0fea24b4cad.css",
     "later-quote-back.eb8db3447186.css",
     "later-reaction-bar.3f586f0f7dcc.css",

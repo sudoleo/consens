@@ -338,6 +338,14 @@ def test_a_computer_that_says_nothing_ends_the_wait(browser, phase4_server):  # 
         expect(page.locator('#quotaSources [data-source^="chatgpt"] .limits-reason')).to_have_text("Verbrauch unbekannt. ChatGPT nennt neue Werte mit der nächsten Antwort.")
         assert [card.bounding_box() for card in cards.all()] == boxes
         assert "0 %" not in page.locator("#quotaSources").inner_text()
+        # The next visit knows who stays silent and doesn't wait as long again.
+        page.reload()
+        page.wait_for_function("() => App.connect?.fresh() === true")
+        if not page.locator(PAGE).count():
+            page.locator(ROW).click()
+        opened(page)
+        expect(page.locator(REFRESH)).to_have_attribute("aria-busy", "true")
+        expect(page.locator(REFRESH)).to_have_attribute("aria-busy", "false", timeout=5000)
     finally:
         context.close()
 

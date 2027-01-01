@@ -316,8 +316,20 @@
   var SLOW_LOOKS = [3000, 3500, 4000];
   // A moment nobody notices needs no sign, and a sign must not flash.
   var SIGN_AFTER = 200, SIGN_FOR = 600;
+  // A plan that sent nothing the last time gets this many looks and no more:
+  // ChatGPT without its own Codex never answers, a hiccup of Claude's does.
+  var SILENT_LOOKS = 4;
+  // The computer asks its provider once a minute: a newer number stays as it is.
+  var FRESH_MS = 60000;
   var heardAt = 0;
-  var reading = { run: 0, busy: false, sign: false, lost: false, waits: new Map(), failed: new Map(), silent: new Set() };
+  var SILENT = "consensio:silent-plans";
+  function silentPlans() {
+    try { return new Set([].concat(JSON.parse(window.localStorage.getItem(SILENT)) || [])); } catch (_) { return new Set(); }
+  }
+  function keepSilent() {
+    try { window.localStorage.setItem(SILENT, JSON.stringify(Array.from(reading.silent).slice(-20))); } catch (_) { /* this page knows it */ }
+  }
+  var reading = { run: 0, busy: false, sign: false, lost: false, waits: new Map(), failed: new Map(), silent: silentPlans() };
   var asking = function (source) { return reading.busy && (!reading.waits.size ? !reading.asked : reading.waits.has(source.device + ":" + source.plan)); };
   var pause = function (ms) { return new Promise(function (done) { setTimeout(done, ms); }); };
 
@@ -357,11 +369,15 @@
       (answers || []).forEach(function (answer) {
         if (!answer.ok) { reading.failed.set(answer.id, answer.status); return; }
         reading.failed.delete(answer.id);
-        Object.keys(answer.before).forEach(function (plan) { reading.waits.set(answer.id + ":" + plan, answer.before[plan] || ""); });
+        Object.keys(answer.before).forEach(function (plan) {
+          var at = answer.before[plan] || "", age = Date.now() - Date.parse(at);
+          if (!(age >= 0 && age < FRESH_MS)) reading.waits.set(answer.id + ":" + plan, at);
+        });
       });
       drawAll();
-      var looks = LOOKS.slice(), slow = SLOW_LOOKS.slice();
-      while (looks.length && Array.from(reading.waits.keys()).some(function (key) { return !reading.silent.has(key); })) {
+      var looks = LOOKS.slice(), slow = SLOW_LOOKS.slice(), tries = 0;
+      while (looks.length && reading.waits.size && (tries < SILENT_LOOKS || Array.from(reading.waits.keys()).some(function (key) { return !reading.silent.has(key); }))) {
+        tries += 1;
         await pause(looks.shift());
         if (!mine() || !looked()) return;
         reading.lost = !(await connect.load({ force: true }));
@@ -370,8 +386,8 @@
         drawState();
         if (!looks.length && Array.from(reading.waits.keys()).some(function (key) { return /:gemini$/.test(key); })) looks = slow.splice(0);
       }
-      // Silent once, it holds nobody up the next time.
       reading.waits.forEach(function (_, key) { reading.silent.add(key); });
+      keepSilent();
     } finally {
       if (mine()) {
         if (reading.sign) await pause(Math.max(0, SIGN_FOR - (performance.now() - began)));

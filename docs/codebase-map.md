@@ -3039,7 +3039,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Beträge nur `.admin-only`), dann `App.limits.plans()`. Farbe nur bei knapp (`--partial` ≤ 25 %) und leer (`--dispute`),
   und je Limit an einer Stelle; Unbekanntes ist ein Strich ohne `role=meter`.
   `read` holt frische Werte: fragt die Rechner (`connect.askUsage`) und sieht danach in wachsenden Abständen in der Geräteliste nach,
-  bis jedes Abo ein neues `usageAt` hat oder gut 12 s um sind (Gemini länger), nur solange jemand hinsieht. Der Server meldet
+  bis jedes Abo ein neues `usageAt` hat oder gut 12 s um sind (Gemini länger), nur solange jemand hinsieht. Abos, die zuletzt nichts schickten, bekommen vier Blicke
+  (`localStorage` `consensio:silent-plans`), jünger als eine Minute Gemessenes keinen. Der Server meldet
   neue Limits nicht von selbst. Bleibt eine Zahl aus, nennt die Karte den Grund (`reasonOf`). Aussehen in `limits.css`.
 - **`computer-load.js`** (`App.computerLoad.setOpen`, von `sidebar-quota.js` beim Öffnen und Schließen gerufen; spätere Gruppe
   `computer-load`, die `connect.js` leise lädt, sobald ein Rechner `load` meldet, und die Seite sofort, wenn angeheftet ist): wie ausgelastet der
