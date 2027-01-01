@@ -495,6 +495,19 @@ def test_a_computer_that_repeats_its_goodbye_also_ends_a_line_left_open(server, 
     assert [leave().status_code for _ in range(21)][-1] == 429
 
 
+@pytest.mark.parametrize("path,data", [
+    ("providers/chatgpt/login", {"action": "cancel", "id": "a" * 32}), ("providers/claude/check", {}),
+])
+def test_sign_in_controls_reach_only_the_owners_computer(server, path, data):
+    computer = server.connected()
+    assert server.ask(computer, "POST", path, who=OTHER, json=data).result(5).status_code == 404
+    call = server.ask(computer, "POST", path, json=data)
+    request, body = computer.request()
+    assert request["path"] == f"/{path}" and json.loads(body) == data
+    computer.answer(request, {"state": "ready"})
+    assert call.result(5).json() == {"state": "ready"}
+
+
 def test_only_chatgpt_can_be_signed_in_to_from_the_page(server):
     computer = server.connected()
     path = f"/agent/connect/devices/{computer.id}/providers"
@@ -1811,15 +1824,18 @@ def test_provider_path_only_reaches_the_owner_while_online(server, caplog):
     target = "ac" * 16
     status = {"state": "error", "detail": "update_required", "path": path, "target": target}
     sign_in = "ad" * 12
-    computer = server.connected(hello={"providers": {"claude": status, "chatgpt": {"state": "ready", "sign_in": sign_in}}})
+    pending = "ab" * 16
+    computer = server.connected(hello={"providers": {"claude": status, "chatgpt": {"state": "ready", "sign_in": sign_in, "pending": pending}}})
     own = server.client.get("/agent/connect", headers=headers()).json()
     assert own["devices"][0]["providers"]["claude"]["path"] == path
     assert own["devices"][0]["providers"]["claude"]["target"] == target
     assert own["devices"][0]["providers"]["chatgpt"]["sign_in"] == sign_in
+    assert own["devices"][0]["providers"]["chatgpt"]["pending"] == pending
     assert MARKER not in server.client.get("/agent/connect", headers=headers(OTHER)).text
     until(lambda: server.repo.list(UID)[0]["providers"].get("claude"))
     assert target not in str(server.repo.list(UID))
     assert sign_in not in str(server.repo.list(UID))
+    assert pending not in str(server.repo.list(UID))
     assert MARKER not in str(server.repo.list(UID))
     assert MARKER not in caplog.text
     computer.send(t="providers", providers={"claude": {"state": "limited", "path": path, "resets_at": 1800000000000}})

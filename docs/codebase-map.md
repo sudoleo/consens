@@ -15589,9 +15589,14 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   gleich. Ein Programm von früher übergeht in `welcome` einen Anbieter, den es nicht kennt.
 - Anbieterstatus (`connect/providers/index.mjs`, `connect_state.providers_of`) enthält den Pfad von
   Claude Code oder Gemini nur auf der offenen Leitung des eigenen Kontos. `connect._note_seen` entfernt
-  ihn und die kurzlebige Claude-Kennung `target` vor dem Speichern. Bei `limited` zählt `resets_at` in Unix-Millisekunden, beim ChatGPT-Download
+  ihn sowie `target`, `sign_in` und `pending` vor dem Speichern. Bei `limited` zählt `resets_at` in Unix-Millisekunden, beim ChatGPT-Download
   nennt `download_mb` die ungefähre Größe. Nach der Anmeldung kommen Status und Modellliste gemeinsam.
-  `App.chatGPTBusy` sperrt den Kontowechsel bei laufender Arbeit. `siwc.mjs` prüft Berechtigung und
+  `App.chatGPTBusy` sperrt den Kontowechsel beim Start und direkt vor dem Speichern bei laufender Arbeit.
+  Ab `installs: 4` leitet `connect_paths` die Aufträge unter `/connect/d/{device}` an `connect/api.mjs` weiter.
+  `POST /providers/chatgpt/login` steuert mit `start`, `reopen` und `cancel` einen einzelnen Versuch
+  (`pending`), während der aktive Zugang weiter für Nachrichten und Limits gilt.
+  Bei Abbruch entwertet `Providers.cancelLogin` den Versuch auch im lokalen Listener.
+  `POST /providers/claude/check` aktualisiert den lokalen Stand ohne Anmeldeauftrag. `siwc.mjs` prüft Berechtigung und
   Modellzugriff vor dem atomaren Wechsel der Registrierung. Tokenhilfe und Websuche bleiben an die
   Registrierung der Sitzung gebunden. `refresh.lock` nennt Prozessnummer,
   Zugriffskennung und, soweit lesbar, Prozessstart und Systemsitzung.
@@ -15998,7 +16003,11 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Fassung, Settings › Connections, „Installieren“ für Claude Code und Googles `agy`, „Anmelden“ für Gemini (`start`, am Rechner
   `connect/vendor.mjs`; `docs/connect.md` „Claude Code einrichten“, „Gemini einrichten“); `connect-scene.js` zeichnet dazu.
   Auch für vorhandenes Claude Code öffnet die Ansicht `claude` die Anleitung mit einer
-  kopierbaren lokalen Zeile. Nur der Nutzer startet die Anmeldung. Ein einzelner bekannter
+  kopierbaren lokalen Zeile. Nur der Nutzer startet die Anmeldung. Bei Rückkehr und „Erneut prüfen“
+  fragt der Dialog Connect nach dem Stand. Ältere Programme liefern nur die letzte Meldung.
+  Bei `pending` lädt `connect.js` den Dialogcode auch für den Kontohinweis im Chat nach.
+  Der startende Tab meldet seinen Abbruch beim Schließen und mit `pagehide`. Nach einem Neuladen
+  kann er denselben Wechsel anhand der gemerkten Kennung beenden. Ein einzelner bekannter
   Rechner bleibt beim Aufruf für ein Abo auch offline das Ziel, bis jemand einen anderen wählt.
   Rückmeldungen gelten nur für den laufenden Dialog und den gewählten Rechner.
   Bei `#connect` mit bekannten Computern, mehreren möglichen Zielen und neu

@@ -591,3 +591,33 @@ test("only complete, successful system queries identify a boot or process", asyn
     assert.equal(await birthOf(42, { platform, stable: true, execute: reply("123", null) }), "");
   }
 });
+
+test("the active workspace remains usable and a cancelled validation cannot replace it", async t => {
+  const started = Promise.withResolvers(), modelsReady = Promise.withResolvers();
+  const { plans, driver, start } = await setup(t, () => { started.resolve(); return modelsReady.promise; });
+  const first = plans.shown().chatgpt;
+  const order = await agree(plans, { plans: ["chatgpt"] });
+  const id = "a".repeat(32);
+  const login = plans.login(id);
+  await started.promise;
+  try {
+    assert.equal(plans.refusal("chatgpt", "first"), null);
+    assert.deepEqual(plans.shown().chatgpt, { ...first, pending: id });
+    assert.equal(departs(plans, order, { plans: ["chatgpt"] }), "");
+    assert.equal((await start()).shown().chatgpt.sign_in, first.sign_in);
+    plans.cancelLogin("b".repeat(32));
+    assert.equal(plans.shown().chatgpt.pending, id);
+    plans.outcome("chatgpt", { code: "limit_reached", resets_at: Date.now() + 600000 });
+    plans.cancelLogin(id);
+    assert.equal(plans.shown().chatgpt.pending, undefined);
+    assert.equal(plans.shown().chatgpt.state, "limited");
+    assert.equal(plans.shown().chatgpt.attempt?.result, "canceled");
+  } finally {
+    modelsReady.resolve(models("second"));
+    await login;
+  }
+  assert.equal(await driver.account.accessToken(), "a");
+  assert.equal(plans.shown().chatgpt.sign_in, first.sign_in);
+  assert.equal(plans.usedUp("chatgpt"), true);
+  assert.equal(departs(plans, order, { plans: ["chatgpt"] }), "");
+});

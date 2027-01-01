@@ -358,6 +358,9 @@ dialog.modal.connect-dialog > .modal-content.connect-sheet .connect-platforms + 
 .connect-command code { min-height: 58px; box-sizing: border-box; transition: opacity var(--dur-state) var(--ease-standard); }
 .connect-command.is-over code { opacity: 0.4; }
 .connect-claude-signin { display: grid; justify-items: center; }
+.connect-signin-result { margin-top: 12px; }
+.connect-signin-tips { margin: 10px 0 0; padding-left: 20px; color: var(--ink-2); font-size: 14px; line-height: 1.4; text-align: left; }
+.connect-signin-tips li + li { margin-top: 6px; }
 .connect-signin-help { margin-top: 12px; text-align: center; }
 .connect-signin-help summary { display: inline-flex; list-style: none; color: var(--ink-3); font-size: 13px; line-height: 18px; }
 .connect-signin-help summary::-webkit-details-marker { display: none; }
@@ -817,6 +820,7 @@ dialog.modal.connect-dialog > .modal-content.connect-sheet.with-account {
   max-height: calc(100dvh - 24px);
 }
 .with-account > .connect-frame { flex: 0 1 540px; }
+.connect-dialog[data-view="claude"] .with-account > .connect-frame { flex-basis: auto; }
 .connect-account {
   flex: none;
   display: flex;

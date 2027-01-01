@@ -292,7 +292,7 @@ lesbar, 503: Er arbeitet mit dem weiter, was er weiß.
 `Device` = `{id, name, platform, version, online, last_seen_at, update_required, access, awaiting?: "access",
 providers: {claude: Provider, chatgpt: Provider, gemini: Provider}}`
 
-`Provider` = `{state, detail, account, subscription?, sign_in?, plan, models, usage, usage_at, path?, target?, resets_at?, download_mb?, busy?, attempt?, models_stale?, host?}`
+`Provider` = `{state, detail, account, subscription?, sign_in?, plan, models, usage, usage_at, path?, target?, resets_at?, download_mb?, busy?, pending?, attempt?, models_stale?, host?}`
 - `state`: `absent` (Programm fehlt) | `installing` | `signed_out` |
   `signing_in` | `ready` | `limited` | `error`
 - `detail` enthält nur bekannte Kennungen. Für die Einrichtung gibt es zusätzlich
@@ -301,6 +301,10 @@ providers: {claude: Provider, chatgpt: Provider, gemini: Provider}}`
   `claude_api`, `update_manual` und `update_failed` dazu, bei ChatGPT `plan_permission`, bei Gemini
   im Zustand `signed_out` auch `account_unnamed` und die Bestätigungscodes unter [Gemini einrichten](#gemini-einrichten).
 - `host` unterscheidet den Dienst im Terminal von der Desktop-App (`terminal` oder `desktop`).
+  Bei ChatGPT bezeichnet `pending` nur den offenen Versuch (32 kleine Hex-Zeichen, nur auf der
+  offenen Leitung, unabhängig von OpenAIs Anmeldung). Bei einem Wechsel bleiben Zustand, gekürzte
+  Adresse, Modelle, Freigaben und Verbrauch des aktiven Kontos gültig. Bei der ersten Anmeldung
+  steht die Kennung neben `installing` oder `signing_in`.
   ChatGPT meldet mit `busy: true`, dass der Kontowechsel warten muss. Der letzte erfolglose Versuch
   steht bis zum nächsten Versuch in `attempt: {result, detail, at}`. `result` ist `canceled`, `failed`
   oder `rejected`, `at` die Unix-Zeit in Millisekunden. `state` gilt weiter für das aktive Konto.
@@ -545,7 +549,7 @@ Rechner → Server
   `guides`: [Projekte von consens](#projekte-von-consens),
   `coordinates`: [Koordinierender Chat](#koordinierender-chat),
   `installs`: [Claude Code einrichten](#claude-code-einrichten) (1), dazu [Gemini einrichten](#gemini-einrichten) (2),
-  signierte Aktionswahl, Anbieterupdate und sicherer Kontowechsel (3), `auto`: [Full Auto](#full-auto),
+  signierte Aktionswahl, Anbieterupdate und sicherer Kontowechsel (3), Abbruch und Claude-Prüfung (4), `auto`: [Full Auto](#full-auto),
   `browser`: [Der Browser neben dem Chat](#der-browser-neben-dem-chat),
   `simulator`: [Der Simulator](#der-simulator), nur von einem Mac mit Xcode, `load`: [Auslastung](#auslastung) (1), dazu
   [Rechner schonen](#rechner-schonen) (2), `balance`: [Abos von selbst ausgleichen](#abos-von-selbst-ausgleichen),
@@ -714,6 +718,10 @@ Oberfläche sie zeichnet. Ein Chat hat genau einen Listeneintrag; `{chat}` und
 - `POST /agent/chats/{chat}/shorten {client_request_id, model_id}` → SSE: siehe [Lange Chats](#lange-chats).
   `model_id` ist das Modell der letzten Antwort: Der Server prüft daran, ob dieses Abo freigegeben ist
 - `POST /providers/claude/install` → 202: [Claude Code einrichten](#claude-code-einrichten)
+- Ab `installs: 4` gibt `POST /providers/claude/check` nach einer lokalen Prüfung `{state}` zurück.
+  `POST /providers/chatgpt/login` → 202 nimmt `{action, id}` an. `start` startet einen Versuch mit
+  einer zufälligen Kennung. `reopen` und `cancel` gelten nur für diesen Versuch. Der Stand kommt
+  wie bei der Anmeldung älterer Seiten über `providers`. Beide Wege prüfen Eigentümer und freigeschalteten Anbieter.
 - `POST /providers/gemini/install`, `POST /providers/gemini/login` → 202: [Gemini einrichten](#gemini-einrichten)
 - `POST /schedules` → `{now, zone, sources, tasks, more}`: siehe
   [Geplante Aufgaben lesen](#geplante-aufgaben-lesen)
@@ -6095,6 +6103,10 @@ Fehlt es, holt „Installieren“ es auf den Rechner (`connect/vendor.mjs`):
   auch die Links und [Paketordner von WinGet](https://learn.microsoft.com/en-us/windows/package-manager/winget/settings).
   Die erste geeignete Fassung liefert `path` für die Zeile mit
   [`auth login`](https://code.claude.com/docs/en/cli-reference). Nur der Nutzer führt sie aus.
+  Kehrt die Seite in den Vordergrund zurück oder wählt jemand „Erneut prüfen“, fragt sie ab
+  `installs: 4` unmittelbar nach dem Stand von Claude Code. Auch bei unveränderten Dateien prüft
+  Connect den Anmeldestatus und bei Erfolg die Modelle. Ältere Programme liefern den letzten
+  gemeldeten Stand. Ob das Terminal geschlossen oder der Schlüsselbund gesperrt wurde, weiß die Seite nicht.
 - **Aktualisieren** unterschreibt `{action: "update", target}`, Installieren `{action: "install"}`.
   Der leere Auftrag älterer Seiten gilt nur für die Erstinstallation. Bei einer fehlenden
   oder abgelaufenen Kennung und bei einer Änderung von Ziel, Version oder Installationsweg
@@ -7341,8 +7353,11 @@ mehreren bereiten Abos ohne ausdrückliche Wahl fragt der Dialog nach. Ist das
 Abo leer, zählt das späteste erschöpfte Zeitfenster, sonst `resets_at` des
 Anbieters in Millisekunden. Ein anderes Abo braucht einen Klick. Eine leere
 Modellliste lässt sich neu laden. Beim ChatGPT-Kontowechsel startet die Seite
-nur die Anmeldung und blendet die bisherigen Kontohinweise sofort aus.
-Laufende ChatGPT-Arbeit sperrt den Wechsel. Nach einem erfolglosen Wechsel
+nur die Anmeldung. Ab `installs: 4` zeigt sie das bisherige Konto im Dialog und beim Schreiben.
+„Wechsel abbrechen“, Schließen und Neuladen beenden den eigenen Versuch. Beim Neuladen hilft die
+in diesem Tab gemerkte Kennung, falls die Anfrage beim Verlassen verloren ging. Das Schließen des
+OpenAI-Tabs kann der Rechner nicht erkennen. Das bisherige Konto bleibt ohne Wartezeit nutzbar.
+Laufende ChatGPT-Arbeit sperrt den Wechsel beim Start und nochmals unmittelbar vor dem Speichern. Nach einem erfolglosen Wechsel
 zeigen Einstellungen und Einrichtung das bisherige Konto. Der Dialog bietet
 einen neuen Versuch oder das bewusste Weiternutzen an. Ab `installs: 3`
 werden Installieren und Aktualisieren als `{action: "install" | "update"}`

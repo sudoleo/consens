@@ -44,7 +44,7 @@
   // Nothing after the "#": the computer is not known yet (entry, while loading).
   const PLAN_MODEL = new RegExp(`^plan:(${ORDER.join("|")}):([^#]+)(?:#(.*))?$`);
   const NAMES = Object.values(PROVIDERS).map(provider => provider.name).join("|");
-  const PLAN_WORDS = new RegExp(`((?:${NAMES})[- ](?:Abo|plans?)(?![\\w-]))`), PLAN_WORD = new RegExp(`^(?:${NAMES})[- ](?:Abo|plan)`);
+  const PLAN_WORDS = new RegExp(`((?:${NAMES})[- ](?:Abo|plans?)(?![\\w-]))`);
   // Stands where a plan does for a helper that runs at consens.
   const CONSENS = "consens";
   const STATES = new Set(["absent", "installing", "signed_out", "signing_in", "ready", "limited", "error"]);
@@ -70,6 +70,7 @@
 
   // --- What the server says -------------------------------------------------
 
+  const tag = value => typeof value === "string" && /^[a-f0-9]{24}$/.test(value) ? value : "";
   function readProvider(raw) {
     const models = (Array.isArray(raw?.models) ? raw.models : []).filter(model => text(model?.id)).slice(0, 30)
       // Beside the mark of Claude its name stands once.
@@ -82,11 +83,11 @@
     return { state: STATES.has(raw?.state) ? raw.state : "absent", detail: text(raw?.detail, 60),
       ...(Number.isSafeInteger(attempt?.at) && { attempt }),
       ...(/^[a-f0-9]{32}$/.test(raw?.target) && { target: raw.target }),
-      signIn: /^[a-f0-9]{24}$/.test(raw?.sign_in) ? raw.sign_in : "",
+      pending: text(raw?.pending, 32), signIn: tag(raw?.sign_in),
       busy: raw?.busy === true, modelsStale: raw?.models_stale === true,
       ...(typeof raw?.path === "string" && raw.path.length <= 4096 ? { path: raw.path } : {}),
       ...(Number.isSafeInteger(raw?.resets_at) && raw.resets_at > 0 && raw.resets_at < 4102444800000 ? { resetsAt: raw.resets_at } : {}),
-      subscription: typeof raw?.subscription === "string" && /^[a-f0-9]{24}$/.test(raw.subscription) ? raw.subscription : "",
+      subscription: tag(raw?.subscription),
       account: text(raw?.account), usageAt: text(raw?.usage_at), plan: text(raw?.plan, 40), models, usage };
   }
 
@@ -220,7 +221,7 @@
     return App.withRequestDeadline(async signal => {
       const token = await current.getIdToken();
       check();
-      const init = { method, signal, headers: { Authorization: `Bearer ${token}`,
+      const init = { method, signal, keepalive: body?.action === "cancel" && path.endsWith("/providers/chatgpt/login"), headers: { Authorization: `Bearer ${token}`,
         ...(body === undefined ? {} : { "Content-Type": "application/json" }) } };
       // Signing and any retry can outlast the account that made the choice.
       const send = text => {
@@ -270,8 +271,10 @@
       state.loadedAt = Date.now();
       failures = 0;
       for (const device of state.devices) if (device.balance && device.online) App.connectAccess?.refresh?.(device.id);
-      if (state.devices.some(device => device.later)) App.later?.load("plan-later", { quiet: true });
-      if (state.devices.some(device => device.load)) App.later?.load("computer-load", { quiet: true });
+      const ahead = (name, needed) => { if (state.devices.some(needed)) App.later?.load(name, { quiet: true }); };
+      ahead("plan-later", device => device.later);
+      ahead("computer-load", device => device.load);
+      ahead("connect-setup", device => device.providers.chatgpt?.pending);
       return true;
     }, () => {
       if (asked === generation && loading === running && state.status !== "ready") {
@@ -787,13 +790,13 @@
 
   // A title: the plan's name never breaks at its hyphen or its space.
   function title(element, words) {
-    element.replaceChildren(...t(words).split(PLAN_WORDS).filter(Boolean).map((part, index, all) => {
-      if (all.length === 1 || !PLAN_WORD.test(part)) return document.createTextNode(part);
+    element.replaceChildren(...t(words).split(PLAN_WORDS).map((part, index) => {
+      if (index % 2 === 0) return part;
       const whole = document.createElement("span");
       whole.className = "connect-keep";
       whole.textContent = part;
       return whole;
-    }));
+    }).filter(Boolean));
     return element;
   }
 
