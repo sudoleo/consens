@@ -96,7 +96,7 @@ def test_the_helpers_stand_over_the_field_until_the_run_is_over(browser, phase4_
     context, page = begin(browser, phase4_server, view, computer, helpers=helpers)
     try:
         expect(words(page)).to_have_text("1 von 4 fertig")
-        line = page.locator(".helper-bar-line")
+        line = page.locator(".helper-overview")
         expect(line).to_have_attribute("aria-expanded", "false")
         expect(page.locator("#helperBarList")).to_be_hidden()
         expect(page.locator(".agent-progress .helper-row")).to_have_count(0)
@@ -199,7 +199,7 @@ def test_no_line_of_the_chat_moves(browser, phase4_server, view, open):
         told(page, helpers)
         still(page)
         if open:
-            press(page, ".helper-bar-line")
+            press(page, ".helper-overview")
             still(page)
         for number, words_ in enumerate(["Nimm auch das Sparkonto dazu.", "Und bitte alles in Euro."], 2):
             # On phones the field opens a second row. At the end of a
@@ -240,7 +240,7 @@ def test_no_line_of_the_chat_moves(browser, phase4_server, view, open):
             page.wait_for_timeout(1000)
         page.evaluate("() => { window.__phase = 'to and fro'; }")
         for _ in range(3):
-            press(page, ".helper-bar-line")
+            press(page, ".helper-overview")
             page.wait_for_timeout(350)
         lines = page.evaluate(LINES)
         assert len([line for line in lines if len(line[1])]) >= 5, lines
@@ -278,7 +278,7 @@ def test_a_reader_at_the_end_keeps_the_line_when_the_bar_goes(browser, phase4_se
           const look = () => { (window.__tops[window.__phase] ||= new Set()).add(at()); requestAnimationFrame(look); }; look(); }""", last)
         for number in range(4):
             page.evaluate("number => { window.__phase = `click ${number}`; }", number)
-            press(page, ".helper-bar-line")
+            press(page, ".helper-overview")
             page.wait_for_timeout(350)
         page.evaluate("() => { window.__phase = 'goes'; App.helperBar.follow(null); }")
         page.wait_for_timeout(500)
@@ -431,5 +431,109 @@ def test_in_the_app_the_bar_stands_over_the_native_field(browser, phase4_server,
         page.wait_for_function("before => snapshots.at(-1).trayHeight >= before + 200", arg=before)
         shot(page, f"leiste-app-auf-{suffix(view)}")
         assert page.evaluate("() => document.documentElement.scrollWidth <= document.documentElement.clientWidth")
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("view", [DESKTOP, (940, 780, "light"), PHONE_DARK], ids=suffix)
+def test_one_click_shows_progress_and_retries_in_place(browser, phase4_server, view):
+    context, page = begin(browser, phase4_server, view, helpers=team()[:1])
+    try:
+        still(page)
+        line = bar(page).locator(".helper-bar-line")
+        expect(bar(page).locator(".helper-overview")).to_be_hidden()
+        shot(page, f"direkt-{view[0]}-leiste-{suffix(view)}")
+        waiting = []
+        pattern = f"**/{ONE}/conversation*"
+        page.route(pattern, lambda route: waiting.append(route))
+        line.focus()
+        line.evaluate("""node => {
+          let start;
+          node.addEventListener('click', () => { start = performance.now(); }, { capture: true });
+          node.addEventListener('click', () => { window.__first = document.querySelector('.helper-window')?.offsetWidth &&
+            document.querySelector('#helperDialogTitle')?.textContent && performance.now() - start; });
+        }""")
+        page.keyboard.press("Enter")
+        window = reading(page, "Kontoauszüge einlesen")
+        expect(window).to_be_visible()
+        assert 0 < page.evaluate("window.__first") < 100
+        loading = window.locator(".helper-loading")
+        expect(loading).to_be_visible()
+        expect(window.locator(".helper-retry")).to_be_hidden()
+        expect(window.locator(".helper-state")).to_have_text("Fertig")
+        expect(window.locator(".helper-hint")).to_contain_text("Dein Rechner hat den Verlauf noch nicht gesendet.", timeout=6000)
+        shot(page, f"direkt-{view[0]}-laden-{suffix(view)}")
+        box = window.locator(".helper-window").bounding_box()
+        assert len(waiting) == 1
+        if view == DESKTOP:
+            expect(window.locator(".helper-note").first).to_have_text("Dein Rechner hat nicht rechtzeitig geantwortet.", timeout=18000)
+        else:
+            waiting[0].fulfill(status=503, json={"code": "device_offline"})
+        retry = window.get_by_role("button", name="Erneut versuchen")
+        expect(retry).to_be_visible()
+        expect(loading).to_be_hidden()
+        shot(page, f"direkt-{view[0]}-fehler-{suffix(view)}")
+        page.unroute(pattern)
+        retry.click()
+        expect(window.locator(".helper-answer")).to_contain_text("312 Buchungen")
+        expect(loading).to_be_hidden()
+        expect(retry).to_be_hidden()
+        assert window.locator(".helper-window").bounding_box() == box
+        shot(page, f"direkt-{view[0]}-inhalt-{suffix(view)}")
+    finally:
+        context.close()
+
+
+def test_code_failure_and_switching_with_a_draft(browser, phase4_server):
+    helpers = team()
+    context, page = begin(browser, phase4_server, PHONE, helpers=helpers)
+    try:
+        url = page.evaluate("JSON.parse(document.querySelector('#laterGroups').dataset.groups).find(g => g.name === 'helper-window').scripts[0]")
+        page.route("**" + url, lambda route: route.abort())
+        bar(page).locator(".helper-bar-line").click()
+        window = reading(page, "Oberfläche bauen")
+        expect(window.get_by_text("Die Helferansicht konnte nicht geladen werden.", exact=False)).to_be_visible()
+        expect(window.locator(".helper-loading")).to_be_hidden()
+        page.unroute("**" + url)
+        window.get_by_role("button", name="Erneut versuchen").click()
+        expect(window.locator(".helper-activity")).to_contain_text("auswertung.js")
+        window.locator(".helper-write input").fill("Bitte zuerst die Tabelle.")
+        window.locator(".helper-switch").first.click()
+        expect(page.locator(".helper-answer")).to_contain_text("312 Buchungen")
+        shot(page, "direkt-wechsel")
+        page.locator(".helper-switch").nth(2).click()
+        expect(window.locator(".helper-write input")).to_have_value("Bitte zuerst die Tabelle.")
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("kind", ["running", "failed", "question"])
+def test_direct_open_single_helper(browser, phase4_server, kind):
+    computer = Team(device())
+    item = team()[2]
+    if kind == "failed":
+        item = team()[1]
+        computer.turns[item["id"]] = [turn(12, "Sortiere die Tabelle.", "Bis März sortiert.", "chatgpt",
+                                           status="failed", client_request_id=item["request"])]
+    if kind == "question":
+        item["waiting"] = True
+        computer.goes_on[item["id"]] = {"id": "r", "client_request_id": item["request"], "question": "Erstelle das Formular.",
+                                         "hold": {**PLAIN, "at": _iso()}}
+    context, page = begin(browser, phase4_server, PHONE, computer, helpers=[item])
+    try:
+        line = bar(page).locator(".helper-bar-line")
+        line.press("Enter")
+        window = reading(page, item["title"])
+        expect(window.locator(".helper-switches")).to_be_hidden()
+        expect(window.locator(".helper-body")).to_be_focused()
+        if kind == "failed":
+            expect(window.locator(".helper-answer")).to_have_text("Bis März sortiert.")
+        elif kind == "question":
+            expect(window.locator(".agent-hold-card")).to_contain_text(PLAIN["request"])
+        else:
+            expect(window.locator(".helper-activity")).to_contain_text("auswertung.js")
+        page.keyboard.press("Escape")
+        expect(line).to_be_focused()
+        expect(bar(page).locator(".helper-bar-list")).to_be_hidden()
     finally:
         context.close()

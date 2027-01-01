@@ -1,0 +1,15 @@
+{#- One real picture of the app on the home page, in the page's language and
+    colours: static/landing/app/{en,de}/<name>[-tall]-{light,dark}.webp.
+    `size` and `tall` are the size in the app; the files are sharper. The
+    sources follow the system. landing-chat.js turns them to the colours
+    chosen in consens, and landing-chat.css keeps a picture in the other
+    colours out of sight until then. -#}
+{% macro shot(language, name, size, tall=none, alt='', eager=false) -%}
+{%- set base = '/static/landing/app/' ~ language ~ '/' ~ name -%}
+<picture class="lc-shot" data-shot>
+  {% if tall %}<source data-scheme="dark" data-shape="tall" media="(prefers-color-scheme: dark) and (max-width: 720px) and (orientation: portrait)" width="{{ tall[0] }}" height="{{ tall[1] }}" srcset="{{ asset_url(base ~ '-tall-dark.webp') }}">{% endif %}
+  <source data-scheme="dark" media="(prefers-color-scheme: dark)" srcset="{{ asset_url(base ~ '-dark.webp') }}">
+  {% if tall %}<source data-scheme="light" data-shape="tall" media="(max-width: 720px) and (orientation: portrait)" width="{{ tall[0] }}" height="{{ tall[1] }}" srcset="{{ asset_url(base ~ '-tall-light.webp') }}">{% endif %}
+  <img src="{{ asset_url(base ~ '-light.webp') }}" width="{{ size[0] }}" height="{{ size[1] }}" alt="{{ alt }}" decoding="async" {% if eager %}fetchpriority="high"{% else %}loading="lazy"{% endif %}>
+</picture>
+{%- endmacro %}

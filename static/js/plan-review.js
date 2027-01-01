@@ -937,5 +937,5 @@
   // `toggle` does not bubble.
   document.addEventListener("toggle", event => { if (event.target.matches?.(".agent-activity")) each(view => { if (App.chatProjects?.handsOut?.(view.turn.plan_chat)) place(view); }); }, true);
 
-  App.planReview = { read, sync, attach, finished, lineup, get held() { return views.size; } };
+  App.planReview = { notice: HINT, read, sync, attach, finished, lineup, get held() { return views.size; } };
 })();

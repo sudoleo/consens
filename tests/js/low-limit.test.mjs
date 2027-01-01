@@ -1,4 +1,4 @@
-// "Nearly used up", said once per window (static/js/low-limit.js), with the numbers the ring shows (sidebar-quota.js, limits.js, token-budget.js).
+// "Nearly used up", said once per window (static/js/low-limit.js), with the numbers of the next message (sidebar-quota.js, limits.js, token-budget.js).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadScripts } from "./helpers/appWindow.mjs";
 
@@ -15,7 +15,7 @@ function boot({ kept = null, online = true } = {}) {
   const usage = () => [["five_hour", page.five], ["seven_day", page.week]].map(([window, { left, at }]) => ({ window, share: left, left: `${Math.round(left * 100)}%`,
     resetsAt: at, over: Date.parse(at) <= Date.now(), full: `Full again ${at.slice(11, 16)}` }));
   ctx = loadScripts(["static/js/token-budget.js", "static/js/limits.js", "static/js/sidebar-quota.js", "static/js/quota-panel.js", "static/js/low-limit.js"], {
-    body: '<div class="sidebar-settings"><button id="quotaTrigger" hidden><svg><circle id="quotaRingArc"/></svg></button></div>',
+    body: '<div class="sidebar-settings"><button id="quotaTrigger" hidden><span id="quotaLeft"></span></button></div>',
     before(w) {
       w.Date = Date;
       if (kept) w.localStorage.setItem("consensio:low-limits", kept);

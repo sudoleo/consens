@@ -93,7 +93,7 @@ def told(page, helpers, status="running"):
 
 def opened(page, count):
     """The helpers' rows over the field, on the click that shows them."""
-    page.locator("#helperBar .helper-bar-line").click()
+    page.locator("#helperBar .helper-overview").click()
     rows = page.locator("#helperBar .helper-row")
     expect(rows).to_have_count(count)
     page.locator("#helperBar:not(.is-moving)").wait_for()
@@ -109,7 +109,7 @@ def begin(browser, server, view, computer, helpers=None):
     frame(page, "activity", version=1, id="m1/note", kind="progress",
           text="Das lässt sich gut aufteilen. Die Auszüge lesen und die App bauen läuft gleichzeitig.")
     told(page, helpers)
-    return context, page, opened(page, len(helpers))
+    return context, page, opened(page, len(helpers)) if len(helpers) > 1 else page.locator("#helperBar .helper-bar-line")
 
 
 @pytest.mark.parametrize("view", [DESKTOP, DARK, PHONE, PHONE_DARK], ids=suffix)
@@ -160,7 +160,7 @@ def test_every_helper_has_a_row_and_opens(browser, phase4_server, view):
         beside = view[0] >= 1200
         window.get_by_role("button", name="Leiste schließen" if beside else "Dialog schließen").focus()
         reached = []
-        for _ in range(3 if beside else 8):
+        for _ in range(7 if beside else 12):
             page.keyboard.press("Tab")
             reached.append(page.evaluate("() => document.activeElement.closest('.helper-window, #connectPanel') ? document.activeElement.textContent.trim() : null"))
         assert None not in reached and "Aufgabe" in reached
@@ -351,8 +351,7 @@ def test_finished_helpers_can_be_hidden_without_losing_their_history(browser, ph
         told(page, done, "succeeded")
         frame(page, "delta", text="Fertig.")
         expect(page.locator("#helperBar .helper-bar-words")).to_have_text("1 Helfer ist fertig")
-        if view == DESKTOP:
-            page.locator("#helperBar .helper-bar-line").click()
+        expect(page.locator("#helperBar .helper-overview")).to_be_hidden()
         page.locator("#helperBar:not(.is-moving)").wait_for()
         shot(page, f"helfer-ausblenden-{suffix(view)}")
         page.get_by_role("button", name="Fertige Helfer ausblenden").click()
@@ -409,7 +408,7 @@ def test_a_helper_on_a_computer_that_sleeps_says_so(browser, phase4_server):
     try:
         computer.devices[0]["online"] = False
         rows.nth(0).click()
-        expect(page.locator(".helper-window .helper-note:not(.helper-unread)")).to_have_text("Der Helfer lässt sich gerade nicht öffnen. Ist dein Computer an?")
+        expect(page.locator(".helper-window .helper-note:not(.helper-unread)")).to_have_text("Dein Rechner ist nicht erreichbar. Prüfe, ob er eingeschaltet und online ist.")
     finally:
         context.close()
 

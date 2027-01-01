@@ -1,27 +1,70 @@
+// The home page: the film with its three steps, the pictures in the colours
+// of the page, and the way into the app. Without this file the pictures
+// stand, every step is readable and the film has a direct link.
 (function () {
   "use strict";
 
-  const demo = document.querySelector(".lc-films");
-  if (!demo) return;
-  const figure = demo.querySelector(".lc-film");
-  const video = figure.querySelector("video");
-  const slider = figure.querySelector("input");
-  const output = figure.querySelector(".lc-clock");
-  const expand = figure.querySelector(".lc-expand");
-  const chapters = [...demo.querySelectorAll(".lc-chapters button")];
-  const captions = [...demo.querySelectorAll(".lc-caption")];
-  const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
-  const at = el => Number(el.dataset.at);
   const root = document.documentElement;
-  const theme = document.querySelector(".film-theme");
-  const language = document.querySelector(".film-lang");
-  const sample = document.querySelector(".ride-link");
   const dark = () => root.classList.contains("dark-mode");
   // An upright phone gets its own cut, filmed in the app's phone layout.
   const upright = window.matchMedia("(max-width: 720px) and (orientation: portrait)");
-  const source = ({ dataset: film }) => upright.matches
-    ? (dark() ? film.tallDark : film.tallLight)
-    : (dark() ? film.dark : film.light);
+  const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const themes = [...document.querySelectorAll(".film-theme")];
+  const languages = [...document.querySelectorAll(".film-lang")];
+  const sample = document.querySelector(".ride-link");
+  const pictures = [...document.querySelectorAll("[data-shot]")];
+
+  const demo = document.querySelector(".lc-films");
+  const figure = demo?.querySelector(".lc-film");
+  const video = figure?.querySelector("video");
+  const steps = demo ? [...demo.querySelectorAll(".lc-chapters button")] : [];
+  const at = el => Number(el.dataset.at);
+  let currentMode;
+  let onTheme = () => {};
+
+  // The sources of a picture follow the system. The colours chosen in consens
+  // decide here, before a picture in the other ones was ever seen.
+  function applyTheme() {
+    const mode = dark();
+    if (mode === currentMode) return;
+    currentMode = mode;
+    for (const button of themes) button.setAttribute("aria-pressed", String(mode));
+    if (sample) sample.hash = mode ? "dark" : "light";
+    const scheme = mode ? "dark" : "light";
+    for (const picture of pictures) {
+      for (const source of picture.querySelectorAll("source")) {
+        const fits = source.dataset.scheme === scheme;
+        source.media = !fits ? "not all" : source.dataset.shape ? upright.media : "all"; // i18n-ignore: CSS media query
+      }
+      picture.classList.add("is-set");
+    }
+    onTheme();
+  }
+
+  for (const button of themes) {
+    button.hidden = false;
+    button.addEventListener("click", () => {
+      root.classList.toggle("dark-mode");
+      try { sessionStorage.setItem("landing-theme", dark() ? "dark" : "light"); } catch {}
+    });
+  }
+
+  // Whoever switched the page to dark does not step into a light app. A
+  // choice made in the app itself stays.
+  document.addEventListener("click", event => {
+    const link = event.target.closest?.('a[href^="/app"]');
+    if (!link) return;
+    try {
+      const chosen = sessionStorage.getItem("landing-theme");
+      if (chosen && !localStorage.getItem("theme")) localStorage.setItem("theme", chosen);
+    } catch {}
+  }, true);
+
+  applyTheme();
+  new MutationObserver(applyTheme).observe(root, { attributes: true, attributeFilter: ["class"] });
+  if (!video) return;
+
+  const expand = figure.querySelector(".lc-expand");
   let shown = -1;
   let visible = false;
   let stopped = false;
@@ -30,41 +73,41 @@
   let timer;
   let playhead = null;
 
-  function showChapter(index) {
-    if (index === shown) return;
-    shown = index;
-    chapters.forEach((button, n) => {
-      button.setAttribute("aria-pressed", String(n === index));
-      captions[n].setAttribute("aria-hidden", String(n !== index));
+  function source() {
+    const film = video.dataset;
+    return upright.matches ? (dark() ? film.tallDark : film.tallLight) : (dark() ? film.dark : film.light);
+  }
+
+  // Steps that are over stay full, the current one fills with the film.
+  function paint(time, end) {
+    let index = 0;
+    steps.forEach((step, n) => { if (at(step) <= time + .01) index = n; });
+    steps.forEach((step, n) => {
+      const next = n + 1 < steps.length ? at(steps[n + 1]) : end;
+      const done = n < index ? 1 : n > index ? 0 : Math.min(1, Math.max(0, (time - at(step)) / (next - at(step) || 1)));
+      step.style.setProperty("--progress", done.toFixed(4));
+      if (index !== shown) {
+        if (n === index) step.setAttribute("aria-current", "step");
+        else step.removeAttribute("aria-current");
+      }
     });
-    const label = captions[index].querySelector("h2").id;
-    const summary = captions[index].querySelector("p").id;
-    figure.setAttribute("aria-labelledby", label);
-    video.setAttribute("aria-labelledby", label);
-    video.setAttribute("aria-describedby", summary);
+    shown = index;
   }
 
-  function clock(seconds) {
-    return Math.floor(seconds / 60) + ":" + String(Math.floor(seconds % 60)).padStart(2, "0");
-  }
-
-  function position() {
+  function progress() {
     const { currentTime, duration } = video;
-    if (!Number.isFinite(duration) || !duration) return;
-    // Keep the keyboard's tenth-second step. Only the painted track needs
-    // a fractional position between two steps.
-    if (Math.abs(slider.valueAsNumber - currentTime) >= .05) slider.value = String(currentTime);
-    slider.style.setProperty("--progress", String(currentTime / duration));
+    if (failed || !Number.isFinite(duration) || !duration || !video.readyState) return;
+    paint(currentTime, duration);
   }
 
-  // timeupdate arrives a few times a second. Follow presented frames for
-  // the visible track only, leaving the clock and chapter labels on that event.
+  // timeupdate arrives a few times a second. The line follows the frames the
+  // browser really shows, and only while it shows some.
   function followFilm() {
     if (playhead !== null || !video.requestVideoFrameCallback || motion.matches
-        || document.hidden || video.paused || failed || (upright.matches && document.fullscreenElement !== figure)) return;
+        || document.hidden || video.paused || failed) return;
     playhead = video.requestVideoFrameCallback(() => {
       playhead = null;
-      if (!video.seeking) position();
+      if (!video.seeking) progress();
       followFilm();
     });
   }
@@ -75,24 +118,9 @@
     playhead = null;
   }
 
-  function progress() {
-    const { currentTime, duration } = video;
-    if (failed || !Number.isFinite(duration) || !duration || !video.readyState) return;
-    slider.max = String(duration);
-    slider.disabled = false;
-    if (playhead === null || video.seeking || video.paused) position();
-    slider.setAttribute("aria-valuetext", clock(currentTime));
-    const remaining = clock(Math.ceil(duration - currentTime));
-    if (remaining !== output.textContent) output.textContent = remaining;
-    // Switch the heading halfway through the dissolve back to the opening shot.
-    const returning = video.loop && duration - currentTime <= .75;
-    const chapter = chapters.filter(button => at(button) <= currentTime).length - 1;
-    showChapter(returning ? 0 : chapter);
-  }
-
   function play() {
     stopped = false;
-    if (!video.hasAttribute("src")) video.src = source(video);
+    if (!video.hasAttribute("src")) video.src = source();
     video.muted = true;
     video.play().catch(error => {
       // Scrolling on or rotating the phone can cancel a pending play().
@@ -113,13 +141,13 @@
   function cue(index) {
     // A fragment can arrive before the first byte, even on a connection
     // where the video will only be loaded after an explicit play.
-    showChapter(index);
-    const time = at(chapters[index]);
+    const time = at(steps[index]);
     if (video.readyState) {
       video.currentTime = time;
       progress();
     } else {
       pending = time;
+      paint(time, Infinity);
     }
   }
 
@@ -139,10 +167,8 @@
 
   function enableFilm() {
     failed = false;
-    chapters.forEach(button => { button.dataset.clock = clock(at(button)); });
-    pending = at(chapters[shown]);
     figure.classList.add("lc-interactive");
-    demo.classList.add("lc-enabled");
+    for (const step of steps) step.disabled = false;
     autoplay();
   }
 
@@ -167,29 +193,23 @@
     failed = true;
     stopped = true;
     figure.classList.remove("lc-interactive", "lc-ready", "lc-playing");
-    demo.classList.remove("lc-enabled");
-    captions.forEach(caption => caption.removeAttribute("aria-hidden"));
-  });
-  slider.addEventListener("input", () => {
-    video.currentTime = Number(slider.value);
-    progress();
+    for (const step of steps) step.disabled = true;
   });
   figure.querySelector(".lc-toggle").addEventListener("click", toggle);
   video.addEventListener("click", toggle);
-
-  chapters.forEach((button, index) => {
-    button.addEventListener("click", () => {
+  steps.forEach((step, index) => {
+    step.addEventListener("click", () => {
       cue(index);
       play();
     });
   });
 
-  function linkedChapter() {
-    return chapters.findIndex(button => location.hash === "#" + button.dataset.chapter);
+  function linkedStep() {
+    return steps.findIndex(step => location.hash === "#" + step.dataset.chapter);
   }
 
   function followLink() {
-    const index = linkedChapter();
+    const index = linkedStep();
     if (failed || index < 0) return;
     cue(index);
     autoplay();
@@ -217,62 +237,40 @@
   });
   document.addEventListener("fullscreenchange", () => {
     expand.setAttribute("aria-pressed", String(document.fullscreenElement === figure));
-    stopFollowing();
-    followFilm();
     autoplay();
   });
 
   // Every variant shares the same edit, including every cue time.
-  function switchSource(media) {
-    const path = source(media);
-    media.closest("figure").querySelector(".lc-fallback").href = path;
-    if (!media.hasAttribute("src") || media.getAttribute("src") === path) return;
-    const time = media.currentTime;
-    const playing = !media.paused && !media.ended;
-    media.src = path;
-    if (time > 0) {
-      if (!playing) media.load();
-      media.currentTime = time;
-    }
-    if (playing) media.play().catch(() => {});
-  }
-
-  let currentMode;
-  function applyTheme() {
-    const mode = dark();
-    if (mode === currentMode) return;
-    currentMode = mode;
-    theme?.setAttribute("aria-pressed", String(mode));
-    if (sample) sample.hash = mode ? "dark" : "light";
-    for (const poster of figure.querySelectorAll("source")) {
-      const fits = poster.dataset.scheme === (mode ? "dark" : "light");
-      poster.media = !fits ? "not all" : poster.dataset.shape ? upright.media : "all"; // i18n-ignore: CSS media query
-    }
-    switchSource(video);
+  function switchSource() {
+    const path = source();
+    figure.querySelector(".lc-fallback").href = path;
     if (failed) {
       stopped = false;
       shown = -1;
-      showChapter(Math.max(0, linkedChapter()));
       enableFilm();
     }
+    if (!video.hasAttribute("src") || video.getAttribute("src") === path) return;
+    const time = video.currentTime;
+    const playing = !video.paused && !video.ended;
+    video.src = path;
+    if (time > 0) {
+      if (!playing) video.load();
+      video.currentTime = time;
+    }
+    if (playing) video.play().catch(() => {});
   }
 
-  if (theme) {
-    theme.hidden = false;
-    theme.addEventListener("click", () => {
-      root.classList.toggle("dark-mode");
-      try { sessionStorage.setItem("landing-theme", dark() ? "dark" : "light"); } catch {}
+  for (const language of languages) {
+    language.addEventListener("click", () => {
+      const section = document.querySelector(".site-nav")?.dataset.currentSection;
+      language.hash = section === "harness" && shown >= 0 ? steps[shown].dataset.chapter : section || "";
     });
   }
-  language?.addEventListener("click", () => {
-    const section = language.closest(".site-nav")?.dataset.currentSection;
-    language.hash = section === "harness" ? chapters[shown].dataset.chapter : section || "";
-  });
-  applyTheme();
-  new MutationObserver(applyTheme).observe(root, { attributes: true, attributeFilter: ["class"] });
 
-  showChapter(Math.max(0, linkedChapter()));
+  onTheme = switchSource;
+  switchSource();
   enableFilm();
+  if (linkedStep() >= 0) cue(linkedStep());
   if ("IntersectionObserver" in window) {
     new IntersectionObserver(entries => {
       const entry = entries[entries.length - 1];
@@ -281,7 +279,7 @@
     }, { rootMargin: "-54px 0px 0px", threshold: [0, .45] }).observe(figure.querySelector(".lc-device"));
   }
 
-  upright.addEventListener("change", () => switchSource(video));
+  upright.addEventListener("change", switchSource);
   motion.addEventListener("change", () => {
     if (motion.matches) video.pause();
     autoplay();

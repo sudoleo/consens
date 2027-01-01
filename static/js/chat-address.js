@@ -108,6 +108,8 @@
     const step = Number(window.history.state?.chatStep) || 0;
     try {
       if (replace) window.history.replaceState({ ...window.history.state, chatStep: step }, "", url);
+      // The page Limits has left this entry to the next one (sidebar-quota.js).
+      else if (window.history.state?.spare) window.history.replaceState({ chatStep: step + 1, at: further() }, "", url);
       else window.history.pushState({ chatStep: step + 1, at: further() }, "", url);
     } catch (_) { /* without a History API the chats still open */ }
     here = replace ? step : step + 1;
@@ -133,7 +135,8 @@
   function sync({ replace = false } = {}) {
     // While a choice is still asked for, neither the address it came from
     // nor what is on screen says where the reader will be.
-    if (!settled || comesBack || !inChat() || registry().seeking()) return;
+    // The entry of the page Limits is none of a chat's: sidebar-quota.js asks again after it.
+    if (!settled || comesBack || !inChat() || registry().seeking() || window.history.state?.limits) return;
     const id = shown();
     const now = read();
     if (!registry().opening()) ahead = "";

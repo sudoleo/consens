@@ -689,18 +689,20 @@
   // Asks a computer for a fresh state of its limits, at most once a minute;
   // what comes of it is its ordinary state, a moment later. A program that
   // does not know the question says 404: then the last state stands. Resolves
-  // to whether one of them took it.
+  // to what became of each question: whether the computer took it, its error
+  // code, and from when the state of each plan was before.
   const ASK_MS = 60000;
   const askedAt = new Map();
   async function askUsage() {
     const now = Date.now();
     const due = state.devices.filter(device => device.online && now - (askedAt.get(device.id) || 0) >= ASK_MS
       && state.allowed.some(plan => known(device, plan)));
-    const answers = await Promise.all(due.map(device => {
+    return Promise.all(due.map(device => {
       askedAt.set(device.id, now);
-      return request("POST", `/connect/d/${encodeURIComponent(device.id)}/usage`, {}).then(() => true, () => false);
+      const before = Object.fromEntries(state.allowed.filter(plan => known(device, plan)).map(plan => [plan, device.providers[plan].usageAt]));
+      return request("POST", `/connect/d/${encodeURIComponent(device.id)}/usage`, {}).then(() => ({ id: device.id, ok: true, status: 0, before }),
+        error => ({ id: device.id, ok: false, status: error?.status || 0, before }));
     }));
-    return answers.includes(true);
   }
 
   // What is left of the chosen plan, for the iPhone's menu.

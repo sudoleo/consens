@@ -265,16 +265,15 @@ def test_landing_navigation_has_a_direct_watch_cue():
     navigation = read("templates/partials/public_nav.html")
 
     assert 'id="watch"' in landing
-    assert 'data-example="watch" aria-pressed="false" aria-controls="ct-watch"' in landing
     assert 'href="/#watch">Watches</a>' in navigation
-    assert '<section class="lc-films" id="harness"' in landing
+    assert '<section class="lc-chapter lc-films" id="harness"' in landing
     assert 'href="/#harness">Demo</a>' in navigation
 
 
-def test_landing_price_watch_has_an_optional_live_example():
+def test_landing_watch_has_an_optional_live_example():
     landing = read("templates/landing.html")
-    intro = landing.split('id="watch-summary"', 1)[1].split("</p>", 1)[0]
-    assert "€1,600" in intro and "/100" not in intro
+    tile = landing.split('<article class="lc-tile" id="watch">', 1)[1].split("</article>", 1)[0]
+    assert "Know when the pass opens." in tile and "live_watch_path" in tile
     assert '{% if live_watch_path %}' in landing and 'href="{{ live_watch_path }}"' in landing
 
 
@@ -311,7 +310,8 @@ def test_every_bar_link_keeps_the_width_of_its_semibold_self():
     assert nav.count("{{ sections() }}") == 2
     bar = nav.split("{% macro sections() -%}", 1)[1].split("{%- endmacro %}", 1)[0]
     links = re.findall(r"<a ([^>]*)>([^<]+)</a>", bar)
-    assert [text for _, text in links] == ["Product", "Demo", "Workspace", "Websites", "Watches", "Topics", "Questions"]
+    assert [text for _, text in links] == [
+        "Film", "Your plan", "Examples", "Models", "Product", "Demo", "Watches", "Topics", "Questions"]
     for attributes, text in links:
         assert f'data-label="{text}"' in attributes, text
     tokens = re.sub(r"/\*.*?\*/", "", read("static/css/public-tokens.css"), flags=re.S)
