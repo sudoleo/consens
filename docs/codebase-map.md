@@ -15589,7 +15589,8 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   gleich. Ein Programm von früher übergeht in `welcome` einen Anbieter, den es nicht kennt.
 - Anbieterstatus (`connect/providers/index.mjs`, `connect_state.providers_of`) enthält den Pfad von
   Claude Code oder Gemini nur auf der offenen Leitung des eigenen Kontos. `connect._note_seen` entfernt
-  ihn sowie `target`, `sign_in` und `pending` vor dem Speichern. Bei `limited` zählt `resets_at` in Unix-Millisekunden, beim ChatGPT-Download
+  ihn sowie `target` und `pending` vor dem Speichern. Nur bei `sign_in_check: 1` aus
+  `connect/link.mjs` bleibt die gerätebezogene Kennung `sign_in` für die Offline-Warteschlange erhalten. Bei `limited` zählt `resets_at` in Unix-Millisekunden, beim ChatGPT-Download
   nennt `download_mb` die ungefähre Größe. Nach der Anmeldung kommen Status und Modellliste gemeinsam.
   `App.chatGPTBusy` sperrt den Kontowechsel beim Start und direkt vor dem Speichern bei laufender Arbeit.
   Ab `installs: 4` leitet `connect_paths` die Aufträge unter `/connect/d/{device}` an `connect/api.mjs` weiter.
@@ -15599,6 +15600,12 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   behalten die ChatGPT-Kennung `sign_in` auch bei verzögertem Versand. `connect.js` sendet sie im
   Nachrichtenkörper vor der Signatur. Relay und `connect/api.mjs` weisen Abweichungen vor Beginn mit
   `sign_in_changed` zurück. Die Seite lädt den Stand neu und stellt den Entwurf wieder her.
+  `connect.fetch` bestimmt bei Antwortwahl und Kürzen das Konto vor der Autorisierung.
+  `agreed.mjs` hält die bestätigten Helferkonten für `planned.mjs` und `later.mjs` fest.
+  Automatische Fortsetzungen übernehmen die ursprüngliche Zuordnung.
+  `runs.mjs` prüft sie vor dem Helferstart. Ohne Bestätigung bleibt die Hauptaufgabe erhalten.
+  Bei `claude_models_unconfirmed` bleibt die bestätigte Anmeldung sichtbar, der Dialog
+  fragt über `POST /providers/claude/check` erneut nach den Modellen.
   `connect-archive.js` lädt die asynchronen Archivzugriffe mit `connect-archive-work` bei Bedarf.
   Benutzer und Sitzung stehen vor dem Nachladen fest.
   Bei Abbruch entwertet `Providers.cancelLogin` den Versuch auch im lokalen Listener.
@@ -16049,7 +16056,8 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Downloadzeit auch ohne geladenen Dialog (`plan-offer.js`). Offene ChatGPT-
   Wechsel hält `consensio.connectSwitch.v1` im Tab pro Konto und Gerät mit
   Zeitpunkt, bisheriger Abo-Kennung und Anmeldekennung, ohne Mailadresse oder Code.
-  `sign_in` identifiziert die Registrierung auch nach Neuladen und fehlt in Firestore.
+  Eine Sperre je Versuch über die Web Locks API unterscheidet den startenden Tab von einer Kopie.
+  `instance` aus dem Hello gilt für die Programmlaufzeit. Ein Neustart beendet das Warten.
   Eine neue Anmeldung löst den offenen Wechsel auch bei gleichem Abo auf.
   Beim ausdrücklichen Behalten merkt sich der Tab nur den Zeitpunkt des quittierten
   Versuchs. Eine weitere Ablehnung wird wieder angezeigt.

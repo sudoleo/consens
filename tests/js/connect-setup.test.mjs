@@ -227,9 +227,9 @@ it("takes a Windows user from an offline PC to Claude sign-in without another pa
 
 const available = id => ({ state: "ready", models: [{ id, label: id.toUpperCase() }] });
 const machine = (more = {}) => ({ id: "mac", name: "Kitchen Mac", platform: "macos", online: true, version: "1.1.0",
-  providers: { claude: available("opus"), chatgpt: available("gpt") }, ...more });
+  sign_in_check: more.installs >= 4 ? 1 : 0, providers: { claude: available("opus"), chatgpt: available("gpt") }, ...more });
 
-async function wizard(devices, { saved, hash = "", welcomed = false, settings = false, apps = { mac: "/test.dmg" }, plans = ["claude", "chatgpt"] } = {}) {
+async function wizard(devices, { saved, locks, hash = "", welcomed = false, settings = false, apps = { mac: "/test.dmg" }, plans = ["claude", "chatgpt"] } = {}) {
   const calls = [];
   const { window: w, document } = loadScripts([
     "static/js/app-core.js", "static/js/modal-dialog.js", "static/js/connect.js", "static/js/connect-desktop.js", "static/js/connect-funnel.js",
@@ -237,6 +237,7 @@ async function wizard(devices, { saved, hash = "", welcomed = false, settings = 
   ], { body: settings ? '<div id="ownPlansSettings"></div>' : "", before(win) {
     // The setup starts on a Mac even when jsdom inherits a Linux runner's user agent.
     Object.defineProperty(win.navigator, "userAgent", { value: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)" });
+    if (locks) Object.defineProperty(win.navigator, "locks", { value: locks });
     if (saved) win.sessionStorage.setItem("consensio.connectSwitch.v1", JSON.stringify(saved));
     win.history.replaceState(null, "", "/app" + hash);
     win.auth = { currentUser: { uid: "u", getIdToken: async () => "test" } };
@@ -1390,4 +1391,54 @@ it("keeps the account usable during the Codex download without a dead reopen but
   a.button("Keep chatting").click();
   expect(d.open).toBe(false);
   expect(a.calls.filter(s => s.includes("/login"))).toEqual([]);
+});
+
+it("ends a switch on a confirmed program restart, not a reconnect", async () => {
+  const mac = machine({ installs: 4, sign_in_check: 1, instance: "a".repeat(24) });
+  mac.providers.chatgpt.account = "active";
+  const a = await wizard([mac]);
+  await a.App.connectSetup.switchAccount("mac");
+  await vi.waitFor(() => expect(a.w.fetch.mock.calls.some(([url]) => url.endsWith("/login"))).toBe(true));
+  const order = a.w.fetch.mock.calls.find(([url]) => url.endsWith("/login"));
+  mac.providers.chatgpt.pending = JSON.parse(order[1].body).id;
+  await a.refresh();
+  delete mac.providers.chatgpt.pending;
+  await a.refresh();
+  expect(a.button("Cancel switch")).toBeTruthy();
+  mac.instance = "b".repeat(24);
+  await a.refresh();
+  expect(Boolean(a.button("Cancel switch"))).toBe(false);
+  expect(a.dialog().textContent).toContain("active");
+});
+
+it("a duplicated session leaves its original tab in charge of the switch", async () => {
+  const mac = machine({ installs: 4, sign_in_check: 1 });
+  const a = await wizard([mac]);
+  await a.App.connectSetup.switchAccount("mac");
+  const saved = JSON.parse(a.w.sessionStorage.getItem("consensio.connectSwitch.v1"));
+  mac.providers.chatgpt.pending = saved.entries[0][1].id;
+  const locks = { request: vi.fn((name, options, run) => run(null)) };
+  const b = await wizard([mac], { saved, locks });
+  await b.refresh();
+  expect(b.w.fetch.mock.calls.some(([url]) => url.endsWith("/login"))).toBe(false);
+  expect(locks.request).toHaveBeenCalled();
+});
+
+it("offers sign-out for a program with cancellation but without local account checks", async () => {
+  const mac = machine({ installs: 4, sign_in_check: 0 });
+  const a = await wizard([mac]);
+  await a.App.connectSetup.switchAccount("mac");
+  await new Promise(resolve => setImmediate(resolve));
+  expect(a.calls.filter(s => s.includes("/login"))).toEqual([]);
+});
+
+it("keeps the confirmed Claude account and offers one model check in a consens window", async () => {
+  const mac = machine();
+  Object.assign(mac.providers.claude, { models: [], detail: "claude_models_unconfirmed" });
+  const { open } = await wizard([mac]);
+  const dialog = open({ device: mac.id, plan: "claude" });
+  expect(dialog.querySelector(".connect-app")).toBeTruthy();
+  expect(dialog.querySelector(".connect-logo")).toBeNull();
+  expect(dialog.querySelector("[data-focus=reload-claude]").textContent).toBe("Reload models");
+  expect(dialog.querySelector("code")).toBeNull();
 });

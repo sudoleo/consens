@@ -232,6 +232,9 @@ class Line:
         # A legacy program cannot check the browser's registration itself.
         self.placing = 0
         self.changing = False
+        self.sign_in_check = False
+        self.instance = ""
+        self.previous_login = None
         # Whether its program knows consens' models as helpers (connect_helpers.py).
         self.helpers = False
         # Whether it can have consens make pictures (connect_images.py).

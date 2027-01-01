@@ -1383,9 +1383,8 @@
     } else redraw();
     let turn = null, code = "";
     try {
-      const headers = { Authorization: `Bearer ${await window.auth.currentUser.getIdToken()}`, "Content-Type": "application/json" };
       const response = await App.connect.fetch(`/agent/chats/${encodeURIComponent(chatId)}/turns/${encodeURIComponent(turnId)}/pick`,
-        { method: "POST", headers, body: JSON.stringify({ answer, checks }) });
+        { method: "POST", auth: true, body: JSON.stringify({ answer, checks }) });
       const data = await response.json();
       if (response.ok) turn = data.turn;
       else code = data.code;
@@ -1868,7 +1867,7 @@
     const picked = catalogStatus === 'ready' ? selection() : null;
     if (!isPlanId(picked?.model_id) || !waitsHere(picked)) return null;
     const { field } = App.connect.sendBlocker(picked) || {};
-    return field && { field, message: `${field} ${App.t('Your message goes out when it is back.')}` };
+    return field && { field, message: `${field} ${App.connectOutbox.unconfirmed?.(picked.device_id) || App.t('Your message goes out when it is back.')}` };
   }
   // Nothing stands in the way of Send here either (connect-access.js `ahead`).
   function approvalNotice() {

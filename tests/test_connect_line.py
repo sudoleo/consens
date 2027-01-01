@@ -1875,7 +1875,7 @@ def test_installation_line_explains_missing_tools_before_trying_to_download(serv
         assert "PowerShell is restricted" in result.stderr and "InvalidOperation" not in result.stderr
 
 
-@pytest.mark.parametrize("version,installs", [("1.17.17", 2), ("1.17.19", 3), ("1.17.19", 4)])
+@pytest.mark.parametrize("version,installs", [("1.17.17", 2), ("1.17.19", 2), ("1.17.19", 3), ("1.17.19", 4)])
 def test_computer_sign_in_is_bound_before_relay_even_with_legacy_programs(server, version, installs):
     status = {"state": "ready", "subscription": "1" * 24}
     if installs >= 3:
@@ -1924,3 +1924,70 @@ def test_legacy_switch_cannot_pass_a_message_already_on_its_way(server):
     assert not line.changing
     assert line.providers["chatgpt"]["sign_in"] != previous
     assert server.ask(computer, "POST", "agent", json=message).result(5).status_code == 409
+
+
+def test_device_keeps_only_the_confirmed_registration_for_offline_delivery(server):
+    tag = "1" * 24
+    status = {"state": "ready", "sign_in": tag, "pending": "2" * 32}
+    computer = server.connected(hello={"installs": 4, "sign_in_check": 1, "instance": "f" * 24,
+                                       "providers": {"chatgpt": status}})
+
+    def shown():
+        return server.client.get("/agent/connect", headers=headers()).json()["devices"][0]
+
+    computer.close()
+    until(lambda: not shown()["online"])
+    saved = shown()
+    assert saved["providers"]["chatgpt"].get("sign_in") == tag
+    assert "pending" not in saved["providers"]["chatgpt"]
+    assert "instance" not in saved and "sign_in_check" not in saved
+    assert "f" * 24 not in str(server.repo.list(UID))
+
+
+def test_program_reports_its_local_registration_check_independently_of_installation(server):
+    computer = server.connected(hello={"installs": 4, "sign_in_check": 1, "instance": "e" * 24})
+    live = server.client.get("/agent/connect", headers=headers()).json()["devices"][0]
+    assert (live.get("sign_in_check"), live.get("instance")) == (1, "e" * 24)
+    assert live["id"] == computer.id
+
+
+def test_switch_requires_local_registration_check(server):
+    computer = server.connected(hello={"installs": 4, "providers": {"chatgpt": {"state": "ready", "sign_in": "e" * 24}}})
+    reply = server.ask(computer, "POST", "providers/chatgpt/login", json={"action": "start", "id": "a" * 32})
+    assert reply.result(2).status_code == 409
+
+
+def test_cancelled_legacy_attempt_keeps_the_same_confirmed_workspace(server):
+    status = {"state": "ready", "subscription": "1" * 24}
+    computer = server.connected(hello={"installs": 2, "providers": {"chatgpt": status}})
+    line = server.hub.get(UID, computer.id)
+    previous = line.providers["chatgpt"]["sign_in"]
+    for state in [{"state": "signing_in"}, {"state": "signed_out", "detail": "cancelled"}, status]:
+        computer.send(t="providers", providers={"chatgpt": state})
+        until(lambda: line.providers["chatgpt"]["state"] == state["state"])
+    assert line.providers["chatgpt"]["sign_in"] == previous
+
+
+def test_diagnostics_respect_local_account_check(server):
+    computer = server.connected(hello={"installs": 4, "providers": {"chatgpt": {"state": "ready", "sign_in": "e" * 24}}})
+    reply = server.ask(computer, "POST", "doctor/repair", json={"id": "chatgpt.switch"})
+    assert reply.result(2).status_code == 409
+
+
+def test_delayed_start_belongs_to_the_same_program_instance(server):
+    computer = server.connected(hello={"installs": 4, "sign_in_check": 1, "instance": "f" * 24})
+    start = {"action": "start", "id": "a" * 32, "instance": "e" * 24}
+    reply = server.ask(computer, "POST", "providers/chatgpt/login", json=start)
+    assert reply.result(2).status_code == 409
+
+
+def test_registration_arriving_after_hello_survives_an_early_disconnect(server, monkeypatch):
+    monkeypatch.setattr(router_module, "_saved", TTLCache(maxsize=100, ttl=60))
+    computer = server.connected(hello={"installs": 4, "sign_in_check": 1, "providers": {}})
+    line = server.hub.get(UID, computer.id)
+    until(lambda: computer.id in router_module._saved)
+    tag = "d" * 24
+    computer.send(t="providers", providers={"chatgpt": {"state": "ready", "sign_in": tag}})
+    until(lambda: line.providers.get("chatgpt", {}).get("sign_in") == tag)
+    computer.close()
+    until(lambda: server.repo.list(UID)[0]["providers"].get("chatgpt", {}).get("sign_in") == tag, seconds=2)

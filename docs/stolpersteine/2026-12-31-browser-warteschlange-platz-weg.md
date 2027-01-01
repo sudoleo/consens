@@ -15,3 +15,5 @@ exist.“ Wartedatei: `dev.ps1`, `Join-QueueLine` und `Get-RunsAhead`. Vermutet:
 Sperren hielt ein anderer Lauf die alte Datei für verwaist und löschte sie.
 
 **Vorschlag:** Fehlt die eigene Datei, legt der Lauf sie unter demselben Namen neu an.
+
+**Weiterer Beleg:** Am 01.01.2027 endete das Warten nach rund 17 Minuten mit derselben Meldung, während noch sechs andere Läufe vor der Prüfung standen. In diesem Lauf gab es vorher keine Meldung über einen bereits belegten Port.

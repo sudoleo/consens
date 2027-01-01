@@ -1459,3 +1459,26 @@ test("a Stop just after the answer ends withdraws only its automatic continuatio
   await stop(turn.client_request_id);
   assert.equal(next.app.later.of(chat)?.turn, turn.id, "a later click is independent");
 });
+
+for (const automatic of [false, true]) {
+  test("helpers after a limit keep the accounts from the decision, automatic: " + automatic, async t => {
+    const advance = alarm(t);
+    const setup = await computer(t, { later: soon });
+    const { app, server, drivers } = setup;
+    const person = await signing(setup, "chatgpt");
+    if (automatic) assert.equal((await always(server)).status, 200);
+    refuses(drivers.claude, REFILL);
+    const chat = await newChat(server);
+    const text = "delegate " + JSON.stringify([{ title: "Colour", model: GPT, task: "blue" }]);
+    await server.ask("POST", "/agent", question(chat, text));
+    const [turn] = await turnsOf(server, chat);
+    if (!automatic) assert.equal((await server.ask("POST", `/agent/chats/${chat}/later`, { turn: turn.id, question: "Go on." })).status, 200);
+    await until(() => app.later.of(chat));
+    person.id = "b";
+    await app.providers.refresh("chatgpt");
+    advance(app);
+    const [, result] = await ended({ app, turns: () => turnsOf(server, chat) });
+    assert.equal(drivers.chatgpt.log.length, 0);
+    assert.match(result.assistant_response, /another account|somebody else/i);
+  });
+}

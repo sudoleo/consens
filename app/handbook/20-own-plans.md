@@ -43,7 +43,7 @@ With [[Cancel switch]] available, [[Open again]] reopens OpenAI. [[Keep chatting
 
 If the account changed before a message arrived, nothing is sent. Check the account and send again. A waiting message may also need this after reconnecting an older computer. If the switch failed, choose [[Retry]] or [[Keep using this account]]. Approvals and limits stay with the identified workspace.
 
-On 1.17.17 choose [[Update Connect]] if offered. Otherwise, sign out first and sign in again. This ends the previous sign-in even if the new one fails. On 1.17.19 check for [[Cancel switch]]. Without it, an open sign-in may pause sending until it finishes or expires. Reload an old tab before switching.
+On 1.17.17 and the released 1.17.19, choose [[Update Connect]] if offered. Otherwise, sign out first and sign in again. This ends the previous sign-in even if the new one fails. Older versions can pause sending during sign-in. Reload an old tab before switching.
 
 ## Finish setup and choose the first model {#finish-plan-setup}
 words: Alles bereit, Loslegen, Modell fehlt, erstes Modell, beide Abos, welches Abo, five computers, fünf Computer, Zeile kopieren, PowerShell, Intel, ARM64

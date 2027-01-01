@@ -25,6 +25,7 @@ export const FAILURES = {
   device_offline: "The computer was not connected for too long.",
   signed_out: "Not signed in on this computer.",
   account_changed: "Somebody else may be signed in on this computer now.",
+  helper_account: "This helper needs a confirmed account. Ask the user to pause the task and resume it with the intended account.",
   task_changed: "The task was changed before this run began.",
   source_unreadable: "Could not read the local Git commit.",
   source_overtaken: "The Git commit changed again before this run began.",

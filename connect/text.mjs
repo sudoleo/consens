@@ -432,6 +432,7 @@ In a single chat you can always choose less, and change this later: consens-conn
   "doctor.plan_permission": ["Die Freigabe zur Nutzung des ChatGPT-Abos fehlt.", "Permission to use the ChatGPT plan is missing."],
   "doctor.claude_missing": ["Claude Code fehlt. Installiere es auf diesem Computer.", "Claude Code is missing. Install it on this computer."],
   "doctor.claude_api": ["Ein API-Schlüssel ist kein Claude-Abo.", "An API key is not a Claude plan."],
+  "doctor.claude_models_unconfirmed": ["Du bist bei Claude Code angemeldet. Lade die Modelle noch einmal.", "You’re signed in to Claude Code. Reload the models."],
   "doctor.claude_plan_unknown": ["Claude Code ist angemeldet. Prüfe, ob dein Abo Claude Code enthält.", "Claude Code is signed in. Check that your plan includes Claude Code."],
   "doctor.claude_free": ["Claude Code braucht ein bezahltes Abo.", "Claude Code needs a paid plan."],
   "doctor.account_unnamed": ["{name} meldet kein eindeutiges Konto. Melde dich dort neu an.", "{name} did not identify the account. Sign in there again."],

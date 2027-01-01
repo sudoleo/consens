@@ -47,6 +47,7 @@
   const once = helpers => [...new Map(helpers.map(helper => [helper.id, helper])).values()];
 
   function doing(helper, device) {
+    if (helper.code === "helper_account") return App.t("Check the account, then pause and resume the task.");
     if (helper.code === "cancelled") return App.t("Stopped");
     if (helper.away) return App.t("No connection right now");
     if (helper.waiting) return App.t("Waiting for you");

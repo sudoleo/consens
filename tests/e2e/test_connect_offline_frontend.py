@@ -38,6 +38,7 @@ class Away(Computer):
 
     def __init__(self, *devices, **more):
         super().__init__(*devices, **more)
+        self.devices[0]["providers"]["chatgpt"]["sign_in"] = "a" * 24
         self.begun = []
 
     def begin(self, sent):
@@ -177,6 +178,7 @@ def test_a_chat_opened_before_can_be_read_and_written_to(browser, phase4_server,
         page.evaluate("() => App.connect.load({ force: true })")
         page.wait_for_timeout(300)
         assert [body["question"] for body in computer.begun] == ["Und wenn der Index sinkt?"]
+        assert computer.begun[0]["sign_in"] == "a" * 24
         wait_records(page, "outbox", [])
     finally:
         context.close()

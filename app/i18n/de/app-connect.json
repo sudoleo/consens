@@ -1,4 +1,7 @@
 {
+  "You’re signed in to Claude Code. The models couldn’t be confirmed yet.": "Du bist bei Claude Code angemeldet. Welche Modelle du nutzen kannst, ist noch unklar.",
+  "Check the account, then pause and resume the task.": "Prüfe das Konto. Pausiere die Aufgabe und setze sie dann fort.",
+  "Check the ChatGPT account and send again when your computer is online. Your draft stays here.": "Prüfe das ChatGPT-Konto und sende erneut, sobald dein Computer online ist. Dein Entwurf bleibt hier.",
   "Automatic isn’t available. Choose a model.": "Automatisch ist nicht verfügbar. Wähle ein Modell.",
   "Automatic isn’t available. Your next message will use {model}.": "Automatisch ist nicht verfügbar. Deine nächste Nachricht geht an {model}.",
   "Use your plans automatically?": "Deine Abos automatisch nutzen?",

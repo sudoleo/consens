@@ -544,7 +544,7 @@ export class Planned {
       this.runs.start(task.chat, {
         request, question: order.text, files: [], provider, model, modelId: order.modelId, effort: order.effort, effortId: order.effortId, label: this.providers.label(provider, model),
         place: this.access.place(this.store.known(task.chat), order.project), device, signed: true, signedIn: this.providers.now(), timezone: zoneNow(), check,
-        agreed: { who: order.who, folder_at: order.folder_at }, planned: { task: task.id, due, order, revision, fresh: this.freshen(task), quiet },
+        agreed: { who: order.who, folder_at: order.folder_at, scheduled: true }, planned: { task: task.id, due, order, revision, fresh: this.freshen(task), quiet },
       });
     } catch (error) {
       // It has had its time all the same: how far it got nobody can say.
@@ -819,9 +819,11 @@ export class Planned {
   }
 
   /** Whose plans and which folder a click that was just made is for. */
-  async agreed(read, chat) {
+  async agreed(read, chat, helpers = true) {
     const target = copyTarget(this.store.known(chat), read.project);
-    const agreed = await agree(this.providers, { plans: plansOf(read), path: this.folderPath(read.project) });
+    // A helper can be chosen long after this click. Only creation and
+    // resuming a paused task confirm additional accounts.
+    const agreed = await agree(this.providers, { plans: plansOf(read), helpers, path: this.folderPath(read.project) });
     return { ...agreed, target };
   }
 
@@ -845,7 +847,7 @@ export class Planned {
     const version = initial.order;
     const home = initial.chat;
     const copy = home && this.store.known(home)?.twin?.id;
-    const now = await this.agreed(this.read(given, asked, initial), home);
+    const now = await this.agreed(this.read(given, asked, initial), home, !initial.enabled && given.enabled === true);
     if (home && this.store.known(home)?.twin?.id !== copy) refuse("folder_changed");
     const task = this.find(id);
     if (task.order !== version) refuse("task_changed");

@@ -1711,9 +1711,8 @@ export class Runs {
     }
     const overtaken = planned && !run.begun ? this.plans.overtaken(planned) : "";
     if (overtaken) return { k: "failed", code: overtaken };
-    // A helper may be on a plan that the order itself does not use.
-    if (parent && !(provider in agreed.who)) return null;
     if (!departs(this.gate.providers, agreed, { plans: [provider] })) return null;
+    if (parent && agreed.scheduled) return { k: "failed", code: "helper_account" };
     return this.changedLogin(run);
   }
 

@@ -289,7 +289,7 @@ Notiz]` und, solange der Agent das Gedächtnis ändern darf, `memory` mit den Ke
 und `memory_update: {prompt, description, schema}` ([Gedächtnis](#gedächtnis)). Ist es gerade nicht
 lesbar, 503: Er arbeitet mit dem weiter, was er weiß.
 
-`Device` = `{id, name, platform, version, online, last_seen_at, update_required, access, awaiting?: "access",
+`Device` = `{id, name, platform, version, online, last_seen_at, update_required, access, awaiting?: "access", sign_in_check?, instance?,
 providers: {claude: Provider, chatgpt: Provider, gemini: Provider}}`
 
 `Provider` = `{state, detail, account, subscription?, sign_in?, plan, models, usage, usage_at, path?, target?, resets_at?, download_mb?, busy?, pending?, attempt?, models_stale?, host?}`
@@ -335,29 +335,43 @@ providers: {claude: Provider, chatgpt: Provider, gemini: Provider}}`
   Der Rechner bildet die 24 kleinen Hex-Zeichen mit demselben Verfahren über
   `chatgpt.login:` und die lokale Registrierungskennung. Eine neue Anmeldung
   ändert `sign_in` auch bei gleichem Workspace. Eine Token-Erneuerung oder ein
-  Neustart lässt die Kennung unverändert. Sie bleibt auf der offenen Leitung.
+  Neustart lässt die Kennung unverändert. Bei `sign_in_check: 1` bleibt sie für die
+  Offline-Warteschlange beim letzten Gerätestand gespeichert. Bei Verbindungsende zählt
+  eine neue Kennung auch innerhalb der ersten Minute. Die zufällige Prozesskennung
+  `instance` und die Versuchskennung bleiben auf der offenen Leitung.
   Der Tab vergleicht sie nach einem Wechsel mit seinem gespeicherten Stand.
   Die Bestätigung des bisherigen Kontos gilt nur für den angezeigten Versuch.
   Die Seite hält die Kennung beim Senden fest, auch vor Freigaben, Uploads und für wartende
   Nachrichten. Sie steht im Auftrag vor dessen Signatur. Der Server vergleicht vor der Weitergabe,
   das Programm beim Eingang und unmittelbar vor dem Start mit der aktiven Registrierung.
   Auch Fortsetzen, Wiederholen, parallele Antworten, Automatik, Nebenchat und Gegenprüfungen zählen.
+  Bei Antwortauswahl und Kürzen erfasst `connect.fetch` die Anmeldung vor der Browserautorisierung.
+  Eine reine Pause und reine Projektanweisungen enthalten kein zusätzliches Kontofeld.
   Bei Abweichung oder fehlender Kennung trotz aktiver Anmeldung folgt `409 sign_in_changed`.
   Der Entwurf bleibt erhalten. Erneut senden ist eine neue Wahl. `recover_only` liest nur.
-  Helfer übernehmen den Stand ihres Auftrags. Bei gespeicherten Aufgaben und automatischen
+  Helfer übernehmen den Stand ihres Auftrags. Beim Anlegen und Fortsetzen einer geplanten
+  Aufgabe werden auch die Identitäten der für Helfer verfügbaren Anbieter lokal festgehalten.
+  Fehlt eine passende Bestätigung, auch bei älteren Aufgaben, entfällt nur dieser Helfer.
+  Nach Prüfung der Konten die Aufgabe pausieren und fortsetzen. Eine Textänderung genügt
+  dafür nicht. Beim Fortsetzen nach einem Limit gilt für Helfer die Zuordnung beim Klick,
+  bei automatischer Fortsetzung die der ursprünglichen Nachricht. Bei gespeicherten Aufgaben und automatischen
   Fortsetzungen gilt die Zustimmung zum bestätigten Workspace. Damit bleibt eine Erneuerung
   derselben Anmeldung möglich. Verbrauch und Sperrfrist werden lokal je Identität aufbewahrt.
   Ohne eindeutige Workspace-Zuordnung bleibt eine neue Registrierung getrennt.
-  1.17.17 (`installs: 2`) kennt keine Registrierungskennung. Für alte Programme ohne diese Angabe
+  1.17.17 und die veröffentlichte 1.17.19 (`installs: 2`) kennen keine Registrierungskennung. Für alte Programme ohne diese Angabe
   verwendet der Server pro zusammenhängender Anmeldung auf der offenen Verbindung eine zufällige
-  Kennung. Eine Neuverbindung kann deshalb erneutes Senden erfordern. Der Vergleich am Rechner
-  setzt ein Programm mit dieser Prüfung voraus. Maßgeblich sind die gemeldeten Fähigkeiten,
-  auch bei 1.17.19. Eine alte Seite ohne Kennung muss vor dem Senden neu geladen werden.
+  Kennung. Nur nach ausdrücklich gemeldetem Abbruch beim selben bestätigten Abo bleibt
+  sie erhalten. Eine Neuverbindung kann erneutes Senden erfordern. Fehlt bei der Offline-Eingabe
+  eine sichere Zuordnung zum angemeldeten Konto, bleibt der Entwurf zum späteren Senden
+  im Feld. Der abschließende Vergleich am Rechner wird ausdrücklich durch `sign_in_check: 1`
+  gemeldet. Eine alte Seite ohne Kennung muss vor dem Senden neu geladen werden.
 - `plan`: kurzes Wort (`max`, `plus`) oder leer
 - `models`: `[{id, label, efforts: [..], default}]`, höchstens 30
 - Nach dem Anmelden liest das Programm Zustand und Modelle zusammen neu. Solange es darauf wartet, bleibt
   `signing_in` sichtbar. Eine verspätete Antwort von davor zählt nicht. Auch bei `ready` kann die Liste leer
-  sein. Bei einem vorübergehenden Abruffehler bleibt die letzte bestätigte Liste desselben Kontos
+  sein. `claude_models_unconfirmed` bedeutet, dass Claude Code die Anmeldung bestätigt hat,
+  die Modelle aber noch nicht feststehen. „Modelle neu laden“ fragt Claude Code erneut.
+  Bei einem vorübergehenden Abruffehler bleibt die letzte bestätigte Liste desselben Kontos
   mit `models_stale: true` erhalten. Bei einer leeren oder veralteten Liste prüft das Programm auf
   Nachfrage schon nach zehn Sekunden erneut.
 - `usage`: `[{window: "five_hour"|"seven_day", used: 0..1, resets_at}]`
@@ -554,7 +568,7 @@ vor dem Server den Close-Code verschlucken. Eine neue Verbindung desselben
 Rechners ersetzt die alte.
 
 Rechner → Server
-- `hello {protocol: 2, version, name, platform, providers, access, check, files?: true, consens_helpers?: true, consens_images?: true, consens_memory?: true, consens_chats?: true, consens_cloud?: true, projects?: 1, undo?: 1, copies?: 2, schedules?: 3, later?: 2, shorten?: 1, guides?: 1, coordinates?: 1, installs?: 3, git?: 1, carried?: 1, auto?: 1, browser?: 1, simulator?: 1, load?: 1, usage?: 2, warm?: 1}`
+- `hello {protocol: 2, version, name, platform, providers, access, check, files?: true, consens_helpers?: true, consens_images?: true, consens_memory?: true, consens_chats?: true, consens_cloud?: true, projects?: 1, undo?: 1, copies?: 2, schedules?: 3, later?: 2, shorten?: 1, guides?: 1, coordinates?: 1, installs?: 4, sign_in_check?: 1, instance?, git?: 1, carried?: 1, auto?: 1, browser?: 1, simulator?: 1, load?: 1, usage?: 2, warm?: 1}`
   (`access`: [Stufen](#an-echten-projekten-arbeiten), `check`: [Prüfer](#prüfer), `files`:
   [Dateien mit `@`](#dateien-mit-), `projects`: [Laufende Projekte](#laufende-projekte),
   `undo`: [Zurücknehmen](#zurücknehmen), `copies`: [Ein Chat in eigener Kopie](#ein-chat-in-eigener-kopie),
@@ -1738,7 +1752,7 @@ Fehler als `{error, code}`, Codes: `device_offline | signed_out | limit_reached 
 not_eligible | model_unavailable | provider_busy | provider_error | program_error |
 sandbox_unavailable | busy | cancelled | interrupted | session_uncertain | checkout_changed | update_required |
 too_large | disk_full | folder_gone | copy_large | base_gone | base_unfit | setup_failed | copy_incomplete | review_unreadable | hold_timeout |
-program_outdated | declined | cut_short | account_changed | task_changed | clock_changed | source_unreadable | source_overtaken | too_late`, bei einem Helfer von consens auch
+program_outdated | declined | cut_short | account_changed | helper_account | task_changed | clock_changed | source_unreadable | source_overtaken | too_late`, bei einem Helfer von consens auch
 `allowance_reached | not_allowed | cloud_unavailable | cloud_time_over | cloud_busy`
 (die letzten drei nur beim [Cloud-Rechner](#der-cloud-rechner-als-helfer)). `account_changed` gibt es nur bei vorher Bestelltem: Jetzt ist vielleicht ein
 anderes Konto angemeldet, gesendet wurde nichts. Ebenso nur bei einer
@@ -7369,14 +7383,16 @@ mehreren bereiten Abos ohne ausdrückliche Wahl fragt der Dialog nach. Ist das
 Abo leer, zählt das späteste erschöpfte Zeitfenster, sonst `resets_at` des
 Anbieters in Millisekunden. Ein anderes Abo braucht einen Klick. Eine leere
 Modellliste lässt sich neu laden. Beim ChatGPT-Kontowechsel startet die Seite
-nur die Anmeldung. Ab `installs: 4` zeigt sie das bisherige Konto im Dialog und beim Schreiben.
+nur die Anmeldung. Mit `installs: 4` und `sign_in_check: 1` zeigt sie das bisherige Konto im Dialog und beim Schreiben.
 „Im Chat weiterschreiben“ schließt nur den Dialog. „Wechsel abbrechen“, × und Neuladen des
 startenden Tabs fordern den Abbruch an. Bis zur Bestätigung bleibt die Kennung erhalten. Beim Neuladen hilft die
 in diesem Tab gemerkte Kennung, falls die Anfrage beim Verlassen verloren ging. Das gilt auch
-für die erste Anmeldung. Ohne Kontakt zum Computer ist keine Bestätigung möglich. Der alte
+für die erste Anmeldung. Die Web Locks API trennt den startenden Tab von seiner Kopie.
+Eine neue `instance` beendet die Warteansicht. Ein verspäteter Start mit der alten Kennung
+wird verworfen. Ohne Kontakt zum Computer ist keine Bestätigung möglich. Der alte
 Aufruf ohne Versuchskennung kann ab `installs: 4` kein bestehendes Konto wechseln. Dazu die
 Seite neu laden. Bei Stufe 3 ist ein Wechsel möglich, währenddessen kann das Senden gesperrt
-sein. Stufe 2 erfordert ein Update oder vorherige Abmeldung. Das Schließen des
+sein. Stufe 2 sowie Stufe 4 ohne örtliche Prüfung erfordern ein Update oder vorherige Abmeldung. Das Schließen des
 OpenAI-Tabs kann der Rechner nicht erkennen. Das bisherige Konto bleibt ohne Wartezeit nutzbar.
 Laufende ChatGPT-Arbeit sperrt den Wechsel beim Start und nochmals unmittelbar vor dem Speichern. Nach einem erfolglosen Wechsel
 zeigen Einstellungen und Einrichtung das bisherige Konto. Der Dialog bietet

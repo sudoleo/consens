@@ -11,7 +11,7 @@ import { UNKNOWN } from "../../connect/providers/index.mjs";
 import { computer, newChat, tempDir, until } from "./helpers.mjs";
 
 /** Who is signed in where; `chosen` as in providers/index.mjs. */
-const signedIn = (who) => ({ who, now: () => ({ ...who }), chosen: async (plan, then) => (then[plan] === who[plan] ? who[plan] : UNKNOWN), account: (plan) => who[plan] ?? "" });
+const signedIn = (who) => ({ ids: [], who, now: () => ({ ...who }), chosen: async (plan, then) => (then[plan] === who[plan] ? who[plan] : UNKNOWN), account: (plan) => who[plan] ?? "" });
 
 test("the same account in the same folder holds, also after a restart", async (t) => {
   const folder = path.join(tempDir(t), "project");

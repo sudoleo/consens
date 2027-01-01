@@ -105,13 +105,6 @@
   function write(element, text) {
     if (element.textContent !== t(text)) element.textContent = text;
   }
-  function mark(plan) {
-    const holder = node("span", "connect-mark");
-    holder.setAttribute("aria-hidden", "true");
-    const logo = App.createModelMark?.(PROVIDERS[plan].family);
-    if (logo) holder.append(logo);
-    return holder;
-  }
   // A coloured dot and quiet words: the one way a state is shown here.
   function stateLine(tone, words) {
     const line = node("p", "connect-state");
@@ -457,14 +450,13 @@
     return title;
   };
   const lead = text => node("p", "connect-lead", text);
-  function big(label, run, { icon = "", logo = "", light = false, href = "", focus = "main" } = {}) {
+  function big(label, run, { icon = "", light = false, href = "", focus = "main" } = {}) {
     const press = href ? toProgram(node("a", "connect-btn"), href) : button("connect-btn");
     if (run) press.addEventListener("click", run);
     press.classList.toggle("is-light", light);
     if (!light) press.dataset.main = "";
     press.dataset.focus = focus;
     if (icon) press.append(scene.icon(icon));
-    if (logo) press.append(mark(logo));
     press.append(node("span", "", label));
     return press;
   }
@@ -1018,7 +1010,7 @@
   }
   function drawClaude() {
     const detail = detailText(planState("claude").detail);
-    const stage = scene.stage({ platform: system(), plans: ["claude"], low: true });
+    const stage = scene.stage({ platform: system(), low: true });
     const automatic = foot(node("span", "", "After you sign in, this window updates automatically."), link("connect-link", "Show how", PROVIDERS.claude.signIn));
     const status = flow.claudeCheck?.device === flow.device && flow.claudeCheck.status;
     const result = node("div", "connect-signin-result");
@@ -1104,7 +1096,14 @@
   async function reloadModels() {
     const run = setupRun;
     flow.error = "";
-    if (!await connect.load({ force: true }) && run === setupRun) flow.error = "Couldn’t load the models. Check your connection and try again.";
+    try {
+      if (planState("claude").detail === "claude_models_unconfirmed" && computer().installs >= 4) {
+        await connect.ask(flow.device, "POST", "/providers/claude/check", {});
+      }
+      if (!await connect.load({ force: true, afterPairing: true })) throw new Error();
+    } catch {
+      if (run === setupRun) flow.error = "Couldn’t load the models. Check your connection and try again.";
+    }
     if (run === setupRun) draw();
   }
 
@@ -1129,6 +1128,7 @@
   }
 
   const busyReason = "ChatGPT is still working. Wait for it to finish before switching accounts.";
+  const canSwitch = device => device.installs === 3 || device.localCheck;
   const legacyNotice = "To switch accounts with this version of Connect, sign out of ChatGPT first and then sign in again.";
   // A lost login request leaves no trace at the provider. Keep the unresolved
   // choice separate from the current view, even when visiting another computer.
@@ -1192,7 +1192,7 @@
     return App.connectDetail?.("chatgpt", result.detail) || detailText(result.detail) || "The account switch failed.";
   }
   const pendingLogin = () => planState("chatgpt").pending || flow.asked.chatgpt?.id;
-  const control = (device, action, id) => connect.ask(device, "POST", "/providers/chatgpt/login", { action, id });
+  const control = (device, action, id, instance) => connect.ask(device, "POST", "/providers/chatgpt/login", { action, id, instance });
 
   function drawChatGPT() {
     const provider = planState("chatgpt");
@@ -1200,7 +1200,7 @@
     const installing = provider.downloading || provider.state === "installing";
     const reopen = big("Open again", () => manageLogin("reopen"), { focus: "login" });
     reopen.disabled = Boolean(provider.busy);
-    return [scene.stage({ platform: system(), plans: ["chatgpt"], low: true }),
+    return [scene.stage({ platform: system(), low: true }),
       body(headline(keeping ? "Switch ChatGPT accounts" : "Sign in to ChatGPT"),
         keeping && lead(usingAccount(provider)),
         lead(flow.error || (installing ? "Downloading Codex (about 150 MB)…" : provider.busy ? busyReason
@@ -1217,7 +1217,7 @@
     flow.error = "";
     try {
       await control(device, action, id);
-      if (action === "cancel" && owned.get(device) === id) owned.delete(device);
+      if (action === "cancel") release(device, id);
       if (run !== setupRun || device !== flow.device) return;
       if (action === "cancel") {
         if (flow.asked.chatgpt?.id === id) delete flow.asked.chatgpt;
@@ -1256,7 +1256,7 @@
       renderSettings();
       draw();
     }, "keep");
-    return [scene.stage({ platform: system(), plans: ["chatgpt"], low: true }),
+    return [scene.stage({ platform: system(), low: true }),
       body(headline("ChatGPT account unchanged"), lead(retained(provider)), lead(provider.busy ? busyReason : switchReason(result)),
         end(retry, foot(keep, flow.scope === "both" && usable("claude") && usePlan("claude"))))];
   }
@@ -1284,7 +1284,7 @@
     }
     const chatgpt = chosen === "chatgpt";
     const provider = planState("chatgpt");
-    const retry = plans.includes("chatgpt") && computer().installs >= 3 && !provider.busy && !provider.modelsStale
+    const retry = plans.includes("chatgpt") && canSwitch(computer()) && !provider.busy && !provider.modelsStale
       && !switchResult(computer()) && detailText(provider.detail);
     const note = chatgpt && !retry && !welcomed() ? (App.tokenBudget?.view?.()?.state === "out"
       ? t("Messages to ChatGPT count towards your plan. From {time} other AIs can check answers too.", { time: App.tokenBudget.resetInfo().clock })
@@ -1303,6 +1303,12 @@
     const words = say();
     const wanted = requested();
     if (wanted.every(usable)) return drawReady(wanted);
+    if (flow.plan === "claude" && planState("claude").detail === "claude_models_unconfirmed") {
+      return [scene.stage({ platform: system(), low: true }),
+        body(headline("Claude Code"), lead(App.connectDetails.claude_models_unconfirmed),
+          end(big("Reload models", reloadModels, { focus: "reload-claude" }),
+            flow.error && foot(lead(flow.error)), flow.scope === "both" && usable("chatgpt") && usePlan("chatgpt")))];
+    }
     const alternatives = wanted.some(plan => ["limited", "ready", "error"].includes(planState(plan).state));
     const plans = alternatives ? [...wanted, ...connect.allowed().filter(id => !wanted.includes(id) && usable(id))] : wanted;
     const ready = plans.filter(usable);
@@ -1341,7 +1347,7 @@
       else if (state === "signing_in" || flow.asked[plan]) rows.append(planRowIn(plan, words.signing, quiet("Open again", () => login(plan, flow.device), "login")));
       else if (detail === "not_eligible") rows.append(planRowIn(plan, "OpenAI hasn’t enabled this account for consens", quiet("Other account", () => login(plan, flow.device), "login")));
       else {
-        signIn = big("Continue with ChatGPT", () => login(plan, flow.device), { logo: plan, light: Boolean(chosen), focus: "login" });
+        signIn = big("Continue with ChatGPT", () => login(plan, flow.device), { light: Boolean(chosen), focus: "login" });
         if (!note) note = App.connectDetail(plan, detail, state) || (state === "error" || detail === "provider_error" ? FAILED : "");
       }
     }
@@ -1434,14 +1440,14 @@
     const attempt = { device, detail, account, subscription, signIn, previous: previous?.at, switching: ["ready", "limited"].includes(state) || changingAccount(device), at: Date.now() };
     if (computer().installs >= 4) attempt.id = crypto.randomUUID().replaceAll("-", "");
     // Opening the browser again while signing in must keep the original account markers.
-    if (attempt.id) owned.set(device, attempt.id);
-    if (attempt.id || ["ready", "limited"].includes(state)) markSwitch(device, { at: attempt.at, subscription, signIn, id: attempt.id });
+    if (attempt.id) own(device, attempt.id);
+    if (attempt.id || ["ready", "limited"].includes(state)) markSwitch(device, { at: attempt.at, subscription, signIn, id: attempt.id, instance: computer().instance });
     flow.asked[plan] = attempt;
     renderSettings();
     draw();
     try {
       if (attempt.id) {
-        await control(device, "start", attempt.id);
+        await control(device, "start", attempt.id, computer().instance || undefined);
         await connect.load({ force: true, afterPairing: true });
       } else await connect.request("POST", `/agent/connect/devices/${encodeURIComponent(device)}/providers/${plan}/login`);
     } catch (error) {
@@ -1764,7 +1770,39 @@
 
   // This tab owns its attempts, including one minimized into the chat. The
   // dialog can be rebuilt or replaced without losing a delayed request.
-  const owned = new Map(), cancelling = new Set();
+  const owned = new Map(), unlock = new Map(), cancelling = new Set();
+  const lockName = id => "consens.login." + id;
+
+  function own(device, id) {
+    release(device, owned.get(device));
+    owned.set(device, id);
+    if (!navigator.locks) return;
+    const held = new Promise(resolve => unlock.set(id, resolve));
+    navigator.locks.request(lockName(id), () => held).catch(() => {});
+  }
+
+  function release(device, id) {
+    if (owned.get(device) !== id) return;
+    unlock.get(id)?.();
+    unlock.delete(id);
+    owned.delete(device);
+  }
+
+  // A duplicated tab inherits sessionStorage but not its owner's Web Lock.
+  function recover(device, id) {
+    const current = () => pendingSwitches().get(device)?.id === id && !owned.has(device);
+    if (!navigator.locks) {
+      if (performance.getEntriesByType?.("navigation")[0]?.type === "navigate") markSwitch(device, null);
+      else cancelLeftOpen(device, id);
+      return;
+    }
+    navigator.locks.request(lockName(id), { ifAvailable: true }, lock => {
+      if (!current() || cancelling.has(id)) return;
+      if (!lock) markSwitch(device, null);
+      else return cancelLeftOpen(device, id);
+    }).catch(() => {});
+  }
+
   function abandonLogin() {
     const device = flow.device;
     const id = flow.asked.chatgpt?.id || owned.get(device);
@@ -1780,7 +1818,7 @@
     try {
       await control(device, "cancel", id);
       if (!sameUser(user)) return;
-      if (owned.get(device) === id) owned.delete(device);
+      release(device, id);
       if (pendingSwitches().get(device)?.id === id) markSwitch(device, null);
       await connect.load({ force: true, afterPairing: true });
     } catch {
@@ -1796,13 +1834,22 @@
       const provider = device.providers.chatgpt;
       const saved = pendingSwitches().get(device.id);
       if (!saved?.id || !provider) continue;
-      if (provider.attempt?.id === saved.id || switched(saved, provider)) {
-        owned.delete(device.id);
+      // Only a different program instance establishes that a pending
+      // request is gone. Reconnecting to the same process does not.
+      if (saved.instance && device.instance && saved.instance !== device.instance && !provider.pending) {
+        release(device.id, saved.id);
+        markSwitch(device.id, null);
+        if (flow.asked.chatgpt?.id === saved.id) {
+          delete flow.asked.chatgpt;
+          flow.error = "";
+        }
+      } else if (provider.attempt?.id === saved.id || switched(saved, provider)) {
+        release(device.id, saved.id);
         markSwitch(device.id, provider.attempt?.result === "canceled" ? { kept: provider.attempt.at } : null);
       } else if (owned.get(device.id) !== saved.id) {
         // The list can arrive before the delayed start. Cancel the id even
         // when there is no pending field in that first snapshot.
-        cancelLeftOpen(device.id, saved.id);
+        recover(device.id, saved.id);
       }
     }
   }
@@ -2305,7 +2352,7 @@
     value.append(node("span", "", left?.words || (provider.state === "limited" ? "Used up" : "")), scene.icon("chevron"));
     row.append(...planCells(plan, tariff, value));
     item.append(row);
-    const legacy = plan === "chatgpt" && device.installs < 3;
+    const legacy = plan === "chatgpt" && !canSwitch(device);
     const upgrade = legacy && canUpgrade(device);
     if (legacy && !provider.busy && !switchResult(device)) {
       row.querySelector(".connect-plan-words").append(node("small", "", upgrade ? "Update Connect before switching accounts." : legacyNotice));
@@ -2472,9 +2519,9 @@
     const user = connect.user();
     const device = connect.devices().find(item => item.id === id);
     if (!device?.providers.chatgpt || device.providers.chatgpt.busy) return;
-    if (device.installs < 3) return canUpgrade(device) ? update(id) : undefined;
+    if (!canSwitch(device)) return canUpgrade(device) ? update(id) : undefined;
     const agreed = await App.confirmConnectSwitch(device.name);
-    if (!agreed || user !== connect.user() || !connect.devices().some(item => item.id === id && item.online && item.installs >= 3 && !item.providers.chatgpt?.busy)) return;
+    if (!agreed || user !== connect.user() || !connect.devices().some(item => item.id === id && item.online && canSwitch(item) && !item.providers.chatgpt?.busy)) return;
     open({ opener, plan: "chatgpt", device: id, switching: true });
     login("chatgpt", id);
   }
@@ -2513,7 +2560,7 @@
       account = connect.user?.();
       if (previous && previous !== account) {
         switches = null;
-        owned.clear();
+        for (const [device, id] of owned) release(device, id);
         try { sessionStorage.removeItem(SWITCH_KEY); } catch (_) { /* no storage */ }
         if (App.planOffer?.forgetSetup) App.planOffer.forgetSetup();
         else {

@@ -138,12 +138,28 @@ def _legacy_registration(line, said, previous):
     # A connection-local label also changes on reconnect. Even signing back in
     # to the same subscription must not release an old outbox message.
     current = said.get("chatgpt", {})
+    if line.sign_in_check:
+        return
+    if line.installs >= 4:
+        line.changing = bool(current.get("pending"))
+        return
     if line.installs not in (2, 3):
         return
+    old = previous.get("chatgpt", {})
     line.changing = current.get("state") in ("installing", "signing_in")
+    if line.changing:
+        if old.get("subscription") and old.get("sign_in"):
+            line.previous_login = old
+        return
+    # Only an explicit cancellation followed by the same subscription can
+    # restore a legacy label. A successful new login gets a fresh one.
+    if current.get("state") == "signed_out" and current.get("detail") == "cancelled":
+        return
+    if old.get("detail") == "cancelled" and line.previous_login:
+        old = line.previous_login
+    line.previous_login = None
     if current.get("sign_in") or current.get("state") not in ("ready", "limited"):
         return
-    old = previous.get("chatgpt", {})
     if old.get("subscription") == current.get("subscription") and old.get("account") == current.get("account"):
         current["sign_in"] = old.get("sign_in")
     current["sign_in"] = current.get("sign_in") or secrets.token_hex(12)
@@ -332,6 +348,7 @@ def list_computers(request: Request):
                    **({"guides": line.guides} if line is not None and line.guides else {}),
                    **({"coordinates": line.coordinates} if line is not None and line.coordinates else {}),
                    **({"note_images": True} if line is not None and line.note_images else {}),
+                   **({"sign_in_check": 1, "instance": line.instance} if line is not None and line.sign_in_check else {}),
                    **({"installs": line.installs} if line is not None and line.installs else {}),
                    **({"git": line.git} if line is not None and line.git else {}),
                    **({"carried": line.carried} if line is not None and line.carried else {}),
@@ -821,6 +838,10 @@ async def computer_line(websocket: WebSocket):
     line.coordinates = connect_state.coordinates_of(hello.get("coordinates"))
     line.note_images = hello.get("note_images") is True
     line.installs = connect_state.installs_of(hello.get("installs"))
+    line.sign_in_check = type(hello.get("sign_in_check")) is int and hello["sign_in_check"] == 1
+    instance = hello.get("instance")
+    if line.sign_in_check and isinstance(instance, str) and re.fullmatch(r"[a-f0-9]{24}", instance):
+        line.instance = instance
     _legacy_registration(line, line.providers, {})
     line.git = connect_state.git_of(hello.get("git"))
     line.carried = connect_state.carried_of(hello.get("carried"))
@@ -853,8 +874,8 @@ async def computer_line(websocket: WebSocket):
         line.lost()
         if hub.get(device.uid, device.device_id) is None:
             live_board.computer_away(device.uid, device.device_id)
+            await asyncio.shield(_save(device, {**line.unsaved, "providers": line.providers}, local=line.sign_in_check))
         logging.info("Connect line closed device=%s", device.device_id)
-        await asyncio.shield(_save(device, {**line.unsaved, "providers": line.providers}))
 
 
 @router.websocket("/connect/view")
@@ -1135,7 +1156,7 @@ async def _keep(line: Line) -> None:
         if (recheck or line.unsaved) and line.device.device_id not in _saved:
             # The list of models stays shown while the computer is off.
             fields, line.unsaved = {**line.unsaved, "providers": line.providers}, {}
-            await _save(line.device, fields)
+            await _save(line.device, fields, local=line.sign_in_check)
         await asyncio.sleep(ACCESS_SECONDS)
 
 
@@ -1179,20 +1200,25 @@ def _read_ahead(uid: str) -> None:
         pass
 
 
-async def _save(device, fields: dict) -> None:
-    """Note what the computer said and that it was here, or nothing when that
-    was done within the last minute."""
-    if device.device_id not in _saved:
-        _saved[device.device_id] = True
-        await _in_background(_note_seen, device, fields)
+async def _save(device, fields: dict, *, local=False) -> None:
+    """At most once a minute, except for a final registration change."""
+    providers = fields.get("providers") or {}
+    registration = providers.get("chatgpt", {}).get("sign_in") if local else None
+    if device.device_id not in _saved or (local and providers and _saved.get(device.device_id) != registration):
+        _saved[device.device_id] = registration
+        await _in_background(_note_seen, device, fields, local)
 
 
-def _note_seen(device, fields: dict) -> None:
-    # Local paths and setup identifiers belong only on the owner's live connection.
+def _note_seen(device, fields: dict, local=False) -> None:
+    # Offline messages may keep the device-scoped label only when the
+    # computer compares it. A relay-generated label expires with the line.
+    omit = {"path", "target", "pending", "downloading"}
+    if not local:
+        omit.add("sign_in")
     if "providers" in fields:
         fields = {**fields, "providers": {
             name: {key: ({k: v for k, v in value.items() if k != "id"} if key == "attempt" else value)
-                   for key, value in status.items() if key not in ("path", "target", "sign_in", "pending", "downloading")}
+                   for key, value in status.items() if key not in omit}
             for name, status in fields["providers"].items()
         }}
     try:
@@ -1469,6 +1495,12 @@ async def pass_through(request: Request, device_id: str, path: str):
 
     # Recheck after the last await. From here through admission a legacy
     # account switch cannot overtake the request on its way to the computer.
+    login = route.pattern == "providers/chatgpt/login" and _fields(body).get("action") == "start"
+    repair = route.pattern == "doctor/repair" and _fields(body).get("id") in ("chatgpt.switch", "chatgpt.login")
+    if login and line.instance and _fields(body).get("instance") != line.instance:
+        return refuse("sign_in_changed")
+    if (login or repair) and not line.sign_in_check and line.providers.get("chatgpt", {}).get("state") in ("ready", "limited"):
+        return refuse("sign_in_changed")
     placing = route.pattern in _STARTS and request.method in ("POST", "PATCH")
     if placing:
         fields = _fields(body)

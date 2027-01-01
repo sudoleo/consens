@@ -89,6 +89,7 @@ SIGN_IN_ELSEWHERE = {
     "Finish signing in to {service} in the other window, then return here.",
     "Sign in to Claude", "After you sign in, this window updates automatically.",
     "Sign in to ChatGPT", "Cancel sign-in", "Show sign-in", "Close and cancel sign-in",
+    "You’re signed in to Claude Code. The models couldn’t be confirmed yet.",
     "Claude Code is signed in, but Connect can’t confirm a paid Claude plan. Check your plan or choose another account.",
     "Sign in with OpenAI", "consens opens OpenAI’s sign-in page on {computer}. Your chats stay here.",
     "Sign in with OpenAI on {computer}.", "ChatGPT sign-in changed",

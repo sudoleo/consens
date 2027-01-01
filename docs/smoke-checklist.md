@@ -2791,6 +2791,10 @@ Automatisiert: `letters.test.mjs`, `test_connect_letters_real.py`. Mit echten Ab
 - [ ] Den anderen Chat stoppen, dann schreiben lassen: Eine Nachricht von vor dem Stopp weckt ihn nicht.
 
 ### Nachricht des Prüfers im Abo-Chat
+- [ ] Bei einer geplanten Aufgabe mit einem zweiten Anbieter als Helfer die
+      Konten prüfen, pausieren und fortsetzen. Im Chat nach einer Antwortwahl
+      das bestätigte Konto der Gegenprüfung prüfen. Offline eine Nachricht
+      vormerken, neu laden und nach Rückkehr des Rechners auf einmalige Zustellung achten.
 - [ ] Unter einer Antwort „Von ChatGPT prüfen lassen“ (oder Claude): Der Knopf wird zu „ChatGPT prüft… Stoppen“, die Symbole daneben
       bleiben stehen, der Platz der Nachricht kommt ins Bild, beim Eintreffen der Worte springt nichts, auch am Handy nicht.
 - [ ] Der Pfeil am Knopf nennt das andere Abo, dasselbe Abo und consens. Eine Zeile startet genau diese Prüfung,
