@@ -171,8 +171,8 @@ läuft im Hintergrund.
   Statt der Abdeckung stehen ab dem ersten Bild Modellname, Prüferzeile und
   Leiste vom letzten leeren Start. Gespeichert werden Sprache, Modell,
   Prüfertext, Anbieterkürzel, Gast und ob es den temporären Chat gibt, nie
-  ein Text, ein Chat oder ein Konto. `/app` beginnt nach einem Kaltstart
-  immer leer, deshalb gilt er auch nach einer Unterhaltung. An- oder
+  ein Text, ein Chat oder ein Konto. Er gilt auch nach einer Unterhaltung,
+  sobald der Chat darin nicht mehr von selbst aufgeht (`ChatMemory`). An- oder
   Abmeldung hinter einer anderen Ansicht und der Entwurf eines Gasts
   löschen ihn. `Shell.start` hält ihn, bis die Seite bereit ist und ein
   Modell nennt, dann wechselt alles in einem Schritt. Nennt sie keines,
@@ -322,6 +322,13 @@ sucht sie im Fenster):
   als dreimal (`Shell.endLimit`), lädt die App nicht weiter: Es steht „consens
   ist nicht erreichbar“ da, und **Erneut versuchen** öffnet den
   Startbildschirm statt desselben Chats.
+- **Beendet iOS die ganze App**, beginnt sie mit dem Chat, in dem sie verlassen
+  wurde, wenn das höchstens eine Stunde her ist (`ChatMemory`, UserDefaults
+  `consens.chat.v1`, nur Kennung und Zeit; `Shell.leftForeground` schreibt,
+  `Shell.start` liest). Danach, aus einem neuen Chat oder aus Watches steht
+  der leere Start da. Ein Widget-Link, „Neuer Chat“ am Symbol und eine
+  Mitteilung gehen vor. Gehört der Chat zu einem anderen Konto oder ist er
+  gelöscht, zeigt die Seite den Start (`chat-address.js`).
 - **Tippen auf die Statusleiste** scrollt die Scroll-View der WebView nach
   oben (`scrollsToTop` bleibt an). Der Thread scrollt im Dokument, nicht in
   einem eigenen Kasten; ein innerer Scroll-Bereich (ein Blatt) folgt dem

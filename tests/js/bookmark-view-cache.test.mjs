@@ -122,6 +122,30 @@ const failed = { ...full, turns: [], conversationLoadFailed: true };
 // The chat that did not open is one click away.
 const again = expect.objectContaining({ tone: "error", action: { label: "Try again", onAction: expect.any(Function) } });
 
+describe("a chat whose answer was picked up after a reload", () => {
+  const joining = views => {
+    const app = harness(views), run = { runId: "r1", metadata: { historyMissing: true } }, steps = app.page.log;
+    Object.assign(app.win.App.runRegistry, { findByBookmarkId: () => run, isVisible: () => false, isExecuting: () => true,
+      goOnFromSaved: id => steps.push(`history for ${id}`), show: id => steps.push(`run ${id}`) > 0 });
+    return { ...app, run };
+  };
+
+  it("opens as it is saved, freshly read, and the running answer goes on in it", async () => {
+    const app = joining({ a: [full] });
+    app.cache.set("a", { ...full, turns: turns.slice(0, 1) });
+    expect(await app.open("a")).toBe(true);
+    expect(app.drawn.mock.calls.map(call => call[1])).toEqual([turns]);
+    expect(app.page.log.slice(app.page.log.indexOf("chat a"))).toEqual(["chat a", "history for r1", "run r1", expect.stringContaining("arrives")]);
+  });
+
+  it("still shows the running answer where the chat cannot be read", async () => {
+    const app = joining({ a: [] });
+    app.loadBookmarkView.mockRejectedValue(new TypeError("Failed to fetch"));
+    expect(await app.open("a")).toBe(true);
+    expect([app.drawn.mock.calls.length, app.page.log.includes("run r1"), app.page.opening]).toEqual([0, true, false]);
+  });
+});
+
 describe("a chat that is loading", () => {
   // The listener that takes the skeleton away, beside the real registry.
   function counted() {

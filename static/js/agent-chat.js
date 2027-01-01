@@ -5216,8 +5216,8 @@
       if (!registry.isAuthCurrent(context) || signal.aborted) return;
       adopt(context, result);
       // The resumed view shows only this message; a follow-up's chat opens
-      // whole once its answer is saved (with a basis it stands whole already).
-      if (record.followup && !basis) bringSaved(body.bookmark_id, () => registry.onScreen(context.runId));
+      // whole once its answer is saved (with its history it stands whole already).
+      if (context.metadata.historyMissing) bringSaved(body.bookmark_id, () => registry.onScreen(context.runId));
     } catch (error) {
       if (signal.aborted || error.name === "AbortError" || !registry.isAuthCurrent(context)) return;
       failRun(context, error);

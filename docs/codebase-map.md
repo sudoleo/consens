@@ -510,7 +510,8 @@ synthetisiert daraus einen **Consensus** plus eine strukturierte
   iOS 26, Swift 6, keine Fremdabhängigkeit). Logik im Swift-Package
   `ios/ConsensKit`; einziger Vertrag mit dem Web ist die Brücke
   `App.native` (§8). `StartMemory` hält Modell, Prüfer und Sprache des letzten
-  leeren Starts, damit sie beim Kaltstart ab dem ersten Bild stehen.
+  leeren Starts, damit sie beim Kaltstart ab dem ersten Bild stehen. `ChatMemory` hält eine
+  Stunde lang den Chat, in dem die App verlassen wurde: Mit ihm beginnt sie dann.
   `ShellScene` erzeugt `Shell` samt `WebPage` erst in der
   `.task` der eingebundenen Szene und startet dann die Navigation. So ist UIKit
   beim ersten Tipp für die Gestenzustellung bereit. `Router` und `Shell` fangen
@@ -9467,7 +9468,10 @@ Frage. Kam die Nachricht nie an
 einem Fehler ohne Bestätigung stehen (`failed`), bis im selben Chat die nächste Nachricht hinausgeht. Steht schon ein Lauf oder
 ein Chat auf dem Schirm, oder wurde seit der Ankunft des Kontos etwas anderes
 gewählt (`arrived`, ein Stand für alle Einträge), läuft er
-im Hintergrund weiter. Das Feld klappt dabei nur zu, wenn nichts darin steht. Für den Chat der Adresse fragen zwei nach demselben Turn,
+im Hintergrund weiter. Er kennt dort die Turns davor nicht (`historyMissing`): Wer seinen Chat
+öffnet, bekommt ihn frisch gelesen, und im selben Schritt geht der Lauf darin weiter (`join` in
+`openBookmark`, `runRegistry.goOnFromSaved`); ist der Chat nicht zu lesen, steht der Lauf allein da.
+Das Feld klappt beim Wiederaufnehmen nur zu, wenn nichts darin steht. Für den Chat der Adresse fragen zwei nach demselben Turn,
 `resumePending` und `followRunning`: `resumePending` wartet auf dessen Ausgang
 (`takeovers`) und lässt erst los, wenn der Lauf übernommen ist. Endete der Turn
 zwischen beiden Fragen, lädt `showSaved` den Chat einmal nach (`bringSaved`: nach
@@ -22564,7 +22568,8 @@ wachsender Pause erneut (`firebase.js` `STATUS_RETRY_MS`, sofort bei `online`,
 Rückkehr oder „Try now“ = `App.retryAccountStatus()`) und zeigt im Composer
 „Your account could not be reached. Trying again…“ (`App.agentAccessCheck`).
 Die erste Seite der Chatliste kommt im selben Takt von selbst nach
-(`scheduleFirstBookmarks`); ihr Fehler bleibt stehen, bis die Chats da sind.
+(`scheduleFirstBookmarks`); ihr Fehler bleibt stehen, bis die Chats da sind. Wie spät sie auch
+kommt, `firstBookmarksHere` beginnt dann die Leitung zu den anderen Geräten (`account-line.js`).
 Konto, Liste und geöffnete Chats warten höchstens `ANSWER_MS` auf eine
 Verbindung, die verstummt ist (`inTime`);
 nur eine Ablehnung (4xx) setzt `allowed: false` (Apple-Audit B8). `auth-unavailable`

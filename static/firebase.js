@@ -518,8 +518,10 @@ function scheduleFirstBookmarks(user, generation, attempt = 0) {
     try { page = await requestBookmarkPage(await user.getIdToken()); } catch (_) { /* asked again below */ }
     if (!wanted()) return;
     const status = page?.response.status;
-    if (page?.response.ok && !bookmarksLoading) bookmarksLoaded = await loadBookmarks({ firstPage: page });
-    else if (status >= 400 && status < 500 && !STATUS_MOMENT.has(status)) return;
+    if (page?.response.ok && !bookmarksLoading) {
+      const loaded = await loadBookmarks({ firstPage: page });
+      if (loaded && wanted()) firstBookmarksHere(user.uid);
+    } else if (status >= 400 && status < 500 && !STATUS_MOMENT.has(status)) return;
     if (wanted() && !firstBookmarksRetry) scheduleFirstBookmarks(user, generation, attempt + 1);
   };
   firstBookmarksRetry = { run, timer: window.setTimeout(run, STATUS_RETRY_MS[Math.min(attempt, STATUS_RETRY_MS.length - 1)]) };
@@ -700,12 +702,18 @@ async function loadFirstBookmarks(user, token, generation) {
   const loaded = await loadBookmarks({ firstPage });
   await appStarted;
   if (loaded && isCurrentAuthenticatedUser(user.uid, generation)) {
-    bookmarksLoaded = true;
-    followAccount(user.uid);
-    setTimeout(saveKeptBookmarks, 1000);
+    firstBookmarksHere(user.uid);
   } else if (isCurrentAuthenticatedUser(user.uid, generation)) {
     scheduleFirstBookmarks(user, generation);
   }
+}
+
+// However late the list came: only from here on does the page hear of what
+// happens on the account's other devices.
+function firstBookmarksHere(uid) {
+  bookmarksLoaded = true;
+  followAccount(uid);
+  setTimeout(saveKeptBookmarks, 1000);
 }
 
 // The Agent's model list, asked for beside the status check. It lies unused
@@ -3794,8 +3802,7 @@ function renderBookmarksLoadError(container) {
   retry.className = "bookmarks-load-more";
   retry.textContent = "Try again";
   retry.addEventListener("click", async () => {
-    bookmarksLoaded = await loadBookmarks();
-    if (bookmarksLoaded) followAccount(sessionUid());
+    if (await loadBookmarks()) firstBookmarksHere(sessionUid());
   });
   state.append(message, retry);
   container.appendChild(state);
@@ -4651,7 +4658,15 @@ async function openChosenBookmark(bookmarkId, wanted, { quiet = false, unasked =
     syncActiveBookmark(bookmarkId);
   }
   const liveContext = registry.findByBookmarkId(bookmarkId);
-  if (liveContext) {
+  // Picked up after a reload, it knows none of the turns before it: the chat
+  // opens as it is saved, and the run goes on in it.
+  const joins = liveContext?.metadata?.historyMissing === true && !(unasked && registry.isVisible(liveContext.runId)) ? liveContext : null;
+  const join = () => {
+    if (!joins || !registry.isExecuting(joins.runId)) return false;
+    registry.goOnFromSaved(joins.runId);
+    return registry.show(joins.runId, { unasked });
+  };
+  if (liveContext && !joins) {
     // Its run shows it already.
     if (unasked && registry.isVisible(liveContext.runId)) return true;
     window.App.usageLimit?.hide?.();
@@ -4684,17 +4699,19 @@ async function openChosenBookmark(bookmarkId, wanted, { quiet = false, unasked =
     hideChatOpening();
     openedBookmarkId = bookmarkId;
     loadSingleBookmarkUI(view.bookmark, view.turns, { conversationLoadFailed: view.conversationLoadFailed, running: view.running, unasked });
+    const joined = join();
     if (view.damaged && !unasked) window.App?.showPopup?.("Some messages of this chat are damaged on your computer and can’t be shown.");
     // One reads first: on a phone the field rests as the small line, unless
     // this chat's draft stands in it (composer-drafts.js).
     if (!standing) window.App.composer?.collapse?.();
     if (fromProject) window.App.nativeChat?.prepareThread?.();
-    if (!whole) window.App.chatScroll?.opened?.({ unasked: unasked || fromHistory, running: Boolean(view.running) });
+    if (!whole) window.App.chatScroll?.opened?.({ unasked: unasked || fromHistory, running: joined || Boolean(view.running) });
     arrive();
   };
   // A chat seen a moment ago is there at once and checked in the background;
   // only a change since then redraws it, without moving the reader.
-  let cached = bookmarkViewCache.get(bookmarkId);
+  // A run that joins it keeps what it is given, so that has to be the latest.
+  let cached = joins ? null : bookmarkViewCache.get(bookmarkId);
   // Not where the message it is opened at is further up than this page has it.
   const missing = cached && turnMissing(bookmarkId, cached.turns || []);
   if (missing && window.App.chatPages?.has(bookmarkId, missing) === false) {
@@ -4777,6 +4794,12 @@ async function openChosenBookmark(bookmarkId, wanted, { quiet = false, unasked =
     return true;
   } catch (error) {
     if (!viewIsCurrent()) return undefined;
+    // Without what came before it, its running answer is still the best there is.
+    if (!chatIsGone(bookmarkId, error) && join()) {
+      hideChatOpening();
+      window.App.chatScroll?.opened?.({ unasked: unasked || fromHistory, running: true });
+      return true;
+    }
     if (chatIsGone(bookmarkId, error)) {
       if (dropGoneBookmark(bookmarkId, error)) return false;
     } else registry.failOpening();

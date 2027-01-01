@@ -64,6 +64,7 @@ final class Shell {
 
     @ObservationIgnored private let memory: AppearanceMemory
     @ObservationIgnored private let starts: StartMemory
+    @ObservationIgnored private let chats: ChatMemory
     @ObservationIgnored private let network = NetworkWatch()
     @ObservationIgnored private let pages: StartPages
     /// The page on its way is the kept one (StartPages), not the server's.
@@ -71,7 +72,7 @@ final class Shell {
     @ObservationIgnored private var opening: URL?
     /// What was asked for last, which "Try again" loads again: the chat a
     /// notification or an ended page process had to bring, not the start.
-    @ObservationIgnored private var address: URL
+    @ObservationIgnored private(set) var address: URL
     @ObservationIgnored private var loading: Task<Void, Never>?
     /// Counts the loads, so that only the latest one moves the cover.
     @ObservationIgnored private var visit = 0
@@ -105,6 +106,7 @@ final class Shell {
         self.chat = chat
         memory = AppearanceMemory(store: store)
         starts = StartMemory(store: store)
+        chats = ChatMemory(store: store)
         self.inbox = inbox
         self.pages = StartPages(config: config, file: pages)
         self.notices = notices
@@ -172,8 +174,8 @@ final class Shell {
         }
     }
 
-    /// Starts on `/app`, or on the page a widget's link named when that
-    /// link launched the app.
+    /// Starts on the chat the app was left in a while ago, else on `/app`, or
+    /// on the page a widget's link named when that link launched the app.
     func start(at link: URL? = nil) {
         guard watching == nil else { return }
         watching = Task { [weak self, page] in
@@ -188,7 +190,8 @@ final class Shell {
                 }
             }
         }
-        let entry = link.flatMap { AppLink.page(for: $0, at: config) } ?? config.home
+        let left = link == nil ? chats.remembered().flatMap { Entrance.chat($0).address(at: config) } : nil
+        let entry = link.flatMap { AppLink.page(for: $0, at: config) } ?? left ?? config.home
         if entry != config.home { forgetStart() }
         open(entry, kept: true)
         network.start(
@@ -255,6 +258,9 @@ final class Shell {
         switch next {
         case .ask(let question) where chat.ask(question): return
         case .newChat where phase == .covered && start != nil: chat.focusStart(launching: true)
+        case .newChat where phase == .covered && address != config.home:
+            entrance = next
+            go(to: config.home, kept: true)
         case .chat where phase == .covered:
             // The page opens on the chat, instead of on the start first. A
             // page that does not know its account yet drops the address, so
@@ -486,6 +492,7 @@ final class Shell {
         guard ends.count > Self.endLimit else { return open(returning, kept: ends.count == 1) }
         // "Try again" opens the start, not what ended the page each time.
         ends = []
+        chats.leave(nil)
         visit += 1
         address = config.home
         if case .chat = entrance { entrance = nil }
@@ -612,6 +619,10 @@ final class Shell {
         chat.forgetMicrophoneTap()
         launchDictation.invalidate()
         guard phase == .ready else { return }
+        // Nothing said yet: the page is still on its way to the chat.
+        if let controls = chat.controls {
+            chats.leave(page.url?.path == config.home.path ? controls.chat : nil)
+        }
         Task { [page] in
             _ = try? await page.callJavaScript("window.App?.dictation?.interruptLaunch?.()")
         }
