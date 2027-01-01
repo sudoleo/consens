@@ -73,6 +73,13 @@
     list.addEventListener("focusin", event => { if (event.target.matches(":focus-visible")) reset(); });
     list.addEventListener("scroll", earlier, { passive: true });
     page.prepend(nav);
+    if (!window.ResizeObserver) return;
+    let width = 0;
+    new ResizeObserver(() => {
+      if (width === document.body.clientWidth) return;
+      width = document.body.clientWidth;
+      nav.style.setProperty("--outline-page", `${width}px`);
+    }).observe(document.body);
   }
 
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");

@@ -281,7 +281,7 @@
     if (!spec.config?.planDevice && isFull()) {
       throw new RunRegistryError(
         "parallel_limit",
-        `Two comparisons are already running. Open or cancel one before starting another.`
+        "Two answers are already running. Wait for one to finish or stop it first."
       );
     }
 
@@ -605,6 +605,28 @@
     });
   }
 
+  // A run picked up after a reload beside another chat knows none of its
+  // chat's earlier turns (agent-chat.js resume). Its saved chat has just been
+  // opened: that is what the run goes on from, without the run's own message,
+  // which the chat can have already while the reviewers work.
+  function goOnFromSaved(runId) {
+    const context = get(runId), saved = selectedConversationBasis;
+    if (!context || visibleRunId || !saved?.chatId || saved.chatId !== cleanId(context.metadata.chatId)) return false;
+    const turns = [...saved.historyTurns, saved.currentTurn]
+      .filter(turn => turn && turn.client_request_id !== context.requestIdentity);
+    const last = turns.at(-1);
+    context.basis = last && last !== saved.currentTurn
+      ? normalizeBasis({ ...saved, currentTurn: last, historyTurns: turns.slice(0, -1), turnId: last.turn_id || last.id,
+        question: last.question, consensus: last.consensus }) : saved;
+    context.historyTurns = cloneValue(turns);
+    delete context.metadata.historyMissing;
+    if (!conversationLocks.has(saved.key)) {
+      context.conversationLockKey = saved.key;
+      conversationLocks.set(saved.key, context.runId);
+    }
+    return true;
+  }
+
   function setCompletedBasis(runId, basis) {
     const normalized = normalizeBasis(basis);
     return update(runId, context => {
@@ -829,6 +851,7 @@
     isVisible,
     onScreen,
     intent: () => intents,
+    goOnFromSaved,
     choose,
     awaited,
     whenDecided,

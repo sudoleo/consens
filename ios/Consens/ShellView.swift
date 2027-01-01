@@ -43,7 +43,8 @@ struct ShellView: View {
                         .transition(.asymmetric(insertion: .identity, removal: .opacity))
                 }
             }
-            StartGround(shown: (start?.controls ?? chat.presentation)?.surface == .start)
+            StartGround(
+                shown: shell?.opensElsewhere != true && (start?.controls ?? chat.presentation)?.surface == .start)
             ShellControls(shell: shell, chat: chat, start: start)
             cover(phase) {
                 if phase != .ready, start == nil {
@@ -54,8 +55,10 @@ struct ShellView: View {
                         .transition(.asymmetric(insertion: .identity, removal: .opacity))
                 }
             }
-            let writable = phase == .covered || (phase == .ready && chat.presentation?.visible == true && !leaving)
-            ChatComposer(chat: chat, launching: phase == .covered, start: start?.controls, leaving: leaving)
+            let elsewhere = shell?.opensElsewhere == true
+            let launching = phase == .covered && !elsewhere
+            let writable = launching || (phase == .ready && chat.presentation?.visible == true && !leaving)
+            ChatComposer(chat: chat, launching: launching, start: start?.controls, leaving: leaving || elsewhere)
                 .ignoresSafeArea(.keyboard)
                 .accessibilityHidden(!writable)
                 .opacity(phase.failed ? 0 : 1)

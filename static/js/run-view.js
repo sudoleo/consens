@@ -339,11 +339,14 @@
   // One listener for every run row, also one that became a saved row in
   // place (firebase.js serves those).
   function openRunRow(row) {
-    if (!registry.get(row.dataset.runId)) return;
-    // A long live answer can also take a frame to rebuild. Use the same
-    // opening as a saved row only when it selects this exact run.
-    if (window.openBookmark && document.documentElement.classList.contains("native-chat")
-        && row.closest(".sidebar.active") && registry.findByBookmarkId(row.dataset.id)?.runId === row.dataset.runId) {
+    const run = registry.get(row.dataset.runId);
+    if (!run) return;
+    // A long live answer can also take a frame to rebuild, and a run picked up
+    // after a reload knows none of the turns before it (firebase.js join). Use
+    // the same opening as a saved row only when it selects this exact run.
+    if (window.openBookmark && (run.metadata?.historyMissing
+        || (document.documentElement.classList.contains("native-chat") && row.closest(".sidebar.active")))
+        && registry.findByBookmarkId(row.dataset.id)?.runId === row.dataset.runId) {
       window.openBookmark(row.dataset.id);
       return;
     }
