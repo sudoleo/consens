@@ -1,5 +1,5 @@
 {
-  "sources": "fc1a4220a858",
+  "sources": "86b45d0fd8d3",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -997,8 +997,8 @@
     },
     {
       "name": "connect-setup",
-      "src": "/static/dist/later-connect-setup.a15d1ddeb04b.js",
-      "style": "/static/dist/later-connect-setup.8cf2fac5d47f.css"
+      "src": "/static/dist/later-connect-setup.bf9d87f355c6.js",
+      "style": "/static/dist/later-connect-setup.31d8432b2b02.css"
     },
     {
       "name": "watches",
@@ -1144,7 +1144,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "4414de9cbc08",
+      "hash": "5e1927681289",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -1323,8 +1323,8 @@
     "later-connect-place.81368d606404.css",
     "later-connect-place.3d970e3a4d4e.js",
     "later-connect-place.bf83a8c95a6c.js",
+    "later-connect-setup.8cf2fac5d47f.css",
     "later-connect-setup.4e6d57ea6ea6.css",
-    "later-connect-setup.ed1b929f5296.css",
     "later-connect-setup.423f1afa6807.js",
     "later-connect-setup.859ebd7e9164.js",
     "later-connect-strain.84ab788201ec.css",

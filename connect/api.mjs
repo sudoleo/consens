@@ -1202,7 +1202,6 @@ export class Api {
     return this.runs.beginAnyway(id, request) ? json(200, { status: "started" }) : refuse(404, "not_running", "Request not found");
   }
 
-  /** How much of the computer is free: three numbers, for whoever may read the list of tasks. */
   savedFolders(asked) {
     return this.copyAction(asked, "", "recovery", async device => {
       const result = await this.recovery.review(this.runs.projects.copies, device, asked.json.release);
@@ -1210,6 +1209,7 @@ export class Api {
     });
   }
 
+  /** How much of the computer is free: three numbers, for whoever may read the list of tasks. */
   async free() { return json(200, { ...await this.gauges.now(), easy: this.easy.shown() }); }
 
   /** What an update still waits for (work.mjs). */

@@ -79,18 +79,13 @@ The first time you are asked and see the exact command. [[Always run it in this 
 ## Where old worktrees and copies go {#plan-copies-end}
 words: Kopie löschen, Speicherplatz, disk space, vollgemüllt, clean up, aufräumen, old copies, alte Kopien, Ordner consens, Rest, Festplatte voll, delete worktrees, zu viele Ordner, aufräumen abschalten, turn off cleanup, wie lange bleibt ein Worktree, retention
 needs: own_plans
-They stand in the folder “consens” in your home folder, worktrees under “worktrees” in it, and go by themselves:
+Connect sets idle worktrees and automatic copies aside under “consens” in your home folder. After a day it can move a worktree if your project or a push has the changes, or a copy if your project has them. Otherwise it checks again after three days. Commits stay on the branch. Deleting a chat can also leave a worktree for three days.
 
-- A worktree goes after a day without a message if everything in it is in your project or pushed, otherwise after three days. Its commits stay on their branch, and the next message of the chat goes on there.
-- A copy Connect made itself goes after a day once the project has everything, after three days also when a few files are only there or a transfer could still be undone.
-- Up to 300 files (50 MB) nobody has committed are first put into a folder ending in “Rest”, which the panel at the right of the chat names. With more, automatic cleanup waits.
-- If you delete a chat, its worktree goes too. With uncommitted files it stays for three more days, and these files are kept the same way.
+Automatic cleanup can save up to 300 uncommitted files (50 MB) in a “Rest” folder shown beside the chat. With more, it waits. If Git data lives outside the folder, save staged and unstaged changes separately and finish any Git operation first.
 
-A copy you asked for yourself stays until you choose [[Tools and details]] → [[Discard the copy]]. After confirmation, Connect sets the whole folder aside. It no longer counts toward the limit. During the check you can work in other chats. Send your draft after the check. If the connection drops, check [[Chat details]] before trying again.
+For a copy you requested, choose [[Tools and details]] → [[Discard the copy]]. After confirmation the folder is set aside and a slot opens. Work in other chats during the check. Send your draft afterwards. If disconnected, check [[Chat details]] before trying again.
 
-Connect keeps replaced files and folders until you delete the backups. Go to [[Settings]] → [[Connections]] on an approved device. Under your computer, [[Free up space]] shows the size, dates and counts for working folders, Git backups, earlier file versions and “Rest” folders. The size is the sum of file sizes. The space you get back can differ. Save anything you need elsewhere and close programs using these folders before choosing [[Delete backups]]. This cannot be undone. If the contents change, check the size again. Unfinished merges stay out of this list.
-
-Ignored files such as .env can be in a backup. A second name for the same installed package file in the project need not be kept. If worktree data in Git cannot be set aside with the folder, save both versions and finish any ongoing Git operation first.
+Backups stay until you delete them. On an approved device open [[Settings]] → [[Connections]]. Under your computer, [[Free up space]] lists working folders, Git backups, earlier file versions and “Rest” folders by count, dates and total file size. Actual space freed can differ. Unfinished merges stay out. Save needed files (including ignored files like .env) elsewhere and close programs using these folders before choosing [[Delete backups]]. This cannot be undone. If files change, check again.
 
 ## Git, commits and pull requests {#plan-git}
 words: commit, push, branch, PR, CI, checks failed, Pull-Request, GitHub Actions, merge, conflicts, Konflikte, rerun, automatisch reparieren, fix checks, review whole change, mach einen PR, Tests rot, build failed, push it, hochladen zu GitHub, create a PR, CI ist rot, red checks, main einmischen, merge conflicts, Pull Request erstellen, committen
