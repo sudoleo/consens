@@ -1,11 +1,17 @@
 import assert from "node:assert/strict";
+import child from "node:child_process";
+import crypto, { createHash } from "node:crypto";
 import fs from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import os from "node:os";
 import path from "node:path";
+import { PassThrough } from "node:stream";
 import test from "node:test";
-import { contents, hash, mac, rights, source } from "../mac/package.mjs";
-import { evidence, finish, notarize, unpack, verify, versionForRelease } from "../../scripts/sign_mac.mjs";
 
+import { contents, describe, hash, mac, rights, source, team } from "../mac/package.mjs";
+import * as signer from "../../scripts/sign_mac.mjs";
+
+const { evidence, finish, notarize, unpack, verify, versionForRelease } = signer;
 const sha = "a".repeat(40);
 const version = "1.18.0";
 const id = 715;
@@ -48,9 +54,7 @@ test("the app has no extra rights and Node needs booleans", () => {
   assert.throws(() => rights({ [jit]: true, extra: true }, true));
 });
 
-test("the file list includes Connect and rejects extra files and symbolic links", t => {
-  const folder = fs.mkdtempSync(path.join(os.tmpdir(), "contents-"));
-  t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+function sample(folder) {
   const app = path.join(folder, "consens.app/Contents");
   for (const name of ["MacOS/consens", "MacOS/consens-connect", "Resources/consens.icns", "Resources/node-license.txt", "Resources/connect.mjs", "_CodeSignature/CodeResources"]) {
     const file = path.join(app, name);
@@ -59,6 +63,13 @@ test("the file list includes Connect and rejects extra files and symbolic links"
   }
   fs.writeFileSync(path.join(app, "Info.plist"), fs.readFileSync(path.join(mac, "Info.plist"), "utf8").replaceAll("VERSION", version));
   for (const name of [".DS_Store", ".background.tiff"]) fs.writeFileSync(path.join(folder, name), "sample");
+  return app;
+}
+
+test("the file list includes Connect and rejects extra files and symbolic links", t => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), "contents-"));
+  t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+  const app = sample(folder);
   const original = contents(folder, version);
   assert.equal(original["consens.app/Contents/Resources/connect.mjs"], hash("sample"));
   assert.throws(() => contents(folder, "1.1.1"));
@@ -87,12 +98,6 @@ if (process.env.MAC_REHEARSE === "1") test("the second Mac independently checks 
   const first = hash(fs.readFileSync(finish(folder, dmg, record)));
   assert.equal(hash(fs.readFileSync(finish(folder, dmg, record))), first);
 });
-
-import { syncBuiltinESMExports } from "node:module";
-import child from "node:child_process";
-import { PassThrough } from "node:stream";
-import { describe } from "../mac/package.mjs";
-import * as signer from "../../scripts/sign_mac.mjs";
 
 test("the certificate prefix is part of the codesign option for every slice and the DMG", t => {
   const calls = [];
@@ -159,9 +164,6 @@ test("after interruption the notary receipt is reused for this file only", t => 
   assert.throws(() => notarize(file, fake, dir));
   assert.equal(calls.length, 3);
 });
-
-import { createHash } from "node:crypto";
-import { team } from "../mac/package.mjs";
 
 test("the selected identity, the intermediate and the notarized origin are checked independently", t => {
   const key = createHash("sha1").update("fixture").digest("hex");
@@ -240,4 +242,154 @@ test("the verified image never overwrites an earlier delivery or its neighbour",
   assert.throws(() => signer.deliver(source, output));
   assert.equal(fs.readFileSync(output, "utf8"), "first");
   assert.equal(fs.readFileSync(output + ".new", "utf8"), "unrelated");
+});
+
+test("an interrupted submit with an ID remembers it even when the command failed", t => {
+  const dir = scratch(t);
+  const file = path.join(dir, "upload.dmg");
+  fs.writeFileSync(file, "sample");
+  const reply = { id: "8ced9704-fa95-4bfc-a0d8-c29dee23fbd1", status: "Accepted" };
+  const stdout = JSON.stringify(reply);
+  assert.throws(() => notarize(file, () => ({ status: 1, stderr: "connection lost", stdout }), dir), /connection lost/);
+  notarize(file, (tool, args) => {
+    assert.equal(args[1], "wait");
+    assert.equal(args[2], reply.id);
+    return { status: 0, stdout };
+  }, dir);
+});
+
+test("only our mounted working copy is detached when resuming", t => {
+  const dir = scratch(t);
+  const volume = path.join(dir, "volume");
+  const image = path.join(dir, "draft.dmg");
+  fs.mkdirSync(volume);
+  const exec = child.execFileSync;
+  const calls = [];
+  const stub = t.mock.method(child, "execFileSync", (exe, args, options) => {
+    if (exe === "/usr/bin/plutil") return exec(exe, args, options);
+    assert.equal(exe, "/usr/bin/hdiutil");
+    calls.push(args);
+    return `<?xml version="1.0"?><plist version="1.0"><dict>
+      <key>images</key><array><dict>
+      <key>image-path</key><string>${image}</string>
+      <key>system-entities</key><array><dict><key>mount-point</key><string>${volume}</string></dict></array>
+      <key>bytes</key><data>AA==</data></dict></array></dict></plist>`;
+  });
+  syncBuiltinESMExports();
+  try {
+    assert.throws(() => signer.recoverVolume(dir, []), /Unbekannt/);
+    assert(fs.existsSync(volume));
+    signer.recoverVolume(dir, [image]);
+    assert.deepEqual(calls, [["info", "-plist"], ["info", "-plist"], ["detach", "-quiet", volume]]);
+    assert(!fs.existsSync(volume));
+  } finally {
+    stub.mock.restore();
+    syncBuiltinESMExports();
+  }
+});
+
+// No subprocess in this rehearsal can contact Apple or the keychain. Model
+// the two notary transactions separately and interrupt the second one.
+test("a local release resumes the DMG without signing or submitting the app again", t => {
+  const dir = scratch(t);
+  const volume = path.join(dir, "volume");
+  const original = path.join(dir, "fixture");
+  sample(original);
+  const record = { version, image: hash("image"), files: contents(original, version) };
+  const key = createHash("sha1").update("leaf").digest("hex");
+  const keyG2 = "f16cd3c54c7f83cea4bf1a3e6a0819c8aaa8e4a1528fd144715f350643d2df3a";
+  const realHash = crypto.createHash;
+  const fingerprint = t.mock.method(crypto, "createHash", algorithm => ({
+    update(data) {
+      if (algorithm === "sha256" && String(data) === "test intermediate") return { digest: () => keyG2 };
+      return realHash(algorithm).update(data);
+    },
+  }));
+  const steps = [];
+  let sealed = false;
+  const exec = t.mock.method(child, "execFileSync", (exe, args) => {
+    const target = args.at(-1);
+    switch (path.basename(exe)) {
+      case "hdiutil":
+        if (args[0] === "attach") fs.cpSync(original, volume, { recursive: true });
+        else if (args[0] === "detach") fs.rmSync(volume, { recursive: true });
+        else if (args[0] === "convert") fs.writeFileSync(target, args.includes("ULMO") ? "DMG" : "working copy");
+        else assert.fail(args.join(" "));
+        break;
+      case "codesign":
+        if (args.includes("--sign")) {
+          assert(args.includes("--timestamp"));
+          assert.equal(args[args.indexOf("--sign") + 1], key);
+          steps.push("sign " + path.extname(target));
+          if (target.endsWith(".app")) sealed = true;
+        } else if (args.includes("--entitlements")) {
+          return target.endsWith("consens-connect") ? "runtime" : "";
+        } else assert(args.includes("--verify") && args.includes("--strict"));
+        break;
+      case "lipo": return "arm64 x86_64";
+      case "plutil": return '{"com.apple.security.cs.allow-jit":true}';
+      case "ditto":
+        assert.deepEqual(args.slice(0, 3), ["-c", "-k", "--keepParent"]);
+        fs.writeFileSync(target, "zip");
+        break;
+      case "xcrun":
+        assert.equal(args[0], "stapler");
+        steps.push(args[1] + " " + path.extname(target));
+        break;
+      case "syspolicy_check":
+        assert.equal(args[0], "distribution");
+        steps.push("distribution");
+        break;
+      default: assert.fail(exe);
+    }
+    return "";
+  });
+  const appId = "8ced9704-fa95-4bfc-a0d8-c29dee23fbd1";
+  const dmgId = "38a14cf2-719a-4b89-8f42-059ea21a32a0";
+  let interrupted = false;
+  const spawn = t.mock.method(child, "spawnSync", (exe, args) => {
+    const ok = data => ({ status: 0, stdout: JSON.stringify(data), stderr: "" });
+    if (exe === "/usr/bin/xcrun") {
+      assert.deepEqual(args.slice(-4), ["--keychain-profile", "consens-mac", "--output-format", "json"]);
+      assert.equal(args[0], "notarytool");
+      if (args[1] === "submit") {
+        assert(!fs.existsSync(volume));
+        steps.push("submit " + path.extname(args[2]));
+        return ok({ id: args[2].endsWith(".zip") ? appId : dmgId });
+      }
+      assert.equal(args[1], "wait");
+      if (args[2] === dmgId && !interrupted) {
+        interrupted = true;
+        return { status: null, signal: "SIGINT" };
+      }
+      return ok({ id: args[2], status: "Accepted" });
+    }
+    if (exe === "/usr/sbin/spctl") {
+      steps.push("assess " + path.extname(args.at(-1)));
+      return { status: 0, stdout: "", stderr: "source=Notarized Developer ID" };
+    }
+    assert.equal(exe, "/usr/bin/codesign");
+    const file = args.at(-1);
+    const binary = "Identifier=io.consens.desktop" + (file.endsWith("consens-connect") ? ".connect" : "") + "\nflags=runtime\n";
+    if (!sealed) return { status: 0, stdout: "", stderr: binary + "Signature=adhoc" };
+    const prefix = args.at(-2).split("=")[1];
+    fs.writeFileSync(prefix + "0", "leaf");
+    fs.writeFileSync(prefix + "1", "test intermediate");
+    return { status: 0, stdout: "", stderr: binary + "Timestamp=now\nAuthority=Developer ID Application: Example\nTeamIdentifier=" + team() };
+  });
+  syncBuiltinESMExports();
+  try {
+    assert.throws(() => finish(dir, "sample.dmg", record, key), /Abgebrochen/);
+    const result = finish(dir, "sample.dmg", record, key);
+    assert.equal(fs.readFileSync(result, "utf8"), "DMG");
+    assert.deepEqual(steps, [
+      "sign ", "sign .app", "submit .zip", "staple .app", "validate .app", "sign .dmg", "submit .dmg",
+      "staple .dmg", "assess .dmg", "validate .dmg", "assess .app", "validate .app", "distribution",
+    ]);
+  } finally {
+    spawn.mock.restore();
+    exec.mock.restore();
+    fingerprint.mock.restore();
+    syncBuiltinESMExports();
+  }
 });

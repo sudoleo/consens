@@ -105,6 +105,7 @@ function obtain(folder, commit, version) {
     const watch = spawnSync("gh", ["run", "watch", String(id), "--repo", repo, "--interval", "20"], { stdio: "inherit" });
     if (watch.signal) throw new Error("Abgebrochen. " + watch.signal);
     if (watch.error) throw watch.error;
+    if (watch.status !== 0) throw new Error("GitHub-Lauf " + id + " konnte nicht verfolgt werden (" + watch.status + ").");
   }
   const result = api(route);
   if (result.status === "completed" && result.conclusion !== "success") {
@@ -129,13 +130,14 @@ export function verify(dmg, record, version, origin, folder) {
 
 const uuid = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;
 
-function apple(call, command, argument) {
+function apple(call, command, argument, remember) {
   const args = ["notarytool", command, ...(argument ? [argument] : []), "--keychain-profile", "consens-mac", "--output-format", "json"];
   const result = call("/usr/bin/xcrun", args, { encoding: "utf8" });
-  if (result.error) throw result.error;
-  if (result.signal) throw new Error("Abgebrochen. " + result.signal);
   let reply;
   try { reply = JSON.parse(result.stdout); } catch { /* diagnostic below */ }
+  if (remember && uuid.test(reply?.id)) remember(reply.id);
+  if (result.error) throw result.error;
+  if (result.signal) throw new Error("Abgebrochen. " + result.signal);
   if (result.status !== 0 || !reply) {
     const cause = result.stderr?.trim() || reply?.message || result.stdout?.trim() || "Keine lesbare Antwort von Apple.";
     throw new Error("notarytool " + command + " (" + result.status + ") " + cause);
@@ -161,7 +163,10 @@ export function notarize(file, call = spawnSync, folder) {
     }
   } else {
     if (ticket) save(ticket, { sum });
-    receipt = { sum, id: apple(call, "submit", file).id };
+    const submitted = apple(call, "submit", file, id => {
+      if (ticket) save(ticket, { sum, id });
+    });
+    receipt = { sum, id: submitted.id };
   }
   assert.match(receipt.id, uuid, "Apple hat keine gültige Einreichungskennung geliefert.");
   if (ticket) save(ticket, receipt);
