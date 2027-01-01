@@ -69,6 +69,7 @@ export class Several {
     if (project) {
       // Before any of them begins: whoever takes an answer after a crash has to know that it worked in a copy.
       for (const { helper } of ours) if (runs.projects.there(helper.id)) helper.copy = true;
+      if (process.platform === "win32" && !over() && ours.some(({ helper }) => helper.copy && !runs.projects.planted(store.get(helper.id)?.copy))) runs.copyNotice(run, project, true);
       helpers.write(call);
       kept = runs.saveNow(run) && kept;
     }

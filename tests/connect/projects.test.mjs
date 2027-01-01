@@ -613,3 +613,16 @@ test("selecting a different answer spares a copy whose project disappeared or wh
     assert.equal(fs.readFileSync(path.join(folder, "a.txt"), "utf8"), "only here\n");
   }
 });
+
+test("Windows warns once for several answers in Git copies and stays quiet without Git", { skip: process.platform !== "win32" }, async (t) => {
+  const made = await place(t);
+  const notices = async () => (await answered(made, { "a.txt": "new" })).turn.agent_activity.filter(item => item.told).map(item => item.text);
+  assert.deepEqual(await notices(), []);
+  const git = (...args) => execFileSync("git", args, { cwd: made.project, stdio: "pipe" });
+  git("init", "-q", "-b", "main");
+  made.app.runs.known.value.language = "en";
+  const { turn } = last(await made.server.ask("POST", "/agent", question(await newChat(made.server), "hello", both)));
+  const notes = turn.agent_activity.filter(item => item.told);
+  assert.equal(notes.length, 1);
+  assert.match(notes[0].text, /Git branch for every answer.*folder copy/);
+});

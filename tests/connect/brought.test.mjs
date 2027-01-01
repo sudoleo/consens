@@ -7,6 +7,7 @@ import test from "node:test";
 
 import { Coordination } from "../../connect/coordinate.mjs";
 import { MOST_TWINS } from "../../connect/projects.mjs";
+import { checkoutText } from "./git_text.mjs";
 import { granted, newChat, png, question, tempDir, until } from "./helpers.mjs";
 
 const lines = (changed = {}) => Array.from({ length: 20 }, (_, i) => `${changed[i + 1] || `line ${i + 1}`}\n`).join("");
@@ -297,7 +298,7 @@ test("a worktree that rested goes, and the chat goes on in it with its next mess
   assert.deepEqual([place_.stands, place_.resumes], [branch, true]);
   assert.deepEqual([fs.existsSync(place), app.store.get(other).twin, app.store.get(other).apart, app.store.get(other).resume.branch], [false, undefined, "automatic", branch]);
   await say(other, "and now?");
-  assert.deepEqual([app.store.get(other).twin.folder, app.store.get(other).resume, read("a.txt", place), git(place, "branch", "--show-current")], [place, undefined, "committed\n", branch]);
+  assert.deepEqual([app.store.get(other).twin.folder, app.store.get(other).resume, read("a.txt", place), git(place, "branch", "--show-current")], [place, undefined, checkoutText(place, "committed\n"), branch]);
   assert.match(last(), /rested for days.*made anew/);
   await say(other, "once more");
   assert.doesNotMatch(last(), /made anew/);
@@ -331,7 +332,7 @@ test("a worktree that went missing is made anew where it stood", async (t) => {
   assert.equal(json.code, "copy_missing");
   const made = await post({ sure: true, copy: json.copy, seen: json.seen });
   assert.equal(made.status, 200, JSON.stringify(made.json));
-  assert.equal(read("a.txt", twin().folder), "committed\n");
+  assert.equal(read("a.txt", twin().folder), checkoutText(twin().folder, "committed\n"));
   await say(chat, "and now?");
   assert.match(drivers.claude.log.at(-1).text, /is missing, so it has a new one/);
   assert.ok(drivers.claude.log.at(-1).text.includes(branch));
@@ -349,7 +350,7 @@ test("a task whose worktree was cleared away goes on there when it is written to
   assert.equal(await clear(), true);
   assert.equal(one.named("Task").apart, true);
   await one.say(id, "hello");
-  assert.equal(one.read("a.txt", one.named("Task").twin.folder), "committed\n");
+  assert.equal(one.read("a.txt", one.named("Task").twin.folder), checkoutText(one.project, "committed\n"));
   // Where no worktree can be made any more it gets a copy, and hears where its commits are.
   fs.rmSync(path.join(one.named("Task").twin.folder, "ergebnis.csv"), { force: true });
   git(one.named("Task").twin.folder, "commit", "-q", "--allow-empty", "-m", "three");
@@ -564,12 +565,12 @@ test("what a task made in a worktree stays on its branch: the project gets it by
   assert.deepEqual([(await post("merge", { shown: before })).json.code, one.read("b.txt")], ["merge_moved", "b\n"]);
   fs.writeFileSync(path.join(only, "b.txt"), "and more\n");
   const { status, json } = await post("merge", { shown: (await look()).tree });
-  assert.deepEqual([status, json.branch, json.into, json.files, one.read("b.txt")], [200, "consens/committed", "main", 1, "and more\n"]);
+  assert.deepEqual([status, json.branch, json.into, json.files, one.read("b.txt")], [200, "consens/committed", "main", 1, checkoutText(one.project, "and more\n")]);
   const after = await look();
   assert.deepEqual([after.files, after.tree.commits, after.tree.open, one.named("Committed").brought.state], [[], 0, 0, "merged"]);
   assert.equal(git(only, "log", "-1", "--format=%s"), "Committed");
   git(one.project, "pull", "-q", "--no-rebase", "--no-edit", "origin", "main");
-  assert.equal(one.read("a.txt"), lines({ 2: "pushed" }));
+  assert.equal(one.read("a.txt"), checkoutText(one.project, lines({ 2: "pushed" })));
 });
 
 test("a file Git never knew does not count as pushed when it is gone from the copy, and a name counts however the disk writes it", async (t) => {

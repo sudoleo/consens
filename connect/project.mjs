@@ -73,6 +73,23 @@ function same(a, b) {
   return Boolean(a.bytes ? b.bytes?.equals(a.bytes) : a.print && a.print === b.print) && sameRights(a, b);
 }
 
+// Git for Windows can check out CRLF even when the project still has LF.
+// Compare only uniform text in the project's line endings. Mixed endings,
+// binary data and the originals used for a rollback must remain byte-exact.
+function joinedText(texts, worktree) {
+  if (texts.includes(null)) return null;
+  if (process.platform === "win32" && worktree) {
+    const [base, mine, there] = texts;
+    const uniform = (text) => !/\r(?!\n)/.test(text) && !(text.includes("\r\n") && /(?<!\r)\n/.test(text));
+    if (there.includes("\n") && texts.every(uniform)) {
+      const ending = there.includes("\r\n") ? "\r\n" : "\n";
+      const match = (text) => text.replace(/\r?\n/g, ending);
+      return join(match(base), match(mine), there);
+    }
+  }
+  return join(...texts);
+}
+
 /** Only these say that nothing is there, or nothing anybody may see. After any other error nobody knows, and no change may be made out of that. */
 const absent = ({ code }) => ["ENOENT", "ENOTDIR"].includes(code);
 const barred = ({ code }) => ["EACCES", "EPERM", "ELOOP"].includes(code);
@@ -1082,7 +1099,7 @@ export class Copies {
       else if (same(base, there)) one.how = "take";
       else {
         const texts = [base, mine, there].map((side) => (side?.bytes ? textOf(side.bytes) : null));
-        const joined = texts.includes(null) ? null : join(...texts);
+        const joined = joinedText(texts, copy.tree);
         one.how = joined?.text != null ? "join" : "clash";
         one.joined = joined?.text ?? null;
         // Somebody brought this change over and left what else the project had.
@@ -1329,6 +1346,15 @@ export class Copies {
     if (copy.tree) {
       const loose = (one) => !safe?.committed(one.name, one.mine === null), known = new Set([...found, ...past, ...both, ...aside].map(({ name }) => name.normalize("NFC")));
       // Just like the project, and still a change to what is committed on its branch: one taken back there for example.
+      if (process.platform === "win32") {
+        // Undoing a commit can reproduce the project exactly, but differ from
+        // the worktree's starting file just by Git's checkout line endings.
+        for (const { name, base, mine } of both) {
+          if (!base?.bytes || !mine?.bytes) continue;
+          const original = textOf(base.bytes), current = textOf(mine.bytes);
+          if (original !== null && current !== null && original.replaceAll("\r\n", "\n") === current.replaceAll("\r\n", "\n")) known.delete(name.normalize("NFC"));
+        }
+      }
       const back = (safe?.open || []).filter((name) => !known.has(name.normalize("NFC"))).map((name) => ({ name, mine: statOf(copy.folder, name) ? "open" : null }));
       const missing = [...[...found, ...past].filter(loose), ...back], more = aside.filter(loose);
       const grown = safe ? names.filter((name) => !missing.some((one) => one.name === name)) : [];
@@ -1470,7 +1496,11 @@ export class Copies {
     if ((!unchanged && !names && !held) || !this.repository) return null;
     const aside = new Set(copy.aside);
     const compared = (name) => name.split("/").every((part, at, parts) => !heavy(part) && !aside.has(parts.slice(0, at + 1).join("/")));
-    const safe = await (copy.tree ? this.trees.state(folder, copy.tree, { compared }) : held
+    const changed = new Set();
+    if (process.platform === "win32" && copy.tree) {
+      for (const [name, file] of again) if (copy.marks[name] !== file.mark) changed.add(name);
+    }
+    const safe = await (copy.tree ? this.trees.state(folder, copy.tree, { compared, changed }) : held
       ? this.repository.held(folder, project, repositories, { logs, compared }).then((all) => (all ? {} : null))
       : this.repository.alone(folder, names || [], project, repositories, { unchanged, logs })).catch(() => null);
     if (!safe) return null;
