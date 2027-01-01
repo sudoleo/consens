@@ -1126,8 +1126,13 @@
     draw();
     return true;
   }
-  function usePlan(plan) {
-    return quiet(t("Use {provider}", { provider: PROVIDERS[plan].name }), () => choosePlan(plan), `use-${plan}`);
+  function usePlan(plan, startNow = false) {
+    return quiet(t("Use {provider}", { provider: PROVIDERS[plan].name }), () => {
+      if (!startNow) return choosePlan(plan);
+      if (checking || !usable(plan)) return;
+      flow.plan = plan;
+      return goOn(true);
+    }, `use-${plan}`);
   }
 
   const busyReason = "ChatGPT is still working. Wait for it to finish before switching accounts.";
@@ -1269,7 +1274,7 @@
       const left = connect.leftOf?.(computer(), plan);
       const done = node("span", "connect-ready");
       done.append(scene.icon("ready"), node("span", "", "Ready to use"));
-      const item = planRowIn(plan, "", chosen ? done : usePlan(plan));
+      const item = planRowIn(plan, "", chosen ? done : usePlan(plan, true));
       const words = item.querySelector(".connect-plan-words");
       words.querySelector("small").replaceWith(data("small", "", model.label || model.id));
       words.append(data("small", "", current.account || t(tariffOf(current))));
@@ -1353,10 +1358,10 @@
         }) : signIn, said))];
   }
 
-  async function goOn() {
+  async function goOn(verify = false) {
     if (checking) return;
     const choice = selected(requested().filter(usable));
-    if (flow.recheck || connect.fresh && (!connect.fresh() || navigator.onLine === false)) {
+    if (verify === true || flow.recheck || connect.fresh && (!connect.fresh() || navigator.onLine === false)) {
       const run = setupRun, id = flow.device;
       const model = pick(choice)?.id, { account: address, subscription } = planState(choice);
       const legacy = choice === "chatgpt" && computer()?.installs < 3;
@@ -1503,6 +1508,34 @@
   function localQuestion(step) {
     const illustration = scene.stage({ platform: system(), low: true });
     const windows = flow.platform === "windows";
+    if (step === "busy" || step === "updating") {
+      const title = step === "busy" ? "consens is still working" : "Updating consens";
+      const words = step === "busy" ? "Wait for the current work to finish. Setup will continue automatically."
+        : "Your current account stays connected. Setup will continue when the update is ready.";
+      return [illustration, body(headline(title), lead(words), end(waiting(say().waiting)))];
+    }
+    if (step === "update") {
+      return [illustration, body(headline("Update needed"),
+        lead("An older version of consens is still running on this computer. Update it first. Your current account stays connected."),
+        end(big("Update consens", () => {
+          flow.pairing.reason = "restart";
+          draw();
+          focusTarget()?.focus();
+        })))];
+    }
+    if (step === "restart") {
+      return [illustration, body(headline("Finish updating consens"),
+        lead("When your work is finished, restart this computer. Then return to consens and get a new line to switch accounts."),
+        end(big("Get a new line", freshLine)))];
+    }
+    if (step === "offline") {
+      return [illustration, body(headline("This computer is offline"), lead("Check the internet connection on this computer, then try again."),
+        end(big("Get a new line", freshLine)))];
+    }
+    if (step === "repair_failed") {
+      return [illustration, body(headline("Couldn’t repair the connection"), lead("Your current account stays connected. Check the startup settings for consens."),
+        end(link("connect-btn is-primary", "Check startup settings", connect.guide("background") || "/help/connect#background")))];
+    }
     if (step === "checking") {
       return [illustration, body(headline("Checking the connection"), lead("This computer already uses your account. Wait here while consens checks that it’s online."), end(waiting(say().waiting)))];
     }
@@ -1745,11 +1778,11 @@
         const found = await connect.request("GET", `/agent/connect/pairings/${encodeURIComponent(pairing.pairing_id)}`);
         if (pairing !== flow.pairing || viewNow() !== "line") return;
         const device = found?.status === "connected" && found.device_id;
-        if (found?.status === "waiting" && /^(checking|window|terminal|number|(access|all)_(terminal|window))$/.test(found.step)) {
+        if (found?.status === "waiting" && /^(checking|busy|updating|window|terminal|number|(access|all)_(terminal|window))$/.test(found.step)) {
           Object.assign(pairing, { step: found.step, taken: true });
         }
         if (found?.status === "expired" || (device && pairing.confirmedDevice && device !== pairing.confirmedDevice)) {
-          const reason = ["cancelled", "mismatch", "timeout", "kept", "unavailable"].includes(found.reason) ? found.reason : pairing.step ? "timeout" : "";
+          const reason = ["cancelled", "mismatch", "timeout", "kept", "unavailable", "repair_failed", "offline", "update"].includes(found.reason) ? found.reason : pairing.step ? "timeout" : "";
           Object.assign(pairing, { ends: 0, finished: true, reason });
         } else if (device) {
           pairing.confirmedDevice = device;

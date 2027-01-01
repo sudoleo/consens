@@ -133,7 +133,7 @@ function savedFolders(paths, key) {
 
 /** A supporting server can describe the local questions before exchanging the
  * code. Older servers reserve a pending device while the access question is open. */
-export async function pair({ paths, code, verifier, installing = false, base = BASE, ask = askTerminal, confirm, choose, guidance, superseded, repair, print = console.log, onDecline = (key) => print(say(key, lang)),
+export async function pair({ paths, code, verifier, installing = false, base = BASE, ask = askTerminal, confirm, choose, guidance, superseded, repair, prepare, print = console.log, onDecline = (key) => print(say(key, lang)),
   request = globalThis.fetch, lang, current = () => true }) {
   const server = checkBase(base);
   const mark = () => readJson(paths.pairing, null, { damaged: null });
@@ -163,6 +163,9 @@ export async function pair({ paths, code, verifier, installing = false, base = B
   if (!account) throw Object.assign(new Error("account"), { code: "network" });
 
   const steps = Boolean(guidance && said.steps && said.pairing_id);
+  const serviceSteps = steps && said.service_steps === true;
+  const deadline = Date.now() + Math.ceil(1000 * (Number.isFinite(said.seconds) ? Math.min(600, Math.max(0, said.seconds)) : 600));
+  const remaining = () => Math.max(0, deadline - Date.now()) / 1000;
   const closeCode = reason => post(server, "/connect/pair/decline", {
     ...proof, pairing_id: said.pairing_id, ...(steps && { reason }),
   }, request).catch(() => {});
@@ -221,18 +224,35 @@ export async function pair({ paths, code, verifier, installing = false, base = B
       return null;
     };
     if (!active()) return decline();
+    let last = "", changes = 0;
+    const serviceProgress = async step => {
+      if (last === step || changes >= 12) return;
+      last = step;
+      changes++;
+      if (serviceSteps || (step === "checking" && said.account_key)) await report(step);
+    };
     if (unchanged) {
       if (!repair) return { kept: true };
-      if (said.account_key) await report("checking");
-      const online = await repair(before, active);
+      await serviceProgress("checking");
+      const result = await repair(before, active, serviceProgress, remaining);
       if (!active()) return decline();
-      if (steps) await closeCode(online ? "kept" : said.account_key ? "unavailable" : "cancelled");
-      return { kept: true, online };
+      const online = result === true;
+      const reason = typeof result === "string" ? result : "repair_failed";
+      if (steps) await closeCode(online ? "kept" : serviceSteps ? reason : said.account_key ? "unavailable" : "cancelled");
+      return { kept: true, online, reason };
+    }
+    if (before && prepare) {
+      const problem = await prepare(before, active, serviceProgress, remaining);
+      if (!active()) return decline();
+      if (problem) {
+        if (steps) await closeCode(serviceSteps ? problem : "cancelled");
+        return { kept: true, online: false, reason: problem };
+      }
     }
     if (confirm) {
       const previous = before && before.account !== account ? plainAddress(before.account) : "";
       const number = browser ? pairingNumber(wanted, browser.id) : "";
-      if (await confirm(account, browser?.name || "", { previous, number, report, seconds: said.seconds }) !== true) return decline();
+      if (await confirm(account, browser?.name || "", { previous, number, report, seconds: remaining() }) !== true) return decline();
     } else {
       const previous = readJson(paths.device, null, { damaged: null });
       if (!installing && previous?.token && previous.account !== account) print(say("pair.other", lang, { account: plainAddress(previous.account) }));

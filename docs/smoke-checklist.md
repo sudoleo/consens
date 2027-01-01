@@ -2824,6 +2824,10 @@ Automatisiert: `letters.test.mjs`, `test_connect_letters_real.py`. Mit echten Ab
       Freigaben prüfen. Nach Sperre, Benutzerwechsel oder Fokusverlust erneut
       auf die Klicksperre achten. Eine zweite Zeile ersetzt die erste Frage.
       Dasselbe Konto nur bei erreichbarem Dienst als verbunden anzeigen.
+      Bei Beschäftigung automatisch weiter, fehlende Verbindung und
+      Startfehler getrennt prüfen. Kontowechsel mit älterem Dienst erst
+      nach der Aktualisierung. Bei zwei bereiten Abos führt die erste
+      Auswahl nach Prüfung des Kontos und Modells direkt ins Eingabefeld.
 - [ ] Auf Mac und Windows unter Einstellungen → Verbindungen „Zugriff ändern“
       öffnen. Stufe und Zielkonto prüfen, bis „Ganzer Computer“ erhöhen und
       bis „Neuer Ordner“ einschränken. Full Auto für „Deine Ordner“ separat

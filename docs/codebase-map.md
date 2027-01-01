@@ -17707,7 +17707,13 @@ Verteilung in [`docs/connect.md`](connect.md#einrichten-ohne-terminal-mac-und-wi
   und übergeben die Texte als Daten. `local_prompt.mjs` koordiniert das aktive
   Fenster pro Computer. Die Zugriffswahl nennt das Konto und die gespeicherten
   Ordner aus dem bei `inspect` gelieferten `account_key`. Beim selben Konto
-  führt `checking` zu `kept` oder `unavailable` nach Abfrage des lokalen Dienstes.
+  führt `checking` erst nach Prüfung des lokalen Dienstes zu `kept`. Bei
+  `service_steps` unterscheiden Programm und Seite `busy`, `updating`, `offline`,
+  `repair_failed` und `update`. Ohne diese Angabe bleibt `unavailable` möglich.
+  Beim Wechsel wartet `cli.mjs` auf die Fensterunterstützung des Dienstes.
+  Die Installer legen eine geprüfte neuere Fassung für den automatischen
+  Start mit Rückkehr zur bisherigen Fassung bereit. Die Wahl zwischen zwei
+  bereiten Abos in `drawReady` prüft Konto und Modell direkt in `goOn`.
   Der WPF-Stil ist statisch, bei hohem
   Kontrast gilt der Systemstil. Bis zur Bereitschaftsmeldung
   ist ein Rückfall ins Terminal nach Prozessende möglich. Ab dann gilt nur die

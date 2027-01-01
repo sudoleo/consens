@@ -168,6 +168,14 @@ schließen; die Texte der öffentlichen Seiten richten sich danach
 
    Der Installer übergibt bei einer bestehenden Verbindung den Code an
    `repair <code>`. Beim selben Konto bleibt die Verbindung erhalten.
+   Ist der Dienst beschäftigt, wartet die Einrichtung im selben Versuch.
+   `service_steps` vereinbart mit dem Server die Meldungen `busy` und `updating`
+   sowie die Abschlussgründe `offline`, `repair_failed` und `update`.
+   Bei einem Kontowechsel wartet die Einrichtung auf die automatische
+   Aktualisierung des Dienstes. Der Installer legt die geprüfte Fassung
+   bei älterer stabiler Auswahl für den nächsten Start als Probe bereit.
+   Kann der Dienst nicht selbst wechseln, führt die Seite durch den Neustart
+   nach Ende der Arbeit. Das bisherige Konto bleibt bis zur Zustimmung aktiv.
    Für ein anderes Konto nennt Connect beide Adressen und weist vor der
    Bestätigung darauf hin, dass der Wechsel laufende Antworten und Aufgaben
    unterbricht. Abbrechen oder Schließen lässt die bestehende Verbindung unberührt. Erst nach Zustimmung, Kopplung und gespeicherter Zugriffsstufe

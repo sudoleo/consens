@@ -122,29 +122,38 @@ class Cli {
       });
       device = await pair({ paths: this.paths, code, installing, base: this.flags.base || this.env.CONSENS_BASE || BASE, lang: this.lang, print: this.print, ask,
         guidance: () => questions.timeout?.aborted ? "timeout" : this.declined === "pair.browser_no" ? "mismatch" : "cancelled",
-        confirm: async (...args) => {
-          if (previous && running?.pid && !running.localPrompts && this.openPair) {
-            this.declined = "access.old";
-            return false;
-          }
-          return questions.confirm(...args);
-        },
+        confirm: (...args) => questions.confirm(...args),
         choose: folders => questions.choose(folders), superseded: stop,
-        repair: async (before, active) => {
-          const result = await this.service.repair().catch(() => null);
-          if (!result?.ok) return false;
-          for (let i = 0; i < 20 && active(); i++) {
+        prepare: async (before, active, progress, remaining) => {
+          if (!this.openPair) return "";
+          const live = await this.waitForWindows(before, active, progress, remaining, running);
+          if (typeof live === "string") return live;
+          previousPid = live?.pid;
+          return "";
+        },
+        repair: async (before, active, progress, remaining) => {
+          for (;;) {
+            const result = await this.service.repair().catch(() => null);
+            if (result?.ok) break;
+            if (result?.reason !== "busy") return result?.reason === "not_running" ? "offline" : "repair_failed";
+            await progress("busy");
+            if (!active() || remaining() <= 1) return "timeout";
+            await sleep(1000);
+            if (!active()) return "timeout";
+          }
+          await progress("checking");
+          for (let i = 0; i < 20 && active() && remaining() > 0; i++) {
             const live = await this.pairedStatus(before);
-            if (live?.device && live.device !== before.id) return false;
+            if (live?.device && live.device !== before.id) return "repair_failed";
             if (live?.device === before.id && live.online === true && !live.stopping) return true;
             await sleep(250);
           }
-          return false;
+          return "offline";
         },
         current: () => !questions.signal.aborted && !appSetUp(this.paths) });
       if (device?.kept) {
         if (device.online !== undefined) {
-          this.say(device.online ? "pair.done" : "pair.unavailable");
+          this.say(device.online ? "pair.done" : device.reason === "timeout" ? "error.expired_code" : "pair." + device.reason);
           return device.online ? 0 : 1;
         }
         this.say("pair.still", { account: plainAddress(previous.account) });
@@ -220,6 +229,32 @@ class Cli {
     }
     this.say("pair.failed");
     return exit || 1;
+  }
+
+  // The installed worker owns its restart. Only it can tell when ongoing
+  // answers, previews and projects have finished, including during an update.
+  async waitForWindows(before, active, progress, remaining, initial) {
+    let live = initial;
+    if (!live) {
+      live = await this.service.status();
+      if (!live && !await taken(this.paths)) return null;
+    }
+    const since = Date.now();
+    while (active() && remaining() > 1) {
+      if (live?.host || live?.device && live.device !== before.id) return "repair_failed";
+      if (live?.pid && live.localPrompts && !live.stopping) return live;
+      const update = live?.update;
+      const held = update?.holding;
+      const busy = live?.busy || held?.answers || held?.projects?.length || held?.viewing || held?.other;
+      if (!busy && (["failed", "rolled_back"].includes(update?.result) ||
+        (Date.now() - since > 15000 && !update?.available && !update?.pending))) return "update";
+      await progress(busy ? "busy" : "updating");
+      await sleep(750);
+      if (!active()) break;
+      live = await this.service.status();
+      if (live?.localPrompts && live.pid !== initial?.pid) await progress("updating");
+    }
+    return "timeout";
   }
 
   async pairedStatus(device, previousPid) {

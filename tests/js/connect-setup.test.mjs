@@ -275,8 +275,19 @@ it("asks which ready plan to start and does not greet a Claude user with ChatGPT
   expect(dialog.textContent).toContain("Which plan do you want to start with?");
   expect(button("Get started")).toBeUndefined();
   dialog.querySelector("[data-focus=use-claude]").click();
-  button("Get started").click();
+  await vi.waitFor(() => expect(dialog.open).toBe(false));
   expect(App.agentChat.choosePlan.mock.calls[0][0].plan).toBe("claude");
+});
+
+it("checks a ready plan again before leaving the selection", async () => {
+  const mac = machine();
+  const { App, open } = await wizard([mac]);
+  const dialog = open({ device: "mac" });
+  mac.providers.claude.account = "other@example.org";
+  dialog.querySelector("[data-focus=use-claude]").click();
+  await vi.waitFor(() => expect(dialog.textContent).toContain("Your plan has changed"));
+  expect(dialog.open).toBe(true);
+  expect(App.agentChat.choosePlan).not.toHaveBeenCalled();
 });
 
 it("keeps both plans selectable before starting even after a ChatGPT sign-in", async () => {
@@ -1270,7 +1281,7 @@ it("shows the active local question and a fresh line after closing it", async ()
     url.endsWith("/pairings/p") ? Response.json(state) : list(url, init));
   const d = open({ terminal: true });
   await vi.waitFor(() => expect(d.querySelector("code")?.textContent).toBe("secret"));
-  for (const [step, words] of [["checking", /Checking the connection/], ["window", /window on your Mac/], ["number", /in Terminal/], ["access_window", /Choose access/], ["all_terminal", /full access/]]) {
+  for (const [step, words] of [["busy", /still working/], ["updating", /Updating consens/], ["checking", /Checking the connection/], ["window", /window on your Mac/], ["number", /in Terminal/], ["access_window", /Choose access/], ["all_terminal", /full access/]]) {
     state = { status: "waiting", step };
     w.dispatchEvent(new w.Event("focus"));
     await vi.waitFor(() => expect(d.textContent).toMatch(words));

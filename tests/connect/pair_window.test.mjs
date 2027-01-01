@@ -23,13 +23,13 @@ async function trial(t, answers, { lang = "de", previous, fallback = [], steps =
   const paths = locate({ CONSENS_HOME: tempDir(t), CONSENS_FILES: tempDir(t) });
   if (folders) writeJson(path.join(paths.accounts, device.account_key, "access.json"), { folders });
   if (repairStatus) {
-    const door = await listen(paths, { status: () => repairStatus });
+    const door = await listen(paths, { status: typeof repairStatus === "function" ? repairStatus : () => repairStatus });
     t.after(() => door.close());
   }
   const key = await Browser.make("Safari\n\u202e$(whoami) & _");
   const reports = [], windows = [], terminal = [], printed = [];
   const server = await FakeServer.open(t, { pages: {
-    "/connect/pair/inspect": { account, key, pairing_id: "a".repeat(32), steps, seconds, account_key: previous === account ? "ab".repeat(12) : device.account_key },
+    "/connect/pair/inspect": { account, key, pairing_id: "a".repeat(32), steps, service_steps: true, seconds, account_key: previous === account ? "ab".repeat(12) : device.account_key },
     "/connect/pair/step": body => { reports.push(body.step); return body.step === failStep ? [503, {}] : [204, ""]; },
     "/connect/pair/decline": body => { events.push(body.reason); return [204, ""]; },
     "/connect/pair": () => [201, device],
@@ -228,7 +228,7 @@ test("repair waits for the matching online worker before retiring a line as kept
     const task = t.mock.method(Service.prototype, "repair", async () => { events.push("repair"); return { ok: online }; });
     const { result, reports } = await trial(t, [], { previous: account, events, repairStatus: { device: "other", online } });
     assert.equal(result, 1);
-    assert.deepEqual(events, ["repair", "unavailable"]);
+    assert.deepEqual(events, ["repair", "repair_failed"]);
     assert.deepEqual(reports, ["checking"]);
     task.mock.restore();
   }
@@ -290,5 +290,50 @@ for (const platform of ["darwin", "win32"]) {
     assert.equal(outcome, "cancel");
     await worker.ask("key");
     assert.deepEqual(sent, ["key"]);
+  });
+}
+
+test("an older worker can finish its update before an account change", async t => {
+  const events = [];
+  let reads = 0;
+  const repairStatus = () => ++reads <= 2
+    ? { pid: 18, version: "1.17.19", online: true, update: { available: "1.18.0", holding: { answers: 1 } } }
+    : { pid: 19, localPrompts: true, device: "original", online: true };
+  const { windows, reports, paths } = await trial(t, ["cancel"], { previous: "kim@example.org", events, repairStatus });
+  assert.deepEqual(reports, ["busy", "updating", "window"]);
+  assert.match(windows[0].previous, /kim@example.org/);
+  assert.equal(readDevice(paths).id, "original");
+});
+
+test("an unavailable upgrade keeps the active account and tells the page", async t => {
+  const events = [];
+  const { windows, paths } = await trial(t, [], { previous: "kim@example.org", events,
+    repairStatus: { pid: 18, online: true, version: "1.17.19", update: { result: "failed" } } });
+  assert.deepEqual(events, ["update"]);
+  assert.equal(windows.length, 0);
+  assert.equal(readDevice(paths).id, "original");
+});
+
+test("an occupied computer continues the same check when free", async t => {
+  const events = [];
+  let busy = true;
+  t.mock.method(Service.prototype, "repair", async () => {
+    if (!busy) return { ok: true };
+    busy = false;
+    return { ok: false, reason: "busy" };
+  });
+  const { result, reports } = await trial(t, [], { previous: account, events, repairStatus: { device: "original", online: true } });
+  assert.deepEqual(reports, ["checking", "busy", "checking"]);
+  assert.deepEqual(events, ["kept"]);
+  assert.equal(result, 0);
+});
+
+for (const [reason, outcome] of [["not_running", "offline"], ["permission", "repair_failed"]]) {
+  test("explains an unsuccessful connection check: " + outcome, async t => {
+    const events = [];
+    t.mock.method(Service.prototype, "repair", async () => ({ ok: false, reason }));
+    const { result } = await trial(t, [], { previous: account, events });
+    assert.deepEqual(events, [outcome]);
+    assert.equal(result, 1);
   });
 }
