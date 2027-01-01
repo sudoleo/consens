@@ -819,11 +819,15 @@ Event-Namen stehen in [`docs/analytics.md`](analytics.md). Die vier Informations
 Chat-/Bookmark-Speicherung, zusätzliche KI-/Suchaufrufe und tatsächliche Retention;
 Betreiberangaben werden als direkt lesbares HTML ausgegeben. Die gemeinsame Navigation
 in `partials/public_nav.html` führt zu Produkt, Demo, Watches, Themen, Fragen
-und zur App. Das Makro `sections()` liefert die Links für Leiste und Menü.
+und zur App. Auf der Startseite nennt sie deren Kapitel: Film, Eigenes Abo (nur wenn
+`own_plans()` etwas nennt), Beispiele und Modelle. Das Makro `sections()` liefert
+die Links für Leiste und Menü, `prefs()` Sprache und Farbe der Startseite: in der
+Leiste, am Handy im Menü.
 Die Fußzeile in `partials/public_footer.html` gruppiert Produkt, Entdecken,
-Forschung und Anbieter. Der Sprachwechsel behält die erlaubten Query-Parameter.
-Auf der Startseite übernimmt er das Filmkapitel oder das sichtbare Beispiel
-aus `data-current-section` der Navigation, auch ohne eigenen Menülink.
+Forschung und Anbieter. Auf Deutsch fehlen dort Themen und Fragen, weil beide zu
+englischen Inhalten führen. Der Sprachwechsel behält die erlaubten Query-Parameter.
+Auf der Startseite übernimmt er das sichtbare Kapitel aus
+`data-current-section` der Navigation und im Film den laufenden Schritt.
 Deutsche App-Links in Leiste und Fußzeile geben `lang=de` an die App weiter.
 `static/js/public-theme.js` setzt vor der ersten Darstellung das App-Theme,
 sonst das System-Theme, auch bei gesperrtem Speicher. Das Skript folgt
@@ -831,95 +835,81 @@ sonst das System-Theme, auch bei gesperrtem Speicher. Das Skript folgt
 Nur auf der Startseite (`html[data-landing]`) hat die Farbauswahl des Tabs
 aus `sessionStorage["landing-theme"]` schon vor dem ersten Bild Vorrang.
 
-Auf der Startseite (`templates/landing.html`) stehen die drei Modellmarken
-von ChatGPT, Claude und DeepSeek über „One chat, multiple AIs“ / „Ein Chat, mehrere KIs“.
-Die Gruppe `.lc-reviewers` nutzt dieselben gehashten `providers[key].icon_url`
-wie die vollständige Liste unter `#models`. Die Namen stehen in der Liste.
-Die Gruppe gehört zum Titelbild und ist für Screenreader ausgeblendet.
-Das einfarbige Zeichen bleibt bei der Wortmarke in der Navigation.
+Die Startseite (`templates/landing.html`) erzählt in sieben Kapiteln: Kopf,
+Film, eigenes Abo, Beispiele, „Du musst nichts zweimal erklären“, Modelle und Einstieg. Jedes hat eine
+Aussage. Was zu sehen ist, ist die echte App mit nachgestellten Antworten, nichts
+Gezeichnetes. Laptop und Handy sind gerenderte eigene Modelle ohne Herstellerzeichen.
 
-`#product` zeigt „One AI does the work. Several check it.“ / „Eine KI arbeitet,
-mehrere prüfen.“. Die Markenkarte `og-home-v2.png` stammt aus
-`og_image.BRAND_HEADLINE`. Titel und App-Begrüßung verwenden die gemeinsame
-Schriftstärke und am Rechner `--tracking-hero` aus `typography.css`.
-`#landingField` öffnet den Composer über `/app?focus=1`. Beide Frage-Links
-teilen sich den Pfeil (`partials/send_icon.html`) und die Füllfarbe mit der
-App. Bei normaler Fensterhöhe beginnt das erste Beispiel bereits im
-sichtbaren Bereich. „Demo ansehen“ springt zum Film.
-
-In `#harness` zeigt der stumme Hauptfilm eine Reiseplanung: Frage und
-Antwort, eine rot markierte Etappe mit Anmerkung und Quelle, die Korrektur
-per „Jetzt übernehmen“, ein erstelltes Titelbild und eine Watch, die sich
-Wochen später meldet. Die Bilder sind Zustände der echten App mit
-nachgestellten Antworten. Die fünf Kapitel beginnen bei `#harness`, `#notes`,
-`#refinement`, `#picture` und `#follow-up`. In `templates/landing.html` steht
-die Startzeit in Sekunden in `data-at` der Kapitelknöpfe.
-`.lc-credits` nennt die Quellen und die nachgestellten Teile der Demo.
-
-- Die Sprungmarken `#websites`, `#pictures`, `#workspace` und `#watch` öffnen die Beispiele
-  im selben Abschnitt. `static/js/landing-examples.js` setzt `data-example`
-  für `public-nav.js` und schaltet die inaktiven Ansichten per `inert` ab.
-  Das Bildbeispiel blendet zwischen drei gezeichneten Fassungen desselben
-  Titelbilds um (`static/landing/south-tyrol-{de,en}-{evening,day,night}.webp`).
-  Die drei Anteile starten auch beim Richtungswechsel gemeinsam bei ihrer
-  sichtbaren Deckkraft. `plus-lighter` addiert sie auf einer isolierten Ebene,
-  damit die unveränderte Schrift beim Überblenden gleich hell bleibt.
-  Im Beispielbrowser wechselt der Besucher zwischen drei Produktfotos aus
-  `static/landing/`. Die simulierte Watch behält die Farbauswahl und zeigt auf
-  Wunsch die Preismeldung. Beides läuft lokal ohne Kontozugriff oder Anfrage
-  beim Shop. Der optionale Link aus `live_watch_path` führt zur echten Watch.
-- `request.state.language` wählt `static/landing/films/{de,en}/demo` mit
-  `-light` und `-dark` als MP4 mit vorangestellten Metadaten und WebP-Vorschaubild.
-  Hochkant gehaltene Handys bekommen `demo-tall-light` und `demo-tall-dark`: den
-  ganzen Bildschirm eines iPhones samt Statusleiste (402 × 874 Punkte), den
-  `landing-chat.css` in ein gezeichnetes Gehäuse setzt. Dort stehen nur Überschrift,
-  Gerät und Pausenknopf; Kapitel und Regler gibt es nur auf breiteren
-  Bildschirmen, die Sprungmarken wirken überall. Alle Varianten haben denselben Schnitt.
-  Im gemeinsamen Rasterfeld wechselt der Kapiteltitel direkt, nur die Markierung
-  des aktiven Kapitels gleitet zum nächsten Abschnitt.
-  Der sichtbare Zeitregler folgt den Videobildern per `requestVideoFrameCallback`.
-  Kapitel, Uhr und der Fallback ohne diese API nutzen `timeupdate`.
-  Bei Pause oder ausgeblendetem Regler läuft kein eigener Bildtakt.
-  Beim Wechsel der Farbe oder beim Drehen behält
-  `static/js/landing-chat.js` Abspielposition und Pausenstatus. Der
-  Anzeigeschalter verwendet `sessionStorage["landing-theme"]` nur für die
-  Landingpage. Die App-Einstellung bleibt unberührt.
+- **Bilder.** Das Makro `shot` (`partials/landing_shot.html`) setzt ein Bild der App aus
+  `static/landing/app/{de,en}/<name>[-tall]-{light,dark}.webp`. `size` und `tall` sind
+  die Größe in der App, die Dateien haben mindestens die doppelte Dichte. Hochkant
+  gehaltene Handys bekommen die Fassung `-tall` aus dem Handy-Layout der App.
+  `landing-chat.js` stellt die Quellen auf die Farben um, die in consens gewählt sind. Bis
+  dahin hält `landing-chat.css` ein Bild in der anderen Farbe unsichtbar, damit keine
+  helle App auf dunkler Seite aufblitzt. Ohne Skript folgen die Bilder dem System.
+  Ändert sich eine gezeigte Stelle der App sichtbar, gehören die Bilder neu aufgenommen.
+  Modelle in den Bildern müssen auch mit einem kostenlosen Konto wählbar sein.
+- **Geräte.** `scripts/render_devices.py` (Blender als Python-Paket in eigener Umgebung,
+  keine Abhängigkeit des Projekts) rendert Laptop und Handy und legt die Aufnahmen aus
+  `docs/landing-devices/` in die Bildschirme. Das Ergebnis sind `plan-*.webp`,
+  `plan-phone-*.webp` und `static/landing/devices/phone-{light,dark}.webp`, der Rahmen um
+  den Film am Handy. Er liegt über dem Film und ist dort offen, wo der Film läuft; die
+  Lage steht als Prozentwerte in `landing-chat.css` und wird vom Skript ausgegeben. Der
+  Grund der Bilder ist `--ground` der Seite, auf einem anderen sähe man ihre Ränder. Ein
+  Lauf braucht rund 13 GB Speicher, also nie zwei zugleich.
+- **Kopf** (`#product`): „One AI does the work. Several check it.“ / „Eine KI arbeitet,
+  mehrere prüfen.“, darunter eine Antwort mit rot markiertem Einwand. Schon das erste
+  Fenster zeigt am Rechner und am Handy den Einwand. Die Markenkarte `og-home-v2.png`
+  stammt aus `og_image.BRAND_HEADLINE`. Titel und App-Begrüßung verwenden die gemeinsame
+  Schriftstärke und am Rechner `--tracking-hero` aus `typography.css`. `#landingField`
+  öffnet den Composer über `/app?focus=1`. Beide Frage-Links teilen sich den Pfeil
+  (`partials/send_icon.html`) und die Füllfarbe mit der App.
+- **Film** (`#harness`): 25 Sekunden ohne Ton in drei Schritten: Antwort, Einwand,
+  Korrektur. Die Schritte sind Knöpfe, ihre Startzeit steht in `data-at`, und
+  `#notes` und `#refinement` springen zu ihnen. Die Linie eines Schritts folgt den
+  gezeigten Videobildern (`requestVideoFrameCallback`), ohne diese API `timeupdate`.
+  `request.state.language` wählt `static/landing/films/{de,en}/demo` mit `-light` und
+  `-dark` als MP4 mit vorangestellten Metadaten und WebP-Vorschaubild; Handys bekommen
+  `demo-tall-*` (1080 × 2140, ohne Statusleiste). Alle Fassungen haben denselben Schnitt,
+  deshalb bleibt die Stelle beim Farbwechsel und beim Drehen erhalten.
+  Der Player setzt die Quelle erst beim Start. Ein IntersectionObserver pausiert den
+  unsichtbaren Film. Bei reduzierter Bewegung oder im Datensparmodus startet er nur auf
+  Wunsch. Ohne JavaScript bleiben Vorschau, direkter Film-Link und alle Schritte lesbar.
   Die Filme sind der größte Posten im ausgehenden Verkehr, also klein kodieren:
   `libx264 -preset veryslow -tune animation -crf 26 -g 240`, dunkle zusätzlich mit
   `-aq-mode 3`, sonst zeigen die dunklen Verläufe Kästchen.
-- Der Player setzt die Videoquelle erst beim Start. Ein IntersectionObserver
-  pausiert den unsichtbaren Film. Bei reduzierter Bewegung oder aktiviertem
-  Datensparmodus startet der Film nur auf Wunsch. Ohne JavaScript bleiben die
-  Vorschau, der direkte Film-Link und statische Beispiele sichtbar.
-- `#own-plan` (`partials/landing_own_plan.html`, `landing-plan.css`) zeigt direkt
-  unter dem Film das eigene Abo. Der Abschnitt steht nur im HTML, wenn
-  `connect_access.public_plans()` (in Vorlagen `own_plans()`) etwas nennt: `both`,
-  `claude` oder `chatgpt` (nur Umgebungsvariablen, kein Datenbankzugriff). Kennt
-  `connect_access.app_downloads()` einen Download, nennt der Hinweis die App, sonst die
-  Zeile für das Terminal. Jede Fassung hat eigene ganze Sätze.
-  Andere KIs prüfen dort nur auf Klick, das sagt der Text so. Claude steht dort nur
-  mit Namen, ohne das Logo von Anthropic. Das Bild ist Markup: links
-  der Laptop aus der Einrichtung mit der Antwort und dem Knopf zum Prüfen, rechts am
-  Handy das Ergebnis. `landing-plan.js` spielt es einmal ab, wenn es
-  ins Bild kommt; ohne Skript oder mit reduzierter Bewegung steht es fertig da.
+- **Eigenes Abo** (`#own-plan`, `partials/landing_own_plan.html`, `landing-plan.css`)
+  steht nur im HTML, wenn `connect_access.public_plans()` (in Vorlagen `own_plans()`)
+  etwas nennt: `both`, `claude` oder `chatgpt` (nur Umgebungsvariablen, kein
+  Datenbankzugriff). Kennt `connect_access.app_downloads()` einen Download, nennt der
+  Hinweis die App, sonst die Zeile zum Kopieren. Jede Fassung hat eigene ganze Sätze.
+  Andere KIs prüfen dort nur auf Klick, das sagt der Text so. Claude steht dort nur mit
+  Namen, ohne das Logo von Anthropic. Die Bilder zeigen ein Abo von ChatGPT; gibt es nur
+  Claude, steht der Abschnitt ohne sie. Bis 980 px steht dort nur das Handy
+  (`plan-phone`).
   „Abo verbinden“ führt auf `/app#connect`, auf Deutsch auf `/app?lang=de#connect`.
-- Die Startseite und die separate Beispielseite `/demo/sunday-ride` (deutsch
-  mit Präfix `/de`, `pages.sunday_ride`, `noindex`) verwenden gemeinsam
-  `partials/sunday_ride.html`, `sunday-ride.css` und `sunday-ride.js`.
-  Die Auswahl wechselt Foto und Tourdaten. Das Höhenprofil ist mit Zeiger,
-  Finger und Tastatur bedienbar. Es gibt keine Abfrage von Standort oder
-  Kontodaten. Die Startseite lädt das Stylesheet mit `landing-chat.css` und
-  `landing-scenes.css` im Bundle `home`.
-- `#more` nennt in einer Liste weitere Funktionen, die jedem angemeldeten Konto
-  offenstehen. Was erst eine Umgebungsvariable freischaltet, steht dort nicht.
-- `#models` zeigt alle Modellfamilien direkt aus `cfg.PROVIDERS`. Versionsangaben
-  und Presets gehören in die App. Der Pro-Hinweis erklärt den beschränkten
-  Zugang während der Testphase. `/about` und `/ai-model-comparison` nutzen
-  dasselbe Register über `partials/model_families.html`. Zu den Modellfamilien
-  zeigen beide Seiten die Anbieter und die Namen aus der App.
-- `tests/js/landing-chat.test.mjs` verwendet das Player-Markup der Vorlage.
-  `tests/e2e/test_public_composer_mockups.py` prüft unter anderem die Sprünge,
-  die Sprachen, die Farbvarianten, die Streckenauswahl und den Einstieg in die App.
+- **Beispiele** (`#websites`): Website, Tabelle (`#workspace`) und Watch (`#watch`).
+  Die alten Sprungmarken `#follow-up`, `#picture` und `#pictures` führen zum Anfang.
+  Der optionale Link aus `live_watch_path` führt zur echten Watch. Die Website öffnet als
+  `/demo/sunday-ride` (deutsch mit Präfix `/de`, `pages.sunday_ride`, `noindex`) aus
+  `partials/sunday_ride.html`, `sunday-ride.css` und `sunday-ride.js`, in den Farben der
+  Startseite (`#dark` oder `#light`). Das Höhenprofil ist mit Zeiger, Finger und Tastatur
+  bedienbar. Es gibt keine Abfrage von Standort oder Kontodaten.
+- **„Du musst nichts zweimal erklären“** (`#more`) nennt Projekte, Gedächtnis und Umzug. Was erst eine
+  Umgebungsvariable freischaltet, steht dort nicht.
+- **Modelle** (`#models`) zeigt alle Modellfamilien direkt aus `cfg.PROVIDERS`.
+  Versionsangaben und Presets gehören in die App. Der Pro-Hinweis erklärt den
+  beschränkten Zugang während der Testphase. `/about` und `/ai-model-comparison` nutzen
+  dasselbe Register über `partials/model_families.html` und zeigen dazu die Anbieter und
+  die Namen aus der App.
+- **Farbe.** Der Schalter merkt sich die Wahl in `sessionStorage["landing-theme"]`. Ein
+  Klick in die App gibt sie als `theme` weiter, wenn dort noch keine eigene Wahl liegt;
+  eine Wahl aus der App bleibt.
+- `.lc-credits` nennt die Quellen und was nachgestellt ist.
+- Tests: `tests/test_landing_chat.py` (Texte, Anker, Schärfe der Bilder),
+  `tests/js/landing-chat.test.mjs` (Player mit dem Markup der Vorlage) und
+  `tests/e2e/test_public_composer_mockups.py` (Breiten, Sprachen, Farben, Sprünge, Einstieg
+  in die App).
 
 `/consensus-engine` und `/benchmark` beschreiben die Engine hinter Topics und
 API, nicht die Antworten der App und nicht die Watches: Die sind Agent-Läufe
@@ -938,8 +928,8 @@ die Schrift der Seite während des Übergangs nicht durch die Links scheint.
 `static/js/public-nav.js` schließt das Menü beim Verlassen mit der Tastatur,
 bei Tipp daneben, Link, Escape und Scrollen. Escape setzt den Fokus zurück.
 Der aktive Eintrag erhält `aria-current`. `data-label` hält den Platz für
-die fettere Schrift frei. Der Film markiert in der Mitte des Fensters „Demo“
-bzw. „Watches“. `html.is-scroll-smooth` gilt erst nach `load` und nur ohne
+die fettere Schrift frei. Auf der Startseite ist das der Link zum Kapitel in der
+Mitte des Fensters. `html.is-scroll-smooth` gilt erst nach `load` und nur ohne
 reduzierte Bewegung. Anker landen unter der 54 px hohen Leiste. Die öffentliche
 Seitenbreite folgt `--page-width` und `--page-gutter`. Die Landing verwendet
 `svh`, damit sich die Fensterhöhe beim Einfahren der Safari-Leiste nicht ändert.
@@ -950,7 +940,7 @@ verlinken auf `/imprint#provider` und zeigen die Kontaktadresse direkt an.
 
 „Frage stellen“ führt oben und unten zu `/app?focus=1`. `app-init.js` setzt
 den Cursor in `#questionInput`, sobald die Eingabe freigegeben ist. Gäste
-können schreiben und melden sich zum Senden an. „Beispielchat starten“
+können schreiben und melden sich zum Senden an. „Demo ausprobieren“
 öffnet `/app?demo=1`. Auf der deutschen Startseite nehmen diese Links und
 „App öffnen“ `lang=de` mit. Erst der Klick setzt die Sprachwahl für die App.
 Die Demo tippt nur in ein leeres Feld und löscht nur ihren eigenen Text.
@@ -2450,8 +2440,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   stehen links als Symbole, „Neuer Chat“ rechts als gefüllter Knopf.
   Bei größerer Breite kehren die Elemente an ihren Platz zurück. Konto,
   Stufe und Kontingent stehen am Handy in den Einstellungen (siehe „Settings
-  am Handy“), `.sidebar-account` und `#quotaTrigger` zeichnet die Schublade
-  nicht. Darunter im Browser die Rechtszeile Impressum · Datenschutz · AGB;
+  am Handy“), `.sidebar-account` zeichnet die Schublade nicht. Über der letzten
+  Zeile steht auch dort „Limits“ (`#quotaTrigger`). Darunter im Browser die Rechtszeile Impressum · Datenschutz · AGB;
   in der iPhone-App fehlt sie (`html.native-app`, `native-bridge.js`), dort
   steht sie am Fuß der Einstellungen. Gäste sehen oben drei beschriftete
   Zeilen für neuen Chat, Watches und Einstellungen. Unten steht „Log in“
@@ -3013,39 +3003,41 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   und Zeitraum über Restanteil und Auffüllzeit (`App.toast` mit `heading` und `mark`; die ganze Karte ist der Knopf). Mit `undo` statt `action` nimmt nur der beschriftete Knopf zurück.
   Ein Klick führt zu „Limits“. Der Hinweis erscheint, wenn das Kontingent der nächsten Nachricht auf höchstens 10 %
   fällt (`limits.scarce`), beim Tageskontingent und bei jedem Fenster eines Abos gleich.
-  `sidebar-quota.js` ruft sie mit dem Stand des Rings. Einmal je Fenster, gemerkt bis zu
+  `sidebar-quota.js` ruft sie mit dem Kontingent der nächsten Nachricht. Einmal je Fenster, gemerkt bis zu
   dessen Auffüllen (`localStorage` `consensio:low-limits`); nie bei veraltetem Stand,
   verstecktem Tab oder solange eine andere Meldung steht. Ein neuer Stand aktualisiert den
   sichtbaren Hinweis. Ein Wechsel des Kontingents oder dessen Ende schließt ihn.
   Ist das Kontingent leer, bietet die Karte am Eingabefeld Alternativen an.
-- **`sidebar-quota.js`** — Ring im Sidebar-Footer (`#quotaTrigger`) und Fenster „Limits“
-  (`#sidebarQuota`, `role=dialog`, neben der Seitenleiste im Dokument, weil sie es
-  abschneiden würde und am Handy geschlossen `inert` ist).
-  Ring und Warnung funktionieren auch ohne die Detailansicht. Die spätere Gruppe
-  `quota-panel` lädt nach dem ersten Bild für das angemeldete Konto, bei Bedarf
-  direkt beim Öffnen. `quota-panel.js` (`App.quotaPanel.draw`) liest beim
-  Zeichnen den aktuellen Stand. Bei eigenem OpenRouter-Schlüssel erklärt es
-  die Abrechnung darüber und lässt die Schätzung je Vergleich weg.
-  Ein Modell füllt beide Orte:
-  `#quotaSources` (`drawGlance`: je Limit eine Zeile, Worte nur unter einem knappen) und
-  `#settingsQuotaSources` (`drawSource`: Settings › Account › Limits mit allen Angaben;
-  der Titel des Fensters, `#quotaDetails`, führt dorthin). Gezeichnet
-  wird nur bei Änderung (`data-limits`). Erst consens („Heute“ aus `App.tokenBudget`,
-  auf der Seite auch Watches aus `#watchUsageDisplay`, darunter nur bei Bedarf Kosten eines Laufs, Holds,
-  Schätzungen, veralteter Stand; Beträge nur `.admin-only`), dann `App.limits.plans()`.
-  Bis 359 px Breite steht der Anbieter über den Balken, damit sein Name auch
-  bei breiteren Systemschriften vollständig sichtbar bleibt.
-  Der Ring zeigt die Quelle der nächsten Nachricht: das Tageskontingent oder das
-  knappste Fenster des gewählten Abos, in einem Satz im `title`/`aria-label`, nie als
-  Zahl im Ring. Ampelfarbe nur auf Bogen, Balkenfüllung und Zahl (`--partial` ≤ 25 %,
-  `--dispute` leer). Bus: `App.sidebarQuota.{sync,setOpen(open,{trigger}),openPage,showPage}`; die
-  Modellauswahl öffnet es mit ihrem Knopf als `trigger`.
+- **`sidebar-quota.js`** — die Zeile „Limits“ im Fuß der Seitenleiste (`#quotaTrigger`, `#quotaLeft`)
+  und die Seite, die sie öffnet (`#sidebarQuota`, `role=dialog`). Die Zeile nennt, was übrig ist: nur
+  mit consens in Worten, sonst die zwei knappsten Quellen mit ihrem Zeichen.
+  **Die Seite deckt zu, sie ersetzt nichts:** Ab 641 px liegt sie fest über dem Inhalt neben der
+  Seitenleiste, die übrigen Kinder von `body` sind solange `inert` (`cover`/`uncover`,
+  `body.is-limits-open`). Scrollstelle, Entwurf, Auswahl, offene Karten und eine laufende Antwort bleiben
+  so unberührt, und kein Weg braucht eine Abfrage. Zurück führen `#limitsBack` unten links (Ziel im Text, Höhe der Zeile,
+  `placeBack`), ein zweiter Klick auf die Zeile, Escape und Zurück im Browser. Reichen die Karten bis an den
+  Link, rückt der Inhalt daneben (`data-long="beside"`) oder läuft unter einem Streifen durch (`"below"`).
+  Der Eintrag im Verlauf trägt die Adresse darunter und `state.limits`. Geht es von dort woanders hin
+  (`App.sidebarQuota.leave`, gerufen von `watch.js`), wird er `state.spare`, und der nächste Eintrag nimmt
+  seinen Platz (`chat-address.js`, `watch.js`). Die Nutzung, von hier geöffnet, trägt `viaLimits` und führt hierher zurück.
+  Bis 640 px ist dasselbe Element ein Blatt (`App.popover`), dazu gibt es die Seite in den Einstellungen.
+  Bus: `App.sidebarQuota.{sync,setOpen(open,{trigger}),leave,stepAside,isOpen,showPage}`.
+- **`quota-panel.js`** (`App.quotaPanel.{draw,read}`, spätere Gruppe `quota-panel`, leise nach dem ersten Bild) zeichnet
+  `#quotaSources`, `#settingsQuotaSources` und die Übersicht `#settingsLimitsRings`: je Quelle eine Karte, je Limit
+  eine Zahl und ein Balken. Karten und Zeilen bleiben über jede Änderung bestehen (`keyed`), Zahl und Balken laufen zum neuen
+  Wert. Erst consens („Heute“ aus `App.tokenBudget`, Watches aus `#watchUsageDisplay`, Kosten eines Laufs, Holds, Schätzungen;
+  Beträge nur `.admin-only`), dann `App.limits.plans()`. Farbe nur bei knapp (`--partial` ≤ 25 %) und leer (`--dispute`),
+  und je Limit an einer Stelle; Unbekanntes ist ein Strich ohne `role=meter`.
+  `read` holt frische Werte: fragt die Rechner (`connect.askUsage`) und sieht danach in wachsenden Abständen in der Geräteliste nach,
+  bis jedes Abo ein neues `usageAt` hat oder gut 12 s um sind (Gemini länger), nur solange jemand hinsieht. Abos, die zuletzt nichts schickten, bekommen vier Blicke
+  (`localStorage` `consensio:silent-plans`), jünger als eine Minute Gemessenes keinen. Der Server meldet
+  neue Limits nicht von selbst. Bleibt eine Zahl aus, nennt die Karte den Grund (`reasonOf`). Aussehen in `limits.css`.
 - **`computer-load.js`** (`App.computerLoad.setOpen`, von `sidebar-quota.js` beim Öffnen und Schließen gerufen; spätere Gruppe
   `computer-load`, die `connect.js` leise lädt, sobald ein Rechner `load` meldet, und die Seite sofort, wenn angeheftet ist): wie ausgelastet der
-  Rechner des Nutzers ist ([Vertrag](connect.md#auslastung)), je Rechner ein Abschnitt in `#quotaComputer` im Fenster „Limits“ und angeheftet
+  Rechner des Nutzers ist ([Vertrag](connect.md#auslastung)), je Rechner ein Abschnitt in `#quotaComputer` auf der Seite „Limits“ und angeheftet
   als `#computerLoadLine` über der Kontozeile, bei eingeklappter Seitenleiste `#computerLoadGlyph`. Eigener Behälter, weil sich
   die Werte alle 2 s ändern, ohne dass `#quotaSources` neu gezeichnet wird. `html.has-computer-load` setzt
-  `app-bootstrap.js` schon im ersten Bild. Die Zeichen stehen nur in `#computerLoadLine` (`index.html`), das Fenster kopiert sie. Aussehen in `computer-load.css`.
+  `app-bootstrap.js` schon im ersten Bild. Die Zeichen stehen nur in `#computerLoadLine` (`index.html`), die Seite kopiert sie. Aussehen in `computer-load.css`.
   Darunter der Schalter „Rechner schonen“ mit seinem Fragezeichen ([Vertrag](connect.md#rechner-schonen)). Umgelegt wird er nur in
   `App.computerLoad.goEasy(device, on)`; `connect-strain.js` (Zeile über dem Feld) sowie `project-page.js` und `row` für die Einstellungen
   (`connect-approve.js`) rufen dieselbe Funktion.
@@ -3204,7 +3196,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Suche leert `#settingsSearchCancel` das Feld und setzt den Fokus auf
   `#settingsTitle`. Unterseiten zeigen den Zurück-Pfeil mit dem Ziel als
   zugänglichem Namen. Unter der Kontozeile steht die Karte `#settingsLimitsCard`
-  mit einem Ring je Quelle (`quota-panel.js` `drawCard` in
+  mit Zahl und Balken je Quelle (`quota-panel.js` `drawCard` in
   `#settingsLimitsRings`, consens zuerst, dann die Abos). Ihre Höhe steht vor
   den Zahlen fest. Sie öffnet die Seite Limits direkt (`openOver`): Diese liegt
   dann über der Übersicht, Zurück und Wisch führen dorthin (`leaveOver`).
@@ -3214,7 +3206,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `#settingsAccountIdentity` (Kürzel, Name, Adresse), dann `#settingsPlanRow`
   (Stufe als Wert, öffnet `App.showAccessInfo`), „Limits“
   (`#settingsQuota`, eine Seite der Ebene 2, die `sidebar-quota.js` wie die
-  Karte füllt; die Zeile zeigt die Prozent), `#settingsArchiveRow`
+  Karte füllt; am Computer öffnet dieselbe Zeile, `#settingsQuotaOpen`, die Seite „Limits“), `#settingsArchiveRow`
   (`App.chatArchive.open`; ein dort geöffneter Chat schließt Settings mit;
   trägt als Wert die Zahl von `App.archiveCount`, geholt beim Öffnen der
   Kontoseite),
@@ -13454,10 +13446,8 @@ großen Zeichen, Feedback (`#feedbackButton`, Sprechblase; öffnet
 `feedback-dialog.js`) und GitHub (Build-Commit
 im Tooltip). Bei den längeren deutschen Linknamen rückt die Zeile am
 Desktop in den Rand, sodass sie bis zur Mindestbreite von 240 px vollständig bleibt
-(`test_sidebar_resize.py`). About steht im Public-Footer. Das Kontingent-Glyph über ihr ist
-ein Kuchen (Tagesrest) in einem feinen Ring statt eines offenen Bogens, der wie
-ein Ladekreisel aussah (`#quotaRingArc` r=3.5, stroke-width 7, gleiche
-dashoffset-Logik in `sidebar-quota.js`). Unter dem Feld steht nur der
+(`test_sidebar_resize.py`). About steht im Public-Footer. Über der Kontozeile steht „Limits“
+(`sidebar-quota.js`). Unter dem Feld steht nur der
 Hinweissatz. Pro Modus gibt es genau EINEN
 Modell-Chip; er nennt nur, wer antwortet („6 models“ in Compare, in Agent
 das Chatmodell, daneben die Prüfer mit „3 AIs cross-check“; das Menü trägt
@@ -17463,9 +17453,17 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Stopp) zeichnet
   die Helfer eines `delegate`-Schritts: während des Laufs in `helper-bar.js`, danach setzt
   `agent-activity.js` sie an den Schritt im Verlauf. Ein `delegate` von consens
-  selbst nennt keine `helpers` und behält seine Worte. Erst ein Klick lädt `helper-window.js`
-  (`App.helperWindow.open`, `told`, Gruppe `helper-window`). Währenddessen aktualisieren
-  sich die Zeilen weiter. Ein Klick auf eine Zeile folgt dem Helfer auch in einen
+  selbst nennt keine `helpers` und behält seine Worte. Ein Klick zeigt sofort den gemeinsamen Rahmen mit Name, Stand und Zeichen.
+  `connect-helpers.js` setzt ihn in den Dialog oder mit `connectPanel.take` in die Leiste,
+  hält ihn beim Wechsel über die Namen derselben Gruppe fest und lädt `helper-window.js`
+  (`App.helperWindow.open`, `told`, Gruppe `helper-window`). Die Zeilen aktualisieren sich weiter.
+  `later.js` begrenzt beide Versuche pro Datei dieser Gruppe auf je 7 Sekunden.
+  Die Bindung ist gegen verspätetes doppeltes Ausführen geschützt. Das Fenster meldet den
+  Fehler selbst (`quiet`). `connect-reader.js` begrenzt für das Fenster mit `deadline` den
+  Abruf einschließlich Anmeldung und Lesen auf 15 Sekunden (`withRequestDeadline`).
+  Fehlt die Runde im Verlauf, hat der Livestream noch 15 Sekunden für erste Inhalte.
+  `.helper-loading` nutzt `.skeleton-group`, nach 2,5 Sekunden erklärt `.helper-hint`
+  die Wartezeit. `.helper-retry` lädt Code oder Inhalt erneut, ohne den Auftrag zu wiederholen. Ein Klick auf eine Zeile folgt dem Helfer auch in einen
   neuen Versuch. Beim Öffnen aus einer Mitteilung prüft `connect-helpers.js` nach
   dem Laden über `questionTarget` zusätzlich, ob der Helfer im laufenden Chat
   noch auf dieselbe Frage im selben Versuch wartet.
@@ -17501,8 +17499,10 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
 - `helper-bar.js` (`App.helperBar.follow({key, device, events, running, away})`, `null` ohne Lauf):
   die Helfer des sichtbaren Laufs in `#helperBar`, der obersten Zeile von `.chat-input-container`
   (darüber stehen Rückfrage und wartende Nachricht). `agent-chat.js` meldet den Lauf neben
-  `connectPanel.follow`. Erst die Liste, dann die Zeile im DOM: Sie klappt nach oben auf, die Zeile
-  bleibt stehen. Jede Änderung der Höhe geht durch `chatScroll.letGo`; gleiten lässt sie nur eine
+  `connectPanel.follow`. Die Zeile öffnet direkt eine Rückfrage, sonst eine laufende Arbeit,
+  sonst den zuletzt beendeten Helfer. Der eigene Pfeil `.helper-overview` klappt die Liste
+  darüber auf. Ein einzelner Helfer braucht ihn nur für die Cloud-Bildschirmzeile oder die
+  eigene Bedienung der App. `visibleRows().toggle` bleibt der Listenschalter. Jede Änderung der Höhe geht durch `chatScroll.letGo`; gleiten lässt sie nur eine
   Animation darüber, und nur im selben Lauf. Auf oder zu: `sessionStorage` `consensio.helperBar`.
   Sind keine Helfer mehr aktiv oder in der Warteschlange, blendet ein separater Knopf die
   Leiste für diese Aufträge aus. Das gilt beim Chatwechsel weiter. Neue oder wieder aktive
@@ -17522,14 +17522,15 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `#helperQuestionStatus` meldet den Wechsel zu `waiting` pro Helfer und
   Auftrag im sichtbaren Lauf, auch bei geschlossener Liste. Beim bereits
   geöffneten Helfer (`helperWindow.reading`) übernimmt der Alert der Karte.
-  Ticker ändern keine Knopfnamen. Öffnen per Tastatur fokussiert die erste
+  Ticker ändern keine Knopfnamen. Öffnen der Übersicht per Tastatur fokussiert die erste
   wartende Zeile, sonst die erste Zeile. `#helperReadOnly` beschreibt am
   Lesebereich die Einschränkung eines laufenden consens-Helfers.
   Die Rückfrage gibt den Fokus vor dem Sperren der Antwortknöpfe und beim
   Entfernen einer noch fokussierten Karte an den Lesebereich zurück.
-- `field-bar.js` (`App.fieldBar.create(host, {kept, label, rows, line})`): die gemeinsame Mechanik der
+- `field-bar.js` (`App.fieldBar.create(host, {kept, label, rows, line, activate})`): die gemeinsame Mechanik der
   Zeilen oben im Eingabefeld, für `helper-bar.js` und `plan-bar.js`: Zeile und Liste, das Auf und Zu
-  je Sitzung, das Gleiten und `chatScroll.letGo`. Die volle Zeile trägt den
+  je Sitzung, das Gleiten und `chatScroll.letGo`. Mit `activate` bedient die Zeile diese Aktion
+  und `toggle` ist der eigene Pfeil. Ohne `activate` bleibt die ganze Planzeile der Schalter. Die volle Zeile trägt den
   Abstand zur nächsten als eigenen Außenabstand. So können Plan und Helfer
   auch gleichzeitig verschwinden. Bis zum Ende des Zuklappens bleibt der
   sichtbare Teil der Liste erhalten und ist `inert`. `mover` (der Knopf neben den Chat und zurück),

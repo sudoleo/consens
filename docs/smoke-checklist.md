@@ -980,20 +980,18 @@ Emulator-E2E zuletzt 2026-08-09 mit 39 passed. Sichere Befehle:
       Inline-Marker halten ihre Karte fest, deren „Contradictions“ öffnet die
       richtige Karte im Leser. Automatisiert: `tests/e2e/test_agent_comparison_frontend.py`
       (`test_differences_reader_stays_calm_with_missing_models`).
-- [ ] Auf `/` und `/de/` steht das silberne Zeichen vor der Galaxie.
-      Auch auf großen Monitoren beginnt die Demo unter dem ersten Bildschirm.
-      „Frage stellen“ öffnet den echten Composer mit Fokus. „Demo ansehen“
-      springt zum Player. Der Laptop steht mittig unter den Kapiteln.
-      Auch im Querformat am Handy ist die Steuerung sofort erreichbar.
-      Erst bei der Wiedergabe lädt das passende Video.
-      Prüfen, Watch, Quellen und Daten schalten Bild und Beschriftung
-      gemeinsam um. `/#watch` und `/de/#sources` direkt öffnen und drehen.
-      Eine manuelle Pause übersteht Wegscrollen und Zurückkehren.
+- [ ] Auf `/` und `/de/` zeigt schon das erste Fenster den roten Einwand, am
+      Rechner und am Handy. „Frage stellen“ öffnet den echten Composer mit
+      Fokus, in der Sprache und den Farben der Startseite und ohne Aufblitzen.
+      „Film ansehen“ springt zum Player. Erst bei der Wiedergabe lädt das
+      passende Video. Die drei Schritte springen im Film und füllen ihre Linie.
+      `/#notes` und `/de/#watch` direkt öffnen, drehen und die Farbe wechseln:
+      Bilder und Film wechseln mit, die Stelle im Film bleibt. Eine manuelle
+      Pause übersteht Wegscrollen und Zurückkehren.
 - [ ] Bei reduzierter Bewegung und im Datensparmodus bleibt die Vorschau
-      bis zum Start stehen. Ohne JavaScript sind alle vier Texte, der direkte
-      Videolink, beide Anmerkungen zur Korrektur und alle Modellfamilien erreichbar.
-      Den Links zu ESA und NASA und zurück ins Quellenkapitel folgen.
-      Am Seitenende startet „Beispielchat starten“ die Demo in der App.
+      bis zum Start stehen. Ohne JavaScript sind die drei Schritte, der direkte
+      Videolink, alle Bilder und alle Modellfamilien erreichbar.
+      Am Seitenende startet „Demo ausprobieren“ die Demo in der App.
 - [ ] Die Modellübersicht, Über-Seite und Rechtstexte bleiben bei 320 px
       ohne horizontalen Überlauf lesbar. Auf breiten Bildschirmen stehen
       Abschnittstitel und Text nebeneinander. Das Menü schließt bei Escape
@@ -1559,6 +1557,9 @@ Server.
       anderen Programme; ihre Größen passen grob zur Aktivitätsanzeige. Ein
       nicht erlaubtes Gerät sieht keine fremden Namen. Eine wartende Frage hat
       „Trotzdem starten“, und das wirkt.
+- [ ] Limits mit verbundenem Rechner, mitten in einem langen Chat mit angefangenem Text: Die Seite steht sofort mit den letzten
+      Werten, „Wird aktualisiert…“ endet nach einigen Sekunden, neue Zahlen laufen ohne Sprung ein. Link unten links, zweiter Klick auf „Limits“,
+      Escape und Zurück im Browser führen an genau dieselbe Stelle. consens auf dem Rechner beenden: Die Karten sagen, warum nichts Neues kommt.
 - [ ] Limits mit verbundenem Rechner: Der letzte Abschnitt nennt ihn und was frei ist;
       die Werte passen grob zur Aktivitätsanzeige und gleiten. „Im Blick behalten“
       (beim Überfahren neben dem Namen) zeigt die Zeile über dem Konto, auch nach dem Neuladen sofort am selben
@@ -2801,8 +2802,8 @@ Automatisiert: `letters.test.mjs`, `test_connect_letters_real.py`. Mit echten Ab
 - [ ] Prüfen, stoppen, neu laden, auf dem zweiten Gerät öffnen: überall derselbe Stand.
 
 ### Nutzung
-- [ ] Ring › „Nutzung ansehen“: Die Seite steht mit den Limits oben, der Verbrauch füllt sich, ohne dass etwas springt.
-      Zurück führt in den Chat. Am Handy über Einstellungen › Konto › Limits.
+- [ ] „Limits“ › „Nutzung ansehen“: Die Seite steht mit den Limits oben, der Verbrauch füllt sich, ohne dass etwas springt.
+      Zurück führt zu „Limits“, von dort in den Chat.
 - [ ] Zeitraum und „Tokens“/„API-Wert“ wechseln: Die Kurve gleitet. Draufzeigen, wischen und Pfeiltasten zeigen Tag und Werte.
 - [ ] Bei „Modelle von consens“ und beim Tageskontingent steht nirgends Geld.
 - [ ] Computer ausschalten: Der letzte Stand bleibt mit seiner Zeit stehen. Seite schließen: Das Programm liest nicht weiter.

@@ -1502,16 +1502,16 @@
     },
     {
       "name": "quota-panel",
-      "note": "The rows of Limits in the sidebar and Settings. The ring and its notices stay in the start. sidebar-quota.js asks for the rows once the account is known.",
+      "note": "The cards on the page Limits and in Settings, and how fresh numbers come. The row in the sidebar, the way in and out and the notices stay in the start: sidebar-quota.js, which asks for this once the account is known.",
       "opens": ["#quotaTrigger"],
       "provides": {
-        "quotaPanel": { "until": { "draw": null } }
+        "quotaPanel": { "until": { "draw": null, "read": null } }
       },
       "files": ["static/js/quota-panel.js"]
     },
     {
       "name": "low-limit",
-      "note": "The one line that says that the allowance or a plan is nearly used up. sidebar-quota.js asks for it with the ring's numbers.",
+      "note": "The one line that says that the allowance or a plan is nearly used up. sidebar-quota.js asks for it with the numbers of the next message.",
       "provides": {
         "lowLimit": { "until": { "tell": null } }
       },
@@ -1537,7 +1537,7 @@
     },
     {
       "name": "computer-load",
-      "note": "What is free on the user's own computer, in the window Limits and pinned in the sidebar. connect.js loads it quietly where a computer can tell; a page that has it pinned asks for it at once.",
+      "note": "What is free on the user's own computer, on the page Limits and pinned in the sidebar. connect.js loads it quietly where a computer can tell; a page that has it pinned asks for it at once.",
       "when": "html.has-computer-load",
       "opens": ["#computerLoadLine", "#computerLoadGlyph"],
       "provides": {

@@ -68,7 +68,7 @@ html.native-app:not(.raw-display) body {
   & .source-sheet.is-modal,
   & .toast,
   & [data-popover]:is(.model-picker-menu, .attach-menu, .bookmark-menu, .email-popup, .consensus-actions-menu,
-      .agent-files-menu, .file-viewer-menu, .answer-reader-picker-menu, .wc-popover, .mention-menu, .sidebar-quota):not([data-sheet]) {
+      .agent-files-menu, .file-viewer-menu, .answer-reader-picker-menu, .wc-popover, .mention-menu):not([data-sheet]) {
     --raise: var(--glass-tint);
     --raise-hover: var(--glass-tint-strong);
     /* Its other names too: they took their value on the page. */

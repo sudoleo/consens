@@ -12,18 +12,18 @@ const NAV = `
 <nav class="site-nav lp-nav">
   <a href="/" class="brand">consens.io</a>
   <div class="nav-links">
-    <a href="/#product" aria-current="page">Product</a>
-    <a href="/#harness">Demo</a>
-    <a href="/#workspace">Workspace</a>
-    <a href="/#watch">Watches</a>
+    <a href="/#harness">Film</a>
+    <a href="/#websites">Examples</a>
+    <a href="/#models">Models</a>
   </div>
   <a id="navCtaButton" href="/app" class="nav-cta">Open app</a>
     <details class="nav-menu">
       <summary aria-label="Menu"></summary>
-      <div class="nav-menu-panel"><a href="/#watch">Watches</a><a href="/topics">Topics</a></div>
+      <div class="nav-menu-panel"><a href="/#websites">Examples</a><a href="/topics">Topics</a></div>
     </details>
 </nav>
-<main><p id="outside">Text</p><section id="harness"></section><section id="workspace" class="scene"></section><section id="watch" class="scene"></section></main>`;
+<main id="main"><p>Text</p><header id="product"></header><section id="harness"></section><section id="websites"><article id="watch"></article></section>
+  <section id="more"></section><section id="models"></section></main><p id="outside">Text</p>`;
 
 function page({ url = "https://consens.io/about", reduced = true, readyState = "interactive" } = {}) {
   const dom = new JSDOM(`<!doctype html><html><head></head><body>${NAV}</body></html>`, {
@@ -129,34 +129,32 @@ describe("public navigation (Apple-Audit I3, L1)", () => {
     expect(menu.open).toBe(false);
   });
 
-  it("follows the workspace section independently of the main movie", () => {
+  const fill = (window, id) => {
+    for (const part of window.document.querySelectorAll("#main > [id]")) {
+      const box = part.id === id ? { top: 54, bottom: 900 } : { top: -900, bottom: -100 };
+      part.getBoundingClientRect = () => box;
+    }
+    window.dispatchEvent(new window.Event("scroll"));
+  };
+  const current = window => Array.from(window.document.querySelectorAll(".site-nav a[aria-current]"), a => a.textContent);
+
+  it("marks the chapter in view, in the bar and in the menu", () => {
     const window = page({ url: "https://consens.io/" });
-    const { document } = window;
-    const nav = document.querySelector(".nav-links");
-    const current = () => nav.querySelector("[aria-current]").textContent;
-    const demo = document.getElementById("harness");
-    demo.getBoundingClientRect = () => ({ top: 54, bottom: 900 });
-    window.dispatchEvent(new window.Event("scroll"));
-    expect(current()).toBe("Demo");
-    demo.getBoundingClientRect = () => ({ top: -800, bottom: 0 });
-    document.getElementById("workspace").getBoundingClientRect = () => ({ top: 54, bottom: 900 });
-    window.dispatchEvent(new window.Event("scroll"));
-    expect(current()).toBe("Workspace");
+    Object.defineProperty(window, "innerHeight", { value: 800, configurable: true });
+    fill(window, "product");
+    expect(current(window)).toEqual([]);
+    fill(window, "harness");
+    expect(current(window)).toEqual(["Film"]);
+    fill(window, "websites");
+    expect(current(window)).toEqual(["Examples", "Examples"]);
+    fill(window, "models");
+    expect(current(window)).toEqual(["Models"]);
   });
 
-  it("marks Watches while the Watch section fills the landing page", () => {
+  it("remembers a chapter without a link of its own for the language switch", () => {
     const window = page({ url: "https://consens.io/" });
-    const { document } = window;
-    const watch = document.getElementById("watch");
-    const current = () => Array.from(document.querySelectorAll(".site-nav a[aria-current]"), (a) => a.textContent);
-    Object.defineProperty(window, "innerHeight", { value: 800, configurable: true });
-
-    watch.getBoundingClientRect = () => ({ top: 900, bottom: 1700 });
-    window.dispatchEvent(new window.Event("resize"));
-    expect(current()).toEqual(["Product"]);
-
-    watch.getBoundingClientRect = () => ({ top: 54, bottom: 900 });
-    window.dispatchEvent(new window.Event("resize"));
-    expect(current()).toEqual(["Watches", "Watches"]);
+    fill(window, "more");
+    expect(current(window)).toEqual([]);
+    expect(window.document.querySelector(".site-nav").dataset.currentSection).toBe("more");
   });
 });

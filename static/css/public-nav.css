@@ -12,6 +12,7 @@ html { scroll-padding-top: 54px; }
   top: 0;
   z-index: 40;
   display: flex;
+  flex-wrap: wrap; /* only text enlarged by the reader needs a second line */
   align-items: center;
   min-height: 54px;
   padding-inline: max(var(--page-gutter), (100% - var(--maxw)) / 2);
@@ -42,6 +43,8 @@ html { scroll-padding-top: 54px; }
 .brand .brand-mark { width: 24px; height: auto; display: block; flex: none; }
 .nav-links {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   align-items: center;
   margin-inline: auto;
   gap: clamp(18px, 3.2vw, 44px);
@@ -50,7 +53,8 @@ html { scroll-padding-top: 54px; }
 }
 .nav-links > a {
   display: grid;
-  align-content: center;
+  place-content: center;
+  min-width: 44px;
   min-height: 44px;
   color: var(--ink-3);
   white-space: nowrap;
@@ -67,6 +71,7 @@ html { scroll-padding-top: 54px; }
   border-radius: var(--radius-pill);
   background: var(--ink);
   color: var(--ground);
+  white-space: nowrap;
 }
 .nav-cta::after { content: ""; position: absolute; inset: -5px 0; }
 @media (hover: hover) and (pointer: fine) {
@@ -170,7 +175,8 @@ html { scroll-padding-top: 54px; }
 }
 .footer-links {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  /* A column holds the longest word ("Nutzungsbedingungen"), also in larger text. */
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.5em), 1fr));
   gap: 22px;
   margin-bottom: 32px;
 }
@@ -184,6 +190,7 @@ html { scroll-padding-top: 54px; }
   display: flex;
   align-items: center;
   width: fit-content;
+  min-width: 44px;
   max-width: 100%;
   min-height: 30px;
   overflow-wrap: break-word;
@@ -199,8 +206,7 @@ html { scroll-padding-top: 54px; }
 }
 .footer-meta a { color: var(--ink); font-weight: var(--font-weight-medium); }
 @media (max-width: 640px) {
-  /* A long word ("Nutzungsbedingungen") takes from the other column before it breaks. */
-  .footer-links { grid-template-columns: repeat(2, minmax(min-content, 1fr)); gap: 24px 12px; }
+  .footer-links { gap: 24px 12px; }
   .site-footer { padding-top: 32px; }
 }
 @media (pointer: coarse) {
