@@ -1,409 +1,308 @@
 @import url('./public-tokens.css');
 @import url('./public-nav.css');
 @import url('./product-base.css');
-@import url('./landing-scenes.css');
 @import url('./landing-plan.css');
 
-.lc-page { background: var(--ground); }
-
-.lc-intro {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  min-height: clamp(440px, calc(88svh - 54px), 990px);
-  padding: clamp(64px, 11svh, 148px) var(--page-gutter) clamp(72px, 13svh, 186px);
+/* The home page. Six steps of type, one measure between the chapters, two
+   grounds in turn. A chapter says one thing and shows it. */
+.lc-page {
+  --type-h2: clamp(2rem, 1.35rem + 2.7vw, 3.5rem);
+  --type-title: clamp(1.375rem, 1.2rem + .6vw, 1.625rem);
+  --type-lead: clamp(1.125rem, 1.04rem + .35vw, 1.3125rem);
+  --type-body: 1.0625rem;
+  --type-small: .875rem;
+  --chapter: clamp(84px, 10.4vw, 152px);
+  --chapter-gap: clamp(40px, 4.8vw, 68px);
+  background: var(--ground);
+  font-size: var(--type-body);
+}
+.lc-chapter {
+  position: relative;
+  padding: var(--chapter) var(--page-gutter);
   text-align: center;
 }
-.lc-reviewers {
-  display: flex;
-  margin-bottom: clamp(22px, 3.7svh, 42px);
-}
-.lc-reviewers span {
-  display: grid;
-  place-items: center;
-  width: clamp(46px, 6.6vw, 66px);
-  aspect-ratio: 1;
-  background: var(--raise);
-  border-radius: 50%;
-  box-shadow: 0 0 0 2px var(--ground);
-}
-.lc-reviewers span + span { margin-left: clamp(-11px, -1.1vw, -8px); }
-.lc-reviewers img { width: 55%; height: 55%; object-fit: contain; }
-/* Optically centre the mark in the visible part of an overlapping disc. */
-.lc-reviewers span:not(:last-child) img { margin-right: 8%; }
-.dark-mode .lc-reviewers [data-provider="openai"] { filter: brightness(0) invert(1); }
-.lp-hero-kind {
-  margin: 0 0 clamp(16px, 2.6svh, 27px);
-  color: var(--ink-3);
-  font-size: var(--font-size-xs);
+/* A link to a chapter sets its headline close under the bar. */
+.lc-chapter, .lc-anchor { scroll-margin-top: calc(56px - var(--chapter)); }
+.lc-films, .lc-examples, .lc-models { background: var(--side); }
+/* Without the chapter about own plans the film stays on the ground of the intro. */
+.lc-films:has(+ .lc-examples) { background: var(--ground); }
+/* Anchors of places that are no chapter of their own. */
+.lc-anchor { position: absolute; inset: 0 0 auto; height: 0; }
+
+.lc-h2 {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--type-h2);
   font-weight: var(--font-weight-semibold);
-  line-height: 1.3;
-  letter-spacing: .12em;
-  text-transform: uppercase;
+  line-height: 1.07;
+  letter-spacing: -.035em;
+  text-wrap: balance;
+}
+.lc-lead {
+  max-width: 34em;
+  margin: clamp(14px, 1.5vw, 20px) auto 0;
+  color: var(--ink-3);
+  font-size: var(--type-lead);
+  line-height: 1.42;
+  letter-spacing: -.012em;
+  text-wrap: balance;
+}
+@media (min-width: 721px) {
+  .lc-lead { max-width: none; }
+  .lc-intro .lc-lead span { display: block; }
+}
+/* Two sentences, two lines. Only the intro on a phone keeps them together. */
+.lc-chapter .lc-lead > span { display: block; text-wrap: balance; }
+.lc-small {
+  margin: 16px auto 0;
+  max-width: 60ch;
+  color: var(--ink-3);
+  font-size: var(--type-small);
+  line-height: 1.5;
+  text-wrap: balance;
+}
+
+/* Opening: what it is, what it does, and the proof cut by the fold. */
+.lc-intro {
+  padding: clamp(28px, 4.4svh, 64px) var(--page-gutter) var(--chapter);
+  text-align: center;
 }
 .lp-hero-claim {
   margin: 0;
-  font-size: clamp(1.875rem, min(9.4vw, 10svh), 6.25rem);
+  font-size: clamp(1.875rem, min(9.2vw, 8.4svh), 5.75rem);
   font-weight: var(--font-weight-semibold);
-  line-height: 1.05;
+  line-height: 1.03;
   letter-spacing: var(--tracking-hero);
   text-wrap: balance;
 }
-:lang(de) .lp-hero-claim { font-size: clamp(2.125rem, min(12.5vw, 10svh), 6.25rem); }
+:lang(de) .lp-hero-claim { font-size: clamp(2.125rem, min(11.8vw, 8.4svh), 5.75rem); }
 .lp-hero-claim span { display: block; }
 .lp-hero-claim span:last-child { color: var(--ink-3); }
-@media (max-height: 430px) {
-  .lc-intro { min-height: calc(100svh - 54px); padding-block: 22px; }
-  .lc-reviewers { margin-bottom: 14px; }
-  .lc-reviewers span { width: 40px; }
-  .lc-intro .lc-actions { margin-top: 12px; }
-  .lp-hero-kind { margin-bottom: 8px; }
-}
-@media (max-width: 359px) and (min-height: 431px) {
-  .lc-intro { min-height: calc(88svh - 54px); }
-}
+
 .lc-actions {
   display: flex;
   justify-content: center;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px clamp(18px, 2.3vw, 32px);
-  margin-top: clamp(26px, 4.7svh, 50px);
+  gap: 6px clamp(18px, 2.3vw, 30px);
+  margin-top: clamp(16px, 2svh, 28px);
 }
-.lc-action, .lc-film-link {
+.lc-action {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 46px;
-  font-weight: var(--font-weight-medium);
-  font-size: clamp(.9375rem, 1.2vw, 1.0625rem);
-  letter-spacing: -.015em;
-  border-radius: var(--radius-pill);
-}
-.lc-action {
   min-height: 48px;
   gap: 10px;
-  padding: 8px clamp(16px, 1.56vw, 20px) 8px clamp(20px, 2vw, 26px);
+  padding: 8px 20px 8px 25px;
+  border-radius: var(--radius-pill);
   background: var(--orbit-disc);
   color: var(--orbit-arrow);
+  font-size: var(--type-body);
   font-weight: 550;
+  letter-spacing: -.015em;
 }
 .lc-action svg { width: 19px; height: 19px; flex: none; }
-.lc-film-link { gap: 8px; }
-.lc-film-link svg { width: 21px; height: 21px; }
+.lc-page .lp-link { height: auto; min-height: 48px; font-size: var(--type-body); letter-spacing: -.015em; }
 @media (hover: hover) and (pointer: fine) {
   .lc-action:hover { background-color: var(--button-bg-hover); }
-  .lc-film-link:hover span { text-decoration: underline; text-underline-offset: .22em; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .lc-action, .lc-film-link {
-    transition: transform var(--dur-state) var(--ease-standard), background-color var(--dur-state) var(--ease-standard);
-  }
-  .lc-action:active, .lc-film-link:active { transform: scale(var(--press-scale)); }
+  .lc-action { transition: transform var(--dur-press) var(--ease-standard), background-color var(--dur-state) var(--ease-standard); }
+  .lc-action:active { transform: scale(var(--press-scale)); }
 }
 @media (forced-colors: active) {
   .lc-action { border: 1px solid; }
 }
-@media (max-width: 359px) {
-  .lc-actions { gap: 6px 14px; }
-  .lc-action, .lc-film-link { font-size: .875rem; }
-  .lc-action { gap: 5px; padding-inline: 14px 11px; }
+
+/* A picture of the app: its own ground meets the page, a hairline ends it. */
+.lc-shot { display: block; }
+.lc-shot img { width: 100%; height: auto; }
+.lc-proof { width: min(var(--maxw), 100%); margin: clamp(20px, 2.4svh, 40px) auto 0; }
+.lc-intro > .lc-small { margin-top: 8px; }
+.lc-proof .lc-shot {
+  overflow: hidden;
+  border-radius: clamp(16px, 1.7vw, 20px);
+  background: var(--ground);
+  box-shadow: 0 0 0 1px var(--line), 0 40px 80px -40px rgba(0, 0, 0, .28);
+}
+.dark-mode .lc-proof .lc-shot { box-shadow: 0 0 0 1px var(--line); }
+.lc-proof figcaption { margin-top: 22px; }
+/* The sources follow the system. In the other colours the picture waits for
+   landing-chat.js, so nobody sees a light app on a dark page for a moment. */
+@media (scripting: enabled) and (prefers-color-scheme: light) {
+  .dark-mode [data-shot]:not(.is-set) img { visibility: hidden; }
+}
+@media (scripting: enabled) and (prefers-color-scheme: dark) {
+  :root:not(.dark-mode) [data-shot]:not(.is-set) img { visibility: hidden; }
 }
 
-.lc-h2 {
-  margin: 0;
-  color: var(--ink);
-  font-size: clamp(1.875rem, 3.8vw, 3rem);
-  font-weight: var(--font-weight-semibold);
-  line-height: 1.09;
-  letter-spacing: -.04em;
-  text-wrap: balance;
-}
-.lc-end {
-  margin-top: clamp(110px, 13vw, 184px);
-  text-align: center;
-  padding-inline: var(--page-gutter);
-}
-.lc-actions .lp-link { font-size: clamp(.9375rem, 1.2vw, 1.0625rem); }
-.lc-cutout { position: absolute; pointer-events: none; }
-.lc-films {
-  position: relative;
-  padding: clamp(22px, 4svh, 50px) 0 clamp(44px, 6svh, 76px);
-  background: var(--side);
-}
-.lc-anchor { position: absolute; inset: 0 0 auto; height: 0; }
-.lc-theatre {
-  margin-inline: auto;
-  width: min(1060px, calc(100% - 2 * var(--page-gutter)));
-}
-.lc-guide { max-width: 840px; margin: 0 auto; }
-.lc-enabled .lc-guide {
-  display: grid;
-  grid-template-columns: minmax(0, 1.14fr) minmax(421px, 1fr);
-  width: min(100%, max(840px, (100svh - 300px) * 1.6));
-  max-width: 100%;
-  margin-bottom: 20px;
-  align-items: center;
-  gap: 24px;
-}
-.lc-captions { display: grid; }
-.lc-caption { min-width: 0; }
-.lc-caption + .lc-caption { margin-top: 30px; }
-.lc-enabled .lc-caption { align-self: center; grid-area: 1 / 1; margin: 0; }
-.lc-caption[aria-hidden="true"] { visibility: hidden; opacity: 0; }
-.lc-captions .lc-h2 { font-size: clamp(1.75rem, 3.8svh, 2.25rem); }
-.lc-summary {
-  margin: 8px 0 0;
-  color: var(--ink-2);
-  font-size: clamp(.9375rem, 1.8svh, 1.0625rem);
-  line-height: 1.4;
-  text-wrap: pretty;
-}
-.lc-chapters {
-  display: none;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-}
-.lc-enabled .lc-chapters { display: grid; }
-.lc-chapters button {
-  position: relative;
-  display: grid;
-  place-content: center;
-  gap: 4px;
-  padding: 8px 0;
-  min-width: 0;
-  min-height: 44px;
-  font: inherit;
-  font-size: var(--font-size-base);
-  font-weight: var(--font-weight-semibold);
-  letter-spacing: -.015em;
-  background: none;
-  border: none;
-  border-bottom: 1px solid var(--line);
-  color: var(--ink-3);
-  cursor: pointer;
-}
-.lc-chapters button[aria-pressed="true"] { color: var(--ink); }
-.lc-chapters button::before {
-  content: "";
-  position: absolute;
-  inset: auto 0 -1px;
-  height: 2px;
-  background: var(--ink);
-  transform: scaleX(0);
-  transform-origin: left;
-}
-.lc-chapters button[aria-pressed="true"]::before { transform: scaleX(1); }
-.lc-chapters button::after {
-  content: attr(data-clock);
-  content: attr(data-clock) / "";
-  font-variant-numeric: tabular-nums;
-  font-weight: var(--font-weight-medium);
-  font-size: var(--font-size-sm);
-  letter-spacing: 0;
-}
-.lc-chapters button:focus-visible { outline: var(--focus-ring); outline-offset: 3px; }
-@media (hover: hover) and (pointer: fine) {
-  .lc-chapters button:hover { color: var(--ink); }
-}
-@media (prefers-reduced-motion: no-preference) {
-  /* The five captions share one grid cell. Only the chapter marker
-     moves, so two titles can never paint on top of each other. */
-  .lc-chapters button { transition: color var(--dur-state) var(--ease-standard); }
-  .lc-chapters button::before { transition: transform var(--dur-layer) var(--ease-out); }
-}
-.lc-film { width: min(100%, max(510px, (100svh - 258px) * 1.6)); margin: 0 auto; }
-.lc-film-meta {
-  display: flex;
-  align-items: baseline;
-  justify-content: center;
-  column-gap: 24px;
-  flex-wrap: wrap;
-  margin: 0 auto;
-  width: var(--page-width);
-}
-.lc-credits { color: var(--ink-3); font-size: var(--font-size-sm); text-align: center; }
-.lc-credits summary { cursor: pointer; width: fit-content; margin-inline: auto; padding-block: 12px; }
-.lc-credits p { margin: .25em auto 0; text-wrap: balance; }
-.lc-live { font-size: var(--font-size-sm); }
-@media (max-width: 899px) {
-  .lc-films { padding: clamp(38px, 6svh, 72px) 0 48px; }
-  .lc-enabled .lc-guide { display: block; margin-bottom: 10px; }
-  .lc-caption { text-align: center; }
-  .lc-summary { max-width: 60ch; margin: 12px auto 0; text-wrap: balance; }
-  .lc-chapters { width: min(100%, 520px); margin: 16px auto 0; }
-  .lc-chapters button { font-size: clamp(.8125rem, 3.45vw, 1rem); letter-spacing: 0; }
-  .lc-chapters button::after { display: none; }
-}
-@media (max-width: 720px) and (orientation: portrait) {
-  .lc-captions .lc-h2 { font-size: clamp(1.5rem, 6.7vw, 2rem); }
-  .lc-summary { font-size: .9375rem; line-height: 1.4; max-width: 44ch; }
-  .lc-theatre, .lc-film { width: 100%; }
-  .lc-guide { padding-inline: var(--page-gutter); }
-  .lc-film-meta { margin-top: 4px; }
-}
-@media (max-width: 899px), (max-height: 600px) {
-  .lc-film.lc-interactive:not(:fullscreen) {
-    display: flex;
-    flex-direction: column;
-  }
-  .lc-interactive:not(:fullscreen) .lc-tools { order: -1; margin: 4px auto 12px; }
-}
-@media (max-height: 430px) {
-  .lc-films { padding-top: 16px; }
-  .lc-captions .lc-h2 { font-size: 1.5rem; }
-  .lc-summary { margin-top: 6px; }
-  .lc-chapters { margin-top: 8px; }
-}
-
+/* The film. */
+.lc-theatre { width: min(1060px, 100%, max(520px, (100svh - 310px) * 1.6)); margin: var(--chapter-gap) auto 0; }
+.lc-film { position: relative; margin: 0; }
 .lc-device { position: relative; isolation: isolate; }
 .lc-screen {
   position: relative;
-  aspect-ratio: 8/5;
+  aspect-ratio: 8 / 5;
   overflow: hidden;
-  border-radius: 16px;
+  border-radius: clamp(14px, 1.7vw, 20px);
   background: var(--ground);
   box-shadow: 0 0 0 1px var(--line-soft);
 }
 .lc-screen :is(img, video) { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-.lc-screen video { opacity: 0; transition: opacity var(--dur-state) var(--ease-standard); }
+.lc-screen video { opacity: 0; }
 .lc-ready video { opacity: 1; }
 .lc-interactive .lc-screen { cursor: pointer; }
 .lc-tools, .lc-interactive .lc-fallback { display: none; }
-.lc-interactive .lc-tools {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin: 0 auto;
-  position: relative;
-  color: var(--ink-3);
-  width: min(76%, 520px);
-}
+.lc-fallback { width: fit-content; margin: auto; }
+.lc-interactive .lc-tools { display: flex; justify-content: flex-end; gap: 4px; margin-top: 18px; color: var(--ink-3); }
 .lc-tools button:not([hidden]) {
   display: grid;
   place-items: center;
-  background: none;
-  border: 0;
-  padding: 0;
-  color: inherit;
   width: 44px;
   height: 44px;
+  padding: 0;
+  border: 0;
   border-radius: 50%;
+  background: none;
+  color: inherit;
   cursor: pointer;
 }
-.lc-toggle svg { fill: currentColor; display: block; }
-.lc-toggle span span {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-}
+.lc-toggle svg { display: block; fill: currentColor; }
+.lc-toggle span span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .lc-toggle .lc-pause, .lc-playing .lc-play { display: none; }
 .lc-playing .lc-pause { display: block; }
-.lc-clock { font: var(--font-size-xs)/1 var(--font-sans); font-variant-numeric: tabular-nums; min-width: 4ch; }
-.lc-tools input {
-  flex: 1;
-  min-width: 0;
-  appearance: none;
-  height: 44px;
-  margin: 0;
-  cursor: pointer;
-  /* The range keeps its native step and hit area. Paint the dot and fill
-     together between steps, with the same 9px travel inset as the thumb. */
-  --position: calc(4.5px + (100% - 9px) * var(--progress, 0));
-  background:
-    radial-gradient(circle at var(--position) 50%, var(--ink) 4px, transparent 5px),
-    linear-gradient(to right, var(--ink) var(--position), var(--line) 0) center / 100% 3px no-repeat;
-}
-@media (forced-colors: none) {
-  .lc-tools input::-webkit-slider-thumb { appearance: none; width: 9px; height: 9px; background: transparent; }
-  .lc-tools input::-moz-range-thumb { border: none; width: 9px; height: 9px; background: transparent; }
-}
-.lc-tools input:disabled { opacity: .6; cursor: default; }
 @media (hover: hover) and (pointer: fine) {
-  .lc-tools button:hover { color: var(--ink); background: var(--line); }
+  .lc-tools button:hover { color: var(--ink); background: var(--selected); }
 }
-.lc-tools :focus-visible, .lc-credits summary:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
-.lc-fallback { display: block; width: fit-content; margin: auto; }
-.lc-film:fullscreen { background: #050505; display: grid; align-content: center; justify-items: center; }
-.lc-film:fullscreen .lc-device { width: min(100%, calc((100svh - 105px) * 1.6)); }
-.lc-film:fullscreen .lc-tools { color: white; margin-top: 0; --ink: white; --line: #ffffff3d; }
+.lc-tools :focus-visible, .lc-chapters :focus-visible, .lc-credits summary:focus-visible { outline: var(--focus-ring); outline-offset: 3px; }
+
+/* The three steps of the film stand there whole; the line above each is the
+   film's own progress. */
+.lc-chapters {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px clamp(18px, 2.6vw, 32px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}
+.lc-interactive + .lc-chapters { margin-top: -44px; padding-right: 116px; }
+.lc-chapters button {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 18px 0 8px;
+  border: 0;
+  background: none;
+  color: var(--ink-3);
+  font: inherit;
+  line-height: 1.42;
+  text-align: inherit;
+  cursor: pointer;
+}
+.lc-chapters button:disabled { cursor: default; }
+.lc-chapters strong { display: block; color: var(--ink); font-weight: var(--font-weight-semibold); letter-spacing: -.015em; }
+.lc-chapters span { display: block; text-wrap: pretty; }
+.lc-chapters button::before, .lc-chapters button::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--line);
+}
+.lc-chapters button::after { background: var(--ink); transform: scaleX(var(--progress, 0)); transform-origin: 0 50%; }
+
+.lc-film:fullscreen { display: grid; align-content: center; justify-items: center; background: #050505; }
+.lc-film:fullscreen .lc-device { width: min(100%, (100svh - 64px) * 1.6); }
+.lc-film:fullscreen .lc-screen { border-radius: 0; }
+.lc-film:fullscreen .lc-tools { color: #fff; --selected: #ffffff29; --ink: #fff; }
 .lc-expand[hidden] { display: none; }
 
-@media (prefers-reduced-motion: reduce) {
-  .lc-screen video { transition: none; }
-}
-@media (forced-colors: active) {
-  .lc-tools input { appearance: auto; }
-}
+/* The phone around the film on an upright phone (scripts/render_devices.py).
+   It lies over the film and is open where the film plays. The film reaches a
+   little under it, or a hairline would show between them. */
+.lc-phone { display: none; }
 
-.lc-more {
-  width: min(840px, var(--page-width));
-  margin: 0 auto;
-  border-top: 1px solid var(--line-soft);
-  padding: clamp(80px, 9.5vw, 144px) 0;
-}
-.lc-more .lc-h2 { text-align: center; }
-.lc-more dl { margin: clamp(32px, 4.4vw, 58px) 0 0; }
-.lc-more dl > div {
+/* Examples: one wide tile, two beside each other. The picture's ground
+   is the tile's, so the chat itself lies in it. */
+.lc-tiles {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 2.3fr);
-  align-items: baseline;
-  gap: 4px 28px;
-  padding: clamp(18px, 2vw, 25px) 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(14px, 1.5vw, 20px);
+  width: min(var(--maxw), 100%);
+  margin: var(--chapter-gap) auto 0;
+  text-align: left;
 }
-.lc-more dl > div + div { border-top: 1px solid var(--line-soft); }
-.lc-more dt {
-  font-size: clamp(1.0625rem, 1.5vw, 1.25rem);
+.lc-tile {
+  position: relative;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+  border-radius: clamp(20px, 2vw, 26px);
+  background: var(--ground);
+  box-shadow: 0 0 0 1px var(--line-soft);
+  scroll-margin-top: 74px;
+}
+.lc-tile-words { min-width: 0; overflow-wrap: break-word; padding: clamp(24px, 2.4vw, 32px) clamp(20px, 2.2vw, 30px) 12px; }
+.lc-tile :is(h3, p) { margin: 0; }
+.lc-tile h3 {
+  font-size: var(--type-title);
   font-weight: var(--font-weight-semibold);
-  line-height: 1.3;
-  letter-spacing: -.025em;
-}
-.lc-more dd {
-  margin: 0;
-  color: var(--ink-3);
-  line-height: 1.5;
-  text-wrap: pretty;
-}
-@media (max-width: 640px) {
-  .lc-more dl > div { grid-template-columns: minmax(0, 1fr); }
-}
-
-.lc-models {
-  width: min(840px, var(--page-width));
-  margin: 0 auto;
-  border-top: 1px solid var(--line-soft);
-  padding-top: clamp(80px, 9.5vw, 144px);
-  text-align: center;
-}
-.lc-lede {
-  max-width: 54ch;
-  margin: 24px auto 0;
-  color: var(--ink-3);
-  line-height: 1.5;
+  line-height: 1.16;
+  letter-spacing: -.026em;
+  hyphens: auto;
   text-wrap: balance;
 }
+.lc-tile p { margin-top: 8px; color: var(--ink-3); line-height: 1.42; text-wrap: pretty; }
+.lc-tile .lp-link { margin-top: 4px; }
+.lc-tile-wide { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); align-items: center; }
+.lc-tile-wide .lc-tile-words { padding-inline: clamp(24px, 4vw, 52px) 12px; }
+/* The words begin where the chat in the picture does: 20 of its 520 px. */
+@media (min-width: 981px) {
+  .lc-tile:not(.lc-tile-wide) .lc-tile-words { padding-inline: 3.85%; }
+}
+/* Safari draws a light hairline along the last row of a scaled picture. */
+.lc-tile:not(.lc-tile-wide) .lc-shot img { clip-path: inset(0 0 1px); }
+.lc-tile-wide .lc-shot { max-height: 620px; }
+
+/* Facts beside each other, under a hairline. */
+.lc-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+  gap: 28px clamp(24px, 3.4vw, 44px);
+  width: min(var(--maxw), 100%);
+  margin: var(--chapter-gap) auto 0;
+  text-align: left;
+}
+.lc-facts > div { padding-top: 18px; border-top: 1px solid var(--line); }
+.lc-facts dt { font-weight: var(--font-weight-semibold); letter-spacing: -.015em; line-height: 1.42; }
+.lc-facts dd { margin: 0; max-width: 40ch; color: var(--ink-3); line-height: 1.42; text-wrap: pretty; }
+
 .lc-families {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  list-style: none;
+  max-width: 860px;
+  margin: var(--chapter-gap) auto clamp(24px, 3vw, 36px);
   padding: 0;
-  margin: clamp(42px, 5vw, 64px) auto 36px;
-  max-width: 820px;
-  row-gap: 40px;
+  row-gap: clamp(28px, 3.2vw, 40px);
+  list-style: none;
 }
 .lc-families li {
-  --family-size: 48px;
+  --family-size: 52px;
   display: grid;
   justify-items: center;
   gap: 12px;
   width: calc(100% / 6);
   color: var(--ink-3);
-  font-size: var(--font-size-sm);
+  font-size: var(--type-small);
   font-weight: var(--font-weight-medium);
-  letter-spacing: -.015em;
+  letter-spacing: -.01em;
 }
 /* Only the mark changes ink in dark mode. Its disc keeps the sheet tone. */
 .lc-families li::before {
@@ -411,106 +310,104 @@
   grid-area: 1 / 1;
   width: var(--family-size);
   height: var(--family-size);
-  background: var(--raise);
   border-radius: 50%;
+  background: var(--ground);
+  box-shadow: 0 0 0 1px var(--line-soft);
 }
 .lc-families img {
   grid-area: 1 / 1;
   align-self: center;
-  width: calc(var(--family-size) - 20px);
-  height: calc(var(--family-size) - 20px);
+  width: calc(var(--family-size) - 24px);
+  height: calc(var(--family-size) - 24px);
   object-fit: contain;
   filter: brightness(0);
-  opacity: .73;
+  opacity: .8;
 }
-.dark-mode .lc-families img { filter: brightness(0) invert(1); opacity: .85; }
-.lc-models .lp-link { font-size: var(--font-size-base); }
-.lc-access {
-  margin: 15px auto 0;
-  max-width: 60ch;
-  font-size: var(--font-size-sm);
-  line-height: 1.5;
-  color: var(--ink-3);
-  text-wrap: balance;
+.dark-mode .lc-families img { filter: brightness(0) invert(1); opacity: .88; }
+
+.lc-end { padding-bottom: clamp(56px, 7vw, 96px); }
+.lc-credits { max-width: 62ch; margin: 2px auto 0; color: var(--ink-3); font-size: var(--type-small); line-height: 1.5; }
+.lc-credits summary { display: grid; place-content: center; width: fit-content; min-height: 44px; margin-inline: auto; cursor: pointer; text-decoration: underline; text-underline-offset: .22em; text-decoration-color: var(--line); list-style: none; }
+.lc-credits summary::-webkit-details-marker { display: none; }
+.lc-credits p { margin: 6px auto 0; text-wrap: balance; }
+.lc-credits a { color: inherit; text-decoration: underline; text-underline-offset: .22em; }
+
+/* Language and colours: in the bar where there is room, else in the menu. */
+.film-prefs { display: flex; align-items: center; margin-right: 10px; color: var(--ink-3); }
+.film-prefs > *:not([hidden]) {
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: var(--type-small);
+  font-weight: var(--font-weight-medium);
+  cursor: pointer;
 }
-@media (max-width: 640px) {
-  .lc-families { row-gap: 34px; }
-  .lc-families li { --family-size: 44px; width: 25%; font-size: .8125rem; }
+.film-theme svg { width: 19px; height: 19px; }
+html.dark-mode .site-nav > .film-prefs svg:first-of-type,
+html:not(.dark-mode) .site-nav > .film-prefs svg:last-of-type { display: none; }
+.nav-menu-panel .film-prefs {
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 14px 0 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--line-soft);
 }
-.lc-foot {
-  margin: 27px 0 0;
-  padding-bottom: clamp(68px, 11svh, 132px);
-  font-size: var(--font-size-sm);
-  color: var(--ink-3);
-  line-height: 1.5;
-  text-wrap: balance;
+.nav-menu-panel .film-prefs > *:not([hidden]) {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 16px;
+  border-radius: var(--radius-pill);
+  background: var(--selected);
+  color: var(--ink);
+  font-size: var(--type-body);
+  letter-spacing: -.015em;
+}
+.lc-page .nav-cta { background: var(--orbit-disc); color: var(--orbit-arrow); }
+.nav-menu-panel .film-theme svg:first-of-type { display: block; }
+.nav-menu-panel .film-theme svg:last-of-type { display: none; }
+.nav-menu-panel .film-theme[aria-pressed="true"] { background: var(--ink); color: var(--ground); }
+@media (hover: hover) and (pointer: fine) {
+  .film-prefs > *:hover { color: var(--ink); }
+  .lc-page .site-nav .nav-cta:hover { color: var(--orbit-arrow); }
+}
+@media (max-width: 700px) {
+  .site-nav > .film-prefs { display: none; }
 }
 
-.lc-interactive .lc-tools {width:min(100%,620px); margin-top:6px}
-.lc-credits {max-width:720px}
-.lc-credits p{line-height:1.55}
-.lc-credits a{color:inherit;text-decoration:underline}
-.lc-film:fullscreen .lc-screen{border-radius:0}
-.lc-film:fullscreen .lc-tools{max-width:85%}
-@media(max-width:899px){.lc-interactive:not(:fullscreen) .lc-tools{width:min(96%,480px)}.lc-film{width:100%}}
-/* A phone shows the heading, the film in an iPhone and one button. Tapping the
-   film also stops it; chapters and seeking need the room of a wider screen. */
-@media (max-width: 720px) and (orientation: portrait) {
-  .lc-films .lc-guide { margin-bottom: 20px; }
-  .lc-enabled .lc-chapters { display: none; }
-  .lc-enabled .lc-summary {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    margin: 0;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-  .lc-film:not(:fullscreen) .lc-device {
-    box-sizing: border-box;
-    width: min(100% - 2 * var(--page-gutter), 340px, max(300px, (100svh - 190px) / 2.1));
-    margin-inline: auto;
-    container-type: inline-size;
-  }
-  .lc-screen { aspect-ratio: 1080/2348; }
-  .lc-film:not(:fullscreen) .lc-screen {
-    margin: 3.2cqw;
-    border-radius: 14.3cqw;
-    box-shadow: none;
-  }
-  .lc-film:not(:fullscreen) .lc-device::before, .lc-film:not(:fullscreen) .lc-device::after {
-    content: "";
-    position: absolute;
-    z-index: -1;
-  }
-  .lc-film:not(:fullscreen) .lc-device::before {
-    inset: 0;
-    border-radius: 17.4cqw;
-    background: #0c0c0d;
-    box-shadow: 0 0 0 .6cqw #b4b6ba, 0 9cqw 20cqw -9cqw rgba(0, 0, 0, .34);
-  }
-  /* The side buttons, one gradient per edge. */
-  .lc-film:not(:fullscreen) .lc-device::after {
-    inset: 0 -1.2cqw;
-    z-index: -2;
-    background:
-      linear-gradient(#9b9da1 0 0) 0 34cqw / 2cqw 8cqw,
-      linear-gradient(#9b9da1 0 0) 0 49cqw / 2cqw 15cqw,
-      linear-gradient(#9b9da1 0 0) 0 67cqw / 2cqw 15cqw,
-      linear-gradient(#9b9da1 0 0) 100% 55cqw / 2cqw 24cqw;
-    background-repeat: no-repeat;
-  }
-  .dark-mode .lc-film:not(:fullscreen) .lc-device::before { box-shadow: 0 0 0 .6cqw #56575b; }
-  .dark-mode .lc-film:not(:fullscreen) .lc-device::after { filter: brightness(.5); }
-  .lc-film:fullscreen .lc-device { width: min(100%, (100svh - 105px) / 2.174); }
-  .lc-film:not(:fullscreen) :is(.lc-tools input, .lc-clock, .lc-expand:not([hidden])) { display: none; }
-  .lc-interactive:not(:fullscreen) .lc-tools { order: 0; width: auto; margin: 18px auto 0; }
-  .lc-interactive:not(:fullscreen) .lc-toggle { background: var(--line-soft); }
+@media (max-width: 980px) {
+  /* The small tiles turn into rows: words beside the picture. */
+  .lc-tiles { grid-template-columns: minmax(0, 1fr); }
+  .lc-tile:not(.lc-tile-wide) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); align-items: center; }
+  .lc-tile .lc-tile-words { padding-inline: clamp(24px, 4vw, 52px) 12px; }
 }
-.lc-summary mark {font-weight:550; color:inherit; border-radius:.23em; padding:.035em .21em; box-decoration-break:clone; -webkit-box-decoration-break:clone}
-.lc-summary .clue-red{background:#f5aca459;color:#9b312a}
-.dark-mode .lc-summary .clue-red{background:#7d332e87;color:#ffaba2}
-.lc-summary {text-wrap:balance}
-@media(min-width:900px){.lc-enabled .lc-chapters button{font-size:clamp(13px,1vw,15px)}}
-@media(max-width:420px){.lc-enabled .lc-guide {padding-inline:10px}.lc-enabled .lc-chapters {grid-template-columns:.73fr 1fr 1fr 1fr 1.07fr}.lc-enabled .lc-chapters button{font-size:clamp(10.5px,3.04vw,12.7px)}}
-@media(max-height:800px) and (min-width:900px){.lc-enabled .lc-guide{margin-bottom:13px}.lc-films{padding-top:19px}.lc-film{width:min(100%,max(510px, (100svh - 224px)*1.6))}}
+@media (max-width: 720px) {
+  .lc-tile:not(.lc-tile-wide), .lc-tile-wide { display: flex; align-items: stretch; }
+  .lc-tile .lc-tile-words { padding-inline: 20px; }
+  .lc-tile-wide .lc-shot { max-height: none; }
+  .lc-families li { --family-size: 48px; width: 25%; }
+  .lc-facts { gap: 24px; }
+  /* The steps stand below each other, the progress runs down their side. */
+  .lc-chapters { grid-template-columns: minmax(0, 1fr); gap: 20px; max-width: 420px; margin-inline: auto; }
+  .lc-interactive + .lc-chapters { margin-top: 20px; padding-right: 0; }
+  .lc-chapters button { padding: 2px 0 2px 18px; }
+  .lc-chapters button::before, .lc-chapters button::after { inset: 0 auto 0 0; width: 2px; height: auto; }
+  .lc-chapters button::after { transform: scaleY(var(--progress, 0)); transform-origin: 50% 0; }
+  .lc-interactive .lc-tools { justify-content: center; margin-top: 14px; }
+}
+/* An upright phone gets the film in a phone. */
+@media (max-width: 720px) and (orientation: portrait) {
+  .lc-theatre { width: 100%; }
+  .lc-screen { aspect-ratio: 1080 / 2140; }
+  .lc-film:not(:fullscreen) .lc-device { width: min(100%, 320px, max(264px, (100svh - 170px) / 2.08)); aspect-ratio: 800 / 1659; margin-inline: auto; }
+  .lc-film:not(:fullscreen) .lc-screen { position: absolute; left: 3.42%; top: 9.2%; width: 93.16%; height: 89.23%; aspect-ratio: auto; border-radius: 0 0 12% 12% / 0 0 6.3% 6.3%; box-shadow: none; }
+  .lc-film:not(:fullscreen) .lc-phone { display: block; position: absolute; inset: 0; pointer-events: none; }
+  .lc-phone img { display: block; width: 100%; height: 100%; }
+  .lc-film:fullscreen .lc-device { width: min(100%, (100svh - 64px) / 2.02); }
+}
