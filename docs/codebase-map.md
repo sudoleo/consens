@@ -9255,13 +9255,18 @@ Lifespan-Ende wartet per `agent_background.drain` (Grace + 8 s). Die Grace muss
 unter der Render-Frist bleiben; wer die Frist erhöht, erhöht beide. Prod (seit
 2026-10-08): `maxShutdownDelaySeconds` 300 am Render-Dienst, Env
 `AGENT_SHUTDOWN_GRACE_SECONDS=280`; zusammen mit Renders 60 s Überlappung hat
-ein laufender Turn beim Deploy gut sechs Minuten. Deployt wird über die
-Render-API, manuell und nur auf Max' Ansage; ohne den Schlüssel auf dem
-Rechner (eine Sitzung in der Cloud) über `.github/workflows/deploy-render.yml`
-(nur `workflow_dispatch`, deployt den Commit des Laufs und wartet auf `live`,
-seit 2026-12-18). **Vor jedem Deploy** prüft `node scripts/build_connect.mjs --check --release`,
-ob das Programm für eigene Abos zum Stand von `connect/` passt, sonst vorher eine Fassung bauen
-(`connect.md`, „Eine Fassung veröffentlichen“). Außerdem nennt
+ein laufender Turn beim Deploy gut sechs Minuten. Ein Deploy erfolgt nur auf Max’ ausdrückliche Ansage.
+Der manuelle Workflow `.github/workflows/deploy-render.yml` (`workflow_dispatch`)
+prüft mit `node scripts/build_connect.mjs --check --release` das signierte
+Connect-Paket und die Installer für `github.sha`. Erst nach Erfolg erhält ein
+eigener Job die Render-Zugangsdaten, liest den Live-Stand, übergibt genau
+diesen Commit an die Render-API und wartet auf `live`.
+Ein direkter Aufruf der Render-API außerhalb des Workflows hat diese Sperre
+nicht. Dafür zuerst in einem sauberen Checkout des Zielcommits
+`npm ci --ignore-scripts && node scripts/build_connect.mjs --check --release`
+ausführen. Nur bei Erfolg genau `git rev-parse HEAD` als `commitId` übergeben.
+Bei Fehlern die Freigabe nach [docs/connect.md](connect.md) vorbereiten.
+Außerdem nennt
 `scripts/running_agent_turns.py` (nur lesend, seit 2026-10-29, A-R10) die
 laufenden und pausierten Agent-Turns aus ihren Root-Belegen (`run_status`,
 `lease_until`, `hold`), ohne Inhalte; Exit 1, solange einer läuft oder

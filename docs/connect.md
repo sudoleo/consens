@@ -6418,13 +6418,19 @@ jeden Abruf Pflicht.
    und führt die geprüfte Fassung mit einem Testkonto ohne Dienst aus. Enter
    muss in der Zugriffsdatei `own` („Neuer Ordner“) speichern.
 3. **Vor der Freigabe des Onboardings** eine höhere Fassung als 1.17.17
-   zusammen mit den passenden Desktop-Paketen vorbereiten. 1.17.17 nimmt bei
+   vorbereiten. 1.17.17 nimmt bei
    Enter Vollzugriff an. In alten Terminalfassungen ausdrücklich **3** wählen.
    `node scripts/build_connect.mjs --check --release` und die Installationsprobe
-   mit dem Freigabestand ausführen. Desktop-Hülle und Programm als Einheit prüfen.
-4. Signierte Desktop-Downloads bereitstellen und prüfen. Nur die tatsächlich
-   verfügbaren Fassungen anbieten. Server, Oberfläche, Anleitung, beide Installer,
-   Manifest und das dazugehörige signierte Programm gemeinsam freigeben.
+   mit dem Freigabestand ausführen. Ohne Desktop-Angebot bleiben
+   `CONNECT_APP_MAC_URL`, `CONNECT_APP_MAC_INTEL_URL` und `CONNECT_APP_WINDOWS_URL`
+   leer. Beim Anbieten der App Desktop-Hülle und Programm gemeinsam prüfen
+   und nur geprüfte, signierte Downloads verlinken.
+4. Server, Oberfläche, Anleitung, beide Installer, Manifest und das dazugehörige
+   signierte Programm gemeinsam freigeben. Der manuelle Workflow
+   `deploy-render.yml` prüft den gewählten Commit vor jedem Render-Aufruf
+   mit `node scripts/build_connect.mjs --check --release`. Bei einem direkten
+   API-Aufruf die Prüfung selbst voranstellen, siehe
+   [Neustart/Deploy](codebase-map.md).
    Erst dann nennt der Server die Version aus `connect/version.mjs` jedem Rechner.
    Die ausgelieferten URLs und die Einrichtung anschließend mit einem neuen
    Profil kontrollieren.

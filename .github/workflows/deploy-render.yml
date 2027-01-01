@@ -15,7 +15,30 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  check-connect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts
+      - name: Check signed Connect package and installers
+        run: |
+          if ! node scripts/build_connect.mjs --check --release; then
+            echo "::error::Deploy gestoppt. Das signierte Connect-Paket und die Installer müssen zum gewählten Commit passen. Siehe Fehler oben. Bei geändertem Programm die Version erhöhen, auf dem Signierrechner npm run build:connect ausführen und die Freigabedateien einchecken."
+            exit 1
+          fi
+
   deploy:
+    needs: check-connect
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
