@@ -14,7 +14,7 @@ def test_a_missed_message_and_a_partial_result_survive_restarting_connect(page, 
     tasks = [{"title": "Monate prüfen", "task": "finish-on-note"},
              {"title": "Beträge prüfen", "task": "refill 9000", "model": "plan:chatgpt:gpt-test"}]
     ask(page, "delegate " + json.dumps(tasks, ensure_ascii=False))
-    page.locator("#helperBar .helper-bar-line").click()
+    page.locator("#helperBar .helper-overview").click()
     page.locator("#helperBar .helper-row", has_text="Monate prüfen").click()
     panel = reading(page, "Monate prüfen")
     field = panel.get_by_role("textbox", name="Dem Helfer schreiben")

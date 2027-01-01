@@ -3,49 +3,36 @@
 (function () {
   "use strict";
   const App = window.App;
+  // Removing a timed-out script does not prevent late execution after a retry.
+  if (App.helperWindow?.bound) return;
   // As long as the computer takes it (connect/api.mjs).
   const NOTE_CHARS = 4000;
-  // A second tap on Send meets the Stop that took its place: never meant so.
-  const TAP_MS = 600;
   const SEND = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 19V5.5M6 11.5l6-6 6 6"/></svg>'
     + '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg>';
+
+  // A second tap on Send meets the Stop that took its place: never meant so.
+  const TAP_MS = 600;
   const atConsens = helper => helper.plan === "consens";
   const works = helper => helper.state === "queued" || helper.state === "running";
   function say(node, text) {
     if (node.textContent !== text) node.textContent = text;
   }
 
-  let dialog = null;
-  let parts = null;
-  // Its content, in the window or in the panel beside the chat (connect-panel.js).
-  let frame = null;
-  // The helper on show: its reader (connect-reader.js), with `mail` and `stopping`
-  let view = null;
+  let parts, view = null;
 
-  function build() {
-    if (dialog?.isConnected) { if (frame.parentNode !== dialog) dialog.append(frame); return; }
-    dialog = document.createElement("dialog");
-    dialog.id = "helperDialog";
-    dialog.className = "modal";
-    dialog.setAttribute("aria-labelledby", "helperDialogTitle");
-    dialog.innerHTML = `
-      <div class="modal-content helper-window">
-        <button type="button" class="close close-button" aria-label="Close dialog">${App.closeIcon?.() || ""}</button>
-        <header class="helper-head">
-          <h2 id="helperDialogTitle" data-i18n-skip></h2>
-          <p class="helper-by"><span class="helper-mark" aria-hidden="true"></span><span class="helper-label" data-i18n-skip></span><span class="helper-pick" hidden><select data-i18n-skip></select><span class="helper-on" data-i18n-skip></span><span class="chevron" aria-hidden="true"></span></span></p>
-        </header>
-        <div class="helper-body" tabindex="0" role="region" aria-labelledby="helperDialogTitle">
+  function bind() {
+    const find = name => parts.frame.querySelector(name);
+    parts.label.insertAdjacentHTML("afterend", `<span class="helper-pick" hidden><select data-i18n-skip></select><span class="helper-on" data-i18n-skip></span><span class="chevron" aria-hidden="true"></span></span>`);
+    parts.body.insertAdjacentHTML("afterbegin", `
           <p id="helperReadOnly" hidden>This helper can’t receive messages while it works. You can stop it.</p>
           <details class="helper-task" hidden><summary>What it was asked<span class="chevron" aria-hidden="true"></span></summary><p data-i18n-skip></p></details>
           <div class="helper-earlier"></div>
           <div class="helper-activity"></div>
           <div class="helper-answer consensus-answer-body markdown-content"></div>
           <div class="helper-changes"></div>
-          <div class="helper-waiting" hidden></div>
-          <p class="helper-note" role="status" hidden></p>
-          <p class="helper-note helper-unread" role="status" hidden></p>
-        </div>
+          <div class="helper-waiting" hidden></div>`);
+    parts.body.insertAdjacentHTML("beforeend", `<p class="helper-note helper-unread" role="status" hidden></p>`);
+    parts.frame.insertAdjacentHTML("beforeend", `
         <footer class="helper-foot" hidden>
           <div class="agent-hold" hidden></div>
           <div class="helper-draft" hidden>
@@ -54,26 +41,11 @@
           </div>
           <form class="helper-write"><input type="text" maxlength="${NOTE_CHARS}" enterkeyhint="send" autocomplete="off" placeholder="Write to the helper" aria-label="Write to the helper">
             <button type="button" class="helper-send">${SEND}</button></form>
-        </footer>
-      </div>`;
-    document.body.append(dialog);
-    frame = dialog.querySelector(".helper-window");
-    const find = name => dialog.querySelector(name);
-    parts = { title: find("h2"), logo: find(".helper-mark"), label: find(".helper-label"), pick: find(".helper-pick"), models: find(".helper-pick select"), on: find(".helper-on"), body: find(".helper-body"),
+        </footer>`);
+    Object.assign(parts, { pick: find(".helper-pick"), models: find(".helper-pick select"), on: find(".helper-on"),
       task: find(".helper-task"), asked: find(".helper-task > p"), earlier: find(".helper-earlier"), activity: find(".helper-activity"), answer: find(".helper-answer"), changes: find(".helper-changes"), waiting: find(".helper-waiting"),
-      note: find(".helper-note"), unread: find(".helper-unread"), foot: find(".helper-foot"), draft: find(".helper-draft"), preview: find(".helper-draft-text"),
-      hold: find(".agent-hold"), write: find(".helper-write"), field: find(".helper-write input"), send: find(".helper-send") };
-    // The page gives the keys to the text so that they scroll it, and a browser
-    // may draw its ring around the whole of it then, on a phone as well. The
-    // ring is for whoever came with Tab, or presses a key there.
-    let tabbed = false;
-    window.addEventListener("keydown", event => {
-      if (event.key === "Tab") { tabbed = true; setTimeout(() => { tabbed = false; }); }
-      if (event.target === parts.body) parts.body.removeAttribute("data-handed");
-    }, true);
-    parts.body.addEventListener("focus", () => parts.body.toggleAttribute("data-handed", !tabbed));
-    App.modalDialog.bind(dialog, { onClose: leave });
-    find(".close-button").addEventListener("click", () => App.modalDialog.close(dialog));
+      unread: find(".helper-unread"), foot: find(".helper-foot"), draft: find(".helper-draft"), preview: find(".helper-draft-text"),
+      hold: find(".agent-hold"), write: find(".helper-write"), field: find(".helper-write input"), send: find(".helper-send") });
     parts.preview.setAttribute("aria-label", App.t("Unsent draft"));
     parts.field.addEventListener("input", () => {
       if (view) {
@@ -101,6 +73,7 @@
   function leave() {
     if (!view) return;
     view.mail.draft = parts.field.value;
+    clearTimeout(view.waitingForContent);
     view.close();
     view = null;
     App.agentActivity?.dispose?.(parts.activity);
@@ -114,6 +87,7 @@
     App.projectChanges?.clear(parts.changes);
     for (const node of [parts.title, parts.label, parts.asked, parts.note, parts.unread]) node.textContent = "";
     parts.field.value = "";
+    parts.task.hidden = parts.foot.hidden = parts.pick.hidden = true;
     showDraft("");
   }
 
@@ -123,17 +97,16 @@
     for (const key of mails.keys()) if (!key.startsWith(`${uid} `)) mails.delete(key);
     if (!view || view.uid === uid) return;
     leave();
-    App.modalDialog.close(dialog);
+    App.modalDialog.close(parts.dialog);
     App.connectPanel?.back({ still: true });
   });
 
   const path = (own, rest) => `/agent/chats/${encodeURIComponent(own.chat)}/${rest}`;
 
-  // A panel beside the answers in columns would squeeze them.
-  function open(helper, device, opener, { columns = false } = {}) {
-    leave();
-    build();
-    const own = App.connectReader.open({ helper, device,
+  function open(helper, device, opener, { shell, request, status, progress }) {
+    if (parts !== shell) { parts = shell; bind(); }
+    request.leave = leave;
+    const own = App.connectReader.open({ helper, device, deadline: true,
       changed() {
         if (view !== own) return;
         // Words begun while the decision travels are a follow-up if it
@@ -162,18 +135,19 @@
         delete parts.activity._agentActivity;
       } });
     view = Object.assign(own, { mail: mailOf(own.uid, own.chat), stopping: false });
+    own.progress = (loading, message) => progress(request, loading, message);
+    own.status = status;
+    request.retry = () => {
+      own.failed = own.missing = own.loaded = false;
+      draw();
+      own.load();
+    };
     parts.earlier._own = own;
     parts.field.value = view.mail.draft;
     parts.task.open = false;
     parts.task.hidden = true;
     parts.body.scrollTop = 0;
     draw();
-    const host = App.connectPanel?.take(own.chat, helper.title || helper.label, { from: opener, opens: !columns, leave: () => { if (view === own) leave(); } });
-    if (host) {
-      host.replaceChildren(frame);
-      if (App.connectPanel.isAlone()) parts.body.focus({ preventScroll: true });
-    }
-    else App.modalDialog.open(dialog, { opener, focus: parts.body });
     own.load();
   }
 
@@ -215,6 +189,14 @@
     return Boolean(turn && helper.wakes && !["cancelled", "limit_reached"].includes(turn.agent_failure?.code || turn.error_code || helper.code));
   }
 
+  function failureReason(error) {
+    if (error?.name === "TimeoutError" || error?.status === 504) return App.t("Your computer didn’t respond in time.");
+    if (error?.status === 404) return App.t("This helper’s work couldn’t be found.");
+    if ([401, 403].includes(error?.status)) return App.t("You don’t have access to this helper.");
+    if (error?.status === 503 || error?.name === "TypeError") return App.t("Couldn’t reach your computer. Check that it’s on and connected.");
+    return App.t("The helper’s conversation couldn’t be loaded.");
+  }
+
   function draw() {
     const { helper, device, turn, events, text } = view;
     const running = !turn && works(helper);
@@ -229,8 +211,8 @@
     const by = atConsens(helper) && !pick ? `${helper.label} · ${helper.on || "consens"}` : helper.label;
     say(parts.label, [by, helper.readOnly && App.t("Read-only")].filter(Boolean).join(" · ") + (pick ? " ·" : ""));
     if (turn) App.agentActivity.renderTurn(parts.activity, turn, { steering: rests || view.mail.sent.length ? steering(view) : { keys: view.mail.keys, under: parts.waiting } });
-    else if (running) {
-      App.agentActivity.render(parts.activity, { events, running: true, responding: Boolean(text), answerText: text,
+    else if (running || events.length) {
+      App.agentActivity.render(parts.activity, { events, running, responding: Boolean(text), answerText: text,
         settings: { device_id: device }, status: "running", steering: steering(view),
         elapsedMs: helper.since ? Math.max(0, Date.now() - (App.connectTasks?.offset?.(device) || 0) - helper.since) : 0 });
     }
@@ -243,9 +225,21 @@
     const failure = turn?.agent_failure;
     const card = failure && App.connect.card({ ...failure, cloud: helper.family === "cloud" }, { retry: false, device, answered: Boolean(answer) });
     const cancelled = turn?.error_code === "cancelled" || helper.code === "cancelled";
-    const failed = view.failed && !turn;
-    say(parts.note, failed ? App.t("This helper can’t be opened right now. Is your computer on?")
-      : card ? [App.t(card.title), App.t(card.body)].join(". ").replace("..", ".") : turn && !answer && !cancelled ? App.t("This helper left no answer.")
+    const empty = !turn && !(running && view.now) && !text && !events.length && !view.hold;
+    // The stream can be ahead of an empty history, or still catching up
+    // when the parent reports completion. Bound either gap until content arrives.
+    if (!empty || !view.loaded || view.failed) {
+      clearTimeout(view.waitingForContent);
+      view.waitingForContent = 0;
+      view.missing = false;
+    } else if (!view.waitingForContent) {
+      const own = view;
+      own.waitingForContent = setTimeout(() => { own.missing = true; draw(); }, 15000);
+    }
+    const failed = (view.failed || view.missing) && !turn;
+    say(parts.state, view.status(turn && works(helper) ? { ...helper, waiting: false, state: failure || cancelled ? "failed" : "done" } : helper));
+    view.progress(empty && !failed, failed ? failureReason(view.missing ? { status: 404 } : view.error) : "");
+    if (!failed) say(parts.note, card ? [App.t(card.title), App.t(card.body)].join(". ").replace("..", ".") : turn && !answer && !cancelled ? App.t("This helper left no answer.")
         : "");
     parts.note.hidden = !parts.note.textContent;
     const missed = [...view.mail.unread.values()];
@@ -579,5 +573,5 @@
     if (reading(helper, device)) view.told(helper);
   }
 
-  App.helperWindow = Object.freeze({ open, told, reading });
+  App.helperWindow = Object.freeze({ open, told, reading, bound: true });
 })();

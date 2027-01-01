@@ -120,12 +120,13 @@
     made.row = element("button", "helper-row", [logo, element("span", "helper-copy", [name, line]), time, made.sign]);
     made.row.type = "button";
     made.row.dataset.dialogKey = `helper:${id}`;
-    made.row.addEventListener("click", () => open(made.helper, made.device, made.row));
+    made.row.addEventListener("click", () => open(made.helper, made.device, made.row, { list }));
     list._rows.set(id, made);
     return made;
   }
 
   function update(list, helpers, device) {
+    list._helpers = helpers;
     const wanted = new Set();
     helpers.forEach((helper, index) => {
       wanted.add(helper.id);
@@ -146,12 +147,16 @@
       sign(made.sign, helper.waiting && !helper.away ? "asking" : state);
       if (list.children[index] !== made.row) list.insertBefore(made.row, list.children[index] || null);
       made.row.hidden = !list._all && helpers.length > ROWS + 1 && index >= ROWS;
-      if (pending?.helper.id === helper.id && pending.device === device &&
-          (pending.helper.request === helper.request || helper.since >= pending.helper.since)) pending.helper = helper;
+      if (current?.helper.id === helper.id && current.device === device &&
+          (current.helper.request === helper.request || helper.since >= current.helper.since)) {
+        current.helper = helper;
+        if (pending) heading(current);
+      }
       App.helperWindow?.told(helper, device);
       if (helper.family === "cloud") App.connectCloud?.told(helper);
     });
     for (const [id, made] of list._rows) if (!wanted.has(id)) { made.row.remove(); list._rows.delete(id); }
+    if (current?.options.list === list && helpers.some(one => one.id === current.helper.id)) switches(current);
     const behind = helpers.filter(helper => list._rows.get(helper.id).row.hidden);
     if (!behind.length) { list._more?.remove(); return; }
     if (!list._more) {
@@ -170,40 +175,211 @@
     if (list.lastChild !== list._more) list.append(list._more);
   }
 
-  // A row can change while its window is on the way. Only the last click
-  // still belongs to the page, with the latest words for that helper.
-  let pending = null;
-  const cancel = () => { pending = null; };
+  // The dialog and the panel share one frame, including while its code travels.
+  let shell, current = null, pending = null;
+  function build() {
+    const dialog = document.createElement("dialog");
+    dialog.id = "helperDialog";
+    dialog.className = "modal";
+    dialog.setAttribute("aria-labelledby", "helperDialogTitle");
+    dialog.innerHTML = `
+      <div class="modal-content helper-window">
+        <button type="button" class="close close-button" aria-label="Close dialog">${App.closeIcon?.() || ""}</button>
+        <header class="helper-head">
+          <h2 id="helperDialogTitle" data-i18n-skip></h2>
+          <p class="helper-by"><span class="helper-mark" aria-hidden="true"></span><span class="helper-label" data-i18n-skip></span><span class="helper-state" data-i18n-skip></span></p>
+          <div class="helper-switches" role="group" aria-label="Helpers" hidden></div>
+        </header>
+        <div class="helper-body" tabindex="0" role="region" aria-labelledby="helperDialogTitle">
+          <div class="helper-loading skeleton-group" aria-hidden="true" hidden>
+            <span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span>
+          </div>
+          <div class="helper-hint visually-hidden" role="status" data-i18n-skip></div>
+          <p class="helper-note" role="status" hidden></p>
+          <button type="button" class="helper-retry" hidden>Retry</button>
+        </div>
+      </div>`;
+    document.body.append(dialog);
+    const frame = dialog.querySelector(".helper-window");
+    const find = name => dialog.querySelector(name);
+    const parts = { dialog, frame, switches: find(".helper-switches"), state: find(".helper-state"),
+      loading: find(".helper-loading"), hint: find(".helper-hint"), retry: find(".helper-retry"),
+      title: find("h2"), logo: find(".helper-mark"), label: find(".helper-label"), body: find(".helper-body"),
+      note: find(".helper-note") };
+    // The page gives the keys to the text so that they scroll it, and a browser
+    // may draw its ring around the whole of it then, on a phone as well. The
+    // ring is for whoever came with Tab, or presses a key there.
+    let tabbed = false;
+    window.addEventListener("keydown", event => {
+      if (event.key === "Tab") { tabbed = true; setTimeout(() => { tabbed = false; }); }
+      if (event.target === parts.body) parts.body.removeAttribute("data-handed");
+    }, true);
+    parts.body.addEventListener("focus", () => parts.body.toggleAttribute("data-handed", !tabbed));
+    App.modalDialog.bind(dialog, { onClose: release });
+    find(".close-button").addEventListener("click", () => App.modalDialog.close(dialog));
+    parts.retry.addEventListener("click", () => {
+      if (!current) return;
+      parts.body.focus({ preventScroll: true });
+      if (current.retry) current.retry();
+      else start(current);
+    });
+    return parts;
+  }
+
+  function release() {
+    if (!current) return;
+    clearTimeout(current.slow);
+    current.leave?.();
+    current = pending = null;
+    shell.switches.replaceChildren();
+    shell.hint.classList.add("visually-hidden");
+    shell.hint.textContent = shell.title.textContent = shell.label.textContent = shell.state.textContent = shell.note.textContent = "";
+    shell.loading.hidden = shell.retry.hidden = true;
+  }
+
+  function status(helper) {
+    if (helper.away) return App.t("No connection right now");
+    if (helper.waiting) return App.t("Waiting for you");
+    if (helper.code === "cancelled") return App.t("Stopped");
+    if (helper.state === "done") return App.t("Done");
+    if (helper.state === "failed") return App.t("Not finished");
+    return helper.state === "queued" ? App.t("Queued") : App.t("Working");
+  }
+
+  function switches(request) {
+    const group = request.options.list?._helpers || [];
+    const host = shell.switches;
+    host.hidden = group.length < 2;
+    if (host.hidden) return;
+    group.forEach((one, index) => {
+      let button = host.children[index];
+      if (!button) {
+        button = element("button", "helper-switch", [element("span", "helper-sign"), element("span", "helper-name")]);
+        button.type = "button";
+        button.dataset.i18nSkip = "";
+        button.addEventListener("click", () => {
+          if (!current || button._helper.id === current.helper.id) return;
+          current.leave?.();
+          progress(current, false);
+          pending = null;
+          const next = current = { ...current, helper: button._helper, leave: null, retry: null, slow: 0 };
+          start(next);
+          reveal();
+        });
+        host.append(button);
+      }
+      button._helper = one;
+      const name = one.title || one.label;
+      say(button.lastChild, name);
+      sign(button.firstChild, one.away ? "queued" : one.waiting ? "asking" : one.state);
+      button.title = [name, status(one)].join(" · ");
+      button.setAttribute("aria-label", button.title);
+      button.setAttribute("aria-pressed", String(one.id === request.helper.id));
+    });
+    while (host.children.length > group.length) host.lastChild.remove();
+  }
+
+  // Scroll only the strip. Scrolling its ancestors would move the chat too.
+  function reveal() {
+    const strip = shell.switches;
+    if (strip.hidden) return;
+    const active = strip.querySelector('[aria-pressed="true"]');
+    const box = strip.getBoundingClientRect(), selected = active.getBoundingClientRect();
+    if (selected.left < box.left || selected.right > box.right) {
+      strip.scrollLeft += selected.left - box.left + (selected.width - box.width) / 2;
+    }
+  }
+
+  function progress(request, loading, message = "") {
+    if (request !== current) return;
+    shell.loading.hidden = !loading;
+    shell.retry.hidden = !message;
+    if (message || loading) {
+      say(shell.note, message);
+      shell.note.hidden = !message;
+    }
+    if (!loading) {
+      clearTimeout(request.slow);
+      request.slow = 0;
+      say(shell.hint, "");
+      shell.hint.classList.add("visually-hidden");
+    } else if (!request.slow) {
+      say(shell.hint, App.t("Loading…"));
+      request.slow = setTimeout(() => {
+        say(shell.hint, request === pending ? App.t("Loading the helper window…") : App.t("Waiting for your computer to send the helper’s work…"));
+        shell.hint.classList.remove("visually-hidden");
+      }, 2500);
+    }
+  }
+
+  function cancel() {
+    if (!pending) return;
+    if (pending.host) App.connectPanel.back({ still: true });
+    else App.modalDialog.close(shell.dialog);
+    release();
+  }
   window.addEventListener("consensio:auth-state", cancel);
   window.addEventListener("consensio:run-registry-change", event => {
     if (pending && ["opening", "visible", "saved-view", "visible-cleared", "cleared"].includes(event.detail?.type)) cancel();
   });
   document.addEventListener("input", cancel, true);
-  document.addEventListener("keydown", event => { if (event.key === "Escape") cancel(); }, true);
-
-  async function open(helper, device, opener, options = {}) {
-    if (!App.connect?.chatId?.(device, helper?.id)) return;
+  document.addEventListener("keydown", event => {
+    if (!pending || event.key !== "Escape" || event.isComposing) return;
+    event.preventDefault();
+    event.stopPropagation();
     cancel();
+  }, true);
+
+  function open(helper, device, opener, options = {}) {
+    const chat = App.connect?.chatId?.(device, helper?.id);
+    if (!chat) return;
     if (!options.inWords && helper.family === "cloud" && works(helper) && document.body.classList.contains("viewer-has-workspace")) {
+      cancel();
       App.connectCloud.open(helper, device);
       return;
     }
+    release();
+    if (!shell?.dialog.isConnected) shell = build();
+    const host = App.connectPanel?.take(chat, helper.title || helper.label, { from: opener, opens: !options.columns, leave: release });
+    const request = current = { helper, device, opener, options, host, question: helper.questionKey, attempt: helper.request, user: window.auth?.currentUser, chat: App.connectPanel?.chat?.() };
+    (host || shell.dialog).append(shell.frame);
+    const result = start(request);
+    if (!host) App.modalDialog.open(shell.dialog, { opener, focus: shell.body });
+    else if (App.connectPanel.isAlone()) shell.body.focus({ preventScroll: true });
+    reveal();
+    return result;
+  }
+
+  function heading({ helper, host }) {
+    const name = helper.title || helper.label;
+    if (host) App.connectPanel.retitle("helper", name);
+    say(shell.title, name);
+    say(shell.label, helper.label);
+    say(shell.state, status(helper));
+    shell.logo.dataset.plan = `${helper.plan} ${helper.family}`;
+    shell.logo.replaceChildren(...mark(helper.plan, helper.family));
+  }
+
+  async function start(request) {
+    const { device, opener, options, user, chat } = request;
+    shell.body.scrollTop = 0;
+    heading(request);
+    switches(request);
+    progress(request, true);
     if (App.later?.ready?.("helper-window") === false) {
-      const user = window.auth?.currentUser, chat = App.connectPanel?.chat?.();
-      const { questionKey, request: attempt } = helper;
-      const request = pending = { helper, device };
-      const loaded = await App.later.load("helper-window");
+      pending = request;
+      const loaded = await App.later.load("helper-window", { quiet: true }).catch(() => false);
       if (request !== pending) return;
-      cancel();
-      if (!loaded || user !== window.auth?.currentUser || chat !== App.connectPanel?.chat?.() || opener?.isConnected === false) return;
-      // A notification names one question. A row click follows the helper across attempts.
+      if (user !== window.auth?.currentUser || chat !== App.connectPanel?.chat?.() || opener?.isConnected === false) return cancel();
       if (options.questionTarget) {
-        const matches = one => one?.waiting && one.questionKey === questionKey && one.request === attempt;
-        if (!matches(request.helper) || !matches(options.questionTarget())) return;
+        const matches = one => one?.waiting && one.questionKey === request.question && one.request === request.attempt;
+        if (!matches(request.helper) || !matches(options.questionTarget())) return cancel();
       }
-      helper = request.helper;
+      if (!loaded || typeof App.helperWindow?.open !== "function") return progress(request, false, App.t("The helper window couldn’t load. Check your connection."));
+      if (!shell.hint.classList.contains("visually-hidden")) say(shell.hint, App.t("Waiting for your computer to send the helper’s work…"));
     }
-    App.helperWindow.open(helper, device, opener, options);
+    pending = null;
+    App.helperWindow.open(request.helper, device, opener, { ...options, shell, request, status, progress });
   }
 
   App.connectHelpers = Object.freeze({ read, once, create, update, open, line: doing, keepTime, sign, mark });
