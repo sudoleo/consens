@@ -235,6 +235,8 @@ async function wizard(devices, { hash = "", welcomed = false, settings = false, 
     "static/js/app-core.js", "static/js/modal-dialog.js", "static/js/connect.js", "static/js/connect-desktop.js", "static/js/connect-funnel.js",
     "static/js/connect-scene.js", "static/js/connect-details.js", "static/js/connect-setup.js", "static/js/desktop-pairing.js",
   ], { body: settings ? '<div id="ownPlansSettings"></div>' : "", before(win) {
+    // The setup starts on a Mac even when jsdom inherits a Linux runner's user agent.
+    Object.defineProperty(win.navigator, "userAgent", { value: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)" });
     win.history.replaceState(null, "", "/app" + hash);
     win.auth = { currentUser: { uid: "u", getIdToken: async () => "test" } };
     win.App = { agentChat: { choosePlan: vi.fn() }, userSettings: { status: () => ({ loaded: true }), get: () => welcomed, set: () => { welcomed = true; } },
