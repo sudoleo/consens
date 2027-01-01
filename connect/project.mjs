@@ -394,7 +394,7 @@ function fingerprint(name, stat, target) {
  * A discard includes even what the file comparison omits. Keep only a digest
  * of the names, disk identities and contents. A link counts in its own right. Never accept a partial traversal.
  */
-function* scan(folder, roots = [""], indexes = new Set(), repositories = null, entries = null) {
+function* scan(folder, roots = [""], indexes = new Set(), repositories = null, { entries, sums } = {}) {
   const hash = createHash("sha256");
   const index = createHash("sha256");
   let count = 0, size = 0;
@@ -411,7 +411,11 @@ function* scan(folder, roots = [""], indexes = new Set(), repositories = null, e
       const target = indexes.has(name) && stat.isFile() ? index : hash;
       target.update(record);
       const bytes = stat.isFile() ? yield* contentBlocks(folder, name) : "";
-      if (bytes) { target.update(bytes); size += Number(stat.size); }
+      if (bytes) {
+        target.update(bytes);
+        size += Number(stat.size);
+        if (sums && sums.size < MAX_FILES) sums.set(posix(name), bytes);
+      }
       if (entries) entries.push({ name, record, bytes, directory: stat.isDirectory(), linked: stat.isSymbolicLink() || (stat.isFile() && stat.nlink !== 1n) });
     } else if (!stat.isDirectory()) throw problem("folder_gone");
     if (stat.isDirectory()) {
@@ -876,7 +880,7 @@ export class Copies {
   }
 
   /** The files of the copy as they are now, without the folders that were left out when it was made. */
-  async look(copy, repositories = [], skipped) {
+  async look(copy, repositories = [], skipped, sums) {
     const marks = marksOf(copy);
     const files = await look(copy.folder, { repositories, skipped, aside: new Set([...copy.aside || [], ...await this.generated(copy, marks)]), marks });
     let done = 0;
@@ -884,7 +888,7 @@ export class Copies {
       if (++done % 64 === 0) await setImmediate();
       if (!file.plain) continue;
       try {
-        const sum = file.size > 1024 * 1024 ? await this.print(copy.folder, name, file.mark) : contentOf(copy.folder, native(name));
+        const sum = sums?.get(name) || (file.size > 1024 * 1024 ? await this.print(copy.folder, name, file.mark) : contentOf(copy.folder, native(name)));
         file.mark = sum + ":" + runs(file);
       }
       catch { file.shut = true; file.mark = "shut"; }
@@ -1020,7 +1024,7 @@ export class Copies {
   async changed(copy, may = always, inventory = {}) {
     const marks = marksOf(copy);
     const open = () => may() && this.here(copy);
-    const now = inventory.preview || await this.look(copy, inventory.repositories, inventory.skipped);
+    const now = inventory.preview || await this.look(copy, inventory.repositories, inventory.skipped, inventory.sums);
     const rules = ignoring((name) => {
       const file = this.base(copy, name);
       return file?.bytes ? textOf(file.bytes) || "" : "";
@@ -1355,8 +1359,11 @@ export class Copies {
    */
   async unsaved(id, may = always, final = false, automatic = false) {
     const { layers: _layers, ...copy } = this.get(id);
-    const start = this.discardMark(copy, (await treeState(copy.folder)).tree);
-    const matches = [], inventory = { repositories: [], skipped: [], matches, unchanged: new Set() };
+    // The opening scan already read the bytes. Its sums are valid only
+    // for this comparison and only if a second complete scan agrees.
+    const sums = new Map();
+    const start = this.discardMark(copy, (await treeState(copy.folder, [""], new Set(), null, { sums })).tree);
+    const matches = [], inventory = { repositories: [], skipped: [], matches, sums, unchanged: new Set() };
     const { found, past, both, aside, closed, now } = await this.changed(copy, may, inventory);
     if (closed) throw problem("folder_gone");
     // A matching project file can change independently right up to removal.
@@ -1594,7 +1601,7 @@ export class Copies {
     for (const name of skipped) {
       // The entire directory stays in recovery. A nested repository still
       // needs attention, irrespective of how its parent is named.
-      const keep = Boolean(inventory && copy.tree && path.basename(name) === "node_modules");
+      const keep = Boolean(inventory && path.basename(name) === "node_modules");
       if (await hasUnique(copy, name, [], inventory?.matches, keep).catch(() => true)) return null;
       if (keep) inventory.dependencies = true;
     }
@@ -1857,7 +1864,7 @@ export class Copies {
       && this.here(record) && fs.realpathSync(project) === project;
     if (!valid()) return false;
     const entries = [];
-    if ((await treeState(folder, [""], new Set(), null, entries)).tree !== record.tree) return false;
+    if ((await treeState(folder, [""], new Set(), null, { entries })).tree !== record.tree) return false;
     const saved = new Set(backup?.files);
     const matches = ({ name, bytes, directory }) => {
       if (directory || (record.worktree && name === ".git" && bytes)) return true;

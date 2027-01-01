@@ -64,9 +64,11 @@ function pendingCopies(device) {
 
 // Inspect the private recovery folder only on an explicit diagnostic.
 async function savedSpace(device) {
-  const root = path.join(device.dir, "recovery"), todo = [root];
   let size = 0;
   try {
+    // Resolve the account first, including its Windows short name. The
+    // recovery folder itself and its children must not be links.
+    const root = path.join(await fs.promises.realpath(device.dir), "recovery"), todo = [root];
     while (todo.length) {
       const dir = todo.pop();
       if (await fs.promises.realpath(dir) !== dir) return null;

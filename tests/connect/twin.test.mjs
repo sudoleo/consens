@@ -497,15 +497,19 @@ test("the approval cannot release the copy if its recovery record cannot be save
 });
 
 test("work outside the normal comparison invalidates a clean warning", async t => {
-  const { post, copy } = await twin(t);
+  const { post, copy, app } = await twin(t);
   const shown = await warning(post);
   const dependencies = path.join(copy(), "node_modules");
   fs.mkdirSync(dependencies);
   fs.writeFileSync(path.join(dependencies, "only-here.txt"), "keep");
-  const next = await warning(post, consent(shown));
-  assert.deepEqual([next.files, next.git], [0, true]);
+  const { status, json: next } = await post("drop", consent(shown));
+  assert.deepEqual([status, next.code, next.files, next.git, next.dependencies], [409, "copy_unsaved", 0, false, true]);
   assert.notEqual(next.seen, shown.seen);
   assert.equal(fs.readFileSync(path.join(dependencies, "only-here.txt"), "utf8"), "keep");
+  assert.equal((await post("drop", consent(next))).status, 200);
+  const root = app.runs.projects.copies.recovery();
+  const slot = fs.readdirSync(root).find(one => one.startsWith("copy-"));
+  assert.equal(fs.readFileSync(path.join(root, slot, "files", "node_modules", "only-here.txt"), "utf8"), "keep");
 });
 
 test("a repository within the project is never asked how it stands, and its copy goes only after a question", posix, async (t) => {

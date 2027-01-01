@@ -176,8 +176,8 @@ test("retention: first worktree preview can run without reading every tracked fi
   assert.equal((await copies.changes(id)).files.length, 1);
 });
 
-test("retention: installed packages can be put aside with the entire worktree", async t => {
-  const { dir, id, folder, copies } = await setup(t);
+for (const plain of [false, true]) test("retention: installed packages move with the " + (plain ? "folder" : "worktree"), async t => {
+  const { dir, id, folder, copies } = await setup(t, plain);
   const pkg = path.join(folder, "node_modules", "pkg");
   fs.mkdirSync(pkg, { recursive: true });
   write(pkg, "only here", "index.js");
@@ -210,4 +210,57 @@ test("retention: interrupted workspaces keep additions beside the chat", async t
   assert.ok(await removeWorkspace(copies.files, folder, identityOf(folder), copies.recovery()));
   assert.ok(!fs.existsSync(folder));
   assert.ok(has(dir, "user draft"));
+});
+
+test("retention: a process exit at each merge file operation leaves the original and the index", async t => {
+  const { dir } = await setup(t, true);
+  const { MergeFiles } = await import("../../connect/merge_files.mjs");
+  const { spawnSync } = await import("node:child_process");
+  const code = `
+    import fs from "node:fs";
+    import path from "node:path";
+    import { MergeFiles } from "${new URL("../../connect/merge_files.mjs", import.meta.url)}";
+    const [root, action, step] = process.argv.slice(1);
+    const git = path.join(root, ".git");
+    const files = new MergeFiles(root, git, [{ name: "a", slot: "0", blob: "0".repeat(40), put: true }]);
+    await files.capture();
+    let left = Number(step);
+    for (const name of ["mkdirSync", "writeFileSync", "linkSync", "unlinkSync", "renameSync", "copyFileSync"]) {
+      const original = fs[name];
+      fs[name] = (...args) => {
+        const done = original(...args);
+        if (!--left) process.exit(83);
+        return done;
+      };
+    }
+    await files.prepare(async command => {
+      if (command === "read-tree") fs.writeFileSync(files.index + ".lock", "new index");
+      if (command === "checkout-index") fs.writeFileSync(path.join(files.stage, "a"), "incoming");
+    }, "1".repeat(40), "2".repeat(40));
+    await files.install();
+    fs.renameSync(files.index + ".lock", files.index);
+    await files.finish(action === "commit");
+  `;
+  for (const action of ["commit", "rollback"]) {
+    let count = 0;
+    for (let step = 1; step <= 60; step++) {
+      const root = path.join(dir, action + step), git = path.join(root, ".git");
+      fs.mkdirSync(git, { recursive: true });
+      write(root, "author");
+      write(git, "before index", "index");
+      const child = spawnSync(process.execPath, ["--input-type=module", "-e", code, root, action, String(step)], { timeout: 15000 });
+      assert.ok([0, 83].includes(child.status), String(child.stderr));
+      assert.ok(has(root, "author") && has(git, "before index"), action + step);
+      if (fs.existsSync(path.join(git, "consens-merge"))) {
+        assert.throws(() => new MergeFiles(root, git, []), { code: "merge_recover" });
+      }
+      if (!child.status) {
+        assert.equal(read(path.join(root, "a")), action === "commit" ? "incoming" : "author");
+        break;
+      }
+      count++;
+    }
+    assert.ok(count >= 15 && count < 60);
+    t.diagnostic(action + " stops: " + count);
+  }
 });

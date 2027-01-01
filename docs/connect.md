@@ -2689,7 +2689,7 @@ Connect erneut. Solange im Projekt etwas von der gewählten Antwort fehlt:
   prüft Connect beim Start die gesamte Kopie gegen `record.json`. Es liest die Dateien erneut
   und vergleicht sie mit dem Projekt oder dem geprüften Rest-Ordner. Abweichungen,
   fehlende Gegenstücke, Hardlinks und symbolische Links halten die Kopie zurück.
-  Das gilt auch für Abhängigkeiten wie `node_modules`. Beim Verwerfen eines Worktrees
+  Das gilt auch für Abhängigkeiten wie `node_modules`. Beim Verwerfen einer Kopie
   dürfen sie samt `.bin` mit umziehen, wenn sie kein eigenes Repository enthalten.
   Bei weniger als 1 GiB freiem Platz legt Connect keine neue Kopie an. Speicherknappheit
   verkürzt die Aufbewahrung nicht. Bei einer offenen alten Löschliste bleibt der Rest stehen.

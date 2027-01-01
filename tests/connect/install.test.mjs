@@ -371,8 +371,8 @@ test("doctor explains why a different folder was spared", async (t) => {
   const lines = await examine({ paths, service: { installed: () => true }, drivers: { claude: driver, chatgpt: driver }, minutes: async () => null, sandbox: async () => true });
   const [, key] = lines.find(([, name]) => name === "doctor.copy_kept");
   const saved = lines.find(([, name]) => name === "doctor.recovery");
-  assert.deepEqual(saved[2], { size: 1, folder });
-  for (const lang of ["de", "en"]) assert.ok(say(saved[1], lang, saved[2]).includes(folder));
+  assert.deepEqual(saved[2], { size: 1, folder: fs.realpathSync.native(folder) });
+  for (const lang of ["de", "en"]) assert.ok(say(saved[1], lang, saved[2]).includes(fs.realpathSync.native(folder)));
   assert.match(say(key, "de"), /nicht sicher entfernen.*Prüfe die Kopie/);
   assert.match(say(key, "en"), /could not safely remove.*Check the copy/);
 });
