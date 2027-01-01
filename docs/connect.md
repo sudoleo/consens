@@ -371,6 +371,8 @@ providers: {claude: Provider, chatgpt: Provider, gemini: Provider}}`
   eine sichere Zuordnung zum angemeldeten Konto, bleibt der Entwurf zum späteren Senden
   im Feld. Der abschließende Vergleich am Rechner wird ausdrücklich durch `sign_in_check: 1`
   gemeldet. Eine alte Seite ohne Kennung muss vor dem Senden neu geladen werden.
+  Sie kennt dafür keinen Fehlercode, deshalb bekommt ihre Nachricht den Hinweis als Text einer
+  sofort beendeten Antwort (`connect_relay.outdated`); alles andere erhält `409 page_outdated`.
 - `plan`: kurzes Wort (`max`, `plus`) oder leer
 - `models`: `[{id, label, efforts: [..], default}]`, höchstens 30
 - Nach dem Anmelden liest das Programm Zustand und Modelle zusammen neu. Solange es darauf wartet, bleibt

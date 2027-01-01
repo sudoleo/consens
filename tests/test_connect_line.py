@@ -1932,6 +1932,28 @@ def test_claudes_account_is_bound_before_relay_and_a_plan_without_one_is_no_swit
     assert passes()
 
 
+@pytest.mark.parametrize("installs,check", [(2, 0), (5, 1)])
+def test_a_page_of_before_gets_a_hint_it_can_show(server, installs, check):
+    """It names no accounts and has no words for a refusal of this kind. Its chat shows the text of an answer."""
+    known = {"chatgpt": {"state": "signed_out"}, "claude": {"state": "ready", "subscription": "2" * 24}}
+    computer = server.connected(hello={"installs": installs, **({"sign_in_check": 1} if check else {}), "providers": known})
+    message = {"model_id": "plan:claude:opus", "question": "test", "client_request_id": "one"}
+    path = f"/connect/d/{computer.id}/agent"
+    for language, words in (("de", "lade diese Seite neu"), ("en", "reload this page")):
+        hint = server.client.post(path, json={**message, "recover_only": False}, headers={**headers(), "Accept-Language": language})
+        assert hint.status_code == 200 and hint.headers["content-type"].startswith("text/event-stream")
+        frames = [part.split("\n") for part in hint.text.strip().split("\n\n")]
+        assert [name for name, _ in frames] == ["event: delta", "event: error"], "nothing says that an answer began"
+        assert words in frames[0][1] and json.loads(frames[1][1].removeprefix("data: ")) == {"code": "cancelled"}
+    # What waited for the computer takes any event stream for a message that arrived.
+    for where, body in (("agent", message), ("planned", {"text": "test"}), ("chats/warm", {"chat": "1" * 32})):
+        refused = server.ask(computer, "POST", where, json=body).result(5)
+        assert (refused.status_code, refused.json()["code"]) == (409, "page_outdated"), where
+        assert refused.json()["error"] == "consens.io was updated. Reload the page to go on."
+    # A page of now that knows no account is no page of before.
+    assert server.ask(computer, "POST", "agent", json={**message, "sign_in": "."}).result(5).json()["code"] == "claude_account_new"
+
+
 def test_legacy_switch_cannot_pass_a_message_already_on_its_way(server):
     status = {"state": "ready", "subscription": "1" * 24}
     computer = server.connected(hello={"installs": 2, "providers": {"chatgpt": status}})

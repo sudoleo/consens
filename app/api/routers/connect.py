@@ -26,6 +26,7 @@ from starlette.responses import Response
 
 from app.api.routers import agent, chat
 from app.core import config as cfg, i18n
+from app.core.i18n_middleware import request_language
 from app.core.observability import safe_exception
 from app.core.rate_limit import (
     RATE_LIMITED_CODE, ApiUidRateLimitExceeded, api_uid_limiter, client_ip_key, limiter, rate_limit_message,
@@ -52,7 +53,7 @@ from app.services.connect_memory import connect_memory
 from app.services.connect_hub import (
     DEAD_SECONDS, HEARTBEAT_SECONDS, PROTOCOL, SEND_SECONDS, Line, LineError, Pace, hub, most_lines, parse,
 )
-from app.services.connect_relay import REFUSALS, RelayResponse, collected, failure, refusal, refusal_headers, until_gone
+from app.services.connect_relay import REFUSALS, RelayResponse, collected, failure, outdated, refusal, refusal_headers, until_gone
 from app.services.connect_review import reviewer_ids
 from app.services.llm.agent_client import default_agent_model_id
 from app.services.llm.credentials import openrouter_api_key, resolve_developer_api_keys
@@ -1528,9 +1529,16 @@ async def pass_through(request: Request, device_id: str, path: str):
             placing = False
     if placing:
         code = _other_account(line, providers, fields.get("sign_in"))
+        if code and "sign_in" not in fields:
+            code = "page_outdated"
         if code:
             if allowed:
                 _withdraw(uid, device_id, allowed, over=False)
+            # Only the chat itself says that it is not looking for an earlier answer. What waits for the
+            # computer leaves it out and would take an event stream for a message that arrived.
+            if code == "page_outdated" and route.pattern == "agent" and fields.get("recover_only") is False:
+                log(f"200:{code}")
+                return outdated(request_language(request))
             return refuse(code)
         line.placing += 1
     exchange = None
