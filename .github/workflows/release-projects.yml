@@ -22,4 +22,5 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci --ignore-scripts
-      - run: node --test --test-name-pattern="retention: (installed packages|a busy|a long|a volume)" tests/connect/retention.test.mjs tests/connect/twin.test.mjs
+      - run: |
+          node --test --test-name-pattern="retention: (installed packages|a busy|a long|a volume)" tests/connect/retention.test.mjs tests/connect/twin.test.mjs
