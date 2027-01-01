@@ -761,8 +761,8 @@ export class Runs {
     run.folder = "";
     if (!code) {
       this.closeWarm(run.chat);
-      const made = this.store.get(run.chat)?.twin;
-      if (made && !made.tree) this.copyNotice(run, run.place.path);
+      const copy = this.store.get(run.chat)?.twin;
+      if (copy && !copy.tree) this.copyNotice(run, run.place.path);
     }
     return code;
   }

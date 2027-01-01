@@ -7,7 +7,6 @@ import { spawnSync } from "node:child_process";
 
 import { Writer } from "../../connect/frames.mjs";
 import { ignoring } from "../../connect/ignored.mjs";
-import { nameOf } from "../../connect/names.mjs";
 import { leftNote } from "../../connect/instructions.mjs";
 import { Projects } from "../../connect/projects.mjs";
 import { withoutWork } from "../../connect/resume.mjs";
@@ -1642,6 +1641,7 @@ test("a model that begins in a copy hears which folders it lacks", withGit, asyn
   const { id } = await copies.make(project, "x");
   const projects = new Projects({ copies, store: { get: (chat) => (chat === "c" ? { twin: { id } } : null) } });
   const note = leftNote(projects.leftOut("c"));
-  assert.ok(note.includes(nameOf(fs.realpathSync(project))) && note.includes("ignored folders: out."), note);
+  const where = fs.realpathSync(project);
+  assert.ok(note.includes(process.platform === "win32" ? JSON.stringify(where) : where) && note.includes("ignored folders: out."), note);
   assert.equal(leftNote(projects.leftOut("unknown")), "");
 });

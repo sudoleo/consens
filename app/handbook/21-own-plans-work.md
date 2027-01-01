@@ -55,6 +55,8 @@ words: Kopie, ohne Git, no git, bring into the project, in Projekt übernehmen, 
 needs: own_plans
 Without Git a chat works in a copy ([[{folder} · copy]]) while another one uses the folder. So does one in a repository without a commit, with submodules or only partly checked out, and in a project that is a folder inside a repository.
 
+On Windows, if Connect cannot create a worktree in a Git project, a message in the chat explains that it is using a folder copy. This copy has no branch in your project to merge. Check the changes below the answer and choose [[Bring into the project]]. Only files come over. Keep the copy until you have saved any commits you need. Existing copies stay as they are.
+
 Without Git, Connect brings compatible changes of a copy it made itself into the project once the answer is over and the folder is free. A copy of a repository waits for your click. Open the notice below the answer for decisions. [[Bring into the project]] applies available files, [[Have the AI combine them]] is for conflicts, [[Take the files out of the project again]] undoes a transfer. [[Bring into the copy]] applies a chosen answer to this copy. Only you can change protected files. [[Discard the copy]] deletes unique work after confirmation.
 
 Tests cover the copy. A warning about a stale or incomplete comparison leaves both folders unchanged. Each project can have up to {{ copy_files }} files. If a copy is missing, reconnect its drive or [[Create a new copy]].

@@ -199,7 +199,8 @@ test("Windows explains a Git copy without a branch once and keeps the edits ther
   };
   const first = await notes('save {"a.txt":"new"}', { own_copy: true });
   assert.equal(first.length, 1);
-  assert.match(first[0], /Kopie.*Branch.*übernehmen/s);
+  assert.deepEqual(app.store.turn(chat, 1).agent_activity.filter(item => item.told).map(item => item.text), first);
+  assert.match(first[0], /Ordnerkopie ohne eigenen Branch.*„Ins Projekt übernehmen“/s);
   const { twin } = app.store.get(chat);
   assert.equal(twin.tree, undefined);
   assert.deepEqual(await notes("next"), []);

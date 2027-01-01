@@ -61,7 +61,7 @@ export function keptFiles(names, folder, lang = language()) {
 const MESSAGES = {
   "copy.branch": [
     "Connect konnte keine Git-Arbeitskopie anlegen. Dieser Chat arbeitet in einer Ordnerkopie ohne eigenen Branch im Projekt. Öffne die Änderungen unter der Antwort und wähle „Ins Projekt übernehmen“. Commits bleiben in der Kopie.",
-    "Connect couldn’t create a Git worktree. This chat works in a folder copy without its own branch in your project. Open the changes below the answer and choose “Bring into the project”. Commits stay in the copy.",
+    "Connect couldn’t create a Git worktree. This chat works in a folder copy without its own branch in your project. Open the changes below the answer and select “Bring into the project”. Commits stay in the copy.",
   ],
   "copy.answers": [
     "Connect konnte nicht für alle Antworten einen eigenen Git-Branch anlegen. Mindestens eine Antwort arbeitet in einer Ordnerkopie. Wähle eine Antwort aus und prüfe ihre Änderungen, bevor du sie übernimmst.",

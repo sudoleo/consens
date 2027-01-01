@@ -80,9 +80,10 @@ function joinedText(texts, worktree) {
   if (texts.includes(null)) return null;
   if (process.platform === "win32" && worktree) {
     const [base, mine, there] = texts;
-    const crlf = (text) => text.includes("\r\n");
-    if (crlf(base) !== crlf(there) && there.includes("\n") && texts.every((text) => !/\r(?!\n)/.test(text) && !(crlf(text) && /(?<!\r)\n/.test(text)))) {
-      const match = (text) => text.replace(/\r?\n/g, crlf(there) ? "\r\n" : "\n");
+    const uniform = (text) => !/\r(?!\n)/.test(text) && !(text.includes("\r\n") && /(?<!\r)\n/.test(text));
+    if (there.includes("\n") && texts.every(uniform)) {
+      const ending = there.includes("\r\n") ? "\r\n" : "\n";
+      const match = (text) => text.replace(/\r?\n/g, ending);
       return join(match(base), match(mine), there);
     }
   }

@@ -1049,3 +1049,19 @@ test("Windows worktree transfer keeps the project's line endings and real confli
   put(project, { "a.txt": "one\ntwo\r\nthree\nfour\n" });
   assert.equal((await compare()).how, "clash");
 });
+
+test("Windows keeps an edit with the same size and timestamp when cleaning up a worktree", { skip: process.platform !== "win32" || withGit.skip }, async (t) => {
+  const { project, copies, clear, lost } = place(t);
+  const { id, folder } = await copies.make(project, "work");
+  const file = path.join(folder, "a.txt"), then = new Date(Date.now() - 60_000);
+  put(folder, { "a.txt": "old\n" });
+  fs.utimesSync(file, then, then);
+  git(folder, "add", "a.txt");
+  git(folder, "commit", "-qm", "old");
+  put(folder, { "a.txt": "new\n" });
+  fs.utimesSync(file, then, then);
+  assert.equal(git(project, "show", "consens/work:a.txt"), "old");
+  assert.deepEqual((await lost(id)).rest, [{ name: "a.txt", gone: false, bytes: 4 }]);
+  assert.equal((await clear(id)).gone, undefined);
+  assert.equal(read(folder, "a.txt"), "new\n");
+});
