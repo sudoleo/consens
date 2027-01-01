@@ -922,7 +922,9 @@
       const turnSources = Array.isArray(turnData.sources) ? turnData.sources : [];
       const answerBody = createElement("div");
       answerBody.className = "consensus-answer-body";
-      answerBody.dataset.markdown = turnData.consensus;
+      // Questions that are still open stand under the newest answer, not in the text as well (open-questions.js).
+      const words = window.App.openQuestions?.shown(turnData, turnData.consensus) ?? turnData.consensus;
+      answerBody.dataset.markdown = words;
       // Consensus prose carries no source references, so a numeric [1] in
       // it never picks up a citation (as in the live run).
       // Older answers with [S1] tags and Agent prose keep their citations.
@@ -930,7 +932,7 @@
       // Its checklists keep their ticks on the turn (task-checks.js).
       window.App.taskChecks?.scope(answerBody, { chatId, turnId, checked: turnData.task_checks });
       if (typeof window.injectMarkdown === "function") {
-        window.injectMarkdown(answerBody, turnData.consensus,
+        window.injectMarkdown(answerBody, words,
           turnData.execution_mode === "agent" || turnData.mode === "Agent" ? [] : turnSources);
       } else {
         answerBody.textContent = turnData.consensus;

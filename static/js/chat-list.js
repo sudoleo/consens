@@ -178,6 +178,7 @@
     // A closed window (a test's) still delivers its last observations.
     const container = window.document?.getElementById("bookmarksContainer");
     if (!container) return;
+    App.openQuestions?.changed();
     const now = Date.now();
     const metas = new Map((window.bookmarksData || []).map(meta => [meta?.id, meta]));
     let regrouped = waits && !over, held = false;

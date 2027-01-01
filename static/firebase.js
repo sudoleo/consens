@@ -2805,6 +2805,8 @@ function bookmarkMeta(bookmark) {
     ...(bookmark?.news ? { news: bookmark.news, news_turn: bookmark.news_turn || "", gist: bookmark.gist || "", ...(bookmark.news_spent === true ? { news_spent: true } : {}) } : {}),
     ...(bookmark?.snooze_version ? { snooze_until: bookmark.snooze_until, snooze_version: bookmark.snooze_version } : {}),
     ...(bookmark?.seen_at ? { seen_at: bookmark.seen_at } : {}),
+    // What its answers left to decide (open-questions.js).
+    ...(bookmark?.questions?.length ? { questions: bookmark.questions } : {}),
     // The project chat, which hands out tasks (chat-projects.js leadOf), and one of those.
     ...(bookmark?.coordinates === true ? { coordinates: true, orders: bookmark.orders || [], order: bookmark.order || "" } : {}),
     ...(bookmark?.task ? { task: bookmark.task } : {}),
@@ -5421,7 +5423,7 @@ function takeBookmarkChange(bookmark) {
   // The cursor covers hidden archived rows as well. A restore at the boundary
   // will never be in the next page. Include timestamp ties and deduplicate by id.
   if (!known && !bookmarksLoading && !bookmark.archived && bookmarksNextCursor && bookmarksThrough !== null
-      && bookmark.pinned !== true && !bookmark.news && !bookmark.snooze_until && listTime(bookmark) < bookmarksThrough) return;
+      && bookmark.pinned !== true && !bookmark.news && !bookmark.snooze_until && !bookmark.questions && listTime(bookmark) < bookmarksThrough) return;
   if (bookmarksLoading) bookmarksLoading.changed.add(id);
   if (bookmark.archived === true) {
     // Whoever reads it here goes on reading: the archive opens it as well.

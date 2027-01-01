@@ -1848,5 +1848,15 @@
   "Share…": "Teilen…",
   "The picture couldn’t be saved": "Das Bild konnte nicht gespeichert werden",
   "Picture stopped": "Bild gestoppt",
-  "watch schedule|{place} on {computer}": "{place} auf {computer}"
+  "watch schedule|{place} on {computer}": "{place} auf {computer}",
+  "Close this question": "Frage schließen",
+  "recommended": "empfohlen",
+  "Other answer…": "Andere Antwort …",
+  "Your answer": "Deine Antwort",
+  "Send {count} of {total}": "{count} von {total} senden",
+  "Question closed.": "Frage geschlossen.",
+  "Open questions": "Offene Fragen",
+  "This has already been answered.": "Das ist schon beantwortet.",
+  "Not sent. This has already been answered.": "Nicht gesendet. Das ist schon beantwortet.",
+  "Choose this chat’s model again to answer here.": "Wähle wieder das Modell dieses Chats, um hier zu antworten."
 }

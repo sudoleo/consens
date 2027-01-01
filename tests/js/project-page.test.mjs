@@ -54,7 +54,7 @@ function boot({ chats = [], tasks = [], project = FOLDER, device = {}, next = nu
         temporaryChat: { current: () => null, armed: () => false, arm() {}, ...temporary }, agentChat: { suggest: calls.suggest },
         connect: { chat: parts, chatComputer: () => "Mac", isTemporary: () => false, status: () => state.status, allowed: () => ["claude"],
           devices: () => state.devices, deviceName: () => "Mac", request: calls.request, subscribe(listener) { state.heard = listener; } },
-        connectTasks: { endedAt: (id) => state.ends?.[id] || 0, all: () => state.tasks, get: (id) => state.tasks.find((task) => task.id === id) || null, gist: (id) => state.tasks.find((task) => task.id === id)?.gist || `Gist ${id.slice(-1)}`, partOf: (meta) => (meta?.task && !meta.task.taken ? meta.task.by : ""), connected: () => true, heard: () => state.streams !== false,
+        connectTasks: { rests: () => false, endedAt: (id) => state.ends?.[id] || 0, all: () => state.tasks, get: (id) => state.tasks.find((task) => task.id === id) || null, gist: (id) => state.tasks.find((task) => task.id === id)?.gist || `Gist ${id.slice(-1)}`, partOf: (meta) => (meta?.task && !meta.task.taken ? meta.task.by : ""), connected: () => true, heard: () => state.streams !== false,
           // Its row says how a project chat stands with all it gave away (connect-tasks.js).
           whole(id, own) {
             const open = state.tasks.filter((task) => chats.find((meta) => meta.id === task.id)?.task?.by === id && task.state !== "done"), asks = open.find((task) => task.state === "asking");

@@ -200,7 +200,7 @@ export class App {
     });
     this.runs.projects.scheduled = (id) => [...this.planned.tasks.values()].some((task) => task.chat === id && task.enabled);
     this.runs.news.telling = (run) => this.planned.telling(run);
-    this.runs.toolbox.parts.push(new AccessTool(this.runs), new FolderTool(this.runs), new ShowTool(this.runs), new TellTool(this.runs), new PlannedTool(this.runs, this.planned));
+    this.runs.toolbox.parts.push(new AccessTool(this.runs), new FolderTool(this.runs), new ShowTool(this.runs), new TellTool(this.runs), this.runs.questions, new PlannedTool(this.runs, this.planned));
     const reviews = new Reviews(this.runs, new Mender(this.runs));
     this.checks = this.runs.after = new Checks({ runs: this.runs, reviews, providers: this.providers });
     this.runs.gate = new Gate({ runs: this.runs, providers: this.providers, allows: (wish) => this.checks.allows(wish) });

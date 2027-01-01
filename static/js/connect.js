@@ -1089,7 +1089,7 @@
 
   // What goes to the computer: named fields alone, so nothing of the consens
   // account (a token in a body, another chat's settings) travels along.
-  const ASK = ["question", "client_request_id", "model_id", "reasoning_effort", "file_ids", "recover_only", "stream", "timezone", "resume", "turn", "models", "consens_models", "consens_images", "consens_cloud", "project", "own_copy", "base", "auto_workspace", "coordinates", "check", "schedules", "raises", "suggest_next", "dictated", "project_page"];
+  const ASK = ["question", "client_request_id", "model_id", "reasoning_effort", "file_ids", "recover_only", "stream", "timezone", "resume", "turn", "models", "consens_models", "consens_images", "consens_cloud", "project", "own_copy", "base", "auto_workspace", "coordinates", "check", "schedules", "raises", "suggest_next", "dictated", "answers", "project_page"];
   // What this browser attached itself: file id -> {name, sum}, the sum still being worked out.
   const attachments = new Map();
   // Carried ids are reused on other computers and in other chats.
@@ -1108,7 +1108,8 @@
     { method: "POST", path: /^\/agent\/chats\/([^/]+)\/turns\/([^/]+)\/pick$/, to: (id, turn) => `/agent/chats/${id}/turns/${turn}/pick`, body: ["answer", "checks"] },
     { method: "POST", path: /^\/agent\/chats\/([^/]+)\/requests\/([^/]+)\/stop$/, to: (id, run) => `/agent/chats/${id}/requests/${run}/stop` },
     { method: "POST", path: /^\/agent\/chats\/([^/]+)\/requests\/([^/]+)\/notes$/,
-      to: (id, run) => `/agent/chats/${id}/requests/${run}/notes`, body: ["text", "image_text", "file_ids", "now", "note_id", "dictated"] },
+      to: (id, run) => `/agent/chats/${id}/requests/${run}/notes`, body: ["text", "image_text", "file_ids", "now", "note_id", "dictated", "answers"] },
+    { method: "POST", path: /^\/agent\/chats\/([^/]+)\/questions$/, to: id => `/agent/chats/${id}/questions`, body: ["ids", "closed"] },
     { method: "POST", path: /^\/agent\/chats\/([^/]+)\/requests\/([^/]+)\/notes\/([^/]+)\/now$/,
       to: (id, run, note) => `/agent/chats/${id}/requests/${run}/notes/${note}/now` },
     { method: "DELETE", path: /^\/agent\/chats\/([^/]+)\/requests\/([^/]+)\/notes\/([^/]+)$/,
@@ -1360,7 +1361,7 @@
     const review = raw.agent_review && App.planReview?.read(raw.agent_review, raw.consensus);
     if (review) turn.agent_review = review;
     const settings = record(raw.agent_settings) ? raw.agent_settings : {};
-    turn.agent_settings = { ...decision(settings.balance), ...only(settings, ["model_id", "reasoning_effort", "label", "file_ids", "dictated"]), ...App.connectSeveral?.read(settings), device_id: device,
+    turn.agent_settings = { ...decision(settings.balance), ...only(settings, ["model_id", "reasoning_effort", "label", "file_ids", "dictated", "answers"]), ...App.connectSeveral?.read(settings), device_id: device,
       // What a tab that follows this turn asks for again (agent-chat.js followRunning).
       selection: { ...only(record(settings.selection) ? settings.selection : settings, ["model_id", "reasoning_effort"]), device_id: device } };
     const { chat, entry, more } = record(raw.carried) ? raw.carried : {};
@@ -1379,6 +1380,7 @@
     if (changes) turn.changes = changes;
     if (hold) turn.hold = hold;
     if (raw.suggested_next) turn.suggested_next = text(raw.suggested_next, 200);
+    if (record(raw.open_questions) && Array.isArray(raw.open_questions.ids)) turn.open_questions = { ids: raw.open_questions.ids.slice(0, 3).map(id => text(id, 8)), text: text(raw.open_questions.text, 4000) };
     // Neither of these was typed: a planned task, or failed checks that go to the AI by themselves (connect-fix.js).
     // Or the agent of another chat wrote it (connect/letters.mjs).
     const chats = Array.isArray(settings.from_chats) ? settings.from_chats.slice(0, 20).map(one => readPlace(one, device)).filter(Boolean) : [];
@@ -1475,6 +1477,7 @@
       pinned: raw.pinned === true, pinned_at: raw.pinned === true ? raw.pinned_at || null : null,
       ...(raw.coordinates === true ? { coordinates: true, orders: (Array.isArray(raw.orders) ? raw.orders : []).filter(record).slice(-20).map(one => ({ id: text(one.id, 64), text: text(one.text, 200), ...(one.first === true ? { first: true } : {}) })), order: text(raw.order, 64) } : {}),
       ...(readGiven(raw.task, device) ? { task: readGiven(raw.task, device) } : {}),
+      ...(App.openQuestions?.read(raw.questions).length ? { questions: App.openQuestions.read(raw.questions) } : {}),
       ...(raw.archived === true ? { archived: true, archived_at: raw.archived_at || null } : {}) };
   }
 

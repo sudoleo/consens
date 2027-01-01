@@ -454,6 +454,10 @@
           "note": "App.connectAccess: what the AI may touch on the user's computer (docs/connect.md \"An echten Projekten arbeiten\"): the button that says where a chat works (its menu is connect-place.js), what a message carries of it, the program's questions. Needs App.connect and App.connectKey at load; composer-collapse.js, native-chat.js, agent-chat.js and thread-history.js ask it at runtime."
         },
         {
+          "file": "static/js/open-questions.js",
+          "note": "App.openQuestions: what an answer leaves for the person to decide, under the newest answer, and which chats wait for it. connect.js, connect-tasks.js, chat-list.js, connect-access.js, agent-chat.js and firebase.js ask it at runtime."
+        },
+        {
           "file": "static/js/connect-more-gate.js",
           "note": "App.connectMore: loads the card only when the latest answer requests access to the whole computer."
         },

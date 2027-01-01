@@ -29,6 +29,7 @@ import { resumable } from "./resume.mjs";
 import { MOST_ANSWERS, undecided } from "./several.mjs";
 import { REVIEWED_CHARS, reviewMaterial } from "./review.mjs";
 import { withoutSecrets } from "./secrets.mjs";
+import { answerable, readAnswers } from "./questions.mjs";
 import { Shortening } from "./shorten.mjs";
 import { Whole } from "./whole.mjs";
 import { ID, deriveTitle, sessionsOf } from "./store.mjs";
@@ -116,6 +117,7 @@ export class Api {
       ["POST", `/agent/chats/${chat}/resume`, this.resume],
       ["POST", `/agent/chats/${chat}/later`, this.goOnLater],
       ["DELETE", `/agent/chats/${chat}/later`, this.notLater],
+      ["POST", `/agent/chats/${chat}/questions`, this.closeQuestions],
       ["POST", "/later", this.alwaysLater],
       ["POST", "/usage", this.usage],
       ["POST", "/usage/history", this.usageHistory],
@@ -536,6 +538,8 @@ export class Api {
     if (!this.asSent(id, files, body.attached)) return refuse(409, "file_changed", "An attachment is not the one that was sent.", { recoverable: false });
     const guide = said(body);
     if (!guide.ok) return refuse(422, "invalid_request", "Project instructions are too long");
+    const answers = right || body.resume === true ? null : readAnswers(body.answers);
+    if (answers === false) return refuse(422, "invalid_request");
     const signedIn = this.providers.now();
     if (!right && !chat.side_of) this.later.overtaken(id);
     // A stopped answer holds its chat until its provider has ended it. The next message waits for that here.
@@ -629,12 +633,14 @@ export class Api {
     if (auto) this.allSigned(id);
     // Taken back while this one asked.
     if (right && !right.still()) return refuse(409, "cancelled", "", { recoverable: false });
+    // Another page answered them, or the model took them back: an answer never goes out twice.
+    if (answers && !answerable(current, answers, current.turn_count ? this.store.shown(() => this.store.turn(id, current.turn_count)) : null)) return refuse(409, "questions_changed", "", { recoverable: false });
     if (entered && !this.stillAllowed(entered, place, auto || keyed(this.store.get(id)))) return refuse(409, "access_changed", "", { project: publicProject(current), recoverable: false });
     const { device, signed, key = device } = right || entered || this.access.enter(asked, { access: place.access, folder: place.id, always: auto || keyed(this.store.get(id)) });
     if (!right && signed && body.attached) this.carried.vouch(id, body.attached);
 
     const live = this.runs.start(id, {
-      request, question, dictated: body.dictated === true, files, ...models[0], ...(models.length > 1 ? { several: models } : { named: side ? [] : namedModels(body.consens_models), images: !side && body.consens_images === true, memory: !side && body.consens_memory === true, consensChats: !side && body.consens_chats === true, cloud: !side && ["named", true].includes(body.consens_cloud) && body.consens_cloud, schedules: !side && body.schedules === true, raises: !side && body.raises === true, suggests: body.suggest_next === true }), place, device, signed, signedIn, later: right?.fixing || (right?.letters && right.letters[0].kind !== "task") ? null : { check: body.check, signed, round: right?.round || 0, device: key, order: right?.order }, fixing: right?.fixing, letters: right?.letters, tamed: right?.tamed, coordinates, agreed: right?.agreed, balance: right?.balance || picked?.balance, pledged: picked?.who,
+      request, question, dictated: body.dictated === true, files, ...models[0], ...(models.length > 1 ? { several: models } : { named: side ? [] : namedModels(body.consens_models), images: !side && body.consens_images === true, memory: !side && body.consens_memory === true, consensChats: !side && body.consens_chats === true, cloud: !side && ["named", true].includes(body.consens_cloud) && body.consens_cloud, schedules: !side && body.schedules === true, raises: !side && body.raises === true, suggests: body.suggest_next === true }), place, device, signed, signedIn, later: right?.fixing || (right?.letters && right.letters[0].kind !== "task") ? null : { check: body.check, signed, round: right?.round || 0, device: key, order: right?.order }, fixing: right?.fixing, letters: right?.letters, tamed: right?.tamed, coordinates, agreed: right?.agreed, answers, balance: right?.balance || picked?.balance, pledged: picked?.who,
       apart, base, auto: auto ? key : "", guide: side ? undefined : guide.guide, page: side || right ? null : pageOf(body), timezone: typeof body.timezone === "string" ? body.timezone : "", resume: body.resume === true && models.length === 1, check: side ? null : this.checks.read(body.check, models[0].provider),
     });
     return { status: 200, type: "text/event-stream", stream: live.follow() };
@@ -992,6 +998,13 @@ export class Api {
     return answer.stream || this.store.findTurn(id, turnId(id, body.client_request_id)) ? success({}) : answer;
   }
 
+  /** The person closes questions an answer had left open, or takes that back. */
+  async closeQuestions({ json: body }, id) {
+    const ids = readAnswers(body.ids);
+    if (!ids || typeof body.closed !== "boolean") return refuse(422, "invalid_request");
+    return this.runs.questions.close(id, ids, body.closed) ? success({ bookmark: bookmarkMeta(this.store.get(id)) }) : refuse(409, "questions_changed");
+  }
+
   /** A question that is here already never starts a second time. */
   repeat(chat, turn, question, body) {
     const recover = body.recover_only === true;
@@ -1207,6 +1220,8 @@ export class Api {
     if (text.length > NOTE_CHARS) return refuse(413, "too_large");
     const gone = () => refuse(409, "not_running", "This response is no longer running. Send your message as a new one.");
     if (this.takenBack.has(this.noteKey(id, request, note))) return gone();
+    const answers = readAnswers(body.answers);
+    if (answers === false) return refuse(422, "invalid_request");
     if (this.runs.running.get(id)?.provider === "consens") return refuse(409, "not_possible", "This helper cannot be told anything while it is at work.");
     // What the agent and other helpers wrote takes no place from the person.
     if ([...this.runs.running.get(id)?.notes.values() || []].filter(({ fromAgent, read }) => !fromAgent && !read).length >= NOTES && !this.runs.knowsNote(id, request, note)) {
@@ -1216,6 +1231,9 @@ export class Api {
     const run = this.runs.of(id).find((one) => one.request === request) || this.runs.helpers.of(id)?.run;
     const owner = this.runs.owner(id);
     const images = [];
+    // The same message once more: what it answers is settled by itself.
+    const repeated = this.runs.knowsNote(id, request, note) || this.store.findTurn(id, turnId(id, request))?.agent_activity.some((item) => item.from_user && item.id.endsWith(`/note-${note}`));
+    if (answers && !repeated && !answerable(this.store.get(id), answers)) return refuse(409, "questions_changed");
     if (pictures) {
       const ids = body.file_ids;
       if (body.text !== undefined || !Array.isArray(ids) || !ids.length || ids.length > FILES || new Set(ids).size !== ids.length
@@ -1233,6 +1251,7 @@ export class Api {
     if (run && !this.access.enter(asked, { access: run.place.access, always: keyed(owner) }).signed) this.runs.unsigned(id);
     if (await this.runs.note(id, request, { id: note, text, dictated: body.dictated === true, images })) {
       this.fixer.spoken(owner.id);
+      if (!repeated && !owner.parent && owner.id === id) this.runs.questions.said(id, note, answers);
       if (body.now !== true) return json(200, { status: "added", id: note });
       const now = await this.runs.hurry(id, note);
       return json(200, { status: now ? "added" : "waiting", id: note, now });
