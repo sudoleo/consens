@@ -16589,11 +16589,13 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   private Kontoverzeichnis `recovery/copy-…/files`. Unfertige, nicht leere Ordner bleiben unter
   `unfinished-…` erhalten (`workspace.mjs`, `Copies.sweep`). Ältere unvollständige Löschlisten
   berechtigen nicht zum Fortsetzen.
-  `Copies.collect` prüft beim Start nach mindestens 24 Stunden und einem Rechnerneustart den
-  gespeicherten Baum samt Inhalten und die Gegenstücke im Projekt oder Rest-Ordner.
-  `doctor.mjs` nennt Ort und Umfang der lokalen Sicherungen. `Trees.collect` prüft bei der nächsten
-  Anlage oder Übernahme im selben Repository abgeschlossene Sicherungen in `consens-saved-…`
-  gegen Git. `consens-merge` im gemeinsamen Git-Verzeichnis nennt den laufenden Vorgang.
+  Beiseitegelegte Fassungen haben keine automatische Löschfrist. Unter Einstellungen → Verbindungen
+  zeigt `connect-approve.js` ab `copies: 4` die Sicherungen des verbundenen Kontos.
+  `POST /recovery` benötigt eine Unterschrift. `Recovery.review` in `connect/recovery.mjs` vergleicht
+  bei ausdrücklicher Freigabe den Bestand mit der Vorschau dieses Browsers. Sie gilt einmalig
+  für fünf Minuten. Die Seite erhält keine Pfade. `MergeFiles` registriert den Sicherungsordner
+  im privaten Konto. Laufende Übernahmen und noch beanspruchte Arbeitskopien sind ausgenommen.
+  `consens-merge` im gemeinsamen Git-Verzeichnis nennt den laufenden Vorgang.
   Für die Weboberfläche liefert `Api.lacking` bei langen Vergleichen eine vorläufige Liste
   ohne Freigabe (`checking`). `Api.copyAction` liefert für Merge und Verwerfen mit `wait` bei Bedarf
   eine Kennung. `connect-copy.js` fragt damit das Ergebnis signiert ab.
@@ -16660,7 +16662,7 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `taken.files` nur die tatsächlich übernommenen Änderungen.
   Bei Dateiübernahme und Rücknahme prüft `exchange.mjs` die Unterstützung für Hardlinks an einer
   eigenen leeren Datei. `exchange` und `mend` behalten ersetzte Fassungen unter `recovery/exchange-…`
-  oder am lokalen Nebennamen. `collectExchange` braucht zusätzlich die identische Rücknahmefassung.
+  oder am lokalen Nebennamen.
   Wechselt der Chat mit einer von mehreren Antworten den Ordner (`Several.settle`), ziehen die Einträge
   mit (`moved`, `again`); `Several.settled` wartet vorher auf das, was im alten noch geschrieben wird.
   Tests: `tests/connect/{changes,whose,exchange,undo}.test.mjs`, harte Enden an jeder Stelle: `storm.mjs`.

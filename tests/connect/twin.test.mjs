@@ -539,7 +539,8 @@ test("a repository within the project is never asked how it stands, and its copy
   const updated = await warning(post, consent(json));
   assert.notEqual(updated.seen, json.seen);
   assert.equal((await post("drop", consent(updated))).status, 200);
-  assert.deepEqual([copies().length, fs.existsSync(mark)], [1, false]);
+  assert.deepEqual([copies().length, fs.existsSync(mark)], [0, false]);
+  assert.ok(fs.existsSync(path.join(archived(app), "inner", ".git")));
   assert.equal(fs.readFileSync(path.join(archived(app), "inner", "part.txt"), "utf8"), "second edit\n");
 });
 

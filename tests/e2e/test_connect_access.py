@@ -1662,3 +1662,50 @@ def test_a_program_that_cannot_install_shows_the_way_instead(browser, phase4_ser
         expect(dialog.get_by_role("button", name="Installieren")).to_have_count(0)
     finally:
         context.close()
+
+
+@pytest.mark.parametrize("view", [DESKTOP, PHONE], ids=["desktop", "phone"])
+def test_review_backup_space_on_the_approved_computer(browser, phase4_server, view):
+    class Saved(Station):
+        released = False
+
+        def reach(self, route):
+            if not route.request.url.endswith("/recovery"):
+                return super().reach(route)
+            body = route.request.post_data_json
+            assert not self.check("POST /recovery", body)
+            if "release" in body:
+                assert not self.released and body["release"] == "d" * 32
+                self.released = True
+                return _json(route, {"status": "success", "released": 3 * 2**29})
+            return _json(route, {"status": "success", "ticket": "d" * 32, "bytes": 0 if self.released else 3 * 2**29,
+                                 "copies": 5, "versions": 18, "merges": 3, "rests": 2, "first": 1798675200000, "last": 1798761600000})
+
+    context, page, station = start(browser, phase4_server, view, Saved({**device(), "copies": 4}))
+    try:
+        if view[0] < 700:
+            page.locator("#toggleSidebarButton").click()
+        page.locator("#editSystemPromptBtn").click()
+        page.locator("#settingsTabConnections").click()
+        if view[0] < 700:
+            page.locator('[data-settings-open-page="ownPlansSettings"]').click()
+        settings = page.locator("#ownPlansSettings .connect-settings")
+        row = settings.locator('[data-focus^="recovery-"]')
+        row.scroll_into_view_if_needed()
+        expect(row).to_have_text("Platz freigeben")
+        expect(settings).to_contain_text("Git-Sicherungen 3")
+        expect(settings).to_contain_text("Restordner 2")
+        page.screenshot(path=f"storage-{suffix(view)}.png")
+        row.click()
+        dialog = page.locator("#appConfirmDialog")
+        expect(dialog).to_contain_text("GiB")
+        expect(dialog).to_contain_text("endgültig")
+        page.screenshot(path=f"confirm-{suffix(view)}.png")
+        dialog.locator(".confirm-cancel").click()
+        assert not station.released
+        row.click()
+        dialog.locator(".confirm-accept").click()
+        expect(settings).to_contain_text("Keine Sicherungen zum Löschen")
+        assert station.released
+    finally:
+        context.close()

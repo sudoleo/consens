@@ -48,7 +48,7 @@ With Git, each chat can use its own folder and branch “consens/…”. In the 
 
 In [[Chat details]] → [[Review changes]], [[Bring into the project]] applies changes locally. Nothing is published. Confirm if other changes could come along. [[Git details]] shows the branch and, with a server, [[Push and open a pull request into {branch}]]. For conflicting lines, [[Have the AI combine them]] prepares a result to review. Your open edits stay safe.
 
-If the staged and saved versions differ, check both in Git and save the one you want. If a merge stops, keep both folders. In the Git directory, `consens-merge` names the backup. Check it before editing.
+If the staged and saved versions differ, check both in Git and save the one you want. If a merge stops, keep both folders. Ask the chat to locate the backup and compare it with the project without editing anything. For a change to links, submodules or folder names that Connect cannot apply, merge the branch in your Git app.
 
 [[Discard the worktree]] keeps commits on their branch. If another program blocks the move, close it and try again.
 
@@ -86,9 +86,11 @@ They stand in the folder “consens” in your home folder, worktrees under “w
 - Up to 300 files (50 MB) nobody has committed are first put into a folder ending in “Rest”, which the panel at the right of the chat names. With more, automatic cleanup waits.
 - If you delete a chat, its worktree goes too. With uncommitted files it stays for three more days, and these files are kept the same way.
 
-A copy you asked for yourself stays until you choose [[Tools and details]] → [[Discard the copy]]. After confirmation, Connect sets the whole folder aside. It no longer counts toward the limit. The current check can take time. If the connection drops, check [[Chat details]] before trying again.
+A copy you asked for yourself stays until you choose [[Tools and details]] → [[Discard the copy]]. After confirmation, Connect sets the whole folder aside. It no longer counts toward the limit. During the check you can work in other chats. Send your draft after the check. If the connection drops, check [[Chat details]] before trying again.
 
-Connect keeps replaced files and copies for at least 24 hours and until the computer restarts. It keeps unverified files longer. Run `consens-connect doctor` to see the recovery folder and its size. Git also keeps merge backups in `consens-saved-…`.
+Connect keeps replaced files and folders until you delete the backups. Go to [[Settings]] → [[Connections]] on an approved device. Under your computer, [[Free up space]] shows the size, dates and counts for working folders, Git backups, earlier file versions and “Rest” folders. The size is the sum of file sizes. The space you get back can differ. Save anything you need elsewhere and close programs using these folders before choosing [[Delete backups]]. This cannot be undone. If the contents change, check the size again. Unfinished merges stay out of this list.
+
+Ignored files such as .env can be in a backup. A second name for the same installed package file in the project need not be kept. If worktree data in Git cannot be set aside with the folder, save both versions and finish any ongoing Git operation first.
 
 ## Git, commits and pull requests {#plan-git}
 words: commit, push, branch, PR, CI, checks failed, Pull-Request, GitHub Actions, merge, conflicts, Konflikte, rerun, automatisch reparieren, fix checks, review whole change, mach einen PR, Tests rot, build failed, push it, hochladen zu GitHub, create a PR, CI ist rot, red checks, main einmischen, merge conflicts, Pull Request erstellen, committen

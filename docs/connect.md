@@ -387,7 +387,7 @@ vor dem Server den Close-Code verschlucken. Eine neue Verbindung desselben
 Rechners ersetzt die alte.
 
 Rechner → Server
-- `hello {protocol: 2, version, name, platform, providers, access, check, files?: true, consens_helpers?: true, consens_images?: true, consens_memory?: true, consens_chats?: true, consens_cloud?: true, projects?: 1, undo?: 1, copies?: 2, schedules?: 3, later?: 2, shorten?: 1, guides?: 1, coordinates?: 1, installs?: 2, git?: 1, carried?: 1, auto?: 1, browser?: 1, simulator?: 1, load?: 1, usage?: 2, warm?: 1}`
+- `hello {protocol: 2, version, name, platform, providers, access, check, files?: true, consens_helpers?: true, consens_images?: true, consens_memory?: true, consens_chats?: true, consens_cloud?: true, projects?: 1, undo?: 1, copies?: 4, schedules?: 3, later?: 2, shorten?: 1, guides?: 1, coordinates?: 1, installs?: 2, git?: 1, carried?: 1, auto?: 1, browser?: 1, simulator?: 1, load?: 1, usage?: 2, warm?: 1}`
   (`access`: [Stufen](#an-echten-projekten-arbeiten), `check`: [Prüfer](#prüfer), `files`:
   [Dateien mit `@`](#dateien-mit-), `projects`: [Laufende Projekte](#laufende-projekte),
   `undo`: [Zurücknehmen](#zurücknehmen), `copies`: [Ein Chat in eigener Kopie](#ein-chat-in-eigener-kopie),
@@ -2605,9 +2605,8 @@ schreiben auf demselben Weg.
     (`Projects.besides`): für Fragen an Git und für das, was noch niemand committet hat. Ein Commit braucht dort wie im Projekt selbst eine Freigabe.
   - Verglichen wird wie bei jeder Kopie mit dem Beginn (`base`). `…/copy/take` lehnt der eigene Worktree eines Chats ab (409 `use_git`); nur eine gewählte Antwort mehrerer Modelle kommt weiter als Dateien herüber. Große
     Dateien gelten nur dann als unberührt im Projekt, wenn ihr Inhalt gleich ist. Die Anzeige lässt z. B. ignorierte
-    Build-Ordner aus (`Copies.generated`). Beim Löschen vergleicht `hasUnique` die darin enthaltenen Dateien mit
-    denen im Projekt. Fehlt dort eine Fassung, ist eine Datei unlesbar oder liegt dort ein weiteres Repository,
-    bleibt die Kopie erhalten. Auch eine Installation in `node_modules` kann daher das Aufräumen verhindern.
+    Build-Ordner aus (`Copies.generated`). Beim Beiseitelegen ziehen ignorierte Ordner samt Inhalt um.
+    Liegt der Index des Worktrees außerhalb und ist sein Stand nicht geklärt, bleibt die Kopie am Chat.
   - `copy.json` trägt `tree: {branch, commit, common, git, base, made, from: {ref, name, base?, lacks?}}` und `behind`, was im Projekt schon zu Beginn anders war.
 - **Eine Kopie** bekommen alle anderen Projekte. Bestehende Kopien bleiben, wie sie sind. Sie hat, was der Ordner gerade
   hat, auch noch nicht Gespeichertes in git und
@@ -2685,12 +2684,18 @@ Connect erneut. Solange im Projekt etwas von der gewählten Antwort fehlt:
   Neustart zurück. `moved.discarded` oder `going` bestätigt die Freigabe.
   Für weitere Freigaben prüft `removeReady` den Ordner auch unter `.<name>.leaving`.
   Unfertige Ordner mit Inhalt bleiben unter `unfinished-…` erhalten.
-- **Später Platz freigeben.** Frühestens nach 24 Stunden und einem Neustart des Rechners
-  prüft Connect beim Start die gesamte Kopie gegen `record.json`. Es liest die Dateien erneut
-  und vergleicht sie mit dem Projekt oder dem geprüften Rest-Ordner. Abweichungen,
-  fehlende Gegenstücke, Hardlinks und symbolische Links halten die Kopie zurück.
-  Das gilt auch für Abhängigkeiten wie `node_modules`. Beim Verwerfen einer Kopie
-  dürfen sie samt `.bin` mit umziehen, wenn sie kein eigenes Repository enthalten.
+- **Platz freigeben.** Unter Einstellungen → Verbindungen zeigt ein zugelassener Browser
+  ab `copies: 4` Größe, Zeitraum und Anzahl von Arbeitskopien, abgeschlossenen Git-Sicherungen,
+  weiteren Fassungen und Restordnern an. Ab 1 GiB oder bei wenig freiem Platz erscheint ein Hinweis.
+  Die Summe der Dateigrößen kann vom belegten Platz abweichen. Ein zweiter Name derselben
+  installierten Datei im Projekt unter dem von Git ignorierten `node_modules` muss nicht mit
+  in der Sicherung bleiben. Unabhängige Dateien und versteckte Dateien bleiben erhalten.
+  **Keine automatische Löschung.** Vor dem Löschen benötigte Dateien separat sichern und
+  Programme schließen, die die Ordner noch verwenden. Nur die bestätigte Liste wird freigegeben.
+  `POST /recovery` prüft die Unterschrift und gibt für die Liste eine einmalige Kennung aus.
+  `release` mit dieser Kennung gilt fünf Minuten für denselben Browser und Connect-Prozess.
+  Bei einer Änderung des Bestands oder nach einem Abbruch die Übersicht erneut prüfen.
+  Connect folgt keinen Verknüpfungen und nimmt unklare Sicherungen von der Freigabe aus.
   Bei weniger als 1 GiB freiem Platz legt Connect keine neue Kopie an. Speicherknappheit
   verkürzt die Aufbewahrung nicht. Bei einer offenen alten Löschliste bleibt der Rest stehen.
 
@@ -2841,11 +2846,11 @@ und im Projekt anhand der im Plan genannten Namen einzeln vergleichen. Fehlende 
 unter freien Namen retten. Den Index mit der Sicherung vergleichen und im Zweifel Git-Hilfe hinzuziehen.
 Erst nach Prüfung den Wiederherstellungsordner separat aufbewahren und die Arbeit fortsetzen.
 Bei erfolgreicher Übernahme schreibt Connect `complete` und entfernt den Verweis.
-Beim Anlegen eines Worktrees oder einem weiteren Merge in diesem Repository prüft es nach
-derselben Frist und einem Rechnerneustart die abgeschlossene Sicherung. Der frühere Commit
-muss erreichbar sein. Connect prüft die Git-Objekte gesammelt und vergleicht den Inhalt
-jeder Datei. Nur eindeutig umkehrbare einheitliche CRLF-Zeilenenden sind als Abweichung
-zulässig. Ohne vollständigen Nachweis bleibt die Sicherung erhalten.
+Den Verweis veröffentlicht Connect erst nach dem vollständigen Schreiben des Plans.
+Die ursprünglichen Bytes bleiben auch bei umgewandelten Zeilenenden erhalten.
+Bei Änderungen an Links, Submodulen oder nur an der Schreibung eines Namens sowie beim
+Wechsel zwischen Datei und Ordner kann Connect die Übernahme ablehnen (`merge_structure`).
+Dann den Branch in einem Git-Programm zusammenführen.
 Die Erlaubnis für `merge_chat` gilt für genau diesen Stand und nie auf Dauer.
 - 409 `merge_moved`: Es ist nicht mehr der Stand, der gezeigt wurde. `merge_open {files}`: Im Projekt gibt es an denselben
   Stellen Dateien oder Änderungen, die niemand committet hat, auch von Git ignorierte; sie bleiben, wie sie sind. `merge_checks`: Das Projekt prüft Commits mit eigenen Hooks. Die führt
@@ -5265,8 +5270,7 @@ gefragt ist zweimal dieselbe Antwort.
   Original und vergleicht den Inhalt erneut. Die bisherige Fassung bleibt unter
   `recovery/exchange-…/saved` oder, wenn der Umzug scheitert, unter dem Nebennamen
   `.consens-…` neben der Datei. Bei einem Abbruch rettet `mend` auch unklare Zwischendateien.
-  Die Sicherung darf nach der Frist und einem Rechnerneustart nur bei identischem Inhalt in
-  der Rücknahmehistorie dieses Kontos entfernt werden.
+  Die Sicherung im Konto bleibt bis zur ausdrücklichen Platzfreigabe erhalten.
 - Eine neue Datei verschwindet, eine gelöschte kommt wieder, Rechte gehen mit. Ordner, die nur für
   neue Dateien entstanden, gehen, wenn sie leer sind.
 - `why`: `changed`, `shared` (siehe unten), `guarded` ([dieselben Dateien](#kopien-eines-projekts)
