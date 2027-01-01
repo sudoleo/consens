@@ -1730,3 +1730,20 @@ test("retention: confirmed discard of more than 300 drafts keeps the entire fold
   const files = path.join(root, fs.readdirSync(root).find(one => one.startsWith("copy-")), "files");
   for (let i = 0; i < 301; i++) assert.equal(fs.readFileSync(path.join(files, "file" + i), "utf8"), "unique " + i);
 });
+
+for (const action of ["take", "undo"]) test("archive: an open folder file outlives a clock adjustment after " + action, async t => {
+  const { app, chat, project, take, back, changes } = await twin(t, { "a.txt": "base" }, save({ "a.txt": "next" }));
+  if (action === "undo") await take();
+  const flush = await editor(t, path.join(project, "a.txt"));
+  if (action === "undo") await back((await changes()).taken.id);
+  else await take();
+  const { uptime } = await import("node:os");
+  const later = Date.now() + (uptime() + 172800) * 1000;
+  t.mock.method(Date, "now", () => later);
+  const copies = app.runs.projects.copies;
+  await copies.tidy(new Set([app.store.get(chat).twin.id]));
+  await flush();
+  const root = copies.recovery();
+  assert.ok(fs.readdirSync(root, { recursive: true, withFileTypes: true })
+    .some(e => e.isFile() && fs.readFileSync(path.join(e.parentPath, e.name), "utf8") === "late"));
+});

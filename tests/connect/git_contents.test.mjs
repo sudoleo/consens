@@ -468,9 +468,9 @@ test("guard: retiring a worktree keeps the original bytes from a merge into it",
   assert.equal(fs.readFileSync(old, "utf8"), before);
 });
 
-for (const change of ["clean", "crlf", "late", "original", "index", "plan", "extra", "incomplete", "missing"]) {
+for (const change of ["clean", "crlf", "lf", "late", "original", "index", "plan", "extra", "incomplete", "missing"]) {
   test("retention: retiring merge files after restart, " + change, async t => {
-    const { project, copies, save, merge, trees } = await setup(t, change === "clean" ? "" : "a text eol=crlf\n");
+    const { project, copies, save, merge, trees } = await setup(t, change === "clean" ? "" : change === "lf" ? "a text eol=lf\n" : "a text eol=crlf\n");
     if (change !== "clean") write(project, "one\r\ntwo\r\nthree\r\nfour\r\n");
     const common = path.join(project, ".git"), blob = git(project, "rev-parse", "HEAD:a");
     save("answer\n");
@@ -487,8 +487,10 @@ for (const change of ["clean", "crlf", "late", "original", "index", "plan", "ext
       const file = path.join(common, "objects", blob.slice(0, 2), blob.slice(2));
       fs.renameSync(file, file + "-elsewhere");
     }
-    await trees.collect(common);
-    if (change === "clean" || change === "crlf") assert.ok(!fs.existsSync(dir));
+    await copies.make(project, "later");
+    if (["clean", "crlf", "lf"].includes(change)) {
+      assert.equal(read(dir, "old/0"), change === "clean" ? "base" : "one\r\ntwo\r\nthree\r\nfour\r\n");
+    }
     else {
       assert.ok(fs.existsSync(path.join(dir, "old", "0")));
       if (victim) assert.equal(read(dir, victim), "different");

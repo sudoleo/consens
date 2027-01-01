@@ -294,3 +294,89 @@ test("retention: the deadline alone cannot release a file from this boot", async
     assert.equal(read(path.join(folder, "a")), "late");
   } else assert.ok(has(copies.recovery(), "late"));
 });
+
+function advance(t) {
+  // A changed system clock is independent of the lifetime of an editor.
+  const later = Date.now() + (os.uptime() + 172800) * 1000;
+  t.mock.method(Date, "now", () => later);
+}
+
+for (const kind of ["worktree", "folder", "merge"]) {
+  test("archive: an open file outlives a clock adjustment, " + kind, async t => {
+    const { dir, copies, id, project, folder, tree, save, merge } = await setup(t, kind === "folder");
+    if (kind === "merge") save(folder);
+    const flush = await editor(t, path.join(kind === "merge" ? project : folder, "a"));
+    if (kind === "merge") await merge();
+    else {
+      const lost = await copies.unsaved(id);
+      copies.prepareDiscard(id, lost.snapshot);
+      await copies.drop(id, { checked: true });
+    }
+    advance(t);
+    const next = new Copies(copies);
+    await next.tidy(new Set([id]));
+    if (kind === "merge") await next.make(project, "another");
+    await flush();
+    assert.ok(has(dir, "late"));
+    if (tree) assert.ok(fs.existsSync(tree.common));
+  });
+}
+
+for (const change of ["saved", "project"]) test("archive: startup never unlinks a copy during a save in " + change, async t => {
+  const { copies, id, project } = await setup(t, true);
+  copies.prepareDiscard(id, (await copies.unsaved(id)).snapshot);
+  await copies.drop(id, { checked: true });
+  const dir = copies.recovery(), slot = path.join(dir, fs.readdirSync(dir).find(n => n.startsWith("copy-")));
+  const saved = path.join(slot, "files", "a");
+  advance(t);
+  const original = fs.unlinkSync;
+  t.mock.method(fs, "unlinkSync", file => {
+    if (file === saved) {
+      if (change === "project") write(project, "next");
+      else fs.writeFileSync(file, "late");
+    }
+    original(file);
+  });
+  await new Copies(copies).tidy(new Set());
+  assert.equal(read(saved), "base");
+});
+
+test("archive: a carried draft does not replace a concurrent save in a new answer", async t => {
+  const { copies, project, dir } = await setup(t);
+  write(project, "mine");
+  const carry = copies.carry.bind(copies);
+  let written = false;
+  t.mock.method(copies, "carry", async (source, target, name) => {
+    if (name === "a") {
+      execFileSync(process.execPath, ["-e", 'require("node:fs").writeFileSync(process.argv[1],"edit")', path.join(target, name)]);
+      written = true;
+    }
+    return carry(source, target, name);
+  });
+  const next = await copies.make(project, "parallel", undefined, undefined, { carry: true });
+  assert.ok(written);
+  assert.equal(read(path.join(next.folder, "a")), "mine");
+  assert.ok(has(dir, "edit"));
+});
+
+for (const at of ["write", "mkdir"]) test("archive: a full disk before preparation permits another merge, " + at, async t => {
+  const { project, folder, save, merge } = await setup(t);
+  save(folder);
+  const method = at === "write" ? "writeFileSync" : "mkdirSync", call = fs[method];
+  let hit = false;
+  const fail = t.mock.method(fs, method, (file, ...args) => {
+    const name = typeof file === "string" && path.basename(file);
+    if (!hit && (at === "write" ? name === "consens-merge" : /^consens-saved-/.test(name))) {
+      hit = true;
+      if (at === "write") call(file, "", args[1]);
+      throw Object.assign(new Error("full"), { code: "ENOSPC" });
+    }
+    return call(file, ...args);
+  });
+  await assert.rejects(merge());
+  assert.ok(hit);
+  assert.equal(read(path.join(project, "a")), "base");
+  fail.mock.restore();
+  await merge();
+  assert.equal(read(path.join(project, "a")), "new");
+});
