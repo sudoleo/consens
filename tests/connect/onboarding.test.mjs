@@ -392,3 +392,11 @@ test("a broken Claude link stays untouched with an actionable explanation", posi
   await assert.rejects(installer.install(), { code: "claude_broken" });
   assert.ok(fs.lstatSync(installer.target).isSymbolicLink());
 });
+
+test("Claude status remains signed in when the models cannot confirm the account", posix, async t => {
+  const fake = program(t, "claude", { auth: { loggedIn: true, authMethod: "claude.ai", subscriptionType: "pro" }, account: {} });
+  const driver = new RealClaude({ paths: temporary(t), find: async () => ({ command: fake.command }) });
+  driver.accounts.seal = async () => "";
+  const result = await driver.look();
+  assert.deepEqual([result.state, result.detail, result.models], ["ready", "claude_models_unconfirmed", []]);
+});

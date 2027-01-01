@@ -4668,6 +4668,7 @@
    "Another folder was in its place.",
    "Ask consens.io: one AI does the work, several check it.",
    "Begin with the main branch",
+   "Check the account, then pause and resume the task.",
    "Checks this folder at each scheduled time. Uncommitted edits don’t count. Run now always starts the task.",
    "Claude app (Cowork)",
    "Claude’s cloud",
@@ -5048,6 +5049,7 @@
    "Access couldn’t be checked. Check the connection on your computer.",
    "Chats on {computer} appear once the computer is reachable.",
    "Chats on {n} of your computers appear once they’re reachable.",
+   "Check the ChatGPT account and send again when your computer is online. Your draft stays here.",
    "Couldn’t load the models. Check your connection and try again.",
    "It may be asleep or switched off.",
    "Last reachable {when}",
@@ -5093,6 +5095,22 @@
    "{computer} isn’t reachable, so its chats stayed as they were.",
    "{maker} isn’t reachable right now."
   ],
+  "claude-window": [
+   "Check the terminal window on {computer} for an error.",
+   "Check {computer} for a terminal window before trying again.",
+   "Copy the code from the browser on {computer}, paste it into the open terminal window and press Enter.",
+   "Did Claude give you a code?",
+   "If no tab appears in the browser on {computer}, open the link in the terminal window there.",
+   "If the keychain is locked, unlock it in Keychain Access and open the window again.",
+   "No tab or just a code?",
+   "Sign in to Claude in the browser on {computer}. This window updates automatically after you sign in.",
+   "Sign-in wasn’t confirmed. Open the window on {computer} again.",
+   "The window couldn’t open on {computer}. Try again or use the command below.",
+   "Unlock {computer}, then try again here.",
+   "Wrong account? Choose the account with your Claude plan in Claude Code.",
+   "consens is already using {computer}. Wait for that action to finish, then try again.",
+   "consens opens a terminal window on {computer} so Claude Code can open the browser there for you to sign in directly with Anthropic."
+  ],
   "plan-signed-out": [
    "Check PowerShell for an error. If you closed it, open it and paste the line again.",
    "Check Terminal for an error. If you closed it, open it and paste the line again.",
@@ -5113,6 +5131,8 @@
    "Your {provider} plan is used up for now.",
    "Your {provider} plan is used up until {time}.",
    "Your {provider} plan was used up",
+   "You’re signed in to Claude Code. Reload the models.",
+   "You’re signed in to Claude Code. The models couldn’t be confirmed yet.",
    "{program} on {computer} doesn’t say which account is signed in. Sign out there and in again.",
    "{provider} doesn’t allow this plan in other apps. An account from work or school may need an administrator’s approval.",
    "{provider} may be logged in with another account now"
@@ -5361,21 +5381,6 @@
    "This model isn’t available right now",
    "Your own plans aren’t available for this account yet.",
    "{name}: does not respond properly right now ({detail})."
-  ],
-  "claude-window": [
-   "Check the terminal window for an error. If you closed it, open it again here.",
-   "Check {computer} for a terminal window before trying again.",
-   "Claude Code finished. No sign-in was confirmed.",
-   "Claude Code is already running a sign-in. Close its terminal window before opening a new one.",
-   "Copy the code in your browser, paste it into the open terminal window and press Enter.",
-   "Did Claude give you a code?",
-   "If no tab opened, use the link in the terminal window.",
-   "If the keychain is locked, unlock it in Keychain Access and open the window again.",
-   "No tab or just a code?",
-   "The terminal window is open on {computer} and your browser will open the sign-in page for you. This window updates automatically after you sign in.",
-   "The window couldn’t open. Use the line below or try again.",
-   "Wrong account? Choose the account with your Claude plan in Claude Code.",
-   "consens will open a terminal window on {computer} so you can sign in directly with Anthropic in your browser using Claude Code."
   ]
  },
  "sources": {

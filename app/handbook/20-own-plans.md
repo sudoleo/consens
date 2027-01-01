@@ -28,7 +28,7 @@ Type 3 for [[New folder]] and confirm. [[Whole computer]] needs separate confirm
 words: login plan, anmelden bei Claude, anmelden ChatGPT, Claude Code install, installieren, signed out, abgemeldet, wrong account, anderes Konto, use another account, claude login, authenticate, bei Claude anmelden, log in to ChatGPT, Claude Code fehlt, wo melde ich mein Abo an, sign in with my ChatGPT, anderes Claude Konto{% if has.gemini_plan %}, Gemini anmelden, Google-Konto bestätigen, QR-Code Gemini, verify Google account, Google still needs confirmation{% endif %}
 needs: own_plans
 - ChatGPT: [[Continue with ChatGPT]] in the setup window, or [[Settings]] → [[Connections]] → [[Sign in]] → [[Continue with ChatGPT]]. OpenAI's page opens on the connected computer. If Codex is missing, the first sign-in downloads about 150 MB. Use [[Cancel sign-in]] if available.
-- Claude: [[Set up]] → [[Install]] if needed, then [[Sign in]]. On Mac and Windows, [[Sign in to Claude]] opens a terminal. Keep it open and sign in at Anthropic in the tab Claude Code opens. If only a command appears, paste it in Terminal or PowerShell and press Enter. Setup continues after confirmation. Usage history may appear even when signed out.
+- Claude: [[Set up]] → [[Install]] if needed, then [[Sign in]]. On Mac and Windows, [[Sign in to Claude]] asks the named computer to open a terminal. Keep it open. Sign in at Anthropic in the tab Claude Code opens on that computer. If only a command appears, paste it in Terminal or PowerShell and press Enter. Setup continues after confirmation. Usage history may appear even when signed out.
 {% if has.gemini_plan %}- Gemini: [[Set up]] → [[Install]] downloads Google’s Antigravity CLI (about 300 MB, 800 MB during setup). [[Sign in]] opens Google Antigravity on the connected computer. Choose your Gemini account. Google may still require verification after sign-in. Follow its instructions, then return to consens and [[Sign in again]] with the same account. [[Open verification]] reopens the check. For a failed sign-in see [[Sign in with a command]]. To switch accounts use [[Other account]] if offered, otherwise `agy logout` and `agy login` in Terminal. If you see [[Show how]], update Connect or run `agy update`.
 {% endif %}
 
@@ -43,7 +43,7 @@ With [[Cancel switch]] available, [[Open again]] reopens OpenAI. [[Keep chatting
 
 If the account changed before a message arrived, nothing is sent. Check the account and send again. A waiting message may also need this after reconnecting an older computer. If the switch failed, choose [[Retry]] or [[Keep using this account]]. Approvals and limits stay with the identified workspace.
 
-On 1.17.17 choose [[Update Connect]] if offered. Otherwise, sign out first and sign in again. This ends the previous sign-in even if the new one fails. On 1.17.19 check for [[Cancel switch]]. Without it, an open sign-in may pause sending until it finishes or expires. Reload an old tab before switching.
+On 1.17.17 and the released 1.17.19, choose [[Update Connect]] if offered. Otherwise, sign out first and sign in again. This ends the previous sign-in even if the new one fails. Older versions can pause sending during sign-in. Reload an old tab before switching.
 
 ## Finish setup and choose the first model {#finish-plan-setup}
 words: Alles bereit, Loslegen, Modell fehlt, erstes Modell, beide Abos, welches Abo, five computers, fünf Computer, Zeile kopieren, PowerShell, Intel, ARM64

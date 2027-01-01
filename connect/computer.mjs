@@ -14,6 +14,7 @@ import path from "node:path";
 
 import { MAC, WINDOWS } from "./computer_source.mjs";
 import { privateDir, writePrivate } from "./paths.mjs";
+import { prompting, promptFile, registerUse } from "./local_prompt.mjs";
 import { childEnv } from "./policy.mjs";
 import { POWERSHELL, run as execute } from "./process.mjs";
 
@@ -134,7 +135,7 @@ export class Computer {
     if (!this.there) throw new NoHands("not_here");
     if (this.hands) return this.hands.ready;
     const { program, args, first } = this.begins();
-    const child = spawn(program, args, { cwd: os.homedir(), env: childEnv(), stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
+    const child = spawn(program, args, { cwd: os.homedir(), env: { ...childEnv(), CONSENS_PROMPT: promptFile(this.dir) }, stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
     const hands = { child, waiting: new Map(), rest: "", said: "" };
     this.hands = hands;
     const over = (code) => {
@@ -202,16 +203,26 @@ export class Computer {
     });
   }
 
-  /** One request to the system's part. `gone` cuts it off in the middle: a text that is being typed must stop with the answer. */
+  reserve() {
+    const release = registerUse(this.dir);
+    if (!release) throw new NoHands("persons", "consens");
+    return release;
+  }
+
+  /** A text that is being typed must stop with the answer. */
   async ask(what, more, gone) {
+    const release = this.reserve();
     clearTimeout(this.timer);
     const cut = () => { this.unsure = true; this.quit("SIGKILL"); };
     try {
+      if (prompting(this.dir)) throw new NoHands("persons", "consens");
       await this.start();
+      if (prompting(this.dir)) throw new NoHands("persons", "consens");
       if (gone?.aborted) throw new NoHands("ended");
       gone?.addEventListener("abort", cut, { once: true });
       return await this.send(what, more);
     } finally {
+      release();
       gone?.removeEventListener("abort", cut);
       clearTimeout(this.timer);
       this.timer = setTimeout(() => this.quit(), this.times.idle);
@@ -222,6 +233,12 @@ export class Computer {
   /** An app by its name, or an address with what the person has for it. */
   async open({ app, address, behind = false }, gone) {
     if (this.platform === "win32") return this.ask("open", app ? { app } : { address }, gone);
+    const release = this.reserve();
+    try { return await this.openOnMac({ app, address, behind }); }
+    finally { release(); }
+  }
+
+  async openOnMac({ app, address, behind }) {
     const opens = (...args) => this.run("/usr/bin/open", [...(behind ? ["-g"] : []), ...args], { env: childEnv(), timeout: 20_000 });
     let { code, stderr } = await opens(...(app ? ["-a", app] : [address]));
     if (code !== 0 && app && /unable to find application/i.test(stderr)) {

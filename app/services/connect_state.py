@@ -24,7 +24,7 @@ STATES = frozenset({"absent", "installing", "signed_out", "signing_in", "ready",
 _GEMINI_SIGN_IN = frozenset({"account_unnamed", "verification_required", "verification_pending",
                              "verification_closed", "verification_expired"})
 _SETUP = frozenset({"models_empty", "models_unavailable", "network_unreachable", "login_expired", "browser_failed"})
-_CLAUDE_SETUP = frozenset({"claude_missing", "claude_broken", "claude_free", "claude_plan_unknown", "claude_api", "update_manual", "update_failed"})
+_CLAUDE_SETUP = frozenset({"claude_missing", "claude_broken", "claude_free", "claude_plan_unknown", "claude_models_unconfirmed", "claude_api", "update_manual", "update_failed"})
 WINDOWS = ("five_hour", "seven_day")
 _PLATFORMS = {"mac": "mac", "macos": "mac", "darwin": "mac", "linux": "linux", "windows": "windows", "win32": "windows"}
 _VERSION = re.compile(r"(\d{1,4})\.(\d{1,4})\.(\d{1,4})(?:-[0-9A-Za-z.]{1,20})?")

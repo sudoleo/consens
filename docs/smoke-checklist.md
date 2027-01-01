@@ -2773,6 +2773,17 @@ gelten nur noch für gespeicherte Turns des früheren Vergleichsmodus.
 - [ ] Auf Mac und Windows als angemeldeter Nutzer, auch beim Hintergrundstart, mit leerem
       Testprofil öffnen. Erst der Klick auf „Bei Claude anmelden“ öffnet ein sichtbares
       Terminal. Doppelklick und zweiter Tab erzeugen keinen zweiten Vorgang.
+- [ ] Mit laufender Computerbedienung und mit gesperrtem Rechner bleibt der Start aus.
+      Nach dem Entsperren oder dem letzten Schritt erneut versuchen. Während der Anmeldung
+      darf keine Bedienung durch consens gelingen. Ende, Abbruch und einen beendeten
+      Besitzer der Reservierung prüfen. Nur mit Platzhaltern prüfen.
+- [ ] Während der Browserfreigabe die Verbindung trennen. Nach Wiederverbindung neu starten.
+      In beiden Sprachen und auf dem Handy steht beim Browser der Name des Computers.
+- [ ] Während der Anmeldung ist „Erneut prüfen“ die Hauptaktion. Erst nach Ende
+      „Erneut öffnen“. Bei Startfehler „Erneut versuchen“, darunter „Anmeldung per Befehl“.
+      Bei bestätigter Anmeldung ohne Modelle „Modelle neu laden“.
+- [ ] Auf dem Mac die letzte Zeile zum Schließen prüfen. Unter Windows stimmen die Rechte
+      am Startordner und an den Daten mit dem ausführenden Benutzerkonto überein.
 - [ ] Im automatisch geöffneten Tab bei Anthropic anmelden. Erst die bestätigte Anmeldung
       mit passendem Abo führt zur Modellauswahl. Andere Fenster und Profile bleiben unberührt.
 - [ ] Ohne Rückleitung die Hilfe öffnen. Den Code ausschließlich im Terminal einfügen und
@@ -2805,6 +2816,10 @@ Automatisiert: `letters.test.mjs`, `test_connect_letters_real.py`. Mit echten Ab
 - [ ] Den anderen Chat stoppen, dann schreiben lassen: Eine Nachricht von vor dem Stopp weckt ihn nicht.
 
 ### Nachricht des Prüfers im Abo-Chat
+- [ ] Bei einer geplanten Aufgabe mit einem zweiten Anbieter als Helfer die
+      Konten prüfen, pausieren und fortsetzen. Im Chat nach einer Antwortwahl
+      das bestätigte Konto der Gegenprüfung prüfen. Offline eine Nachricht
+      vormerken, neu laden und nach Rückkehr des Rechners auf einmalige Zustellung achten.
 - [ ] Unter einer Antwort „Von ChatGPT prüfen lassen“ (oder Claude): Der Knopf wird zu „ChatGPT prüft… Stoppen“, die Symbole daneben
       bleiben stehen, der Platz der Nachricht kommt ins Bild, beim Eintreffen der Worte springt nichts, auch am Handy nicht.
 - [ ] Der Pfeil am Knopf nennt das andere Abo, dasselbe Abo und consens. Eine Zeile startet genau diese Prüfung,

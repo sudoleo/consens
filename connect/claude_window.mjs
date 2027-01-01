@@ -1,4 +1,7 @@
 import fs from "node:fs";
+import { randomUUID } from "node:crypto";
+import { fileURLToPath } from "node:url";
+import { registerPrompt } from "./local_prompt.mjs";
 import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
@@ -6,7 +9,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 import { childEnv } from "./policy.mjs";
 import { language } from "./text.mjs";
-import { lives, system } from "./process.mjs";
+import { lives, system, POWERSHELL, run } from "./process.mjs";
 import { claudeLaunch, claudeSignedOut } from "./providers/claude.mjs";
 
 export function canShowClaude(env = process.env, platform = process.platform) {
@@ -16,61 +19,151 @@ export function canShowClaude(env = process.env, platform = process.platform) {
   try { return fs.statSync("/dev/console").uid === process.getuid(); } catch { return false; }
 }
 
-// The terminal, not the service, must own all three streams. The two files tell
-// Connect only that a real terminal started Claude Code and when it is done.
-const runner = String.raw`
-const fs = require("node:fs"), path = require("node:path");
-const file = name => path.join(__dirname, name);
-fs.unlinkSync(__filename);
-if (!process.stdin.isTTY || !process.stdout.isTTY || !process.stderr.isTTY) process.exit(1);
-const [command, args, parent, title, words] = job;
-const alive = () => {
-  try { process.kill(parent, 0); return fs.existsSync(__dirname); } catch { return false; }
-};
-if (!alive()) process.exit(1);
-if (process.platform === "win32") process.title = title;
-else process.stdout.write("\x1b[2J\x1b[H\x1b]0;" + title + "\x07");
-console.log(words);
-const child = require("node:child_process").spawn(command, args, { stdio: "inherit", cwd: require("node:os").tmpdir() });
-function stop() { if (child.exitCode === null && !child.killed) child.kill("SIGKILL"); }
-for (const name of ["SIGHUP", "SIGINT", "SIGTERM"]) process.on(name, stop);
-const watch = setInterval(() => { if (!alive()) stop(); }, 250);
-child.once("spawn", () => {
-  try { fs.writeFileSync(file("started"), String(process.pid), { flag: "wx", mode: 0o600 }); }
-  catch { stop(); }
-});
-child.once("error", () => process.exit(1));
-child.once("exit", code => {
-  clearInterval(watch);
-  try { fs.writeFileSync(file("done"), "", { flag: "wx", mode: 0o600 }); } catch {}
-  process.exitCode = code ?? 1;
-});
-`;
+// Check the interactive console at the point of opening. Neither check
+// sends events to the desktop or reads the contents of another window.
+const macSeat = String.raw`ObjC.import("CoreGraphics");
+ObjC.import("Security");
+ObjC.bindFunction("CGSessionCopyCurrentDictionary", ["id", []]);
+ObjC.bindFunction("SessionGetInfo", ["int", ["unsigned int", "unsigned int *", "unsigned int *"]]);
+function consoleSession() {
+  const d = ObjC.deepUnwrap($.CGSessionCopyCurrentDictionary());
+  const id = Ref(), flags = Ref();
+  return $.SessionGetInfo(0xffffffff, id, flags) === 0 && !(flags[0] & 0x1000)
+    && d && d.kCGSSessionOnConsoleKey === true && d.kCGSessionLoginDoneKey === true
+    && !d.CGSSessionScreenIsLocked && !d.CGSSessionScreenIsShared && !d.kCGSSessionIsRemote;
+}
+function run() { return consoleSession() ? "local" : ""; }`;
+const windowsSeat = String.raw`
+$ErrorActionPreference = 'Stop'
+if (-not [Environment]::UserInteractive -or [Diagnostics.Process]::GetCurrentProcess().SessionId -eq 0) { exit 1 }
+Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class LocalSeat {
+  [DllImport("kernel32")] static extern uint WTSGetActiveConsoleSessionId();
+  [DllImport("user32")] static extern int GetSystemMetrics(int i);
+  [DllImport("user32")] static extern IntPtr OpenInputDesktop(uint f, bool inherit, uint access);
+  [DllImport("user32")] static extern bool CloseDesktop(IntPtr desk);
+  [DllImport("user32", CharSet=CharSet.Unicode)] static extern bool GetUserObjectInformation(IntPtr h, int index, StringBuilder s, int size, out int used);
+  public static bool Active(int id) {
+    if (id != WTSGetActiveConsoleSessionId() || GetSystemMetrics(0x1000) != 0 || GetSystemMetrics(0x2001) != 0) return false;
+    var desk = OpenInputDesktop(0,false,1);
+    if (desk == IntPtr.Zero) return false;
+    try {
+      int used;
+      var name = new StringBuilder(128);
+      return GetUserObjectInformation(desk,2,name,256,out used) && name.ToString() == "Default";
+    } finally { CloseDesktop(desk); }
+  }
+}
+'@
+$session = [Diagnostics.Process]::GetCurrentProcess().SessionId
+if ([LocalSeat]::Active($session)) { "local" }`;
+
+export async function activeConsole(platform = process.platform, execute = run) {
+  const local = platform === "win32" ? [POWERSHELL, ["-NoProfile", "-NonInteractive", "-Command", windowsSeat]]
+    : ["/usr/bin/osascript", ["-l", "JavaScript", "-e", macSeat]];
+  const answer = await execute(...local, { env: childEnv(), timeout: 5000 });
+  return answer.code === 0 && answer.stdout.trim() === "local";
+}
+
+// The interactive child uses the installation that Connect found. No program
+// output passes through the worker, even if the terminal requests a code.
+export async function runClaudeTerminal(dir) {
+  if (!process.stdin.isTTY || !process.stdout.isTTY || !process.stderr.isTTY
+      || !dir || !path.isAbsolute(dir) || !/^consens-claude-[\w-]+$/.test(path.basename(dir))) return 1;
+  const file = name => path.join(dir, name);
+  try {
+    const { command, parent, german } = JSON.parse(fs.readFileSync(file("login.json"), "utf8"));
+    fs.unlinkSync(file("login.json"));
+    const alive = () => lives(parent) && fs.existsSync(dir) && !fs.existsSync(file("stop"));
+    if (!Number.isSafeInteger(parent) || parent < 1 || !path.isAbsolute(command) || !alive()) return 1;
+    const title = german ? "Bei Claude anmelden" : "Sign in to Claude";
+    if (process.platform === "win32") process.title = title;
+    else process.stdout.write("\x1b[2J\x1b[H\x1b]0;" + title + "\x07");
+    console.log(german ? "consens · Die Anmeldeseite öffnet sich von selbst im Browser."
+      : "consens · The sign-in page opens automatically in the browser.");
+    const child = spawn(...claudeLaunch(command, ["auth", "login"]), {
+      stdio: "inherit", cwd: os.tmpdir(), env: childEnv(),
+    });
+    const stop = () => { if (child.exitCode === null && !child.killed) child.kill("SIGKILL"); };
+    for (const name of ["SIGHUP", "SIGINT", "SIGTERM"]) process.on(name, stop);
+    const watch = setInterval(() => { if (!alive()) stop(); }, 150);
+    const marker = (name, value) => fs.writeFileSync(file(name), value, { flag: "wx", mode: 0o600 });
+    const result = await new Promise(resolve => {
+      child.once("spawn", () => {
+        try { marker("started", String(process.pid)); }
+        catch { stop(); }
+      });
+      child.once("error", () => resolve(1));
+      child.once("exit", code => resolve(code ?? 1));
+    });
+    clearInterval(watch);
+    console.log(german ? "Du kannst dieses Fenster schließen. In consens siehst du, ob die Anmeldung geklappt hat."
+      : "You can close this window. Check consens to see if you’re signed in.");
+    if (lives(parent)) marker("done", "");
+    else {
+      for (const name of ["started", "stop"]) fs.rmSync(file(name), { force: true });
+      fs.rmdirSync(dir);
+    }
+    return result;
+  } catch { return 1; }
+}
+
+// The distributable is a single module. From source the entry is cli.mjs.
+const entry = fileURLToPath(import.meta.url.endsWith("/claude_window.mjs") ? new URL("./cli.mjs", import.meta.url) : import.meta.url);
+
+const protectedFolder = [
+  "$ErrorActionPreference = 'Stop'",
+  "$path = $env:CONSENS_JOB",
+  "$owner = [Security.Principal.WindowsIdentity]::GetCurrent().User",
+  "$acl = [Security.AccessControl.DirectorySecurity]::new()",
+  "$acl.SetAccessRuleProtection($true, $false)",
+  "$acl.SetOwner($owner)",
+  "$acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($owner, 'FullControl', 'ContainerInherit, ObjectInherit', 'None', 'Allow'))",
+  "if (Test-Path -LiteralPath $path) { exit 1 }",
+  "$dir = [IO.Directory]::CreateDirectory($path, $acl)",
+  "$actual = $dir.GetAccessControl()",
+  "$rules = $actual.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])",
+  "if (!$actual.AreAccessRulesProtected -or $rules.Count -ne 1 -or $rules[0].IdentityReference.Value -ne $owner.Value -or ($dir.Attributes -band [IO.FileAttributes]::ReparsePoint)) { exit 1 }",
+].join("\n");
+
+async function launchFolder(dir) {
+  if (process.platform !== "win32") return fs.mkdtempSync(path.join(dir, "consens-claude-"));
+  const folder = path.join(dir, "consens-claude-" + randomUUID());
+  // Apply and verify a protected DACL at creation, before writing any file.
+  const { code } = await run(POWERSHELL, ["-NoProfile", "-NonInteractive", "-Command", protectedFolder],
+    { env: childEnv(process.env, { CONSENS_JOB: folder }), timeout: 5000 });
+  if (code !== 0) throw new Error("private directory unavailable");
+  return folder;
+}
 
 const quote = value => "'" + value.replaceAll("'", "'\\''") + "'";
 
-function launch(dir, script, platform, env, start) {
+function launch(dir, platform, env, start) {
   const options = { cwd: os.tmpdir(), env: childEnv(env), stdio: "ignore", windowsHide: true };
   if (platform === "win32") {
     // START without /B gives the wrapper a separate console. Disable AutoRun and
-    // delayed expansion. The two quoted variables are local Windows file names.
-    if (/["\r\n]/.test(process.execPath + script)) throw new Error("invalid path");
+    // delayed expansion. The quoted variables are local Windows file names.
+    if (/["\r\n]/.test(process.execPath + entry + dir)) throw new Error("invalid path");
     options.env.CONSENS_NODE = process.execPath;
-    options.env.CONSENS_SCRIPT = script;
+    options.env.CONSENS_ENTRY = entry;
+    options.env.CONSENS_JOB = dir;
     options.windowsVerbatimArguments = true;
-    return start(system("cmd"), ["/d", "/v:off", "/s", "/c", 'start "" "%CONSENS_NODE%" "%CONSENS_SCRIPT%"'], options);
+    return start(system("cmd"), ["/d", "/v:off", "/s", "/c", 'start "" "%CONSENS_NODE%" "%CONSENS_ENTRY%" --claude-terminal "%CONSENS_JOB%"'], options);
   }
   // Terminal runs the user's shell first. A different CLAUDE_CONFIG_DIR, key or
   // NODE_OPTIONS from that shell must not change who signs in or what runs.
   const file = path.join(dir, "Claude.command");
   const home = quote(env.HOME || os.homedir());
-  const line = `exec /usr/bin/env -i HOME=${home} USER="$USER" LOGNAME="$LOGNAME" PATH="$PATH" LANG="$LANG" TERM="$TERM" TMPDIR="$TMPDIR" ${quote(process.execPath)} ${quote(script)}`;
+  const line = `exec /usr/bin/env -i HOME=${home} USER="$USER" LOGNAME="$LOGNAME" PATH="$PATH" LANG="$LANG" TERM="$TERM" TMPDIR="$TMPDIR" ${quote(process.execPath)} ${quote(entry)} --claude-terminal ${quote(dir)}`;
   fs.writeFileSync(file, '#!/bin/sh\n/bin/rm "$0" || exit 1\n' + line + "\n", { flag: "wx", mode: 0o700 });
   return start("/usr/bin/open", ["-a", "/System/Applications/Utilities/Terminal.app", file], options);
 }
 
-export async function openClaudeWindow(command, { signal, platform = process.platform, env = process.env, start = spawn, dir = os.tmpdir(), timeout = 10000 } = {}) {
-  const folder = fs.mkdtempSync(path.join(dir, "consens-claude-"));
+export async function openClaudeWindow(command, { signal, beforeLaunch, platform = process.platform, env = process.env, start = spawn, dir = os.tmpdir(), timeout = 10000 } = {}) {
+  const folder = await launchFolder(dir);
   const file = name => path.join(folder, name);
   const clean = () => {
     try { fs.rmSync(folder, { recursive: true, force: true, maxRetries: 3 }); } catch { /* still closing */ }
@@ -78,11 +171,9 @@ export async function openClaudeWindow(command, { signal, platform = process.pla
   let opened = false;
   try {
     const german = language(env) === "de";
-    const job = [...claudeLaunch(command, ["auth", "login"]), process.pid,
-      german ? "Bei Claude anmelden" : "Sign in to Claude",
-      german ? "consens · Die Anmeldeseite öffnet sich von selbst im Browser." : "consens · The sign-in page opens automatically in your browser."];
-    fs.writeFileSync(file("login.cjs"), "const job = " + JSON.stringify(job) + ";\n" + runner, { flag: "wx", mode: 0o600 });
-    const launcher = launch(folder, file("login.cjs"), platform, env, start);
+    if (signal?.aborted || (beforeLaunch && !await beforeLaunch()) || signal?.aborted) return null;
+    fs.writeFileSync(file("login.json"), JSON.stringify({ command, parent: process.pid, german }), { flag: "wx", mode: 0o600 });
+    const launcher = launch(folder, platform, env, start);
     let failed = false;
     launcher.once("error", () => { failed = true; });
     launcher.once("exit", code => { failed = code !== 0; });
@@ -92,7 +183,14 @@ export async function openClaudeWindow(command, { signal, platform = process.pla
         if (pid > 0) {
           opened = true;
           return { finished: (async () => {
-            while (!signal?.aborted && !fs.existsSync(file("done")) && lives(pid)) await sleep(250);
+            let stopping = false;
+            while (!fs.existsSync(file("done")) && lives(pid)) {
+              if (signal?.aborted && !stopping) {
+                stopping = true;
+                fs.writeFileSync(file("stop"), "", { flag: "wx", mode: 0o600 });
+              }
+              await sleep(150);
+            }
           })().finally(clean) };
         }
       }
@@ -106,8 +204,8 @@ export async function openClaudeWindow(command, { signal, platform = process.pla
 }
 
 export class ClaudeSignIn {
-  constructor({ available = canShowClaude(), unsigned = claudeSignedOut, open = openClaudeWindow } = {}) {
-    Object.assign(this, { available, unsigned, open });
+  constructor({ dir, seat = () => canShowClaude() && activeConsole(), available = canShowClaude(), unsigned = claudeSignedOut, open = openClaudeWindow } = {}) {
+    Object.assign(this, { dir, seat, available, unsigned, open });
   }
 
   async serve(providers) {
@@ -119,13 +217,24 @@ export class ClaudeSignIn {
         || !["signed_out", "login_expired", ""].includes(detail)) return "unavailable";
     const ending = this.ending = new AbortController();
     const active = () => !ending.signal.aborted && providers.allowed.includes("claude");
-    let window;
+    let window, release;
     try {
       // The terminal or another tab can have finished since the dialog was drawn.
       const current = await claude.find({ hint: command });
       if (!active() || current?.command !== command || current.outdated || !await this.unsigned(command)
           || !active() || claude.program?.command !== command || providers.states.claude.state !== "signed_out") return "unavailable";
-      window = await this.open(command, { signal: ending.signal });
+      release = await registerPrompt(this.dir, process.pid, ending.signal);
+      if (!release) return "computer_busy";
+      // Preparing the private Windows folder can itself take some time.
+      let awake = true;
+      const beforeLaunch = async () => {
+        awake = await this.seat();
+        const status = providers.states.claude;
+        return awake && active() && claude.program?.command === command && status.state === "signed_out"
+          && ["signed_out", "login_expired", ""].includes(status.detail);
+      };
+      window = await this.open(command, { signal: ending.signal, beforeLaunch });
+      if (!awake) return "locked";
       if (window) this.ended = 0;
       return window ? "opened" : "unavailable";
     } catch {
@@ -133,6 +242,7 @@ export class ClaudeSignIn {
     } finally {
       const finish = async () => {
         try {
+          release?.();
           if (window) this.ended = Date.now();
           // A status request already in flight can predate the final keychain write.
           if (providers.looking?.claude) await providers.looking.claude;

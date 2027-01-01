@@ -87,7 +87,7 @@ function claudeMarks(home = os.homedir()) {
 
 export class RealClaude {
   constructor({ paths, log = () => {}, find = findClaude }) {
-    Object.assign(this, { paths, log, find, program: null, guard: new Guard(), accounts: new ClaudeAccount(), signIn: new ClaudeSignIn(), installer: new ClaudeInstaller({ log, find }), keeper: new ClaudeKeeper({ log }) });
+    Object.assign(this, { paths, log, find, program: null, guard: new Guard(), accounts: new ClaudeAccount(), signIn: new ClaudeSignIn({ dir: paths.computer }), installer: new ClaudeInstaller({ log, find }), keeper: new ClaudeKeeper({ log }) });
   }
 
   async look() {
@@ -112,7 +112,7 @@ export class RealClaude {
     this.signIn.ended = 0;
     try {
       const models = await readClaudeModels({ command });
-      if (!models) return { ...EMPTY, path: command, state: "signed_out", detail: "signed_out" };
+      if (!models) return { ...status, models: [], detail: "claude_models_unconfirmed" };
       return withModels(status, models);
     } catch (error) {
       return withoutModels(status, error);
@@ -808,7 +808,7 @@ export class Providers {
     if (!next.attempt || id === "claude" && change.state && !change.attempt) delete next.attempt;
     if (id === "chatgpt" && !this.signing) delete next.pending;
     if (!next.pending || !next.downloading) delete next.downloading;
-    if (!next.sign_in || next.state === "signed_out") delete next.sign_in;
+    if (!next.sign_in || !["ready", "limited"].includes(next.state)) delete next.sign_in;
     if (!next.path || next.state === "absent") delete next.path;
     if (!["update_required", "update_failed"].includes(next.detail)) delete next.target;
     if (next.state === "limited" && this.resetAt[id] > Date.now()) next.resets_at = this.resetAt[id];
@@ -902,6 +902,7 @@ export class Providers {
     const reason = this.unready(id);
     if (reason) return reason;
     const { models } = this.states[id];
+    if (this.states[id].detail === "claude_models_unconfirmed") return "model_unavailable";
     if (!validModel(model) || (models.length && !models.some((entry) => entry.id === model))) return "model_unavailable";
     return null;
   }

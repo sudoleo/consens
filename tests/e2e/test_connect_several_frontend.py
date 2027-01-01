@@ -597,3 +597,30 @@ def test_an_answer_is_taken_at_the_click(browser, phase4_server):
         context.close()
     finally:
         TEXTS.update(kept)
+
+
+def test_pick_keeps_the_account_from_the_click_while_authorizing(browser, phase4_server):
+    mac = device()
+    mac["providers"]["chatgpt"]["sign_in"] = "a" * 24
+    computer = Answers(mac, turns={CHATS[0]["id"]: [both()]})
+    context, page = open_app(browser, phase4_server, computer)
+    try:
+        page.locator("#bookmarksContainer").get_by_text(CHATS[0]["title"]).click()
+        expect(page.locator(".several-answer")).to_have_count(2)
+        page.evaluate("""() => {
+            const user = window.auth.currentUser, original = user.getIdToken.bind(user);
+            user.getIdToken = (...args) => {
+                user.getIdToken = original;
+                return new Promise(resolve => { window.finishAuthorization = () => resolve(original(...args)); });
+            };
+        }""")
+        page.get_by_role("button", name="Damit weiter: Opus 5.6").click()
+        page.wait_for_function("() => !!window.finishAuthorization")
+        computer.devices[0]["providers"]["chatgpt"]["sign_in"] = "b" * 24
+        page.evaluate("() => App.connect.load({force:true, afterPairing:true})")
+        assert page.evaluate("() => App.connect.devices()[0].providers.chatgpt.signIn") == "b" * 24
+        with page.expect_response(re.compile(r"/pick$")):
+            page.evaluate("() => window.finishAuthorization()")
+        assert computer.picked[0][2]["sign_in"] == "a" * 24
+    finally:
+        context.close()

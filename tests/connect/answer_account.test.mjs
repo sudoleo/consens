@@ -329,9 +329,11 @@ for (const [provider, model] of [["claude", "plan:claude:opus"], ["chatgpt", "pl
         };
         return session;
       };
+      const accounts = Object.fromEntries(app.providers.ids.filter(id => app.providers.allowed.includes(id)
+        && app.providers.states[id].state === "ready").map(id => [id, app.providers.account(id)]));
       assert.equal(await ask("refill 600"), "limit_reached");
       assert.deepEqual(sent.map(one => one.by), [initial]);
-      assert.deepEqual(app.later.of(chat)?.who, next === initial ? { [provider]: initial } : undefined);
+      assert.deepEqual(app.later.of(chat)?.who, next === initial ? { ...accounts, [provider]: initial } : undefined);
     });
   }
 }

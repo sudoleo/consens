@@ -33,22 +33,22 @@ The computer must be on, awake and online; a closed laptop usually sleeps. Then:
 3. In [[Check and repair connection]], look at the last known status. If the computer is unreachable the page cannot test it.{% if apps.mac is defined %} For the Mac app use Command and Space to open consens and check its menu bar icon.{% endif %}{% if apps.windows is defined %} For the Windows app search for consens in Start and check its taskbar icon.{% endif %}
 4. For a terminal installation, run the command shown in Terminal or PowerShell. On older versions use the Connect command with the argument run. If background startup fails, keep that window open. If Connect stops, run the repair command it shows. If repair fails, run the local doctor command. See /help/connect#background for manual startup.
 
-In a chat that already exists, a message written meanwhile waits in this browser and goes out when the computer is back and consens is open; after a day it no longer goes by itself. A new chat cannot be started there until then. In a hurry: ask a consens model. To keep it reachable while away, set the computer's energy settings so that it does not sleep.
+In an existing chat, a waiting message goes out when the computer is back and consens is open, for up to a day. If consens can’t confirm the account, check it when the computer is back and send the draft again. A new chat cannot be started there until then. In a hurry: ask a consens model. To keep it reachable while away, set the computer's energy settings so that it does not sleep.
 
 ## Claude sign-in is waiting or shows a code {#claude-window}
 words: Claude Anmeldung hängt, Claude öffnet sich nicht, kein Tab, Authentifizierungscode, Paste code here, Schlüsselbund, terminal window, Claude Code sign in, code to paste, keychain locked, Claude is waiting, nichts passiert
 needs: own_plans
-Use the browser tab that Claude Code opens automatically. Choose [[No tab or just a code?]] if it did not open. In that case use the link in the terminal. If Anthropic shows a code, copy it in your browser, paste it only in the open Claude Code terminal and press Enter. Never send it in chat.
+On the computer named in consens, use the browser tab Claude Code opens. Choose [[No tab or just a code?]] if the tab did not open. Only then use the link in the terminal. If Anthropic shows a code, copy it in that browser, paste it only in the open Claude Code terminal and press Enter. Never send it in chat.
 
-Choose [[Check again]] in consens. If Claude is still signed out, check the terminal for an error. Unlock a locked Mac keychain in Keychain Access. For the wrong account, select the one with your plan in Claude Code. Close the previous terminal window before choosing [[Open again]]. You can close it after success if it stays open.
+Choose [[Check again]] in consens. If Claude is still signed out, check the terminal for an error. Unlock a locked Mac keychain in Keychain Access. If sign-in ended without confirmation, choose [[Open again]]. You can close the window when Claude Code finishes. Check consens for the result. For a plan without access, choose [[Use another account]] and follow the instructions in Claude Code.
 
-With an older Connect, over SSH or if the window did not open, paste the line shown in Terminal or PowerShell on the named computer and press Enter. Repeat the line to try again.
+If the computer is locked, unlock it. If consens is using it, wait until that action ends. Choose [[Retry]]. If the window won’t open, expand [[Sign in with a command]]. On older versions or over SSH the command is already shown. Paste it in Terminal or PowerShell on the named computer and press Enter.
 
 ## Signed out, or the wrong account {#plan-signed-out}
 words: signed out, abgemeldet, sign in again, login expired, falsches Konto, account not allowed, plan can't be used, work account, Firmenkonto, free account, Abo wird nicht erkannt, is signed out, falsches Konto angemeldet, mit dem falschen Konto, private statt Arbeit, wrong Claude account, privates Konto, Claude sagt abgemeldet, switch account, Schulkonto, nicht mehr eingeloggt, ausgeloggt
 needs: own_plans
 - For ChatGPT, choose [[Settings]] → [[Connections]] → [[Sign in]] → [[Continue with ChatGPT]]. OpenAI's page opens on the connected computer. [[OpenAI hasn’t enabled this account for consens]] can reflect a restriction on the account or workspace. Check the workspace. Wait until ChatGPT is idle before switching. If the switch fails, check the account shown before choosing [[Retry]] or [[Keep using this account]].
-- For Claude, choose [[Check again]] and look for errors in the terminal. Check that the signed-in account has a paid plan with Claude Code. Free, API keys and Console accounts do not qualify.
+- For Claude, choose [[Check again]] and look for errors in the terminal. Signed in but no models? Choose [[Reload models]]. Check that the signed-in account has a paid plan with Claude Code. Free, API keys and Console accounts do not qualify.
 {% if has.gemini_plan %}- For Gemini, open [[Settings]] → [[Connections]] → Gemini. At [[Google needs verification]], choose [[Continue]] and follow Google’s instructions on the connected computer. Return and choose [[Sign in again]] with the same account. If Google asks again, check the account and wait a little. [[Open verification]] resumes an unfinished check.
 {% endif %}
 - [[This {provider} plan can’t be used here]] means the provider does not allow this account in other apps. For a work or school account, ask the administrator or use another account.

@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
 import test from "node:test";
 
-import { ClaudeSignIn, canShowClaude, openClaudeWindow } from "../../connect/claude_window.mjs";
+import { activeConsole, ClaudeSignIn, canShowClaude, openClaudeWindow, runClaudeTerminal } from "../../connect/claude_window.mjs";
+import { Computer } from "../../connect/computer.mjs";
 import { tempDir, until } from "./helpers.mjs";
 
 test("no terminal launch over SSH, on a server or in a different desktop session", () => {
@@ -17,12 +18,14 @@ test("no terminal launch over SSH, on a server or in a different desktop session
   assert.equal(canShowClaude({ SESSIONNAME: "Services" }, "win32"), false);
 });
 
-function computer(t) {
+function computer(t, seat = async () => true) {
+  const dir = tempDir();
   const started = [], finished = Promise.withResolvers(), check = Promise.withResolvers();
   let refreshed = 0;
   const signIn = new ClaudeSignIn({
-    available: true, unsigned: () => check.promise,
-    open: async (command, { signal }) => {
+    dir, seat, available: true, unsigned: () => check.promise,
+    open: async (command, { signal, beforeLaunch }) => {
+      if (!await beforeLaunch()) return null;
       started.push(command);
       signal.addEventListener("abort", finished.resolve, { once: true });
       return { finished: finished.promise };
@@ -33,7 +36,7 @@ function computer(t) {
   const plans = { allowed: ["claude"], drivers: { claude }, states: { claude: { state: "signed_out", detail: "signed_out" } },
     refresh: async () => { refreshed++; } };
   t.after(() => signIn.stop());
-  return { started, finished, check, signIn, plans, refreshes: () => refreshed, press: () => signIn.serve(plans) };
+  return { dir, started, finished, check, signIn, plans, refreshes: () => refreshed, press: () => signIn.serve(plans) };
 }
 
 test("a second tab cannot start another login, even during the fresh status check", async t => {
@@ -70,9 +73,8 @@ test("a launcher returning success without a terminal never starts sign-in", asy
   fs.writeFileSync(tool, 'require("node:fs").writeFileSync(' + JSON.stringify(marker) + ', "bad")');
   const start = (_, args, options) => {
     assert.equal(options.stdio, "ignore");
-    const file = path.join(path.dirname(args.at(-1)), "login.cjs");
-    assert.ok(fs.existsSync(file));
-    return spawn(process.execPath, [file], options);
+    const folder = path.dirname(args.at(-1));
+    return spawn(process.execPath, [path.resolve("connect/cli.mjs"), "--claude-terminal", folder], options);
   };
   assert.equal(await openClaudeWindow(tool, { dir, platform: "darwin", start, timeout: 500 }), null);
   assert.equal(fs.existsSync(marker), false);
@@ -108,17 +110,18 @@ test("the visible terminal has its own title, an automatic browser hint and no r
   for (const platform of ["darwin", "win32"]) {
     const dir = tempDir();
     const start = (_, args, options) => {
-      const file = platform === "win32" ? options.env.CONSENS_SCRIPT : path.join(path.dirname(args.at(-1)), "login.cjs");
       if (platform === "win32") {
-        assert.deepEqual(args, ["/d", "/v:off", "/s", "/c", 'start "" "%CONSENS_NODE%" "%CONSENS_SCRIPT%"']);
+        assert.deepEqual(args, ["/d", "/v:off", "/s", "/c", 'start "" "%CONSENS_NODE%" "%CONSENS_ENTRY%" --claude-terminal "%CONSENS_JOB%"']);
         assert.equal(options.windowsVerbatimArguments, true);
         assert.equal(options.windowsHide, true);
-        assert.ok(!args.at(-1).includes(file));
+        assert.equal(options.env.CONSENS_ENTRY, path.resolve("connect/cli.mjs"));
         assert.equal(options.env.CONSENS_NODE, process.execPath);
       }
-      const code = fs.readFileSync(file, "utf8");
+      const code = runClaudeTerminal.toString();
       assert.match(code, /Bei Claude anmelden/);
       assert.match(code, /öffnet sich von selbst/);
+      assert.ok(code.includes("Du kannst dieses Fenster schließen. In consens siehst du, ob die Anmeldung geklappt hat."));
+      assert.ok(code.includes("You can close this window. Check consens to see if you’re signed in."));
       assert.match(code, /stdio: "inherit"/);
       assert.doesNotMatch(code, /https?:|\.stdout\.on|\.stderr\.on|\.stdin\.on/);
       return spawn(process.execPath, ["-e", ""], { stdio: "ignore" });
@@ -138,4 +141,136 @@ test("after a window ends the status is checked, even if a stale check was in fl
   assert.equal(refreshes(), 0);
   old.resolve();
   await until(() => refreshes() === 1);
+});
+
+function desktop(dir) {
+  const pc = new Computer({ dir, platform: "darwin", run: async () => ({ code: 0 }) });
+  pc.start = async () => {};
+  pc.send = async () => "sent";
+  return pc;
+}
+
+for (const how of ["finish", "abort", "crash"]) test("a Claude terminal excludes computer use until " + how, async t => {
+  const { dir, check, finished, press, signIn } = computer(t);
+  const pc = desktop(dir);
+  check.resolve(true);
+  assert.equal(await press(), "opened");
+  await assert.rejects(pc.ask("screen", {}), { code: "persons" });
+  await assert.rejects(pc.open({ app: "Calculator" }), { code: "persons" });
+  if (how === "abort") signIn.stop();
+  else if (how === "crash") finished.reject(new Error("gone"));
+  else finished.resolve();
+  await until(() => !signIn.ending);
+  assert.equal(await pc.ask("screen", {}), "sent");
+});
+
+test("a computer action already underway keeps the terminal closed", async t => {
+  const { dir, check, started, press } = computer(t);
+  const pc = desktop(dir);
+  const active = Promise.withResolvers();
+  pc.send = () => active.promise;
+  const using = pc.ask("screen", {});
+  check.resolve(true);
+  assert.equal(await press(), "computer_busy");
+  assert.deepEqual(started, []);
+  active.resolve();
+  await using;
+  assert.equal(await press(), "opened");
+});
+
+test("the session is checked again after the account lookup on every click", async t => {
+  let here = false;
+  const { check, started, press } = computer(t, async () => here);
+  check.resolve(true);
+  assert.equal(await press(), "locked");
+  assert.deepEqual(started, []);
+  here = true;
+  assert.equal(await press(), "opened");
+});
+
+for (const platform of ["darwin", "win32"]) test("only a private launch request, no temporary Node program on " + platform, async () => {
+  const dir = tempDir();
+  let examined = false;
+  const start = (_, args, options) => {
+    const folder = path.join(dir, fs.readdirSync(dir)[0]);
+    assert.deepEqual(fs.readdirSync(folder).sort(), platform === "win32" ? ["login.json"] : ["Claude.command", "login.json"]);
+    const job = path.join(folder, "login.json");
+    if (process.platform !== "win32") assert.equal(fs.statSync(job).mode & 0o077, 0);
+    assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(job))).sort(), ["command", "german", "parent"]);
+    assert.ok(!options.env.CONSENS_SCRIPT);
+    examined = true;
+    return spawn(process.execPath, ["-e", ""], { stdio: "ignore" });
+  };
+  assert.equal(await openClaudeWindow("local", { platform, dir, start, timeout: 100 }), null);
+  assert.ok(examined);
+  assert.deepEqual(fs.readdirSync(dir), []);
+});
+
+for (const platform of ["darwin", "win32"]) test("only the active unlocked console on " + platform, async () => {
+  for (const [code, stdout, expected] of [[0, "local\r\n", true], [0, "", false], [1, "local", false]]) {
+    assert.equal(await activeConsole(platform, async (command, args) => {
+      assert.match(args.at(-1), platform === "darwin" ? /CGSSessionScreenIsLocked/ : /OpenInputDesktop/);
+      return { code, stdout };
+    }), expected);
+  }
+});
+
+test("Windows protects the folder and launch data for this account alone", { skip: process.platform !== "win32" }, async () => {
+  const dir = tempDir();
+  let examined = false;
+  const start = (_, args, { env }) => {
+    const testAcl = [
+      "$ErrorActionPreference = 'Stop'",
+      "$owner = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value",
+      "foreach ($item in @($env:CONSENS_JOB, (Join-Path $env:CONSENS_JOB 'login.json'))) {",
+      "  $acl = Get-Acl -LiteralPath $item",
+      "  if ($item -eq $env:CONSENS_JOB -and !$acl.AreAccessRulesProtected) { exit 1 }",
+      "  $rules = $acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])",
+      "  if ($rules.Count -ne 1 -or $rules[0].IdentityReference.Value -ne $owner) { exit 1 }",
+      "}",
+    ].join("\n");
+    assert.equal(spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", testAcl], { env, windowsHide: true }).status, 0);
+    examined = true;
+    return spawn(process.execPath, ["-e", ""], { stdio: "ignore" });
+  };
+  assert.equal(await openClaudeWindow("local", { dir, start, timeout: 100 }), null);
+  assert.ok(examined);
+});
+
+test("the prompt owner also protects a whole turn between native calls", async t => {
+  const { dir, check, press, signIn, finished } = computer(t);
+  const pc = desktop(dir);
+  const release = pc.reserve();
+  assert.equal(await pc.ask("screen", {}), "sent");
+  check.resolve(true);
+  assert.equal(await press(), "computer_busy");
+  release();
+  assert.equal(await press(), "opened");
+  assert.throws(() => desktop(dir).reserve(), { code: "persons" });
+  finished.resolve();
+  await until(() => !signIn.ending);
+  assert.equal(await desktop(dir).ask("screen", {}), "sent");
+});
+
+test("a previous owner that stopped without releasing cannot occupy the desktop", async t => {
+  const { dir, check, press } = computer(t);
+  const child = spawnSync(process.execPath, ["-e", ""], { stdio: "ignore" });
+  assert.equal(child.status, 0);
+  const marker = path.join(dir, "prompt.json");
+  fs.writeFileSync(marker, String(child.pid));
+  assert.equal(await desktop(dir).ask("screen", {}), "sent");
+  fs.writeFileSync(marker, String(-child.pid));
+  check.resolve(true);
+  assert.equal(await press(), "opened");
+});
+
+test("a session that changes while preparing the launch creates no window", async () => {
+  let opened = false;
+  const dir = tempDir();
+  const window = await openClaudeWindow("local", {
+    dir, beforeLaunch: async () => false, start() { opened = true; },
+  });
+  assert.equal(window, null);
+  assert.deepEqual(fs.readdirSync(dir), []);
+  assert.equal(opened, false);
 });

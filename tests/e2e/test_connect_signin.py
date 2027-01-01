@@ -2,6 +2,7 @@
 import re
 from urllib.parse import urlsplit
 
+import pytest
 from playwright.sync_api import expect
 
 from test_connect_frontend import (
@@ -50,7 +51,7 @@ def switch(page):
 @VIEWS
 def test_existing_chat_during_switch(browser, phase4_server, view):
     row = CHATS[1]["id"]
-    computer = SignIns({**device(), "installs": 4}, chats=CHATS, turns={
+    computer = SignIns({**device(), "installs": 4, "sign_in_check": 1}, chats=CHATS, turns={
         row: [turn(1, "Was war im November am teuersten?", "Die Miete mit 920 Euro.")]})
     context, page = open_app(browser, phase4_server, computer, view)
     try:
@@ -78,7 +79,7 @@ def test_existing_chat_during_switch(browser, phase4_server, view):
 
 @VIEWS
 def test_claude_after_browser_success(browser, phase4_server, view):
-    computer = SignIns({**device(claude=provider("claude", "signed_out", "signed_out")), "installs": 4})
+    computer = SignIns({**device(claude=provider("claude", "signed_out", "signed_out")), "installs": 4, "sign_in_check": 1})
     context, page = open_app(browser, phase4_server, computer, view)
     try:
         dialog = open_setup(page, "{device:App.connect.devices()[0].id,plan:'claude'}")
@@ -99,7 +100,7 @@ def test_claude_after_browser_success(browser, phase4_server, view):
 def test_chat_on_another_screen_uses_the_active_account(browser, phase4_server, view):
     row = CHATS[1]["id"]
     current = {**provider("chatgpt"), "pending": "a" * 32}
-    computer = SignIns({**device(chatgpt=current), "installs": 4}, chats=CHATS, turns={
+    computer = SignIns({**device(chatgpt=current), "installs": 4, "sign_in_check": 1}, chats=CHATS, turns={
         row: [turn(1, "Was war im November am teuersten?", "Die Miete mit 920 Euro.")]})
     context, page = open_app(browser, phase4_server, computer, view)
     try:
@@ -119,7 +120,7 @@ def test_chat_on_another_screen_uses_the_active_account(browser, phase4_server, 
 
 
 def test_closing_and_reloading_during_a_switch(browser, phase4_server):
-    computer = SignIns({**device(), "installs": 4})
+    computer = SignIns({**device(), "installs": 4, "sign_in_check": 1})
     context, page = open_app(browser, phase4_server, computer)
     try:
         dialog = switch(page)
@@ -140,7 +141,7 @@ def test_closing_and_reloading_during_a_switch(browser, phase4_server):
 
 
 def test_cancel_first_login_and_start_again(browser, phase4_server):
-    computer = SignIns({**device(chatgpt=provider("chatgpt", "signed_out")), "installs": 4})
+    computer = SignIns({**device(chatgpt=provider("chatgpt", "signed_out")), "installs": 4, "sign_in_check": 1})
     context, page = open_app(browser, phase4_server, computer)
     try:
         dialog = open_setup(page, "{device:App.connect.devices()[0].id,plan:'chatgpt'}")
@@ -177,7 +178,7 @@ def test_claude_windows_and_legacy_connect(browser, phase4_server):
 @VIEWS
 def test_send_after_minimizing_switch(browser, phase4_server, view):
     row = CHATS[1]["id"]
-    computer = SignIns({**device(), "installs": 4}, chats=CHATS, turns={
+    computer = SignIns({**device(), "installs": 4, "sign_in_check": 1}, chats=CHATS, turns={
         row: [turn(1, "Was war im November am teuersten?", "Die Miete.")]})
     context, page = open_app(browser, phase4_server, computer, view)
     try:
@@ -208,7 +209,7 @@ def test_sent_account_through_connect(browser, phase4_server):
         first = json.loads(program.stdout.readline())
         row = first["chat"]
         current = first["provider"]
-        computer = SignIns({**device(chatgpt=current), "installs": 4}, chats=[{**CHATS[1], "id": row}], turns={
+        computer = SignIns({**device(chatgpt=current), "installs": 4, "sign_in_check": 1}, chats=[{**CHATS[1], "id": row}], turns={
             row: [turn(1, "Erste Frage", "Antwort")]})
         context, page = open_app(browser, phase4_server, computer)
         try:
@@ -246,3 +247,22 @@ def test_sent_account_through_connect(browser, phase4_server):
             context.close()
             program.stdin.write("null\n")
             program.stdin.flush()
+
+
+@VIEWS
+@pytest.mark.parametrize("language", ["de", "en"])
+def test_claude_confirmed_without_models(browser, phase4_server, view, language):
+    current = {**provider("claude", detail="claude_models_unconfirmed"), "models": []}
+    computer = SignIns({**device(claude=current), "installs": 4, "sign_in_check": 1})
+    context, page = open_app(browser, phase4_server, computer, view, language=language)
+    try:
+        dialog = open_setup(page, "{device:App.connect.devices()[0].id,plan:'claude'}")
+        expect(dialog).to_contain_text("Du bist bei Claude Code angemeldet" if language == "de" else "You’re signed in to Claude Code")
+        expect(dialog.locator("code")).to_have_count(0)
+        shot(page, f"modelle-{language}-{suffix(view)}")
+        current.update(provider("claude"))
+        dialog.locator('[data-focus="reload-claude"]').click()
+        expect(dialog).to_have_attribute("data-step", "4")
+        assert any(path.endswith("/providers/claude/check") for _, path in computer.calls)
+    finally:
+        context.close()

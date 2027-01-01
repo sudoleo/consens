@@ -177,7 +177,7 @@
       // Also before the project has a folder, on the whole computer.
       leadsAnywhere: raw.coordinates >= 2,
       // Which programs of the plans it can put there, and open the sign-in of (connect-setup.js).
-      installs: level(raw.installs),
+      installs: level(raw.installs), localCheck: raw.sign_in_check === 1, instance: tag(raw.instance),
       // Whether it can tell how a chat's project stands in Git (connect-git.js).
       git: raw.git >= 1,
       // Whether a conversation from somewhere else can go on there (chat-handoff.js).
@@ -248,10 +248,11 @@
 
   // This page's own questions to one computer; `path` as it stands behind
   // /connect/d/{device}.
+  const base = device => `/connect/d/${encodeURIComponent(device)}`;
   const deviceById = (id, list = state.devices) => list.find(device => device.id === id);
   const signIn = (id, shown) => deviceById(id, shown)?.providers.chatgpt?.signIn || undefined;
-  const ask = (device, method, path, body, { sign = false, timeoutMs } = {}) => request(method, `/connect/d/${encodeURIComponent(device)}${path}`,
-    body && (/^\/planned(?:\/|$)/.test(path) || /\/(?:warm|resume|later|review)$/.test(path)) ? { sign_in: signIn(device), ...body } : body,
+  const ask = (device, method, path, body, { sign = false, timeoutMs } = {}) => request(method, base(device) + path,
+    body && (/^\/planned(?:\/|$)/.test(path) && (method !== "PATCH" || Object.keys(body).length > 1 || body.enabled !== false && typeof body.project_instructions !== "string") || /\/(?:warm|resume|later|review)$/.test(path)) ? { sign_in: signIn(device), ...body } : body,
     sign ? { device, line: `${method} ${path}` } : null, timeoutMs);
 
   function load({ force = false, afterPairing = false } = {}) {
@@ -723,7 +724,7 @@
       && state.allowed.some(plan => known(device, plan)));
     const answers = await Promise.all(due.map(device => {
       askedAt.set(device.id, now);
-      return request("POST", `/connect/d/${encodeURIComponent(device.id)}/usage`, {}).then(() => true, () => false);
+      return request("POST", `${base(device.id)}/usage`, {}).then(() => true, () => false);
     }));
     return answers.includes(true);
   }
@@ -875,7 +876,7 @@
       if (plan === "chatgpt" && !Number.isFinite(reset)) {
         const computer = deviceById(device);
         const account = text(computer?.providers[plan]?.account);
-        const change = computer?.online && computer.installs >= 3 && !computer.providers[plan]?.busy;
+        const change = computer?.online && (computer.installs === 3 || computer.localCheck) && !computer.providers[plan]?.busy;
         const cap = t("Your plan can still have room: ChatGPT lets you set a limit for each app.");
         return partial("Your ChatGPT limit for consens is used up",
           account ? `${t("consens is signed in to ChatGPT as {account}.", { account })} ${cap}` : cap,
@@ -1108,28 +1109,24 @@
   // Carried ids are reused on other computers and in other chats.
   const carriedFiles = new Map();
   const ROUTES = [
-    { method: "GET", path: /^\/bookmarks\/([^/]+)\/conversation$/, to: id => `/bookmarks/${id}/conversation`, query: true },
-    { method: "PATCH", path: /^\/bookmarks\/([^/]+)\/title$/, to: id => `/bookmarks/${id}/title`, body: ["title"] },
-    { method: "PATCH", path: /^\/bookmarks\/([^/]+)\/pin$/, to: id => `/bookmarks/${id}/pin`, body: ["pinned"] },
-    { method: "PATCH", path: /^\/bookmarks\/([^/]+)\/archive$/, to: id => `/bookmarks/${id}/archive`, body: ["archived"] },
-    { method: "DELETE", path: /^\/chats\/([^/]+)$/, to: id => `/chats/${id}` },
-    { method: "POST", path: /^\/agent\/chats\/([^/]+)\/branch$/, to: id => `/agent/chats/${id}/branch`, body: ["turn_id"] },
-    { method: "GET", path: /^\/agent\/chats\/([^/]+)\/side$/, to: id => `/agent/chats/${id}/side` },
-    { method: "POST", path: /^\/agent\/chats\/([^/]+)\/side$/, to: id => `/agent/chats/${id}/side`, body: ["fresh", "replaces"] },
-    { method: "POST", path: /^\/agent\/chats\/([^/]+)\/shorten$/, to: id => `/agent/chats/${id}/shorten`, body: ["client_request_id", "model_id"] },
-    { method: "GET", path: /^\/agent\/chats\/([^/]+)\/live$/, to: id => `/agent/chats/${id}/live`, query: true },
-    { method: "POST", path: /^\/agent\/chats\/([^/]+)\/turns\/([^/]+)\/pick$/, to: (id, turn) => `/agent/chats/${id}/turns/${turn}/pick`, body: ["answer", "checks"] },
-    { method: "POST", path: /^\/agent\/chats\/([^/]+)\/requests\/([^/]+)\/stop$/, to: (id, run) => `/agent/chats/${id}/requests/${run}/stop` },
-    { method: "POST", path: /^\/agent\/chats\/([^/]+)\/requests\/([^/]+)\/notes$/,
-      to: (id, run) => `/agent/chats/${id}/requests/${run}/notes`, body: ["sign_in", "text", "image_text", "file_ids", "now", "note_id", "dictated"] },
-    { method: "POST", path: /^\/agent\/chats\/([^/]+)\/requests\/([^/]+)\/notes\/([^/]+)\/now$/,
-      to: (id, run, note) => `/agent/chats/${id}/requests/${run}/notes/${note}/now` },
-    { method: "DELETE", path: /^\/agent\/chats\/([^/]+)\/requests\/([^/]+)\/notes\/([^/]+)$/,
-      to: (id, run, note) => `/agent/chats/${id}/requests/${run}/notes/${note}` },
-    { method: "GET", path: /^\/agent\/chats\/([^/]+)\/changes$/, to: id => `/agent/chats/${id}/changes` },
-    { method: "POST", path: /^\/agent\/chats\/([^/]+)\/changes\/look$/, to: id => `/agent/chats/${id}/changes/look`, body: ["path"] },
-    { method: "POST", path: /^\/agent\/chats\/([^/]+)\/requests\/([^/]+)\/hold$/,
-      to: (id, run) => `/agent/chats/${id}/requests/${run}/hold`, body: ["id", "action", "choice", "choices", "text", "dictated", "shown", "consens_cloud"] },
+    { method: "GET", path: /^\/bookmarks\/([^/]+)\/conversation$/, query: true },
+    { method: "PATCH", path: /^\/bookmarks\/([^/]+)\/title$/, body: ["title"] },
+    { method: "PATCH", path: /^\/bookmarks\/([^/]+)\/pin$/, body: ["pinned"] },
+    { method: "PATCH", path: /^\/bookmarks\/([^/]+)\/archive$/, body: ["archived"] },
+    { method: "DELETE", path: /^\/chats\/([^/]+)$/ },
+    { method: "POST", path: /^\/agent\/chats\/([^/]+)\/branch$/, body: ["turn_id"] },
+    { method: "GET", path: /^\/agent\/chats\/([^/]+)\/side$/ },
+    { method: "POST", path: /^\/agent\/chats\/([^/]+)\/side$/, body: ["fresh", "replaces"] },
+    { method: "POST", path: /^\/agent\/chats\/([^/]+)\/shorten$/, body: ["client_request_id", "model_id"] },
+    { method: "GET", path: /^\/agent\/chats\/([^/]+)\/live$/, query: true },
+    { method: "POST", path: /^\/agent\/chats\/([^/]+)\/turns\/([^/]+)\/pick$/, body: ["answer", "checks"] },
+    { method: "POST", path: /^\/agent\/chats\/([^/]+)\/requests\/([^/]+)\/stop$/ },
+    { method: "POST", path: /^\/agent\/chats\/([^/]+)\/requests\/([^/]+)\/notes$/, body: ["sign_in", "text", "image_text", "file_ids", "now", "note_id", "dictated"] },
+    { method: "POST", path: /^\/agent\/chats\/([^/]+)\/requests\/([^/]+)\/notes\/([^/]+)\/now$/ },
+    { method: "DELETE", path: /^\/agent\/chats\/([^/]+)\/requests\/([^/]+)\/notes\/([^/]+)$/ },
+    { method: "GET", path: /^\/agent\/chats\/([^/]+)\/changes$/ },
+    { method: "POST", path: /^\/agent\/chats\/([^/]+)\/changes\/look$/, body: ["path"] },
+    { method: "POST", path: /^\/agent\/chats\/([^/]+)\/requests\/([^/]+)\/hold$/, body: ["id", "action", "choice", "choices", "text", "dictated", "shown", "consens_cloud"] },
     { method: "GET", path: /^\/agent\/chats\/([^/]+)\/files$/, to: id => `/files/${id}`, files: true },
     { method: "GET", path: /^\/agent\/chats\/([^/]+)\/files\/([^/]+)$/, to: (id, file) => `/files/${id}/${file}` },
   ];
@@ -1157,7 +1154,6 @@
   function route(url, options = {}) {
     const method = String(options.method || "GET").toUpperCase();
     const [path, query = ""] = String(url).split("?");
-    const base = device => `/connect/d/${encodeURIComponent(device)}`;
     if (path === "/agent" && method === "POST") {
       const body = bodyOf(options);
       const own = chat(body.chat_id);
@@ -1190,12 +1186,14 @@
     for (const entry of ROUTES) {
       const match = entry.method === method && entry.path.exec(path);
       if (!match) continue;
-      const parts = match.slice(1);
-      parts[0] = own.chat;
+      try { if (decodeURIComponent(match[1]) !== segment) continue; } catch { continue; }
+      // The first capture is always the chat. File routes alone have
+      // another prefix on the computer.
+      const target = entry.to ? entry.to(own.chat, match[2]) : path.replace(match[1], own.chat);
       const body = entry.body && only(bodyOf(options), entry.body);
       if (body && /\/(?:shorten|pick)$/.test(path)) body.sign_in = signIn(own.device);
-      return { device: own.device, chat: segment, files: entry.files === true, url: base(own.device) + entry.to(...parts) + (entry.query && query ? `?${query}` : ""),
-        ...(method === "POST" && /\/(?:notes|hold|pick|shorten)$/.test(path) ? { line: `${method} ${entry.to(...parts)}`, body, sign: options.sign ?? signs(own.device, projects.get(segment)) } : {}),
+      return { device: own.device, chat: segment, files: entry.files === true, url: base(own.device) + target + (entry.query && query ? `?${query}` : ""),
+        ...(method === "POST" && /\/(?:notes|hold|pick|shorten)$/.test(path) ? { line: `${method} ${target}`, body, sign: options.sign ?? signs(own.device, projects.get(segment)) } : {}),
         options: { ...options, ...(body ? { body: JSON.stringify(body) } : {}) } };
     }
     return { answer: refusal(404, "not_available") };
@@ -1638,13 +1636,26 @@
     const own = route(url, options);
     if (!own) return null;
     if (own.answer) return Promise.resolve(own.answer);
-    return (own.line && App.connectKey ? send(own, own.options) : fetch(own.url, own.options)).then(async response => {
-      // Its message names a file by the id it got here, never by another one.
-      if (own.confirm && response.ok && !own.confirm((await response.clone().json().catch(() => null))?.file)) return refusal(502, "");
-      // A program that keeps no list of files has none to show.
-      if (own.files && response.status === 404) return { ...refusal(404, ""), ok: true, status: 200, json: async () => ({ files: [] }) };
-      return readResponse(response, own.device, own.chat);
-    });
+    return deliver(own, options?.auth);
+  }
+
+  // Routing takes the account and the body together, before authorization
+  // can yield to another list of open plans.
+  async function deliver(own, auth) {
+    if (auth) own.options.headers = await authorized();
+    const response = await (own.line && App.connectKey ? send(own, own.options) : fetch(own.url, own.options));
+    // Its message names a file by the id it got here, never by another one.
+    if (own.confirm && response.ok && !own.confirm((await response.clone().json().catch(() => null))?.file)) return refusal(502, "");
+    // A program that keeps no list of files has none to show.
+    if (own.files && response.status === 404) return { ...refusal(404, ""), ok: true, status: 200, json: async () => ({ files: [] }) };
+    return readResponse(response, own.device, own.chat);
+  }
+
+  async function authorized() {
+    const current = user();
+    const token = await current.getIdToken();
+    if (current !== user()) throw new DOMException("Account changed", "AbortError"); // i18n-ignore
+    return { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
   }
 
   // The same for the one request that streams (markdown-stream.js): where it
@@ -1659,23 +1670,23 @@
 
   // One page of a computer's list, newest first.
   async function chatPage(device, { limit = 20, cursor = "" } = {}) {
-    const response = await request("GET", `/connect/d/${encodeURIComponent(device)}/bookmarks?limit=${limit}`
+    const response = await request("GET", `${base(device)}/bookmarks?limit=${limit}`
       + (cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""));
     return readData(response, device);
   }
 
   // The chats on it whose messages hold the words, a part at a time.
   async function findIn(device, body, { signal } = {}) {
-    const token = await user()?.getIdToken();
-    const response = await fetch(`/connect/d/${encodeURIComponent(device)}/bookmarks/search`, { method: "POST", signal,
-      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const headers = await authorized();
+    const response = await fetch(`${base(device)}/bookmarks/search`, { method: "POST", signal,
+      headers, body: JSON.stringify(body) });
     const data = await App.readJson(response);
     if (!response.ok) throw App.httpError(response, data);
     return readData(data, device);
   }
   // Its archive, the last settled first.
   async function archivePage(device, cursor = "") {
-    return readData(await request("GET", `/connect/d/${encodeURIComponent(device)}/bookmarks/archived?limit=100`
+    return readData(await request("GET", `${base(device)}/bookmarks/archived?limit=100`
       + (cursor ? `&cursor=${encodeURIComponent(cursor)}` : "")), device);
   }
 
@@ -1707,7 +1718,7 @@
       App.connectAccess?.began(made);
       return { ok: true, status: 201, headers: { get: () => null }, json: async () => ({ status: "success", chat: { id: made } }) };
     }
-    const response = await fetch(`/connect/d/${encodeURIComponent(device)}/chats`, { method: "POST", signal,
+    const response = await fetch(`${base(device)}/chats`, { method: "POST", signal,
       headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify({ title, temporary }) });
     const answer = readResponse(response, device);
     const data = await answer.json();
@@ -1721,12 +1732,12 @@
   // A conversation goes on in a chat there (chat-handoff.js). This browser vouches for it where it may.
   async function carry(device, body, signal) {
     const asked = generation;
-    const token = await user()?.getIdToken();
+    const headers = await authorized();
     if (asked !== generation || signal?.aborted) throw new DOMException("Canceled", "AbortError");
     const back = body.chat && chatId(device, body.chat);
     const raw = await App.withRequestDeadline(stop => App.connectKey.sent({ uid: state.uid, device, line: "POST /chats/carried", body, sign: signs(device, projects.get(back)) },
-      text => fetch(`/connect/d/${encodeURIComponent(device)}/chats/carried`, { method: "POST", signal: stop,
-        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: text })), { signal, timeoutMs: 60000 });
+      text => fetch(`${base(device)}/chats/carried`, { method: "POST", signal: stop,
+        headers, body: text })), { signal, timeoutMs: 60000 });
     const response = readResponse(raw, device);
     const data = await response.json();
     if (response.ok && !back && asked === generation && !signal?.aborted) {

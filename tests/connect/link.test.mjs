@@ -374,3 +374,14 @@ test("a switch reports the download separately and does not reopen until the pag
     assert.equal((await act("reopen")).status, 409);
   } finally { await act("cancel"); download.resolve(); }
 });
+
+test("Claude can answer when OpenAI does not offer a plan", async t => {
+  const { app, server, drivers } = await computer(t);
+  const driver = drivers.chatgpt;
+  const ready = await driver.look();
+  driver.look = async () => ({ ...ready, state: "error", detail: "not_eligible", registration: "initial", models: [] });
+  await app.providers.refresh("chatgpt");
+  const reply = await server.ask("POST", "/agent", question(await newChat(server), "Claude"));
+  assert.equal(reply.status, 200, reply.json?.code);
+  assert.equal(app.providers.shown().chatgpt.sign_in, undefined);
+});

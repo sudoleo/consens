@@ -50,31 +50,18 @@ try {
   const abort = new AbortController();
   const expired = AbortSignal.timeout(mode === "manual" ? 60000 : 25000);
   const signal = AbortSignal.any([expired, abort.signal]);
-  // Hosted Windows workers have no visible desktop to inspect after a failure.
-  // Report only the test wrapper's own progress, never a program's output.
-  const diagnostic = path.join(path.dirname(tool), "terminal.jsonl");
   let launcher = "not started";
   function start(command, args, options) {
-    const script = options.env.CONSENS_SCRIPT;
-    if (script) {
-      const probe = `
-        const note = mark => require("node:fs").appendFileSync(${JSON.stringify(diagnostic)}, JSON.stringify(mark) + "\\n");
-        note("entered");
-        process.on("uncaughtExceptionMonitor", error => note(["error", error.name, error.code, error.syscall]));
-        process.on("exit", code => note(["exit", code]));
-        note(["tty", !!process.stdin.isTTY, !!process.stdout.isTTY, !!process.stderr.isTTY]);
-        try { process.kill(${process.pid}, 0); note("parent alive"); } catch (error) { note(error.code); }
-      `;
-      fs.writeFileSync(script, probe + fs.readFileSync(script, "utf8"));
-    }
-    const child = spawn(command, args, options);
+    // An isolated test PTY exercises the same command file with no desktop.
+    const child = process.argv[3] === "pty" && process.platform === "darwin"
+      ? spawn("/bin/sh", [args.at(-1)], { ...options, stdio: "inherit" })
+      : spawn(command, args, options);
     launcher = "started";
     child.once("exit", code => { launcher = code; });
     return child;
   }
   const window = await openClaudeWindow(tool, { signal, dir, start, env: { ...process.env, LANG: "de_DE.UTF-8", CLAUDE_CONFIG_DIR: "wrong", ANTHROPIC_API_KEY: "placeholder" } });
-  if (!window) console.error({ launcher, runner: fs.existsSync(diagnostic) ? fs.readFileSync(diagnostic, "utf8") : "not entered" });
-  assert.ok(window, "no terminal confirmed the launch");
+  assert.ok(window, "no terminal confirmed the launch, launcher " + launcher);
   if (mode === "cancel") {
     while (!fs.existsSync(output) && !signal.aborted) await sleep(20);
     await sleep(1800);

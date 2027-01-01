@@ -1,4 +1,5 @@
 """Claude Code owns the sign-in. Only the fact that its terminal opened reaches the dialog."""
+import pytest
 from playwright.sync_api import expect
 
 from test_connect_access import Station, start
@@ -28,52 +29,6 @@ def window(platform="mac"):
     return ClaudeWindow({**device(name=device_name, platform=platform, claude=claude), "installs": 5}, chats=CHATS)
 
 
-@VIEWS
-def test_open_claude_window(browser, phase4_server, view):
-    context, page, pc = start(browser, phase4_server, view, window(), model=SOL)
-    try:
-        dialog = open_setup(page, "{device:App.connect.devices()[0].id,plan:'claude'}")
-        login = dialog.get_by_role("button", name="Bei Claude anmelden", exact=True)
-        expect(login).to_be_visible(timeout=3000)
-        expect(dialog.locator("code")).to_be_hidden()
-        expect(dialog).to_contain_text("direkt bei Anthropic")
-        expect(dialog).not_to_contain_text("Code im Browser")
-        assert "POST /providers/claude/login" not in pc.signed
-        shot(page, f"start-{suffix(view)}")
-        login.evaluate("button => { button.click(); button.click() }")
-        expect(dialog).to_contain_text("Terminalfenster ist offen")
-        expect(dialog.get_by_role("button", name="Erneut öffnen")).to_be_visible()
-        assert pc.signed.count("POST /providers/claude/login") == 1
-        expect(dialog).to_contain_text("öffnet sich von selbst")
-        shot(page, f"offen-{suffix(view)}")
-        dialog.get_by_text("Kein Tab oder nur ein Code?", exact=True).click()
-        expect(dialog).to_contain_text("Code im Browser")
-        expect(dialog.locator("input, textarea")).to_have_count(0)
-        shot(page, f"code-{suffix(view)}")
-        dialog.get_by_role("button", name="Erneut prüfen").click()
-        expect(dialog).to_contain_text("Claude ist auf diesem Computer noch nicht angemeldet")
-        expect(dialog).to_contain_text("Schlüsselbund")
-        expect(dialog.locator("code")).to_be_hidden()
-        shot(page, f"hilfe-{suffix(view)}")
-        pc.devices[0]["providers"]["claude"]["attempt"] = {"at": 1800000000000}
-        page.evaluate("App.connect.load({force:true})")
-        expect(dialog).to_contain_text("Die Anmeldung wurde nicht bestätigt")
-        expect(dialog).to_contain_text("Schlüsselbund")
-        shot(page, f"beendet-{suffix(view)}")
-        pc.result = "busy"
-        dialog.get_by_role("button", name="Erneut öffnen").click()
-        expect(dialog).to_contain_text("Schließe")
-        pc.result = "unavailable"
-        dialog.get_by_role("button", name="Erneut öffnen").click()
-        expect(dialog).to_contain_text("Fenster ließ sich nicht öffnen")
-        expect(dialog.locator("code")).to_contain_text("claude auth login")
-        shot(page, f"fehler-{suffix(view)}")
-        pc.devices[0]["providers"]["claude"] = provider("claude")
-        expect(dialog).to_have_attribute("data-step", "4", timeout=8000)
-    finally:
-        context.close()
-
-
 def test_windows_consent_and_retry(browser, phase4_server):
     pc = window("windows")
     pc.known = ""
@@ -84,15 +39,87 @@ def test_windows_consent_and_retry(browser, phase4_server):
         expect(page.locator("#approveDialog .approve-code")).to_be_visible()
         assert not pc.signed.count("POST /providers/claude/login")
         pc.known = "allowed"
-        expect(dialog).to_contain_text("Terminalfenster ist offen", timeout=10000)
+        expect(dialog).to_contain_text("Browser auf Büro", timeout=10000)
         dialog.get_by_role("button", name="Erneut prüfen").click()
         expect(dialog).to_contain_text("Claude ist auf diesem Computer noch nicht angemeldet")
         expect(dialog).not_to_contain_text("Schlüsselbund")
         shot(page, "windows-hilfe")
+        pc.devices[0]["providers"]["claude"]["attempt"] = {"at": 1800000000000}
+        page.evaluate("App.connect.load({force:true})")
         pc.result = "unavailable"
         dialog.get_by_role("button", name="Erneut öffnen").click()
-        expect(dialog).to_contain_text("Fenster ließ sich nicht öffnen")
+        expect(dialog).to_contain_text("ließ sich nicht öffnen")
+        dialog.locator("summary").first.click()
         expect(dialog.locator("code")).to_contain_text("claude.exe")
         shot(page, "windows-zeile")
+    finally:
+        context.close()
+
+
+@VIEWS
+@pytest.mark.parametrize("language", ["de", "en"])
+def test_open_claude_window(browser, phase4_server, view, language):
+    context, page, pc = start(browser, phase4_server, view, window(), model=SOL, language=language)
+    de = language == "de"
+    try:
+        dialog = open_setup(page, "{device:App.connect.devices()[0].id,plan:'claude'}")
+        primary = dialog.locator("button[data-main]")
+
+        def state(name, german, english):
+            expect(primary).to_have_count(1)
+            expect(primary).to_have_text(german if de else english)
+            expect(primary).to_be_in_viewport(ratio=0.98)
+            expect(dialog).to_contain_text("MacBook Pro")
+            expect(dialog.locator(".connect-logo, input, textarea")).to_have_count(0)
+            shot(page, f"{name}-{language}-{suffix(view)}")
+
+        expect(dialog.locator("code, details, [data-focus=check-claude]")).to_have_count(0)
+        expect(dialog).to_contain_text("direkt bei Anthropic" if de else "directly with Anthropic")
+        assert "POST /providers/claude/login" not in pc.signed
+        state("start", "Bei Claude anmelden", "Sign in to Claude")
+        primary.evaluate("button => { button.click(); button.click() }")
+        expect(dialog).to_contain_text("Browser auf MacBook Pro" if de else "browser on MacBook Pro")
+        assert pc.signed.count("POST /providers/claude/login") == 1
+        state("offen", "Erneut prüfen", "Check again")
+        dialog.locator("summary").click()
+        expect(dialog).to_contain_text("Code im Browser" if de else "Copy the code")
+        state("code", "Erneut prüfen", "Check again")
+        primary.click()
+        expect(dialog).to_contain_text("Claude ist auf diesem Computer noch nicht angemeldet" if de else "Claude isn’t signed in")
+        expect(dialog).to_contain_text("Schlüsselbund" if de else "keychain")
+        expect(dialog.locator("code")).to_have_count(0)
+        state("hilfe", "Erneut prüfen", "Check again")
+        for i, status in enumerate(["busy", "locked"]):
+            pc.devices[0]["providers"]["claude"]["attempt"] = {"at": 1800000000000 + i}
+            page.evaluate("App.connect.load({force:true})")
+            expect(dialog).to_contain_text("Die Anmeldung wurde nicht bestätigt" if de else "Sign-in wasn’t confirmed")
+            state("beendet", "Erneut öffnen", "Open again")
+            pc.result = status
+            primary.click()
+            if status == "busy":
+                expect(primary).to_have_text("Erneut prüfen" if de else "Check again")
+        expect(dialog).to_contain_text("Entsperre" if de else "Unlock")
+        state("gesperrt", "Erneut versuchen", "Retry")
+        pc.result = "computer_busy"
+        primary.click()
+        expect(dialog).to_contain_text("verwendet" if de else "already using")
+        state("bedienung", "Erneut versuchen", "Retry")
+        pc.result = "unavailable"
+        primary.click()
+        expect(dialog).to_contain_text("ließ sich nicht öffnen" if de else "couldn’t open")
+        expect(dialog.locator("code")).to_be_hidden()
+        state("fehler", "Erneut versuchen", "Retry")
+        dialog.locator("summary").first.click()
+        expect(dialog.locator("code")).to_be_visible()
+        expect(dialog.locator("code")).to_contain_text("claude auth login")
+        shot(page, f"befehl-{language}-{suffix(view)}")
+        pc.devices[0]["providers"]["claude"] = provider("claude", "signed_out", "claude_free")
+        page.evaluate("App.connect.load({force:true})")
+        expect(primary).to_have_text("Anderes Konto verwenden" if de else "Use another account")
+        shot(page, f"abo-{language}-{suffix(view)}")
+        primary.click()
+        expect(dialog.locator("code")).to_be_visible()
+        pc.devices[0]["providers"]["claude"] = provider("claude")
+        expect(dialog).to_have_attribute("data-step", "4", timeout=8000)
     finally:
         context.close()

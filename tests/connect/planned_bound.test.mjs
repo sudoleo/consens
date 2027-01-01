@@ -211,3 +211,31 @@ test("a change on the way keeps the folder it was confirmed for, and the same on
   go(MORNING);
   await settled("done");
 });
+
+for (const mode of ["same", "other", "previous order", "signed out"]) {
+  test("a scheduled helper uses the account confirmed with the task: " + mode, async t => {
+    const setup = await planner(t);
+    const { app, plan, change, go, settled, drivers } = setup;
+    const person = await signing(setup, "chatgpt");
+    if (mode === "signed out") { person.id = ""; await app.providers.refresh("chatgpt"); }
+    const text = "delegate " + JSON.stringify([{ title: "Colour", model: "plan:chatgpt:gpt-test", task: "blue" }]);
+    const { json: { task } } = await plan({ text });
+    if (mode === "previous order") {
+      delete app.planned.find(task.id).order.who.chatgpt;
+      assert.equal((await change(task.id, { text })).status, 200);
+    }
+    person.id = mode === "other" ? "b" : "a";
+    await app.providers.refresh("chatgpt");
+    go(MORNING);
+    const result = await settled("done");
+    assert.equal(drivers.chatgpt.log.length, mode === "same" ? 1 : 0);
+    if (mode !== "same") {
+      const turn = app.store.findTurn(result.chat, result.runs[0].turn);
+      assert.match(turn.assistant_response, /pause .*resume/i);
+      assert.equal((await change(task.id, { enabled: false })).status, 200);
+      assert.equal((await change(task.id, { enabled: true })).status, 200);
+      go(MORNING + 24 * HOUR);
+      await until(() => drivers.chatgpt.log.length === 1);
+    }
+  });
+}

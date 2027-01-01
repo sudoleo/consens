@@ -54,7 +54,7 @@ function boot(base, mac, { bus = [], access = 1, uid = "u1", scripts = [] } = {}
       postMessage(data) { bus.filter(other => other !== this).forEach(other => setTimeout(() => other.onmessage?.({ data: structuredClone(data) }))); }
     };
     window.auth = { currentUser: { uid, getIdToken: async () => "token" } };
-    const device = () => ({ id: "mac", name: "MacBook", online: mac.online, access });
+    const device = () => ({ id: "mac", name: "MacBook", online: mac.online, providers: mac.providers, access });
     const chat = id => (/^pc_mac_[0-9a-f]{32}$/.test(id || "") ? { device: "mac", chat: id.slice(7) } : null);
     window.App = {
       authState: { known: true, get uid() { return state.uid; }, get generation() { return state.generation; } },
@@ -1360,14 +1360,13 @@ describe("App.connectOutbox with several new chats", () => {
       base.records.clear();
       await page.window.App.deviceStore.area("outbox", { most: 10, days: 7, chars: 30000000, strict: true }).put("new", record);
       page.tell({ account: true });
-      await settle();
-      expect(page.outbox.waiting("")).toEqual([expect.objectContaining({ key: record.id, text: "Old" })]);
+      await vi.waitFor(() => expect(page.outbox.waiting("")).toEqual([expect.objectContaining({ key: record.id, text: "Old" })]));
       // A new one does not touch it.
       await page.outbox.put("", plain("New"));
       expect(page.outbox.waiting("").map(row => row.text)).toEqual(["Old", "New"]);
       await back(mac, page);
+      await vi.waitFor(() => expect(base.records.size).toBe(0));
       expect(mac.begun).toEqual([expect.objectContaining({ ...wanted, client_request_id: record.id }), expect.objectContaining({ question: "New" })]);
-      expect(base.records.size).toBe(0);
     }
   });
 
@@ -1425,7 +1424,7 @@ describe("App.connectOutbox when the conversation moves while it sends", () => {
     // It has not even drawn the row yet.
     await other.outbox.moved(CHAT, ENTRY);
     gate.go();
-    await settle(150);
+    await vi.waitFor(() => expect(other.seen.back).toHaveLength(1));
     expect(mac.asked).toEqual([]);
     expect([page.seen.back, other.seen.back]).toEqual([[], [expect.objectContaining({ id: ENTRY, text: "Later" })]]);
     expect(base.records.size).toBe(0);
@@ -1435,11 +1434,13 @@ describe("App.connectOutbox when the conversation moves while it sends", () => {
     const { base, mac, page, gate } = await under("the list");
     await boot(base, mac).outbox.moved(CHAT, ENTRY);
     gate.go();
-    await settle();
+    // Simulate the other tab's absence only after the sending tab has
+    // finished its transaction and released the message.
+    await vi.waitFor(() => expect([...base.records.values()][0]?.lease).toBe(0));
     expect(page.seen.back).toEqual([]);
     for (const value of base.records.values()) value.moved_at -= 6000;
     page.tell({ account: true });
-    await settle(120);
+    await vi.waitFor(() => expect(page.seen.back).toHaveLength(1));
     expect([mac.asked, page.seen.back]).toEqual([[], [expect.objectContaining({ id: ENTRY, text: "Later" })]]);
   });
 
@@ -1469,4 +1470,15 @@ it.each([null, { source: "other", model_id: "plan:chatgpt:astra" }])("delivers t
   expect(mac.begun).toHaveLength(1);
   expect(mac.begun[0].check ?? null).toEqual(check);
   expect(mac.begun[0].question).toBe("First");
+});
+
+it("keeps the draft and asks to send after reconnect when an offline account is unconfirmed", async () => {
+  const mac = computer();
+  mac.providers = { chatgpt: { state: "ready" } };
+  const page = boot(database(), mac);
+  let reason;
+  const stored = await page.outbox.put(CHAT, message(undefined, { device: "mac" }), { refused: words => { reason = words; } });
+  expect(stored).toBe(false);
+  expect(reason).toMatch(/send.*online/i);
+  expect(page.row()).toBeNull();
 });

@@ -1093,3 +1093,34 @@ it("reports sign-in outcomes separately and explains plan errors without claimin
     expect(connect.blocked(connect.devices()[0], plan).words).toContain(expected);
   }
 });
+
+it.each(["shorten", "turns/turn/pick"])("captures the account before fetching authorization for %s", async path => {
+  const mac = computer();
+  mac.providers.chatgpt.sign_in = "a".repeat(24);
+  const { w, connect, calls } = await boot([mac]);
+  const wait = Promise.withResolvers();
+  w.auth.currentUser.getIdToken = vi.fn(() => wait.promise);
+  const response = connect.fetch(`/agent/chats/${OWN}/${path}`, { method: "POST", auth: true, body: "{}" });
+  expect(w.auth.currentUser.getIdToken).toHaveBeenCalledOnce();
+  mac.providers.chatgpt.sign_in = "b".repeat(24);
+  w.auth.currentUser.getIdToken = async () => "fresh";
+  await connect.load({ force: true });
+  wait.resolve("first");
+  await response;
+  const { options } = calls.find(call => call.method === "POST");
+  expect(options.headers.Authorization).toBe("Bearer first");
+  expect(JSON.parse(options.body).sign_in).toBe("a".repeat(24));
+});
+
+it("keeps single-field changes compatible with older task handlers", async () => {
+  const mac = computer({ installs: 2 });
+  mac.providers.chatgpt.sign_in = "a".repeat(24);
+  const { w, connect, calls } = await boot([mac]);
+  w.App.connectKey = { sent: async ({ body }, send) => send(JSON.stringify(body)) };
+  for (const body of [{ enabled: false }, { project_instructions: "Use blue" }]) {
+    await connect.ask(DEVICE, "PATCH", "/planned/job", body, { sign: !!body.project_instructions });
+    expect(JSON.parse(calls.at(-1).options.body)).toEqual(body);
+  }
+  await connect.ask(DEVICE, "PATCH", "/planned/job", { enabled: true }, { sign: true });
+  expect(JSON.parse(calls.at(-1).options.body).sign_in).toBe(mac.providers.chatgpt.sign_in);
+});

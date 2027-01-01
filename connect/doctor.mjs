@@ -221,7 +221,7 @@ export function planChecks(id, status, codex) {
 
   const count = status?.models?.filter(model => model?.id).length || 0;
   if (usable && status.models_stale) add("models", "warn", "models_stale", "models");
-  else if (usable && ["models_empty", "models_unavailable", "network_unreachable"].includes(detail) && !count) add("models", "fail", detail, "models");
+  else if (usable && ["models_empty", "models_unavailable", "claude_models_unconfirmed", "network_unreachable"].includes(detail) && !count) add("models", "fail", detail, "models");
   else if (!usable || status.models === undefined) add("models", "info", "unknown");
   else if (!count) add("models", "fail", "models_empty", "models");
   else add("models", "ok", "models", "", { count });
@@ -342,7 +342,7 @@ export async function examine(options) {
 /** The plans to speak of. One that `waits` (catalog.mjs) is not mentioned to anybody consens has not opened it for. */
 export const plansOf = (live) => PROVIDERS.filter((id) => !CATALOG[id].waits || Boolean(live?.allowed?.includes(id)));
 
-const explained = ["models_empty", "models_unavailable", "models_stale", "browser_failed", "login_expired", "network_unreachable",
+const explained = ["claude_models_unconfirmed", "models_empty", "models_unavailable", "models_stale", "browser_failed", "login_expired", "network_unreachable",
   "claude_api", "claude_free", "claude_plan_unknown", "claude_missing", "claude_broken", "update_manual", "update_failed", "plan_permission", "provider_busy"];
 const loginMessage = detail => detail === "cancelled" ? "cancelled" : detail === "disk_full" ? "no_space"
   : explained.includes(detail) || detail === "not_eligible" ? detail : "provider_error";
