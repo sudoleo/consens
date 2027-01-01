@@ -1,5 +1,5 @@
 {
-  "sources": "d6e4ce3fe5a6",
+  "sources": "053b6063c0ac",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -57,7 +57,6 @@
     "static/css/inbox.css",
     "static/css/landing-chat.css",
     "static/css/landing-plan.css",
-    "static/css/landing-scenes.css",
     "static/css/landing.css",
     "static/css/layout.css",
     "static/css/letter-clouds.css",
@@ -1137,9 +1136,9 @@
   ],
   "styles": {
     "app": "/static/dist/app.882041e7f185.css",
-    "home": "/static/dist/home.d48dba6a03af.css",
-    "landing": "/static/dist/landing.22871f85f1ab.css",
-    "public": "/static/dist/public.7f6b829c60da.css"
+    "home": "/static/dist/home.4f439260d66e.css",
+    "landing": "/static/dist/landing.30198d74901b.css",
+    "public": "/static/dist/public.8cefb4e746f2.css"
   },
   "style_sources": {
     "app": {
@@ -1224,23 +1223,21 @@
     },
     "home": {
       "entry": "static/css/landing-chat.css",
-      "hash": "2d64b4dcb88d",
+      "hash": "d290e7ca2da3",
       "inputs": [
         "static/css/foundation.css",
         "static/css/landing-chat.css",
         "static/css/landing-plan.css",
-        "static/css/landing-scenes.css",
         "static/css/product-base.css",
         "static/css/public-nav.css",
         "static/css/public-tokens.css",
         "static/css/status-palette.css",
-        "static/css/sunday-ride.css",
         "static/css/typography.css"
       ]
     },
     "landing": {
       "entry": "static/css/landing.css",
-      "hash": "efa70d55d56f",
+      "hash": "a9e2470fce76",
       "inputs": [
         "static/css/components-consensus-visuals.css",
         "static/css/foundation.css",
@@ -1254,7 +1251,7 @@
     },
     "public": {
       "entry": "static/css/public-pages.css",
-      "hash": "f3cc2afa5d30",
+      "hash": "ec44ba820365",
       "inputs": [
         "static/css/answer-shapes.css",
         "static/css/code-highlight.css",
@@ -1283,10 +1280,10 @@
     "firebase.541035e1094f.js",
     "head.6a623eb7392c.js",
     "head.856c0c1a635d.js",
+    "home.d48dba6a03af.css",
     "home.fc33bcf24a9c.css",
-    "home.49e48c38296a.css",
+    "landing.22871f85f1ab.css",
     "landing.9f278f94b270.css",
-    "landing.a309bdcf33e1.css",
     "later-account-line.9d704ae4a749.js",
     "later-account-line.fed0ad0f0a0a.js",
     "later-agent-settings.f56ef9b8b494.js",
@@ -1433,7 +1430,7 @@
     "later-workspace-view.ea18344064ac.css",
     "later-workspace-view.4efc4e1d4cf3.js",
     "later-workspace-view.a2f52f0fd530.js",
-    "public.cacb8748d640.css",
-    "public.473b08442e1d.css"
+    "public.7f6b829c60da.css",
+    "public.cacb8748d640.css"
   ]
 }
