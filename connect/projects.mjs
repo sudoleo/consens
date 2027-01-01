@@ -359,19 +359,18 @@ export class Projects {
       await this.rememberDiscard(chat);
       if (twin) {
         this.copies.prepareDiscard(twin.id, lost.snapshot, grown?.branch, kept);
-        try { this.copies.park(twin.id, lost); }
-        catch (error) {
-          this.copies.unpark(twin.id);
-          if (["EACCES", "EBUSY", "EPERM"].includes(error.code)) return { unavailable: true, reason: "copy_busy" };
-          if (error.code === "EXDEV") return { unavailable: true, reason: "copy_volume" };
-          if (error.code === "changed") return { unavailable: true, reason: "copy_uncertain" };
-          throw error;
-        }
+        this.copies.park(twin.id, lost);
       }
       // The intent and the end of the chat's claim must survive a crash together.
       this.store.save({ ...chat, ...(resume ? { apart, resume } : {}), moved: { after: chat.turn_count, ...(twin ? { discarded: twin.id } : {}), ...(consent?.spare ? { spare: true } : {}), ...(kept?.folder ? { kept: kept.folder } : {}), lost: files.slice(0, MOST.most), more: Math.max(0, files.length - MOST.most), ...(lost?.pushed ? { pushed: lost.pushed } : {}), ...(stands ? { stands } : {}), ...(pinned && pinned !== stands ? { pinned } : {}), ...(resume ? grown ? { resumed: true } : { again: true } : {}) } });
     } catch (error) {
-      if (twin && this.store.get(id)?.twin?.id === twin.id) this.copies.unpark(twin.id);
+      if (twin && this.store.get(id)?.twin?.id === twin.id) {
+        this.copies.unpark(twin.id);
+        if (kept?.folder) await removeWorkspace(this.copies.files, kept.folder, kept.made, this.copies.recovery());
+        if (["EACCES", "EBUSY", "EPERM"].includes(error.code)) return { unavailable: true, reason: "copy_busy" };
+        if (error.code === "EXDEV") return { unavailable: true, reason: "copy_volume" };
+        if (error.code === "changed") return { unavailable: true, reason: "copy_uncertain" };
+      }
       throw error;
     }
     if (kept?.folder) this.keeps(id, kept.folder);

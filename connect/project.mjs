@@ -30,7 +30,7 @@ import { keptBack } from "./places.mjs";
 import { noSpace, privateDir, readJson, sweepUnfinished, writeJson } from "./paths.mjs";
 import { hasRecovery, parts } from "./repository.mjs";
 import { slug, Trees } from "./tree.mjs";
-import { contentOf, copyPlain, createTree, createWorkspace, folded, lodges, markOf, openNoLinks, openPlain, openWorkspace, readPlain, recoveryDir, removeWorkspace, retiredBefore, written } from "./workspace.mjs";
+import { contentBlocks, contentOf, copyPlain, createTree, createWorkspace, folded, lodges, markOf, openNoLinks, openPlain, openWorkspace, readPlain, recoveryDir, removeWorkspace, retiredBefore, written } from "./workspace.mjs";
 
 /** Of the project's own files. A folder with more is no project but a whole disk, and copying it would take minutes. */
 const MAX_FILES = 100_000;
@@ -410,7 +410,7 @@ function* scan(folder, roots = [""], indexes = new Set(), repositories = null, e
       const record = fingerprint(name, stat, link);
       const target = indexes.has(name) && stat.isFile() ? index : hash;
       target.update(record);
-      const bytes = stat.isFile() ? contentOf(folder, name) : "";
+      const bytes = stat.isFile() ? yield* contentBlocks(folder, name) : "";
       if (bytes) { target.update(bytes); size += Number(stat.size); }
       if (entries) entries.push({ name, record, bytes, directory: stat.isDirectory(), linked: stat.isSymbolicLink() || (stat.isFile() && stat.nlink !== 1n) });
     } else if (!stat.isDirectory()) throw problem("folder_gone");
@@ -883,7 +883,10 @@ export class Copies {
     for (const [name, file] of files) {
       if (++done % 64 === 0) await setImmediate();
       if (!file.plain) continue;
-      try { file.mark = contentOf(copy.folder, native(name)) + ":" + runs(file); }
+      try {
+        const sum = file.size > 1024 * 1024 ? await this.print(copy.folder, name, file.mark) : contentOf(copy.folder, native(name));
+        file.mark = sum + ":" + runs(file);
+      }
       catch { file.shut = true; file.mark = "shut"; }
     }
     return files;
@@ -1042,7 +1045,9 @@ export class Copies {
     const both = [];
     const past = [];
     const aside = [];
+    let done = 0;
     for (const name of [...names, ...gone].sort()) {
+      if (++done % 48 === 0) await setImmediate();
       const was = respelled.get(name) || name;
       const base = this.base(copy, was);
       const file = now.get(name)?.shut ? "other" : await this.version(copy.folder, name);
@@ -1552,6 +1557,11 @@ export class Copies {
     if (this.ours(copy)) {
       const { removing, snapshot, backup, matches, ...active } = copy;
       this.save(active);
+      try {
+        const receipt = path.join(slot, "record.json");
+        if (!fs.existsSync(saved) && readJson(receipt)?.id === id) fs.unlinkSync(receipt);
+        fs.rmdirSync(slot);
+      } catch { /* a changed or inaccessible slot stays */ }
     }
   }
 

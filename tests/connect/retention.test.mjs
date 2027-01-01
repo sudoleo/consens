@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { editor } from "./open_editor.mjs";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-import { besides, exchange, look, mend } from "../../connect/exchange.mjs";
+import { editor } from "./open_editor.mjs";
+import { besides, look, mend } from "../../connect/exchange.mjs";
 import { Copies } from "../../connect/project.mjs";
 import { Repository } from "../../connect/repository.mjs";
 import { markOf } from "../../connect/workspace.mjs";

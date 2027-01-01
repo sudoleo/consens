@@ -295,6 +295,14 @@ const within = (name) => (typeof name === "string" && name && !path.isAbsolute(n
 
 // A size and timestamp can be restored by a copy or by an editor.
 export function contentOf(folder, name) {
+  const reading = contentBlocks(folder, name);
+  let step = reading.next();
+  while (!step.done) step = reading.next();
+  return step.value;
+}
+
+// Inventory scans can yield even while hashing one large file.
+export function* contentBlocks(folder, name) {
   const file = openNoLinks(folder, name, fs.constants.O_RDONLY);
   try {
     const stat = fs.fstatSync(file);
@@ -305,6 +313,7 @@ export function contentOf(folder, name) {
       hash.update(buffer.subarray(0, got));
       total += got;
       if (total > stat.size) throw new Error("changed");
+      if (total < stat.size && total % (1024 * 1024) === 0) yield;
     }
     if (total !== stat.size || markOf(stat) !== markOf(fs.fstatSync(file))) throw new Error("changed");
     return hash.digest("hex");

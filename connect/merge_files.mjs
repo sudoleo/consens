@@ -84,6 +84,7 @@ export class MergeFiles {
   }
 
   async prepare(ask, head, next) {
+    if (fs.statSync(this.project).dev !== fs.statSync(this.common).dev) throw problem("merge_volume");
     // Windows can refuse to rename a directory containing an open file.
     // Publish the location first so even an interrupted move is discoverable.
     fs.writeFileSync(this.marker, path.basename(this.dir), { flag: "wx", mode: 0o600 });
@@ -213,7 +214,10 @@ export class MergeFiles {
       if (failed) throw problem("merge_recover");
     }
     if (!this.rows.some(row => row.moved || row.installed)) {
-      await fs.promises.rm(this.dir, { recursive: true, maxRetries: 3 });
+      // Only remove an empty probe area. Keep an interrupted checkout.
+      const probe = path.join(this.dir, "probe");
+      if (exists(probe)?.isFile() && !exists(probe + ".link") && exists(probe).size === 0) fs.unlinkSync(probe);
+      try { fs.rmdirSync(this.dir); } catch { /* incomplete preparation */ }
     } else if (committed) {
       const file = path.join(this.dir, "complete");
       fs.writeFileSync(file, JSON.stringify({ saved: Date.now(), plan: contentOf(this.dir, "plan.json") }), { flag: "wx", mode: 0o600 });

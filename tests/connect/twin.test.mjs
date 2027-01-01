@@ -1706,9 +1706,15 @@ test("retention: confirmed discard of more than 300 drafts keeps the entire fold
   const { post, copy, app, chat } = await twin(t);
   const folder = copy();
   for (let i = 0; i < 301; i++) fs.writeFileSync(path.join(folder, "file" + i), "unique " + i);
-  const preview = (await post("drop", { wait: true })).json;
+  const discard = async body => {
+    let answer = await post("drop", { ...body, wait: true });
+    while (answer.status === 202) answer = await post("drop", { check: answer.json.check });
+    return answer;
+  };
+  const preview = (await discard({})).json;
   assert.equal(preview.files, 301);
-  const done = await post("drop", { ...consent(preview), wait: true });
+  assert.equal(preview.whole, true);
+  const done = await discard(consent(preview));
   assert.equal(done.status, 200);
   assert.equal(app.store.get(chat).twin, undefined);
   const root = app.runs.projects.copies.recovery();

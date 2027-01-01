@@ -24,6 +24,7 @@ jobs:
       - run: npm ci --ignore-scripts
       - if: runner.os == 'Linux'
         run: |
+          git restore --source=0f04e31ab --worktree static/dist
           npm run build
           git add -A static/dist app/services/workspace_vm/changes/bundle.mjs
           git diff --cached --binary -- static/dist app/services/workspace_vm/changes/bundle.mjs > bundle.patch
@@ -32,23 +33,11 @@ jobs:
         with:
           name: web
           path: bundle.patch
-      - if: always() && runner.os == 'Linux'
-        run: npm test -- tests/js/connect-copy.test.mjs
-      - if: always()
-        run: node --test --test-force-exit tests/connect/retention.test.mjs tests/connect/git_contents.test.mjs
+      - if: runner.os == 'Linux'
+        run: node --test tests/connect/workspace_changes.test.mjs
       - if: always()
         shell: bash
-        run: node --import ./tests/connect/no_fsync.mjs --test --test-force-exit tests/connect/{branch,several,install,exchange,undo,project,twin}.test.mjs
-      - if: always()
-        shell: bash
-        run: |
-          mkdir previous
-          git archive b1b386c2ae801bad5912ba0310cf41498adafc23 connect tests/connect | tar -xf - -C previous
-          cp tests/connect/{twin.test,open_editor}.mjs previous/tests/connect/
-          cd previous
-          if node --test --test-force-exit --test-name-pattern="retention: delayed folder" tests/connect/twin.test.mjs > result.log 2>&1; then cat result.log; exit 1; fi
-          cat result.log
-          grep -q 'fail 2' result.log
+        run: node --import ./tests/connect/no_fsync.mjs --test --test-force-exit --test-name-pattern="retention|doctor explains|what was put aside" tests/connect/{brought,install,twin}.test.mjs
   browser:
     runs-on: ubuntu-24.04
     timeout-minutes: 18

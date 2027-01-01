@@ -4033,7 +4033,6 @@
    "1 file is only in this worktree and not committed.",
    "A file has a different version staged in Git. Both versions are still in the chat’s folder. Check the file and save the version you want in Git before trying again.",
    "A folder of its own for this chat",
-   "A merge was interrupted. Stop editing and keep the project and its copy. Check the files and the backup in the Git folder under consens-merge before continuing.",
    "Also changed in the project",
    "Apply changes to your project?",
    "At least one answer uses a folder copy. Choose an answer. Open “Chat details”, review the changes and choose “Bring into the project”. Only the files are transferred.",
@@ -4125,7 +4124,14 @@
    "{count} commits are on the branch {branch}.",
    "{count} commits stay in the copy.",
    "{count} files are in this chat’s own folder now, not in your project yet.",
-   "{count} files are only in this worktree and not committed."
+   "{count} files are only in this worktree and not committed.",
+   "Checking changes…",
+   "Checking file contents… You can keep using the chat.",
+   "Checking files… You can keep using the chat.",
+   "Connect couldn’t safely replace {files}. Nothing was overwritten. Check those files in your project before trying again.",
+   "Connect may still be working. Open Chat details to check the result before trying again.",
+   "This drive can’t safely replace files. Use a project folder on a drive that supports hard links.",
+   "A merge was interrupted. Keep the project and its copy. In the Git folder, open consens-merge to find the backup. Check both versions before continuing."
   ],
   "plan-git": [
    "1 answer not checked",
@@ -5067,6 +5073,14 @@
    "This model isn’t available right now",
    "Your own plans aren’t available for this account yet.",
    "{name}: does not respond properly right now ({detail})."
+  ],
+  "plan-copies-end": [
+   "Connect couldn’t move the folder. Close programs using the copy, then discard it again.",
+   "Connect sets the folder aside for at least 24 hours (about {size} MB). Files without a verified copy stay on this computer.",
+   "Connect will keep the whole folder. Open Connect diagnostics to find the backup and see how much space it uses.",
+   "The copy and its backup folder are on different drives. Keep the copy and move your files to the project manually.",
+   "The folder is set aside. This chat now works in the project.",
+   "This includes node_modules. Check the recovery folder before deleting any packages."
   ]
  },
  "sources": {

@@ -363,7 +363,7 @@ test("doctor explains why a different folder was spared", async (t) => {
   const paths = place(t);
   connected(paths);
   const folder = path.join(readDevice(paths).dir, "recovery");
-  fs.mkdirSync(folder);
+  fs.mkdirSync(folder, { recursive: true });
   fs.writeFileSync(path.join(folder, "saved"), "only here");
   const door = await listen(paths, { status: () => ({ online: true, keptOther: true }) });
   t.after(() => door.close());

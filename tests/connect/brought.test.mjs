@@ -159,7 +159,11 @@ test("what was put aside goes again where the copy could not be given up", async
   t.mock.method(app.runs.projects.copies, "prepareDiscard", () => { throw Object.assign(new Error("full"), { code: "ENOSPC" }); });
   await after(4);
   assert.equal(twin().folder, folder);
-  assert.deepEqual(fs.readdirSync(app.runs.projects.copies.files).filter((name) => name.includes("Rest")), []);
+  const { copies } = app.runs.projects;
+  assert.deepEqual(fs.readdirSync(copies.files).filter((name) => name.includes("Rest")), []);
+  const recovery = copies.recovery();
+  const slot = fs.readdirSync(recovery).find(name => name.startsWith("unfinished-"));
+  assert.equal(fs.readFileSync(path.join(recovery, slot, "files", "small.txt"), "utf8"), "only here");
 });
 
 test("a small rest only the copy has is put aside after three days, and only then the copy goes", async (t) => {
