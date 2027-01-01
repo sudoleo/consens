@@ -60,21 +60,18 @@ test("new ones join those that are open, the same wording replaces, and a fourth
   assert.equal(leave({}, second, { withdraw: [second.add[0].id] }).add.length, 1);
 });
 
-test("the person's words settle all, a tap only its own, and nobody's message none", () => {
+test("a tap settles its own question, and whatever else is written none", () => {
   const chat = kept({ id: "c" }, { id: "t" }, leave({}, none, { questions: [MAC, ICON] }));
   const [mac, icon] = openIn(chat);
-  assert.equal(spoken(chat).chat.questions, undefined);
-  assert.deepEqual(openIn(spoken(chat, { answers: [mac.id] }).chat), [icon]);
-  assert.deepEqual(openIn(spoken(chat, { silent: true }).chat), [mac, icon]);
-  assert.match(questionsNote(spoken(chat).told), /wrote this message instead.*leave it again/);
-  assert.match(questionsNote(spoken(chat, { answers: [mac.id] }).told), new RegExp(`Still open.*${icon.id} "Welches Symbol\\?"`));
-  assert.doesNotMatch(questionsNote(spoken(chat, { answers: [mac.id] }).told), /instead/);
-  assert.match(questionsNote(spoken(chat, { silent: true }).told), /writes to you meanwhile/);
+  assert.deepEqual(openIn(spoken(chat).chat), [mac, icon]);
+  assert.deepEqual(openIn(spoken(chat, [mac.id]).chat), [icon]);
+  assert.match(questionsNote(spoken(chat).told), new RegExp(`Still open.*${mac.id}.*${icon.id}.*withdraw it with`));
+  assert.match(questionsNote(spoken(chat, [mac.id]).told), new RegExp(`Still open to the person from before: ${icon.id} "Welches Symbol\\?"`));
   assert.equal(questionsNote(spoken({}).told), "");
   const shut = closing(chat, [mac.id], true);
   assert.deepEqual(shownOpen(shut).map(({ id }) => id), [icon.id]);
   assert.deepEqual(shownOpen(closing(shut, [mac.id], false)).map(({ id }) => id), [mac.id, icon.id]);
-  assert.match(questionsNote(spoken(shut, { answers: [icon.id] }).told), /closed without an answer: "Schutz/);
+  assert.match(questionsNote(spoken(shut, [icon.id]).told), /closed without an answer: "Schutz/);
   assert.equal(closing(chat, ["00000000"], true), null);
   for (const nothing of [{ ...chat, temporary: true }, { ...chat, parent: {} }]) assert.deepEqual(shownOpen(nothing), []);
 });
@@ -92,7 +89,7 @@ test("the answer keeps its questions as text, for whoever cannot show them", () 
 });
 
 test("they stand in the answer, the list and a message, and go once one is tapped", async (t) => {
-  const { server, app, ask, say, turns, open, heard } = await setup(t);
+  const { server, app, ask, say, use, turns, open, heard } = await setup(t);
   const chat = await newChat(server);
   await ask(chat, [MAC, ICON]);
   const [turn] = await turns(chat), [mac, icon] = await open(chat);
@@ -113,7 +110,12 @@ test("they stand in the answer, the list and a message, and go once one is tappe
   assert.deepEqual((await turns(chat))[1].agent_settings.answers, [mac.id]);
   assert.deepEqual(news(server).filter(([, kind]) => kind === "over"), []);
 
-  await say(chat, "Nadel", { answers: [icon.id] });
+  // Something else altogether: nobody loses the question by it, and the model hears that it is open.
+  await say(chat, "Mach mal das Logo größer");
+  assert.deepEqual((await open(chat)).map(({ id }) => id), [icon.id]);
+  assert.match(heard().at(-1), new RegExp(`Logo größer[^]*Still open to the person from before: ${icon.id}[^]*withdraw it`));
+  // Answered in passing: the model takes it back, and the sign goes with the end of that answer.
+  await use(chat, [["leave_questions", { withdraw: [icon.id] }]]);
   assert.deepEqual(await open(chat), []);
   await until(() => news(server).some(([, kind]) => kind === "over"));
 });
@@ -169,8 +171,11 @@ test("said into a running answer it is settled at once, for good once read, and 
   const run = app.runs.running.get(chat);
   assert.equal((await server.ask("DELETE", `${notes}/${id}`)).status, 200);
   assert.deepEqual((await open(chat)).map((one) => one.id), [mac.id], "taken back before the model read it");
-  // In their own words, and read: that settles what is open.
-  assert.equal((await browser.send(server, `POST ${notes}`, { text: "Ja, und leg los", note_id: "ef".repeat(6) })).status, 200);
+  // Other words leave it open, also once they are read.
+  assert.equal((await browser.send(server, `POST ${notes}`, { text: "Mach mal das Logo größer", note_id: "12".repeat(6) })).status, 200);
+  app.runs.delivered(run, "12".repeat(6));
+  assert.deepEqual((await open(chat)).map((one) => one.id), [mac.id]);
+  assert.equal((await browser.send(server, `POST ${notes}`, { ...note, note_id: "ef".repeat(6) })).status, 200);
   assert.deepEqual(await open(chat), []);
   app.runs.delivered(run, "ef".repeat(6));
   assert.equal(app.store.get(chat).questions, undefined);
@@ -215,7 +220,7 @@ test("a task brings its question to the project chat, which asks the person; its
   assert.deepEqual(await open(task.id), []);
   assert.equal((await open(main)).length, 1, "the report woke it and left the question open");
   assert.equal((await turns(main)).length, 3);
-  assert.match(heard().find((text) => text.startsWith("[Written by the app")), /Still open to the person from before[^]*writes to you meanwhile/);
+  assert.match(heard().find((text) => text.startsWith("[Written by the app")), /Still open to the person from before[^]*withdraw it with/);
   assert.deepEqual(news(server).filter(([chat]) => chat === task.id), []);
   // Once the person talks to the task themselves it asks them itself.
   await ask(task.id, [MAC]);

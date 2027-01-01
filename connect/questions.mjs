@@ -4,8 +4,8 @@
  * "Offene Fragen"). Nothing waits for them, unlike a question of asking.mjs.
  *
  * They belong to the chat, not to the answer: whatever wakes the chat
- * meanwhile, they stay until the person answers, writes or closes them, or the
- * model takes them back. `chat.questions` is the only place that knows it.
+ * meanwhile, they stay until the person answers or closes them, or the model
+ * takes them back. `chat.questions` is the only place that knows it.
  * What the person picks is a message like any other. It allows nothing.
  */
 import { randomBytes } from "node:crypto";
@@ -91,31 +91,30 @@ export function answerable(chat, ids, last = null) {
 export const readAnswers = (value) => (value === undefined ? null : Array.isArray(value) && value.length && value.length <= MOST_OPEN && new Set(value).size === value.length && value.every((id) => ID.test(id)) ? value : false);
 
 /**
- * What a message does to them as its answer begins. The person's own words
- * settle all of them, for they saw the questions and wrote instead; `answers`
- * names those they tapped, and the others stay. Nobody spoke: they all stay.
- * `told` is what the model hears of it.
+ * What a message does to them as its answer begins: `answers` names those the
+ * person tapped, and all others stay. Words of their own settle none by
+ * themselves, for in a chat that hands out work the next message is mostly
+ * about something else, and nobody would notice a question that went with it.
+ * Whether they answered one, the model says with `withdraw`. `told` is what it
+ * hears of them.
  */
-export function spoken(chat, { silent = false, answers = null } = {}) {
-  const all = chat.questions || [], open = openIn(chat);
-  const closed = all.filter((one) => one.closed);
-  const settled = silent ? [] : answers ? open.filter(({ id }) => answers.includes(id)) : open;
-  const stay = all.filter((one) => !closed.includes(one) && !settled.includes(one));
-  return { chat: withQuestions(chat, stay), told: { closed, instead: answers ? [] : settled, open: openIn({ questions: stay }), silent } };
+export function spoken(chat, answers = null) {
+  const all = chat.questions || [], closed = all.filter((one) => one.closed);
+  const stay = all.filter((one) => !one.closed && !(!one.note && answers?.includes(one.id)));
+  return { chat: withQuestions(chat, stay), told: { closed, open: openIn({ questions: stay }) } };
 }
 
-export function questionsNote({ closed = [], instead = [], open = [], silent = false } = {}) {
+export function questionsNote({ closed = [], open = [] } = {}) {
   const words = [
-    instead.length && `You had left open: ${instead.map(({ question }) => JSON.stringify(question)).join(", ")}. The person wrote this message instead of tapping an answer, so these count as answered and are no longer shown. If one is still undecided and still matters, leave it again with \`${TOOL}\`.`,
     closed.length && `The person closed without an answer: ${closed.map(({ question }) => JSON.stringify(question)).join(", ")}. Do not ask this again unless something new makes it necessary.`,
-    open.length && `Still open to the person from before: ${named(open)}. They stay where the person sees them, so do not repeat them. Withdraw one with \`${TOOL}\` as soon as it is settled or no longer matters.${silent ? " If the person writes to you meanwhile, that counts as their answer to them." : ""}`,
+    open.length && `Still open to the person from before: ${named(open)}. They stay where the person sees them, so do not repeat them. If something said since answers one, also in passing, or makes it pointless, withdraw it with \`${TOOL}\` in this answer, or it goes on asking.`,
   ].filter(Boolean);
   return words.length ? `\n\n[consens, written by the app: ${words.join(" ")}]` : "";
 }
 
-/** The person said something while an answer runs: what it settles is out of their sight, and gone once the model has read it. */
+/** The person answered some while an answer runs: they are out of their sight, and gone once the model has read that. */
 export function claimed(chat, note, answers) {
-  const taken = openIn(chat).filter(({ id }) => !answers || answers.includes(id)).map(({ id }) => id);
+  const taken = openIn(chat).filter(({ id }) => answers.includes(id)).map(({ id }) => id);
   return taken.length ? { ...chat, questions: chat.questions.map((one) => (taken.includes(one.id) ? { ...one, note } : one)) } : null;
 }
 export const claimedBy = (chat, note) => Boolean(chat?.questions?.some((one) => one.note === note));
@@ -173,7 +172,7 @@ For decisions only the person can make, whose answer changes what happens next a
               },
             },
           },
-          withdraw: { type: "array", items: { type: "string" }, description: "Ids of open questions that are settled or no longer matter." },
+          withdraw: { type: "array", items: { type: "string" }, description: "Ids of open questions that are settled, also by what the person wrote without tapping, or no longer matter." },
         },
       },
       annotations: { title: "Leave questions", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
@@ -220,7 +219,7 @@ For decisions only the person can make, whose answer changes what happens next a
     if (openIn(before).length && !openIn(chat).length) this.runs.news.settled(chat.id);
   }
 
-  /** What the person wrote into a running answer. `read` once the model has it. */
+  /** What the person answered into a running answer. `read` once the model has it. */
   said(chatId, note, answers) {
     const chat = this.runs.store.get(chatId), next = chat && claimed(chat, note, answers);
     // Several models read it, each for itself.

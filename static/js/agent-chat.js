@@ -11,7 +11,7 @@
   // What of the message being written came from the microphone (dictated-text.js).
   const spokenNow = () => [...App.dictated.pieces(questionField()), ...(App.quote?.spoken?.() || [])];
   // What a message keeps beside its words on every way it takes. `answers`: the open questions it
-  // answers, no others (open-questions.js); without it what somebody writes answers all of them.
+  // answers (open-questions.js). Other words answer none by themselves.
   const heard = item => ({ ...(item?.spoken?.length ? { spoken: item.spoken } : {}), ...(item?.answers?.length ? { answers: item.answers } : {}) });
   let catalog = null;
   let catalogOwner = "";
@@ -2886,7 +2886,7 @@
     return `/agent/chats/${encodeURIComponent(context.metadata.chatId)}/requests/${encodeURIComponent(context.requestIdentity)}/notes`;
   }
   // Taken back, what it answered is open again.
-  const noteUrl = (context, id) => `${notesUrl(context)}/${encodeURIComponent(id)}${planRun(context) || context.config?.temporary || !context.bookmark?.id ? "" : `?bookmark_id=${encodeURIComponent(context.bookmark.id)}`}`;
+  const noteUrl = (context, { noteId, answers }) => `${notesUrl(context)}/${encodeURIComponent(noteId)}${!answers?.length || planRun(context) ? "" : `?bookmark_id=${encodeURIComponent(context.bookmark.id)}`}`;
   // getAttachmentsPayload creates fresh objects. Identify the originals in
   // the tray, never a later file with the same name or even the same bytes.
   const originalsInTray = () => (window.pendingAttachments || []).filter(file => !file.previewOnly && file.data);
@@ -2969,7 +2969,7 @@
       const response = await chatFetch(notesUrl(context), { method: "POST",
         body: JSON.stringify({ ...words, note_id: item.noteId, ...(item.spoken?.length ? { dictated: true } : {}), ...(item.answers?.length ? { answers: item.answers } : {}),
           // At consens the open questions stand on the list entry; a computer knows its chat's.
-          ...(planRun(context) || context.config.temporary ? {} : { bookmark_id: context.bookmark.id }), ...(item.now ? { now: true } : {}) }),
+          ...(!item.answers?.length || planRun(context) ? {} : { bookmark_id: context.bookmark.id }), ...(item.now ? { now: true } : {}) }),
         headers });
       // Taken, also when the answer that says so breaks off on its way.
       const data = response.ok ? await response.json().catch(() => null) || {} : null;
@@ -3292,7 +3292,7 @@
     try {
       const token = await window.auth.currentUser.getIdToken();
       return await App.withRequestDeadline(async signal => {
-        const response = await chatFetch(noteUrl(context, item.noteId),
+        const response = await chatFetch(noteUrl(context, item),
           { method: "DELETE", signal, headers: { Authorization: `Bearer ${token}` } });
         // An empty 200 or an HTML sign-in page is no receipt. Resuming
         // without one could send a message the agent has already read.
@@ -6066,7 +6066,7 @@
     const input = questionField();
     const draft = paused ? paused.item.text : retry ? retry.question : input?.value || "";
     const { spoken = [], answers: answered = [] } = paused ? paused.item : retry ? spokenOf(retry) : { spoken: spokenNow(),
-      ...(following?.text === draft && following.items?.every(item => item.answers) ? { answers: following.items.flatMap(item => item.answers) } : {}) };
+      ...(following?.text === draft ? { answers: following.items?.flatMap(item => item.answers || []) } : {}) };
     const chat = openChat();
     const selected = retry ? undefined : messageFiles(chat, paused?.item);
     if (selected === null) { App.showPopup?.(checkPausedFiles); return; }
@@ -6262,7 +6262,7 @@
             ...(several.length ? { several: several.map(entry => ({ model_id: entry.model_id, label: entry.label,
               reasoning_effort: effortFor(entry, settings.reasoning_effort) })) } : {}) },
           // unsent: until the request goes out (composer-drafts.js).
-          metadata: { chatReviewers, check, lineup, unsent: true, ...heard({ spoken, answers }), ...(basis && !retry?.resume ? { settles: answers.length ? answers : App.openQuestions?.of(basis.bookmarkId).map(({ id }) => id) } : {}), draftQuestion: paused ? "" : draft, quotedContext: retry || paused ? '' : App.quote?.snapshot?.() ?? App.quote?.text?.() ?? '',
+          metadata: { chatReviewers, check, lineup, unsent: true, ...heard({ spoken, answers }), ...(basis && answers.length ? { settles: answers } : {}), draftQuestion: paused ? "" : draft, quotedContext: retry || paused ? '' : App.quote?.snapshot?.() ?? App.quote?.text?.() ?? '',
             ...(retry ? { fileIds: retry.fileIds } : {}), ...(replaces ? { replaces } : {}), ...(undecided ? { undecided } : {}), ...(waited ? { sends: waited.notes } : {}),
             ...(nextPaused ? { nextPaused } : {}),
             ...(temporaryToken ? { temporaryToken } : {}),
@@ -6370,8 +6370,6 @@
         if (chatId) selections.set(`${catalogOwner}:${chatId}`, settings);
         // Nothing goes on by itself there any more.
         App.planLater?.leave(old, basis.currentTurn);
-        const left = App.openQuestions?.of(basis.bookmarkId) || [];
-        if (left.length) App.openQuestions.close(basis.bookmarkId, left.map(({ id }) => id));
         App.connectOutbox?.moved(old, context.bookmark.id);
       }
       // Stop, live replay and the outbox need the same id even if the

@@ -64,14 +64,13 @@ def test_new_ones_join_the_same_wording_replaces_and_a_fourth_has_to_make_room()
         aq.leave(before, NONE, [], [])
 
 
-def test_words_settle_all_a_tap_its_own_and_nobody_none():
+def test_a_tap_settles_its_own_and_whatever_else_is_written_none():
     entry = entry_with(MAC, ICON)
     stay, settled, told = aq.spoken(entry)
-    assert stay == [] and len(settled) == 2 and "wrote this message instead" in aq.note(told)
-    stay, settled, told = aq.spoken(entry, answers=["00000000"])
-    assert [one["id"] for one in stay] == ["00000001"] and "instead" not in aq.note(told)
+    assert stay == entry[aq.FIELD] and settled == [] and "withdraw it with leave_questions" in aq.note(told)
+    stay, settled, told = aq.spoken(entry, ["00000000"])
+    assert [one["id"] for one in stay] == ["00000001"] and [one["id"] for one in settled] == ["00000000"]
     assert 'Still open to the user from before: 00000001 "Welches Symbol?"' in aq.note(told)
-    assert aq.spoken(entry, silent=True)[:2] == (entry[aq.FIELD], [])
     shut = {**entry, aq.FIELD: [{**entry[aq.FIELD][0], "closed": True}, entry[aq.FIELD][1]]}
     assert [one["id"] for one in aq.meta(shut)["questions"]] == ["00000001"]
     assert 'closed without an answer: "Mac live?"' in aq.note(aq.spoken(shut)[2])
@@ -119,6 +118,8 @@ def test_two_pages_answer_once_and_a_failed_message_can_come_again(database):
     database.documents[key].update(aq.after_turn(database.documents[key], turn(status="failed", request="r3")))
     aq.begin(database, UID, ENTRY, CHAT, "r4", first)
     aq.begin(database, UID, ENTRY, CHAT, "r5")
+    assert ids(database) == ["00000001"] and not database.over, "other words answer nothing"
+    aq.begin(database, UID, ENTRY, CHAT, "r5", second)
     assert ids(database) == [] and database.over == [ENTRY]
     with pytest.raises(aq.QuestionsChanged):
         aq.begin(database, UID, ENTRY, CHAT, "r6", second)
@@ -132,7 +133,7 @@ def test_words_into_a_running_answer_settle_once_they_are_read(database):
         aq.said(database, UID, ENTRY, CHAT, "b" * 12, ["00000000"])
     aq.heard(database, UID, ENTRY, CHAT, "a" * 12, taken_back=True)
     assert ids(database) == ["00000000", "00000001"]
-    aq.said(database, UID, ENTRY, CHAT, "c" * 12)
+    aq.said(database, UID, ENTRY, CHAT, "c" * 12, ["00000000", "00000001"])
     assert ids(database) == [] and database.over == [ENTRY]
     entry = database.documents[("users", UID, "bookmarks", ENTRY)]
     assert len(aq.after_turn(entry, turn())[aq.FIELD]) == 2, "nobody read it, so they are open again"
@@ -203,9 +204,12 @@ def test_from_the_answer_to_the_next_message(api, monkeypatch):  # noqa: F811
     assert "Still open to the user from before" in json.dumps(calls[-1]["messages"])
     again = send("Stern", "r3", answers=["aaaaaaaa"])
     assert again.status_code == 409 and again.json()["code"] == "questions_changed"
-    third = final(send("Mach weiter", "r4"))
-    assert "questions" not in third["bookmark_meta"] and told == ["bm"]
-    assert "wrote this message instead" in json.dumps(calls[-1]["messages"])
+    third = final(send("Mach mal etwas anderes", "r4"))
+    assert [one["id"] for one in third["bookmark_meta"]["questions"]] == ["bbbbbbbb"] and told == []
+    assert "or it goes on asking" in json.dumps(calls[-1]["messages"])
+    left.append({"ids": [], "text": "", "asked": [], "withdrawn": ["bbbbbbbb"]})
+    fourth = final(send("Ja, a passt", "r6"))
+    assert "questions" not in fourth["bookmark_meta"] and told == ["bm"]
     assert send("x", "r5", answers=["../nope"]).status_code == 422
 
 

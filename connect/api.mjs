@@ -1251,7 +1251,7 @@ export class Api {
     if (run && !this.access.enter(asked, { access: run.place.access, always: keyed(owner) }).signed) this.runs.unsigned(id);
     if (await this.runs.note(id, request, { id: note, text, dictated: body.dictated === true, images })) {
       this.fixer.spoken(owner.id);
-      if (!repeated && !owner.parent && owner.id === id) this.runs.questions.said(id, note, answers);
+      if (answers && !repeated && !owner.parent && owner.id === id) this.runs.questions.said(id, note, answers);
       if (body.now !== true) return json(200, { status: "added", id: note });
       const now = await this.runs.hurry(id, note);
       return json(200, { status: now ? "added" : "waiting", id: note, now });

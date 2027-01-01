@@ -364,7 +364,7 @@ export class Runs {
     const proofs = keyed({ ...chat, project }) || keyed(this.owner(chatId));
     // The program that is ready was begun with what held before.
     if (moved || coordinates || proofs !== keyed(chat)) this.closeWarm(chatId);
-    const asked = parent ? null : spoken(chat, { silent: unprompted || resume, answers });
+    const asked = parent ? null : spoken(chat, unprompted || resume ? null : answers);
     const wasOpen = asked && openIn(chat).length > 0, settles = asked && asked.chat.questions?.length !== chat.questions?.length;
     if (asked) chat = asked.chat;
     const position = chat.turn_count + 1;

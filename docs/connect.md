@@ -4593,8 +4593,9 @@ weitergeht, fragt die KI weiter mit einer [Rückfrage](#rückfragen).
   geplante Läufe und Fortsetzungen lassen sie stehen, ebenso Lesen und Erledigen anderer Zeichen. Höchstens drei sind offen, jede
   mit zwei bis vier Antworten, die empfohlene zuerst. Gleicher Wortlaut ersetzt die alte, und `withdraw` nimmt eine zurück.
 - **Eine Antwort ist eine Nachricht in Worten und erlaubt nichts.** Sie geht als gewöhnliches `POST /agent` oder als Notiz in
-  die laufende Antwort, mit `answers: [Kennungen]` (8 Hex-Zeichen). Ohne `answers` erledigen die eigenen Worte des Nutzers alle; die KI
-  erfährt das und kann eine neu stellen. Freigaben haben nur ihren eigenen Weg (`…/hold`). Wo eine Nachricht eine [Unterschrift](#unterschrift) braucht, braucht auch diese eine.
+  die laufende Antwort, mit `answers: [Kennungen]` (8 Hex-Zeichen). Alle anderen bleiben offen, auch wenn der Nutzer
+  etwas schreibt: In einem Projektchat ist das meist etwas Neues, und eine so verschwundene Frage vermisst niemand. Die KI hört mit jeder Nachricht, was
+  noch offen ist, und nimmt zurück, was sich nebenbei erledigt hat; vergisst sie es, schließt der Nutzer die Frage mit einem Klick. Freigaben haben nur ihren eigenen Weg (`…/hold`). Wo eine Nachricht eine [Unterschrift](#unterschrift) braucht, braucht auch diese eine.
 - **Nie zweimal:** Ist eine der genannten nicht mehr offen, kommt 409 `questions_changed`, und nichts beginnt. Dieselbe Nachricht noch
   einmal ist wieder dieselbe, und nach einem Fehlschlag gelten ihre Antworten weiter. Eine Notiz nimmt ihre Fragen sofort weg
   (`note`); liest die KI sie nicht mehr oder holt der Nutzer sie zurück, sind sie wieder offen.

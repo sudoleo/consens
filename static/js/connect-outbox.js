@@ -213,8 +213,7 @@
       if (isNew(chatId) && !old.auto_workspace) delete fresh.auto_workspace;
       return { ...rest, ...fresh, text: App.quote?.join?.([old.text, fresh.text], [old.files, fresh.files]) ?? [old.text, fresh.text].join("\n\n"), files,
         spoken: [...(old.spoken || []), ...(fresh.spoken || [])],
-        // With other words beside them it is a message of its own, which answers all that is open.
-        answers: old.answers && fresh.answers ? [...old.answers, ...fresh.answers] : undefined };
+        answers: old.answers || fresh.answers ? [...(old.answers || []), ...(fresh.answers || [])] : undefined };
     });
     // Nobody is left to tell.
     if (whose && !holds(whose)) return true;

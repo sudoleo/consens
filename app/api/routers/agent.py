@@ -264,8 +264,8 @@ class AgentRequest(BaseModel):
     resume_turn_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{1,128}$")
 
     # The open questions of the chat this message answers, by their ids: the
-    # user tapped them under the newest answer (agent_questions.py). Without
-    # any their own words settle all of them. No part of the request's identity.
+    # user tapped them under the newest answer (agent_questions.py). All others
+    # stay open, whatever they wrote. No part of the request's identity.
     answers: list[str] | None = Field(default=None, min_length=1, max_length=agent_questions.MOST_OPEN)
 
     @field_validator("answers")
@@ -333,10 +333,11 @@ def _save_bookmark(uid, payload, store, turn, *, quiet=False, started=False, ext
             if quiet or started:
                 return _bookmark_meta(payload.bookmark_id, existing.to_dict())
 
-    kept = None
+    kept, asked = None, False
 
     def current_guard(current):
-        nonlocal kept
+        nonlocal kept, asked
+        asked = bool(news and agent_questions.open_in(current))
         if not current:
             return True
         if current.get("chat_id") != payload.chat_id:
@@ -379,6 +380,9 @@ def _save_bookmark(uid, payload, store, turn, *, quiet=False, started=False, ext
         if kept is None:
             raise
         bookmark = kept
+    if asked and not agent_questions.open_in(bookmark):
+        # The model withdrew the last one itself: no device goes on asking.
+        push.over(uid, payload.bookmark_id)
     return _bookmark_meta(payload.bookmark_id, bookmark)
 
 
@@ -967,9 +971,9 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None, errand=""):
         # that begins by itself or goes on settles nothing: nobody spoke.
         entry = (bookmark.to_dict() or {}) if bookmark.exists else {}
         asks = not (beside or temporary or watch_run or errand)
-        nobody = bool(payload.resume_turn_id)
+        tapped = None if payload.resume_turn_id else payload.answers
         if asks and entry.get(agent_questions.FIELD):
-            told = agent_questions.note(agent_questions.spoken(entry, silent=nobody, answers=payload.answers)[2])
+            told = agent_questions.note(agent_questions.spoken(entry, tapped)[2])
             if told:
                 app_context += "\n" + told
         findings_to_agent = payload.findings_to_agent and reviewers != "off"
@@ -1003,7 +1007,7 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None, errand=""):
                           "memory": memory.settings(),
                           "answer_mode": "merged",
                           "selection": {"model_id": payload.model_id, "reasoning_effort": payload.reasoning_effort}}
-        if asks and not nobody and (payload.answers or entry.get(agent_questions.FIELD)):
+        if asks and not payload.resume_turn_id and (payload.answers or entry.get(agent_questions.FIELD)):
             agent_questions.begin(db_firestore, uid, payload.bookmark_id, payload.chat_id, payload.client_request_id, payload.answers)
             settled = True
         turn = store.create_turn(
@@ -1063,8 +1067,7 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None, errand=""):
                          chat_sources=chat_sources, reviewers=reviewers, temporary=temporary,
                          findings_to_agent=findings_to_agent,
                          suggest_next=payload.suggest_next,
-                         open_questions={agent_questions.FIELD: agent_questions.spoken(
-                             entry, silent=nobody, answers=payload.answers)[0]} if asks else None,
+                         open_questions={agent_questions.FIELD: agent_questions.spoken(entry, tapped)[0]} if asks else None,
                          reviewer_instructions=payload.reviewer_instructions if reviewers != "off" else None,
                          watch_run=watch_run, history_summary=history_summary or None, side=beside is not None,
                          asked_again=bool(payload.replaces or payload.resume_turn_id),
@@ -1581,7 +1584,7 @@ class AgentNoteRequest(BaseModel):
     note_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{12}$")
     dictated: bool = False  # as AgentRequest.dictated
     # As AgentRequest.answers. ``bookmark_id``: the chat's entry, which holds
-    # what is open; older pages send none and settle nothing.
+    # what is open.
     answers: list[str] | None = Field(default=None, min_length=1, max_length=agent_questions.MOST_OPEN)
     bookmark_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_]{1,100}$")
 
@@ -1625,7 +1628,7 @@ def add_agent_note(request: Request, chat_id: str, request_id: str, payload: Age
         if turn_id is None:
             return JSONResponse({"error": _NOT_RUNNING, "code": "not_running"}, status_code=409)
         # With an id alone the same message is known when it comes once more.
-        settles = bool(payload.bookmark_id and payload.note_id)
+        settles = bool(payload.answers and payload.bookmark_id and payload.note_id)
         if settles:
             agent_questions.said(db_firestore, uid, payload.bookmark_id, chat_id, payload.note_id, payload.answers)
         try:

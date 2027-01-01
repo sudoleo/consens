@@ -20,6 +20,7 @@ WISH = "Mach den Schutz vor Datenverlust fertig und prüfe die Anzeigen."
 SAID = "Der Schutz ist fertig und geprüft. Auf Windows geht er heute Abend live, zwei Aufgaben laufen weiter."
 MAC = "Soll der Schutz auch für Mac und Linux live gehen?"
 TEST = "Darf der Linux-Test repariert werden, der manchmal zufällig fehlschlägt?"
+ELSE = "Welche Version ist gerade live?"
 DOT = "#sidebarProjects .sidebar-tasks-sign"
 
 
@@ -38,6 +39,7 @@ def served(tmp_path):
         {"ask": "Prüfe die Anzeigen.", "answer": "Die Anzeigen stimmen.", "steps": [{"command": "npm test", "prints": "läuft\n", "output": "ok\n"}]},
         {"ask": "Schreibe die Anleitung.", "answer": "Die Anleitung steht.", "steps": [{"command": "sleep 600", "output": "", "takes": 600000}]},
         {"ask": "Die Anzeigen stimmen.", "answer": "Die Anzeigen sind geprüft. Die Anleitung läuft noch."},
+        {"ask": ELSE, "answer": "Der Stand ist Version 2.4."},
         {"ask": "→ Nur für Mac", "answer": "Gut, dann heute Abend nur Mac."},
     ]}), encoding="utf-8")
     with serving(tmp_path, port=PORT, CONNECT_CHATGPT="all") as (base, log):
@@ -99,6 +101,14 @@ def test_the_dot_stays_until_the_questions_are_answered(browser, served, view):
     comes(lambda: asked(page), [MAC, TEST])
     until(lambda: waits(page))
     until(lambda: page.get_by_text(MAC).count() == 1)
+
+    # Words about something else answer nothing: the questions stay, and go on under the next answer.
+    page.locator("#questionInput").fill(ELSE)
+    page.locator("#sendButton").click()
+    ended(page, "Der Stand ist Version 2.4")
+    comes(lambda: asked(page), [MAC, TEST])
+    until(lambda: waits(page))
+    assert waits(other)
 
     # One after the other, and both in one message. Words of one's own are always an answer.
     first = page.locator(".open-question").first

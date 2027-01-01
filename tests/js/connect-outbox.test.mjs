@@ -198,7 +198,7 @@ describe("App.connectOutbox", () => {
     expect(mac.begun[0]).not.toHaveProperty("spoken");
   });
 
-  it("keeps which open questions it answers, until other words join it and answer all", async () => {
+  it("keeps which open questions it answers, also where other words join it", async () => {
     const base = database(), mac = computer(), page = boot(base, mac);
     await page.outbox.put(CHAT, message("Mac?\n→ Ja", { answers: ["aaaaaaaa"] }));
     await page.outbox.put(CHAT, message("Symbol?\n→ Stern", { answers: ["bbbbbbbb"] }));
@@ -214,7 +214,7 @@ describe("App.connectOutbox", () => {
     mac.online = true;
     page.tell();
     await settle(120);
-    expect(mac.begun[1]).not.toHaveProperty("answers");
+    expect(mac.begun[1]).toMatchObject({ question: "Mac?\n→ Ja\n\nAnd hurry", answers: ["aaaaaaaa"] });
   });
 
   it("goes out from one of two pages, and both show the answer", async () => {

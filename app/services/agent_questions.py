@@ -7,7 +7,7 @@ pauses the run on a card.
 They belong to the chat, not to the answer: the chat's sidebar entry holds
 them (``agent_questions``) and is the only place that knows what is open.
 The list reads it, every page hears of it (account_changes.py), and they stay
-until the user answers, writes or closes them, or the agent takes them back.
+until the user answers or closes them, or the agent takes them back.
 What the user taps is a message like any other. It allows nothing.
 
 A chat on the user's computer does the same there (connect/questions.mjs; the
@@ -165,19 +165,18 @@ def after_turn(current, turn):
     return patch
 
 
-def spoken(entry, *, silent=False, answers=None):
-    """What a message does to them as its answer begins. The user's own words
-    settle all of them, for they saw the questions and wrote instead;
-    ``answers`` names those they tapped, and the others stay. Nobody spoke
-    (``silent``): they all stay. Returns ``(stay, settled, told)``; ``told``
-    is what the agent hears of it."""
+def spoken(entry, answers=None):
+    """What a message does to them as its answer begins: ``answers`` names
+    those the user tapped, and all others stay. Words of their own settle none
+    by themselves: the next message is often about something else, and nobody
+    would notice a question that went with it. Whether they answered one, the
+    agent says with ``withdraw``. Returns ``(stay, settled, told)``; ``told``
+    is what the agent hears of them."""
     every = (entry or {}).get(FIELD) if isinstance((entry or {}).get(FIELD), list) else []
-    now = open_in(entry)
     closed = [one for one in every if one.get("closed")]
-    settled = [] if silent else [one for one in now if answers is None or one["id"] in answers]
+    settled = [one for one in open_in(entry) if answers and one["id"] in answers]
     stay = [one for one in every if one not in closed and one not in settled]
-    return stay, settled, {"closed": closed, "instead": [] if answers is not None else settled,
-                           "open": open_in({FIELD: stay}), "silent": silent}
+    return stay, settled, {"closed": closed, "open": open_in({FIELD: stay})}
 
 
 def note(told):
@@ -185,16 +184,13 @@ def note(told):
     def quoted(questions):
         return ", ".join(json.dumps(one["question"], ensure_ascii=False) for one in questions)
     words = []
-    if told["instead"]:
-        words.append(f"You had left open: {quoted(told['instead'])}. The user wrote this message instead of tapping an "
-                     "answer, so these count as answered and are no longer shown. If one is still undecided and still "
-                     f"matters, leave it again with {TOOL}.")
     if told["closed"]:
         words.append(f"The user closed without an answer: {quoted(told['closed'])}. Do not ask this again unless "
                      "something new makes it necessary.")
     if told["open"]:
         words.append(f"Still open to the user from before: {_named(told['open'])}. They stay where the user sees them, "
-                     f"so do not repeat them. Withdraw one with {TOOL} as soon as it is settled or no longer matters.")
+                     "so do not repeat them. If something said since answers one, also in passing, or makes it pointless, "
+                     f"withdraw it with {TOOL} in this answer, or it goes on asking.")
     return " ".join(words)
 
 
@@ -232,7 +228,7 @@ def change(db, uid, bookmark_id, chat_id, work):
 
 
 def begin(db, uid, bookmark_id, chat_id, request, answers=None):
-    """The user's message settles what it answers, before its turn exists.
+    """The message settles what the user tapped, before its turn exists.
     Raises QuestionsChanged where another page was first."""
     changed = []
 
@@ -241,7 +237,7 @@ def begin(db, uid, bookmark_id, chat_id, request, answers=None):
         if answers is not None and not _answerable(current, answers, request):
             changed.append(True)
             return None
-        stay, settled, _told = spoken(current, answers=answers)
+        stay, settled, _told = spoken(current, answers)
         if stay == (current.get(FIELD) or []):
             return None
         # A map is merged field by field, so an earlier ``failed`` is taken back here.
@@ -266,8 +262,8 @@ def undo(db, uid, bookmark_id, chat_id, request):
         logging.warning("Open questions not restored category=%s", safe_exception(exc))
 
 
-def said(db, uid, bookmark_id, chat_id, note_id, answers=None):
-    """Words into a running answer: what they settle is out of the user's
+def said(db, uid, bookmark_id, chat_id, note_id, answers):
+    """Answers into a running answer: what they settle is out of the user's
     sight, and gone once the agent has read them (``heard``). Raises
     QuestionsChanged."""
     changed = []
@@ -277,11 +273,10 @@ def said(db, uid, bookmark_id, chat_id, note_id, answers=None):
         if any(one.get("note") == note_id for one in current.get(FIELD) or []):
             return None
         now = {one["id"] for one in open_in(current)}
-        if answers is not None and not set(answers) <= now:
+        if not set(answers) <= now:
             changed.append(True)
             return None
-        taken = now if answers is None else set(answers)
-        return _stored([{**one, "note": note_id} if one["id"] in taken else one for one in current[FIELD]]) if taken else None
+        return _stored([{**one, "note": note_id} if one["id"] in answers else one for one in current[FIELD]])
     change(db, uid, bookmark_id, chat_id, work)
     if changed:
         raise QuestionsChanged()
@@ -332,8 +327,8 @@ class LeaveQuestionsArgs(BaseModel):
                                       f"important first. At most {MOST_OPEN} are open at once. One with the same "
                                       "wording as an open one replaces it.")
     withdraw: list[Annotated[str, Field(pattern=r"^[0-9a-f]{8}$")]] = Field(
-        default_factory=list, max_length=2 * MOST_OPEN, description="Ids of open questions that are settled or no "
-        "longer matter.")
+        default_factory=list, max_length=2 * MOST_OPEN, description="Ids of open questions that are settled, also "
+        "by what the user wrote without tapping, or no longer matter.")
 
 
 class QuestionTools:

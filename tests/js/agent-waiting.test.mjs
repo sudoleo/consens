@@ -221,7 +221,7 @@ describe.each([["at consens", false, CHAT], ["on the user's computer", true, CHA
     await vi.waitFor(() => expect(queue.hidden).toBe(true));
     expect(deletes()).toHaveLength(1);
     const chat = own ? CHAT : context.metadata.chatId;
-    expect(deletes()[0][1]).toBe(`${own ? `/connect/d/${DEVICE}` : ""}/agent/chats/${chat}/requests/${encodeURIComponent(context.requestIdentity)}/notes/${id}${own ? "" : `?bookmark_id=${context.bookmark.id}`}`);
+    expect(deletes()[0][1]).toBe(`${own ? `/connect/d/${DEVICE}` : ""}/agent/chats/${chat}/requests/${encodeURIComponent(context.requestIdentity)}/notes/${id}`);
     expect(field.value).toBe("");
     expect(JSON.parse(w.localStorage.getItem(SENT))).toContainEqual([id, "withdrawn"]);
     await ended();
