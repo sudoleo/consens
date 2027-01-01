@@ -4048,6 +4048,8 @@
    "Commits or unfinished Git operations may exist only in this copy.",
    "Connect can’t compare the folders. Check that the project and its copy are available, then try again.",
    "Connect couldn’t check the copy. Check which changes reached the project.",
+   "Connect couldn’t create a Git branch for every answer. At least one answer uses a folder copy. Choose an answer and check its changes before you bring them over.",
+   "Connect couldn’t create a Git worktree. This chat works in a folder copy without its own branch in your project. After the reply, open “Chat details” and select the files not in your project yet. Choose “Bring into the project”. Commits stay in the copy.",
    "Create a new copy",
    "Create a new working copy?",
    "Discard the copy",

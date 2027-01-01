@@ -68,6 +68,31 @@ const statAt = (file) => {
 };
 /** Where Git writes over files it has to look at them closely: size and time alone can be those of another version. */
 const CLOSELY = ["-c", "core.checkStat=default", "-c", "core.trustctime=true"];
+// On Windows even ctime can stay the same after a save. Re-enter only the
+// affected blobs in the private index so Git checks the bytes, keeping staged
+// content and never changing the person's index if a check fails.
+async function recheck(ask, names, listed) {
+  if (process.platform !== "win32" || !names.size) return;
+  const entries = listed || parts(await ask("ls-files", "-v", "--stage", "-z"));
+  let args = [], size = 0;
+  for (const line of entries) {
+    const tab = line.indexOf("\t"), name = line.slice(tab + 1);
+    if (!names.has(name)) continue;
+    const match = /^H (100644|100755|120000) ([0-9a-f]+) 0$/.exec(line.slice(0, tab));
+    if (!match) throw Object.assign(problem("merge_open"), { files: [name] });
+    const spec = [match[1], match[2], name].join(",");
+    // Stay below the Windows command line limit, including quotes.
+    if (args.length && size + spec.length > 16000) {
+      await ask("update-index", ...args);
+      args = [];
+      size = 0;
+    }
+    args.push("--cacheinfo", spec);
+    size += spec.length + 20;
+  }
+  if (args.length) await ask("update-index", ...args);
+}
+
 /** Git looked at everything first, and wrote nothing. */
 const DECLINED = /cannot merge|cannot bind|not uptodate|would be (?:overwritten|removed)|would lose/i;
 const AT_ONCE = 500;
@@ -500,7 +525,7 @@ export class Trees {
    * looked at there at all. Without `edits` only commits count. With `pins`
    * commits no branch has are named instead: `{loose}`.
    */
-  async state(folder, { git, common, branch: first }, { compared = () => true, edits = true, pins = false } = {}) {
+  async state(folder, { git, common, branch: first }, { compared = () => true, changed = new Set(), edits = true, pins = false } = {}) {
     const { repository } = this;
     const found = gitOf(folder, repository.home);
     if (found?.root !== folder || found.git !== git || found.common !== common || pending(git)) return null;
@@ -509,7 +534,9 @@ export class Trees {
     const { head } = new Names(found);
     if (!head.commit) return null;
     const read = await repository.inside(folder, async (ask) => {
-      const listed = parts(await ask("ls-files", "-v", "--stage", "-z")), open = parts(await ask("status", "--porcelain", "-z", "--untracked-files=all", "--no-renames", "--ignore-submodules=dirty"));
+      const listed = parts(await ask("ls-files", "-v", "--stage", "-z"));
+      await recheck(ask, changed, listed);
+      const open = parts(await ask("status", "--porcelain", "-z", "--untracked-files=all", "--no-renames", "--ignore-submodules=dirty"));
       if (listed.some((line) => line.startsWith("160000", 2))) return null;
       if (edits && open.some((line) => /^[^ ?][^ ?]/.test(line) || (!compared(line.slice(3)) && !filled(line)))) return null;
       // Only these are compared by Git: the others somebody told it to overlook.
@@ -705,6 +732,7 @@ export class Trees {
             fs.rmSync(paths, { force: true });
           }
         };
+        await recheck(ask, new Set(open.filter(([how]) => how[0] !== " " && how !== "??").map(([, name]) => name)));
         // Where a folder took the place of a file, `add` would take all that lies in it. What is gone in the index already neither of the two would find.
         const gone = open.filter(([how, name]) => how[1] !== " " && how !== "??" && (!lies(name) || lies(name).isDirectory())).map(([, name]) => name);
         await given([...new Set(gone)], "rm", "--cached", "--force", "--quiet");
@@ -792,8 +820,13 @@ export class Trees {
         if (!stands()) throw problem("merge_moved");
         const open = new Set(await this.open(project));
         refuse(files.filter((name) => open.has(name)));
+        await recheck(ask, new Set(files));
         // One saved again without a change is no change. Git sees that only once it has looked into it.
         await ask("update-index", "-q", "--refresh").catch(() => {});
+        if (process.platform === "win32") {
+          const dirty = new Set(parts(await ask("diff-files", "--no-ext-diff", "--no-renames", "--name-only", "-z")));
+          refuse(files.filter((name) => dirty.has(name)));
+        }
         const news = parts(await ask("diff", "--no-ext-diff", "--no-renames", "--name-only", "--diff-filter=AT", "-z", head, next, "--"));
         refuse(await this.covered(project, ask, news));
         try {

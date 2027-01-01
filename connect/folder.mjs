@@ -42,14 +42,21 @@ const beginning = (file) => {
  */
 function stateOf(root) {
   const file = path.join(root, ".git"), kind = fs.lstatSync(file);
-  if (kind.isDirectory()) return fs.existsSync(path.join(file, "commondir")) ? null : { git: file, common: file };
+  if (kind.isDirectory()) {
+    if (fs.existsSync(path.join(file, "commondir"))) return null;
+    // The worktree points back by the long Windows name, even for an 8.3 project path.
+    if (process.platform !== "win32") return { git: file, common: file };
+    const git = real(file);
+    return git && path.dirname(git) === real(root) ? { git, common: git } : null;
+  }
   const said = kind.isFile() && /^gitdir: ([^\u0000-\u001f]+)\s*$/.exec(start(file))?.[1];
   const git = said ? real(path.resolve(root, said)) : "";
   if (!git) return null;
   const shared = beginning(path.join(git, "commondir")).trim();
   if (shared) {
     const common = real(path.resolve(git, shared)), back = beginning(path.join(git, "gitdir")).trim();
-    return common && back && path.dirname(git) === path.join(common, "worktrees") && real(path.resolve(git, back)) === real(file) ? { git, common } : null;
+    const here = real(file);
+    return common && back && here && path.dirname(git) === path.join(common, "worktrees") && real(path.resolve(git, back)) === here ? { git, common } : null;
   }
   const [, tree] = /^[ \t]*worktree[ \t]*=[ \t]*"?(.+?)"?[ \t\r]*$/im.exec(beginning(path.join(git, "config"))) || [];
   return tree && real(path.resolve(git, tree)) === real(root) ? { git, common: git } : null;

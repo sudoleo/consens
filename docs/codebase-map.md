@@ -16546,7 +16546,12 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   ignorierten Ausgabeordnern sowie ignorierte Firebase-Debugprotokolle als `left` zurück.
   Sie fehlen bei Anzeige und Übernahme, bleiben aber beim Löschen der Kopie geschützt.
   Eine Umbenennung aus dem Projekt in einen ignorierten Ordner bleibt sichtbar.
-  In Projekten mit Git ist die Kopie ein Worktree auf einem eigenen Branch (`tree.mjs`: `fit`, `add`, `state`, `forget`;
+  Unter Windows vergleicht `gitOf` (`folder.mjs`) native, aufgelöste Git-Verzeichnisse. `Trees` lässt Git vor
+  Commit, Merge und beim Prüfen geänderter Dateien vor dem Aufräumen die betroffenen Indexeinträge neu prüfen
+  (`recheck`). `joinedText` in `project.mjs` berücksichtigt unterschiedliche einheitliche Zeilenenden beim
+  Zusammenführen. Bei einer Ordnerkopie im Git-Projekt geben `Runs.parted` und `Several.drive` über
+  `Runs.copyNotice` einen bleibenden Hinweis in der Antwort (`text.mjs`). Bestehende Kopien bleiben unverändert.
+  In Projekten mit Git ist die Kopie nach Möglichkeit ein Worktree auf einem eigenen Branch (`tree.mjs`: `fit`, `add`, `state`, `forget`;
   `Copies.plant`, `copy.tree`). Er wird unter `~/consens/worktrees/<Projekt>/` angelegt, seine Commits stehen im Git des
   Projekts. `Copies.unsaved` nennt als `grown`, was nur dort committet ist: Nach dem Aufräumen steht es als `resume` am
   Chat, und `Projects.part` legt den Worktree mit der nächsten Nachricht wieder an. `Projects.besides` gibt einem Chat ohne

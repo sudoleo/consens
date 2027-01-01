@@ -2594,6 +2594,11 @@ schreiben auf demselben Weg.
   - Angelegt wird er vom Programm selbst, nacheinander je Repository, ohne Hooks und ohne `fsmonitor`. Große Dateien von Git LFS, die auf dem Rechner fehlen, bleiben deshalb Verweise. Nennt das Repository eigene Filter (außer Git LFS), ist es ein Teilklon, nur teilweise ausgecheckt oder enthält es
     Submodule, gibt es keinen Worktree (`Trees.fit`), sondern die Kopie von unten; ebenso ohne Git, ohne Commit, für einen
     Unterordner eines Repositorys und wenn `git worktree add` scheitert (`tree_failed` im Protokoll).
+  - Unter Windows löst `gitOf` den gemeinsamen Git-Ordner auf beiden Seiten mit `realpathSync.native` auf.
+    So bezeichnen auch ein kurzer 8.3-Name und der lange Pfad denselben Ordner. Der Rückverweis
+    muss weiter genau zur `.git`-Datei des Worktrees führen. Bekommt ein Chat in einem Git-Projekt hier
+    eine Ordnerkopie, erklärt Connect im Chat, wie man die Dateien übernimmt. Das gilt auch für Aufgaben.
+    Bei mehreren Antworten steht der Hinweis einmal im gemeinsamen Chat.
   - Wer nicht den ganzen Rechner darf, darf dafür das `.git` und den Ordner des Projekts lesen, nicht beschreiben
     (`Projects.besides`): für Fragen an Git und für das, was noch niemand committet hat. Ein Commit braucht dort wie im Projekt selbst eine Freigabe.
   - Verglichen wird wie bei jeder Kopie mit dem Beginn (`base`). `…/copy/take` lehnt der eigene Worktree eines Chats ab (409 `use_git`); nur eine gewählte Antwort mehrerer Modelle kommt weiter als Dateien herüber. Große
@@ -2823,6 +2828,9 @@ Ein Commit in einer Kopie bleibt in der Kopie, dort zählt sie `commits`; übern
 (`Projects.merge`, `Trees.commit`, `Trees.merge`). Beide Ordner sind solange reserviert. Offene Dateien des Worktrees werden zuerst committet, dann
 kommt der Branch in den Branch, auf dem das Projekt steht. Gepusht wird nichts. `git merge` selbst läuft nicht: Es ersetzt ignorierte Dateien und schreibt,
 bevor es weiß, ob es fertig wird. Das Programm berechnet das Ergebnis mit `merge-tree`, hält Index und Branch des Projekts fest und schreibt erst dann. Geht etwas schief, steht das Projekt da wie zuvor.
+Unter Windows lässt Connect Git die betroffenen Dateien im vorläufigen Index nochmals am Inhalt prüfen
+(`recheck`). Bei der Übernahme einer gewählten Antwort vergleicht `joinedText` Texte mit durchgehend
+anderen Zeilenenden in der Schreibweise des Projekts. Gemischte Zeilenenden werden nicht umgewandelt.
 Die Erlaubnis für `merge_chat` gilt für genau diesen Stand und nie auf Dauer.
 - 409 `merge_moved`: Es ist nicht mehr der Stand, der gezeigt wurde. `merge_open {files}`: Im Projekt gibt es an denselben
   Stellen Dateien oder Änderungen, die niemand committet hat, auch von Git ignorierte; sie bleiben, wie sie sind. `merge_checks`: Das Projekt prüft Commits mit eigenen Hooks. Die führt

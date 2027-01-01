@@ -1641,6 +1641,7 @@ test("a model that begins in a copy hears which folders it lacks", withGit, asyn
   const { id } = await copies.make(project, "x");
   const projects = new Projects({ copies, store: { get: (chat) => (chat === "c" ? { twin: { id } } : null) } });
   const note = leftNote(projects.leftOut("c"));
-  assert.ok(note.includes(fs.realpathSync(project)) && note.includes("ignored folders: out."), note);
+  const where = fs.realpathSync(project);
+  assert.ok(note.includes(process.platform === "win32" ? JSON.stringify(where) : where) && note.includes("ignored folders: out."), note);
   assert.equal(leftNote(projects.leftOut("unknown")), "");
 });
