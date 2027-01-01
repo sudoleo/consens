@@ -66,7 +66,8 @@ export async function activeConsole(platform = process.platform, execute = run) 
     : ["/usr/bin/osascript", ["-l", "JavaScript", "-e", macSeat]];
   // Windows PowerShell needs its normal system environment to initialize.
   // This fixed check runs separately from the terminal and never launches Claude.
-  const answer = await execute(...local, { timeout: 5000 });
+  // A cold Windows session also compiles the desktop query on this call.
+  const answer = await execute(...local, { timeout: platform === "win32" ? 15000 : 5000 });
   return answer.code === 0 && answer.stdout.trim() === "local";
 }
 
