@@ -70,10 +70,10 @@ jobs:
       - name: Pairing controls and local sessions
         run: node --test desktop/tests/pair-window.mjs
       - uses: actions/upload-artifact@v7
+        if: runner.os == 'Windows'
         with:
-          name: pairing-${{ runner.os == 'Windows' && 'windows' || 'mac' }}-${{ matrix.arch }}
+          name: pairing-windows-${{ matrix.arch }}
           path: pair-*.png
-          if-no-files-found: ignore
           retention-days: 7
       - name: A signed test release, the native installer and the real login service
         timeout-minutes: 8

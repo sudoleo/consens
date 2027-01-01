@@ -72,7 +72,7 @@ public static class FolderChoice {
   [DllImport("user32")] static extern bool IsWindowVisible(IntPtr window);
   [DllImport("user32")] static extern bool SetForegroundWindow(IntPtr window);
   [DllImport("user32")] static extern IntPtr GetForegroundWindow();
-  public static string Pick(string title, string label, int guard, Process parent, Func<bool> here) {
+  public static string Pick(IntPtr owner, string title, string label, int guard, Process parent, Func<bool> here) {
     var dialog = (IFileDialog)new OpenDialog();
     try {
       uint flags;
@@ -93,14 +93,14 @@ public static class FolderChoice {
           }
           if (age.IsRunning) return;
           var window = GetActiveWindow();
-          if (window == IntPtr.Zero || !IsWindowVisible(window)) return;
+          if (window == IntPtr.Zero || window == owner || !IsWindowVisible(window)) return;
           SetForegroundWindow(window);
           if (GetForegroundWindow() != window) return;
           age.Start();
           Console.WriteLine("ready");
         };
         timer.Start();
-        int status = dialog.Show(IntPtr.Zero);
+        int status = dialog.Show(owner);
         timer.Stop();
         if (away || !here()) return "away";
         if (status == unchecked((int)0x800704C7)) return "cancel";
@@ -119,7 +119,25 @@ public static class FolderChoice {
 }
 '@
 if (![LocalSeat]::Active($session)) { [Console]::WriteLine('away'); exit }
-$result = [FolderChoice]::Pick("consens " + [char]0x2013 + " " + $q.folder.text, $q.folder.button, $q.guard, $parent, { [LocalSeat]::Active($session) })
+# The service has no window to own the modal picker. Check foreground access
+# on that same desktop before asking Explorer to start a modal loop.
+$owner = [Windows.Window]::new()
+$owner.Title = 'consens'
+$owner.ShowInTaskbar = $false
+$owner.WindowStyle = 'None'
+$owner.WindowStartupLocation = 'CenterScreen'
+$owner.Width = $owner.Height = 1
+$owner.Opacity = 0
+$owner.Topmost = $true
+try {
+  $owner.Show()
+  if (!$owner.Activate() -or !$owner.IsActive -or ![LocalSeat]::Active($session)) {
+    [Console]::WriteLine('away')
+    return
+  }
+  $handle = [Windows.Interop.WindowInteropHelper]::new($owner).Handle
+  $result = [FolderChoice]::Pick($handle, "consens " + [char]0x2013 + " " + $q.folder.text, $q.folder.button, $q.guard, $parent, { [LocalSeat]::Active($session) })
+} finally { $owner.Close() }
 if ($result -eq 'cancel' -or $result -eq 'away') { [Console]::WriteLine($result) }
 else { [Console]::WriteLine((ConvertTo-Json -Compress -InputObject $result)) }
 `;

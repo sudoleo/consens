@@ -229,21 +229,7 @@ for (const kind of ["switch", "access", "folder-de", "folder-en"]) {
         stop.abort();
       },
       start(file, args, opts) {
-        if (mac && folder) {
-          args[args.length - 1] = args.at(-1)
-            .replace("let began = 0", "let shown = 0; let began = 0")
-            .replace("began = Date.now();", `
-              if (!shown) shown = Date.now();
-              if (Date.now() - shown < 750) return;
-              began = Date.now();
-              try {
-                const view = panel.contentView;
-                const image = view.bitmapImageRepForCachingDisplayInRect(view.bounds);
-                view.cacheDisplayInRectToBitmapImageRep(view.bounds, image);
-                const out = $.NSProcessInfo.processInfo.environment.objectForKey("PAIR_PREVIEW");
-                image.representationUsingTypeProperties(4, $()).writeToFileAtomically(out, true);
-              } catch (error) { console.log("No folder preview"); }`);
-        } else if (folder) {
+        if (!mac && folder) {
           const script = Buffer.from(args.at(-1), "base64").toString("utf16le")
             .replace("System.Windows.Forms -TypeDefinition", "System.Windows.Forms,System.Drawing -TypeDefinition")
             .replace("public static class FolderChoice {", "public static class FolderChoice {" + preview)

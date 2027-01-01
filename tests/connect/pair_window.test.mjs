@@ -161,6 +161,23 @@ for (const platform of ["darwin", "win32"]) {
   });
 }
 
+test("Windows verifies the local foreground before opening the system picker", async () => {
+  let script, length;
+  const result = await openPairWindow({ folder: { text: "Which folder?", button: "Allow" } }, {
+    platform: "win32", signal: AbortSignal.timeout(6000),
+    ready() { assert.fail("no local session"); },
+    start(file, args, opts) {
+      script = Buffer.from(args.at(-1), "base64").toString("utf16le");
+      length = file.length + args.join(" ").length;
+      return spawn(process.execPath, ["-e", "process.stdin.resume(); console.log('away')"], opts);
+    },
+  });
+  assert.ok(length < 32000);
+  assert.match(script, /if .*owner[.]Activate.*[\s\S]*?away[\s\S]*?FolderChoice.*Pick/);
+  assert.ok(script.includes("dialog.Show(owner)"));
+  assert.equal(result, "away");
+});
+
 test("repair of the same account retires the line without changing the existing browser or level", async t => {
   const events = [];
   t.mock.method(Service.prototype, "repair", async () => { events.push("repair"); return { ok: true }; });
