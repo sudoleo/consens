@@ -124,7 +124,8 @@ describe("Compare: the one run the browser starts besides Agent", () => {
     window.App.attachments = { isImporting: () => importing, imported: () => read.promise };
     window.updateQuestionInputAccess = vi.fn(() => true);
     const said = [];
-    window.App.composerNotice = { show: words => said.push(words), clear() {}, current: () => "" };
+    let stands = "";
+    window.App.composerNotice = { show(words) { said.push(words); stands = words; }, clear() { stands = ""; }, current: () => stands };
     write("What is this?");
     const sent = window.sendQuestion();
     await vi.waitFor(() => expect(window.App.sendWaits()).toBe(true));
@@ -137,6 +138,10 @@ describe("Compare: the one run the browser starts besides Agent", () => {
     expect([registry.visible()?.question, field.value]).toEqual([goes ? "What is this?" : undefined, left]);
     // What did not go says so.
     expect(said.some(words => words.startsWith("You changed the message"))).toBe(!goes);
+    if (!goes) {
+      await window.sendQuestion();
+      expect([registry.visible()?.question, stands]).toEqual([left, ""]);
+    }
     dom.window.close();
   });
 

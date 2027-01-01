@@ -675,8 +675,12 @@
   // behind it meanwhile belong to the next one, a file taken out stays out.
   // Not without a file that did not make it, nor once the chat is another or
   // the message itself was changed, which is said.
+  const CHANGED = "You changed the message, so it has not gone out yet. Send it when it is ready.";
   let readingFiles = false, pressed = "";
   async function filesRead() {
+    const notice = window.App.composerNotice;
+    // Sent again, this is no longer so.
+    if (notice?.current?.() === CHANGED) notice.clear();
     if (!window.App.attachments?.isImporting?.()) return true;
     if (readingFiles) return false;
     readingFiles = true;
@@ -687,7 +691,6 @@
     const edited = () => { if (!input.value.startsWith(pressed)) changed.resolve(false); };
     input?.addEventListener("input", edited);
     // Only a wait somebody notices says what it is for.
-    const notice = window.App.composerNotice;
     let said = "";
     const timer = setTimeout(() => {
       notice?.show("Goes out as soon as the files are ready.", { tone: "info", for: document.getElementById("sendButton") });
@@ -698,7 +701,7 @@
       if (!(await Promise.race([window.App.attachments.imported(), changed.promise])) || chosen !== registry.intent()
           || (input && !input.value.startsWith(pressed))) {
         if (chosen === registry.intent() && input?.value.trim() && !input.value.startsWith(pressed)) {
-          notice?.show("You changed the message, so it has not gone out yet. Send it when it is ready.", { tone: "info", for: document.getElementById("sendButton"), duration: 8000 });
+          notice?.show(CHANGED, { tone: "info", for: document.getElementById("sendButton"), duration: 8000 });
           said = "";
         }
         return false;

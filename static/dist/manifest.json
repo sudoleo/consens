@@ -1,5 +1,5 @@
 {
-  "sources": "59a11bcdc644",
+  "sources": "2028f876c51a",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -856,7 +856,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.9d08904df3c6.js",
+      "src": "/static/dist/app.5939bb98b529.js",
       "module": false,
       "defer": true
     }
@@ -1289,10 +1289,10 @@
     }
   },
   "previous_assets": [
+    "app.eec3b71758a8.css",
     "app.29f589fc8283.css",
-    "app.191ef8da20c3.css",
+    "app.aa850c651f15.js",
     "app.c48f566aeda7.js",
-    "app.6ed89af3b9a9.js",
     "auth.827ae90e6211.js",
     "auth.3c2fb4d46f34.js",
     "demo.61fd576c8eaf.js",
@@ -1371,9 +1371,10 @@
     "later-handoff.07eac03d9cb1.js",
     "later-helper-rounds.7b28d91e262d.js",
     "later-helper-rounds.25d6b612b70d.js",
+    "later-helper-window.81f86230a99e.css",
     "later-helper-window.4d7b2e030672.css",
+    "later-helper-window.b317f4038d9d.js",
     "later-helper-window.b8f07df21392.js",
-    "later-helper-window.d49f021f7f08.js",
     "later-letter-clouds.42e2ac19c50c.js",
     "later-low-limit.b16afb88d63f.js",
     "later-memory-notes.a94574bd327e.js",
