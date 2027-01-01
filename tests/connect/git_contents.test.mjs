@@ -1,0 +1,148 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+
+import { Copies } from "../../connect/project.mjs";
+import { Repository } from "../../connect/repository.mjs";
+
+const git = (cwd, ...args) => execFileSync("git", args, { cwd, stdio: "pipe" }).toString().trim();
+const read = (dir, name = "a") => fs.readFileSync(path.join(dir, name), "utf8");
+const write = (dir, text, name = "a") => fs.writeFileSync(path.join(dir, name), text);
+const early = new Date(1700000000000);
+const restoreTime = dir => fs.utimesSync(path.join(dir, "a"), early, early);
+
+async function setup(t, attributes = "") {
+  const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "work-")));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 }));
+  const project = path.join(dir, "Shop");
+  fs.mkdirSync(project);
+  git(project, "init", "-q", "-b", "main");
+  for (const [k, v] of [["user.name", "T"], ["user.email", "t@example.org"], ["core.autocrlf", "true"]]) git(project, "config", k, v);
+  write(project, ".env\n", ".gitignore");
+  if (attributes) write(project, attributes, ".gitattributes");
+  write(project, attributes ? "one\ntwo\nthree\nfour\n" : "base");
+  restoreTime(project);
+  git(project, "add", ".");
+  git(project, "commit", "-qm", "start");
+  const repository = new Repository({ tmp: () => dir });
+  const copies = new Copies({ dir: path.join(dir, "copies"), files: path.join(dir, "files"), repository });
+  const { id, folder, tree } = await copies.make(project, "work");
+  assert.ok(tree);
+  const head = () => git(project, "rev-parse", "HEAD");
+  const merge = () => copies.trees.merge(project, { branch: tree.branch, commit: git(folder, "rev-parse", "HEAD"), head: head(), into: "main" });
+  const save = (text, name = "a") => {
+    write(folder, text, name);
+    if (name === "a") restoreTime(folder);
+    git(folder, "add", "-f", name);
+    git(folder, "commit", "-qm", "work");
+  };
+  return { copies, repository, trees: copies.trees, project, id, folder, merge, head, save };
+}
+
+test("contents: a subsequent edit survives automatic removal and is in the discard preview", async t => {
+  const { copies, id, folder, save } = await setup(t);
+  save("old1");
+  write(folder, "mine");
+  restoreTime(folder);
+  const warning = await copies.unsaved(id);
+  const lost = await copies.unsaved(id, () => true, true, true);
+  if (!lost.files && !lost.git) {
+    copies.prepareDiscard(id, lost.snapshot, lost.grown?.branch);
+    await copies.drop(id, { checked: true });
+  }
+  assert.ok(fs.existsSync(folder));
+  assert.equal(read(folder), "mine");
+  assert.deepEqual([warning.files, lost.files], [1, 1]);
+});
+
+test("contents: a later edit with the same metadata invalidates a discard", async t => {
+  const { copies, id, folder, save } = await setup(t);
+  save("old1");
+  const lost = await copies.unsaved(id, () => true, true, true);
+  copies.prepareDiscard(id, lost.snapshot, lost.grown?.branch);
+  write(folder, "mine");
+  restoreTime(folder);
+  await copies.drop(id, { checked: true });
+  assert.equal(read(folder), "mine");
+});
+
+test("contents: changes, commit and branch agree about a file saved in place", async t => {
+  const { copies, id, folder, trees, save } = await setup(t);
+  save("old1");
+  write(folder, "mine");
+  restoreTime(folder);
+  const shown = await copies.stood(id);
+  await trees.commit(folder, "work", { seen: shown.seen });
+  assert.deepEqual([shown.open, git(folder, "show", "HEAD:a")], [1, "mine"]);
+});
+
+test("contents: another answer starts with the actual bytes of the project", async t => {
+  const { copies, project } = await setup(t);
+  write(project, "mine");
+  restoreTime(project);
+  const other = await copies.make(project, "answer", undefined, undefined, { carry: true });
+  assert.equal(read(other.folder), "mine");
+});
+
+test("contents: a mixed commit retains the version that exists only in the index", async t => {
+  const { trees, folder } = await setup(t);
+  write(folder, "only staged");
+  git(folder, "add", "a");
+  write(folder, "base");
+  write(folder, "another", "b");
+  await trees.commit(folder, "work").catch(error => assert.equal(error.code, "merge_open"));
+  assert.equal(git(folder, "show", ":a"), "only staged");
+  assert.equal(read(folder), "base");
+});
+
+test("contents: saving in place with the original timestamp is visible before a merge", async t => {
+  const { project, merge, save, head, trees } = await setup(t);
+  save("theirs");
+  const was = head();
+  write(project, "mine");
+  restoreTime(project);
+  const open = await trees.open(project);
+  await assert.rejects(merge(), { code: "merge_open" });
+  assert.deepEqual([read(project), head(), open], ["mine", was, ["a"]]);
+});
+
+for (const name of [".env", "a"]) test("contents: an editor saves after the merge checks " + name, async t => {
+  const { project, merge, save, head, trees } = await setup(t);
+  save("theirs", name);
+  const was = head(), covered = trees.covered.bind(trees);
+  trees.covered = async (...args) => {
+    const found = await covered(...args);
+    write(project, "mine", name);
+    if (name === "a") restoreTime(project);
+    return found;
+  };
+  await assert.rejects(merge(), { code: "merge_open" });
+  assert.deepEqual([read(project, name), head()], ["mine", was]);
+});
+
+test("contents: an interrupted merge leaves a short editor save intact", async t => {
+  const { project, merge, save, head, trees } = await setup(t);
+  save("theirs");
+  const was = head(), holding = trees.holding.bind(trees);
+  trees.holding = (to, work) => holding(to, ask => work(async (...args) => {
+    const result = await ask(...args);
+    if (args[0] === "read-tree") {
+      write(project, "the");
+      throw Object.assign(new Error("disk"), { code: "git", said: "disk" });
+    }
+    return result;
+  }));
+  await assert.rejects(merge());
+  assert.deepEqual([read(project), head()], ["the", was]);
+});
+
+test("contents: explicit binary attributes preserve a deliberate change of line endings", async t => {
+  const { copies, id, folder, project } = await setup(t, "a -text\n");
+  write(folder, "mine\r\ntwo\r\nthree\r\nfour\r\n");
+  write(project, "one\ntwo\nthree\ntheirs\n");
+  const { found } = await copies.changed(copies.get(id));
+  assert.equal(found[0].how, "clash");
+});
