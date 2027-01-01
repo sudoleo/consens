@@ -6154,8 +6154,9 @@ Fehlt es, holt „Installieren“ es auf den Rechner (`connect/vendor.mjs`):
   Auf dem Mac startet `/usr/bin/open` im Terminal eine kurze private Startzeile, die sich
   selbst entfernt. Ordner und Startdatei haben Modus 0700, die Daten 0600. Windows öffnet
   mit [start](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/start)
-  ohne `/b` eine eigene Konsole. Der Dienst erstellt den Ordner mit eigenen Zugriffsrechten nur
-  für das angemeldete Benutzerkonto und prüft diese vor dem Schreiben.
+  ohne `/b` eine eigene Konsole. Am leeren Ordner entfernt der Dienst mit `icacls`
+  vererbte Rechte und erteilt dem eigenen Windows-Benutzer Zugriff auf Ordner und Inhalt.
+  Nur bei Erfolg darf er die Startdaten schreiben.
   Beide Wege rufen das installierte Connect mit `--claude-terminal` auf. Die temporären
   Daten enthalten den örtlichen Pfad, die Prozessnummer und die Sprachwahl. Nur der
   interaktive Prozess startet Claude Code und überlässt ihm alle drei Terminalkanäle.

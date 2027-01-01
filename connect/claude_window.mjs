@@ -1,5 +1,4 @@
 import fs from "node:fs";
-import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { registerPrompt } from "./local_prompt.mjs";
 import os from "node:os";
@@ -35,7 +34,7 @@ function consoleSession() {
 function run() { return consoleSession() ? "local" : ""; }`;
 const windowsSeat = String.raw`
 $ErrorActionPreference = 'Stop'
-if (-not [Environment]::UserInteractive -or [Diagnostics.Process]::GetCurrentProcess().SessionId -eq 0) { exit 1 }
+if (-not [Environment]::UserInteractive -or [Diagnostics.Process]::GetCurrentProcess().SessionId -eq 0) { exit 0 }
 Add-Type @'
 using System;
 using System.Runtime.InteropServices;
@@ -62,9 +61,11 @@ $session = [Diagnostics.Process]::GetCurrentProcess().SessionId
 if ([LocalSeat]::Active($session)) { "local" }`;
 
 export async function activeConsole(platform = process.platform, execute = run) {
-  const local = platform === "win32" ? [POWERSHELL, ["-NoProfile", "-NonInteractive", "-Command", windowsSeat]]
+  const local = platform === "win32" ? [POWERSHELL, ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", windowsSeat]]
     : ["/usr/bin/osascript", ["-l", "JavaScript", "-e", macSeat]];
-  const answer = await execute(...local, { env: childEnv(), timeout: 5000 });
+  // Windows PowerShell needs its normal system environment to initialize.
+  // This fixed check runs separately from the terminal and never launches Claude.
+  const answer = await execute(...local, { timeout: 5000 });
   return answer.code === 0 && answer.stdout.trim() === "local";
 }
 
@@ -114,30 +115,24 @@ export async function runClaudeTerminal(dir) {
 // The distributable is a single module. From source the entry is cli.mjs.
 const entry = fileURLToPath(import.meta.url.endsWith("/claude_window.mjs") ? new URL("./cli.mjs", import.meta.url) : import.meta.url);
 
-const protectedFolder = [
-  "$ErrorActionPreference = 'Stop'",
-  "$path = $env:CONSENS_JOB",
-  "$owner = [Security.Principal.WindowsIdentity]::GetCurrent().User",
-  "$acl = [Security.AccessControl.DirectorySecurity]::new()",
-  "$acl.SetAccessRuleProtection($true, $false)",
-  "$acl.SetOwner($owner)",
-  "$acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($owner, 'FullControl', 'ContainerInherit, ObjectInherit', 'None', 'Allow'))",
-  "if (Test-Path -LiteralPath $path) { exit 1 }",
-  "$dir = [IO.Directory]::CreateDirectory($path, $acl)",
-  "$actual = $dir.GetAccessControl()",
-  "$rules = $actual.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])",
-  "if (!$actual.AreAccessRulesProtected -or $rules.Count -ne 1 -or $rules[0].IdentityReference.Value -ne $owner.Value -or ($dir.Attributes -band [IO.FileAttributes]::ReparsePoint)) { exit 1 }",
-].join("\n");
-
+// An empty directory is never used until Windows has removed all inherited
+// permissions and granted the current account access to it and its children.
 async function launchFolder(dir) {
-  if (process.platform !== "win32") return fs.mkdtempSync(path.join(dir, "consens-claude-"));
-  const folder = path.join(dir, "consens-claude-" + randomUUID());
-  // Apply and verify a protected DACL at creation, before writing any file.
-  const { code } = await run(POWERSHELL, ["-NoProfile", "-NonInteractive", "-Command", protectedFolder],
-    { env: childEnv(process.env, { CONSENS_JOB: folder }), timeout: 5000 });
-  if (code !== 0) throw new Error("private directory unavailable");
-  return folder;
+  const folder = fs.mkdtempSync(path.join(dir, "consens-claude-"));
+  if (process.platform !== "win32") return folder;
+  try {
+    const identity = await run(system("whoami"), ["/user", "/fo", "csv", "/nh"], { timeout: 5000 });
+    const sid = identity.code === 0 && identity.stdout.match(/"(S-\d+(?:-\d+)+)"\s*$/)?.[1];
+    if (!sid) throw new Error("local identity unavailable");
+    const result = await run(system("icacls"), [folder, "/inheritance:r", "/grant:r", "*" + sid + ":(OI)(CI)F", "/q"], { timeout: 5000 });
+    if (result.code !== 0 || !fs.lstatSync(folder).isDirectory() || fs.readdirSync(folder).length) throw new Error("private directory unavailable");
+    return folder;
+  } catch (error) {
+    try { fs.rmdirSync(folder); } catch { /* not empty or gone */ }
+    throw error;
+  }
 }
+
 
 const quote = value => "'" + value.replaceAll("'", "'\\''") + "'";
 
@@ -171,7 +166,7 @@ export async function openClaudeWindow(command, { signal, beforeLaunch, platform
   let opened = false;
   try {
     const german = language(env) === "de";
-    if (signal?.aborted || (beforeLaunch && !await beforeLaunch()) || signal?.aborted) return null;
+    if (signal?.aborted || (beforeLaunch && !await beforeLaunch())) return null;
     fs.writeFileSync(file("login.json"), JSON.stringify({ command, parent: process.pid, german }), { flag: "wx", mode: 0o600 });
     const launcher = launch(folder, platform, env, start);
     let failed = false;

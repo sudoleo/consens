@@ -6,6 +6,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import test from "node:test";
 
 import { activeConsole, ClaudeSignIn, canShowClaude, openClaudeWindow, runClaudeTerminal } from "../../connect/claude_window.mjs";
+import { POWERSHELL } from "../../connect/process.mjs";
 import { Computer } from "../../connect/computer.mjs";
 import { tempDir, until } from "./helpers.mjs";
 
@@ -218,7 +219,7 @@ for (const platform of ["darwin", "win32"]) test("only the active unlocked conso
 test("Windows protects the folder and launch data for this account alone", { skip: process.platform !== "win32" }, async () => {
   const dir = tempDir();
   let examined = false;
-  const start = (_, args, { env }) => {
+  const start = (_, args, { env: { CONSENS_JOB } }) => {
     const testAcl = [
       "$ErrorActionPreference = 'Stop'",
       "$owner = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value",
@@ -229,7 +230,8 @@ test("Windows protects the folder and launch data for this account alone", { ski
       "  if ($rules.Count -ne 1 -or $rules[0].IdentityReference.Value -ne $owner) { exit 1 }",
       "}",
     ].join("\n");
-    assert.equal(spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", testAcl], { env, windowsHide: true }).status, 0);
+    assert.equal(spawnSync(POWERSHELL, ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", testAcl],
+      { env: { ...process.env, CONSENS_JOB }, windowsHide: true, timeout: 10000 }).status, 0);
     examined = true;
     return spawn(process.execPath, ["-e", ""], { stdio: "ignore" });
   };
@@ -273,4 +275,14 @@ test("a session that changes while preparing the launch creates no window", asyn
   assert.equal(window, null);
   assert.deepEqual(fs.readdirSync(dir), []);
   assert.equal(opened, false);
+});
+
+test("the Windows seat check terminates even on a worker without a desktop", { skip: process.platform !== "win32" }, async () => {
+  const { run } = await import("../../connect/process.mjs");
+  const present = await activeConsole("win32", async (...args) => {
+    const answer = await run(...args);
+    assert.equal(answer.code, 0, "could not query the interactive Windows session");
+    return answer;
+  });
+  assert.equal(typeof present, "boolean");
 });
