@@ -63,13 +63,10 @@ test("consens as the reviewer stands in the turn for the page that opens the cha
 });
 
 test("a task taken over from another app keeps where it came from, also once it is changed", async (t) => {
-  const { app, plan, change } = await planner(t);
+  const { plan, change } = await planner(t);
   const taken = "0123456789abcdef";
-  // A page that sends only the alias can still take over a confirmed release.
-  assert.equal((await plan({ taken })).json.code, "models_unavailable");
-  app.providers.states.claude.models = [{ id: "opus", label: "Claude Opus 5.6" }];
   const { json: { task } } = await plan({ taken });
-  assert.equal(task.model, "Claude Opus 5.6");
+  assert.equal(task.model, "Claude Opus");
   assert.equal(task.taken, taken);
   assert.equal((await change(task.id, { text: "something else" })).json.task.taken, taken);
   assert.equal((await plan({ taken: "../x" })).status, 422);
@@ -214,4 +211,102 @@ test("why a task was turned off stands until it is resumed, whatever else is cha
   assert.deepEqual([off, enabled, mail], ["access_denied", false, false]);
   await change(task.id, { enabled: true });
   assert.equal((await only()).off, "");
+});
+
+async function imported(t, original) {
+  const setup = await told_(t);
+  const { app, plan, drivers: { claude } } = setup;
+  const look = claude.look.bind(claude);
+  const open = claude.open.bind(claude);
+  const next = { version: "5.6", answer: "claude-opus-5-6" };
+  claude.look = async () => claude.signedIn ? { ...await look(), models: next.version
+    ? [{ id: "opus", label: "Claude Opus " + next.version, efforts: [] }]
+    : [{ id: "haiku", label: "Claude Haiku 5.5", efforts: [] }] } : look();
+  claude.open = async options => {
+    const session = await open(options);
+    const ask = session.ask.bind(session);
+    session.ask = async (text, emit, more) => {
+      const result = await ask(text, emit, more);
+      emit({ k: "model", model: next.answer });
+      return { ...result, model: next.answer };
+    };
+    return session;
+  };
+  await app.providers.refresh("claude");
+  const { json: { task } } = await plan({ taken: "a".repeat(16), taken_model: original });
+  const saved = app.planned.tasks.get(task.id);
+  const due = async (when = MORNING) => {
+    setup.go(when);
+    await until(() => saved.waits?.code || saved.runs[0]?.due === new Date(when).toISOString() && saved.runs[0].state !== "running");
+    return setup.only();
+  };
+  return { ...setup, task, saved, claude, next, due };
+}
+
+test("task models: opus follows the alias and keeps each actual answer", async t => {
+  const { next, due, claude } = await imported(t, "opus");
+  const first = await due();
+  next.version = "5.7";
+  next.answer = "claude-opus-5-7";
+  const second = await due(MORNING + DAY);
+  assert.equal(first.taken_model, "opus");
+  assert.deepEqual(claude.log.map(q => q.model), ["opus", "opus"]);
+  assert.deepEqual(second.runs.map(r => r.model), ["Claude Opus 5.7", "Claude Opus 5.6"]);
+  assert.equal(second.enabled, true);
+});
+
+test("task models: an old page can edit and resume an ambiguous import after an upgrade", async t => {
+  const { app, change, task, saved, next, due } = await imported(t);
+  delete saved.taken_model;
+  next.version = "5.7";
+  await app.providers.refresh("claude");
+  assert.equal((await change(task.id, { enabled: true, model_id: task.model_id })).status, 200);
+  assert.equal((await due()).runs[0]?.state, "done");
+});
+
+test("task models: an explicit import sends the exact id after an edit and records a different answer", async t => {
+  const { next, task, due, claude, change } = await imported(t, "claude-opus-5-6");
+  await change(task.id, { text: "again", model_id: task.model_id });
+  next.answer = "claude-opus-5-7";
+  const ran = await due();
+  assert.equal(claude.log[0]?.model, "claude-opus-5-6");
+  assert.equal(ran.model, "Claude Opus 5.6");
+  assert.equal(ran.runs[0].model, "Claude Opus 5.7");
+});
+
+for (const [reason, original, code] of [
+  ["logout", "opus", "signed_out"], ["logout", "claude-opus-5-6", "signed_out"], ["missing alias", "opus", "model_unavailable"],
+  ["missing release", "claude-opus-5-6", "model_unavailable"], ["alias moved", "claude-opus-5-6", "model_unavailable"],
+]) test("task models: news at the first missed dispatch after " + reason + " for " + original, async t => {
+  const { claude, next, due, server } = await imported(t, original);
+  if (reason === "logout") claude.signedIn = false;
+  else next.version = reason === "alias moved" ? "5.7" : "";
+  const task = await due();
+  assert.equal(task.runs[0]?.code, code);
+  assert.equal(task.off, code === "signed_out" ? "" : "model_unavailable");
+  assert.equal(claude.log.length, 0);
+  await until(() => told(server).length);
+  assert.equal(told(server).length, 1);
+  if (code === "model_unavailable") assert.equal(told(server)[0].task.reason, code);
+});
+
+test("task models: an empty confirmed offer is not an invitation to dispatch an alias", async t => {
+  const { claude, due, server } = await imported(t, "opus");
+  const look = claude.look.bind(claude);
+  claude.look = async () => ({ ...await look(), models: [], detail: "models_empty" });
+  const task = await due();
+  assert.equal(claude.log.length, 0);
+  assert.equal(task.off, "model_unavailable");
+  await until(() => told(server).length);
+});
+
+test("task models: a cached list cannot authorize a pinned run", async t => {
+  const { claude, due, server } = await imported(t, "claude-opus-5-6");
+  const look = claude.look.bind(claude);
+  claude.look = async () => ({ ...await look(), models: [], detail: "models_unavailable" });
+  const task = await due();
+  assert.equal(claude.log.length, 0);
+  assert.equal(task.runs[0]?.code, "provider_busy");
+  assert.equal(task.enabled, true);
+  await until(() => told(server).length);
 });

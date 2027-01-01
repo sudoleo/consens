@@ -1304,6 +1304,10 @@
       box.append(el('p', 'wd-activity-empty', App.t('Nothing has run yet.')));
       return box;
     }
+    const [last, before] = item.runs.filter(run => run.state === 'done');
+    if (last?.model && before?.model && last.model !== before.model && !last.requested) {
+      box.append(data('p', 'wd-plan-note', App.t('Last run with {model}, previously {previous}.', { model: last.model, previous: before.model })));
+    }
     const list = el('ul', 'wd-finds-list');
     list.tabIndex = -1;
     list.dataset.focusKey = 'runs';
@@ -1318,6 +1322,7 @@
       if (item.chat || run.url || (run.id && item.takes)) copy.classList.add('is-short');
       copy.append(words ? data('span', 'wd-find-text', words)
         : el('span', 'wd-find-text is-quiet', said ? said.words : App.t(run.state === 'running' ? 'Running now.' : kind === 'missed' ? 'It did not finish.' : 'It ran.')));
+      if (run.model) copy.append(data('span', 'wd-find-late', run.requested ? App.t('{model} answered instead of {requested}.', run) : run.model));
       if (run.changed && run.code !== 'source_overtaken' && run.code !== 'source_unreadable') copy.append(el('span', 'wd-find-late', App.t('Local Git commit changed.')));
       const checked = said && App.planSchedules.checkText(run);
       if (checked) {
@@ -1538,11 +1543,6 @@
     fact('folder', 'Folder', item.folder || (item.project?.access === 'all' ? App.t('Whole computer') : ''));
     if (item.if_changed) fact('if_changed', 'Run only when', App.t('Local Git commit changes'));
     fact('model', 'Model', schedules.modelText(item.model));
-    if (own && item.taken) {
-      const original = schedules.modelText(item.taken_model);
-      if (original && original !== item.model) fact('taken-model', 'Original model', original);
-      if (item.current_model || item.model_unconfirmed) fact('current-model', 'Available now', item.current_model || App.t('Version unknown'));
-    }
     if (own) fact('reader', 'Reviewer', item.check ? item.check.model || 'consens' : App.t('Off'));
     if (item.prompt) {
       const prompt = el('details', 'wd-prompt');

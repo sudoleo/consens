@@ -554,7 +554,7 @@ test("Claude's actual response identifies only this turn, keeping the choice and
   assert.equal(frames.length, 1);
   turn.message({ type: "system", subtype: "model_fallback", original_model: "claude-opus-6-2", fallback_model: "claude-opus-6-1" });
   turn.message({ type: "assistant", message: { model: "claude-opus-6-1" } });
-  assert.deepEqual([settings.model_id, settings.label, settings.rerouted.to], ["plan:claude:opus", "Claude Opus 6.2", "Claude Opus 6.1"]);
+  assert.deepEqual([settings.model_id, settings.label, settings.rerouted.to], ["plan:claude:opus", "Claude Opus 6.1", "Claude Opus 6.1"]);
 });
 
 test("the model that answered stays on the chat, its helper and its review, never on a later choice", async t => {
@@ -1202,7 +1202,7 @@ test("version evidence: a redirect is provisional and never changes the original
   reply("claude-opus-5-7");
   assert.equal(settings.rerouted.to, "Claude Opus 5.7");
   assert.equal(settings.selection.label, "Claude Opus 5.6");
-  assert.equal(settings.label, settings.selection.label);
+  assert.equal(settings.label, "Claude Opus 5.7");
   assert.equal(settings.answered_model, "claude-opus-5-7");
   redirect();
   reply("claude-opus-5-7");
@@ -1260,4 +1260,55 @@ test("version evidence: without a local seal, verify the unmasked account again"
   driver.accounts.ask = async () => ({ state: "ready", plan: "max", owner: owners.shift(), account: "a…a@example.com" });
   assert.ok((await driver.look()).models.length);
   assert.equal((await driver.look()).models.length, 0);
+});
+
+test("answer evidence: another message cannot borrow a tool's model, or init's", () => {
+  const settings = { model: "opus", label: "Claude Opus 5.6", selection: {} };
+  const writer = new Writer({ turn: { id: "t", agent_settings: settings, agent_activity: [] }, record() {} });
+  let done;
+  const turn = new ClaudeTurn({ emit: event => writer.handle(event), finish: result => { done = result; } });
+  turn.message({ type: "system", subtype: "init", model: "claude-opus-5-6" });
+  turn.stream({ type: "message_start", message: { id: "tool", model: "claude-opus-5-7" } });
+  turn.message({ type: "assistant", message: { id: "tool", content: [] } });
+  assert.equal(settings.answered_model, "claude-opus-5-7");
+  turn.message({ type: "assistant", message: { id: "last", content: [{ type: "text", text: "OK" }] } });
+  turn.message({ type: "result", subtype: "success", result: "OK" });
+  assert.equal(done.k, "done");
+  assert.ok(!done.model);
+  assert.ok(!settings.answered_model);
+  assert.match(settings.label, /unknown|unbekannt/i);
+  assert.equal(settings.selection.label, "Claude Opus 5.6");
+});
+
+test("answer evidence: same email, Max and Pro cannot share a model list", posix, async t => {
+  const fake = program(t, "claude");
+  const driver = new RealClaude({ paths: locate({ CONSENS_HOME: tempDir(t) }), find: async () => ({ command: fake.command }) });
+  driver.accounts.seal = async () => "one";
+  const set = subscriptionType => fake.set({ account: { subscriptionType, email: "someone@example.com" } });
+  set("Claude Max");
+  assert.ok((await driver.look()).models.length);
+  set("Claude Pro");
+  const mixed = await driver.look();
+  assert.equal(mixed.models.length, 0);
+  assert.notEqual(mixed.state, "ready");
+});
+
+test("answer evidence: no cached Max release after a move to Pro", async t => {
+  let found = { state: "ready", plan: "max", owner: "one", account: "same", models: [{ id: "opus", label: "Claude Opus 5.6" }] };
+  const driver = { look: async () => found, marks: () => "" };
+  const providers = new Providers({ drivers: { claude: driver }, paths: locate({ CONSENS_HOME: tempDir(t) }) });
+  providers.allowed = ["claude"];
+  await providers.refresh("claude");
+  assert.ok(providers.states.claude.models.length);
+  found = { ...found, plan: "pro", models: [], detail: "models_unavailable" };
+  await providers.refresh("claude");
+  assert.equal(providers.states.claude.models.length, 0);
+});
+
+test("answer evidence: init alone is not proof even if no message was streamed", () => {
+  let done;
+  const turn = new ClaudeTurn({ emit() {}, finish: result => { done = result; } });
+  turn.message({ type: "system", subtype: "init", model: "claude-opus-5-6" });
+  turn.message({ type: "result", subtype: "success", result: "OK" });
+  assert.equal(done.model, "");
 });

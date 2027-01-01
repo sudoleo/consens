@@ -338,7 +338,7 @@ def test_all_mail_is_switched_off_in_one_place(browser, phase4_server, view):
 
 def theirs(number, name, rhythm, **more):
     """A task of the Claude app as connect/schedules.mjs tells it to a page that can take it over."""
-    return task(number, name, rhythm, **{"folder": "website", "model_id": OPUS, "folder_id": FOLDERS[0]["id"], "when": None, **more})
+    return task(number, name, rhythm, **{"folder": "website", "exact_models": True, "model_id": OPUS, "folder_id": FOLDERS[0]["id"], "when": None, **more})
 
 
 THIRD = theirs(1, "Abhängigkeiten prüfen", {"every": "day", "n": 3, "times": ["09:00"], "days": [], "dates": []}, when={"every": "days", "n": 3, "time": "09:00"},
@@ -347,27 +347,23 @@ THIRD = theirs(1, "Abhängigkeiten prüfen", {"every": "day", "n": 3, "times": [
 
 
 @pytest.mark.parametrize("view", [DESKTOP, NARROW], ids=["desktop", "phone"])
-def test_a_copied_task_names_the_change_before_confirming_a_release(browser, phase4_server, view):
-    copied = own(1, "Abhängigkeiten prüfen", THIRD["when"], taken=THIRD["id"], taken_model="claude-opus-5-3",
-                 model="Claude Opus 5.4", current_model="Claude Opus 5.6", enabled=False, off="model_changed", next=None)
+def test_a_copied_task_shows_the_last_two_actual_models_and_stays_active(browser, phase4_server, view):
+    copied = own(1, "Abhängigkeiten prüfen", THIRD["when"], taken=THIRD["id"], taken_model="opus",
+                 model="Claude Opus 5.7", runs=[
+                     {**ran(text="Alle Pakete sind aktuell.", hours=-2), "model": "Claude Opus 5.7"},
+                     {**ran(text="Zwei Pakete aktualisiert.", days=-3), "model": "Claude Opus 5.6"}])
     doer = Doer(own=[copied])
     context, page = open_page(browser, phase4_server, doer, view, watches=[])
     try:
         plan_rows(page).locator(".aw-open").click()
         panel = page.locator("dialog.wd-detail[open]")
-        expect(panel).to_contain_text("Die Modellversion hat sich geändert.")
-        for version in ("5.3", "5.4", "5.6"):
-            expect(panel).to_contain_text("Claude Opus " + version)
+        expect(panel).to_contain_text("Beim letzten Lauf hat Claude Opus 5.7 geantwortet, davor Claude Opus 5.6.")
+        expect(panel.locator(".wd-find").first).to_contain_text("Claude Opus 5.7")
+        expect(panel.locator(".wd-find").last).to_contain_text("Claude Opus 5.6")
+        expect(panel.get_by_role("button", name="Pausieren", exact=True)).to_be_visible()
         assert panel.evaluate(FITS)
         shot(page, f"modellwechsel-{view[0]}")
-        panel.locator("#wdGroup-task-change").click()
-        sheet = page.locator("dialog.watch-sheet[open]")
-        expect(sheet.locator(".wc-taken")).to_contain_text("Für diese Aufgabe war Claude Opus 5.4 ausgewählt. Beim Speichern wählst du Opus 5.6.")
-        shot(page, f"modellwahl-{view[0]}")
-        sheet.locator(".wc-start").click()
-        expect(sheet).not_to_be_visible()
-        [(method, path, body)] = doer.asked_for
-        assert (method, path, body["confirmed_model"], body["enabled"]) == ("PATCH", "/planned/" + copied["id"], "Opus 5.6", True)
+        assert not doer.asked_for
     finally:
         context.close()
 
@@ -403,9 +399,9 @@ def test_a_task_of_the_claude_app_is_taken_over(browser, phase4_server, view):
         expect(take).to_have_count(0)
         shot(page, f"ueber-fertig-{name}")
         [(method, path, body)] = doer.asked_for
-        assert (body["taken_model"], body["confirmed_model"]) == (THIRD["model"], "Opus 5.6")
+        assert body["taken_model"] == THIRD["model"]
         assert (method, path, body["taken"], body["name"], body["text"], body["when"], body["model_id"], body["project"]) == (
-            "POST", "/planned", THIRD["id"], THIRD["name"], THIRD["prompt"], THIRD["when"], OPUS, {"id": FOLDERS[0]["id"], "access": "folder"})
+            "POST", "/planned", THIRD["id"], THIRD["name"], THIRD["prompt"], THIRD["when"], "plan:claude:" + THIRD["model"], {"id": FOLDERS[0]["id"], "access": "folder"})
         page.keyboard.press("Escape")
         # One row stands for both, up where consens starts it.
         expect(plan_rows(page)).to_have_count(1)
@@ -441,6 +437,10 @@ def test_what_consens_cannot_do_the_same_way_is_said_before_it_starts(browser, p
         sheet.locator('[data-interval="hourly"]').click()
         level(sheet, ".wc-done")
         expect(told).not_to_contain_text("Zeitplan")
+        expect(sheet.locator(".wc-start")).to_be_disabled()
+        level(sheet, ".wc-row-who")
+        sheet.locator(".wc-choice-level select").select_option(OPUS)
+        level(sheet, ".wc-done")
         expect(sheet.locator(".wc-start")).to_be_enabled()
         assert doer.asked_for == []
     finally:

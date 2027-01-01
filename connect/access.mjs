@@ -59,8 +59,6 @@ const WORDS = {
   too_many: "There are as many tasks as this computer keeps.",
   tasks_full: "All the tasks together are too long.",
   time_over: "This time is over.",
-  model_changed: "The model version has changed. Open the task and choose which model to use.",
-  models_unavailable: "Claude Code couldn’t confirm the model version. Reload the models and try again.",
   task_changed: "This task was changed meanwhile.",
   not_saved: "This could not be written down on the computer yet.",
   chat_gone: "The chat of this task was deleted.",

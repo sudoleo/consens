@@ -264,3 +264,8 @@ describe("an answer whose conversation went on at consens", () => {
     expect(request.mock.calls[0].slice(0, 3)).toEqual(["POST", "/agent/chats/c1/turns/t1/share-result", expect.objectContaining({ answer: "In …/a.md." })]);
   });
 });
+
+it("answer evidence: a shared answer names the actual model", () => {
+  const agent_settings = { rerouted: { to: "Claude Opus 5.7" } };
+  expect(App.planShare.draft(turn(ANSWER, { agent_settings }), place).body.label).toBe("Claude Opus 5.7");
+});

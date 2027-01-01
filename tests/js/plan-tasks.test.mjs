@@ -672,7 +672,7 @@ describe("tasks of the user's own plan", () => {
   });
 
   const FOLDER = "0123456789ab";
-  const made = { prompt: "Read the news.\nBe short.", rhythm: { every: "day", n: 3, times: ["09:00"] }, when: { every: "days", n: 3, time: "09:00" }, model: "claude-opus-5-6", model_id: MODEL, folder: "paper", folder_id: FOLDER };
+  const made = { exact_models: true, prompt: "Read the news.\nBe short.", rhythm: { every: "day", n: 3, times: ["09:00"] }, when: { every: "days", n: 3, time: "09:00" }, model: "claude-opus-5-6", model_id: MODEL, folder: "paper", folder_id: FOLDER };
   const taking = async (extra = {}, options = {}) => {
     const it = boot({ theirs: [theirs({ ...made, ...extra })], ...options });
     it.App.toast = vi.fn();
@@ -690,7 +690,7 @@ describe("tasks of the user's own plan", () => {
     const sheet = it.$("dialog.watch-sheet");
     expect(text(sheet.querySelector("h2"))).toBe("Take over “Morning news”");
     expect(sheet.querySelector(".wc-task").value).toBe(made.prompt);
-    expect([row(it, "who"), row(it, "when"), row(it, "folder")]).toEqual(["Opus", "Every 3 days at 09:00", "paper"]);
+    expect([row(it, "who"), row(it, "when"), row(it, "folder")]).toEqual(["Claude Opus 5.6 (fixed)", "Every 3 days at 09:00", "paper"]);
     expect(sheet.querySelector(".wc-taken").hidden).toBe(true);
     // consens itself has nothing to do with it, so it does not stand there as a choice.
     sheet.querySelector(".wc-row-who").click();
@@ -699,43 +699,38 @@ describe("tasks of the user's own plan", () => {
     sheet.querySelector(".wc-start").click();
     await vi.waitFor(() => expect(it.App.toast).toHaveBeenCalled());
     const [, , body, sign] = planned(it);
-    expect([body.taken_model, body.confirmed_model]).toEqual([made.model, "Opus"]);
-    expect([body.name, body.text, body.when, body.model_id, body.project, sign]).toEqual(["Morning news", made.prompt, made.when, MODEL, { id: FOLDER, access: "folder" }, true]);
+    expect(body.taken_model).toEqual(made.model);
+    expect([body.name, body.text, body.when, body.model_id, body.project, sign]).toEqual(["Morning news", made.prompt, made.when, "plan:claude:claude-opus-5-6", { id: FOLDER, access: "folder" }, true]);
     expect(it.App.toast.mock.calls[0][0].message).toMatch(/^Planned: .+\. Now pause it in the Claude app so it doesn’t run twice\.$/);
     await vi.waitFor(() => expect(text(it.$("dialog.wd-detail"))).toContain("This task runs twice, in consens and in the Claude app. Pause it there."));
     expect(it.$$(".wd-detail-actions button").map(text)).not.toContain("Take over into consens");
     expect(it.App.planSchedules.notes().map(({ key }) => key)).toContain("twice");
   });
 
-  it("warns when the version behind the same alias changed while taking over", async () => {
-    const it = await taking();
-    const groups = it.App.connect.groups;
-    it.App.connect.groups = () => {
-      const current = groups();
-      current[0].models[1].label = "Opus 5.7";
-      return current;
-    };
+  it("task models: an old Connect cannot silently shorten a fixed release", async () => {
+    const it = await taking({ exact_models: undefined });
     it.press(".wd-detail-actions button", "Take over into consens");
-    expect(text(it.$(".wc-taken"))).toContain("Claude Opus 5.6");
-    expect(text(it.$(".wc-taken"))).toContain("Opus 5.7");
+    expect(text(it.$(".wc-taken"))).toContain("update consens");
+    expect(it.$("dialog.watch-sheet .wc-start").disabled).toBe(true);
+    expect(planned(it)).toBeUndefined();
   });
 
-  it("shows a taken task's previous version and today's one before saving", async () => {
-    const it = boot({ tasks: [task({ taken: "f".repeat(16), model: "Claude Opus 5.6", current_model: "Claude Opus 5.7", taken_model: "claude-opus-5-6", off: "model_changed", enabled: false })] });
-    const groups = it.App.connect.groups;
-    it.App.connect.groups = () => {
-      const current = groups();
-      current[0].models[1].label = "Opus 5.7";
-      return current;
-    };
+  it("task models: an old Connect can take over an alias without claiming a version", async () => {
+    const it = await taking({ exact_models: undefined, model: "opus" });
+    it.press(".wd-detail-actions button", "Take over into consens");
+    expect(row(it, "who")).toBe("Opus");
+    it.$("dialog.watch-sheet .wc-start").click();
+    await vi.waitFor(() => expect(planned(it)?.[2]).toMatchObject({ model_id: MODEL, taken_model: "opus" }));
+  });
+
+  it("task models: a saved fixed choice is visible even if the alias now means another release", async () => {
+    const it = boot({ tasks: [task({ model_id: "plan:claude:claude-opus-5-6", model: "Claude Opus 5.6", taken: "f".repeat(16) })] });
     await it.page();
     await it.opened(ID);
-    const panel = it.$("dialog.wd-detail");
-    expect(text(panel)).toContain("Claude Opus 5.6");
-    expect(text(panel)).toContain("Claude Opus 5.7");
-    panel.querySelector("#wdGroup-task-change").click();
-    expect(text(it.$(".wc-taken"))).toContain("Claude Opus 5.6");
-    expect(text(it.$(".wc-taken"))).toContain("Opus 5.7");
+    it.press(".wd-detail .wd-pill", "Change");
+    expect(row(it, "who")).toContain("Opus 5.6");
+    it.$("dialog.watch-sheet .wc-start").click();
+    await vi.waitFor(() => expect(it.sent("PATCH")[0]?.[2].model_id).toBe("plan:claude:claude-opus-5-6"));
   });
 
   it("says what cannot stay as it was, and starts nothing before other times are chosen", async () => {
@@ -743,8 +738,8 @@ describe("tasks of the user's own plan", () => {
     it.press(".wd-detail-actions button", "Take over into consens");
     const sheet = it.$("dialog.watch-sheet");
     const pick = (select, value) => { select.value = value; select.dispatchEvent(new it.window.Event("change", { bubbles: true })); };
-    expect([row(it, "who"), row(it, "when"), row(it, "folder")]).toEqual(["Opus", "Choose a time", "No folder"]);
-    expect(text(sheet.querySelector(".wc-taken"))).toBe("consens has no schedule like “Every 20 minutes”. Choose another one. Claude Opus 4.1 isn’t available here, so Opus does it. The folder secret isn’t allowed here yet. Choose it under “Folder” if the task needs it.");
+    expect([row(it, "who"), row(it, "when"), row(it, "folder")]).toEqual(["Choose a model", "Choose a time", "No folder"]);
+    expect(text(sheet.querySelector(".wc-taken"))).toBe("consens has no schedule like “Every 20 minutes”. Choose another one. Claude Opus 4.1 isn’t available here. Choose another model. The folder secret isn’t allowed here yet. Choose it under “Folder” if the task needs it.");
     const start = sheet.querySelector(".wc-start");
     expect(start.disabled).toBe(true);
     sheet.querySelector(".wc-row-when").click();
@@ -753,7 +748,7 @@ describe("tasks of the user's own plan", () => {
     expect(text(sheet.querySelector('[data-interval="days"]'))).toBe("4 days");
     expect(text(sheet.querySelector(".wc-picker-note"))).toBe("The count starts again on the 1st of each month.");
     sheet.querySelector(".wc-done").click();
-    expect([row(it, "when"), start.disabled]).toEqual(["Every 4 days at 08:00", false]);
+    expect([row(it, "when"), start.disabled]).toEqual(["Every 4 days at 08:00", true]);
     sheet.querySelector(".wc-row-folder").click();
     sheet.querySelector('[data-key="own"]').click();
     sheet.querySelector(".wc-done").click();
@@ -799,4 +794,20 @@ describe("tasks of the user's own plan", () => {
     await vi.waitFor(() => expect(it.sent("POST")).toHaveLength(1));
     expect(it.sent("POST")[0][2]).toMatchObject({ id: ID, chat: CHAT, text: "Read the news of the day", when: proposal.when });
   });
+});
+
+it("task models: the two actual runs show a quiet change without blocking the next one", async () => {
+  const runs = [{ ...done, model: "Claude Opus 5.7" }, { ...done, at: ago(26), model: "Claude Opus 5.6" }];
+  const it = boot({ tasks: [task({ runs })] });
+  await it.page();
+  await it.opened(ID);
+  expect(text(it.$(".wd-detail"))).toContain("Last run with Claude Opus 5.7, previously Claude Opus 5.6.");
+  expect(it.$$(".wd-find").map(node => text(node))).toEqual([expect.stringContaining("Claude Opus 5.7"), expect.stringContaining("Claude Opus 5.6")]);
+});
+
+it("task models: a pinned run names a different answer even on its first run", async () => {
+  const it = boot({ tasks: [task({ model: "Claude Opus 5.6", runs: [{ ...done, model: "Claude Opus 5.7", requested: "Claude Opus 5.6" }] })] });
+  await it.page();
+  await it.opened(ID);
+  expect(text(it.$(".wd-find"))).toContain("Claude Opus 5.7 answered instead of Claude Opus 5.6.");
 });

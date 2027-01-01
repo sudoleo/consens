@@ -10,6 +10,7 @@ const args = process.argv.slice(2);
 fs.appendFileSync(path.join(here, "seen.jsonl"), `${JSON.stringify({ args, env: process.env, cwd: process.cwd() })}\n`);
 const say = (message) => process.stdout.write(`${JSON.stringify(message)}\n`);
 const text = (part) => {
+  say({ type: "stream_event", event: { type: "message_start", message: { id: "m", model: "claude-opus-5-6" } } });
   say({ type: "stream_event", event: { type: "content_block_start", content_block: { type: "text" } }, parent_tool_use_id: null });
   say({ type: "stream_event", event: { type: "content_block_delta", delta: { type: "text_delta", text: part } }, parent_tool_use_id: null });
 };

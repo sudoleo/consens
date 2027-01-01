@@ -354,14 +354,18 @@ providers: {claude: Provider, chatgpt: Provider, gemini: Provider}}`
     Kennung dieser Antwort hat Vorrang vor dem zunächst angekündigten Ziel. Das gilt
     auch pro Spalte, Helferrunde und Gegenprüfung. Beim Einlesen aus der Claude-App
     zählt jede Antwort für sich. Fehlt ihr die Angabe, bleibt die Version unbekannt.
-  - Für eine übernommene Aufgabe sendet die Seite die ursprüngliche Kennung
-    `taken_model` und die angezeigte Auswahl `confirmed_model` mit der Unterschrift.
-    Connect merkt sich die bestätigte Version separat vom Alias und prüft die Liste
-    vor dem Start neu. Eine veraltete Liste bestätigt keine Version. Bei einem
-    Wechsel hält die Aufgabe vor dem Versand an. Unter „Geplant“ sind die gespeicherte
-    und die jetzt verfügbare Version zu sehen. Auswählen und Speichern bestätigt
-    die neue Version. Bei älteren Übernahmen ohne Versionsbeleg ist das einmal nötig.
-  - Claude Code muss bei Status und Modellliste dasselbe Konto nennen. Connect
+  - Bei der Übernahme bleibt die Quellkennung in `taken_model` erhalten. Ein Alias wie
+    `opus` läuft mit der aktuellen Version weiter. Auch ältere Aufgaben behalten
+    ihre gespeicherte Wahl. Ist die Version festgelegt, sendet Connect diese Kennung
+    unverändert an Claude Code. Vor dem Versand prüft es das Angebot. Eine veraltete
+    Liste belegt keine Verfügbarkeit. Fehlt das Modell, meldet Connect beim ersten
+    Ausfall `model_unavailable` und pausiert die Aufgabe. Abmeldung bleibt `signed_out`.
+    Unter „Geplant“ zeigt jeder belegte Lauf sein tatsächliches Modell. Bei einer
+    Änderung gegenüber dem vorherigen Ergebnis oder Abweichung vom festen Modell
+    erscheint ein Hinweis. Ohne Unterstützung für feste Versionen weist die
+    Seite für deren Übernahme auf das nötige Update hin.
+  - Claude Code muss bei Status und Modellliste dasselbe Konto und dieselbe
+    Abo-Art nennen, soweit beide vorliegen. Connect
     vergleicht den lokalen Anmeldestand über beide Abrufe hinweg. Fehlt dieser
     Vergleichswert, prüft es den Kontostatus nach der Liste erneut. Bei einem
     Widerspruch verwirft es beide Angaben.
@@ -1744,13 +1748,11 @@ Fehler als `{error, code}`, Codes: `device_offline | signed_out | limit_reached 
 not_eligible | model_unavailable | provider_busy | provider_error | program_error |
 sandbox_unavailable | busy | cancelled | interrupted | session_uncertain | checkout_changed | update_required |
 too_large | disk_full | folder_gone | copy_large | base_gone | base_unfit | setup_failed | copy_incomplete | review_unreadable | hold_timeout |
-program_outdated | declined | cut_short | account_changed | task_changed | model_changed | models_unavailable | clock_changed | source_unreadable | source_overtaken | too_late`, bei einem Helfer von consens auch
+program_outdated | declined | cut_short | account_changed | task_changed | clock_changed | source_unreadable | source_overtaken | too_late`, bei einem Helfer von consens auch
 `allowance_reached | not_allowed | cloud_unavailable | cloud_time_over | cloud_busy`
 (die letzten drei nur beim [Cloud-Rechner](#der-cloud-rechner-als-helfer)). `account_changed` gibt es nur bei vorher Bestelltem: Jetzt ist vielleicht ein
 anderes Konto angemeldet, gesendet wurde nichts. Ebenso nur bei einer
 [geplanten Aufgabe](#über-das-eigene-abo-planen) `task_changed` (geändert, bevor der Lauf begann),
-`model_changed` (die bestätigte Version hat sich geändert), `models_unavailable`
-(die aktuelle Liste konnte die Version nicht bestätigen),
 `clock_changed` (nach einer Rückstellung der Uhr liegt der Termin wieder in der Zukunft),
 `source_unreadable` (der lokale Git-Commit ist nicht lesbar), `source_overtaken`
 (der geprüfte Commit hat sich vor dem Versand erneut geändert) und `too_late`
@@ -6548,7 +6550,10 @@ im Log. Unlesbares übergeht er, mehr als 120 je Minute auch.
 abgeschaltet, mehrere zugleich sind eine Meldung), `missed` (eine einmalige lief nicht), `undecided` und `goes_on`
 (sie lief nicht, weil in ihrem Chat [etwas offen ist](#was-von-selbst-beginnt)). Trägt `welcome` `planned_news: true`, kommt `task: {run, mail, telegram}` mit: `run` macht
 aus einer wiederholten Meldung keine zweite, die beiden Schalter sagen, ob sie auch als E-Mail und
-bei Telegram ankommen soll. `app/services/planned_news.py` legt dafür Versandaufträge in die Outbox,
+bei Telegram ankommen soll. Bei `off` mit `task.reason = "model_unavailable"` nennt die
+Mitteilung den Ausfallgrund und verweist zur Modellwahl unter „Geplant“. Modellname,
+Aufgabentext und Antwort bleiben auf dem Rechner. Ältere Server und Browser verstehen
+weiterhin `off`. `app/services/planned_news.py` legt dafür Versandaufträge in die Outbox,
 höchstens 100 am Tag je Konto. Die Nachricht nennt den Computer, was geschah, und den Link zum
 Chat, nicht den Auftrag und nicht die Antwort: Beide bleiben auf dem Computer. Hat das Konto alle Mails
 abgeschaltet (`watch_emails`), verwirft der Server die Mail vor dem Versand; der Computer weiß davon nichts und

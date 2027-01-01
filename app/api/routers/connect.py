@@ -931,6 +931,9 @@ def _news(line: Line, message: dict) -> None:
     if kind == "answered":
         push.over(line.device.uid, name, question)
         return
+    # Older servers still deliver an ordinary "off" notice. No model or task name leaves the computer.
+    if kind == "off" and message["task"].get("reason") == "model_unavailable":
+        kind = "model_unavailable"
     if question and kind == push.WAITING:
         push.tell(line.device.uid, name, kind, question)
     else:

@@ -118,6 +118,8 @@ export class Schedules {
     ]);
     const now = this.clock();
     const tasks = found.flatMap(({ tasks: some }) => some).filter((task) => !task.over || now - Date.parse(task.last || task.rhythm.times[0] || 0) < OVER_FOR);
+    // Older pages send only the source id and the matching entry of the model menu.
+    this.originals = new Map(tasks.slice(0, MOST_TASKS).map(({ id, model, model_id }) => [id, { model, model_id }]));
     return {
       now: iso(now), zone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
       sources: found.map(({ source, state }) => ({ id: source, state })), tasks: fitting(tasks.slice(0, MOST_TASKS)), more: tasks.length > MOST_TASKS,
@@ -129,7 +131,7 @@ export class Schedules {
       const tasks = await look();
       const plan = source === "chatgpt_app" ? "chatgpt" : "claude";
       // The folder stays here as a path: the page gets its name and, where consens may work in it, what it is called there.
-      return { source, state: tasks ? "ready" : "absent", tasks: (tasks || []).map(({ cwd = "", ...task }) => ({ ...task, id: idOf(source, task.id), source, folder: folderName(cwd), ...this.here({ plan, model: task.model, cwd: typeof cwd === "string" ? cwd : "" }) })) };
+      return { source, state: tasks ? "ready" : "absent", tasks: (tasks || []).map(({ cwd = "", ...task }) => ({ ...task, id: idOf(source, task.id), source, ...(plan === "claude" && { exact_models: true }), folder: folderName(cwd), ...this.here({ plan, model: task.model, cwd: typeof cwd === "string" ? cwd : "" }) })) };
     } catch (error) {
       this.log("schedules_failed", { source, error: error.code || error.name });
       return { source, state: "failed", tasks: [] };

@@ -58,3 +58,10 @@ describe("a chat on the user's computer as a file", () => {
     expect(text).toContain("## GPT\n\nB says.");
   });
 });
+
+it("answer evidence: Markdown names the model that answered after a redirect", () => {
+  const agent_settings = { label: "Claude Opus 5.6", rerouted: { to: "Claude Opus 5.7" } };
+  const doc = boot().write("Trip", [{ question: "Go?", consensus: "Yes.", agent_settings }]);
+  expect(doc).toContain("Claude Opus 5.7");
+  expect(doc).not.toContain("Claude Opus 5.6");
+});

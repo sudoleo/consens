@@ -805,6 +805,8 @@ PLANNED = {
                _N("The chat says why. You can open it while {computer} is on.")),
     "waiting": (_N("Your planned task needs you"),
                 _N("It asks you something in the chat on {computer}. After 40 minutes without an answer it goes on without your yes.")),
+    "model_unavailable": (_N("The model for a planned task is no longer available"),
+                          _N("The task on {computer} is paused. Choose another model under Scheduled.")),
     "off": (_N("A planned task was switched off"),
             _N("It can no longer run on {computer} the way you planned it. Under Scheduled you can see why and resume it.")),
     "missed": (_N("Your planned task did not run"),

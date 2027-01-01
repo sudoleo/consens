@@ -312,7 +312,7 @@ export class ClaudeTurn {
     };
     this.drafts = new Drafts({ emit, shown: (file) => shownPath(workspace, file, undefined, working) });
     this.waiting = new Map();
-    this.model = "";
+    this.reported = undefined;
     this.session = "";
     this.error = "";
     this.resetsAt = null;
@@ -378,7 +378,6 @@ export class ClaudeTurn {
     if (event.subtype === "init") {
       this.session = event.session_id || this.session;
       if (this.session) this.emit({ k: "session", id: this.session });
-      this.model = event.model || this.model;
       const states = new Map((event.mcp_servers || []).map(({ name, status }) => [name, status]));
       for (const name of this.servers.titles.keys()) this.servers.became(name, { connected: "up", "needs-auth": "login" }[states.get(name)] || "down");
       this.servers.tell(this.emit);
@@ -391,22 +390,27 @@ export class ClaudeTurn {
     } else if (event.subtype === "compact_boundary") this.emit({ k: "compact", state: "compacted" });
     else if (event.subtype === "api_retry") this.retries.again({ attempt: event.attempt, pause: event.retry_delay_ms });
     else if (["model_fallback", "model_refusal_fallback"].includes(event.subtype)) {
-      this.reported = "";
-      this.model = event.fallback_model || this.model;
+      this.reported = undefined;
+      this.messageId = "";
       this.emit({ k: "rerouted", from: String(event.original_model || ""), to: String(event.fallback_model || ""), why: event.subtype === "model_fallback" ? "unavailable" : "declined" });
     } else if (!QUIET.has(`system ${event.subtype}`)) this.unknown.heard("system", event.subtype);
   }
 
-  // Only top-level messages reach here. A review has no live answer header.
-  answeredBy(model) {
-    if (model === this.reported || !claudeName(model)) return;
-    this.reported = model;
-    if (!this.report) this.emit({ k: "model", model });
+  // One message can arrive as a stream start and several completed blocks.
+  // Only blocks with the same id can share evidence, including in an imported log.
+  answeredBy({ id, model } = {}, start = false) {
+    if (this.reported === undefined && typeof model === "string" && model.startsWith("<")) return;
+    const same = !start && id && id === this.messageId;
+    this.messageId = id;
+    const actual = claudeName(model) ? model : same && this.reported || "";
+    if (actual === this.reported) return;
+    this.reported = actual;
+    if (!this.report) this.emit({ k: "model", model: actual });
   }
 
   stream(event) {
     if (event.type === "message_start") {
-      this.answeredBy(event.message?.model);
+      this.answeredBy(event.message, true);
       this.retries.over();
       this.behind.writes(event.message?.id || "message");
       this.thought = false;
@@ -458,7 +462,7 @@ export class ClaudeTurn {
   }
 
   assistant(event) {
-    this.answeredBy(event.message?.model);
+    this.answeredBy(event.message);
     this.retries.over();
     // A plan that Claude Code itself called used up is that, whatever words the end comes in.
     if (event.error && this.error !== "limit_reached") this.error = claudeFault(event);
@@ -567,7 +571,8 @@ export class ClaudeTurn {
     // Use the full message only when it agrees with the end Claude Code returned.
     const report = this.report?.text.trimEnd();
     const text = report && report.endsWith(result.trim()) ? report : this.answer.text || result;
-    this.finish({ k: "done", text, model: this.reported || this.model, session: this.session });
+    if (this.reported === undefined) this.answeredBy();
+    this.finish({ k: "done", text, model: this.reported, session: this.session });
   }
 
   fail(code) {
@@ -998,9 +1003,12 @@ async function inquire({ command, env = childEnv(), cwd = os.tmpdir(), timeout, 
 }
 
 /** Which models the plan offers, or null when no plan would pay. */
-export async function readClaudeModels({ timeout = 20_000, owner, ...options }) {
+export async function readClaudeModels({ timeout = 20_000, owner, plan, ...options }) {
   const [first] = await inquire({ ...options, timeout });
-  if (owner !== undefined && first?.account?.email && accountKey(first.account.email) !== owner) {
+  const kind = value => String(value).trim().toLowerCase().replace(/^claude\s+/, "");
+  const account = first?.account;
+  if ((owner !== undefined && account?.email && accountKey(account.email) !== owner)
+      || (plan && account?.subscriptionType && kind(plan) !== kind(account.subscriptionType))) {
     throw Object.assign(new Error("account"), { code: "account_changed" });
   }
   if (!first || (paidByPlan(first.account) && !Array.isArray(first.models))) throw Object.assign(new Error("models"), { code: "models_unavailable" });

@@ -12,7 +12,7 @@ import { Carried, left, readCarried } from "./carried.mjs";
 import { ownWords } from "./checks.mjs";
 import { leads } from "./coordinate.mjs";
 import { branchOf, folderIcon, showFolder } from "./folder.mjs";
-import { FAILURES, bookmarkMeta, chatMeta, finalFrame, publicReview, publicTurn, turnId } from "./frames.mjs";
+import { FAILURES, bookmarkMeta, chatMeta, claudeName, finalFrame, publicReview, publicTurn, turnId } from "./frames.mjs";
 import { pageOf, said } from "./guide.mjs";
 import { isKept } from "./kept.mjs";
 import { noSpace } from "./paths.mjs";
@@ -1606,6 +1606,11 @@ export class Api {
     const { json: { id, chat = "", proof: _proof, ...given } } = asked;
     if (!ID.test(id || "") || !(chat === "" || ID.test(chat))) return refuse(422, "invalid_request");
     const key = this.access.admit(asked, { always: true });
+    const original = this.schedules.originals?.get(given.taken);
+    if (original && given.taken_model === undefined) {
+      given.taken_model = original.model;
+      if (original.model_id === given.model_id && claudeName(original.model)) given.model_id = "plan:claude:" + original.model;
+    }
     return json(201, { task: this.planned.shown(await this.planned.create({ ...given, id, chat }, key, (one) => this.asked(one))) });
   }
 

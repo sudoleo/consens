@@ -179,6 +179,11 @@ test("a task says what it is made of in consens: its times, its model and its fo
   assert.deepEqual([bare.when.every, bare.model_id, bare.folder_id, bare.folder], ["once", "", "", ""]);
   assert.deepEqual(news.when, { every: "weekly", time: "07:00", day: 5 });
   assert.ok(read.json.tasks.every((task) => !("cwd" in task)) && !read.text.includes(place));
+  // An older page only knows the schedule id and the matching list entry.
+  const body = { id: "b".repeat(32), taken: all.id, text: "Read.", when: all.when, project: { id: "", access: "own" }, model_id: all.model_id };
+  const { json: { task } } = await browser.send(server, "POST /planned", body);
+  assert.equal(task.taken_model, "claude-opus-5-6");
+  assert.equal(task.model_id, "plan:claude:claude-opus-5-6");
 });
 
 test("a prompt that does not fit says that it was cut, and the answer stays within the line", async () => {

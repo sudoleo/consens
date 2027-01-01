@@ -8,6 +8,7 @@ import { createHash } from "node:crypto";
 
 import { TOOL_FIELD_LIMIT } from "./answer.mjs";
 import { publicProject } from "./access.mjs";
+import { say } from "./text.mjs";
 
 const NOTE_CHARS = 8000;
 const REASONING_CHARS = 16_000;
@@ -32,8 +33,6 @@ export const FAILURES = {
   too_late: "The time for this run had passed before it could begin.",
   limit_reached: "The plan's limit is reached.",
   not_eligible: "This plan cannot be used here.",
-  model_changed: "The model version has changed. Open the task and choose which model to use.",
-  models_unavailable: "Claude Code couldn’t confirm the model version. Reload the models and try again.",
   model_unavailable: "This model is not available.",
   provider_busy: "The provider is busy.",
   checkout_changed: "The pull request or local changes could no longer be confirmed. No attempt was used.",
@@ -119,6 +118,12 @@ export function claudeName(id, choice = "", chosenLabel = "") {
   const same = selected.startsWith("claude-") ? modelName(selected) === label : label.split(" ")[1].toLowerCase() === selected;
   if (!same || (/^Claude [a-z]+ \d/i.test(chosenLabel) && chosenLabel.replace(/ 1M$/, "") !== label)) return label;
   return label + " 1M";
+}
+
+/** An alias, the selected version and a redirect alone cannot identify an answer. */
+export function claudeAnswer(id, choice, label) {
+  if (id && id === choice && /^Claude [a-z]+$/i.test(label)) return label;
+  return claudeName(id, choice, label) || say("model.unknown", undefined, { name: "Claude" });
 }
 
 const capital = (word) => word.slice(0, 1).toUpperCase() + word.slice(1);
@@ -268,14 +273,15 @@ export class Writer {
     else if (event.k === "plan") this.plan(event.items);
     else if (event.k === "model") {
       const settings = this.turn.agent_settings;
-      const label = settings && claudeName(event.model, settings.model, settings.selection?.label ?? settings.label);
-      if (!label) return;
+      if (!settings) return;
       if (settings.selection) settings.selection.label ??= settings.label;
-      settings.answered_model = event.model;
+      const label = claudeAnswer(event.model, settings.model, settings.selection?.label ?? settings.label);
+      if (event.model) settings.answered_model = event.model;
+      else delete settings.answered_model;
       const redirected = settings.rerouted;
-      if (label === (redirected?.to || settings.label)) return;
+      if (label === settings.label && (!redirected || redirected.to === label)) return;
+      settings.label = label;
       if (redirected) settings.rerouted = { ...redirected, to: label };
-      else settings.label = label;
       this.status(redirected ? "rerouted" : "started", { status: "working", settings: this.settings, clear_response: false });
     } else if (event.k === "rerouted") this.rerouted(event);
     else if (event.k === "usage") this.usage(event);

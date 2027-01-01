@@ -104,18 +104,13 @@
 
   // --- What went wrong, in words ---------------------------------------------------
 
-  const modelProblem = {
-    __proto__: null,
-    model_changed: "The model version has changed. Open the task and choose which model to use.",
-    models_unavailable: "Claude Code couldn’t confirm the model version. Reload the models and try again.",
-  };
-
   // Why a task no longer runs, and what helps.
   function offText(item) {
     const where = { computer: item.computer, provider: App.connect?.PROVIDERS[item.plan]?.name || "" };
     const WHY = {
       access_denied: "{computer} no longer allows this access. Allow it there again, then resume the task.",
       folder_unknown: "This folder is no longer allowed on {computer}. Choose another one.",
+      model_unavailable: "This model is no longer available. Choose another model under “Change”.",
       access_changed: "Its chat has less access now. Choose the folder again.",
       device_unknown: "The browser it was planned with is no longer allowed on {computer}. Resume it here if it is to go on.",
       chat_gone: "Its chat was deleted. If you resume it, it starts a new one.",
@@ -126,7 +121,7 @@
       disk_full: "{computer} has no space left.",
       not_saved: "{computer} couldn’t save the change yet and keeps trying. The task doesn’t run for now. If consens restarts there before it is saved, the task goes on as before.",
     };
-    return t(modelProblem[item.off] || WHY[item.off] || "It cannot run like this any more. Look at how it is set up.", where);
+    return t(WHY[item.off] || "It cannot run like this any more. Look at how it is set up.", where);
   }
 
   // What helps: "resume", another "folder", a look at how it is set up ("change"), or nothing that can be done here.
@@ -138,7 +133,6 @@
 
   // Why a run did not happen or did not finish.
   function runText(run, item) {
-    if (modelProblem[run.code]) return t(modelProblem[run.code]);
     const where = { computer: item.computer, provider: App.connect?.PROVIDERS[item.plan]?.name || "" };
     if (run.state === "unchanged") return t("Same local Git commit. Skipped without asking a model.");
     if (run.code === "source_unreadable") return t("Couldn’t read the local Git commit. The task didn’t run.");
@@ -183,7 +177,7 @@
       source_unreadable: "Choose a project with a readable Git commit and its own .git folder.",
       run_unknown: "This run is no longer on {computer}.", run_unreadable: "consens can’t read this run on {computer}.",
     };
-    return t(modelProblem[error?.code] || WHY[error?.code] || "{computer} didn’t answer. Try again.", where);
+    return t(WHY[error?.code] || "{computer} didn’t answer. Try again.", where);
   }
 
   // --- What the computer is asked to do ----------------------------------------------
@@ -311,7 +305,20 @@
     let drawn = null;
     const fixed = item || proposal;
     const takes = id => Boolean(App.connect.devices().find(device => device.id === id)?.takes);
-    const all = () => targets().filter(target => (!fixed || target.device === fixed.device) && (!taken || takes(target.device)));
+    const pinned = taken ? taken.plan === "claude" && /^claude-.*\d/.test(taken.model) && "plan:claude:" + taken.model
+      : item?.model_id.startsWith("plan:claude:claude-") && item.model_id;
+    const all = () => {
+      const choices = targets().filter(target => (!fixed || target.device === fixed.device) && (!taken || takes(target.device)));
+      // An exact id and the matching menu entry can diverge on the next run.
+      if (pinned && (!taken || (taken.exact_models && taken.model_id))) {
+        const match = choices.find(one => one.plan === "claude" && one.device === (taken || item).device);
+        if (match && !match.models.some(one => one.model_id === pinned)) {
+          const label = t("{model} (fixed)", { model: App.planSchedules.modelText((taken || item).model) });
+          match.models = [{ model_id: pinned, label }, ...match.models.filter(one => one.model_id !== taken?.model_id)];
+        }
+      }
+      return choices;
+    };
     const target = () => all().find(({ key }) => key === state.target) || null;
     const model = () => target()?.models.find(({ model_id: id }) => id === state.model) || null;
     const lane = () => App.connectAccess.of(target()?.device);
@@ -322,28 +329,17 @@
       const place = ["folder", "all"].includes(most) && folders.find(({ id, gone }) => id === taken.folder_id && !gone);
       Object.assign(state, { target: now?.key || "", model: (now?.models.find(({ model_id: id }) => id === taken.model_id) || (now && firstModel(now)))?.model_id || "",
         project: place ? { id: place.id, access: "folder", name: place.name } : { ...OWN, name: "" }, placed: false });
-      state.wanted = taken.model && state.model !== taken.model_id ? state.model : "";
+      if (pinned) state.model = now?.models.find(one => one.model_id === pinned)?.model_id || "";
+      state.wanted = !pinned && taken.model && state.model !== taken.model_id ? state.model : "";
     }
 
     // What of a task that is taken over is not as it was there, for as long as nobody chose something else.
     function told({ unset }) {
-      const source = taken || (item?.taken && item);
-      if (!source) return [];
-      const choice = model();
-      let warning;
-      if (choice?.plan === "claude") {
-        const current = choice.label;
-        const previous = App.planSchedules.modelText(source.model);
-        if (choice.device?.providers?.claude?.modelsStale) warning = t(modelProblem.models_unavailable);
-        else if (state.model === source.model_id && (!taken || /\d/.test(current) && /\d/.test(previous)) && previous.replace(/^Claude /, "") !== current) {
-          warning = t("This task used {previous}. Saving it selects {current}.", { previous, current });
-        }
-      }
-      if (!taken) return warning ? [warning] : [];
+      if (!taken) return [];
       return [
-        warning,
         unset && t("consens has no schedule like “{schedule}”. Choose another one.", { schedule: App.planSchedules.rhythmText(taken) }),
-        !warning && state.wanted && state.wanted === state.model && t("{model} isn’t available here, so {other} does it.", { model: App.planSchedules.modelText(taken.model), other: model()?.label || "" }),
+        !state.model && t(taken.exact_models ? "{model} isn’t available here. Choose another model." : "To keep {model}, update consens on {computer}.", { model: App.planSchedules.modelText(taken.model), computer: taken.computer }),
+        state.wanted && state.wanted === state.model && t("{model} isn’t available here, so {other} does it.", { model: App.planSchedules.modelText(taken.model), other: model()?.label || "" }),
         taken.folder && !state.placed && state.project.access === "own" && t("The folder {folder} isn’t allowed here yet. Choose it under “Folder” if the task needs it.", { folder: taken.folder }),
       ].filter(Boolean);
     }
@@ -518,7 +514,7 @@
       check.value.textContent = !state.reader ? t("Off") : !state.picked && item?.check?.model || (chosen ? readerName(chosen) : t("Not right now"));
       who.button.hidden = Boolean(proposal) || (!item && !all().length);
       // Its computer stands in the words above.
-      who.value.textContent = now ? model()?.label || now.label : "consens";
+      who.value.textContent = now ? model()?.label || (state.model ? now.label : t("Choose a model")) : "consens";
       folder.button.hidden = !now || Boolean(proposal);
       folder.value.textContent = state.project.access === "all" ? t("Whole computer") : state.project.access === "folder" ? state.project.name || t("Folder") : t("No folder");
       if (state.conditional) folder.value.textContent = t("{folder} · Git changes only", { folder: folder.value.textContent });
@@ -537,6 +533,7 @@
     return {
       rows: { who: who.button, folder: folder.button, reader: check.button }, news, sync,
       on: () => Boolean(state.target),
+      missingModel: () => taken && !state.model,
       prefer: kind => { const some = all().filter(({ off }) => !off), first = some.find(({ plan }) => plan === kind) || some[0]; if (first && !fixed) choose(first); },
       reset: () => { if (!fixed) Object.assign(state, { target: "", model: "", project: { ...OWN, name: "" }, reader: "", picked: false, conditional: false, news: false }); if (taken) takeOver(); state.last = null; },
       destroy: () => stop?.(),
@@ -559,8 +556,7 @@
         const rhythm = whenOf(schedule, (fixed || taken)?.when);
         const when = state.conditional || item?.if_changed ? { if_changed: state.conditional ? "git_head" : null, schedule: rhythm } : rhythm;
         // A normal edit must leave a pause or resume on another device alone.
-        const body = { ...(taken ? { name: taken.name, taken: taken.id, taken_model: taken.model } : {}),
-          ...((taken || item?.taken) && now.plan === "claude" ? { confirmed_model: who.value.textContent } : {}), text, when, model_id: state.model, reasoning_effort: state.effort, ...(proposal ? { project: proposal.project, chat: proposal.chat } : { project: { id, access, ...(item && state.chosen ? { again: true } : {}) } }), ...(item?.off || item?.over ? { enabled: true } : {}),
+        const body = { ...(taken ? { name: taken.name, taken: taken.id, taken_model: taken.model } : {}), text, when, model_id: state.model, reasoning_effort: state.effort, ...(proposal ? { project: proposal.project, chat: proposal.chat } : { project: { id, access, ...(item && state.chosen ? { again: true } : {}) } }), ...(item?.off || item?.over ? { enabled: true } : {}),
           only_news: state.news, ...(!item || state.picked || now.plan !== item.plan ? { check: state.reader && App.planChecker.wish(now.plan, now.device, state.reader) || null } : {}) };
         // Sent once more after a lost answer it is the same task, and a changed one is another.
         const same = JSON.stringify(body);

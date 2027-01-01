@@ -67,7 +67,7 @@
     const made = Number(turn.made_images) || 0;
     const missing = made ? note(words(App.t(made === 1 ? "A picture made with AI belongs here. It is in the chat." : "Pictures made with AI belong here. They are in the chat."))) : "";
     const text = [missing, answer(turn.consensus, sources)].filter(Boolean).join("\n\n");
-    return text ? [`## ${App.t("Answer")}`, note(line(settings.label), time(turn.completed_at)), text] : [];
+    return text ? [`## ${App.t("Answer")}`, note(line(settings.rerouted?.to || settings.label), time(turn.completed_at)), text] : [];
   }
 
   function write(title, turns) {

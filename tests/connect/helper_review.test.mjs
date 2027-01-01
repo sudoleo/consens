@@ -311,3 +311,24 @@ test("version evidence: a new helper round starts with its choice, not the last 
   assert.equal(helperOf(turn).label, "Claude Haiku 5.5");
   assert.deepEqual(labels, [["Claude Opus", "Claude Opus"], ["Claude Opus", "Claude Opus"]]);
 });
+
+test("answer evidence: the live helper review names the model that requested the pause", async t => {
+  const { server, app, drivers } = await computer(t);
+  app.api.checks.room = async () => true;
+  drivers.chatgpt.pace = 60;
+  drivers.claude.pace = 20;
+  const open = drivers.claude.open.bind(drivers.claude);
+  drivers.claude.open = async options => {
+    const session = await open(options);
+    const ask = session.ask.bind(session);
+    if (options.review) session.ask = async (...args) => ({ ...await ask(...args), model: "claude-opus-5-7" });
+    return session;
+  };
+  const chat = await newChat(server);
+  const asked = server.ask("POST", "/agent", question(chat, use(part("risky steps", { model: GPT, review: { model: OPUS, depth: "along" } }))));
+  const child = await until(() => [...app.runs.running.values()].find(run => run.parent && run.holds?.hold));
+  const card = child.holds.hold;
+  await server.ask("POST", `/agent/chats/${child.chat}/requests/${child.request}/hold`, { id: card.id, action: "continue" });
+  await asked;
+  assert.equal(card.reviewer, "Claude Opus 5.7");
+});

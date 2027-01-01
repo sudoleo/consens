@@ -519,7 +519,7 @@ export class Runs {
       // What is kept ready for later in other chats makes room for it.
       if (run.ahead) for (const chat of [...this.ready.keys()]) if (chat !== run.chat) this.closeReady(chat);
       // The line can be long; what was true when the question came may not be any more.
-      const refusal = this.refused(run.provider, run.turn.agent_settings.model);
+      const refusal = run.planned ? this.plans.refusal(run.planned.order) : this.refused(run.provider, run.turn.agent_settings.model);
       if (refusal) this.end(run, { k: "failed", code: refusal });
       else this.begin(run);
     }
@@ -1710,7 +1710,7 @@ export class Runs {
       if (asked.later.order.connection !== this.access.device || !this.later.wanted(asked.later.order)) return { k: "failed", code: "cancelled" };
       if (!sameTarget(this.store.get(asked.chat), agreed.target)) return { k: "failed", code: "folder_gone" };
     }
-    const overtaken = planned && !run.begun ? this.plans.overtaken(planned) : "";
+    const overtaken = planned && !run.begun ? this.plans.overtaken(planned) || this.plans.refusal(planned.order) : "";
     if (overtaken) return { k: "failed", code: overtaken };
     // A helper may be on a plan that the order itself does not use.
     if (parent && !(provider in agreed.who)) return null;

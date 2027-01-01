@@ -1110,6 +1110,18 @@ def test_a_task_brings_its_channels_along_and_may_speak_without_a_chat(server, m
     assert [news[2:] for news in written] == [(name, "done", {"run": "b" * 32, "channels": ["email"]}), ("", "off", {"run": "b" * 32, "channels": ["email"]})]
 
 
+def test_an_unavailable_model_keeps_the_off_notice_and_gives_one_next_step(server, monkeypatch):
+    told, written = [], []
+    monkeypatch.setattr(push, "tell", lambda *news: told.append(news))
+    monkeypatch.setattr(router_module.planned_news, "write", lambda *news: written.append(news))
+    computer = server.connected()
+    task = {"run": "b" * 32, "mail": True, "reason": "model_unavailable"}
+    computer.send(t="news", chat="", kind="off", task=task)
+    until(lambda: written)
+    assert told == [(UID, "", "model_unavailable")]
+    assert written[0][3:] == ("model_unavailable", {"run": task["run"], "channels": ["email"]})
+
+
 def test_without_keys_the_computer_is_not_asked_for_news(server, monkeypatch):
     monkeypatch.setattr(push, "enabled", lambda: False)
     assert "news" not in server.connected().welcome

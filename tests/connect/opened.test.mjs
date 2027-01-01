@@ -175,3 +175,14 @@ test("version evidence: an imported second answer without a model cannot inherit
   const [unidentified] = await read(record(trigger("One"), missing));
   assert.match(unidentified.agent_settings.label, /unknown|unbekannt/i);
 });
+
+test("answer evidence: a tool and an unlabelled final message within the same imported question", async () => {
+  const last = text("Done.");
+  delete last.message.model;
+  const lines = () => read(record(trigger("One"), call("t", "Read", { file_path: "/a" }), result("t", "x"), last));
+  assert.equal((await lines())[0].agent_settings.label, "Claude Opus 5.6");
+  last.message.id = "another";
+  const [turn] = await lines();
+  assert.match(turn.agent_settings.label, /unknown|unbekannt/i);
+  assert.ok(!turn.agent_settings.answered_model);
+});

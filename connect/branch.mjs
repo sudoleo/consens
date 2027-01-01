@@ -49,6 +49,7 @@ function copied(turn, chat, position) {
   const { side: _side, temporary: _temporary, several, picked: _picked, ...settings } = copy.agent_settings;
   // The others' answers belong to the chat they were given in. Nobody chose: then all of them stand in the text.
   if (undecided(turn)) settings.label = several.map(({ label }) => label).join(", ");
+  if (settings.rerouted) settings.label = settings.rerouted.to;
   copy.agent_settings = settings;
   // What still runs belongs to the other chat, and only there somebody writes down how it ended.
   if (copy.agent_activity) copy.agent_activity = copy.agent_activity.filter(({ status }) => status !== "running");

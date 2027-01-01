@@ -686,6 +686,10 @@ def test_a_task_without_a_chat_is_told_in_words_every_device_has(db, keys, apple
     assert push.tell(UID, "", "off")
     assert sent[0] == {"kind": "failed", "chat": "", "task": "off"}
     assert sent[1]["aps"]["alert"] == {"title": "consens.io", "body": "Eine geplante Aufgabe wurde abgeschaltet."}
+    assert push.tell(UID, "", "model_unavailable")
+    assert sent[2] == {"kind": "failed", "chat": "", "task": "off", "reason": "model_unavailable"}
+    assert sent[3]["kind"] == "off"
+    assert "Wähle unter „Geplant“ ein anderes Modell." in sent[3]["aps"]["alert"]["body"]
     for chat, kind in ((CHAT, "off"), ("", "done"), ("", "nothing")):
         assert not push.tell(UID, chat, kind)
 

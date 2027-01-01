@@ -55,10 +55,10 @@
   const allowed = plan => Boolean(App.connect?.allowed?.().includes(plan));
 
   // What a task of another app is made of in consens, where it can be taken over (connect/schedules.mjs).
-  function readMade({ when, model_id: model, folder_id: folder, cut }) {
+  function readMade({ when, model_id: model, folder_id: folder, cut, exact_models }) {
     const { every, time, day, n, at } = when && typeof when === "object" ? when : {};
     const kept = { every: text(every, 20), time: text(time, 5), at: moment(at), ...(Number.isInteger(day) ? { day } : {}), ...(Number.isInteger(n) ? { n } : {}) };
-    return { when: kept.every ? kept : null, model_id: App.connect.planOf(model) ? text(model, 200) : "", folder_id: /^[0-9a-f]{12}$/.test(folder) ? folder : "", cut: cut === true };
+    return { when: kept.every ? kept : null, exact_models: exact_models === true, model_id: App.connect.planOf(model) ? text(model, 200) : "", folder_id: /^[0-9a-f]{12}$/.test(folder) ? folder : "", cut: cut === true };
   }
 
   // Believed as little as anything else from a computer: named fields, short, drawn as text.
@@ -89,12 +89,12 @@
     const { id = "", access = "own" } = raw.project || {};
     const runs = list(raw.runs).filter(run => moment(run.at)).slice(0, 10);
     return { ...task, plan, given: text(raw.given, 120), prompt: typeof raw.prompt === "string" ? raw.prompt.slice(0, PROMPT_MAX) : "", when: raw.when && typeof raw.when === "object" ? raw.when : null, off: text(raw.off, 40), chat: /^[0-9a-f]{32}$/.test(raw.chat) ? raw.chat : "",
-      taken_model: text(raw.taken_model, 80), current_model: text(raw.current_model, 80), model_unconfirmed: raw.model_unconfirmed === true,
       taken: /^[0-9a-f]{16}$/.test(raw.taken) ? raw.taken : "", unread: raw.unread === true, project: { id: text(id, 64), access: ["folder", "all"].includes(access) ? access : "own" }, model_id: text(raw.model_id, 200), reasoning_effort: text(raw.reasoning_effort, 40),
       // Beside a run that began when it was to, its time says nothing.
       if_changed: raw.if_changed === "git_head" ? "git_head" : "", only_news: raw.only_news === true, mail: raw.mail === true, telegram: raw.telegram === true,
       check: ["other", "same", "consens"].includes(raw.check?.source) ? { source: raw.check.source, model: text(raw.check.model, 80) } : null,
       runs: task.runs.map((run, index) => ({ ...run, due: ["missed", "unchanged"].includes(run.state) || runs[index].code === "source_unreadable" || Date.parse(run.at) - Date.parse(run.due) < LATE_MS ? "" : run.due,
+        model: text(runs[index].model, 80), requested: text(runs[index].requested, 80),
         changed: runs[index].changed === true, code: text(runs[index].code, 40), resets: moment(runs[index].resets_at), quiet: runs[index].quiet === true, unchecked: runs[index].unchecked === true,
         objections: Number.isSafeInteger(runs[index].objections) ? runs[index].objections : 0 })) };
   }

@@ -282,7 +282,7 @@
     const plan = App.connect.planOf(turn.agent_settings?.model_id) || null;
     return { shown, asking, signsIn, pictures, pictureOnly, checked: Boolean(turn.agent_review),
       body: { question, answer: plain(shown), sources, plan,
-        label: String(turn.agent_settings?.label || "").slice(0, 120), answered_at: String(turn.completed_at || "").slice(0, 40),
+        label: String(turn.agent_settings?.rerouted?.to || turn.agent_settings?.label || "").slice(0, 120), answered_at: String(turn.completed_at || "").slice(0, 40),
         pictures: Math.min(Number(turn.made_images) || 0, 99) } };
   }
 

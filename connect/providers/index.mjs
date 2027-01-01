@@ -109,7 +109,7 @@ export class RealClaude {
     const uncertain = { ...EMPTY, path: command, state: "error", detail: "provider_busy" };
     let found;
     try {
-      const models = await readClaudeModels({ command, owner: status.owner });
+      const models = await readClaudeModels({ command, owner: status.owner, plan: status.plan });
       if (!models) return { ...EMPTY, path: command, state: "signed_out", detail: "signed_out" };
       found = withModels(status, models);
     } catch (error) {
@@ -545,7 +545,7 @@ export class Providers {
     const reset = this.sameAccount(id, found, changed || (registered && !found.owner));
     this.told(id, found, from);
     const { owner, local, registration, ...status } = found;
-    const stale = Boolean(!reset && (owner || found.account) && before.models?.length && found.state === "ready"
+    const stale = Boolean(!reset && (id !== "claude" || before.plan === found.plan) && (owner || found.account) && before.models?.length && found.state === "ready"
       && ["models_unavailable", "network_unreachable"].includes(found.detail));
     if (found.state === "ready" && !found.models?.length && !found.detail) status.detail = found.models ? "models_empty" : "models_unavailable";
     // The local owner stays here. Two consens accounts or two providers cannot compare their tags.

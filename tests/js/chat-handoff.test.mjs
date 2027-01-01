@@ -691,3 +691,10 @@ describe("a conversation changes sides (chat-handoff.js)", () => {
     expect(moved).toHaveLength(1);
   });
 });
+
+it("answer evidence: a handoff keeps the choice and names the actual answer", async () => {
+  const { carry, sent, context } = boot();
+  const agent_settings = { model_id: "plan:claude:opus", label: "Claude Opus 5.6", rerouted: { to: "Claude Opus 5.7" } };
+  await carry(context([turn(1, { agent_settings })]));
+  expect(sent[0].body.turns[0]).toMatchObject({ label: "Claude Opus 5.7", model_id: "plan:claude:opus" });
+});

@@ -177,7 +177,7 @@ The computer must be online. Runs over {{ watch_late_hours }} hours late are ski
 
 [[Take over into consens]] copies tasks from the Claude and ChatGPT apps (excluding chatgpt.com). Choose a local time if the time difference varies by season. Pause the original to avoid duplicates.
 
-Check the Claude version before saving. [[Original model]] shows the source if different. A changed version stops the task before sending. Under [[Scheduled]], compare the saved version with [[Available now]], choose a model and save. For [[Version unknown]], use [[Reload models]] in the model menu first.
+An Opus task follows the current Opus. [[Last runs]] shows which Claude version answered when known and points out changes. A copied task with a fixed version requests that exact model. If it disappears, the task stops and notifies you. Choose another model under [[Change]].
 
 ## Bring in consens: @ models, pictures, cloud computer {#plan-mention}
 words: @, mention, at sign, erwähnen, @Image, @Bild, @Cloud, picture in own plan, Bild im eigenen Abo, consens model as helper, Datei erwähnen, files with @, anderes Modell im Chat dazuholen, bring another model in, Klammeraffe, ein Bild machen im Claude Chat, picture with my own plan, bestimmte Datei nennen, refer to a file

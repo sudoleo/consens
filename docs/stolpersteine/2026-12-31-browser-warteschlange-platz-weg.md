@@ -14,4 +14,6 @@ outside dev.ps1“, „ERROR: An object at the specified path …/check-firebase
 exist.“ Wartedatei: `dev.ps1`, `Join-QueueLine` und `Get-RunsAhead`. Vermutet: Zwischen Öffnen und
 Sperren hielt ein anderer Lauf die alte Datei für verwaist und löschte sie.
 
+Am 01.01.2027 endete das Warten nach rund 32 Minuten mit derselben Meldung. Zuletzt waren vier weitere Läufe vor diesem eingereiht. Diesmal gab es vorher weder einen Portkonflikt noch einen gestarteten Browsertest.
+
 **Vorschlag:** Fehlt die eigene Datei, legt der Lauf sie unter demselben Namen neu an.

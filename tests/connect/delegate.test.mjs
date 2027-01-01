@@ -371,7 +371,8 @@ test("Claude's own word for the call does not stand beside the program's entry",
   turn.message({ type: "stream_event", event: { type: "content_block_start", content_block: { type: "tool_use" } } });
   turn.message({ type: "assistant", message: { content: [{ type: "tool_use", id: "t1", name: "mcp__consens__delegate", input: { tasks: [] } }] } });
   turn.message({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "t1", content: "x" }] } });
-  assert.deepEqual(events.map(({ k }) => k), ["text", "aside"]);
+  assert.deepEqual(events.map(({ k }) => k), ["text", "aside", "model"]);
+  assert.equal(events.at(-1).model, "");
 });
 
 test("room while answers wait for their helpers", async () => {

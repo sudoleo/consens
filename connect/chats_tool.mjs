@@ -503,7 +503,7 @@ export class ChatTools {
     return [
       `Message ${position}, ${stamp(turn.created_at)}, ${asker(turn)}:\n${heardWords(full ? question : asked, turn.agent_settings?.dictated)}`,
       ...[source, timing, work, words && `While it was being answered:\n${words}`].filter(Boolean),
-      `Answer (${turn.agent_settings?.label || "unknown model"}${turn.status === "failed" ? ", ended early" : ""}):\n${shown}`,
+      `Answer (${turn.agent_settings?.rerouted?.to || turn.agent_settings?.label || "unknown model"}${turn.status === "failed" ? ", ended early" : ""}):\n${shown}`,
       ...(review ? [`Review of this answer: ${review}`] : []),
       ...(files.length ? [`Changed files: ${files.slice(0, full ? files.length : FILES * 2).join(", ")}`] : []),
     ].join("\n\n");

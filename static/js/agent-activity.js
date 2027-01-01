@@ -1529,7 +1529,7 @@
     if (!text) return;
     const name = document.createElement('span');
     name.setAttribute('data-i18n-skip', '');
-    name.textContent = settings.label;
+    name.textContent = settings.rerouted?.from || settings.label;
     view.runDetails.append(name);
     const effort = settings.reasoning_effort;
     if (settings.rerouted) {

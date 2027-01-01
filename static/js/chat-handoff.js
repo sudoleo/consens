@@ -92,7 +92,7 @@
 
   function wire(turn, shortened) {
     const settings = turn.agent_settings || {};
-    const label = settings.several && !settings.picked ? settings.several.map(one => one.label).join(", ") : settings.label || App.agentChat.modelLabel(settings.model_id);
+    const label = settings.several && !settings.picked ? settings.several.map(one => one.label).join(", ") : settings.rerouted?.to || settings.label || App.agentChat.modelLabel(settings.model_id);
     // What the user added while it was being answered is no step of the work.
     const added = additions(turn);
     const names = turn.plan_chat || turn.answer_origin === "plan" ? App.planShare?.names(turn) : null;
