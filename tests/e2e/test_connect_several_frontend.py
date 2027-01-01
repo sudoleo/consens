@@ -342,7 +342,9 @@ def test_a_page_that_comes_later_shows_them_too(browser, phase4_server):
     computer, chat = Answers(device()), CHATS[0]["id"]
     asked = both(helpers=[answering(ONE), answering(TWO)])
     asked |= {"status": "pending", "consensus": "", "assistant_response": ""}
-    settings = {"selection": {"model_id": CLAUDE, "reasoning_effort": "default"}, "file_ids": [], "several": asked["agent_settings"]["several"]}
+    # While it runs the computer keeps only the choice here. Which version answers is said by the helper.
+    chosen = [{name: one[name] for name in ("model_id", "label", "reasoning_effort")} for one in asked["agent_settings"]["several"]]
+    settings = {"selection": {"model_id": CLAUDE, "reasoning_effort": "default"}, "file_ids": [], "several": chosen}
     computer.running = {"chat": chat, "turn": {**{name: asked[name] for name in ("id", "question", "client_request_id", "position")}, "attachments": [], "agent_settings": settings}}
     computer.live[chat] = [("accepted", {"chat_id": chat, "turn_id": asked["id"]}), ("activity", {**asked["agent_activity"][0], "status": "running"})]
     computer.live[TWO].append(("delta", {"text": "**Neu kaufen** lohnt sich"}))
@@ -351,7 +353,10 @@ def test_a_page_that_comes_later_shows_them_too(browser, phase4_server):
     try:
         page.locator("#bookmarksContainer").get_by_text(CHATS[0]["title"]).click()
         expect(page.locator(".several-body").nth(1)).to_contain_text("Neu kaufen lohnt sich")
-        expect(page.locator(".several-name")).to_have_text(["Opus 5.6", "GPT-5.6 Sol"])
+        expect(page.locator(".several-name")).to_have_text(["Claude Opus", "GPT-5.6 Sol"])
+        named = answering(ONE, label="Claude Opus 5.6", title="Claude Opus 5.6", answered_model="claude-opus-5-6")
+        computer.live[chat].append(("activity", {**asked["agent_activity"][0], "status": "running", "helpers": [named, answering(TWO)]}))
+        expect(page.locator(".several-name")).to_have_text(["Claude Opus 5.6", "GPT-5.6 Sol"])
         page.get_by_role("button", name="GPT-5.6 Sol").first.click()
         expect(reading(page, "GPT-5.6 Sol").locator(".helper-answer")).to_contain_text("Neu kaufen")
     finally:
