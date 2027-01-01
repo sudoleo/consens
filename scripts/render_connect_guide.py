@@ -21,7 +21,7 @@ whose static/dist is behind its sources needs FRONTEND_DEV=1.
 The Windows window is drawn: the program's page is the real one, the title bar
 around it and, away from Windows, the typeface are not. The terminals are drawn
 as well: what stands in them are the words of the installers
-(static/connect/install.*) and of the program (connect/text.mjs).
+(connect/install.*) and of the program (connect/text.mjs).
 """
 from __future__ import annotations
 
@@ -350,7 +350,7 @@ class Shots:
 
     def terminal(self, name, system, language, theme):
         german, mac = language == "de", system == "mac"
-        script = (self.root / f"static/connect/install.{'sh' if mac else 'ps1'}").read_text("utf-8")
+        script = (self.root / f"connect/install.{'sh' if mac else 'ps1'}").read_text("utf-8")
         said = re.findall(r"""^ +say (['"])(.+?)\1 (['"])(.+?)\3$""", script, re.M | re.I)[:2]
         words = (self.root / "connect/text.mjs").read_text("utf-8")
         asked = [re.search(rf'"pair\.{key}": \[\s*("(?:[^"\\]|\\.)*"),\s*("(?:[^"\\]|\\.)*")', words) for key in ("confirm", "browser")]

@@ -1,5 +1,5 @@
 /**
- * What the answer that was taken changed, under that answer until it is in the
+ * The panel tracks what the chosen answer changed until it is in the
  * project (static/js/connect-several.js, docs/connect.md "Kopien eines Projekts").
  */
 
@@ -39,6 +39,8 @@ describe("App.connectSeveral.missing", () => {
     await settled();
     expect(shown()).toBe(1);
     expect(first.nextElementSibling.className).toBe("several-missing");
+    expect(first.nextElementSibling.hidden).toBe(true);
+    expect(follow.mock.calls[0][1].summary).toBe(true);
     expect(follow).toHaveBeenCalledTimes(1);
     expect(follow.mock.calls[0][1].chat).toBe(`pc_${MAC}_${TAKEN}`);
     follow.mock.calls[0][1].bring();
@@ -105,7 +107,7 @@ describe("App.connectSeveral.missing", () => {
     expect(shown()).toBe(0);
   });
 
-  it("shows what a chat with a copy of its own has, under its newest answer alone", async () => {
+  it("keeps one hidden panel anchor for the newest answer in a separate chat", async () => {
     const { window, first, second, missing, shown } = boot();
     const copy = vi.fn(async (host) => { host._changes = { count: 2 }; });
     Object.assign(window.App, { connectCopy: { follow: copy } });
@@ -116,6 +118,7 @@ describe("App.connectSeveral.missing", () => {
     await settled();
     expect(shown()).toBe(1);
     expect(second.nextElementSibling.className).toBe("several-missing");
+    expect(second.nextElementSibling.hidden).toBe(true);
     expect(copy.mock.calls.map(([, { answer: chat, own, turn }]) => [chat, own, turn])).toEqual([[CHAT, true, "later-5"]]);
     expect(window.App.connectSeveral.waiting(CHAT)).toMatchObject([{ own: true, answer: CHAT, files: 2 }]);
     copy.mock.calls[0][1].bring();
