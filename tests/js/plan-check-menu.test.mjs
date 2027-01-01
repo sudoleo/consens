@@ -225,3 +225,14 @@ it('says what is left of a plan, of ChatGPT only while that is known', async () 
     ctx.dom.window.close();
   }
 });
+
+it.each([[false, false], [true, false], [false, true], [true, true]])('describes the consens action before a request (explained: %s, lineup: %s)', async (explained, lineup) => {
+  const { d, more, calls } = await boot({ lineup: ['gemini'], settings: { plan_check_explained: explained } });
+  more().click();
+  if (lineup) d.querySelector('.reviewer-set').click();
+  const action = d.querySelector(lineup ? '.reviewer-foot .reviewer-go' : '.reviewer-apart .reviewer-row');
+  const hint = d.getElementById(action.getAttribute('aria-describedby'));
+  expect(hint?.textContent).toMatch(/chat up to this answer.*daily allowance/i);
+  expect(hint.textContent).toContain('consens');
+  expect(calls).toEqual([]);
+});
