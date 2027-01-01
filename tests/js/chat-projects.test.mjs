@@ -19,8 +19,8 @@ const DAY = 864e5;
 const ago = (days) => new Date(NOW - days * DAY).toISOString();
 
 async function boot(bookmarks, { projects = [] } = {}) {
-  const { window, document } = loadScripts(["static/js/app-core.js", "static/js/popover.js", "static/js/chat-list.js", "static/js/chat-projects.js", "static/js/project-menu.js", "static/js/chat-about.js"], {
-    body: `<button id="newRunButton"></button><button id="sidebarProjects" hidden><span class="sidebar-tasks-sign"></span></button><div class="project-head"><h1 id="projectPageTitle" tabindex="-1">Thesis</h1></div><button id="projectPageMenu"></button><input id="chatSearch" value=""><div id="bookmarksContainer">${bookmarks
+  const { window, document } = loadScripts(["static/js/app-core.js", "static/js/popover.js", "static/js/chat-list.js", "static/js/chat-projects.js", "static/js/sidebar-pins.js", "static/js/project-menu.js", "static/js/chat-about.js"], {
+    body: `<button id="newRunButton"></button><button id="sidebarProjects" hidden><span class="sidebar-tasks-sign"></span></button><ul id="sidebarPins" hidden></ul><div class="project-head"><h1 id="projectPageTitle" tabindex="-1">Thesis</h1></div><button id="projectPageMenu"></button><input id="chatSearch" value=""><div id="bookmarksContainer">${bookmarks
       .map((meta) => `<div class="bookmark" data-id="${meta.id}"><p>${meta.id}</p><button class="bookmark-menu-button"></button></div>`)
       .join("")}<button id="bookmarksLoadMore"></button></div>`,
     before(win) {
@@ -119,6 +119,147 @@ it("says at the entry Projects what matters most of all of them", async () => {
   expect(said({ a: "running" })).toEqual(["Projects", false, false, false]);
 });
 
+describe("projects in the sidebar", () => {
+  const [thesis, move] = PROJECTS;
+  const pins = document => [...document.querySelectorAll("#sidebarPins .sidebar-pin-open")];
+  const names = document => pins(document).map(row => row.firstChild.textContent);
+  let clock = 0;
+  const keeps = async (path, { body }) => ({ ok: true, json: async () => ({ project: { id: path.split("/")[2], name: "Thesis", ...(JSON.parse(body).pinned ? { pinned_at: new Date(NOW + (clock += 1000)).toISOString() } : {}) } }) });
+
+  it("stand in the order they were pinned in, and nothing stands there without one", async () => {
+    const { window, document, chatProjects } = await boot([], { projects: PROJECTS });
+    const list = document.getElementById("sidebarPins");
+    expect([list.hidden, list.childElementCount]).toEqual([true, 0]);
+    signedIn(window, keeps);
+    await chatProjects.pin(move.id, true);
+    await chatProjects.pin(thesis.id, true);
+    expect([list.hidden, names(document)]).toEqual([false, ["Move", "Thesis"]]);
+    expect(asked(window)).toEqual([move, thesis].map(({ id }) => ["PATCH", `/projects/${id}/pin`, { pinned: true }]));
+    await chatProjects.pin(move.id, false);
+    await chatProjects.pin(thesis.id, false);
+    expect([list.hidden, list.childElementCount]).toEqual([true, 0]);
+  });
+
+  it("say themselves how they stand, and the entry says it of the others", async () => {
+    const { window, document } = await boot([{ id: "t", timestamp: ago(0), project_id: thesis.id }, { id: "m", timestamp: ago(0), project_id: move.id }],
+      { projects: [thesis, { ...move, pinned_at: ago(1) }] });
+    const stands = { t: "running", m: "asking" }, entry = document.getElementById("sidebarProjects");
+    window.App.chatAbout = { ...window.App.chatAbout, standing: row => ({ state: stands[row.dataset.id] || "" }) };
+    const said = () => { window.App.chatList.sync(); return [pins(document)[0].getAttribute("aria-label"), pins(document)[0].querySelector(".sidebar-tasks-sign").dataset.state, entry.getAttribute("aria-label")]; };
+    expect(said()).toEqual(["Move, Needs you", "needs", "Projects, one is working"]);
+    Object.assign(stands, { t: "", m: "done" });
+    expect(said()).toEqual(["Move, Done", "done", "Projects"]);
+    stands.m = "queued";
+    expect(said()).toEqual(["Move, Waiting", "waits", "Projects"]);
+    stands.m = "";
+    expect(said()).toEqual(["Move", "", "Projects"]);
+  });
+
+  it("have the mark of the open chat or page instead of the entry", async () => {
+    const { window, document } = await boot([{ id: "t", timestamp: ago(0), project_id: thesis.id }, { id: "m", timestamp: ago(0), project_id: move.id }],
+      { projects: [thesis, { ...move, pinned_at: ago(1) }] });
+    const entry = document.getElementById("sidebarProjects"), [row] = pins(document);
+    const open = id => {
+      document.querySelectorAll(".bookmark").forEach(chat => chat.classList.toggle("is-active", chat.dataset.id === id));
+      window.App.chatList.sync();
+      return [row.getAttribute("aria-current"), entry.classList.contains("is-around")];
+    };
+    expect([open("m"), open("t"), open("")]).toEqual([["true", false], [null, true], [null, false]]);
+    const page = (names, hash) => {
+      document.body.className = names;
+      window.location.hash = hash;
+      window.dispatchEvent(new window.Event("consensio:view-changed"));
+      return [row.getAttribute("aria-current"), entry.getAttribute("aria-current")];
+    };
+    expect(page("is-watch-view is-project-view", move.id)).toEqual(["page", null]);
+    expect(page("is-watch-view is-project-view", thesis.id)).toEqual([null, "page"]);
+    expect(page("is-watch-view is-projects-view", "")).toEqual([null, "page"]);
+    expect(page("is-watch-view is-usage-view", "")).toEqual([null, null]);
+  });
+
+  it("go back where they were when consens does not take it", async () => {
+    const { window, document, chatProjects } = await boot([], { projects: [thesis, { ...move, pinned_at: ago(1) }] });
+    signedIn(window, async () => ({ ok: false, status: 503, json: async () => ({}) }));
+    const way = chatProjects.pin(thesis.id, true);
+    expect(names(document)).toEqual(["Move", "Thesis"]);
+    await way;
+    expect(names(document)).toEqual(["Move"]);
+    await chatProjects.pin(move.id, false);
+    expect(names(document)).toEqual(["Move"]);
+    expect(window.App.showPopup.mock.calls.flat()).toEqual(["This project couldn’t be pinned. Try again.", "This project couldn’t be unpinned. Try again."]);
+  });
+
+  it("end as the person wished last, with one request at a time", async () => {
+    const { window, document, chatProjects } = await boot([], { projects: PROJECTS });
+    let most = 0, open = 0, out, goes;
+    const began = new Promise(done => { out = done; }), gate = new Promise(done => { goes = done; });
+    signedIn(window, async (path, options) => {
+      most = Math.max(most, ++open);
+      out();
+      await gate;
+      open -= 1;
+      return keeps(path, options);
+    });
+    const first = chatProjects.pin(thesis.id, true);
+    await began;
+    chatProjects.pin(thesis.id, false);
+    expect(names(document)).toEqual([]);
+    goes();
+    await first;
+    expect([names(document), asked(window).map(([, , body]) => body.pinned), most]).toEqual([[], [true, false], 1]);
+    // Taken back before anything went out.
+    await Promise.all([true, false].map(on => chatProjects.pin(thesis.id, on)));
+    expect([names(document), asked(window).length]).toEqual([[], 2]);
+  });
+
+  it("follow another tab, a new name, and a deletion with its Undo", async () => {
+    const { window, document, chatProjects } = await boot([], { projects: PROJECTS });
+    signedIn(window);
+    chatProjects.renew([thesis, { ...move, pinned_at: ago(1) }]);
+    expect(names(document)).toEqual(["Move"]);
+    chatProjects.renew([thesis, { ...move, name: "Move to Leipzig", pinned_at: ago(1) }]);
+    expect(names(document)).toEqual(["Move to Leipzig"]);
+    let undo;
+    window.App.undoNotice = { show: ({ onAction }) => { undo = onAction; return {}; } };
+    chatProjects.remove(move.id);
+    expect([names(document), document.getElementById("sidebarPins").hidden]).toEqual([[], true]);
+    undo();
+    expect(names(document)).toEqual(["Move to Leipzig"]);
+    chatProjects.renew(PROJECTS);
+    expect(names(document)).toEqual([]);
+    chatProjects.renew([{ ...thesis, pinned_at: ago(1) }]);
+    chatProjects.reset();
+    window.App.chatList.sync();
+    expect(names(document)).toEqual([]);
+  });
+
+  it("give the focus to the next row when one is taken out by the keyboard", async () => {
+    const { window, document } = await boot([], { projects: PROJECTS.map((project, index) => ({ ...project, pinned_at: ago(2 - index) })) });
+    signedIn(window, keeps);
+    const unpin = () => {
+      const dots = document.querySelector("#sidebarPins .sidebar-pin-options");
+      dots.focus();
+      dots.click();
+      [...document.querySelectorAll('.bookmark-menu [data-action="pin"]')].at(-1).click();
+      return document.activeElement;
+    };
+    expect(unpin().firstChild.textContent).toBe("Move");
+    expect(unpin().id).toBe("sidebarProjects");
+  });
+
+  it("are renamed in place, outside the button that opens them", async () => {
+    const { window, document } = await boot([], { projects: [{ ...thesis, pinned_at: ago(1) }] });
+    signedIn(window, async () => ({ ok: true, json: async () => ({ project: { id: thesis.id, name: "Doctorate" } }) }));
+    document.querySelector("#sidebarPins .sidebar-pin-options").click();
+    document.querySelector('.bookmark-menu [data-action="rename"]').click();
+    const field = document.querySelector("#sidebarPins > li > .bookmark-rename-input");
+    expect([document.activeElement, field.value]).toEqual([field, "Thesis"]);
+    field.value = "Doctorate";
+    pressKey(field, "Enter");
+    expect([names(document), document.activeElement]).toEqual([["Doctorate"], pins(document)[0]]);
+  });
+});
+
 describe("the menu of a project", () => {
   it("gives the keyboard back to the button after a choice that opens nothing", async () => {
     const { id } = PROJECTS[0];
@@ -138,13 +279,13 @@ describe("the menu of a project", () => {
     return [...document.querySelectorAll(".bookmark-menu-item")];
   };
 
-  it("only offers to delete a project on its tile", async () => {
+  it("pins, renames and deletes a project on its tile", async () => {
     const { id } = PROJECTS[0];
     const { window, document } = await boot([{ id: "pinned", project_id: id, pinned: true, timestamp: NOW }], { projects: PROJECTS });
     expect(window.App.chatProjects.homeOf("pinned")).toBe(id);
     for (const project of PROJECTS) {
       const actions = menuOf(document, window, project.id, { overview: true });
-      expect(actions.map(item => item.dataset.action)).toEqual(["delete"]);
+      expect(actions.map(item => item.dataset.action)).toEqual(["pin", "rename", "delete"]);
       window.App.chatProjects.menus.close();
     }
   });
@@ -153,11 +294,11 @@ describe("the menu of a project", () => {
     const { window, document } = await boot([], { projects: PROJECTS });
     const stop = vi.fn();
     const all = menuOf(document, window, "p_aaaaaaaaaaaa", { chat: true, stop, place: "Mac · Projekte" });
-    expect(all.map(item => item.dataset.action)).toEqual(["new", "rename", "instructions", "stop", "delete"]);
+    expect(all.map(item => item.dataset.action)).toEqual(["pin", "new", "rename", "instructions", "stop", "delete"]);
     expect([document.querySelector(".bookmark-menu").getAttribute("aria-label"), document.querySelector(".bookmark-menu-note").textContent]).toEqual(["Project options: Thesis", "Mac · Projekte"]);
-    all[3].click();
+    all[4].click();
     expect(stop).toHaveBeenCalledTimes(1);
-    expect(menuOf(document, window, "p_aaaaaaaaaaaa").map(item => item.dataset.action)).toEqual(["rename", "instructions", "delete"]);
+    expect(menuOf(document, window, "p_aaaaaaaaaaaa").map(item => item.dataset.action)).toEqual(["pin", "rename", "instructions", "delete"]);
     // The same button closes it.
     expect(menuOf(document, window, "p_aaaaaaaaaaaa")).toEqual([]);
   });
@@ -237,6 +378,16 @@ describe("a project that begins with a message", () => {
     chatProjects.titled(own, "Innovationsforschung für consens", "generated");
     await vi.waitFor(() => expect(chatProjects.nameOf(PROJECTS[0].id)).toBe("Innovationsforschung für consens"));
     expect(asked(window).filter(([method]) => method === "PATCH")).toHaveLength(2);
+  });
+
+  it("is called by the topic that comes with the title of its first chat", async () => {
+    const [{ id }] = PROJECTS;
+    const { window, chatProjects } = await boot([{ id: "lead", project_id: id, title: "Heat pump for a 1978 house", title_source: "generated", topic: "Heat pump", timestamp: ago(0) }], { projects: [] });
+    signedIn(window, async (path, { body }) => ({ ok: true, json: async () => ({ project: { id, name: JSON.parse(body).name } }) }));
+    await chatProjects.adopt([{ ...PROJECTS[0], auto: true }]);
+    window.App.chatList.sync();
+    await vi.waitFor(() => expect(asked(window)).toContainEqual(["PATCH", `/projects/${id}`, { name: "Heat pump", auto: true }]));
+    await vi.waitFor(() => expect(chatProjects.nameOf(id)).toBe("Heat pump"));
   });
 
   it("tells a new chat its name and its newest chats, and nothing where there is only its own beginning", async () => {

@@ -1595,6 +1595,9 @@ Wortlaut und Bereinigung). consens erfährt davon nichts: Die Frage geht nur an 
 - **Gespeichert** als `title_source: "generated"`, `tasks.listed` bringt ihn auf alle offenen Seiten, auch während
   die Antwort noch läuft. Ordner behalten den Namen, mit dem sie entstanden. Die Seite fragt consens für einen
   solchen Chat nie nach einem Titel (`firebase.js`).
+- **Ein kurzer Name fürs Projekt** kommt in derselben Antwort mit (`topic`, höchstens 3 Wörter und 24 Zeichen,
+  `readTopic`). Die Liste nennt ihn neben dem Titel, und die Seite benennt damit ein Projekt, das mit diesem Chat
+  beginnt und noch keinen Namen des Nutzers hat. Fehlt er (älteres Programm, Gemini, unbrauchbar), nimmt sie den Titel.
 
 In den Tests ist es aus (`naming: false`, `tests/connect/helpers.mjs`), `CONSENS_TEST_NAMES=1` schaltet es im
 Test-Rechner ein. Tests: `tests/connect/naming.test.mjs`, `tests/e2e/test_connect_naming_real.py`.
@@ -6983,9 +6986,10 @@ Alles andere, was im Ordner arbeitet, auch jeder Lauf einer geplanten Aufgabe, g
   ist keiner.
 - **Gleiche Namen.** Nur dann steht beim Namen ein leiser Zusatz: der Rechner, wenn ein anderer
   Rechner oder ein eigenes Projekt so heißt, der übergeordnete Ordner bei zweien auf einem Rechner.
-- **Menü** auf seiner Seite: wo er liegt, „Neuer Chat“, „Alles stoppen“ und „Projekt ausblenden“. Umbenennen und Löschen fehlen, weil Name und Ordner dem
+- **Menü** auf seiner Seite: „In Seitenleiste anheften“, wo er liegt, „Neuer Chat“, „Alles stoppen“ und „Projekt ausblenden“. Umbenennen und Löschen fehlen, weil Name und Ordner dem
   Rechner gehören. Ausgeblendet fehlt es unter den Projekten, bis dort eine neue Aufgabe beginnt; seine
-  Chats stehen so lange einzeln in der Liste und nennen den Ordner weiter.
+  Chats stehen so lange einzeln in der Liste und nennen den Ordner weiter. Angeheftet wird es wie ausgeblendet nur in
+  diesem Browser (`consensio.pinnedFolders.v1`).
 - **Verschieben.** Ein begonnener Chat behält seinen Ordner (`project_fixed`), deshalb bietet „In Projekt
   verschieben“ nur eigene Projekte an. Von dort zurück steht er wieder für sich, oder im Projekt seines Ordners, wenn er dazugehört.
 - **Rechner aus.** Name, Logo-Platz und Chats kommen aus dem, was der Browser behielt, blass und an ihrem Platz.

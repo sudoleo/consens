@@ -272,7 +272,7 @@
       if (App.chatAbout) App.chatAbout.dress(row, placeOf.get(row) || null, { apart: Boolean(term) });
       else setClass(row, "is-quiet", !placeOf.has(row) && !row.dataset.task);
     }
-    App.chatProjects?.told?.({ inside: Boolean(openRow) && inProject.has(openRow) });
+    App.chatProjects?.told?.({ inside: openRow && inProject.has(openRow) ? App.chatProjects.homeOf(openRow.dataset.id) : "" });
 
     const free = shown.filter(row => !inbox?.of(row));
     const pinnedAt = row => toTime(metas.get(row.dataset.id)?.pinned_at) ?? 0;

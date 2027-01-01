@@ -134,7 +134,7 @@ def test_following_a_run_and_a_watch_run_are_not_asked(h, monkeypatch):
 
 
 def test_titles_and_example_questions_skip_the_model_without_it(h, monkeypatch):
-    monkeypatch.setattr(bookmarks, "generate_title", must_not_run)
+    monkeypatch.setattr(bookmarks, "generate_names", must_not_run)
     monkeypatch.setattr(bookmarks.starter_questions, "predict_questions", must_not_run)
     h.db.collection("users").document("owner").collection("bookmarks").document("b1").set(
         {"query": "What is the price of gold?", "title": "What is the price of gold?"})

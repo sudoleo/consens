@@ -562,8 +562,9 @@
   // Beside a chat that is wide enough stands all there is to a project (connect-panel.js), so there its main chat is
   // what opens. Its page is for where only one of the two has room, and for a project without a chat on a computer.
   const besideQuery = window.matchMedia?.("(min-width: 1200px)");
+  const roomBeside = () => Boolean(besideQuery?.matches) && !nativeTabs() && !document.documentElement.classList.contains("native-chat");
   function projectChat(id) {
-    if (!id || !besideQuery?.matches || nativeTabs() || document.documentElement.classList.contains("native-chat")) return "";
+    if (!id || !roomBeside()) return "";
     return window.App.chatProjects?.mainOf?.(id)?.id || "";
   }
   async function openProjectChat(id, chat, focus) {
@@ -846,7 +847,7 @@
 
   window.openWatchDashboard = openWatchDashboard;
   window.App.watch = Object.assign(window.App.watch || {}, {
-    openTasks, openUsage, openChats, openProjects, openProject, projectChat, onward, openPage,
+    openTasks, openUsage, openChats, openProjects, openProject, projectChat, roomBeside, onward, openPage,
     stoodAt: (name, id = "") => stood.get(PAGES[name].path + (id && `#${encodeURIComponent(id)}`)) || 0,
     // The sidebar's Watch count, loaded once per session.
     loadState: loadWatchLimits,

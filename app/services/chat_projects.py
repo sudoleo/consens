@@ -4,7 +4,8 @@ One document per account, ``users/{uid}/chat_state/projects``, holds the
 list (``{id, name, created_at, instructions}``, in the order they were
 made; ``instructions``: whether it has some). One that began with a message
 has ``auto`` until the title of its chat has become its name: a name the
-person gave is never written over (rename). A chat joins
+person gave is never written over (rename). One that stands in the sidebar
+has ``pinned_at``, which is also its place there (pin). A chat joins
 a project through ``project_id`` on its bookmark (routers/bookmarks.py);
 every later save of the chat is a merge and keeps it, like a pin. The
 account's deletion sweeps ``chat_state`` (ChatStore.delete_all_chats), so
@@ -119,7 +120,8 @@ def _entries(data) -> list[dict]:
             continue
         seen.add(entry["id"])
         projects.append({"id": entry["id"], "name": name, "created_at": str(entry.get("created_at") or ""),
-                         "instructions": entry.get("instructions") is True, **({"auto": True} if entry.get("auto") is True else {})})
+                         "instructions": entry.get("instructions") is True, **({"auto": True} if entry.get("auto") is True else {}),
+                         **({"pinned_at": entry["pinned_at"]} if isinstance(entry.get("pinned_at"), str) and entry["pinned_at"] else {})})
     return projects[:MAX_PROJECTS]
 
 
@@ -224,6 +226,32 @@ def rename(db, uid: str, project_id: str, name: str, *, auto: bool = False) -> d
         if not auto or entry.get("auto"):
             entry["name"] = name
             entry.pop("auto", None)
+        return dict(entry)
+
+    return _change(db, uid, change)
+
+
+def name_by_first_chat(db, uid: str, project_id: str, bookmark_id: str, topic: str) -> bool:
+    """``topic``: what this chat is about. It counts only while the project
+    has no name of its own and holds no other chat, of either kind."""
+    projects, plan_chats = overview(db, uid)
+    if not any(entry["id"] == project_id and entry.get("auto") for entry in projects) or project_id in plan_chats.values():
+        return False
+    if any(chat.id != bookmark_id for chat in bookmarks_query(db, uid, project_id).limit(2).stream()):
+        return False
+    rename(db, uid, project_id, topic, auto=True)
+    return True
+
+
+def pin(db, uid: str, project_id: str, pinned: bool) -> dict:
+    """Puts the project into the sidebar, below those already there, or takes
+    it out. Asked again, a pinned one keeps its place."""
+    def change(projects, _):
+        entry = _entry(projects, project_id)
+        if not pinned:
+            entry.pop("pinned_at", None)
+        elif not entry.get("pinned_at"):
+            entry["pinned_at"] = _now()
         return dict(entry)
 
     return _change(db, uid, change)

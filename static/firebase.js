@@ -2812,6 +2812,8 @@ function bookmarkMeta(bookmark) {
     ...(bookmark?.task ? { task: bookmark.task } : {}),
     // When a chat on the user's computer began (chat-projects.js mainOf).
     ...(bookmark?.began ? { began: bookmark.began } : {}),
+    // And what it is about in a few words, for the project it begins.
+    ...(bookmark?.topic ? { topic: bookmark.topic } : {}),
   };
 }
 
@@ -2910,7 +2912,7 @@ function applyBookmarkTitle(named, source = "generated") {
   // basis: a follow-up sent next takes its name from there and would show
   // the old one in the sidebar while it ran.
   window.App.runRegistry?.retitle?.(named.id, title, { source });
-  window.App.chatProjects?.titled?.(named.id, title, source);
+  window.App.chatProjects?.titled?.(named.id, title, source, named.topic);
   // The name settles in place of the question instead of switching.
   for (const label of document.querySelectorAll(`.bookmark[data-id="${named.id}"] > p`)) {
     if (label.textContent === bookmarkLabelText(title)) continue;
@@ -5903,6 +5905,8 @@ window.App.bookmarkUi = Object.freeze({
   // The page All chats (chats-page.js): the next page of the list, and whether there is one.
   more: () => loadBookmarks({ append: true }),
   hasMore: () => Boolean(bookmarksNextCursor),
+  // Every chat used since then is in the list: -Infinity for all there are, Infinity while nobody knows.
+  reaches: () => (bookmarksNextCursor ? bookmarksThrough ?? Infinity : bookmarksLoading ? Infinity : -Infinity),
   keepAhead: keepBookmarkAhead,
   withoutMessages: bookmarkId => chatsWithoutMessages.has(bookmarkId),
   // The archive (chat-archive.js).

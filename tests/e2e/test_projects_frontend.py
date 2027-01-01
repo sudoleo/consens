@@ -59,22 +59,19 @@ def test_from_all_projects_into_one_and_back_to_the_same_place(browser, phase4_s
         order = names(page)
         # What is at work stands first, then what was used last. One name in it is long.
         assert order[:3] == ["roesterei-shop", "consens", "Portugal im Mai"] and len(order) == 12
-        expect(tiles.first).to_have_accessible_name("roesterei-shop Arbeitet")
+        expect(tiles.first).to_have_accessible_name("roesterei-shop, Arbeitet")
         # A long name and the status both keep their own space, including on the smallest phone.
         overlaps = tiles.evaluate_all("""tiles => tiles.flatMap(tile => {
           const menu = tile.parentElement.querySelector('.project-options').getBoundingClientRect();
-          const range = document.createRange();
-          return [...tile.querySelectorAll('.project-tile-name,.project-tile-word')].flatMap(label => {
-            range.selectNodeContents(label);
-            const bottom = label.getBoundingClientRect().bottom;
-            return [...range.getClientRects()].some(r => r.top < bottom && r.left < menu.right && r.right > menu.left && r.top < menu.bottom && r.bottom > menu.top)
-              ? [label.textContent] : [];
-          });
+          return [...tile.querySelectorAll('.project-tile-name, .project-tile-hint:not([hidden])')].filter(label => label.getBoundingClientRect().right > menu.left).map(label => label.textContent);
         })""")
         assert not overlaps, overlaps
         assert page.url.endswith("/app/projects")
-        boxes = tiles.evaluate_all("tiles => tiles.map(tile => { const { width, height } = tile.getBoundingClientRect(); return [Math.round(width), Math.round(height)]; })")
-        assert len(set(map(tuple, boxes))) == 1, boxes
+        boxes = tiles.evaluate_all("tiles => tiles.map(tile => { const { left, width, height } = tile.getBoundingClientRect(); return [left, width, height].map(Math.round); })")
+        # Those beside each other are equally high, and all are equally wide.
+        beside = next((index for index, (x, *_) in enumerate(boxes) if index and x == boxes[0][0]), len(boxes))
+        assert len({width for _, width, _ in boxes}) == 1, boxes
+        assert all(len({height for *_, height in boxes[start:start + beside]}) == 1 for start in range(0, len(boxes), beside)), boxes
         # Low enough that there is something to scroll, on a wide screen as well.
         page.set_viewport_size({"width": page.viewport_size["width"], "height": 560})
         page.locator("#projectsPage .project-tile", has_text="garten-app").scroll_into_view_if_needed()
@@ -102,19 +99,15 @@ def test_from_all_projects_into_one_and_back_to_the_same_place(browser, phase4_s
         context.close()
 
 
-def test_no_line_of_a_name_begins_with_its_hyphen(browser, phase4_server):
-    for name in ("handy-hell", "klein-hell"):
+def test_a_long_name_ends_in_its_line_and_is_read_out_in_full(browser, phase4_server):
+    name_in_full = "Umzug nach Leipzig mit allem, was dazugehört"
+    for name in ("schmal-hell", "klein-hell"):
         context, page = scene(browser, phase4_server, name)
         try:
-            overview(page)
-            title = page.locator(".project-tile-name", has_text=LONG["name"])
-            lines = title.evaluate("""node => { const text = node.firstChild, range = document.createRange(), lines = [];
-              for (let index = 0; index < text.length; index++) { range.setStart(text, index); range.setEnd(text, index + 1); const { top } = range.getBoundingClientRect();
-                if (!lines.length || Math.abs(lines.at(-1).top - top) > 4) lines.push({ top, words: "" }); lines.at(-1).words += text.data[index]; }
-              return lines.map(line => line.words); }""")
-            # A part that has room in a line stays in one piece, on the smallest phone too.
-            assert len(lines) > 1 and all(line.endswith("-") for line in lines[:-1]), lines
-            assert lines[0] == "kundenportal-", lines
+            tile = overview(page).filter(has=page.locator(".project-tile-name", has_text=name_in_full))
+            box = tile.locator(".project-tile-name").evaluate("node => [node.scrollWidth > node.clientWidth, node.getClientRects().length, node.offsetHeight < 30]")
+            assert box == [True, 1, True], box
+            expect(tile).to_have_accessible_name(re.compile("^" + re.escape(name_in_full)))
         finally:
             context.close()
 
@@ -442,7 +435,7 @@ def test_a_project_is_hidden_from_its_tile_and_its_chats_stay(browser, phase4_se
         tile = page.locator(".project-tiles > li", has_text="roesterei-shop")
         press(page, tile.locator(".project-options"))
         menu = page.locator(".bookmark-menu .bookmark-menu-item")
-        expect(menu).to_have_text(["Projekt ausblenden"])
+        expect(menu).to_have_text(["In Seitenleiste anheften", "Projekt ausblenden"])
         press(page, menu.last)
         expect(tile).to_have_count(0)
         expect(page.locator("#projectsPage")).to_be_visible()
@@ -460,7 +453,7 @@ def test_a_folder_is_hidden_until_a_chat_begins_there(browser, phase4_server):
         into(page, "roesterei-shop")
         items = page.locator(".bookmark-menu .bookmark-menu-item")
         page.locator("#projectPageMenu").click()
-        expect(items).to_have_text(["Neuer Chat", "Alles stoppen", "Projekt ausblenden"])
+        expect(items).to_have_text(["In Seitenleiste anheften", "Neuer Chat", "Alles stoppen", "Projekt ausblenden"])
         snap(page, "menue-ordner")
         items.last.click()
         # It is gone from all projects, which stand there now, and its chats stay.
@@ -491,7 +484,7 @@ def test_a_folder_is_hidden_until_a_chat_begins_there(browser, phase4_server):
         # The menu of an own project keeps what is the person's to change.
         into(page, "Portugal im Mai")
         page.locator("#projectPageMenu").click()
-        expect(items).to_have_text(["Umbenennen", "Anweisungen", "Projekt löschen"])
+        expect(items).to_have_text(["In Seitenleiste anheften", "Umbenennen", "Anweisungen", "Projekt löschen"])
         snap(page, "menue-eigenes")
     finally:
         context.close()

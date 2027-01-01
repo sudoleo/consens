@@ -190,6 +190,20 @@ def test_an_account_with_every_chat_settled_starts_without_an_error(account):
     assert account.asked.count("list") == 1
 
 
+def test_a_pinned_project_stands_in_the_sidebar_from_the_first_frame_and_nothing_moves_later(account):
+    made = {"created_at": "2026-11-01T10:00:00+00:00", "instructions": False}
+    account.projects = [{"id": "p_moving000001", "name": "Move", "pinned_at": "2026-11-02T10:00:00+00:00", **made}, {"id": "p_garden000001", "name": "Garden", **made}]
+    account.visit()
+    account.held()
+    pins = account.page.locator("#sidebarPins .sidebar-pin-name")
+    expect(pins).to_have_text(["Move"])
+    top = account.row("b1").bounding_box()
+    account.answer()
+    account.page.wait_for_function("() => App.chatProjects.heard()")
+    expect(pins).to_have_text(["Move"])
+    assert account.row("b1").bounding_box() == top
+
+
 def test_the_chat_of_the_address_is_read_before_firebase_answers_and_gets_what_is_new(account):
     account.visit()
     account.row("b1").click()
