@@ -4,7 +4,7 @@
  * what was clicked, one word per line. Everything that decides is here.
  *
  *   program to app   one JSON object per line, the whole state, on every change
- *   app to program   COMMANDS below, "confirm <level> <id> [confirmed-2]", "stop_run <chat> <request>",
+ *   app to program   COMMANDS below, "confirm <level> <id> [confirmation]", "stop_run <chat> <request>",
  *                    "power mains|battery" and "person <JSON>" (person.mjs)
  *
  * These lines run over the pipes between the two, not over the socket in
@@ -275,7 +275,7 @@ export class Desktop {
       // What the person can decide here (app.mjs `local`), and how the last thing they decided went.
       person: app ? { ...app.local(), device: app.device.id } : null, decided: this.decided,
       limited: connection !== "limited" ? null : this.limit(),
-      pairing: attempt && { id: attempt.id, step: attempt.step, account: attempt.account, browser: attempt.browser, error: attempt.error },
+      pairing: attempt && { id: attempt.id, step: attempt.step, account: attempt.account, browser: attempt.browser, number: attempt.number, error: attempt.error },
       newest: this.newest, shown: this.shown,
     };
   }
@@ -317,7 +317,7 @@ export class Desktop {
     const [command, value, request, confirmation] = String(line).trim().split(" ");
     if (command === "person") return this.person(JSON.parse(String(line).trim().slice(7)));
     if (command === "confirm") return this.confirm(value, request, confirmation);
-    if (command === "decline") return this.attempt?.id === value && this.decline();
+    if (command === "decline") return this.attempt?.id === value && this.decline(request === "window" ? "window" : "");
     if (command === "autostart") {
       this.autostart = value === "on" ? true : value === "off" ? false : null;
       return;
@@ -360,7 +360,10 @@ export class Desktop {
     }
     if (this.attempt?.step === "browser") return this.open(this.attempt.url);
     if (this.attempt && this.attempt.step !== "failed") return undefined;
-    const arrival = new Arrival({ base: this.base, ...(this.options.lifetime ? { lifetime: this.options.lifetime } : {}) });
+    const arrival = new Arrival({
+      base: this.base, lifetime: this.options.lifetime,
+      onExpire: () => { if (this.attempt?.arrival === arrival) this.cancelPairing(); },
+    });
     return this.pairing({ arrival, step: "browser" }, async (now) => {
       const url = await arrival.start();
       now({ url });
@@ -403,7 +406,14 @@ export class Desktop {
         paths: this.paths, code: code || "-", verifier, base: this.base, ask: async () => null,
         current: () => this.attempt === attempt,
         superseded: () => { if (this.attempt === attempt) attempt.decide(false); },
-        confirm: (account, browser) => (this.attempt === attempt ? new Promise((resolve) => { now({ step: "confirm", account, browser: typed ? "" : browser, decide: resolve }); }) : false),
+        confirm: (account, browser, { number }) => {
+          if (this.attempt !== attempt) return false;
+          if (arrival && !arrival.matches(code, account, number)) {
+            arrival.settle({ over: true, reason: "mismatch" });
+            return false;
+          }
+          return new Promise(resolve => now({ step: "confirm", account, browser: typed ? "" : browser, number: typed ? "" : number, decide: resolve }));
+        },
       });
       attempt.pending = pending;
       const device = await pending;
@@ -449,10 +459,10 @@ export class Desktop {
         });
         if (!paired) return;
         over("done");
-        arrival?.settle({ to: `${this.base}/app?connect=done` });
+        if (arrival) arrival.settle({ done: true });
       }
     } catch (error) {
-      arrival?.settle({ over: true });
+      arrival?.settle({ over: true, reason: PAIR_ERRORS.includes(error.code) ? error.code : "network" });
       if (this.attempt !== attempt) return;
       over(PAIR_ERRORS.includes(error.code) ? error.code : "network");
       if (error.code === "over") this.attempt = null;
@@ -464,7 +474,11 @@ export class Desktop {
 
   confirm(level, id, confirmation) {
     if (this.attempt?.step !== "confirm" || this.attempt.id !== id) return;
-    if (!["own", "folder", "all"].includes(level) || (level === "all" && confirmation !== "confirmed-2")) return;
+    if (!["own", "folder", "all"].includes(level)) return;
+    const digits = this.attempt.number?.replace(" ", "") || "";
+    const expected = level === "all" ? (digits ? "confirmed-2:" + digits : "confirmed-2") : digits;
+    if ((confirmation || "") !== expected) return;
+    if (this.attempt.arrival && !this.attempt.arrival.live()) return this.decline();
     this.attempt.step = "connecting";
     this.attempt.level = level;
     this.attempt.consent = level === "all" ? 2 : 0;
@@ -473,7 +487,8 @@ export class Desktop {
   }
 
   /** Also closes the window after an error, and takes back an attempt that still waits for the browser. */
-  decline() {
+  decline(reason) {
+    if (reason === "window") this.attempt?.arrival?.settle({ over: true, reason });
     this.cancelPairing(true);
   }
 

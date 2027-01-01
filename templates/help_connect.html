@@ -133,14 +133,14 @@
           {%- endif %}
           {%- if apps.mac %}
           <p class="on-mac">Open consens in your downloads. If your Mac asks whether you really want to, click “Open”.</p>
-          <p class="on-mac">There you also choose <a href="#files">which files the AI can work with</a>. If you see a number there, it has to match the one in consens.</p>
+          <p class="on-mac">Choose “Confirm account” only if you opened consens on this computer. Check the account and compare the numbers in both windows. If they match, choose <a href="#files">which files the AI can work with</a>.</p>
           {%- else %}
           <p class="on-mac">Press Command and Space, type “Terminal” and press Return. Paste the line there and press Return.</p>
           <p class="on-mac">In the consens window, check your email and compare the number with the one in your browser. Only connect if both match. Then choose <a href="#files">what your chats can do</a>. If no window opens, follow the prompts where you pasted the line.</p>
           {%- endif %}
           {%- if apps.windows %}
-          <p class="on-windows">Install consens in the Store, open it and confirm your account.</p>
-          <p class="on-windows">There you also choose <a href="#files">which files the AI can work with</a>. If you see a number there, it has to match the one in consens.</p>
+          <p class="on-windows">Install consens from the Store and open it.</p>
+          <p class="on-windows">Choose “Confirm account” only if you opened consens on this computer. Check the account and compare the numbers in both windows. If they match, choose <a href="#files">which files the AI can work with</a>.</p>
           {%- else %}
           <p class="on-windows">Press the Windows key, type “PowerShell” and press Enter. Paste the line there and press Enter.</p>
           <p class="on-windows">In the consens window, check your email and compare the number with the one in your browser. Only connect if both match. Then choose <a href="#files">what your chats can do</a>. If no window opens, follow the prompts where you pasted the line.</p>
@@ -386,16 +386,22 @@
           <summary>What the line installs and how to copy it</summary>
           <p id="copy_line">The line installs the program in .consens in your user folder so your computer can reach your plan. Only use a line from your own setup. Select the whole line and copy it manually if needed. A new line replaces the old one. <a href="{{ '#remove_line' if apps else '#remove' }}">How to uninstall it</a></p>
         </details>
+        {% if apps %}
+        <details>
+          <summary>The app couldn’t display the window</summary>
+          <p id="desktop_window">Open the latest version of the consens app on this computer. If the window still doesn’t appear, restart setup from the model menu.</p>
+        </details>
+        {% endif %}
         <details>
           <summary>Numbers differ, approval skipped or private window</summary>
-          {% if apps %}<p>If the connection request expires, choose “Set up the connection again” in consens.</p>{% endif %}
+          {% if apps %}<p>If the request expires, start the connection again in the consens app on this computer.</p>{% endif %}
           <p id="browser">If the numbers differ, cancel and start again. To allow this browser later, go to Settings › Connections and find the computer. Under “This device”, choose “Allow”. Compare both numbers and confirm on the computer. Use a regular window to keep approval.</p>
         </details>
         <details>
           <summary>Which access should I choose?</summary>
           <div id="confirm" class="guide-stage guide-confirm">
-            <div class="on-mac">{% if apps.mac %}{{ shot("confirm-mac", "Window of the app: “Connect this Mac to consens?” with your account and the button “Connect”") }}{% else %}{{ shot("terminal-mac", "Terminal with the setup line and a message to continue in the consens window") }}{% endif %}</div>
-            <div class="on-windows">{% if apps.windows %}{{ shot("confirm-windows", "Window of the app: “Connect this PC to consens?” with your account and the button “Connect”") }}{% else %}{{ shot("terminal-windows", "PowerShell with the setup line and a message to continue in the consens window") }}{% endif %}</div>
+            <div class="on-mac">{% if apps.mac %}{{ shot("confirm-mac", "The consens window shows the account, browser, number and access choices above “Numbers match – connect account”.") }}{% else %}{{ shot("terminal-mac", "Terminal with the setup line and a message to continue in the consens window") }}{% endif %}</div>
+            <div class="on-windows">{% if apps.windows %}{{ shot("confirm-windows", "The consens window shows the account, browser, number and access choices above “Numbers match – connect account”.") }}{% else %}{{ shot("terminal-windows", "PowerShell with the setup line and a message to continue in the consens window") }}{% endif %}</div>
           </div>
           <p>If the access request below an answer doesn’t load, choose “Retry”. This only loads the question.</p>
           <p id="access">Choose “New folder” for a separate space. Choose “Your folders” for specific projects. “Whole computer” gives the AI all your rights. Check the selection before confirming. If setup is waiting, look for an unanswered question on your computer.</p>

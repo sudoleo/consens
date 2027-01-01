@@ -29,7 +29,7 @@
   const ARRIVAL_MS = 30000;
   // How long a closed window still looks for the computer after a download.
   const DOWNLOAD_MS = 15 * 60 * 1000;
-  // Who has loaded the program here, and when: begun().
+  // Carry the plan selection between tabs of the same account.
   const START_KEY = "consensio.connectStart.v1";
   const RESUME_KEY = "consensio.connectSetup.v1";
   const detailText = key => Object.hasOwn(App.connectDetails, key) ? App.connectDetails[key] : "";
@@ -43,34 +43,31 @@
   // words around them in every language.
   const WORDS = {
     mac: {
-      download: "Download the app for Mac", other: "Download for Windows", here: "Connect this Mac", ask: "Connect this Mac to consens?", asked: "Only do this if you have just opened consens on your Mac.",
+      download: "Download the app for Mac", other: "Download for Windows", here: "Connect this Mac",
       what: "What happens on my Mac?", whatTitle: "What happens on your Mac",
-      get: "Open consens in your downloads", open: "Confirm your account there. Then it goes on here by itself.", again: "Download again",
+      get: "Open consens in your downloads", open: "Check your account in the browser, then choose access in the app.", again: "Download again",
       update: "Update consens on your Mac", newer: "Download the new version and open it. Your chats and sign-ins stay.",
       waiting: "Waiting for your Mac", connected: "Your Mac is connected", joining: "Your Mac is being connected",
-      confirm: "Confirm your account in consens on your Mac.",
       awake: "Your Mac has to be on and online for answers.",
       keys: "Your sign-ins stay on your Mac", running: "The menu bar shows what is running.",
       signing: "Sign-in open on your Mac", line: "Connect your Mac in the terminal",
       where: "Paste the line in Terminal and press Return. Keep this page open.",
     },
     windows: {
-      download: "Get it from the Microsoft Store", other: "Download for Mac", here: "Connect this PC", ask: "Connect this PC to consens?", asked: "Only do this if you have just opened consens on your PC.",
+      download: "Get it from the Microsoft Store", other: "Download for Mac", here: "Connect this PC",
       what: "What happens on my PC?", whatTitle: "What happens on your PC",
-      get: "Install consens from the Microsoft Store", open: "Open it there and confirm your account. Then it goes on here by itself.", again: "Open the Store again",
+      get: "Install consens from the Microsoft Store", open: "Open the app and check your account in the browser.", again: "Open the Store again",
       update: "Update consens on your PC", newer: "The new version is in the Microsoft Store. Your chats and sign-ins stay.",
       waiting: "Waiting for your PC", connected: "Your PC is connected", joining: "Your PC is being connected",
-      confirm: "Confirm your account in consens on your PC.",
       awake: "Your PC has to be on and online for answers.",
       keys: "Your sign-ins stay on your PC", running: "The taskbar shows what is running.",
       signing: "Sign-in open on your PC", line: "Connect your PC with PowerShell",
       where: "Paste the line in PowerShell and press Enter. Keep this page open.",
     },
     linux: {
-      download: "", other: "", here: "Connect this computer", ask: "Connect this computer to consens?", asked: "Only do this if you have just opened consens on your computer.",
+      download: "", other: "", here: "Connect this computer",
       what: "What happens on my computer?", whatTitle: "What happens on your computer",
       get: "", open: "", again: "", update: "Update consens on your computer", newer: "", waiting: "Waiting for your computer", connected: "Your computer is connected", joining: "Your computer is being connected",
-      confirm: "Confirm your account in consens on your computer.",
       awake: "Your computer has to be on and online for answers.",
       keys: "Your sign-ins stay on your computer", running: "",
       signing: "Sign-in open on the computer", line: "Connect your computer in the terminal",
@@ -139,11 +136,10 @@
   // `view`: what the user chose (plans, invite, what, wait, line); what the
   // computer reports goes over it. `known`: the computers that stood there
   // when another one was asked for. `arrived`: when the computer came.
-  // `decide`: takes the answer to "Connect this Mac to consens?".
   // `doing`: per plan {device, what, at, seen, done}, what a computer was asked to do
   // for it ("install", "login"), and whether it has been at it. It is only ever replaced, FRESH shares it.
   const FRESH = { view: "invite", from: "", plan: "", device: "", known: null, asked: {}, doing: {}, error: "", update: "", updateAt: 0, chooseDevice: false, scope: "", full: false,
-    recheck: false, started: false, arrived: 0, loadedAt: 0, handing: null, decide: null, mail: "", wishedAt: 0 };
+    recheck: false, started: false, arrived: 0, loadedAt: 0, handing: null, comparison: "", action: null, decide: null, mail: "", wishedAt: 0 };
   // `build`: the program that was downloaded last, a key of connect.app().
   const flow = { ...FRESH, platform: platformHere(), build: "", pairing: null, making: false };
   let ui = null;
@@ -442,6 +438,7 @@
   }
 
   function focusTarget() {
+    if (ui.name === "ask" || ui.name === "expired") return ui.view.querySelector("h2");
     return ui.view?.querySelector("input:checked") || ui.view?.querySelector(".connect-choices input") ||
       ui.view?.querySelector("[data-main]:not([disabled]):not([hidden])") ||
       ui.view?.querySelector("button:not([disabled]):not([hidden]):not([tabindex='-1']), a[href]") || ui.close;
@@ -452,6 +449,7 @@
   const headline = text => {
     const title = connect.title(node("h2", "connect-title"), text);
     title.id = "connectTitle";
+    if (ui.name === "ask" || ui.name === "expired") title.tabIndex = -1;
     return title;
   };
   const lead = text => node("p", "connect-lead", text);
@@ -612,7 +610,7 @@
     try {
       localStorage.setItem(START_KEY, JSON.stringify({ uid: window.auth?.currentUser?.uid || "", scope: flow.update ? "" : flow.scope, at: flow.loadedAt }));
       if (!flow.update) App.connectFunnel?.defer?.(flow.loadedAt + DOWNLOAD_MS);
-    } catch (_) { /* no storage: the page asks */ }
+    } catch (_) { /* The other tab can ask for the plan. */ }
   }
   function downloading(build) {
     flow.build = build;
@@ -685,9 +683,11 @@
     full: { key: () => [flow.error, settings.busy, connect.devices().map(({ id, name, online }) => [id, name, online])], draw: drawFull },
     computers: { key: () => [flow.update, candidates().map(({ id, name }) => [id, name])], draw: drawComputers },
     expired: {
-      draw: () => [body(headline("The connection request expired"),
-        lead("We couldn’t confirm the connection. Check your computer in Settings under Connections."),
-        end(big("Set up the connection again", () => open({ another: true, scope: flow.scope }))))],
+      key: () => [flow.error, flow.next, flow.action?.label],
+      draw: () => [scene.stage({ platform: system(), low: true }), body(
+        headline(flow.error || "The connection request expired"),
+        lead(flow.next || "Start the connection again in the consens app on this computer."),
+        flow.action && end(big(flow.action.label, flow.action.run)))],
     },
     interrupted: {
       draw: () => [body(headline("The connection was interrupted"),
@@ -721,7 +721,7 @@
         const other = { mac: "windows", windows: "mac" }[flow.platform];
         const app = connect.app(flow.platform);
         return [scene.stage({ platform: flow.platform, plans: requested(), low: true }),
-          body(headline(flow.scope === "both" ? "Connect your computer" : invitation()), lead(app ? "Open the app and confirm your account there." : "One line installs consens and connects this computer."),
+          body(headline(flow.scope === "both" ? "Connect your computer" : invitation()), lead(app ? "Open the app and check your account in the browser." : "One line installs consens and connects this computer."),
             systemHelp(), end(wayIn(), foot(otherMac(), app && terminalWay()),
               foot(quiet(words.what, () => go("what"), "what"),
                 other && connect.app(other) ? quiet(words.other, () => { flow.platform = other; draw(); }, "other") : null)))];
@@ -796,19 +796,34 @@
       },
     },
     joining: {
-      key: () => [system(), flow.error],
+      key: () => [system(), flow.handing, flow.comparison, flow.error],
       draw() {
         const words = say();
-        return [scene.stage({ platform: system() }), body(headline(words.joining), lead(flow.error || (flow.handing ? words.confirm : "One moment, then it goes on.")),
-          end(flow.error ? big("Try again", () => handOver(flow.handing)) : waiting(words.waiting)))];
+        if (flow.handing) {
+          const number = flow.comparison;
+          return [scene.stage({ platform: system(), low: true }), body(
+            headline(number ? "Compare the numbers" : "Preparing the connection…"),
+            number && data("strong", "connect-comparison", number),
+            number && lead("Connect your account in the consens app only if the numbers match."),
+            end(waiting(words.waiting)))];
+        }
+        return [scene.stage({ platform: system() }), body(headline(words.joining), lead(flow.error || "One moment, then it goes on."),
+          end(waiting(words.waiting)))];
       },
     },
     ask: {
-      key: () => [system()],
+      key: () => [system(), flow.error, window.auth?.currentUser?.email],
       draw() {
-        const words = say();
-        return [scene.stage({ platform: system() }), body(headline(words.ask), lead(words.asked),
-          end(big(words.here, () => decided(true)), foot(quiet("Cancel", () => App.modalDialog.close(ui.dialog), "cancel"))))];
+        const email = window.auth?.currentUser?.email;
+        const agree = big(flow.error ? "Try again" : "Confirm account", () => decided(true));
+        agree.dataset.i18nContext = "desktop setup";
+        agree.disabled = !email;
+        const computer = system() === "mac" ? "This Mac" : system() === "windows" ? "This PC" : "This computer";
+        return [scene.stage({ platform: system(), low: true }), body(headline("Continue in the consens app?"),
+          node("span", "connect-here", computer), data("bdi", "connect-identity", email || ""),
+          lead(!email ? "Switch to an account with an email address." : "Continue only if you opened the app yourself on this computer."),
+          flow.error && node("p", "connect-retry is-error", flow.error),
+          end(agree, foot(quiet("Cancel", () => App.modalDialog.close(ui.dialog), "cancel"))))];
       },
     },
     away: {
@@ -1635,9 +1650,19 @@
 
   const expired = (pairing = flow.pairing) => Boolean(pairing) && pairing.ends <= Date.now();
 
+  // The app and the terminal read the same first six bytes as a
+  // big-endian integer. All 48 bits fit exactly in a JavaScript number.
+  async function pairingNumber(code, key) {
+    if (!code || !key) return "";
+    const hash = await App.connectKey.sum(JSON.stringify(["consens-pair-1", code, key]));
+    if (!hash) return "";
+    const digits = String(parseInt(hash.slice(0, 12), 16) % 100000000).padStart(8, "0");
+    return `${digits.slice(0, 4)} ${digits.slice(4)}`;
+  }
+
   // A new code. The browser that connects a computer is allowed there from the
   // start; a server that does not know keys yet refuses the field, not the code.
-  async function newPairing(body = {}) {
+  async function newPairing(body = {}, active = () => true) {
     App.connectDesktop?.cancelReturn();
     const uid = connect.user();
     const check = () => {
@@ -1645,18 +1670,20 @@
     };
     const make = more => {
       check();
+      if (!active()) throw new DOMException("Canceled", "AbortError"); // i18n-ignore
       return connect.request("POST", "/agent/connect/pairings", { ...body, ...more });
     };
     check();
     const key = await App.connectKey?.of(uid);
+    if (!key && body.challenge) throw Object.assign(new Error(), { code: "missing_key" });
     if (!key) return make();
     try {
       const made = await make({ key: { spki: key.spki, name: App.connectKey.name() } });
-      const number = await App.connectKey.number(made?.code, key.id);
+      const number = await pairingNumber(made?.code, key.id);
       check();
       return { ...made, number };
     } catch (error) {
-      if (error?.status !== 422) throw error;
+      if (body.challenge || error?.status !== 422) throw error;
       return make();
     }
   }
@@ -1722,7 +1749,7 @@
   function poll(wait = null) {
     clearTimeout(timer);
     timer = 0;
-    if (!ui || flow.handing || (settled() && !pendingLogin() && !flow.update && !(ui.dialog.open && undecided()))) return;
+    if (!ui || flow.handing || flow.view === "expired" || (settled() && !pendingLogin() && !flow.update && !(ui.dialog.open && undecided()))) return;
     if (codeOut() && flow.pairing.finished && !flow.update) return;
     const open = ui.dialog.open;
     const recent = at => !flow.device && Date.now() - at < DOWNLOAD_MS;
@@ -1800,6 +1827,7 @@
   }
 
   function decided(yes) {
+    if (!yes && flow.comparison) App.desktopPairing?.cancel();
     const { decide } = flow;
     flow.decide = null;
     decide?.(yes);
@@ -1836,7 +1864,7 @@
     if (first) step("setup_done");
     App.connectFunnel?.close?.();
     if (account && !flow.handing && !flow.update && sameUser(account)) rememberProgress(Boolean(first));
-    if (flow.started || flow.update || flow.handing) Object.assign(flow, FRESH, { asked: {}, platform: platformHere() });
+    if (flow.started || flow.update || flow.handing || flow.view === "expired") Object.assign(flow, FRESH, { asked: {}, platform: platformHere() });
     if (first) {
       const settingsDialog = document.getElementById("systemPromptModal");
       if (settingsDialog?.open) App.modalDialog.close(settingsDialog);
@@ -1975,22 +2003,28 @@
     return shown;
   }
 
-  // Whether this account loaded the program in this browser a moment ago. It
-  // counts once: the next call may come from somebody else's link.
-  function begun() {
+  // Only the tab continuing setup takes the plan from the download tab.
+  function downloadChoice() {
     try {
       const { uid, at, scope } = JSON.parse(localStorage.getItem(START_KEY) || "null") || {};
+      const age = Date.now() - at;
+      if (!sameUser(uid) || !(age >= 0 && age < DOWNLOAD_MS)) return;
+      return { scope, at };
+    } catch (_) { return null; }
+  }
+
+  function takeDownload() {
+    try {
+      const choice = downloadChoice();
+      if (!choice) return;
+      const { at, scope } = choice;
       localStorage.removeItem(START_KEY);
-      const age = Date.now() - Number(at);
-      const valid = Boolean(uid) && uid === window.auth?.currentUser?.uid && age >= 0 && age < DOWNLOAD_MS;
-      if (valid && scope) {
-        App.connectFunnel?.resume?.(true);
-        downloadedPlan = scope;
-        Object.assign(flow, { scope, loadedAt: at });
-        rememberProgress(false);
-      }
-      return valid;
-    } catch (_) { return false; }
+      if (!scope) return;
+      App.connectFunnel?.resume?.(true);
+      downloadedPlan = scope;
+      Object.assign(flow, { scope, loadedAt: at });
+      rememberProgress(false);
+    } catch (_) { /* The plan can be chosen after pairing. */ }
   }
 
   // The first tab sees the one-off download marker being consumed. It no
@@ -2007,11 +2041,54 @@
     Object.assign(flow, FRESH, { asked: {}, pairing: null });
   });
 
-  function expiredReturn() {
+  function expiredReturn(error = "", next = "", action = null) {
     build();
-    const scope = resume().scope;
-    Object.assign(flow, FRESH, { view: "expired", asked: {}, pairing: null, scope });
-    appear();
+    decided(false);
+    callOff();
+    Object.assign(flow, FRESH, { view: "expired", error, next, action, asked: {}, pairing: null, platform: platformHere() });
+    if (ui.dialog.open) {
+      setupRun++;
+      draw();
+      focusTarget()?.focus();
+    } else appear();
+  }
+
+  function returnIssue(error, restore) {
+    const action = (label, run) => ({ label, run() { App.modalDialog.close(ui.dialog); run(); } });
+    const connections = action("Open Connections", () => App.openSettings("connectionsSettingsSection"));
+    const code = error?.code;
+    if (code === "too_many_computers") {
+      expiredReturn("Five computers are already connected to your account.", "Remove one first.", connections);
+    } else if (error?.status === 429 || code === "rate_limited") {
+      const minutes = Math.ceil(error.retryAfter / 60);
+      expiredReturn("Too many attempts", minutes > 1 ? t("Please wait {minutes} minutes before trying again.", { minutes }) : "Please wait a moment before trying again.");
+    } else if (error?.status === 401) {
+      expiredReturn("Log in again", "Log in again to continue setup.", action("Log in", () => {
+        restore?.();
+        App.openAuthModal("login", null, "connect", { lead: "Log in again to continue setup." });
+      }));
+    } else if (code === "window") {
+      const guide = connect.app(system()) && connect.guide("desktop_window");
+      expiredReturn("The app couldn’t display the window",
+        guide ? "Check how to update consens on this computer." : "Open the latest version of the consens app on this computer.",
+        guide && action("Open help", () => location.assign(guide)));
+    } else if (code === "update_app") {
+      expiredReturn("This version of consens needs an update", "Update the consens app on this computer.");
+    } else if (code === "unreachable") {
+      expiredReturn("We couldn’t reach the app", "Reopen consens on this computer.");
+    } else if (code === "update_page") {
+      expiredReturn("Refresh this page", "A new version is available. Refresh the page to continue setup.",
+        action("Refresh page", () => { restore?.(); location.reload(); }));
+    } else if (code === "uncertain") {
+      expiredReturn("We couldn’t confirm the connection.", "Check Settings › Connections to see whether your computer is already connected.", connections);
+    } else if (code === "mismatch") {
+      expiredReturn("This link doesn’t match the connection request.");
+    } else if (code === "missing_key") {
+      expiredReturn("This browser couldn’t start setup", "Update your browser and open consens again.");
+    } else if (code === "declined" || flow.comparison) {
+      expiredReturn("Connection not completed");
+    } else return false;
+    return true;
   }
 
   function resumeHandover() {
@@ -2019,39 +2096,57 @@
     App.connectFunnel?.resume?.(Boolean(saved.scope && Date.now() - saved.loadedAt < DOWNLOAD_MS));
   }
 
-  // The program on this computer asks for its code (desktop-pairing.js): the
-  // window says so while `run` gets one and leads there. With `ask` nothing
-  // runs before the person has agreed. Resolves to whether they did.
-  async function handOver(run, { ask = false } = {}) {
+  // A retry is a new decision in the same tab, with the original deadline.
+  async function handOver(run, { until = Date.now() + LINE_LASTS, restore } = {}) {
     if (!connect.allowed().length || !App.modalDialog) return false;
     App.connectDesktop?.cancelReturn();
     build();
     decided(false);
     callOff();
-    step("opened");
-    const answer = ask ? new Promise(resolve => { flow.decide = resolve; }) : true;
-    Object.assign(flow, FRESH, { asked: {}, handing: run, decide: flow.decide, platform: platformHere() });
-    if (ui.dialog.open) draw(); else appear();
+    if (!downloadChoice()) step("opened");
+    Object.assign(flow, FRESH, { asked: {}, handing: true, pairing: null, platform: platformHere() });
     const token = ++setupRun;
-    const active = () => token === setupRun && ui.dialog.open && flow.handing === run && connect.allowed().length > 0;
-    if (!await answer || !active()) return false;
-    if (connect.status() === "loading") await connect.load();
-    if (!active()) return false;
-    if (connect.devices().length >= MAX_COMPUTERS) {
-      flow.full = true;
-      const room = new Promise(resolve => { flow.decide = resolve; });
+    const active = () => token === setupRun && ui.dialog.open && connect.allowed().length > 0;
+    const expire = () => { if (active()) expiredReturn(); };
+    const timeout = setTimeout(expire, Math.max(0, until - Date.now()));
+    const question = () => new Promise(resolve => {
+      flow.decide = resolve;
       draw();
-      if (!await room || !active()) return false;
-    }
-    draw();
-    try { await run(active); } catch (error) {
-      if (!active() || error?.name === "AbortError") return false;
-      flow.error = refusal(error);
-      draw();
-    }
-    return active();
+      if (!ui.dialog.open) App.modalDialog.open(ui.dialog, { focus: focusTarget });
+      else focusTarget()?.focus();
+      if (!ui.dialog.open) decided(false);
+    });
+    try {
+      while (await question() && active()) {
+        if (Date.now() >= until) { expire(); break; }
+        flow.error = "";
+        draw();
+        if (connect.status() === "loading") await connect.load();
+        if (!active()) break;
+        if (connect.devices().length >= MAX_COMPUTERS) {
+          flow.full = true;
+          if (!await question() || !active()) break;
+        }
+        if (Date.now() >= until) { expire(); break; }
+        draw();
+        try {
+          await run(active, number => {
+            if (!active()) return;
+            flow.comparison = number;
+            draw();
+          });
+          if (Date.now() >= until) expire();
+          return active();
+        } catch (error) {
+          if (Date.now() >= until) expire();
+          if (!active() || error?.name === "AbortError") break;
+          if (returnIssue(error, restore)) break;
+          flow.error = "We couldn’t establish the connection.";
+        }
+      }
+      return false;
+    } finally { clearTimeout(timeout); }
   }
-
 
   // The account remembers the OpenAI welcome only once the user starts.
   function welcomed() {
@@ -2603,7 +2698,7 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", watch, { once: true });
   else watch();
 
-  App.connectSetup = Object.freeze({ open, openFromAddress, update, switchAccount, usePlan: choosePlan, handOver, begun, resumeHandover, expiredReturn, newPairing, cancelCode });
+  App.connectSetup = Object.freeze({ open, openFromAddress, update, switchAccount, usePlan: choosePlan, handOver, takeDownload, resumeHandover, expiredReturn, returnIssue, newPairing, cancelCode });
   // What the computers said before this file was here.
   if (connect.status() === "ready") {
     showActiveAccount();

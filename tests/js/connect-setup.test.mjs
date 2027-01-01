@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { expect, it, vi, onTestFinished } from "vitest";
 import { loadScripts } from "./helpers/appWindow.mjs";
 import { pressKey } from "./helpers/composition.mjs";
@@ -229,7 +231,7 @@ const available = id => ({ state: "ready", models: [{ id, label: id.toUpperCase(
 const machine = (more = {}) => ({ id: "mac", name: "Kitchen Mac", platform: "macos", online: true, version: "1.1.0",
   providers: { claude: available("opus"), chatgpt: available("gpt") }, ...more });
 
-async function wizard(devices, { hash = "", welcomed = false, settings = false, apps = { mac: "/test.dmg" }, plans = ["claude", "chatgpt"] } = {}) {
+async function wizard(devices, { hash = "", help = false, welcomed = false, settings = false, apps = { mac: "/test.dmg" }, plans = ["claude", "chatgpt"] } = {}) {
   const calls = [];
   const { window: w, document } = loadScripts([
     "static/js/app-core.js", "static/js/modal-dialog.js", "static/js/connect.js", "static/js/connect-desktop.js", "static/js/connect-funnel.js",
@@ -238,12 +240,12 @@ async function wizard(devices, { hash = "", welcomed = false, settings = false, 
     // The setup starts on a Mac even when jsdom inherits a Linux runner's user agent.
     Object.defineProperty(win.navigator, "userAgent", { value: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)" });
     win.history.replaceState(null, "", "/app" + hash);
-    win.auth = { currentUser: { uid: "u", getIdToken: async () => "test" } };
+    win.auth = { currentUser: { uid: "u", email: "reader@example.invalid", getIdToken: async () => "test" } };
     win.App = { agentChat: { choosePlan: vi.fn() }, userSettings: { status: () => ({ loaded: true }), get: () => welcomed, set: () => { welcomed = true; } },
       withRequestDeadline: run => run(new AbortController().signal), readJson: response => response.json(), confirm: async () => true };
     win.fetch = vi.fn(async (url, init) => {
       calls.push(init.method + " " + url);
-      return Response.json({ devices, providers: plans, apps });
+      return Response.json({ devices, providers: plans, apps, help });
     });
   } });
   const { App } = w;
@@ -419,19 +421,52 @@ it.each([
   expect(dialog.querySelector("code").textContent).toContain(".local/bin/claude");
 });
 
+it("works out the number for the app and the terminal when starting setup (docs/connect.md)", async () => {
+  const { w, App } = await wizard([]);
+  App.connectKey = {
+    of: async () => ({ id: "00112233445566778899aabbccddeeff", spki: "public" }),
+    name: () => "tab",
+    sum: async text => createHash("sha256").update(text).digest("hex"),
+  };
+  w.fetch.mockResolvedValueOnce(Response.json({ code: "K7QXM-3PRTA" })).mockResolvedValueOnce(Response.json({ code: "" }));
+  expect((await App.connectSetup.newPairing({ challenge: "a".repeat(64) })).number).toBe("9470 9092");
+  expect((await App.connectSetup.newPairing()).number).toBe("");
+});
+
+it("ends this local question when the account changes during comparison", async () => {
+  const { w, App, dialog } = await wizard([]);
+  const waiting = Promise.withResolvers(), navigate = vi.fn();
+  App.connectKey = { sum: async () => "a".repeat(64), of: async () => ({ spki: "public", id: "00112233445566778899aabbccddeeff" }), name: () => "tab" };
+  w.fetch.mockResolvedValueOnce(Response.json({ challenge: "b".repeat(64) }))
+    .mockResolvedValueOnce(Response.json({ pairing_id: "fresh", code: "ABCDE-23456" }))
+    .mockResolvedValueOnce(Response.json({ ticket: "1".repeat(32) }))
+    .mockReturnValueOnce(waiting.promise);
+  const run = App.desktopPairing.run({ call: { port: 49152, state: "a".repeat(64) }, current: () => true, keep: vi.fn(), navigate });
+  dialog().querySelector("[data-main]").click();
+  await vi.waitFor(() => expect(Boolean(dialog().querySelector(".connect-comparison"))).toBe(true));
+  w.auth.currentUser = null;
+  App.connect.setAccess("", {});
+  expect(w.fetch.mock.calls.at(-1)[1].body).toBe("cancel " + "1".repeat(32));
+  waiting.resolve(Response.json({ over: true }));
+  await run;
+  expect(navigate).not.toHaveBeenCalled();
+});
+
 it.each(["closed", "replaced"])("discards a late desktop pairing after setup is %s", async mode => {
   const { w, App, dialog, open } = await wizard([]);
   const pending = Promise.withResolvers(), keep = vi.fn();
-  App.connectDesktop.go = vi.fn();
-  w.fetch.mockReturnValueOnce(pending.promise);
-  const run = App.desktopPairing.run({ call: { port: 49152, state: "a".repeat(64) }, current: () => true, keep });
+  const navigate = vi.fn();
+  App.connectKey = { sum: async () => "a".repeat(64), of: async () => ({ spki: "public", id: "00112233445566778899aabbccddeeff" }), name: () => "tab" };
+  w.fetch.mockResolvedValueOnce(Response.json({ challenge: "b".repeat(64) })).mockReturnValueOnce(pending.promise);
+  const run = App.desktopPairing.run({ call: { port: 49152, state: "a".repeat(64) }, current: () => true, keep, navigate });
+  await vi.waitFor(() => expect(dialog()?.open).toBe(true));
   dialog().querySelector("[data-main]").click();
   await vi.waitFor(() => expect(w.fetch).toHaveBeenCalledWith("/agent/connect/pairings", expect.objectContaining({ method: "POST" })));
   if (mode === "closed") App.modalDialog.close(dialog());
   else open({ another: true });
   pending.resolve(Response.json({ pairing_id: "fresh", code: "ABCDE-23456" }));
   await run;
-  expect(App.connectDesktop.go).not.toHaveBeenCalled();
+  expect(navigate).not.toHaveBeenCalled();
   expect(keep).toHaveBeenLastCalledWith(null);
   expect(w.fetch).toHaveBeenCalledWith("/agent/connect/pairings/fresh", expect.objectContaining({ method: "DELETE" }));
 });
@@ -591,11 +626,47 @@ it("never silently adopts an existing computer after going back from the compute
   expect(dialog().dataset.view).toBe("computers");
 });
 
+it("keeps Cancel as legible as the question on a dark background", async () => {
+  const { w, App, document, dialog } = await wizard([]);
+  const style = document.createElement("style");
+  style.textContent = readFileSync(new URL("../../static/css/connect.css", import.meta.url), "utf8");
+  document.head.append(style);
+  const pending = App.connectSetup.handOver(vi.fn());
+  const cancel = dialog().querySelector('[data-focus="cancel"]');
+  expect(w.getComputedStyle(cancel).color).toBe(w.getComputedStyle(dialog().querySelector("h2")).color);
+  cancel.click();
+  expect(await pending).toBe(false);
+});
+
+it("names the account and focuses the question before every desktop confirmation", async () => {
+  const { App, dialog, document, button, w } = await wizard([]);
+  const hand = vi.fn();
+  const outcome = App.connectSetup.handOver(hand);
+  expect(dialog().dataset.view).toBe("ask");
+  expect(document.activeElement.id).toBe("connectTitle");
+  expect(dialog().textContent).toContain(w.auth.currentUser.email);
+  expect(hand).not.toHaveBeenCalled();
+  button("Confirm account").click();
+  expect(await outcome).toBe(true);
+  expect(hand).toHaveBeenCalledOnce();
+});
+
+it("ends a desktop request while the confirmation remains open", async () => {
+  const { App, dialog } = await wizard([]);
+  const hand = vi.fn();
+  const pending = App.connectSetup.handOver(hand, { until: Date.now() + 40 });
+  await vi.waitFor(() => expect(dialog().dataset.view).toBe("expired"));
+  expect(await pending).toBe(false);
+  expect(dialog().querySelector("code")).toBeNull();
+  expect(hand).not.toHaveBeenCalled();
+});
+
 it("does not fetch a desktop pairing at the computer limit before a confirmed disconnect", async () => {
   const devices = Array.from({ length: 5 }, (_, i) => machine({ id: "pc" + i, name: "Desk " + i }));
   const { App, dialog } = await wizard(devices);
   const hand = vi.fn();
   const outcome = App.connectSetup.handOver(hand);
+  dialog().querySelector("[data-main]").click();
   await new Promise(resolve => setImmediate(resolve));
   expect(hand).not.toHaveBeenCalled();
   expect(dialog().dataset.view).toBe("full");
@@ -652,8 +723,9 @@ it("keeps the download choice for the desktop return without persisting the pair
   dialog().addEventListener("click", event => event.preventDefault());
   dialog().querySelector("a[data-main]").click();
   await new Promise(resolve => setImmediate(resolve));
-  expect(App.connectSetup.begun()).toBe(true);
-  await App.connectSetup.handOver(async () => {});
+  const pending = App.connectSetup.handOver(App.connectSetup.takeDownload);
+  button("Confirm account").click();
+  await pending;
   devices.push(machine());
   await refresh();
   open({ device: "mac", fresh: true });
@@ -1072,8 +1144,11 @@ it.each(["cancel", "failed"])("counts a direct desktop request ending with %s on
   const { App, dialog } = await wizard([]);
   const events = [];
   App.trackAppEvent = (name, data) => events.push([name, data]);
-  const pending = App.connectSetup.handOver(async () => { throw new Error("offline"); }, { ask: outcome === "cancel" });
-  if (outcome === "failed") await pending;
+  const pending = App.connectSetup.handOver(async () => { throw new Error("offline"); });
+  if (outcome === "failed") {
+    dialog().querySelector("[data-main]").click();
+    await vi.waitFor(() => expect(dialog().textContent).toContain("We couldn’t establish the connection."));
+  }
   App.modalDialog.close(dialog());
   await pending;
   expect(events.map(([event]) => event)).toEqual(["app_connect_opened", "app_connect_exit"]);
@@ -1158,7 +1233,7 @@ it.each(["close", "pagehide"])("keeps a desktop download open across %s until th
   const b = await wizard([machine()]);
   b.App.trackAppEvent = a.App.trackAppEvent;
   Object.assign(b.w.localStorage, { ...a.w.localStorage });
-  expect(b.App.connectSetup.begun()).toBe(true);
+  b.App.connectSetup.takeDownload();
   b.open({device: "mac", fresh: true});
   b.button("Get started").click();
   expect(events.filter(name => name === "app_connect_setup_done")).toHaveLength(1);
@@ -1345,4 +1420,45 @@ it("a failed check is not a Claude sign-out and a late reply cannot reach anothe
   waiting.resolve(Response.json({ state: "signed_out" }));
   await new Promise(resolve => setImmediate(resolve));
   expect(dialog().textContent).not.toMatch(/keychain|Claude isn’t signed in/);
+});
+
+it("keeps the desktop question and the account through a retry, with separate progress", async () => {
+  const { App, dialog } = await wizard([]);
+  const first = Promise.withResolvers();
+  const hand = vi.fn().mockReturnValueOnce(first.promise).mockResolvedValueOnce(true);
+  const pending = App.connectSetup.handOver(hand);
+  const press = () => dialog().querySelector("[data-main]").click();
+  expect(dialog().textContent).toContain("Continue in the consens app?");
+  press();
+  await vi.waitFor(() => expect(dialog().textContent).toContain("Preparing the connection…"));
+  first.reject(new Error("offline"));
+  await vi.waitFor(() => expect(dialog().querySelector(".is-error")?.textContent).toBe("We couldn’t establish the connection."));
+  expect(dialog().textContent).toContain("Continue only if you opened the app yourself on this computer.");
+  expect(dialog().querySelector("[data-main]").textContent).toBe("Try again");
+  press();
+  expect(await pending).toBe(true);
+});
+
+it.each([
+  [{ code: "too_many_computers" }, "Five computers", "Open Connections"],
+  [{ status: 429 }, "Too many attempts", ""],
+  [{ status: 401 }, "Log in again", "Log in"],
+  [{ code: "window" }, "couldn’t display", "Open help"],
+  [{ code: "unreachable" }, "couldn’t reach", ""],
+  [{ code: "update_page" }, "Refresh", "Refresh page"],
+])("gives a specific next step in desktop setup (%j)", async (failure, message, action) => {
+  const { App, dialog } = await wizard([], { help: true });
+  const pending = App.connectSetup.handOver(async () => { throw failure; });
+  dialog().querySelector("[data-main]").click();
+  await vi.waitFor(() => expect(dialog().textContent).toContain(message));
+  expect(dialog().querySelector("[data-main]")?.textContent || "").toBe(action);
+  App.modalDialog.close(dialog());
+  await pending;
+});
+
+it("gives a next step when the window is unavailable and this account has no guide", async () => {
+  const { App, dialog } = await wizard([]);
+  App.connectSetup.returnIssue({ code: "window" });
+  expect(dialog().textContent).toContain("latest version");
+  expect(dialog().querySelector("[data-main]")?.textContent || "").toBe("");
 });

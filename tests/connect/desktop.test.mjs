@@ -17,8 +17,12 @@ import { freeMemory, mayStayWarm, pluggedIn } from "../../connect/resources.mjs"
 import { Service } from "../../connect/service.mjs";
 import { bundle } from "../../scripts/build_connect.mjs";
 import { Browser } from "./browser.mjs";
+import { pairingNumber } from "../../connect/proof.mjs";
 import { FakeDriver } from "./fake_driver.mjs";
 import { FakeServer, newChat, question, sleep, tempDir, until } from "./helpers.mjs";
+
+const firstBrowser = await Browser.make("Mac, Safari");
+const firstKey = { spki: firstBrowser.spki, name: firstBrowser.name };
 
 test("only the Mac shell's own allocator setting is removed before starting other programs", () => {
   const local = { CONSENS_OWN_MALLOC: "1", MallocSpaceEfficient: "1", PATH: "/bin" };
@@ -36,7 +40,7 @@ const KEY = "c0".repeat(12);
 const DEVICE = { id: "d1", token: TOKEN, account: "someone@example.com", key: KEY, name: "Test" };
 const CODE = "K7QXM-3PRTA";
 const account = {
-  "/connect/pair/inspect": ({ code }) => (code === CODE ? [200, { account: DEVICE.account }] : [404, { code: "invalid_code" }]),
+  "/connect/pair/inspect": ({ code }) => (code === CODE ? [200, { account: DEVICE.account, key: firstKey }] : [404, { code: "invalid_code" }]),
   "/connect/pair": () => [201, { device_id: "d1", token: TOKEN, account_key: KEY }],
   "/connect/device": () => [204, ""],
 };
@@ -62,7 +66,11 @@ async function app(t, { paired = false, server, pages = account, home = tempDir(
   return { program, paths, server: line, told, opened, removed, is, at, started, last: () => told.at(-1) };
 }
 
-const confirm = (program, level) => program.receive(`confirm ${level} ${program.attempt.id}${level === "all" ? " confirmed-2" : ""}`);
+const confirm = (program, level) => {
+  const digits = program.attempt.number?.replace(" ", "") || "";
+  const proof = level === "all" ? (digits ? "confirmed-2:" + digits : "confirmed-2") : digits;
+  return program.receive(`confirm ${level} ${program.attempt.id} ${proof}`);
+};
 const where = (address) => Object.fromEntries(new URL(address).searchParams);
 const local = (address, target, headers = {}) => new Promise((resolve, reject) => {
   http.get({ host: "127.0.0.1", port: where(address).port, path: target, headers }, (response) => {
@@ -70,7 +78,14 @@ const local = (address, target, headers = {}) => new Promise((resolve, reject) =
     response.on("data", (part) => { text += part; }).on("end", () => resolve({ status: response.statusCode, headers: response.headers, text }));
   }).on("error", reject);
 });
-const bring = (address, code = CODE) => local(address, `/pair?code=${code}&state=${where(address).state}`);
+const sum = text => createHash("sha256").update(text).digest("hex");
+const setup = address => `http://127.0.0.1:${where(address).port}/consens/setup`;
+const ask = (address, path = "", body) => fetch(setup(address) + path, {
+  headers: { Origin: new URL(address).origin }, body, method: body ? "POST" : "GET",
+}).then(response => response.json());
+const bring = (address, code = CODE, browser = firstBrowser, email = DEVICE.account) =>
+  ask(address, "", [where(address).state, code, sum(JSON.stringify([code, email, pairingNumber(code, browser.id)]))].join("\n"));
+const result = (address, ticket) => ask(address, "?wait=" + ticket);
 
 test("the first start: browser, the whole address, a yes, and only then a connection", async (t) => {
   const proofs = [];
@@ -86,27 +101,24 @@ test("the first start: browser, the whole address, a yes, and only then a connec
   assert.ok(Number(port) >= 1024);
   assert.match(state, /^[0-9a-f]{64}$/);
 
-  const back = await bring(address);
-  assert.deepEqual([back.status, back.headers.location], [303, "/wait"]);
-  const page = await local(address, "/wait", { "accept-language": "de-DE" });
-  assert.match(page.text, /Bestätige auf deinem Computer/);
-  assert.match(page.text, /richtigen Konto/);
-  assert.match((await local(address, "/wait")).text, /right account/);
-  assert.match(page.headers["content-security-policy"], /default-src 'none'/);
+  const { challenge } = await ask(address);
+  assert.equal(sum("consens-desktop-1:" + challenge), state);
+  const { ticket } = await bring(address);
+  assert.match(ticket, /^[a-f0-9]{32}$/);
   await one.at("confirm");
   assert.equal(one.last().pairing.account, DEVICE.account);
   assert.ok(!one.server.asked.includes("/connect/pair") && !fs.existsSync(one.paths.device));
 
-  const settled = local(address, "/settled");
+  const settled = result(address, ticket);
   confirm(one.program, "own");
   await one.is("ready");
   assert.equal(one.last().pairing, null);
   assert.equal(one.last().account, DEVICE.account);
-  assert.deepEqual(JSON.parse((await settled).text), { to: `${one.server.base}/app?connect=done` });
+  assert.deepEqual(await settled, { done: true });
   assert.ok(!JSON.stringify(one.told).includes(TOKEN));
   // What the address showed is only the print of what this program alone can say.
   assert.equal(proofs.length, 2);
-  for (const proof of proofs) assert.equal(createHash("sha256").update(proof).digest("hex"), state);
+  for (const proof of proofs) assert.equal(sum(proof), challenge);
   await assert.rejects(until(async () => { await local(address, "/wait"); return false; }, 5000), /ECONNREFUSED/);
 });
 
@@ -122,7 +134,7 @@ test("connecting grants what the person chose there, to the browser they came fr
     const before = one.opened.length;
     one.program.receive("connect");
     await until(() => one.opened.length > before && one.last().pairing?.step === "browser");
-    await bring(one.opened.at(-1));
+    await bring(one.opened.at(-1), CODE, browser);
     await one.at("confirm");
     const { pairing } = one.last();
     confirm(one.program, word);
@@ -135,10 +147,18 @@ test("connecting grants what the person chose there, to the browser they came fr
   assert.ok(!fs.readFileSync(one.paths.device, "utf8").includes(key.spki));
   await one.program.receive("disconnect");
   await one.is("disconnected");
-  // A page without a browser key grants none.
-  delete said[CODE].key;
-  assert.equal((await connect(one, "own")).browser, "");
-  assert.deepEqual([access(one).most, access(one).devices, one.last().person.most], ["own", [], "own"]);
+  for (const email of ["other@example.invalid", DEVICE.account]) {
+    if (email === DEVICE.account) delete said[CODE].key;
+    const before = one.opened.length;
+    one.program.receive("connect");
+    await until(() => one.opened.length > before);
+    const address = one.opened.at(-1);
+    const { ticket } = await bring(address, CODE, browser, email);
+    assert.deepEqual(await result(address, ticket), { over: true, reason: "mismatch" });
+    await until(() => !one.program.attempt);
+    assert.equal(tokens, 1);
+    assert.equal(readDevice(one.paths), null);
+  }
 });
 
 test("a code from a terminal goes through the window, and the connection there is ends only with the yes", async (t) => {
@@ -271,17 +291,39 @@ test("the way back takes only its own state, once, and no page that calls itself
   // A refused call does not stay in the address either: the code is in it.
   const refused = await local(address, `/pair?code=${CODE}&state=${"x".repeat(64)}`);
   assert.deepEqual([refused.status, refused.headers.location], [303, "/over"]);
-  assert.equal((await local(address, "/over")).status, 400);
-  assert.equal((await local(address, `/pair?code=${CODE}&state=${state}`, { host: `evil.example:${port}` })).status, 400);
-  assert.equal((await local(address, "/wait")).status, 400);
+  assert.equal((await local(address, "/consens/setup")).status, 400);
+  const origin = new URL(address).origin;
+  assert.equal((await local(address, "/consens/setup", { origin, host: `example.invalid:${port}` })).status, 400);
+  const posted = text => fetch(setup(address), { method: "POST", headers: { origin }, body: text });
+  for (const body of [`${state}\n${CODE}\n${state}\n${state}`, `${"0".repeat(64)}\n${CODE}\n${state}`, `${state}\nexample\n${state}`]) {
+    assert.equal((await posted(body)).status, 400);
+  }
   assert.equal(one.last().pairing.step, "browser");
-  assert.equal((await bring(address)).headers.location, "/wait");
-  assert.equal((await bring(address)).headers.location, "/over");
+  assert.ok((await bring(address)).ticket);
+  assert.deepEqual(await bring(address), { used: true });
+  assert.equal((await ask(address)).used, true);
   // "connect" again only brings the page back; "confirm" before there is a question does nothing.
   await one.at("confirm");
   one.program.receive(`decline ${one.program.attempt.id}`);
   await until(() => one.last().pairing === null);
   assert.ok(!one.server.asked.includes("/connect/pair") && !fs.existsSync(one.paths.device));
+});
+
+test("a pending desktop question closes when the attempt expires", async (t) => {
+  const one = await app(t, { app: { lifetime: 1000 } });
+  one.program.receive("connect");
+  await until(() => one.opened.length);
+  const [address] = one.opened;
+  assert.ok(Number(where(address).opened) <= Date.now());
+  const { ticket } = await bring(address);
+  await one.at("confirm");
+  const id = one.program.attempt.id;
+  const settled = await result(address, ticket);
+  assert.deepEqual(settled, { over: true });
+  assert.equal(one.program.attempt, null);
+  await until(() => one.last().pairing === null);
+  one.program.receive(`confirm own ${id}`);
+  assert.ok(!one.server.asked.includes("/connect/pair"));
 });
 
 test("an attempt nobody finishes ends by itself, a wrong code says so and can be tried again", async (t) => {
@@ -906,4 +948,68 @@ test("after explicit confirmation the app takes over the same busy process", asy
   assert.deepEqual(events, ["confirmed", { pid: 7, idle: false }]);
   assert.equal(one.removed.length, 1);
   await one.is("ready");
+});
+
+test("the matching number, account and attempt accompany the access decision", async t => {
+  const browser = await Browser.make("Mac, Safari");
+  const key = { spki: browser.spki, name: browser.name };
+  const one = await app(t, { pages: { ...account, "/connect/pair/inspect": { account: DEVICE.account, key } } });
+  one.program.receive("connect");
+  await until(() => one.opened.length);
+  const { ticket } = await bring(one.opened[0], CODE, browser);
+  await one.at("confirm");
+  const { number, id } = one.last().pairing;
+  assert.equal(number, pairingNumber(CODE, browser.id));
+  assert.match(number, /^\d{4} \d{4}$/);
+  one.program.receive(`confirm own ${id}`);
+  one.program.receive(`confirm own ${id} mismatched`);
+  assert.equal(one.program.attempt?.step, "confirm");
+  assert.ok(!one.server.asked.includes("/connect/pair"));
+  one.program.receive(`decline ${id} window`);
+  assert.deepEqual(await result(one.opened[0], ticket), { over: true, reason: "window" });
+  await until(() => !one.last().pairing);
+  assert.ok(!one.server.asked.includes("/connect/pair"));
+});
+
+test("the browser can refresh setup on this computer", async t => {
+  const one = await app(t);
+  one.program.receive("connect");
+  await until(() => one.opened.length);
+  const [address] = one.opened;
+  const { headers } = await local(address, `/pair?code=${CODE}&state=${where(address).state}`);
+  assert.match(headers.location, /^\/refresh/);
+  const page = await local(address, headers.location, { "accept-language": "de" });
+  assert.match(page.text, /Seite aktualisieren/);
+  assert.match(page.headers["content-security-policy"], /frame-ancestors 'none'/);
+  assert.ok(!page.text.includes(CODE));
+  assert.equal(one.program.attempt.step, "browser");
+});
+
+test("closing the comparison ends only the question with this receipt", async t => {
+  const one = await app(t);
+  one.program.receive("connect");
+  await until(() => one.opened.length);
+  const [address] = one.opened;
+  const { ticket } = await bring(address);
+  await one.at("confirm");
+  await ask(address, "", "cancel other");
+  assert.equal(one.program.attempt?.step, "confirm");
+  await ask(address, "", "cancel " + ticket);
+  assert.equal(one.program.attempt?.step, undefined);
+  assert.ok(!one.server.asked.includes("/connect/pair") && !fs.existsSync(one.paths.device));
+});
+
+test("an older tab gets the next step when its request has ended", async t => {
+  const one = await app(t);
+  one.program.receive("connect");
+  await until(() => one.opened.length);
+  const [address] = one.opened;
+  const before = await local(address, "/over", { "accept-language": "de" });
+  assert.match(before.text, /Starte die Verbindung/);
+  assert.doesNotMatch(before.text, /schon verwendet/);
+  await bring(address);
+  const after = await local(address, "/over?state=" + where(address).state);
+  assert.match(after.text, /already been used/);
+  assert.match(after.text, /Continue in the consens app/);
+  assert.ok(!one.server.asked.includes("/connect/pair"));
 });

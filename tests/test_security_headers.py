@@ -61,6 +61,12 @@ class SecurityHeadersTests(unittest.TestCase):
             self.assertEqual((policy["form-action"], policy["frame-ancestors"]), ("'self'", "'none'"), path)
             self.assertEqual(self._raw(path, b"x-frame-options"), [b"DENY"])
 
+    def test_desktop_setup_is_a_local_request_of_the_top_level_app(self):
+        for path in ("/app", "/app/tasks", "/", "/help/connect"):
+            local = [url for url in self._policy(path)["connect-src"].split() if "127.0.0.1" in url]
+            self.assertEqual(local, ["http://127.0.0.1:*/consens/setup"] if path == "/app" else [])
+            self.assertEqual(self._raw(path, b"x-frame-options"), [b"DENY"])
+
     def test_the_app_may_show_its_own_blobs(self):
         # Safari holds frame-ancestors of a page against the blobs it frames,
         # and next to frame-ancestors a browser no longer reads the header.

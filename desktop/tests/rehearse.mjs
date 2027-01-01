@@ -18,6 +18,9 @@ import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
+import { createHash } from "node:crypto";
+import { Browser } from "../../tests/connect/browser.mjs";
+import { pairingNumber } from "../../connect/proof.mjs";
 
 import { tell } from "../../connect/control.mjs";
 import { readDevice } from "../../connect/pair.mjs";
@@ -34,18 +37,23 @@ const SLICE = 30;
 const TOKEN = `cns_dev_${"a".repeat(43)}`;
 const ACCOUNT = "max@beispiel.de";
 const DEVICE = { id: "d1", token: TOKEN, account: ACCOUNT, key: "c0".repeat(12), name: "Test" };
-/** What /app?connect=desktop does once somebody is signed in there. */
-const PAGE = `<!doctype html><title>consens</title><p>consens</p><script>
+/** The response after confirmation in the browser. */
+const PAGE = (check) => `<!doctype html><title>consens</title><p>consens</p><script>
 const asked = new URLSearchParams(location.search);
-if (asked.get("port")) location.replace("http://127.0.0.1:" + Number(asked.get("port")) + "/pair?code=K7QXM-3PRTA&state=" + asked.get("state"));
+if (asked.get("port")) fetch("http://127.0.0.1:" + Number(asked.get("port")) + "/consens/setup", {
+  method: "POST", body: [asked.get("state"), "K7QXM-3PRTA", "${check}"].join("\\n"),
+});
 </script>`;
 
 const files = (dir) => fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => path.join(entry.parentPath, entry.name));
 
 async function stage({ port = 0, ownHome = true } = {}) {
+  const browser = await Browser.make("Browser");
+  const number = pairingNumber("K7QXM-3PRTA", browser.id);
+  const match = createHash("sha256").update(JSON.stringify(["K7QXM-3PRTA", ACCOUNT, number])).digest("hex");
   const server = new FakeServer({ pages: {
-    "/app": () => [200, PAGE],
-    "/connect/pair/inspect": () => [200, { account: ACCOUNT }],
+    "/app": () => [200, PAGE(match)],
+    "/connect/pair/inspect": () => [200, { account: ACCOUNT, key: { spki: browser.spki, name: browser.name } }],
     "/connect/pair": () => [201, { device_id: DEVICE.id, token: TOKEN, account_key: DEVICE.key }],
   } });
   await until(() => server.http.address());
@@ -160,6 +168,11 @@ async function fromTerminal({ server, paths, root, pictures }) {
     await sleep(1200);
     check(`${name}: the keyboard stays where it was`, hand("front", 0) !== String(window.pid));
     hand("picture", window.id, path.join(pictures, `${name}.png`));
+    if (name === "terminal-pair") {
+      hand("click", window.x + window.width / 2, window.y + window.height - 304);
+      // The first click also focuses a quiet window. Its confirmation waits 650 ms.
+      await sleep(800);
+    }
     hand("click", window.x + window.width / 2, window.y + window.height - height);
   };
   const gone = () => until(() => !family(root()).some(({ name }) => name.includes("--window")), 10_000).catch(() => {});
@@ -192,7 +205,8 @@ async function pair({ server, paths, root, pictures, again }) {
   await sleep(1000);
   hand("picture", window.id, path.join(pictures, "connect.png"));
   check("nothing is connected before the click", !server.asked.includes("/connect/pair") && !fs.existsSync(paths.device));
-  // The middle of the button, from the lower edge: ui/page.css. A window's points are pixels on these machines.
+  hand("click", window.x + window.width / 2, window.y + window.height - 304);
+  await sleep(800);
   hand("click", window.x + window.width / 2, window.y + window.height - 85);
   await until(() => readJson(paths.device)?.token, 20_000).catch(() => {});
   check("connected after the click", readJson(paths.device)?.account === ACCOUNT);

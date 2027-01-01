@@ -16,5 +16,7 @@ Am 31.12.2026 meldete Vitest „TestTimeoutError: Test timed out in 5000ms.“ f
 
 2027-01-01 meldete Vitest parallel zur Browserprüfung mit zwei Prozessen „TestTimeoutError: Test timed out in 5000ms.“ in `tests/js/later.test.mjs:53`, `modal-dialogs.test.mjs:52`, `motion-tokens.test.mjs:134` und `project-page.test.mjs:834`.
 
+2027-01-01 meldete Vitest bei zwei parallelen Testprozessen in `tests/js/agent-live-flows.test.mjs:29` „TestTimeoutError: Test timed out in 5000ms.“ (13298 ms). Die mittlere Systemlast über eine Minute lag bei rund 304. Beim nächsten Lauf bestand dieser Test, während `tests/js/later.test.mjs:53` nach 7952 ms dasselbe Zeitlimit meldete.
+
 **Vorschlag**
 Bei parallelen Prüfungen die Zahl der Vitest-Prozesse je Lauf begrenzen.

@@ -261,8 +261,8 @@ Probe: Code `K7QXM-3PRTA`, `key` `00112233445566778899aabbccddeeff` → `9470 90
   Zahl. Nur ein ausdrückliches Ja setzt die Kopplung fort. Nein, Enter oder eine
   ungültige Antwort brechen ab. Der Browser erhält keine Freigabe. Mit einer neuen
   Zeile auf consens.io lässt sich der Vergleich wiederholen.
-- Das Fenster der App braucht die Zahl nicht: Sie hat den Browser auf diesem Computer
-  selbst geöffnet und nimmt den Code nur mit ihrem eigenen `state` und `verifier`.
+- Bei der [Übergabe an die App](#einrichten-ohne-terminal-mac-und-windows) stehen die Zahl und
+  die Auswahl im selben Fenster. Der Knopf bestätigt beides gemeinsam.
 
 Mit `guided` unterscheidet der Server `expired_code`, `used_code` und `replaced_code`
 (404), solange er den Grund noch kennt. Sonst und für ältere Programme gilt
@@ -403,30 +403,44 @@ Der einmalige Downloadvermerk trägt die Abo-Auswahl zum Rückweg von der App.
 
 **Übergabe an die App**
 
-Beim Öffnen würfelt die App ein Geheimnis (`verifier`), dessen SHA-256
-(hex) `state` ist, lauscht auf
-`127.0.0.1:<port>` und öffnet `<Basis>/app?connect=desktop&port=<port>&state=<state>`
-im Browser. Die Seite holt mit dem angemeldeten Konto einen Code
-(`POST /agent/connect/pairings` mit `state` als `challenge`) und leitet das Fenster auf
-`http://127.0.0.1:<port>/pair?code=<code>&state=<state>`. Die App nimmt nur ihren
-eigenen `state`, einmal, höchstens 10 Minuten lang, zeigt die **volle**
-Kontoadresse und die drei Zugriffsstufen. „Neuer Ordner“ ist gewählt. „Ganzer Computer“
-verlangt nach „Verbinden“ eine eigene Bestätigung. Das Fenster nennt auch den Browser,
-der bei erfolgreicher Kopplung freigegeben wird. Das Fenster zu
-schließen heißt nein. Danach leitet sie den Browser auf `<Basis>/app?connect=done`. `port` ist
-eine Zahl von 1024 bis 65535, `state` 32 bis 64 Zeichen aus `A-Za-z0-9_-`. Die
-Seite baut die Adresse selbst und leitet nirgendwo anders hin. Den alten Namen
-`connect=mac` nimmt sie weiter an, ebenso einen anders geformten `state` älterer
-Apps. Deren Code ist nicht gebunden.
+Die App erzeugt pro Versuch ein lokales Geheimnis (`verifier`) und bildet
+`challenge = SHA-256(verifier)` sowie `state = SHA-256("consens-desktop-1:" + challenge)`
+als Hexwerte. Sie lauscht auf `127.0.0.1:<port>` und öffnet
+`<Basis>/app?connect=desktop&port=<port>&state=<state>&opened=<Millisekunden>`.
+Die Seite entfernt die Angaben aus der Adresse. Zehn Minuten ab dem Öffnen
+bleibt der Vorgang gültig. Die App prüft die Frist selbst.
 
-So eine Adresse kann jeder verlinken. Ohne Klick holt die Seite deshalb nur dann
-einen Code, wenn dieses Konto in diesem Browser in den letzten 15 Minuten die App
-geladen hat (`consensio.connectStart.v1`, gilt einmal). Sonst fragt sie „Diesen Mac
-mit consens verbinden?“, und erst der Knopf holt ihn. „Abbrechen“ vergisst den Aufruf.
-Der Code steht nur in der Weiterleitung auf den eigenen Computer. Die App antwortet
-dort immer mit einer Umleitung auf eine Adresse ohne ihn und mit
-`Referrer-Policy: no-referrer`, und die Seite ersetzt ihren Eintrag im Verlauf.
-Der Rückweg setzt die Einrichtung am gekoppelten Computer fort.
+„Mit der consens-App fortfahren?“ zeigt Computer und Kontoadresse. Der Fokus
+liegt auf der Frage. „Konto wechseln“ führt zur Anmeldung. Nach „Konto
+bestätigen“ prüft die Seite den Stand der Webseite und liest unter
+`http://127.0.0.1:<port>/consens/setup` die Challenge. Nur bei passendem
+State fordert sie mit dieser Challenge und ihrem Browserschlüssel einen
+Einmalcode bei consens an. Die lokale Adresse akzeptiert nur den genauen
+Host und die Herkunft der eingerichteten Seite. Je nach Browser kann eine
+Freigabe für lokale Verbindungen nötig sein.
+
+Die Seite bleibt auf consens und übergibt State, Code und den Prüfwert
+für Code, E-Mail und Vergleichszahl in einer POST-Anfrage. Die App nimmt
+die Übergabe einmal an. Erst die Empfangsbestätigung überträgt die Abo-Auswahl
+und markiert den Link in diesem Browser als verwendet. Mit der Quittung
+wartet der Tab auf das Ergebnis oder beendet seine Frage beim Abbrechen.
+Das lokale Geheimnis gibt das Programm nur bei consens an.
+
+Die App berechnet aus dem Code und dem von consens bestätigten Browserschlüssel
+dieselbe [Vergleichszahl](#die-zahl-beim-verbinden) wie der Browser. Sie prüft
+den Prüfwert mit der von consens gemeldeten Kontoadresse. Das Fenster zeigt
+Konto, Browser und Zahl. Nach Wahl von „Neuer Ordner“, „Deine Ordner“ oder
+„Ganzer Computer“ wird „Zahl stimmt – Konto verbinden“ aktiv. Vollzugriff
+erfordert eine weitere Bestätigung. „Zurück zur Auswahl“ lässt die Frage offen.
+Die Antwort gehört zur Vorgangskennung, Zahl und Stufe.
+
+Bei Erfolg öffnet der wartende Tab `<Basis>/app?connect=done&state=<state>`.
+Er prüft die gespeicherte Kopplung im angemeldeten Konto und die Gerätekennung
+in der Computerliste. Auch bei einer Anmeldung oder einem Versionswechsel
+bleibt der Vorgang im Tab. Eine ältere Rückkehr mit Kopplungs-ID kann die
+Statusprüfung fortsetzen. Ohne eindeutige Bestätigung führt „Verbindungen
+öffnen“ direkt zur Liste. Ein Aufruf von `connect=done` aus dem Menü dient
+der Anmeldung. Eine neue Einrichtung setzt die App mit Vergleichszahl voraus.
 
 Am Mac lädt der Hauptknopf die App für Apple-Chips (`apps.mac`), ein kleiner Link
 darunter die für Intel (`apps.mac_intel`): Der Browser verrät den Chip nicht. Unter
@@ -458,8 +472,9 @@ Sie besteht aus zwei Prozessen und enthält keine zweite Logik:
 - Das Programm aus `connect/` läuft in mitgeliefertem Node als `consens-connect
   desktop`. Über seine Ausgabe schreibt es bei jeder Änderung den ganzen Zustand als
   eine Zeile JSON (`connect/desktop.mjs`, `desktop/src/state.rs`), über die Eingabe
-  liest es einen Befehl je Zeile: `connect`, `confirm <level> <id> [confirmed]`,
-  `decline <id>`, `pause`, `resume`,
+  liest es einen Befehl je Zeile: `connect`, `confirm <level> <id> [Bestätigung]`
+  (im Browserweg die acht Ziffern, bei Vollzugriff mit Präfix `confirmed-2:`),
+  `decline <id> [window]`, `pause`, `resume`,
   `disconnect`, `signin`, `seen`, `folder`, `web`, `download`, `adopted`,
   `person <JSON>` ([Am Computer entscheiden](#am-computer-entscheiden)),
   `stop_run <chat> <request>` (ohne `request` von älteren Hüllen: der erste Lauf des Chats),
@@ -4749,9 +4764,11 @@ person: null | {device, most, question: "" | "access" | "folder" | "commands" | 
 decided: null | {do, error, count}                    // wie die letzte Entscheidung ausging
 ```
 
-Die App antwortet mit `confirm <level> <id>` oder `decline <id>` für genau diesen Versuch.
-Nur `confirm all <id> confirmed-2` nach einer zweiten Frage erlaubt Vollzugriff. Dabei
-steht der Fokus auf Abbrechen und Enter erteilt keine Erlaubnis. Für spätere
+Die App antwortet mit `confirm <level> <id> [Bestätigung]` oder `decline <id>` für genau diesen Versuch.
+Bei der Übergabe vom Browser enthält die Bestätigung die acht Ziffern.
+Vollzugriff braucht die zweite Frage und `confirmed-2:<Ziffern>` bzw. `confirmed-2`
+bei manueller Codeeingabe. Der Fokus liegt auf „Zurück zur Auswahl“.
+Enter erteilt keine Erlaubnis. Für spätere
 Entscheidungen schreibt sie `person <JSON>` in einer Zeile:
 
 | `do` | dazu | Wirkung |
@@ -6493,8 +6510,13 @@ jeden Abruf Pflicht.
    `node scripts/build_connect.mjs --check --release` und die Installationsprobe
    mit dem Freigabestand ausführen. Ohne Desktop-Angebot bleiben
    `CONNECT_APP_MAC_URL`, `CONNECT_APP_MAC_INTEL_URL` und `CONNECT_APP_WINDOWS_URL`
-   leer. Beim Anbieten der App Desktop-Hülle und Programm gemeinsam prüfen
-   und nur geprüfte, signierte Downloads verlinken.
+   leer. **Reihenfolge für das Desktop-Angebot** – zuerst die Webseite mit
+   allen nachgeladenen Dateien einschließlich `connect-setup` ausliefern.
+   Aufruf in einem bereits offenen Tab, Aktualisierung, Vergleichszahl und
+   Rückkehr in einem frischen Tab prüfen. Bei einem Versionswechsel die
+   offene Seite mit „Seite aktualisieren“ fortsetzen. Dann die gemeinsame
+   Fassung von Desktop-Hülle und Programm prüfen. Erst danach geprüfte,
+   signierte Downloads verlinken.
 4. Server, Oberfläche, Anleitung, beide Installer, Manifest und das dazugehörige
    signierte Programm gemeinsam freigeben. Der manuelle Workflow
    `deploy-render.yml` prüft den gewählten Commit vor jedem Render-Aufruf

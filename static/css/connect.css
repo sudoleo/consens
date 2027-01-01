@@ -862,3 +862,14 @@ dialog.modal.connect-dialog > .modal-content.connect-sheet.with-account {
 
 dialog.modal.connect-dialog .connect-number.is-comparing { margin-top: 24px; }
 .connect-number.is-comparing strong { font-size: 32px; line-height: 42px; margin-bottom: 10px; }
+
+.connect-dialog:is([data-view="ask"], [data-view="expired"]) .connect-frame { flex-basis: auto; }
+.connect-dialog[data-view="ask"] .connect-account bdi, .connect-dialog[data-view="expired"] .connect-account { display: none; }
+.connect-here { display: block; margin: 14px auto 0; font-size: 15px; font-weight: 500; }
+.connect-comparison { display: block; margin: 16px auto; font-size: 34px; font-variant-numeric: tabular-nums; letter-spacing: .04em; }
+.connect-retry { margin: 12px 0 0; font-size: 14px; font-weight: 500; }
+.connect-identity { margin: 3px auto 4px; font-size: 17px; font-weight: 600; overflow-wrap: anywhere; }
+dialog.modal.connect-dialog[data-view="ask"] > .modal-content.connect-sheet h2.connect-title { max-width: 100%; text-wrap: wrap; }
+.connect-dialog[data-view="ask"] [data-focus="cancel"] { color: var(--ink); font-size: 14px; font-weight: 500; }
+.connect-dialog[data-view="ask"] .connect-end { padding-top: 24px; }
+.connect-dialog[data-view="expired"] .connect-body { padding-bottom: 12px; }

@@ -62,6 +62,9 @@ pub struct Question {
     /// Shown while the end of `quote` has not been seen.
     pub to_the_end: String,
     pub choices: Vec<Choice>,
+    pub full_access: Option<(String, String)>,
+    pub back: String,
+    pub change_access: String,
     pub facts: Vec<Fact>,
     pub button: Action,
     /// A second, wider yes.
@@ -233,20 +236,44 @@ pub fn pair(state: &State) -> Question {
             "not_writable" => words.failed_folder(),
             _ => words.failed_network(),
         };
-        // It began in a terminal and goes on there. The connection that stands is not touched.
-        if here {
+        // The next step is in the terminal or back in the browser.
+        if here || matches!(pairing.error.as_str(), "too_many_computers" | "rate_limited") {
             return Question { title: words.failed_title(), text, button: Action { text: words.close(), command: cancel.command }, ..Question::default() };
         }
         return Question { title: words.failed_title(), text, button: Action { text: words.again(), command: "connect".into() }, cancel, ..Question::default() };
     }
+    if !pairing.browser.is_empty() && pairing.number.is_empty() {
+        return Question { title: words.update_pair(), text: words.update_pair_text(), button: Action { text: words.close(), command: cancel.command }, ..Question::default() };
+    }
+    let digits = pairing.number.replace(' ', "");
+    let text = if !digits.is_empty() {
+        words.compare()
+    } else if here {
+        format!("{} {}", words.replaces(&state.account), words.right_account())
+    } else {
+        words.right_account()
+    };
+    let mut choices = levels(&words, |level| {
+        let proof = match (level, digits.is_empty()) {
+            ("all", true) => "confirmed-2".into(),
+            ("all", false) => format!("confirmed-2:{digits}"),
+            _ => digits.clone(),
+        };
+        format!("confirm {level} {} {proof}", pairing.id).trim_end().into()
+    });
+    choices[2].text = words.pair_all_text();
     Question {
         title: words.connect_title(),
         name: pairing.account,
-        text: if here { format!("{} {}", words.replaces(&state.account), words.right_account()) } else { words.right_account() },
+        code: pairing.number,
+        text,
         careful: true,
-        choices: levels(&words, |level| format!("confirm {level} {}{}", pairing.id, if level == "all" { " confirmed-2" } else { "" })),
-        facts: if pairing.browser.is_empty() { vec![] } else { vec![Fact { icon: "browser", text: format!("{} {}", words.also_allowed(), pairing.browser) }] },
-        button: Action { text: words.connect(), command: String::new() },
+        choices,
+        full_access: Some((words.pair_full(), words.access_all())),
+        back: words.pair_back(),
+        change_access: words.pair_change(),
+        facts: if pairing.browser.is_empty() { vec![] } else { vec![Fact { icon: "browser", text: format!("{}\n{}", pairing.browser, words.also_allowed()) }] },
+        button: Action { text: if digits.is_empty() { words.connect() } else { words.match_account() }, command: String::new() },
         busy: pairing.step == "connecting",
         cancel,
         ..Question::default()
@@ -504,16 +531,22 @@ mod tests {
 
     #[test]
     fn a_window_can_only_ask_for_what_it_shows() {
-        let asked = state(r#"{"language":"de","pairing":{"id":"attempt","step":"confirm","account":"max@beispiel.de","browser":"Mac, Safari"}}"#);
+        let asked = state(r#"{"language":"de","pairing":{"id":"attempt","step":"confirm","account":"max@beispiel.de","browser":"Mac, Safari","number":"1234 5678"}}"#);
         let view = question("pair", &asked);
-        assert!(["confirm all attempt confirmed-2", "confirm folder attempt", "confirm own attempt", "decline attempt"].iter().all(|command| view.allows(command)));
-        assert_eq!((view.button.command.as_str(), view.facts[0].text.as_str()), ("", "Erlaubt auch diesen Browser: Mac, Safari"));
-        assert_eq!(view.choices.last().unwrap().confirm.as_deref(), Some("Vollzugriff erlauben"));
+        assert!(["confirm all attempt confirmed-2:12345678", "confirm folder attempt 12345678", "confirm own attempt 12345678", "decline attempt"].iter().all(|command| view.allows(command)));
+        assert!(view.button.command.is_empty() && view.facts[0].text.starts_with("Mac, Safari"));
+        assert_eq!(view.code, "1234 5678");
+        assert_eq!(view.button.text, "Zahl stimmt – Konto verbinden");
+        assert_eq!(view.choices.iter().map(|one| one.title.as_str()).collect::<Vec<_>>(), ["Neuer Ordner", "Deine Ordner", "Ganzer Computer"]);
+        assert!(!view.allows("confirm own attempt") && !view.allows("confirm folder attempt 11111111"));
+        assert_eq!(view.choices[2].confirm.as_deref(), Some("Vollzugriff erlauben"));
         assert!(!view.allows("confirm all attempt") && !view.allows("confirm own old"));
         assert!(!view.allows("disconnect") && !view.allows("quit") && !view.allows(""));
         let busy = state(r#"{"pairing":{"step":"connecting","account":"a@b.de"}}"#);
         assert!(!question("pair", &busy).allows("confirm all"));
         assert!(question(LEAVE, &asked).allows("disconnect"));
+        let previous = pair(&state(r#"{"pairing":{"id":"old","step":"confirm","browser":"Mac, Safari"}}"#));
+        assert!(previous.choices.is_empty() && previous.button.command == "decline old");
     }
 
     #[test]
@@ -663,7 +696,11 @@ mod tests {
             let failed = State { pairing: Some(crate::state::Pairing { step: "failed".into(), error: error.into(), ..Default::default() }), ..State::default() };
             let question = pair(&failed);
             assert!(!question.text.is_empty() && question.name.is_empty());
-            assert_eq!(question.button.command, "connect");
+            if matches!(error, "too_many_computers" | "rate_limited") {
+                assert!(question.button.command.starts_with("decline ") && question.cancel.text.is_empty());
+            } else {
+                assert_eq!(question.button.command, "connect");
+            }
             assert!(texts.insert(question.text), "{error} says the same as another one");
         }
     }

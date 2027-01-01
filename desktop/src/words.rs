@@ -20,11 +20,19 @@ macro_rules! words {
 }
 
 words! {
-    connect_title: "Diesen {} mit\nconsens verbinden?", "Connect this {}\nto consens?";
-    right_account: "Falsches Konto? Brich ab, melde dich auf consens.io mit deinem Konto an und starte die Verbindung erneut.", "Wrong account? Cancel, sign in to your account on consens.io and start again.";
+    connect_title: "Was dürfen deine Chats?", "What can your chats do?";
+    compare: "Vergleiche die Zahl mit der auf consens.io und prüfe dein Konto.", "Compare the number with the one on consens.io and check your account.";
+    match_account: "Zahl stimmt – Konto verbinden", "Numbers match – connect account";
+    right_account: "Prüfe dein Konto und wähle, worauf deine Chats zugreifen dürfen.", "Check your account and choose what your chats can access.";
     confirm_all: "Vollzugriff erlauben", "Allow full access";
-    also_allowed: "Erlaubt auch diesen Browser:", "Also allows this browser:";
-    connect: "Verbinden", "Connect";
+    also_allowed: "Auch dieser Browser erhält den gewählten Zugriff.", "This browser also gets the access you choose.";
+    connect: "Mein Konto verbinden", "Connect my account";
+    pair_all_text: "Mit Full Auto darf die KI in allen Chats Befehle ausführen und Internetadressen aufrufen, ohne zu fragen.", "With Full auto, the AI can run commands and open web addresses in all chats without asking.";
+    pair_full: "Vollzugriff erlauben?", "Allow full access?";
+    pair_change: "Du kannst den Zugriff jederzeit im Menü von consens unter „Zugriff …“ ändern.", "You can change access at any time under “Access …” in the consens menu.";
+    update_pair: "consens aktualisieren", "Update consens";
+    update_pair_text: "Öffne die aktuelle App von consens auf diesem Computer.", "Open the latest version of the consens app on this computer.";
+    pair_back: "Zurück zur Auswahl", "Back to choices";
     cancel: "Abbrechen", "Cancel";
 
     failed_title: "Das hat nicht geklappt", "That didn’t work";

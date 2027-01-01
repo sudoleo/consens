@@ -16095,9 +16095,29 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Erst für ein berechtigtes Konto lädt er die Übergabe und die Rückkehr mit
   `connect-setup` nach (`desktop-pairing.js`, `App.desktopPairing.run`).
   Ein Kontowechsel während des Ladens oder der Bestätigung verwirft den Aufruf.
-  Hat der Nutzer das Programm in diesem Browser gerade heruntergeladen, erkennt
-  `connectSetup.begun()` das. Sonst holt `handOver(…, {ask: true})` vor der
-  Codevergabe die Zustimmung ein. Terminalzeile und Desktop-Rückweg mit Kopplungs-ID gelten nur
+  `handOver` holt bei jeder Desktopanfrage eine Bestätigung für das
+  angezeigte Konto ein. Der erste Fokus liegt auf der Frage. Ein erneuter
+  Versuch behält die ursprüngliche Frist (`opened` oder erster Empfang).
+  Vor der Übergabe prüft `desktop-pairing.js` den Stand über `/api/build`
+  und die lokale Challenge gegen den State. Die CSP der Seite `/app` erlaubt
+  dafür `http://127.0.0.1:*/consens/setup` (`app/core/security.py`).
+  `connect/arrival.mjs` prüft Host und Origin und nimmt eine Übergabe an.
+  Der Browser wartet auf der eigenen Seite mit der lokalen Quittung auf den
+  Abschluss. Erst nach Empfang greifen `takeDownload` für die Abo-Auswahl und
+  `consensio.desktopUsed.v2` (bis zu 16 befristete Fingerabdrücke).
+  Web Locks koordinieren die Übergabe zwischen Tabs. Abbruch, Kontowechsel
+  und Ablauf schließen die Frage am Computer.
+  `connect-setup.js` und `connect/proof.mjs` bilden die Vergleichszahl aus
+  Einmalcode und Browserkennung. `connect/desktop.mjs` gleicht Konto und Zahl
+  mit der Übergabe ab. `desktop/src/view.rs` bindet die gewählte Stufe und
+  Zahl an den aktuellen Vorgang. In `desktop/ui/page.js` beginnt die Wahl leer
+  und Vollzugriff hat eine eigene Frage mit Rückweg.
+  `connect=done&state=…` prüft State und Konto gegen die im Tab gespeicherte
+  Kopplung. Bei einem Eintrag mit nur der Kopplungs-ID gilt die Statusabfrage
+  im angemeldeten Konto. Ältere Programme und die Anmeldung im Menü nutzen
+  `connect=done`. Bei unklarem Ergebnis öffnet `returnIssue` auf Wunsch die
+  Verbindungen über `App.openSettings("connectionsSettingsSection")`.
+  Terminalzeile und Desktop-Rückweg mit Kopplungs-ID gelten nur
   für das Gerät aus der Statusantwort, wenn es auch beim anschließenden Laden
   der Geräteliste noch vorhanden ist. Nach lokalem Ablauf der Terminalzeile
   prüft der Tab die eigene Kopplungs-ID, sobald er wieder sichtbar ist.
@@ -16108,8 +16128,8 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   den Desktop-Rückweg (`?connect=done` in `desktop-pairing.js`). Beide Abläufe
   bleiben an das Konto und die erste gemeldete Geräte-ID gebunden. Bei
   `expired`, einer abweichenden Geräte-ID oder einem Kontowechsel enden
-  die Versuche sofort. Bei `expired` bietet `expiredReturn` eine erneute
-  Einrichtung an, ohne einen anderen Rechner auszuwählen. Eine andere Einrichtung bricht den Desktop-Rückweg
+  die Versuche sofort. Bei `expired` verweist `expiredReturn` auf die App
+  auf diesem Computer. Eine andere Einrichtung bricht den Desktop-Rückweg
   über `App.connectDesktop.cancelReturn` ab.
   `App.connect.disconnected` meldet bestätigte
   Trennungen über den BroadcastChannel `consens-connect` an die Tabs desselben
@@ -16188,7 +16208,7 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Antwort, in der es fehlte. `connectSetup.newPairing` schickt den Schlüssel beim Verbinden
   mit und lässt ihn bei 422 weg. Schließt jemand das Fenster, ohne die Zeile kopiert zu
   haben, verwirft `callOff` den Code am Server; eine kopierte kann noch unterwegs sein.
-  Neben der Zeile steht die Zahl aus Code und Schlüssel (`connectKey.number`), die auch
+  Neben der Zeile steht die Zahl aus Code und Schlüssel (`pairingNumber` in `connect-setup.js`), die auch
   das Terminal zeigt. Ist `most` nach dem Verbinden leer, sagen Fenster und Menü, dass am
   Computer noch zu entscheiden ist (`connectAccess.undecided`); das offene Fenster sieht
   dafür weiter nach.

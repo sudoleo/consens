@@ -106,10 +106,15 @@ pub fn run(kind: &str, quiet: bool, picture: Option<system::Picture>) {
     });
 
     let builder = WindowBuilder::new().with_title("consens").with_inner_size(LogicalSize::new(WIDTH, 500.0)).with_resizable(false).with_visible(false).with_focused(!quiet);
-    let Ok(window) = system::window(builder).build(&events) else { return };
+    let mut current = view::question(kind, &state);
+    let Ok(window) = system::window(builder).build(&events) else {
+        if picture.is_none() && kind == view::PAIR && current.button.command.is_empty() {
+            say(&format!("{} window", current.cancel.command));
+        }
+        return;
+    };
     system::finish_window(&window);
 
-    let mut current = view::question(kind, &state);
     let first = serde_json::to_string(&current).unwrap_or_default();
     let teller = events.create_proxy();
     let mut context = WebContext::new(system::browser_folder());
@@ -137,7 +142,10 @@ pub fn run(kind: &str, quiet: bool, picture: Option<system::Picture>) {
         .with_background_color(system::background())
         .build(&window);
     let Ok(page) = built else {
-        if picture.is_none()
+        // A two-button fallback cannot capture an access choice.
+        if picture.is_none() && kind == view::PAIR && current.button.command.is_empty() {
+            say(&format!("{} window", current.cancel.command));
+        } else if picture.is_none()
             && let Some(yes) = system::ask_plainly(&current)
         {
             say(if yes { &current.button.command } else { &current.cancel.command });
