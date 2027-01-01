@@ -893,6 +893,8 @@ def test_a_full_helper_queue_can_retry_the_same_message_while_the_helper_is_work
         expect(state).to_contain_text("Wird vor dem nächsten Schritt gelesen")
         assert len(replies) == 2 and replies[0] == replies[1]
         expect(retry).to_have_text("Jetzt senden")
+        # A button that was pressed says nothing until the pointer has left it (tooltip.js).
+        page.mouse.move(2, 2)
         retry.hover()
         tip = page.locator(".global-tooltip.visible")
         expect(tip).to_contain_text("Den laufenden Schritt abbrechen")
