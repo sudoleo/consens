@@ -38,7 +38,7 @@ const TOKEN = `cns_dev_${"a".repeat(43)}`;
 const ACCOUNT = "max@beispiel.de";
 const DEVICE = { id: "d1", token: TOKEN, account: ACCOUNT, key: "c0".repeat(12), name: "Test" };
 /** The response after confirmation in the browser. */
-const PAGE = (check, number) => `<!doctype html><html lang="de"><title>consens</title>
+const PAGE = (check, number) => `<!doctype html><html lang="de" translate="no"><meta charset="utf-8"><title>consens</title>
 <style>
   :root { color-scheme: light dark; --ground: Canvas; --ink: CanvasText; --ink-3: CanvasText; }
   body { margin: 0; font: 18px system-ui; }
@@ -56,9 +56,21 @@ const PAGE = (check, number) => `<!doctype html><html lang="de"><title>consens</
 </dialog><script>
 const asked = new URLSearchParams(location.search);
 history.replaceState(null, "", "/app");
-if (asked.get("port")) fetch("http://127.0.0.1:" + Number(asked.get("port")) + "/consens/setup", {
-  method: "POST", body: [asked.get("state"), "K7QXM-3PRTA", "${check}"].join("\\n"),
-});
+async function showComparison() {
+  const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+  await document.fonts.ready;
+  await frame();
+  await frame();
+  const digits = document.querySelector(".connect-comparison");
+  const box = digits.getBoundingClientRect();
+  if (box.width && box.height && document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2) === digits) {
+    await new Promise(resolve => setTimeout(resolve, 750));
+    return fetch("http://127.0.0.1:" + Number(asked.get("port")) + "/consens/setup", {
+      method: "POST", body: [asked.get("state"), "K7QXM-3PRTA", "${check}"].join("\\n"),
+    });
+  }
+}
+if (asked.get("port")) showComparison();
 </script>`;
 
 const files = (dir) => fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => path.join(entry.parentPath, entry.name));

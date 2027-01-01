@@ -166,7 +166,7 @@
     // Keep at least three lines readable. For even smaller screens the page
     // itself can still scroll, including the button to refuse.
     const options = main.querySelector(".choices");
-    if (options && excess > 0) options.style.maxHeight = `${Math.max(156, options.getBoundingClientRect().height - excess)}px`;
+    if (options && excess > 0) options.style.maxHeight = `${Math.max(88, options.getBoundingClientRect().height - excess)}px`;
     if (quote && excess > 0) quote.style.maxHeight = `${Math.max(88, quote.getBoundingClientRect().height - excess)}px`;
   }
 

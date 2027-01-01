@@ -25,7 +25,9 @@ function open(view, tall = 100, screenHeight = 0) {
       page.first = { ...VIEW, ...view };
       if (screenHeight) {
         Object.defineProperty(page.screen, "availHeight", { value: screenHeight });
-        page.HTMLElement.prototype.getBoundingClientRect = () => ({ height: tall });
+        page.HTMLElement.prototype.getBoundingClientRect = function () {
+          return { height: this.classList.contains("choices") ? 230 : tall };
+        };
       }
       const sizes = { scrollHeight: tall, clientHeight: 200 };
       for (const [name, size] of Object.entries(sizes)) Object.defineProperty(page.HTMLElement.prototype, name, { get: () => size });
@@ -196,6 +198,17 @@ test.each(["pair", "access"])("approved folders in %s are readable before choosi
   document.querySelector(".go").click();
   expect(list()?.textContent).toContain(paths[1]);
   expect(document.querySelector(".go").textContent).toBe("Allow full access");
+});
+
+test("the account, folders and Cancel fit around the choices on a short screen", () => {
+  const view = { code: "1234 5678", folders: ["/Users/person/Music"], folder_label: "Already approved", more: null,
+    full_access: ["Full access?", "Details"], choices: [{ title: "New folder", command: "own" }],
+    button: { text: "Connect", command: "" } };
+  const { document } = open(view, 736, 677);
+  const height = parseFloat(document.querySelector(".choices").style.maxHeight);
+  expect(height).toBeGreaterThanOrEqual(80);
+  expect(736 - 230 + height).toBeLessThanOrEqual(677 - 60);
+  expect(document.querySelector(".cancel").textContent).toBe(VIEW.cancel.text);
 });
 
 test("the comparison explains where setup continues before either confirmation", () => {
