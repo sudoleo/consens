@@ -53,6 +53,7 @@ const WORDS = {
   login_unavailable: "Nobody can log in there from here.",
   busy: "A question is already open at the computer.",
   declined: "This was declined at the computer.",
+  paused: "Please wait before asking again.",
   task_unknown: "This task does not exist any more.",
   run_unknown: "This run is not on the computer any more.",
   run_unreadable: "Nothing of this run can be read.",
@@ -278,9 +279,38 @@ export class Access {
   }
 
   /** Twice no is an answer. After that, nobody makes windows pop up here for an hour. */
+  get retry() {
+    const now = this.clock();
+    const lately = this.state.declined.filter(at => now - at < QUIET && at <= now);
+    if (lately.length >= 2) return Math.min(...lately) + QUIET;
+    return this.pauseUntil > now ? this.pauseUntil : 0;
+  }
+
   mayAsk() {
-    const lately = this.state.declined.filter((at) => this.clock() - at < QUIET && at <= this.clock());
-    if (lately.length >= 2) no(409, "declined");
+    const retry = this.retry;
+    if (retry) no(409, retry === this.pauseUntil ? "paused" : "declined", { retry, now: this.clock() });
+  }
+
+  unanswered(question) {
+    if (this.question !== question) return;
+    this.question = null;
+    const now = this.clock();
+    this.missed = [...(this.missed || []).filter(at => now - at < 10 * 60_000), now];
+    if (this.missed.length >= 3) {
+      this.pauseUntil = now + 60_000;
+      this.missed = [];
+    }
+    this.onChange();
+  }
+
+  restrict() {
+    this.save(({ most }) => {
+      if (!above(most, "own")) no(409, "access_denied");
+      return { most: "own", wholeConfirmed: false, folderAuto: false, grantsVersion: randomBytes(16).toString("hex") };
+    });
+    if (["access", "folder"].includes(this.question?.what)) this.question = null;
+    this.onLess();
+    this.onChange();
   }
 
   ask(what) {
@@ -534,7 +564,9 @@ export class Access {
     const real = realFolder(given);
     if (!real) return "missing";
     if (blocked(real, { home: this.home, own: this.own })) return "blocked";
+    const pending = this.question;
     if (await remote(real)) return "remote";
+    if (pending?.what === "folder" && this.question !== pending) return "over";
     const now = this.clock();
     if (this.question?.what === "folder") this.question = null;
     this.save(({ folders, located }) => {
