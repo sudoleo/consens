@@ -5,5 +5,12 @@
     "type": "pick-files",
     "v": 1
   },
-  "expected": { "source": "photos", "count": 2, "maxBytes": 15728640 }
+  "expected": { "source": "photos", "count": 2, "maxBytes": 15728640 },
+  "picked": {
+    "event": "consens-native:picked",
+    "files": [
+      { "name": "IMG_0001.jpeg", "mime": "image/jpeg" },
+      { "name": "Screenshot.png", "mime": "image/png" }
+    ]
+  }
 }

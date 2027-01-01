@@ -436,6 +436,23 @@ describe("selected RunContext projection", () => {
     expect(output.textContent).toBe("answer B");
     dom.window.close();
   });
+
+  it("opens the whole chat from the row of a run picked up after a reload", () => {
+    const { registry, window, document, dom } = boot();
+    const runA = createRunning(registry, "A");
+    const runB = createRunning(registry, "B");
+    window.openBookmark = vi.fn();
+    runA.metadata.historyMissing = true;
+    document.querySelector(`[data-run-id="${runA.runId}"]`).click();
+    expect(window.openBookmark).toHaveBeenCalledExactlyOnceWith("bookmark-A");
+    expect(registry.visible().runId).toBe(runB.runId);
+
+    delete runA.metadata.historyMissing;
+    document.querySelector(`[data-run-id="${runA.runId}"]`).click();
+    expect(window.openBookmark).toHaveBeenCalledOnce();
+    expect(registry.visible().runId).toBe(runA.runId);
+    dom.window.close();
+  });
 });
 
 describe("projection re-entrancy", () => {

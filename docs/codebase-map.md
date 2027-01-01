@@ -510,7 +510,8 @@ synthetisiert daraus einen **Consensus** plus eine strukturierte
   iOS 26, Swift 6, keine Fremdabhängigkeit). Logik im Swift-Package
   `ios/ConsensKit`; einziger Vertrag mit dem Web ist die Brücke
   `App.native` (§8). `StartMemory` hält Modell, Prüfer und Sprache des letzten
-  leeren Starts, damit sie beim Kaltstart ab dem ersten Bild stehen.
+  leeren Starts, damit sie beim Kaltstart ab dem ersten Bild stehen. `ChatMemory` hält eine
+  Stunde lang den Chat, in dem die App verlassen wurde: Mit ihm beginnt sie dann.
   `ShellScene` erzeugt `Shell` samt `WebPage` erst in der
   `.task` der eingebundenen Szene und startet dann die Navigation. So ist UIKit
   beim ersten Tipp für die Gestenzustellung bereit. `Router` und `Shell` fangen
@@ -2296,6 +2297,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   zweiten zeichnet. Verschwindet das Ziel bei ruhendem Zeiger (etwa eine
   gelesene Helfernachricht), schließt der Tooltip beim Entfernen oder
   Verstecken per `hidden` auch ohne `pointerout`.
+  Eine gedrückte Marke bleibt still, bis der Zeiger sie einmal verlassen hat,
+  auch wenn der Druck sie umbenennt (Senden wird Stoppen): sonst läge die Zeile
+  über Stift und Kreuz der eben gesendeten, wartenden Nachricht.
   Wiederholt ein Tooltip nur den sichtbaren Text, erscheint
   er nicht; Ausnahme `data-tooltip-overflow` (seit 2026-10-22, Chat-Titel der
   Sidebar): der eigene Text, aber nur solange das Element ihn abschneidet
@@ -2688,11 +2692,19 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Solange eine Agent-Datei der gerade gesendeten Nachricht hochlädt
   (`App.attachments.markUploading(runId, files)`, gesetzt von `agent-chat.js`
   beim Senden, Datei für Datei beendet von `agent-workspace.js` `upload`, je
-  Lauf), steht ihre Kachel im selben Skelett (`.is-uploading`, `aria-busy`):
-  ein Bild in seiner Größe, das Bild selbst zurückgehalten, danach blendet es
-  ein; eine andere Datei sagt „Uploading…“ statt ihrer Größe. Seit
-  2026-10-29; vorher stand unter der Nachricht eine Zeile pro Datei
-  („Uploading and reading…“).
+  Lauf), trägt ihre Kachel `.is-uploading` und `aria-busy`: Ein Bild steht
+  dabei ganz da, eine andere Datei sagt „Uploading…“ statt ihrer Größe. Die
+  Zeile der Antwort nennt, welche Datei unterwegs ist (`uploadOf` in
+  `agent-chat.js`, `uploads` in `agent-activity.js`).
+  Die iPhone-App nennt ausgewählte Dateien, bevor sie sie gelesen hat
+  (`consens-native:picked`, `pickFiles({onPicked})`): `reserve` belegt ihre
+  Plätze sofort, `addFiles({slots})` füllt genau diese. „Senden“ wartet auf
+  Dateien, die noch gelesen werden (`filesRead` in `query-send.js`,
+  `attachments.imported`), und geht dann von selbst, so wie die Nachricht beim
+  Drücken dastand: Dahinter Getipptes tritt zur Seite (`stepAside`) und steht
+  nach dem Senden wieder im Feld (`App.wordsBack`). Nicht, wenn eine Datei
+  fehlt, die Nachricht selbst geändert wurde oder der Chat ein anderer ist.
+  Nach 400 ms sagt ein Hinweis über dem Feld, worauf gewartet wird.
   Die Vorschau (`#attachmentViewerModal`) zentriert ohne `[open]`-Bindung:
   beim Ausblenden behält der Dialog sein `display`, die Zentrierung fiel aber
   mit `[open]` weg und das Bild sprang dafür nach links oben (bis 2026-10-22).
@@ -2846,7 +2858,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Tests: `tests/js/chat-title.test.mjs`.
 - **Fragen eines langen Chats (ab 1200 px, mit Zeiger)** — `chat-outline.js` (`App.chatOutline.draw`): ab vier
   Fragen eine Spalte feiner Striche am linken Rand des Chats, `nav.chat-outline` als erstes Kind von `#appMain`, `position: sticky`,
-  damit sie mit der Textspalte wandert, wenn eine Leiste aufgeht. Hell sind die, deren Frage oder Antwort zu sehen ist (`.is-seen`). Nach 160 ms unter dem Zeiger öffnet sich die Liste der Fragen. Erst dann lädt sie bei Bedarf ältere Fragen nach. Das Einblenden dauert 140 ms, beim Verlassen läuft es rückwärts. Tastaturfokus öffnet sofort, bei reduzierter Bewegung entfällt die Animation. Ein Klick
+  damit sie mit der Textspalte wandert, wenn eine Leiste aufgeht. Ihr Abstand rechnet mit der Breite der Seite
+  (`--outline-page`), nicht mit `100vw`, das unter einem Dialog den Platz des Rollbalkens mitzählt. Hell sind die, deren Frage oder Antwort zu sehen ist (`.is-seen`). Nach 160 ms unter dem Zeiger öffnet sich die Liste der Fragen. Erst dann lädt sie bei Bedarf ältere Fragen nach. Das Einblenden dauert 140 ms, beim Verlassen läuft es rückwärts. Tastaturfokus öffnet sofort, bei reduzierter Bewegung entfällt die Animation. Ein Klick
   geht hin wie ein Suchtreffer (`chatScroll.returnTo` und `opened`, die Stelle hält, während darüber gebaut wird). Gelesen wird
   aus dem DOM (`.thread-history-question`, `#threadAsk`) und aus `followup.waitingTurns()` (noch nicht gebaut); wer in der Liste
   oben ankommt, holt mit `followup.further` die Seite davor.
@@ -4842,7 +4855,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   gleichzeitig, Wiederholung nach 2 s/8 s bei Netz/401/408/429/5xx, beim
   Verstecken des Tabs `keepalive`).
 - **`stream-reveal.js`** — `App.streamReveal` (`active`, `stream`, `move`, `settle`,
-  `pending`, `rewrite`, `lit`, `prepare`) steuert Takt und „Licht“ einer gestreamten
+  `pending`, `rewrite`, `stand`, `lit`, `prepare`) steuert Takt und „Licht“ einer gestreamten
   Agent-Antwort. `prepare` legt die Regeln für Text und Quellen nach dem Laden
   im Leerlauf an. Ablauf
   unter „Agent-Laufoberfläche“. `measure` behält Textknoten und Zeichenpositionen
@@ -5673,7 +5686,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   erste Textzeile unter dem Kopf. Folgt der Chat einer laufenden Antwort, bleibt es weg.
   `App.readingPlace` (`reading-place.js`, davor) merkt sich je Chat die
   Lesestelle: den obersten sichtbaren `[data-turn-key]` (nur seine Kennung) und
-  seinen Abstand zur Oberkante, dazu `scrollY`. Beim Verlassen halbiert die Suche
+  seinen Abstand zur Oberkante, dazu `scrollY`. Sie gilt je Tab (`sessionStorage`); in der
+  iPhone-App schreibt sie jeder Wechsel in den Hintergrund nach `localStorage`, weil iOS
+  die App dort ohne `pagehide` beendet. Beim Verlassen halbiert die Suche
   den Bereich der möglichen Zeilen und überspringt eingeklappte Zeilen ohne Höhe.
   Während der Rückkehr misst sie die gefundene Zeile in jedem Bild neu und sucht
   sie nach einem Austausch der Ansicht erneut. Lädt der Projektchat hinter
@@ -5741,7 +5756,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   eine unterbrochene Ansicht stehen. Das Öffnen eines Chats und ein Wechsel
   des Laufs verwerfen die ausstehende Bewegung.
   War der Bildschirm beim Mitlaufen gesperrt, holt derselbe Chat das Ende beim
-  Entsperren nach (`followedRun`). Klemmt der Browser die Position nach dem Einklappen
+  Entsperren nach (`followedRun`). War nur das Netz weg, springt die Ansicht nicht ans Ende:
+  `missed()` merkt sich vor dem Nachholen die letzte gelesene Zeile. Passt das Verpasste ins Bild, läuft der Chat
+  wie gewohnt mit. Sonst fährt die Seite nur so weit, dass die letzten zwei gelesenen Zeilen (`READ_LINES`) unter der
+  Kopfzeile stehen, das Mitlaufen endet, und „Latest message“ führt ans Ende. Geht eine gesendete Nachricht ohne Netz
+  in die Warteschlange (`moveToOutbox`), stellt `unsent()` die Stelle von vor dem Senden wieder her. Klemmt der Browser die Position nach dem Einklappen
   einer langen Ausgabe auf das kürzere Seitenende, bleibt das Mitlaufen aktiv.
   `updateReserve()` setzt die Mindesthöhe der Spalte auf die Fensterhöhe
   abzüglich Außenabstand und Tastaturplatz. Zusätzlich fängt `peak` beim
@@ -5879,7 +5898,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   sofort. Dialoge, versteckte Tabs,
   Run-/Kontowechsel stoppen ausstehende Animationen. Verhaltenstests liegen in
   `tests/js/chat-scroll.test.mjs` und `tests/e2e/test_chat_scroll_frontend.py`.
-  **Kein Text springt (`chat-hold.js`, `App.chatHold`, nur `html.native-chat`):**
+  **Kein Text springt (`chat-hold.js`, `App.chatHold`, in der App und im Browser, solange die Seite einer Antwort folgt):**
   Wer etwas über dem Leser ändert, zieht die Seite selbst mit (`preserveAbove`,
   `far-turns.js`, `thread-history.js`). Für alles andere merkt sich
   `App.chatHold` die oberste Stelle, die im Blick beginnt, und vergleicht sie
@@ -5889,7 +5908,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   verschoben hat, sagt es mit `accept()`. `keep(node, change)` öffnet Platz
   über einer sichtbaren Nachricht (die Zeile zum Modellwechsel): Sie steht,
   das Ältere gleitet hoch (`threadGlide`). `overflow-anchor` ist dort aus,
-  sonst zöge WebKit zusätzlich. Korrigiert wird immer um den Unterschied
+  sonst zöge WebKit zusätzlich. Eine Stelle, die gerade noch gleitet, zählt
+  nach ihrem Platz im Layout, nicht nach dem gezeichneten. Korrigiert wird immer um den Unterschied
   (`scrollBy`), nie auf eine Position: iOS scrollt von sich aus weiter, und
   `scrollY` ist im Ausrollen ein Bild alt. Auch nach einer eigenen
   Verschiebung meldet iOS noch ein, zwei Bilder lang die Stelle davor;
@@ -9338,7 +9358,11 @@ angewandte Nummern, `reset` setzt `streamText` (seit 2026-11-01 auch bei der
 schon erreichten Nummer: das zuletzt verworfene bleibende Frame trägt
 dieselbe wie der `reset`, z. B. `quota` oder eine Werkzeugkarte). Ein älterer
 `reset` aus einem verspäteten Stream bleibt wirkungslos. Während Polls scheitern, zeigt
-die Aktivität „Reconnecting…“ (`agent-activity.js`, Spec `reconnecting`). Der
+`agent-activity.js` (Spec `reconnecting`, `unreachable`) direkt unter den letzten Wörtern der Antwort
+„No connection. Continues by itself…“, vor dem ersten Wort in der Aktivität. Ist das Gerät online und nur der
+eigene Computer weg, steht dort „Waiting for {computer}…“. Was während der Lücke entstand, übergibt `agent-live.js`
+gesammelt an `catchUp(apply)`: `agent-chat.js` rendert es in einem Schritt, `App.streamReveal.stand(body)` zeigt es
+ohne nachgespieltes Schreiben, und `App.chatScroll.missed()` hält die Lesestelle. Der
 Stop-Knopf (`registry.cancel(..., "user")` → `cancelRun` → `stopOnServer`) ruft
 den Request-Stop und wiederholt ihn bei Netzfehler, 408, 429, 5xx oder einer
 Erfolgsantwort ohne `stopping` oder `not_running` (Backoff bis 30 s, sofort bei
@@ -9401,7 +9425,10 @@ Frage. Kam die Nachricht nie an
 einem Fehler ohne Bestätigung stehen (`failed`), bis im selben Chat die nächste Nachricht hinausgeht. Steht schon ein Lauf oder
 ein Chat auf dem Schirm, oder wurde seit der Ankunft des Kontos etwas anderes
 gewählt (`arrived`, ein Stand für alle Einträge), läuft er
-im Hintergrund weiter. Das Feld klappt dabei nur zu, wenn nichts darin steht. Für den Chat der Adresse fragen zwei nach demselben Turn,
+im Hintergrund weiter. Er kennt dort die Turns davor nicht (`historyMissing`): Wer seinen Chat
+öffnet, bekommt ihn frisch gelesen, und im selben Schritt geht der Lauf darin weiter (`join` in
+`openBookmark`, `runRegistry.goOnFromSaved`); ist der Chat nicht zu lesen, steht der Lauf allein da.
+Das Feld klappt beim Wiederaufnehmen nur zu, wenn nichts darin steht. Für den Chat der Adresse fragen zwei nach demselben Turn,
 `resumePending` und `followRunning`: `resumePending` wartet auf dessen Ausgang
 (`takeovers`) und lässt erst los, wenn der Lauf übernommen ist. Endete der Turn
 zwischen beiden Fragen, lädt `showSaved` den Chat einmal nach (`bringSaved`: nach
@@ -15836,6 +15863,11 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   erhalten. Nach einem Teil-Upload übernimmt die Outbox die bestätigten Dateien
   (`metadata.uploadedFiles`) und setzt bei der nächsten an. Erst nach der Speicherung
   räumt `composerDrafts.onQueued` den gesendeten Entwurf auch nach einem Chatwechsel auf.
+  Eine Nachricht, die schon angekommen sein kann (`tried`), nimmt nichts mehr auf: Was danach kommt, wartet als
+  eigene Nachricht dahinter (`next`, im selben Eintrag), steht als zweite Zeile da und rückt nach, sobald die erste
+  angekommen oder zurückgenommen ist. `takes()` bejaht deshalb auch dann, wenn der Browser sich für verbunden hält.
+  Bei einem neuen Chat zieht `next` mit der Kennung des entstandenen Chats um (`arrived`). Ein kurzer vergeblicher
+  Versuch ändert die Zeile nicht (`SENDING_AFTER_MS`), nachgesehen wird nach 1 und 2 Sekunden, dann zwei Minuten lang alle 3 Sekunden und danach seltener (`RETRY_MS`).
   Beim Löschen findet
   `drop` Cloud-Nachrichten über die Bookmark-ID, auch aus einem anderen Tab.
   `agent-chat.js` fragt `takes()` statt eines Hindernisses (`planBlocker`), übergibt sie in
@@ -22329,7 +22361,8 @@ wachsender Pause erneut (`firebase.js` `STATUS_RETRY_MS`, sofort bei `online`,
 Rückkehr oder „Try now“ = `App.retryAccountStatus()`) und zeigt im Composer
 „Your account could not be reached. Trying again…“ (`App.agentAccessCheck`).
 Die erste Seite der Chatliste kommt im selben Takt von selbst nach
-(`scheduleFirstBookmarks`); ihr Fehler bleibt stehen, bis die Chats da sind.
+(`scheduleFirstBookmarks`); ihr Fehler bleibt stehen, bis die Chats da sind. Wie spät sie auch
+kommt, `firstBookmarksHere` beginnt dann die Leitung zu den anderen Geräten (`account-line.js`).
 Konto, Liste und geöffnete Chats warten höchstens `ANSWER_MS` auf eine
 Verbindung, die verstummt ist (`inTime`);
 nur eine Ablehnung (4xx) setzt `allowed: false` (Apple-Audit B8). `auth-unavailable`

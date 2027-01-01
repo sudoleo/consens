@@ -146,9 +146,16 @@
       // A file over `maxBytes` comes without its bytes, as {name, type,
       // size}: enough to say it is too large. Rejects with "unsupported"
       // where the source is missing (a camera in the simulator).
-      pickFiles: ({ source, count, maxBytes }) =>
-        post("pick-files", { source, count, maxBytes }, "The files couldn’t be opened. Try again.")
-          .then(reply => (Array.isArray(reply.files) ? reply.files : []).map(pickedFile)),
+      // `onPicked([{name, type}])`: what was picked, as soon as the picker
+      // closes. Reading and converting photos takes the app a while longer. An
+      // older app does not say it.
+      pickFiles: ({ source, count, maxBytes, onPicked }) => {
+        const heard = event => onPicked?.((event.detail?.files || []).map(({ name, mime }) => ({ name: String(name || "file"), type: String(mime || "") })));
+        window.addEventListener("consens-native:picked", heard, { once: true });
+        return post("pick-files", { source, count, maxBytes }, "The files couldn’t be opened. Try again.")
+          .then(reply => (Array.isArray(reply.files) ? reply.files : []).map(pickedFile))
+          .finally(() => window.removeEventListener("consens-native:picked", heard));
+      },
       // The owner's home-screen widget, from the admin page: {action:
       // "status"}, {action: "connect", token} or {action: "disconnect"}.
       // Resolves with {ok, connected, tokenId}; tokenId is the SHA-256 the

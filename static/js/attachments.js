@@ -416,20 +416,25 @@
       // bytes; addFiles names it as too large.
       const own = tray;
       own.reads++;
-      let files;
+      let files, slots = [];
       try {
-        files = await window.App.native.pickFiles({ source, count, maxBytes: IMAGE_MAX_INPUT_BYTES });
+        files = await window.App.native.pickFiles({ source, count, maxBytes: IMAGE_MAX_INPUT_BYTES,
+          onPicked: picked => { if (current(owner)) slots = reserve(picked, { source: telemetry, tray: own, passage, ...target }); } });
       } catch (error) {
-        if (destination(own) === tray && current(owner)) {
+        for (const slot of slots) if (slot) finishImport(own, slot);
+        const next = destination(own);
+        next.missed = (next.missed || 0) + 1;
+        if (next === tray && current(owner)) {
           sayAttachmentProblem(error && error.code === "unsupported" && source === "camera"
             ? "This device has no camera." : (error && error.message) || "The files couldn’t be opened. Try again.");
         }
         return;
       } finally {
         destination(own).reads--;
+        if (!files?.length) window.dispatchEvent(new CustomEvent("consensio:attachments-change"));
       }
       const next = destination(own);
-      if (current(owner) && filesOf(next)) addFiles(files, { source: telemetry, tray: next, passage, ...target });
+      if (current(owner) && filesOf(next)) addFiles(files, { source: telemetry, tray: next, passage, ...target, slots });
     }
 
     queueOption?.addEventListener("click", function () {
@@ -466,8 +471,7 @@
       return [att.name, att.size || 0, att.mime].join("|");
     }
     // Files of a sent Agent message still on their way to the chat, per run
-    // (agent-workspace.js upload): their place over the message waits in the
-    // skeleton's light until the file is stored.
+    // (agent-workspace.js upload).
     const uploadingRuns = new Map();
     function isUploading(key) {
       for (const keys of uploadingRuns.values()) if (keys.has(key)) return true;
@@ -873,10 +877,26 @@
       bindPassage,
       detachForMessage: detachForMessage,
       // True while a picked/pasted/dropped file of the CURRENT draft is still
-      // being read. Send paths refuse to go out then, so a file can never
+      // being read. Send waits for it then (imported), so a file can never
       // silently miss its question or land on the next one.
-      isImporting: function () {
-        return tray.reads > 0 || (window.pendingAttachments || []).some(function (att) { return att.loading; });
+      isImporting: isImporting,
+      // Resolves once nothing of this draft is being read any more: false where
+      // a file did not make it, which is said at the composer, or where
+      // another draft took the field.
+      imported() {
+        const own = tray, missed = own.missed || 0;
+        return new Promise(resolve => {
+          const end = value => {
+            window.removeEventListener("consensio:attachments-change", check);
+            resolve(value);
+          };
+          const check = () => {
+            if (own !== tray) end(false);
+            else if (!isImporting()) end((own.missed || 0) === missed);
+          };
+          window.addEventListener("consensio:attachments-change", check);
+          check();
+        });
       },
       messageMeta: messageMeta,
       messageText: messageText,
@@ -976,6 +996,10 @@
     // harte Grenze.
     function maxInputBytes(mime) {
       return mime.indexOf("image/") === 0 ? IMAGE_MAX_INPUT_BYTES : ATTACH_MAX_BYTES;
+    }
+
+    function isImporting() {
+      return tray.reads > 0 || (window.pendingAttachments || []).some(function (att) { return att.loading; });
     }
 
     function invalidateImports() {
@@ -1089,6 +1113,7 @@
       const next = without(value);
       if (next === value) return;
       const caret = without(value.slice(0, selectionEnd ?? value.length)).length;
+      window.App.repress?.(without);
       questionInput.value = next;
       questionInput.setSelectionRange(caret, caret);
       questionInput.dispatchEvent(new InputEvent("input", { bubbles: true }));
@@ -1162,12 +1187,47 @@
     // In the chat the files were picked for: at once, or when it is open again.
     function sayMissing(original, batch) {
       const own = destination(original);
+      own.missed = (own.missed || 0) + 1;
       if (own === tray) sayAttachmentProblem(missingMessage(batch));
       else own.problem = missingMessage(batch);
     }
 
+    // The place of a file in the list while it is being read.
+    function slotFor({ name, mime }, { origin, from, passage, edit }, own) {
+      const list = filesOf(own);
+      // A picture for a quoted passage belongs to that one already.
+      const given = mime.startsWith("image/") && !passage ? numbered(name, nextNumber(list, own === tray)) : name;
+      // Without a size: a photo's own is not the one that is sent.
+      const slot = { name: given, mime, size: 0, origin: origin || null, from, loading: true };
+      if (passage && mime.startsWith("image/")) slot.passage = passage;
+      edit?.added.add(slot);
+      list.push(slot);
+      return slot;
+    }
+    // The app names what was picked before it has read it (native-bridge.js):
+    // the places are there at once. One for each file, null where none is taken.
+    function reserve(files, options) {
+      const own = destination(options.tray);
+      if (!filesOf(own) || options.edit?.cancelled) return [];
+      // The pick itself holds one place until it is over (reads).
+      own.reads--;
+      const slots = files.map((file, index) => {
+        const mime = inferMime(file);
+        return mime && freeSlots(own, options.edit) > 0
+          ? slotFor({ name: attachmentName(file, mime, options.source, index), mime }, options, own) : null;
+      });
+      own.reads++;
+      const taken = slots.filter(Boolean);
+      if (taken.length && own === tray) {
+        window.App?.composerNotice?.clear();
+        renderAttachmentChips();
+        pointAt(taken);
+      }
+      return slots;
+    }
+
     function addFiles(files, options) {
-      const placeholder = options?.placeholder;
+      const placeholder = options?.placeholder, reserved = options?.slots || [];
       const edit = options?.edit;
       if (edit?.cancelled) return;
       const source = options && options.source ? options.source : "picker";
@@ -1200,7 +1260,7 @@
           batch.missing.push({ index, name: batch.names[index] || translated("File {n}", { n: index + 1 }), reason: "unsupported" });
           return;
         }
-        const given = attachmentName(file, mime, source, index);
+        const given = attachmentName(file, mime, source, index), held = placeholder || reserved[index];
         let name = given;
         const sizeLimit = maxInputBytes(mime);
         if (file.size > sizeLimit) {
@@ -1216,22 +1276,15 @@
           batch.missing.push({ index, name, reason: "empty" });
           return;
         }
-        if (!placeholder && freeSlots(own, edit) <= 0) {
+        // Removed while it was still being read.
+        if (reserved[index] && !list.includes(held)) { batch.total--; return; }
+        if (!held && freeSlots(own, edit) <= 0) {
           // A pasted picture has no name of its own, only a place.
           batch.missing.push({ index, name: batch.names[index] || translated("File {n}", { n: index + 1 }), reason: "limit" });
           return;
         }
-        let slot = placeholder;
-        // A picture for a quoted passage belongs to that one already.
-        if (slot) { if (pictureNumber(slot.name)) name = slot.name; }
-        else if (mime.startsWith("image/") && !options?.passage) name = numbered(name, nextNumber(list, own === tray));
-        if (!slot) {
-          // Without a size: a photo's own is not the one that is sent.
-          slot = { name, mime, size: 0, origin: options?.origin || null, from: options?.from, loading: true };
-          if (options?.passage && mime.startsWith("image/")) slot.passage = options.passage;
-          edit?.added.add(slot);
-          list.push(slot);
-        }
+        const slot = held || slotFor({ name, mime }, options || {}, own);
+        if (!held || pictureNumber(slot.name)) name = slot.name;
         slots.push({ file, mime, name, given, slot, index });
       });
 
@@ -1241,11 +1294,13 @@
       }
       if (batch.missing.length) {
         if (placeholder) finishImport(own, placeholder);
+        for (const { index } of batch.missing) if (reserved[index]) finishImport(own, reserved[index]);
         sayMissing(own, batch);
       }
-      if (slots.length && !placeholder && own === tray) {
+      const added = slots.map(({ slot }) => slot).filter(slot => slot !== placeholder && !reserved.includes(slot));
+      if (added.length && own === tray) {
         renderAttachmentChips();
-        pointAt(slots.map(({ slot }) => slot));
+        pointAt(added);
       }
       slots.forEach(read);
 

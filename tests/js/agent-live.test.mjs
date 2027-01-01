@@ -205,6 +205,26 @@ describe("agent live fallback", () => {
     dom.window.close();
   });
 
+  it("hands over what was written out of reach as one, and says whose connection is missing", async () => {
+    const { window: w, dom } = boot();
+    const away = () => reply({ code: "device_offline" }, 503);
+    const page = (from, more = {}) => reply({ known: true, done: false, last_seq: from + 1,
+      events: [from, from + 1].map(seq => ({ seq, type: "delta", data: { text: String(seq) } })), ...more });
+    const answers = [() => { throw new TypeError("Failed to fetch"); }, away, () => page(1, { more: true }), () => page(3), () => page(5)];
+    w.fetch = vi.fn(async () => (answers.shift() || (() => reply({ known: true, done: false, last_seq: 6, events: [] })))());
+    const said = [], handed = [];
+    const { live, delivered } = watcher(w, { recover: async () => "offline",
+      onState: ({ offline, unreachable }) => said.push(offline ? unreachable ? "network" : "computer" : "back"),
+      catchUp: apply => { const before = delivered.length; apply(); handed.push(delivered.length - before); } });
+    live.reconnect();
+    await vi.waitFor(() => expect(delivered).toHaveLength(6));
+    expect(said).toEqual(["back", "network", "computer", "back"]);
+    // The pages of the gap together; what comes after it is live again.
+    expect(handed).toEqual([4]);
+    live.stop();
+    dom.window.close();
+  });
+
   it("keeps following a turn through network errors and ends with its final frame", async () => {
     const { window: w, dom } = boot();
     const final = { response: "Answer", turn: { id: "t", consensus: "Answer" } };
@@ -226,7 +246,7 @@ describe("agent live fallback", () => {
     expect(w.fetch.mock.calls.map(call => call[1].headers.Authorization)).toEqual(["Bearer t1", "Bearer t2", "Bearer t3", "Bearer t4"]);
     expect(options.recover).not.toHaveBeenCalled();
     expect(states.some(state => state.reconnecting && state.offline)).toBe(true);
-    expect(states.at(-1)).toEqual({ reconnecting: false, offline: false });
+    expect(states.at(-1)).toEqual({ reconnecting: false, offline: false, unreachable: false });
     expect(options.onEngage).not.toHaveBeenCalled();
     dom.window.close();
   });

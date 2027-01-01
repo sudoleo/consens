@@ -6893,7 +6893,7 @@ describe("agent turns that outlive their connection", () => {
     }
   });
 
-  it("shows Reconnecting while the network is gone and the turn keeps running", async () => {
+  it("says that there is no connection while the network is gone and the turn keeps running", async () => {
     const { window: w, document: d, dom } = bootFollow({ pages: [new TypeError("Failed to fetch")] });
     await selectAgent(w);
     w.streamSSERequest.mockImplementationOnce(async (_url, _body, _signal, handlers) => {
@@ -6906,13 +6906,41 @@ describe("agent turns that outlive their connection", () => {
     const run = w.App.runRegistry.visible();
     expect(run.status).toBe("running");
     w.App.agentChat.project(run);
-    expect(d.getElementById("agentAnswerActivity").textContent).toContain("Reconnecting…");
+    expect(d.getElementById("agentAnswerActivity").textContent).toContain("No connection. Continues by itself…");
     // The record for a reload exists while the turn runs.
     const pending = JSON.parse(w.sessionStorage.getItem("agent_pending_runs_owner"));
     expect(pending.map(item => item.body.client_request_id)).toEqual([run.requestIdentity]);
     w.App.runRegistry.cancel(run.runId);
     await sending;
     expect(w.App.runRegistry.visible().status).toBe("canceled");
+    dom.window.close();
+  });
+
+  // The stretch missed in a tunnel, from the frames or, where the server lost
+  // them, from the saved answer: on the page before the chat decides how far
+  // it goes along (chat-scroll.js missed).
+  it.each([["the frames", true], ["the saved answer", false]])("hands over what was missed in one go, from %s", async (_case, held) => {
+    const rest = "Second.\n\nThird.";
+    const { window: w, document: d, dom } = bootFollow({ pages: [new TypeError("Failed to fetch"), held
+      ? { known: true, done: false, last_seq: 3, events: [{ seq: 3, type: "delta", data: { text: rest } }] } : { known: false }], scripts: ["static/js/markdown-stream.js"] });
+    await selectAgent(w);
+    w.App.runRegistry.setProjector(run => run && w.App.agentChat.project(run));
+    const stood = [];
+    const body = () => d.getElementById("agentAnswerBody").textContent.replace(/\s+/g, " ").trim();
+    w.App.chatScroll = { preserveAbove: () => null, missed: () => { stood.push(body()); return () => stood.push(body()); } };
+    w.streamSSERequest = vi.fn(async (_url, asked, _signal, handlers) => {
+      if (asked.recover_only) return { ok: true, status: 200, streamed: true, data: finalData(`First.\n\n${rest}`) };
+      handlers.accepted.receive({ chat_id: CHAT, turn_id: TURN }, "1");
+      handlers.delta.receive({ text: "First.\n\n" }, "2");
+      throw Object.assign(new Error("Failed to fetch"), { streamFailureKind: "request_failed" });
+    });
+    d.querySelector("#questionInput").value = "Question";
+    const sending = w.App.agentChat.send();
+    await vi.waitFor(() => expect(stood).toHaveLength(2));
+    expect(stood).toEqual(["First.", "First. Second. Third."]);
+    if (held) w.App.runRegistry.cancel(w.App.runRegistry.visible().runId);
+    await sending;
+    expect(stood).toHaveLength(2);
     dom.window.close();
   });
 

@@ -558,6 +558,22 @@ describe("stream-reveal: the pace of a streamed answer", () => {
   });
 });
 
+it("sets words that were missed at once, without acting out their writing, and paces the next ones", () => {
+  const { el, reveal, paint, run, unseen } = boot();
+  reveal.stream(el, "One two three. ", paint);
+  run(900);
+  const missed = `One two three. ${ANSWER} `;
+  reveal.stream(el, missed, paint);
+  reveal.stand(el);
+  expect(el.textContent.trim()).toBe(missed.trim());
+  expect(unseen()).toBe(0);
+  reveal.stream(el, `${missed}And then it goes on for a while longer.`, paint);
+  run(16);
+  expect(el.textContent.length).toBeLessThan(missed.length + 30);
+  run(1500);
+  expect(el.textContent).toContain("a while longer.");
+});
+
 describe("stream-reveal: the fixed answer", () => {
   it("uses the current frame when a reply ends before the opening word has appeared", () => {
     for (const pause of [0, 320]) for (const text of ["**Monday**", "**Monday** is best. " + ANSWER]) {

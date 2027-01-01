@@ -122,6 +122,30 @@ const failed = { ...full, turns: [], conversationLoadFailed: true };
 // The chat that did not open is one click away.
 const again = expect.objectContaining({ tone: "error", action: { label: "Try again", onAction: expect.any(Function) } });
 
+describe("a chat whose answer was picked up after a reload", () => {
+  const joining = views => {
+    const app = harness(views), run = { runId: "r1", metadata: { historyMissing: true } }, steps = app.page.log;
+    Object.assign(app.win.App.runRegistry, { findByBookmarkId: () => run, isVisible: () => false, isExecuting: () => true,
+      goOnFromSaved: id => steps.push(`history for ${id}`), show: id => steps.push(`run ${id}`) > 0 });
+    return { ...app, run };
+  };
+
+  it("opens as it is saved, freshly read, and the running answer goes on in it", async () => {
+    const app = joining({ a: [full] });
+    app.cache.set("a", { ...full, turns: turns.slice(0, 1) });
+    expect(await app.open("a")).toBe(true);
+    expect(app.drawn.mock.calls.map(call => call[1])).toEqual([turns]);
+    expect(app.page.log.slice(app.page.log.indexOf("chat a"))).toEqual(["chat a", "history for r1", "run r1", expect.stringContaining("arrives")]);
+  });
+
+  it("still shows the running answer where the chat cannot be read", async () => {
+    const app = joining({ a: [] });
+    app.loadBookmarkView.mockRejectedValue(new TypeError("Failed to fetch"));
+    expect(await app.open("a")).toBe(true);
+    expect([app.drawn.mock.calls.length, app.page.log.includes("run r1"), app.page.opening]).toEqual([0, true, false]);
+  });
+});
+
 describe("a chat that is loading", () => {
   // The listener that takes the skeleton away, beside the real registry.
   function counted() {
@@ -329,6 +353,98 @@ describe("a chat that is not in memory", () => {
     expect(said).toEqual(["opening a", "opening b", "failed"]);
     expect(win.App.showPopup).toHaveBeenCalledWith("This chat couldn’t be opened. Try again.", again);
     expect(drawn).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("a chat that only the missing network kept closed", () => {
+  // The line over the field as notices.js keeps it, the real kinds of failure.
+  function cut(views = { a: [] }) {
+    const made = harness(views);
+    const on = target => { const heard = new Map(); return Object.assign(target, {
+      addEventListener: (type, run) => heard.set(type, run), removeEventListener: (type, run) => { if (heard.get(type) === run) heard.delete(type); },
+      fire: type => heard.get(type)?.(), heard }); };
+    on(made.win); on(made.document);
+    const field = on({});
+    made.document.getElementById = id => (id === "questionInput" ? field : { getAnimations: () => [] });
+    const lines = [];
+    made.win.App.userError = error => error.message;
+    made.win.App.userError.kind = error => (error instanceof TypeError ? "unreachable" : "message");
+    made.win.App.showPopup = vi.fn((message, options) => {
+      const line = { message, options, gone: false, dismiss() { if (line.gone) return; line.gone = true; options.onExpire?.(); } };
+      lines.push(line);
+      return line;
+    });
+    const load = made.loadBookmarkView.getMockImplementation();
+    const net = { up: false };
+    made.loadBookmarkView.mockImplementation(async id => { if (!net.up) throw new TypeError("Failed to fetch"); return load(id); });
+    return { ...made, field, lines, net };
+  }
+  const flush = () => vi.advanceTimersByTimeAsync(0);
+
+  it.each(["online", "no event", "no event, after a minute"])("opens by itself once it is back (%s), and the line goes", async way => {
+    vi.useFakeTimers();
+    try {
+      const { open, win, drawn, lines, net, loadBookmarkView } = cut({ a: [full, full] });
+      expect(await open("a")).toBe(false);
+      expect(lines.map(line => [line.message, line.options.duration])).toEqual([["No connection. This chat opens by itself as soon as it’s back.", Infinity]]);
+      await vi.advanceTimersByTimeAsync(3500);
+      // Asked unseen: no second line, nothing drawn.
+      expect(loadBookmarkView.mock.calls.length).toBeGreaterThan(2);
+      expect([lines.length, lines[0].gone, drawn.mock.calls.length]).toEqual([1, false, 0]);
+      if (way.endsWith("minute")) await vi.advanceTimersByTimeAsync(60000);
+      net.up = true;
+      if (way === "online") { win.fire("online"); await flush(); } else await vi.advanceTimersByTimeAsync(3000);
+      expect(drawn.mock.calls.map(call => call[0].id)).toEqual(["a"]);
+      expect([lines.length, lines[0].gone, win.heard.size]).toEqual([1, true, 0]);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("shows no loading lines where the device itself knows that it is offline, but what it has still opens", async () => {
+    vi.useFakeTimers();
+    try {
+      const { open, win, page, lines, net, loadBookmarkView, drawn, cache } = cut({ a: [full], b: [other] });
+      win.navigator = { onLine: false };
+      cache.set("b", other);
+      expect(await open("a")).toBe(false);
+      expect(page.log.filter(entry => entry.startsWith("skeleton"))).toEqual([]);
+      expect([lines.length, loadBookmarkView.mock.calls.length]).toEqual([1, 0]);
+      await open("b");
+      expect(drawn.mock.calls.map(call => call[0].id)).toEqual(["b"]);
+      net.up = true;
+    } finally { vi.useRealTimers(); }
+  });
+
+  it.each(["writes", "closes the line", "chooses another chat"])("stays away from whoever %s meanwhile", async what => {
+    vi.useFakeTimers();
+    try {
+      const { open, win, field, drawn, lines, net } = cut({ a: [full], b: [other, other] });
+      await open("a");
+      if (what === "writes") field.fire("input");
+      if (what === "closes the line") lines[0].dismiss();
+      net.up = true;
+      if (what === "chooses another chat") await open("b");
+      expect(lines[0].gone).toBe(true);
+      win.fire("online");
+      await vi.advanceTimersByTimeAsync(20000);
+      expect(drawn.mock.calls.map(call => call[0].id)).toEqual(what === "chooses another chat" ? ["b"] : []);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("says why when it is refused after all, and asks nothing from a hidden page", async () => {
+    vi.useFakeTimers();
+    try {
+      const { open, document, lines, loadBookmarkView } = cut();
+      await open("a");
+      document.hidden = true;
+      const asked = loadBookmarkView.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(60000);
+      expect(loadBookmarkView).toHaveBeenCalledTimes(asked);
+      loadBookmarkView.mockImplementation(async () => { throw new Error("Log in again to go on."); });
+      document.hidden = false;
+      document.fire("visibilitychange");
+      await flush();
+      expect(lines.map(line => [line.message, line.gone])).toEqual([["No connection. This chat opens by itself as soon as it’s back.", true], ["Log in again to go on.", false]]);
+    } finally { vi.useRealTimers(); }
   });
 });
 
