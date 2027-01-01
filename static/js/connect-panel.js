@@ -180,7 +180,7 @@
     if (now?.chat !== next?.chat) {
       if (parts) {
         parts.details.open = false;
-        parts.expand.setAttribute("aria-expanded", "false");
+        parts.foldHelpers(true);
         delete parts.earlier.dataset.asked;
       }
       back({ still: true });
@@ -308,11 +308,13 @@
     made.addEventListener("toggle", () => {
       try { if (made.open) localStorage.setItem(FILES_KEY, "open"); else localStorage.removeItem(FILES_KEY); } catch (_) { /* this page remembers it */ }
     });
-    const expand = button("side-fold", [App.t("Helpers"), said, element("span", "chevron")], node => {
-      node.setAttribute("aria-expanded", String(node.getAttribute("aria-expanded") !== "true"));
-    });
-    expand.setAttribute("aria-expanded", "false");
+    const expand = button("side-fold", [App.t("Helpers"), said, element("span", "chevron")], () => foldHelpers(!team.classList.contains("is-folded")));
     const team = element("section", "connect-panel-block connect-panel-team", [element("div", "connect-panel-count", [element("h3", "", [expand]), tools]), segments, list, earlier]);
+    function foldHelpers(closed) {
+      team.classList.toggle("is-folded", closed);
+      expand.setAttribute("aria-expanded", String(!closed));
+    }
+    foldHelpers(true);
     const utilities = element("div", ""), git = element("div", ""), notices = element("div", "connect-panel-block");
     const details = element("details", "connect-panel-tools connect-panel-block", [
       element("summary", "connect-panel-fold", [element("h3", "", ["Tools and details"]), element("span", "chevron")]),
@@ -333,7 +335,7 @@
     scrim.hidden = true;
     scrim.setAttribute("aria-hidden", "true");
     scrim.addEventListener("click", () => leave());
-    parts = { panel, scrim, top, lower, title, under, turnBack, options: menu, runs, more, own, waits, running, where, work, details, utilities, git, notices, expand, made, files, team, said, segments, list, old, earlier, body };
+    parts = { panel, scrim, top, lower, title, under, turnBack, options: menu, runs, more, own, waits, running, where, work, details, utilities, git, notices, foldHelpers, made, files, team, said, segments, list, old, earlier, body };
     panel.addEventListener("keydown", keys);
     swipe();
     // What had the focus can go while it covers the page: Escape still leads out.

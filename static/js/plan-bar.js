@@ -51,13 +51,17 @@
     toggle.type = "button";
     toggle.className = "side-fold";
     toggle.append(App.t("Plan"), count, span("chevron"));
-    toggle.setAttribute("aria-expanded", "false");
-    toggle.addEventListener("click", () => toggle.setAttribute("aria-expanded", String(toggle.getAttribute("aria-expanded") !== "true")));
+    const fold = closed => {
+      root.classList.toggle("is-folded", closed);
+      toggle.setAttribute("aria-expanded", String(!closed));
+    };
+    fold(true);
+    toggle.addEventListener("click", () => fold(!root.classList.contains("is-folded")));
     title.append(toggle);
     root.setAttribute("aria-labelledby", title.id);
     head.append(title, back);
     root.append(head, plan.list);
-    return side = { root, plan, count, back, toggle };
+    return side = { root, plan, count, back, fold };
   }
 
   // --- Where it can stand ------------------------------------------------------------
@@ -100,13 +104,14 @@
     bar.drawn();
   }
   function drawSide(place, { items, working }) {
-    const { root, plan, count, toggle } = buildSide();
+    const { root, plan, count, fold } = buildSide();
     if (side.key !== now.key) {
       side.key = now.key;
-      toggle.setAttribute("aria-expanded", "false");
+      fold(true);
     }
     plan.update(items);
     const step = items.find(item => item.status === "in_progress") || items.find(item => item.status !== "completed");
+    plan.list.classList.toggle("is-complete", !step);
     Array.from(plan.list.children).forEach((row, i) => row.classList.toggle("is-next", items[i] === step));
     say(count, total(items));
     root.classList.toggle("is-working", working);
