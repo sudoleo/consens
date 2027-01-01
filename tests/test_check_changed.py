@@ -370,6 +370,7 @@ def test_the_report_says_what_runs_and_why_in_a_few_lines(tmp_path):
         "  1 name a changed file: test_reads.py",
         "[changed] frontend: no test file, only build:check",
         "[changed] browser, not started here: 1 of 1 test files",
+        "  Once pushed they also run on GitHub, without the queue here: the same call with -OnGitHub.",
         "  1 name a changed file: test_page.py",
         "[changed] start those with: .\\dev.ps1 check browser -TestPath tests/e2e/test_page.py",
     ]

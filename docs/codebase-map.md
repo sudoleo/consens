@@ -20483,7 +20483,9 @@ Coveragewerte von 26.09.2026 sind keine Messung des aktuellen Codes.
   Testdateien nach gemessener Dauer (`tests/shards.py`,
   `tests/fixtures/file_seconds.json`). Browser-Prozesse teilen sich den
   Emulator, jeder mit eigenem Demo-Projekt und eigenen Ports
-  (`tests/e2e_worker.py`); der
+  (`tests/e2e_worker.py`). Mit der Suite `browser-files` läuft derselbe Job einmal
+  nur mit ausgewählten Dateien eines Commits; `dev.ps1 check browser -OnGitHub`
+  startet und liest ihn über `scripts/browser_on_github.py`. Der
   eigene Job `dependency-audit` (pip-audit) läuft bei Push/PR und nachts.
   Python aus `.python-version`, Node 24, Java 21 und Demo-Projekt sind
   festgelegt; kein Produktcredential nötig.

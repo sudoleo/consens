@@ -1,5 +1,8 @@
 name: Regression tests
 
+# scripts/browser_on_github.py knows its runs by this name. Empty: GitHub's own.
+run-name: "${{ inputs.suite == 'browser-files' && format('Browser files: {0}', inputs.files) || '' }}"
+
 on:
   push:
     branches: [main]
@@ -27,10 +30,16 @@ on:
           - backend
           - frontend
           - browser-and-rules
+          - browser-files
           - windows-entry-points
           - dependency-audit
           - ios
           - full
+      files:
+        description: "Only for browser-files: tests/e2e/test_a.py,tests/e2e/test_b.py (dev.ps1 check browser -OnGitHub fills this in)"
+        type: string
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -38,7 +47,8 @@ permissions:
 concurrency:
   # A quick push must not cancel an explicitly requested full/individual run,
   # and a push to main must not cancel the nightly run (or the other way round).
-  group: regression-${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && inputs.suite || github.event_name == 'schedule' && 'nightly' || 'quick' }}
+  # Chosen browser files never cancel each other: each such run is a group of its own.
+  group: regression-${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && inputs.suite || github.event_name == 'schedule' && 'nightly' || 'quick' }}${{ inputs.suite == 'browser-files' && format('-{0}', github.run_id) || '' }}
   cancel-in-progress: true
 
 # Linux jobs are pinned to ubuntu-24.04: ubuntu-latest moves to 26.04 from
@@ -180,14 +190,14 @@ jobs:
           if-no-files-found: error
 
   browser-and-rules:
-    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && (inputs.suite == 'browser-and-rules' || inputs.suite == 'full'))
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && (inputs.suite == 'browser-and-rules' || inputs.suite == 'browser-files' || inputs.suite == 'full'))
     # Each job runs a share of the test files (tests/shards.py), two at a time;
     # the first also the client rules. One shard's failure must not cancel the
-    # others' results.
+    # others' results. Chosen files (browser-files) take one job, without the rules.
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: ${{ fromJSON(inputs.suite == 'browser-files' && '[1]' || '[1, 2, 3, 4, 5, 6]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
@@ -204,6 +214,15 @@ jobs:
       E2E_PROGRESS_LOG: test-results/browser-progress.log
     steps:
       - uses: actions/checkout@v7
+      # Typed by whoever starts the run: reaches a shell only as a variable, and
+      # the tests only after this check.
+      - name: Chosen browser files
+        if: inputs.suite == 'browser-files'
+        env:
+          BROWSER_FILES: ${{ inputs.files }}
+        run: |
+          python3 scripts/browser_on_github.py --accept > "$RUNNER_TEMP/files" || { cat "$RUNNER_TEMP/files"; exit 1; }
+          cat "$RUNNER_TEMP/files" >> "$GITHUB_ENV"
       - uses: actions/setup-python@v7
         with:
           python-version-file: .python-version
@@ -239,12 +258,17 @@ jobs:
       - name: Client rules, native transactions and Chromium
         run: >-
           firebase emulators:exec --only firestore --project demo-consensio-e2e --config firebase.json --non-interactive
-          "${{ matrix.shard == 1 && 'npm run test:rules && ' || '' }}python -m pytest tests/e2e -q -n 2 --dist loadfile --junitxml=test-results/browser.xml"
+          "${{ matrix.shard == 1 && inputs.suite != 'browser-files' && 'npm run test:rules && ' || '' }}python -m pytest ${BROWSER_TESTS:-tests/e2e} -q -n 2 --dist loadfile --junitxml=test-results/browser.xml"
       - name: Failed tests as annotations
         # Also when the job's time limit cancels the suite before its report;
         # a green report prints nothing.
-        if: always()
+        if: always() && (inputs.suite != 'browser-files' || env.BROWSER_TESTS)
         run: python scripts/ci_annotate_failures.py test-results/browser.xml test-results/browser-progress.log
+      - name: What the chosen files checked
+        if: always() && inputs.suite == 'browser-files' && env.BROWSER_TESTS
+        env:
+          BROWSER_FILES: ${{ inputs.files }}
+        run: python scripts/browser_on_github.py --result test-results/browser.xml
       - uses: actions/upload-artifact@v7
         if: always()
         with:

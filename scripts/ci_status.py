@@ -162,7 +162,8 @@ def runs(api, since=None, **query):
         if since is None or len(found) < PAGE_SIZE or created(found[-1]) < since:
             break
         page += 1
-    return [run for run in listed.values() if run["name"] in WORKFLOWS]
+    # Files somebody chose (scripts/browser_on_github.py) say nothing about main.
+    return [run for run in listed.values() if run["name"] in WORKFLOWS and not (run.get("display_title") or "").startswith("Browser files: ")]
 
 
 def failures(run, api=None):
