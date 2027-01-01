@@ -4681,6 +4681,11 @@ Netz führt dorthin. Fremder Text ist darin schon gesäubert: Steuer- und Richtu
 fehlen in Namen, in Befehlen stehen sie als `\u{202e}`. Ein Fenster zeigt ihn trotzdem
 nur als Text, den Befehl ganz und in fester Schrift.
 
+Die App zeigt vor der Wahl beim Verbinden und unter „Zugriff …“ die schon für
+„Deine Ordner“ freigegebenen Pfade dieses Kontos. Entfernte Ordner fehlen.
+Die Pfade bleiben am Computer. Ändert sich die Liste während des Verbindens,
+beginnt die Person mit der aktuellen Liste von vorn.
+
 **Terminal:** `access [all|folder|own]`, `folder [Pfad]`, `folder remove <Nummer>`,
 `tools`, `tools on|off <Nummer>`, `asks`, `devices`, `devices remove <Nummer>`. Läuft das Programm, entscheidet es selbst;
 sonst schreibt der Befehl die Datei.

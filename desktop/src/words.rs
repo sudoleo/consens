@@ -59,6 +59,7 @@ words! {
     save: "Übernehmen", "Save";
     level_all: "Ganzer Computer", "Whole computer";
     level_all_text: "In allen Chats und geplanten Aufgaben darf die KI mit deinen Rechten Dateien lesen, ändern und löschen, Befehle ausführen und Daten ins Internet senden, ohne zu fragen. Besondere Schutzregeln gelten weiterhin.", "In all chats and scheduled tasks, the AI can use your permissions to read, change and delete files, run commands and send data over the internet without asking. Additional safeguards still apply.";
+    approved_folders: "Schon freigegeben für „Deine Ordner“:", "Already approved for “Your folders”:";
     level_folder: "Deine Ordner", "Your folders";
     level_folder_text: "Du wählst die Ordner im Chat aus. Manche Befehle brauchen auch dort deine Zustimmung.", "You choose folders in the chat. Some commands need your approval even there.";
     folder_auto: "Full Auto für deine Ordner einschalten?", "Turn on Full auto for your folders?";

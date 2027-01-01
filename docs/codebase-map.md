@@ -15701,7 +15701,9 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Weniger an (`onlyLess` in `connect/person.mjs`). Bei Terminalinstallationen öffnet
   `connect/window.mjs` für `POST /access/ask` die Zugriffswahl mit `PairQuestions`
   auf Mac und Windows. `GET /access` nennt über `access_window` den Stand für
-  „Zugriff ändern“ in `connect-approve.js`. Die Seite erhält keine lokalen Pfade.
+  „Zugriff ändern“ in `connect-approve.js`. Beim Verbinden liest die App die bisherigen
+  Freigaben zum `account_key` aus der Vorschau. Die Ordnerliste erscheint in der
+  App auch beim Ändern der Stufe. Die Seite erhält keine lokalen Pfade.
   Auf dem Mac gibt es weitere Systemfenster für Ordner und Geräte. `test_connect_shapes.py` hält beide Routenlisten gleich.
 - **Inhalte nie in Speicher, Logs oder Ausnahmen**: `LineError` trägt nur einen Code,
   `observability.OAuthAccessFilter` kürzt `/connect/d/…` im Zugriffslog, der

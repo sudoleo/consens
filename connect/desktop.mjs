@@ -275,7 +275,7 @@ export class Desktop {
       // What the person can decide here (app.mjs `local`), and how the last thing they decided went.
       person: app ? { ...app.local(), device: app.device.id } : null, decided: this.decided,
       limited: connection !== "limited" ? null : this.limit(),
-      pairing: attempt && { id: attempt.id, step: attempt.step, account: attempt.account, browser: attempt.browser, number: attempt.number, error: attempt.error },
+      pairing: attempt && { id: attempt.id, step: attempt.step, account: attempt.account, browser: attempt.browser, number: attempt.number, folders: attempt.folders, error: attempt.error },
       newest: this.newest, shown: this.shown,
     };
   }
@@ -406,13 +406,14 @@ export class Desktop {
         paths: this.paths, code: code || "-", verifier, base: this.base, ask: async () => null,
         current: () => this.attempt === attempt,
         superseded: () => { if (this.attempt === attempt) attempt.decide(false); },
-        confirm: (account, browser, { number }) => {
+        showFolders: true,
+        confirm: (account, browser, { number, folders }) => {
           if (this.attempt !== attempt) return false;
           if (arrival && !arrival.matches(code, account, number)) {
             arrival.settle({ over: true, reason: "mismatch" });
             return false;
           }
-          return new Promise(resolve => now({ step: "confirm", account, browser: typed ? "" : browser, number: typed ? "" : number, decide: resolve }));
+          return new Promise(resolve => now({ step: "confirm", account, folders, browser: typed ? "" : browser, number: typed ? "" : number, decide: resolve }));
         },
       });
       attempt.pending = pending;

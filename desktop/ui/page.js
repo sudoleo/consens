@@ -116,6 +116,12 @@
       parts.push(quote);
       if (view.to_the_end) parts.push(make("p", "to-the-end", view.to_the_end));
     }
+    if (view.folders?.length) {
+      const list = make("ul", "", ...view.folders.map(path => make("li", "", path)));
+      list.tabIndex = 0;
+      list.setAttribute("aria-label", view.folder_label);
+      parts.push(make("section", "folders", make("strong", "", view.folder_label), list));
+    }
     if (view.choices.length) parts.push(choices(view, go));
     if (view.confirming && view.change_access) parts.push(make("p", "change", view.change_access));
     if (!view.full_access && view.facts.length) parts.push(make("div", "facts", ...view.facts.map(fact)));

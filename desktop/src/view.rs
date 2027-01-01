@@ -61,6 +61,8 @@ pub struct Question {
     pub quote: String,
     /// Shown while the end of `quote` has not been seen.
     pub to_the_end: String,
+    pub folder_label: String,
+    pub folders: Vec<String>,
     pub choices: Vec<Choice>,
     pub full_access: Option<(String, String)>,
     pub back: String,
@@ -265,6 +267,8 @@ pub fn pair(state: &State) -> Question {
     Question {
         title: words.connect_title(),
         name: pairing.account,
+        folder_label: words.approved_folders(),
+        folders: pairing.folders,
         code: pairing.number,
         text,
         careful: true,
@@ -321,6 +325,8 @@ fn access(state: &State) -> Question {
         access: true,
         careful: true,
         title: words.access_title(),
+        folder_label: words.approved_folders(),
+        folders: state.person.iter().flat_map(|person| &person.folders).map(|folder| folder.path.clone()).collect(),
         name: state.account.clone(),
         text: if state.problem.is_empty() { words.access_text(&current) } else { failure(&words, &state.problem) },
         choices,
@@ -625,6 +631,16 @@ mod tests {
         assert!(on.choices.iter().any(|choice| choice.confirm.is_none() && choice.command.contains("folder") && choice.text.contains("off")));
         assert!(view.choices.last().unwrap().text.contains("delete"));
         assert!(extra.command.contains("\"consent\":2"));
+    }
+
+    #[test]
+    fn both_local_choices_list_the_folders_for_that_account() {
+        let pair = state(r#"{"language":"de","pairing":{"step":"confirm","folders":["/Musik"]}}"#);
+        let change = state(r#"{"language":"en","person":{"most":"own","folders":[{"path":"/Music"}]}}"#);
+        assert_eq!(question(PAIR, &pair).folders, ["/Musik"]);
+        assert!(question(PAIR, &pair).folder_label.contains("Deine Ordner"));
+        assert_eq!(question(ACCESS, &change).folders, ["/Music"]);
+        assert!(question(ACCESS, &change).folder_label.contains("Your folders"));
     }
 
     #[test]

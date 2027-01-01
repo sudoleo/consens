@@ -178,3 +178,22 @@ test("access can wait for an explicit choice without selecting a level", () => {
   expect(commands()).toEqual(["folder", "deny"]);
   expect(document.querySelector(".go").disabled).toBe(false);
 });
+
+test.each(["pair", "access"])("approved folders in %s are readable before choosing and confirming", kind => {
+  const paths = ["/Users/person/Music", "/Users/person/Projects/<example>"];
+  const view = { name: "person@example.invalid", folders: paths, folder_label: "Already approved", more: null,
+    access: kind === "access", full_access: kind === "pair" ? ["Allow full access?", "Details"] : null,
+    choices: [{ title: "Whole computer", text: "Everywhere", command: "whole", confirm: "Allow full access" }],
+    button: { text: "Continue", command: "" } };
+  const { document } = open(view);
+  const list = () => document.querySelector(".folders");
+  expect(list()?.textContent).toContain("Already approved");
+  expect([...list().querySelectorAll("li")].map(li => li.textContent)).toEqual(paths);
+  expect(list().nextElementSibling).toBe(document.querySelector(".choices"));
+  expect(list().querySelector("example")).toBeNull();
+  expect(document.querySelector(".go").disabled).toBe(true);
+  document.querySelector(".choice").click();
+  document.querySelector(".go").click();
+  expect(list()?.textContent).toContain(paths[1]);
+  expect(document.querySelector(".go").textContent).toBe("Allow full access");
+});

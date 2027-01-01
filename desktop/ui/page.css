@@ -44,6 +44,10 @@ html:not(.mac) h1 { font-family: "Segoe UI Variable Display", "Segoe UI", sans-s
 [data-long] .to-the-end { display: block; }
 /* Keep the actions under the same point when the command becomes actionable. */
 [data-long="read"] .to-the-end { visibility: hidden; }
+.folders { margin-top: 14px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; text-align: left; font-size: 13px; line-height: 1.4; }
+.folders strong { font-weight: 600; }
+.folders ul { margin: 4px 0 0; padding: 0; list-style: none; max-height: 5.6em; overflow-y: auto; }
+.folders li { overflow-wrap: anywhere; white-space: pre-wrap; direction: ltr; unicode-bidi: isolate; -webkit-user-select: text; user-select: text; }
 .choices { margin-top: 22px; display: grid; text-align: left; }
 .choice { display: flex; align-items: center; gap: 12px; padding: 11px 2px; border-top: 1px solid var(--line); border-radius: 0; }
 .choice:first-child { border-top: 0; }

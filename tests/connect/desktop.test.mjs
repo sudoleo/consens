@@ -1013,3 +1013,40 @@ test("an older tab gets the next step when its request has ended", async t => {
   assert.match(after.text, /Continue in the consens app/);
   assert.ok(!one.server.asked.includes("/connect/pair"));
 });
+
+test("only folders already approved for this account are shown before connecting", async t => {
+  const pages = { ...account, "/connect/pair/inspect": body => [200, { account: DEVICE.account, key: firstKey,
+    ...(body.steps && { steps: true, account_key: KEY, pairing_id: "a".repeat(32) }) }] };
+  const one = await app(t, { pages });
+  const dir = tempDir(t);
+  const save = (key, name) => writeJson(path.join(one.paths.accounts, key, "access.json"), { version: 1, most: "own", folders: [
+    { id: "a".repeat(12), path: path.join(dir, name) },
+    { id: "b".repeat(12), path: path.join(dir, "Old"), removed: true },
+  ] });
+  save(KEY, "Music");
+  save("d1".repeat(12), "Projects");
+  one.program.receive("connect");
+  await until(() => one.opened.length);
+  await bring(one.opened[0]);
+  await one.at("confirm");
+  assert.deepEqual(one.last().pairing.folders, [path.join(dir, "Music")]);
+  assert.ok(!one.server.asked.includes("/connect/pair"));
+  confirm(one.program, "folder");
+  await one.is("ready");
+  assert.deepEqual(one.last().person.folders.map(item => item.path), [path.join(dir, "Music")]);
+  assert.ok(!JSON.stringify((await one.server.ask("GET", "/access")).json).includes(dir));
+});
+
+test("the approved folders still match when the connection is saved", async t => {
+  const one = await app(t, { pages: { ...account, "/connect/pair/inspect": { account: DEVICE.account, key: firstKey, account_key: KEY } } });
+  one.program.receive("connect");
+  await until(() => one.opened.length);
+  await bring(one.opened[0]);
+  await one.at("confirm");
+  assert.deepEqual(one.last().pairing.folders, []);
+  writeJson(path.join(one.paths.accounts, KEY, "access.json"), { version: 1, folders: [{ id: "c".repeat(12), path: path.join(tempDir(t), "Travel") }] });
+  confirm(one.program, "folder");
+  await one.at("failed");
+  assert.equal(one.last().pairing.error, "replaced_code");
+  assert.equal(readDevice(one.paths), null);
+});
