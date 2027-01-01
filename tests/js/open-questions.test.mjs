@@ -1,5 +1,5 @@
 /**
- * What an answer leaves for the person to decide (static/js/open-questions.js):
+ * What an answer leaves for the person to decide (static/js/open-questions.js and open-questions-card.js):
  * the questions under the newest answer, the sign of their chat, and the one
  * message that answers them.
  */
@@ -17,7 +17,7 @@ afterEach(() => { env?.window.close(); env = null; });
 function boot(questions = [MAC], { answering = false } = {}) {
   const state = { front: CHAT, answering, runs: [], answer: vi.fn(async (text, ids, out) => { state.runs.push({ bookmark: { id: CHAT }, status: "running", metadata: { settles: ids } }); out(); return true; }),
     fetch: vi.fn(async () => ({ ok: true, json: async () => ({ bookmark: { id: CHAT } }) })), toast: null, popups: [], recount: vi.fn() };
-  env = loadScripts(["static/js/open-questions.js"], {
+  env = loadScripts(["static/js/open-questions.js", "static/js/open-questions-card.js"], {
     body: `<div class="thread-history"><div class="thread-history-answer"><div class="consensus-answer-body" id="old">Davor.</div></div></div>
       <div id="agentAnswer"><div class="consensus-answer-body" id="agentAnswerBody" data-markdown="Fertig.">Fertig.</div><p id="row"></p></div><textarea id="questionInput"></textarea>`,
     before(w) {
@@ -121,6 +121,26 @@ describe("App.openQuestions", () => {
     expect(body.dataset.markdown).toBe(full);
     expect(asks.shown(turn, full)).toBe(full);
     expect(asks.shown(null, "x")).toBe("x");
+  });
+
+  it("keeps the questions in the text where the card cannot be loaded, and brings it once the network is back", async () => {
+    const { d, w, asks } = boot();
+    let loads = 0, there = false;
+    w.App.later = { ready: () => there, load: vi.fn(async () => { loads++; return there; }) };
+    const body = d.getElementById("agentAnswerBody"), text = "**Auch für Mac?**\n\n- Ja\n- Nein";
+    d.querySelector(".open-questions").remove();
+    asks.under(body, { open_questions: { ids: ["aaaaaaaa"], text } });
+    await settle();
+    asks.changed();
+    await settle();
+    expect(loads).toBe(1);
+    expect(d.querySelector(".open-questions")).toBeNull();
+    expect(body.textContent).toContain("Auch für Mac?");
+    there = true;
+    w.dispatchEvent(new w.Event("online"));
+    await settle();
+    expect(d.querySelector(".open-question-words").textContent).toBe("Auch für Mac?");
+    expect(body.dataset.markdown).toBe("Fertig.");
   });
 
   it("closes one without a word, takes that back, and says when it did not work", async () => {

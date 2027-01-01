@@ -2578,7 +2578,7 @@ describe("single-model agent chat", () => {
     expect(queue.querySelector(".agent-queue-text").textContent).toBe("Also compare the prices");
     expect(queue.querySelector(".agent-queue-state").textContent).toBe("Read before the next step");
     const [, options] = window.fetch.mock.calls.find(([url]) => String(url).endsWith("/notes"));
-    expect(JSON.parse(options.body)).toEqual({ text: "Also compare the prices", note_id: expect.stringMatching(/^[0-9a-f]{12}$/) });
+    expect(JSON.parse(options.body)).toEqual({ text: "Also compare the prices", note_id: expect.stringMatching(/^[0-9a-f]{12}$/), bookmark_id: expect.stringMatching(/^b_/) });
     // The run ended before its next step: the message is the next one.
     resolve({ ok: true, data: { response: "Answer", chat_id: "a".repeat(32), turn_id: "b".repeat(32),
       turn: { id: "b".repeat(32), question: "Question", consensus: "Answer", mode: "Agent", execution_mode: "agent" } } });
@@ -2717,7 +2717,7 @@ describe("single-model agent chat", () => {
     await window.App.agentChat.steer({ now: true });
     const sent = window.fetch.mock.calls.filter(([url]) => String(url).endsWith("/notes"));
     expect(sent).toHaveLength(3);
-    expect(JSON.parse(sent[2][1].body)).toEqual({ text: "Stop, use the 2026 figures", note_id: noteId(window, 2), now: true });
+    expect(JSON.parse(sent[2][1].body)).toEqual({ text: "Stop, use the 2026 figures", note_id: noteId(window, 2), now: true, bookmark_id: expect.stringMatching(/^b_/) });
     expect(queue.querySelector(".agent-queue-state").textContent).toBe("Sending now…");
     window.App.runRegistry.cancel(run.runId, "user");
     dom.window.close();
@@ -3209,7 +3209,7 @@ describe("single-model agent chat", () => {
     await window.App.agentChat.steer();
     const [url, options] = window.fetch.mock.calls.find(([u]) => String(u).endsWith("/notes"));
     expect(url).toContain(`/requests/${encodeURIComponent(run.requestIdentity)}/notes`);
-    expect(JSON.parse(options.body)).toEqual({ text: "Use the newer data", note_id: noteId(window) });
+    expect(JSON.parse(options.body)).toEqual({ text: "Use the newer data", note_id: noteId(window), bookmark_id: expect.stringMatching(/^b_/) });
     expect(queue.querySelector(".agent-queue-state").textContent).toBe("Read before the next step");
     // Nobody has read it: it can still be changed or taken back (agent-waiting.test.mjs).
     expect(queue.querySelectorAll(":is(.agent-queue-edit, .agent-queue-remove)")).toHaveLength(2);

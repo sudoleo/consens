@@ -11445,8 +11445,8 @@ Alters im ersten `inbox` mit. `POST /agent` und `…/notes` nehmen `answers` (Ke
 Auf der Seite ist `static/js/open-questions.js` (`App.openQuestions`: `read`, `of`, `shown`, `under`, `over`, `changed`, `close`) die eine
 Quelle: `over` legt Chats mit offenen Fragen als `asking` über die Aufgaben in `App.connectTasks.all()` (`behind`: wie der Chat sonst
 steht), und Zeile, Kachel, Projektseite, rechtes Panel und „Projekte“ lesen nur dort. Ob ein Chat arbeitet oder sich stoppen lässt, sagen
-deshalb `connectTasks.works(id)` und `rests(id)`, nie `state` allein. Die Karte `.open-questions` steht unter der neuesten fertigen
-Antwort; was hier unterwegs ist (Lauf, Warteschlange, `connect-outbox.js`), gilt schon als beantwortet. Gesendet wird über
+deshalb `connectTasks.works(id)` und `rests(id)`, nie `state` allein. Die Karte `.open-questions` (`open-questions-card.js`, Gruppe `open-questions`, die erst mit
+der ersten offenen Frage lädt; kommt sie nicht, bleibt der Text in der Antwort) steht unter der neuesten fertigen Antwort; was hier unterwegs ist (Lauf, Warteschlange, `connect-outbox.js`), gilt schon als beantwortet. Gesendet wird über
 `App.agentChat.answer(text, answers, out)` als sichtbare Nachricht „Frage → Antwort“. Sie ist nie eine Freigabe.
 
 Vor dem Absenden einer Entscheidung prüft `decideHold` nach dem Erneuern

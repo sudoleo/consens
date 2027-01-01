@@ -1,5 +1,5 @@
 {
-  "sources": "aad1f196b007",
+  "sources": "f1e4a0eb390b",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -300,6 +300,7 @@
     "static/js/native-shared.js",
     "static/js/native-swipe-icons.js",
     "static/js/notices.js",
+    "static/js/open-questions-card.js",
     "static/js/open-questions.js",
     "static/js/order-asks.js",
     "static/js/order-tasks.js",
@@ -858,7 +859,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.3aec064b5e56.js",
+      "src": "/static/dist/app.a290454cb947.js",
       "module": false,
       "defer": true
     }
@@ -1010,6 +1011,11 @@
       "style": "/static/dist/later-connect-more.94d344715fc7.css"
     },
     {
+      "name": "open-questions",
+      "src": "/static/dist/later-open-questions.0e881befcf11.js",
+      "style": "/static/dist/later-open-questions.fccc6850fd49.css"
+    },
+    {
       "name": "connect-doctor",
       "src": "/static/dist/later-connect-doctor.fb301289ab63.js",
       "style": "/static/dist/later-connect-doctor.52687d6065f1.css"
@@ -1155,7 +1161,7 @@
     }
   ],
   "styles": {
-    "app": "/static/dist/app.853223921318.css",
+    "app": "/static/dist/app.f396e4506a4a.css",
     "home": "/static/dist/home.d48dba6a03af.css",
     "landing": "/static/dist/landing.22871f85f1ab.css",
     "public": "/static/dist/public.7f6b829c60da.css"
@@ -1163,7 +1169,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "ca2348102198",
+      "hash": "1d753a37330a",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -1292,10 +1298,10 @@
     }
   },
   "previous_assets": [
+    "app.853223921318.css",
     "app.ea31fc97769d.css",
-    "app.b2e8ba0670e4.css",
+    "app.3aec064b5e56.js",
     "app.8d5c12535d58.js",
-    "app.243a1efb4974.js",
     "auth.827ae90e6211.js",
     "auth.57aa7a91e112.js",
     "demo.61fd576c8eaf.js",

@@ -4610,7 +4610,7 @@ weitergeht, fragt die KI weiter mit einer [Rückfrage](#rückfragen).
 - Der Server reicht die Fragen eines Chats auf dem Rechner nur durch und speichert sie nicht ([Grenze](#die-grenze-die-alles-bestimmt)).
   Der Browser behält sie mit seiner Chatliste, damit der Punkt auch ohne den Computer stehen bleibt.
 
-Auf der Seite zeigt sie `static/js/open-questions.js` (`App.openQuestions`). Tests: `tests/connect/questions.test.mjs`,
+Auf der Seite hält `static/js/open-questions.js` (`App.openQuestions`), was offen ist, und `open-questions-card.js` zeigt es. Tests: `tests/connect/questions.test.mjs`,
 `tests/test_agent_questions.py`, `tests/js/open-questions.test.mjs`, `tests/e2e/test_open_questions_real.py` (alles echt bis
 auf das Modell).
 

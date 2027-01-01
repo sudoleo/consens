@@ -455,7 +455,7 @@
         },
         {
           "file": "static/js/open-questions.js",
-          "note": "App.openQuestions: what an answer leaves for the person to decide, under the newest answer, and which chats wait for it. connect.js, connect-tasks.js, chat-list.js, connect-access.js, agent-chat.js and firebase.js ask it at runtime."
+          "note": "App.openQuestions: what an answer leaves for the person to decide and which chats wait for it. Loads the group open-questions once one does. connect.js, connect-tasks.js, chat-list.js, connect-access.js, agent-chat.js and firebase.js ask it at runtime."
         },
         {
           "file": "static/js/connect-more-gate.js",
@@ -1145,6 +1145,12 @@
       "note": "App.connectMoreCard: the request for access to the whole computer. Needs App.connect and App.connectAccess at load, App.agentChat on a click.",
       "provides": { "connectMoreCard": { "until": { "under": null } } },
       "files": ["static/js/connect-more.js"]
+    },
+    {
+      "name": "open-questions",
+      "note": "App.openQuestionsCard: the questions under the newest answer, to be tapped. open-questions.js loads it once a chat has one and calls draw() only where it is there. Needs App.openQuestions at load, App.agentChat on a tap.",
+      "provides": { "openQuestionsCard": { "until": { "draw": null } } },
+      "files": ["static/js/open-questions-card.js"]
     },
     {
       "name": "connect-doctor",

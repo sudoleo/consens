@@ -1,4 +1,4 @@
-/* What an answer leaves to the person, under it (static/js/open-questions.js). */
+/* What an answer leaves to the person, under it (static/js/open-questions-card.js). */
 .open-questions { display: grid; gap: 22px; margin: 20px 0 18px; }
 .open-question { position: relative; min-width: 0; }
 .open-question-words {
@@ -34,7 +34,7 @@
   font-weight: 500;
   line-height: 1.35;
   text-align: start;
-  transition: background-color .15s, box-shadow .15s;
+  transition: background-color var(--dur-press) var(--ease-standard), box-shadow var(--dur-press) var(--ease-standard);
 }
 .open-question-answer[hidden], .open-question-own[hidden] { display: none; }
 .open-question-answer span { min-width: 0; overflow-wrap: anywhere; }
@@ -84,7 +84,7 @@
 .open-questions-send { justify-self: start; padding: 0 20px; background: var(--button-bg); color: var(--button-text); font-weight: 600; }
 .open-questions button:disabled { cursor: default; opacity: .55; }
 .open-questions button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .open-question-answer:hover:not(:disabled, .is-chosen) { background: var(--hover); }
   .open-question-answer.is-other:hover:not(:disabled), .open-question-close:hover:not(:disabled) { color: var(--ink); }
 }

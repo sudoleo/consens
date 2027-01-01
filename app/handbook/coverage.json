@@ -6453,6 +6453,9 @@
   "static/js/order-tasks.js": [
    "project-chat"
   ],
+  "static/js/open-questions-card.js": [
+   "open-questions"
+  ],
   "static/js/open-questions.js": [
    "open-questions"
   ],
