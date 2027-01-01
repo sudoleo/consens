@@ -69,13 +69,14 @@ class Station(Computer):
         self.ahead, self.answers, self.refuse, self.decisions, self.patches, self.gone = 0, [], {}, [], [], set()
         self.switched = []
         self.full_auto = None
+        self.needs_consent = False
 
     # What the computer keeps
 
     def list(self, key):
         self.key = key or self.key
         own = self.known if key else ""
-        return {"most": self.most, **({"access_window": self.access_window} if hasattr(self, "access_window") else {}),
+        return {"most": self.most, "needs_consent": self.needs_consent, **({"access_window": self.access_window} if hasattr(self, "access_window") else {}),
                 **({"full_auto": self.full_auto, "auto_folder": True, "consent": 2, "access_window": getattr(self, "access_window", "ready")} if self.full_auto is not None else {}), "asking": self.asking, "now": self.now(), "folders": self.folders,
                 **({"chosen": self.chosen} if self.chosen else {}), **({"tools": self.tools} if self.tools is not None else {}),
                 "commands": {plan: {"own": "contained", "folder": "contained", "all": "free"} for plan in ("claude", "chatgpt")},
@@ -366,6 +367,27 @@ def test_a_question_waits_above_the_field(browser, phase4_server, view, hold, na
         assert {name: said[name] for name in ("action", "choice", "choices") if name in said} == {
             "b00000000001": {"action": "continue"}, "b00000000002": {"action": "deny"}, "b00000000005": {"action": "continue"}, "b00000000008": {"action": "continue"}, "b00000000003": {"action": "choose", "choice": 2},
             "b00000000004": {"action": "choose", "choices": [0, 2]}}[hold["id"]]
+    finally:
+        context.close()
+
+
+def test_previous_access_opens_setup_directly_from_plus(browser, phase4_server):
+    station = Station(chats=CHATS)
+    station.full_auto, station.needs_consent = False, True
+    context, page, _ = start(browser, phase4_server, station=station)
+    try:
+        page.locator("#attachTrigger").click()
+        setup = page.locator("#attachAutoOption")
+        expect(setup).to_have_text("Full Auto einrichten")
+        setup.click()
+        page.wait_for_function("id => App.connectAccess.of(id).asking === 'access'", arg=MAC)
+        assert not station.full_auto and not station.switched
+        station.needs_consent, station.full_auto, station.asking = False, True, ""
+        expect(setup).to_be_hidden(timeout=8000)
+        page.wait_for_function("id => App.connectAccess.of(id).fullAuto === true", arg=MAC)
+        page.locator("#attachTrigger").click()
+        expect(page.locator("#attachPlaceOption")).to_be_visible()
+        expect(setup).to_be_hidden()
     finally:
         context.close()
 

@@ -6,7 +6,7 @@ import test from "node:test";
 
 import { hasScreen } from "../../connect/window.mjs";
 import { Browser } from "./browser.mjs";
-import { computer, tempDir, until } from "./helpers.mjs";
+import { computer, newChat, question, tempDir, until } from "./helpers.mjs";
 
 /** `click(answer)` answers the window that is open; it says what stood in it. */
 async function screen(t, options = {}) {
@@ -38,6 +38,50 @@ async function screen(t, options = {}) {
   };
   return { ...setup, shown, user, project, click };
 }
+for (const [level, choice] of [["all", "all"], ["folder", "auto"]]) {
+  test("confirming a previous " + level + " choice survives a restart and can be turned off", async t => {
+    const { app: { access }, server, click } = await screen(t);
+    const read = async () => {
+      access.load();
+      const { full_auto, needs_consent } = (await server.ask("GET", "/access")).json;
+      return [full_auto, Boolean(needs_consent)];
+    };
+    access.save(() => ({ most: level, folderAuto: level === "folder" }));
+    assert.deepEqual(await read(), [false, true]);
+    for (const allow of [false, true]) {
+      await ask(server, "access");
+      await click(choice);
+      assert.deepEqual(await read(), [false, true]);
+      await click(allow ? "allow" : "cancel");
+      assert.deepEqual(await read(), [allow, !allow]);
+    }
+    assert.equal((await server.ask("POST", "/access/auto", { on: false })).status, 200);
+    assert.deepEqual(await read(), [false, false]);
+    await ask(server, "access");
+    const q = await click("cancel");
+    assert.ok(q.buttons.some(b => b.id === choice));
+    assert.deepEqual(await read(), [false, false]);
+  });
+}
+
+test("a chat switched off before the local choice stays off when it resumes", async t => {
+  const { app, server, click } = await screen(t);
+  app.access.grant("all");
+  const browser = await Browser.make();
+  await browser.approved(app);
+  const id = await newChat(server);
+  const say = project => browser.send(server, "POST /agent", question(id, "go", { project: { access: "all", id: "", ...project } }));
+  assert.equal((await say({ auto: false })).status, 200);
+  await ask(server, "access");
+  await click("all");
+  await click("allow");
+  app.access.load();
+  assert.equal(app.access.fullAuto, true);
+  assert.equal((await say({ follow_auto: true, consent: 2 })).status, 200);
+  assert.equal(app.runs.auto(id), false);
+  assert.equal(app.store.get(id).autoOff, true);
+});
+
 const ask = (server, what) => server.ask("POST", "/access/ask", { what });
 
 test("folder access and picking a project are separate local choices", async t => {

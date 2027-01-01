@@ -176,6 +176,10 @@
     if (before.asking && !own.asking) {
       const { wanted } = before;
       Object.assign(own, { wanted: "", command: "", tool: null });
+      if (before.asking === "access" && ["away", "timeout", "failed", "cancelled"].includes(own.accessWindow)) {
+        App.toast?.({ message: t(own.accessWindow === "away" ? "Unlock the computer and try again there." : own.accessWindow === "timeout" ? "Time ran out. Try again at the computer." : own.accessWindow === "failed" ? "Couldn’t change access. Try again at the computer." : "Access is unchanged. You can try again.") });
+        return;
+      }
       // Answered there: what was picked here is now what it is.
       if (before.asking === "access" && wanted && rank(wanted) <= rank(own.most)) {
         // Some windows there let the person pick the folder in the same step.
@@ -833,6 +837,12 @@
     const works = shown(), chat = works && place().chat, modern = works && lane(works.device).fullAuto != null;
     const now = works?.tucked || (!modern && !chat && App.chatProjects?.fixes?.()) ? null : works, stand = home(now && chat, Boolean(now && !chat));
     entry(modern || works?.tucked ? works.words : "", modern);
+    const setup = document.getElementById("attachAutoOption");
+    if (setup) {
+      const own = modern && lane(works.device);
+      setup.hidden = !own?.needsConsent || !own.accessWindow;
+      setup.disabled = own?.asking === "access";
+    }
     document.querySelector(".chat-input-container")?.classList.toggle("has-access-picker",
       Boolean(now && stand?.matches(".composer-lead")));
     App.composerStarters?.inFolder(Boolean(works?.folder));
@@ -1064,6 +1074,11 @@
   });
   phone?.addEventListener?.("change", chip);
   // It opens in place of the (+) menu; the click goes no further, or it would count as one beside the new menu.
+  document.getElementById("attachAutoOption")?.addEventListener("click", () => {
+    const id = place()?.device;
+    App.closeAttachMenu?.();
+    if (id && lane(id).needsConsent) askThere(id, "access");
+  });
   document.getElementById("attachPlaceOption")?.addEventListener("click", event => {
     event.stopPropagation();
     App.connectPlace?.open(document.getElementById("attachTrigger"));

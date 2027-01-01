@@ -21,7 +21,7 @@ const DO = {
   grant: ({ access }, { level, confirmed, device, first, folder_auto, consent }) => {
     if ((first && access.most) || (device && device !== access.device)) return "over";
     if ((consent === 2 || folder_auto === true) && (!device || device !== access.device || consent !== 2)) return "invalid";
-    if (level === "all" && confirmed !== true) return "invalid";
+    if (level === "all" && (confirmed !== true || consent !== 2)) return "invalid";
     if (folder_auto !== undefined && (level !== "folder" || access.most !== "folder" || device !== access.device || typeof folder_auto !== "boolean" || (folder_auto && confirmed !== true))) return "invalid";
     return access.grant(level, folder_auto, consent) ? "" : "invalid";
   },

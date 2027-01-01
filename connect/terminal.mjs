@@ -95,6 +95,10 @@ export class Terminal {
     if (readDevice(this.paths)?.token !== device?.token) return 1;
     const done = await this.tell({ do: "grant", level: wanted, device: device?.id, confirmed: whole, ...(whole && { consent: 2 }) });
     if (!done || !this.well(done)) return 1;
+    if (whole && done.full_auto !== true) {
+      this.say("access.unconfirmed");
+      return 1;
+    }
     this.say("access.now", { level: this.text(`level.${wanted}`) });
     if (wanted === "folder" && !done.folders.length) this.say("folder.hint");
     return 0;
@@ -240,7 +244,8 @@ export class Terminal {
       }
       const answer = device ? await this.ask(this.text("asks.device", device)) : await this.put(open);
       if (answer === null) return 1;
-      if (!device && open.hold.access?.setup && !/^[123]$/.test(answer.trim())) {
+      const access = !device && open.hold.access;
+      if ((access?.setup && !/^[123]$/.test(answer.trim())) || (access?.once && !/^[12]$/.test(answer.trim()))) {
         put.delete(open.hold.id);
         continue;
       }
@@ -262,6 +267,7 @@ export class Terminal {
       return this.ask(this.text(multiple ? "asks.numbers" : "asks.number"));
     }
     if (access.kind === "network") return this.ask(this.text(access.loads ? "asks.loads" : access.page ? "asks.page" : "asks.network", { ...values, host: access.host }));
+    if (access.once) return this.ask(this.text("asks.merge", { ...values, text: access.command, target: access.target }));
     if (access.setup) return this.ask(this.text("asks.setup", { ...values, text: access.command }));
     this.say("asks.command", { ...values, text: access.command.split("\n").map((line) => `    ${line}`).join("\n") });
     if (access.folder) this.say("asks.folder", { folder: access.folder });
@@ -272,6 +278,7 @@ export class Terminal {
 
 /** The words typed after a question as the answer the program knows. Anything else is a no with these words as the reason. */
 function decision({ kind, access, multiple }, answer) {
+  if (access?.once) return { action: answer.trim() === "1" ? "continue" : "deny" };
   if (access?.setup) return { action: { 1: "continue", 2: "always", 3: "deny" }[answer.trim()] };
   if (kind === "ask" && /^[\d\s,]+$/.test(answer)) {
     const numbers = answer.split(/[\s,]+/).filter(Boolean).map((number) => Number(number) - 1);

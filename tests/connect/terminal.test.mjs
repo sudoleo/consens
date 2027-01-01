@@ -13,7 +13,7 @@ import { readDevice } from "../../connect/pair.mjs";
 import { locate, readJson, writeJson } from "../../connect/paths.mjs";
 import { realFolder } from "../../connect/places.mjs";
 import { Terminal, typedPath } from "../../connect/terminal.mjs";
-import { decideHere, onlyLess } from "../../connect/person.mjs";
+import { decideHere, onlyLess, shownHold } from "../../connect/person.mjs";
 import { Browser } from "./browser.mjs";
 import { FakeDriver } from "./fake_driver.mjs";
 import { FakeServer, computer, newChat, question, tempDir, until } from "./helpers.mjs";
@@ -64,6 +64,8 @@ test("level, folders and devices from a terminal, with and without a running pro
   assert.equal(app.access.most, "", "Enter changes nothing");
   assert.match((await run("access", [], ["1", "j"]))[1], /Ganzer Computer\.$/);
   assert.equal(app.access.most, "all");
+  app.access.load();
+  assert.equal(app.access.fullAuto, true);
   assert.equal(await decideHere({ access: app.access }, { do: "grant", level: "own", first: true }), "over");
   assert.equal(app.access.most, "all");
   assert.equal((await run("access", ["everything"]))[0], 2);
@@ -290,8 +292,11 @@ test("nothing but the known decisions, and a full disk grants nothing", async ()
     assert.equal(await decideHere({ access }, { do: "grant", level: "all", confirmed }), "invalid");
   }
   assert.equal(await decideHere({ access }, { do: "grant", level: "all", confirmed: true, device: "previous" }), "over");
+  const choice = { do: "grant", level: "all", confirmed: true, device: access.device };
+  assert.equal(await decideHere({ access }, choice), "invalid");
+  assert.equal(access.most, "");
   access.save = () => { throw Object.assign(new Error("x"), { code: "ENOSPC" }); };
-  assert.equal(await decideHere({ access }, { do: "grant", level: "all", confirmed: true }), "disk_full");
+  assert.equal(await decideHere({ access }, { ...choice, consent: 2 }), "disk_full");
   assert.equal(access.most, "");
 });
 
@@ -299,6 +304,24 @@ test("a path as people type it or drag it in", { skip: process.platform === "win
   const at = { cwd: "/w", home: "/Users/x" };
   assert.deepEqual(["/a\\ b/c ", "'/a b'", '"/a b"', "~/shop", "~", "sub", "..", "", "  "].map((given) => typedPath(given, at)), ["/a b/c", "/a b", "/a b", "/Users/x/shop", "/Users/x", "/w/sub", "/", "", ""]);
   assert.equal(typedPath("C:\\Users\\x", { ...at, platform: "win32" }).includes("C:\\Users\\x"), true);
+});
+
+test("the terminal requires the running program to confirm Full Auto", async t => {
+  const { paths } = await program(t);
+  const { terminal, text } = typing(paths, ["j"]);
+  terminal.tell = async () => ({ most: "all", full_auto: false, folders: [] });
+  assert.equal(await terminal.access(["all"]), 1);
+  assert.doesNotMatch(text(), /So weit dürfen/);
+});
+
+test("local full access only succeeds for the terms shown on this computer", async t => {
+  const { app: { access } } = await computer(t);
+  const grant = { do: "grant", level: "all", confirmed: true, device: access.device };
+  assert.equal(await decideHere({ access }, grant), "invalid");
+  assert.equal(access.most, "");
+  assert.equal(await decideHere({ access }, { ...grant, consent: 2 }), "");
+  access.load();
+  assert.equal(access.fullAuto, true);
 });
 
 test("the folder default requires a confirmed decision on this connection", async (t) => {
@@ -318,13 +341,29 @@ test("the folder default requires a confirmed decision on this connection", asyn
   assert.equal(access.fullAuto, false);
 });
 
+for (const lang of ["de", "en"]) test("a merge names the actual branch and never offers to remember it in the terminal " + lang, async () => {
+  for (const [choice, action] of [["1", "continue"], ["2", "deny"]]) {
+    const { terminal, text } = typing({}, ["", choice], { lang });
+    const decisions = [];
+    const hold = shownHold({ id: "merge", kind: "access", access: { kind: "command", once: true, target: "develop", command: "git merge topic" } });
+    terminal.tell = async request => {
+      if (request.do !== "show") { decisions.push(request.action); return {}; }
+      return { waiting: [], holds: [{ chat: "chat", provider: "claude", hold }] };
+    };
+    assert.equal(await terminal.asks(), 0);
+    assert.match(text(), lang === "de" ? /Nach develop übernehmen.*\n.*Abbrechen/ : /Merge into develop.*\n.*Cancel/);
+    assert.doesNotMatch(text(), /immer|always/i);
+    assert.deepEqual(decisions, [action]);
+  }
+});
+
 for (const lang of ["de", "en"]) test("a setup choice names its project in the terminal " + lang, async () => {
   for (const [choice, action] of [["1", "continue"], ["2", "always"], ["3", "deny"]]) {
     const { terminal, text } = typing({}, [choice], { lang });
     const decisions = [];
     terminal.tell = async request => {
       if (request.do !== "show") { decisions.push(request.action); return {}; }
-      return { waiting: [], holds: [{ chat: "chat", provider: "claude", hold: { id: "setup", kind: "access", access: { kind: "command", setup: true, command: "example" } } }] };
+      return { waiting: [], holds: [{ chat: "chat", provider: "claude", hold: shownHold({ id: "setup", kind: "access", access: { kind: "command", setup: true, command: "example" } }) }] };
     };
     assert.equal(await terminal.asks(), 0);
     for (const label of lang === "de" ? ["Einmal ausführen", "In diesem Projekt immer ausführen", "Ohne diesen Befehl fortfahren", "mit deinen Rechten"] : ["Run once", "Always run it in this project", "Continue without this command", "your permissions"]) assert.ok(text().includes(label), text());

@@ -111,8 +111,11 @@ function whileConnected(paths, device, work) {
   });
 }
 
-/** What the person chose while this very `device`, as `pair` returned it, was being connected. Returns false when the computer has another connection by now: then the choice counts for nothing. */
-export const beginAccess = (paths, device, level, browser, consent = 0) => whileConnected(paths, device, () => openAccess(paths, device).begin(level, browser, consent));
+/** Pairing succeeds only with the choice for this connection, including the second confirmation for full access. */
+export function beginAccess(paths, device, level, browser, consent = 0) {
+  if (level === "all" && consent !== 2) return false;
+  return whileConnected(paths, device, () => openAccess(paths, device).begin(level, browser, consent));
+}
 
 export class App {
   /**

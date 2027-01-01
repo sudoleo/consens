@@ -332,6 +332,7 @@ const MESSAGES = {
   ],
   "access.now": ["So weit dürfen deine Chats auf diesem Computer: {level}.", "How far your chats may go on this computer: {level}."],
   "access.usage": ["So geht es: {command} access all|folder|own", "Usage: {command} access all|folder|own"],
+  "access.unconfirmed": ["consens konnte nicht bestätigen, dass Full Auto eingeschaltet ist. Prüfe den Zugriff unter Einstellungen → Verbindungen.", "consens couldn’t confirm that Full Auto is on. Check access in Settings → Connections."],
   "access.old": ["Das laufende Programm ist älter und kennt das noch nicht. Starte es neu und versuche es noch einmal.", "The running program is older and does not know this yet. Restart it and try again."],
   "access.silent": ["Das laufende Programm antwortet gerade nicht. Versuche es gleich noch einmal.", "The running program is not answering right now. Try again in a moment."],
   "folder.none": ["Noch kein Ordner freigegeben.", "No folder shared yet."],
@@ -408,6 +409,10 @@ const MESSAGES = {
     "Dieses Gerät möchte deine Chats auf diesem Computer steuern: {name}\nEs zeigt diesen Code: {code}\n\nIst es deines und stimmt der Code? Erlauben? (j/n) ",
     "This device wants to control your chats on this computer: {name}\nIt shows this code: {code}\n\nIs it yours, and is the code the same? Allow? (y/n) ",
   ],
+  "asks.merge": [
+    "\nconsens · Diese Änderungen ins Projekt übernehmen?{chat}\nDas ändert das gemeinsame Projekt. Dafür fragt consens jedes Mal nach.\n\n{text}\n\n  1  Nach {target} übernehmen\n  2  Abbrechen\n> ",
+    "\nconsens · Apply these changes to the project?{chat}\nThis changes the shared project and needs your approval each time.\n\n{text}\n\n  1  Merge into {target}\n  2  Cancel\n> ",
+  ],
   "asks.setup": [
     "\nconsens · Einrichtungsbefehl dieses Projekts ausführen?{chat}\nEr läuft mit deinen Rechten. Du kannst die Erlaubnis im Projektmenü ändern.\n\n{text}\n\n  1  Einmal ausführen\n  2  In diesem Projekt immer ausführen\n  3  Ohne diesen Befehl fortfahren\n> ",
     "\nconsens · Run this project’s setup command?{chat}\nIt runs with your permissions. You can change this in the project menu.\n\n{text}\n\n  1  Run once\n  2  Always run it in this project\n  3  Continue without this command\n> ",
@@ -416,8 +421,8 @@ const MESSAGES = {
   "asks.folder": ["Ordner: {folder}", "Folder: {folder}"],
   "asks.why": ["Begründung der KI: {why}", "The AI's reason: {why}"],
   "asks.allow": [
-    "Ausführen? (j = ja, i = in diesem Chat immer, n = nein, oder schreib, was stattdessen) ",
-    "Run it? (y = yes, a = always in this chat, n = no, or write what to do instead) ",
+    "Ausführen? (j = einmal ausführen, i = nur diesen Befehl im Chat immer erlauben, n = nicht erlauben, oder schreib, was stattdessen) ",
+    "Run it? (y = run once, a = always allow this command in this chat, n = don’t allow, or write what to do instead) ",
   ],
   "asks.network": ["\n{name} möchte{chat} diese Adresse erreichen: {host}\nErlauben? (j/n) ", "\n{name} wants to reach this address{chat}: {host}\nAllow? (y/n) "],
   "asks.loads": ["\nEin Projekt, das {name}{chat} gestartet hat, möchte etwas aus dem Web laden, jetzt von: {host}\nDarf es in diesem Chat aus dem Web laden? (j/n) ", "\nA project {name} started{chat} wants to load from the web, now from: {host}\nMay it load from the web in this chat? (y/n) "],

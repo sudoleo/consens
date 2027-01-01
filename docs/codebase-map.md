@@ -16150,6 +16150,8 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   und (+) → Full Auto in `connect-place.js` öffnen die Wahl am Computer mit `POST /access/ask`.
   Die native Menüzeile `connectPlace.nativeRow` und die Zweigauswahl laden mit dem Menü. Bis dahin liefern
   `nativeRow` und `branch` jeweils `null`. Beim Abmelden leert `reset` die Liste der Zweige.
+  Bei `needs_consent` öffnet `attachAutoOption` aus (+) die Auswahl direkt. `access_window` meldet auch
+  Abbruch und Zeitablauf aus der Desktop-App. Die Stufenwahl öffnet bei Vollzugriff direkt die Bestätigung.
   `POST /access/auto` schaltet nur aus. `POST /access/folders/{id}/original` setzt die eigene Projektwahl.
   `connect-access.js` übermittelt `project.follow_auto` mit der unterschriebenen Nachricht.
   `Runs.rights` bestimmt die Stufe für Anbieter und Dienste, `Runs.freeIn` prüft die Bindung pro Auftrag.

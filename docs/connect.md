@@ -4627,7 +4627,11 @@ beinhaltet Full Auto. Bei „Deine Ordner“ (`folder`) braucht `folderAuto` ein
 Bei „Neuer Ordner“ (`own`) ist Full Auto auch als Einzelwahl und in geplanten Aufgaben aus. Erneutes Verbinden setzt die Wahl neu.
 `GET /access` nennt die Vorgabe (`full_auto`), eine offene Wahl (`needs_consent`) und den Zustand
 des Zugriffsfensters (`access_window`, fehlt ohne Fenster). Unter Einstellungen → Verbindungen oder (+) → Full Auto einrichten
-fordert die Seite das Fenster am Computer an (`POST /access/ask {what: "access"}`).
+fordert die Seite das Fenster am Computer an (`POST /access/ask {what: "access"}`). Bei einer noch offenen Bestätigung
+führt der Eintrag unter (+) direkt zur Auswahl. Die Wahl von Vollzugriff oder Full Auto öffnet dort die zweite Frage.
+Ein Klick auf die Stufe allein erteilt keine dieser Freigaben. Der lokale Auftrag enthält `confirmed: true`, `consent: 2`
+und die Gerätekennung. Nach der Wahl gilt der gespeicherte Wert. Im Terminal muss auch das laufende Programm
+`full_auto: true` melden, bevor es Erfolg anzeigt.
 
 **Je Chat.** Der Ordnerknopf und (+) zeigen den Schalter auch im vorbereiteten Projekt und bei „Ganzer Computer“.
 Bei der ersten Nachricht und in bestehenden Chats übermittelt die Seite `project.follow_auto: true`, wenn

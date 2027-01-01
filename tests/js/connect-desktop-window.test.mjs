@@ -155,3 +155,16 @@ test("access can wait for an explicit choice without selecting a level", () => {
   expect(commands()).toEqual(["folder", "deny"]);
   expect(document.querySelector(".go").disabled).toBe(false);
 });
+
+test("a local access change opens the final confirmation directly without granting it", () => {
+  const { document, said, commands } = open({
+    access: true, name: "person@example.com", more: null, button: { text: "Save", command: "" },
+    choices: [{ title: "Whole computer", text: "Details", confirm: "Allow full access", command: "whole" }],
+  });
+  expect(commands()).toEqual(["deny"]);
+  document.querySelector(".choice").click();
+  expect(document.querySelector("h1").textContent).toBe("Allow full access?");
+  expect(document.activeElement).toBe(document.querySelector(".cancel"));
+  expect(commands()).toEqual(["whole", "deny"]);
+  expect(said.some(line => line.startsWith("do "))).toBe(false);
+});

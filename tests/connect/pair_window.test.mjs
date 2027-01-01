@@ -67,6 +67,7 @@ for (const lang of ["de", "en"]) {
       const saved = readDevice(paths);
       assert.equal(saved.account, account);
       assert.equal(accessOf(paths, saved).most, level);
+      assert.equal(accessOf(paths, saved).fullAuto, level === "all");
       assert.equal(accessOf(paths, saved).local().devices[0].id, key.id);
       assert.deepEqual(terminal, []);
       assert.deepEqual(reports, ["window", "access_window", ...(level === "all" ? ["all_window"] : [])]);
@@ -96,6 +97,15 @@ for (const choices of [["cancel"], ["mismatch"], ["close"], ["connect", "cancel"
     assert.match(printed.join(" "), /neue Zeile/);
   });
 }
+for (const steps of [true, false]) test("terminal confirmation reaches the saved grant, steps=" + steps, async t => {
+  const { paths, result, terminal } = await trial(t, [null], { steps, fallback: ["j", "j", "1", "j"] });
+  assert.equal(result, 0);
+  assert.match(terminal.at(-1), /löschen.*Internet/);
+  const grant = accessOf(paths, readDevice(paths));
+  assert.equal(grant.most, "all");
+  assert.equal(grant.fullAuto, true);
+});
+
 test("a failed window falls back once, with the number still to compare", async t => {
   const { terminal, result, reports, windows } = await trial(t, [null], { fallback: ["j", "j", "3"] });
   assert.equal(result, 0);

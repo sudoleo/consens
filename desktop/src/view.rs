@@ -566,6 +566,15 @@ mod tests {
         {"chat":"c3","request":"r3","provider":"claude","title":"Frage","hold":{"id":"h3","kind":"ask","choices":["a"]}}]}}"#;
 
     #[test]
+    fn merge_approval_names_the_actual_target() {
+        let data = ASKED.replace(r#""kind":"command""#, r#""kind":"command","once":true,"target":"develop""#);
+        let view = question(HOLD, &state(&data));
+        assert_eq!(view.button.text, "Nach develop übernehmen");
+        assert_eq!(view.cancel.text, "Abbrechen");
+        assert!(view.more.is_none());
+    }
+
+    #[test]
     fn setup_approval_applies_to_one_project() {
         let data = ASKED.replace(r#""kind":"command""#, r#""kind":"command","setup":true"#);
         let view = question(HOLD, &state(&data));

@@ -299,7 +299,10 @@ export class Access {
   asked() {
     const now = this.clock();
     for (const [id, { at }] of this.waiting) if (now - at > AWAY || now < at - WINDOW) this.waiting.delete(id);
-    if (this.question && now - this.question.at > WAIT) this.question = null;
+    if (this.question && now - this.question.at > WAIT) {
+      if (this.question.what === "access") this.windowStatus = "timeout";
+      this.question = null;
+    }
     return [...this.waiting.values()];
   }
 
@@ -314,6 +317,7 @@ export class Access {
     this.asked();
     if (this.question) no(409, "busy");
     this.mayAsk();
+    if (what === "access") this.windowStatus = "open";
     this.question = { what, at: this.clock() };
     this.onChange();
     return what;
@@ -528,7 +532,6 @@ export class Access {
   grant(level, folderAuto, consent) {
     if (!LEVELS.includes(level)) return false;
     let less = false;
-    if (this.question?.what === "access") this.question = null;
     this.save(({ most, folderAuto: before, wholeConfirmed }) => {
       if (folderAuto !== undefined && (most !== "folder" || level !== "folder")) no(409, "access_denied");
       less = Boolean(most) && above(most, level);
@@ -537,6 +540,8 @@ export class Access {
       less ||= (before && !next) || (wholeConfirmed && !whole);
       return { most: level, consent: consent === 2 ? 2 : 0, wholeConfirmed: whole, folderAuto: next, declined: [], ...(less ? { grantsVersion: randomBytes(16).toString("hex") } : {}) };
     });
+    if (this.question?.what === "access") this.question = null;
+    this.windowStatus = "ready";
     if (less) this.onLess();
     return true;
   }
@@ -590,6 +595,7 @@ export class Access {
   /** No to the question for access or a folder, or to a browser by its id. */
   decline(id = "") {
     if (id ? !this.waiting.delete(id) : !this.question) return false;
+    if (!id && this.question.what === "access") this.windowStatus = "cancelled";
     if (!id) this.question = null;
     this.save(({ declined }) => ({ declined: [...declined, this.clock()].slice(-2) }));
     return true;

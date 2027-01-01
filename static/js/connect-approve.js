@@ -413,6 +413,7 @@
         : error?.code === "declined" ? t("This was declined on {computer}. You can ask again in an hour.", { computer: connect.deviceName(id) })
           : t("{computer} didn’t answer. Try again.", { computer: connect.deviceName(id) });
     }
+    if (what === "access" && own.trouble) App.toast?.({ message: own.trouble, tone: "error" });
     connect.changed();
     watch();
   }

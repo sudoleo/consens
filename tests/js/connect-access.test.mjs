@@ -1411,7 +1411,7 @@ describe('reading what a computer sends', () => {
 describe('a computer that finds the folder by itself', () => {
   const PAGE = `<header class="app-mobile-header"><div class="app-top-actions"></div></header>
     <div class="chat-input-container"><div class="composer-lead"><button id="attachTrigger"></button></div>
-      <button id="attachPlaceOption" hidden><span class="attach-menu-label">Folder</span><span class="attach-menu-value"><span></span></span></button></div>`;
+      <button id="attachAutoOption" hidden></button><button id="attachPlaceOption" hidden><span class="attach-menu-label">Folder</span><span class="attach-menu-value"><span></span></span></button></div>`;
   const open = async ({ access = {}, has = null, ...more } = {}) => {
     const page = await boot({ body: PAGE, access: { auto_folder: true, ...access }, ...more });
     const { App, w } = page, d = w.document;
@@ -1424,6 +1424,15 @@ describe('a computer that finds the folder by itself', () => {
     };
     return { ...page, d, look };
   };
+  it('opens the local setup directly from + while confirmation is missing', async () => {
+    const { d, calls, look } = await open({ auto: 1, access: { consent: 2, needs_consent: true, full_auto: false, access_window: 'ready' },
+      answer: path => path === '/access/ask' ? [202, { asking: 'access' }] : null });
+    look();
+    const setup = d.getElementById('attachAutoOption');
+    expect(setup.hidden).toBe(false);
+    setup.click();
+    await vi.waitFor(() => expect(calls.filter(one => one.path === '/access/ask').map(one => one.body)).toEqual([{ what: 'access' }]));
+  });
   it('keeps the result of the access window for Settings', async () => {
     const { App } = await open({ auto: 1, access: { consent: 2, full_auto: false, access_window: 'cancelled' } });
     expect(App.connectAccess.of(DEVICE).accessWindow).toBe('cancelled');
