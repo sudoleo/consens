@@ -282,6 +282,8 @@ def test_a_chat_that_does_not_open_leaves_the_one_on_screen_in_its_place(page, l
     page.wait_for_timeout(700)
     place = page.evaluate("() => scrollY")
     assert 0 < place < page.evaluate("() => document.documentElement.scrollHeight - innerHeight") - 1000
+    # A chat kept on this device opens without the network too, once that copy is written. This is about one that is not there.
+    page.evaluate("() => { App.keptChats = { ...App.keptChats, view: async () => null }; }")
     line.turn("gone")
     row = page.locator("#bookmarksContainer .bookmark[data-id]").nth(1).bounding_box()
     page.mouse.click(row["x"] + 40, row["y"] + row["height"] / 2)
