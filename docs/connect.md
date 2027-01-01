@@ -537,6 +537,8 @@ nur zum Probieren.
   der persönliche Programme-Ordner als Alternative zum gemeinsamen Ordner.
   Die Kopie behält die Quarantänemarkierung und wird vor dem Tausch geprüft.
   Erst dann darf die laufende App nach eigener letzter Leerlaufprüfung enden.
+  Bei älteren Terminaldiensten ohne Leerlaufmeldung bleibt Connect in Betrieb.
+  Den Download nach der automatischen Aktualisierung des Dienstes erneut öffnen.
   Beide Verzeichnisse tauschen atomar ihre Plätze. Die alte Fassung bleibt
   bis zur Startmeldung in `.consens-install`. Falls die neue nicht startet und
   kein Prozess mehr läuft, tauscht der Download nach einer Minute zurück.

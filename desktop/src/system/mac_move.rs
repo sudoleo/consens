@@ -28,6 +28,7 @@ const TRIAL: &str = "--consens-trial";
 enum Issue {
     Busy,
     Unknown,
+    Service,
     Older,
     Permission,
     Space,
@@ -52,6 +53,8 @@ impl Issue {
         match (self, de) {
             (Self::Busy, true) => ("Download schließen?", "consens arbeitet noch. Öffne den Download erneut, sobald die Arbeit abgeschlossen ist.", "Download schließen"),
             (Self::Busy, false) => ("Close the download?", "consens is still working. Open the download again when all replies and projects have finished.", "Close download"),
+            (Self::Service, true) => ("Später zu consens wechseln?", "Connect läuft im Hintergrund weiter. Öffne den Download nach der automatischen Aktualisierung von Connect erneut.", "Download schließen"),
+            (Self::Service, false) => ("Switch to consens later?", "Connect is still running in the background. Open the download again after Connect updates automatically.", "Close download"),
             (Self::Unknown, true) => ("Download schließen?", "consens läuft noch. Beende die App nach der letzten Antwort und öffne den Download erneut.", "Download schließen"),
             (Self::Unknown, false) => ("Close the download?", "consens is still running. Quit the app after the last reply and open the download again.", "Close download"),
             (Self::Older, true) => ("Installierte App öffnen?", "Auf deinem Mac ist bereits diese oder eine neuere Version von consens installiert.", "consens öffnen"),
@@ -74,7 +77,7 @@ impl Issue {
         let (question, text, action) = self.message(de);
         let Some(class) = AnyClass::get(c"NSAlert") else { return };
         super::mac::to_front();
-        let close = matches!(self, Self::Busy | Self::Unknown);
+        let close = matches!(self, Self::Busy | Self::Unknown | Self::Service);
         // No default key equivalent. A Return intended for another window must not accept.
         let choice: isize = unsafe {
             let alert: Retained<AnyObject> = msg_send![class, new];
@@ -198,6 +201,7 @@ fn status(socket: &Path) -> Result<Option<Value>> {
     };
     match answer["busy"].as_bool() {
         Some(true) => Err(Issue::Busy),
+        None if answer["host"].is_null() && answer["version"].is_string() && answer["pid"].is_u64() => Err(Issue::Service),
         Some(false) if answer["update"]["holding"]["answers"].as_u64().unwrap_or_default() == 0 => Ok(Some(answer)),
         _ => Err(Issue::Unknown),
     }
@@ -516,7 +520,7 @@ mod tests {
         let socket = place.0.join("connect.sock");
         let listener = UnixListener::bind(&socket).unwrap();
         let other = std::thread::spawn(move || {
-            for response in [json!({"busy":true}), json!({}), json!({"host":"desktop","pid":88,"parent":3,"busy":false}), json!({"error":"busy"})] {
+            for response in [json!({"busy":true}), json!({}), json!({"version":"1.17.19","pid":77}), json!({"host":"desktop","pid":88,"parent":3,"busy":false}), json!({"error":"busy"})] {
                 let (mut client, _) = listener.accept().unwrap();
                 let mut line = String::new();
                 BufReader::new(&client).read_line(&mut line).unwrap();
@@ -530,6 +534,7 @@ mod tests {
         });
         assert_eq!(status(&socket), Err(Issue::Busy));
         assert_eq!(status(&socket), Err(Issue::Unknown));
+        assert_eq!(status(&socket), Err(Issue::Service));
         assert_eq!(release(&socket, true), Err(Issue::Busy));
         other.join().unwrap();
     }
@@ -538,7 +543,7 @@ mod tests {
     fn installation_errors_offer_one_action_in_both_languages() {
         assert_eq!(Issue::from(std::io::Error::from_raw_os_error(libc::ENOSPC)), Issue::Space);
         assert_eq!(Issue::from(std::io::Error::from_raw_os_error(libc::EACCES)), Issue::Permission);
-        for issue in [Issue::Permission, Issue::Space, Issue::Backup, Issue::Busy, Issue::Older, Issue::Different, Issue::Start, Issue::Unknown] {
+        for issue in [Issue::Permission, Issue::Space, Issue::Backup, Issue::Busy, Issue::Older, Issue::Different, Issue::Start, Issue::Unknown, Issue::Service] {
             for de in [true, false] {
                 let (title, text, action) = issue.message(de);
                 assert!(title.ends_with('?') && !text.contains('?') && action.contains(' '));
