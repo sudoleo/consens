@@ -488,12 +488,18 @@ test("a Stop counts at once, also while it is still asked who is signed in, and 
     let opened = 0;
     drivers[provider].open = (options) => { opened += 1; return open.call(drivers[provider], options); };
     let answer;
-    drivers[provider].whose = async () => { await new Promise((resolve) => { answer = resolve; }); return whose(); };
+    // The message finds no quiet moment to learn it before the check has to ask as well.
+    let restless = kind === "check" ? 4 : 0;
+    drivers[provider].whose = async () => {
+      if (restless) { restless -= 1; person.mark += 1; } else await new Promise((resolve) => { answer = resolve; });
+      return whose();
+    };
     person.mark += 1;
-    const asked = server.ask("POST", "/agent", question(chat, "hi", kind === "check" ? wish({ depth: "answer" }) : {}));
+    const sent = question(chat, "hi", kind === "check" ? wish({ depth: "answer" }) : {});
+    const asked = server.ask("POST", "/agent", sent);
     await until(() => answer);
     if (kind === "check") await asked;
-    const { request } = app.runs.of(chat)[0];
+    const request = app.runs.of(chat)[0]?.request || sent.client_request_id;
     await server.ask("POST", `/agent/chats/${chat}/requests/${request}/stop`, {});
     await until(() => app.runs.idle);
     answer();
@@ -529,6 +535,7 @@ test("a click asks whoever is signed in then, also where somebody else wrote the
   const person = await inTerminal(all, "claude");
   const { turn } = (await server.ask("POST", "/agent", question(chat, "hi"))).frames.at(-1).data;
   person.id = "b";
+  await all.app.providers.refresh("claude");
   await server.ask("POST", `/agent/chats/${chat}/turns/${turn.id}/review`, { client_request_id: "click-1", model_id: OPUS, reasoning_effort: "default", findings_to_agent: true });
   const { agent_review: review } = await settled(all, chat);
   assert.deepEqual([asks(all, "claude", "review"), asks(all, "claude", "mend"), review.status, claude.log.length], [1, 0, "succeeded", 2]);
@@ -543,6 +550,7 @@ test("a terminal sign-in during opening interrupts the question until the person
   const first = await say("first");
   assert.equal((await say("second")).id, first.id);
   person.id = "b";
+  await app.providers.refresh("claude");
   const third = await say("third");
   assert.deepEqual([third.session, third.text.includes("first"), app.store.get(chat).sessions.claude.who], ["", true, "b"]);
   // While its program opens, which is another moment.

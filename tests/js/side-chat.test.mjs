@@ -51,7 +51,7 @@ function boot({ side = null, plan = false, knows = true, signs = false, ready = 
           getSelectedConversationBasis: () => ({ currentTurn: { agent_settings: { model_id: "m0" } } }) },
         connect: { chat: () => (plan ? { device: "mac" } : null), knows: () => knows, signs: () => signs, aside: vi.fn(),
           fetch: (...request) => (plan ? window.fetch(...request) : null), subscribe: listener => { listeners.push(listener); } },
-        connectAccess: { ready: vi.fn(async () => ready) },
+        connectAccess: { ready: vi.fn(async () => ready), unproven: () => "" },
         withRequestDeadline: (operation, { signal } = {}) => operation(signal || new window.AbortController().signal, () => {}),
         agentLive: { sequence: () => ({ accept: () => true, last: 0 }), watch: options => {
           let end;

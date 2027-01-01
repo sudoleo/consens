@@ -15597,9 +15597,11 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   `POST /providers/chatgpt/login` steuert mit `start`, `reopen` und `cancel` einen einzelnen Versuch
   (`pending` mit optionalem `downloading`), während der aktive Zugang weiter für Nachrichten und Limits gilt.
   `query-send.js` hält die Geräteliste beim Klick fest. `agent-chat.js` und `connect-outbox.js`
-  behalten die ChatGPT-Kennung `sign_in` auch bei verzögertem Versand. `connect.js` sendet sie im
-  Nachrichtenkörper vor der Signatur. Relay und `connect/api.mjs` weisen Abweichungen vor Beginn mit
-  `sign_in_changed` zurück. Die Seite lädt den Stand neu und stellt den Entwurf wieder her.
+  behalten die gezeigten Konten (`connect.signIn`: ChatGPT-Anmeldung und Claude-Konto) als `sign_in` auch bei
+  verzögertem Versand. `connect.js` sendet sie im Nachrichtenkörper vor der Signatur. Relay (`_other_account`) und
+  Programm (`recheck`, `unlike` in `connect/providers/index.mjs`) weisen Abweichungen vor Beginn mit
+  `<anbieter>_account_changed` oder `<anbieter>_account_new` zurück. Die Seite lädt den Stand neu (`connect.heard`),
+  nennt Anbieter und Grund und stellt den Entwurf wieder her.
   `connect.fetch` bestimmt bei Antwortwahl und Kürzen das Konto vor der Autorisierung.
   `agreed.mjs` hält die bestätigten Helferkonten für `planned.mjs` und `later.mjs` fest.
   Automatische Fortsetzungen übernehmen die ursprüngliche Zuordnung.

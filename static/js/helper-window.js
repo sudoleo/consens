@@ -487,8 +487,7 @@
       own.mail.unread.set(item.noteId, item);
     } else {
       item.state = status === 200 ? "waiting" : "failed";
-      if (code === "sign_in_changed") item.why = App.connect.card({ code }, { device: own.device }).body;
-      else if (code === "too_many_notes") item.why = App.t("Too many messages waiting.");
+      if (code === "too_many_notes") item.why = App.t("Too many messages waiting.");
       else if (code === "not_possible") item.why = App.t("This helper cannot take messages.");
       else if (status === 409 && !item.why) item.why = App.t("Not sent. Try again.");
     }

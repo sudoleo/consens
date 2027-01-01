@@ -36,7 +36,9 @@ FILE_HEADERS = {**HEADERS, "Content-Disposition": "attachment"}
 # Every refusal of the server itself. The page words most of them again from
 # the code, with the computer's name.
 REFUSALS = {
-    "sign_in_changed": {"status": 409, "error": "Nothing was sent. Reload the page and check the ChatGPT account."},
+    "sign_in_changed": {"status": 409, "error": "Reload the page and check the ChatGPT account."},
+    **{f"{plan}_account_{how}": {"status": 409, "error": "Nothing was sent. Check the account, then try again."}
+       for plan in ("chatgpt", "claude") for how in ("changed", "new")},
     "device_offline": {"status": 503, "error": "Your computer is not reachable right now."},
     "busy": {"status": 429, "error": "Your computer is busy with other requests. Try again in a moment."},
     "too_large": {"status": 413, "error": "This is too large to send to your computer."},

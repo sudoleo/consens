@@ -164,6 +164,21 @@ def _legacy_registration(line, said, previous):
         current["sign_in"] = old.get("sign_in")
     current["sign_in"] = current.get("sign_in") or secrets.token_hex(12)
 
+
+def _other_account(line, providers, shown):
+    """"" or why a message waits: the accounts of the page at the click, "<sign-in to ChatGPT>.<account of
+    Claude>", against those of this line. The same rule as in connect/providers/index.mjs (unlike), for
+    programs that do not compare by themselves."""
+    then = (shown if isinstance(shown, str) else "").split(".")
+    codes = []
+    for place, (plan, field) in enumerate((("chatgpt", "sign_in"), ("claude", "subscription"))):
+        now = line.providers.get(plan, {}).get(field) if plan in providers else None
+        before = then[place] if place < len(then) else ""
+        if (now and now != before) or (plan == "chatgpt" and line.changing and plan in providers):
+            codes.append(f"{plan}_account_{'changed' if before else 'new'}")
+    return min(codes, key=lambda code: code.endswith("new"), default="")
+
+
 # The computer balances the user's own plans (connect/balancer.mjs).
 _PLAN_AUTO = "plan:auto"
 _PLAN_MODEL = re.compile(rf"plan:{connect_access.ONE_OF_THEM}:[^\s]{{1,140}}")
@@ -1512,11 +1527,11 @@ async def pass_through(request: Request, device_id: str, path: str):
         elif route.pattern == "agent" and fields.get("recover_only") is True:
             placing = False
     if placing:
-        tag = line.providers.get("chatgpt", {}).get("sign_in") if "chatgpt" in providers else None
-        if line.changing or fields.get("sign_in") != tag:
+        code = _other_account(line, providers, fields.get("sign_in"))
+        if code:
             if allowed:
                 _withdraw(uid, device_id, allowed, over=False)
-            return refuse("sign_in_changed")
+            return refuse(code)
         line.placing += 1
     exchange = None
     gone = asyncio.ensure_future(until_gone(request.receive))

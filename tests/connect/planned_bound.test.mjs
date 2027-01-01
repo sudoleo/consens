@@ -86,6 +86,8 @@ test("a change of its words confirms no other account, and run now does not eith
   const person = await signing(setup);
   const { json: { task } } = await plan();
   person.id = "b";
+  const early = await change(task.id, { text: "hi again", enabled: true });
+  assert.deepEqual([early.status, early.json.code], [409, "claude_account_changed"], "the page still showed the other account");
   assert.equal((await change(task.id, { text: "hi again", enabled: true })).status, 200);
   const run = await browser.send(server, `POST /planned/${task.id}/run`, { request: "click-1" });
   assert.deepEqual([run.status, run.json.code, drivers.claude.log.length], [409, "account_changed", 0]);

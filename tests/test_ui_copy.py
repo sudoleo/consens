@@ -92,7 +92,7 @@ SIGN_IN_ELSEWHERE = {
     "You’re signed in to Claude Code. The models couldn’t be confirmed yet.",
     "Claude Code is signed in, but Connect can’t confirm a paid Claude plan. Check your plan or choose another account.",
     "Sign in with OpenAI", "consens opens OpenAI’s sign-in page on {computer}. Your chats stay here.",
-    "Sign in with OpenAI on {computer}.", "ChatGPT sign-in changed",
+    "Sign in with OpenAI on {computer}.", "{provider} sign-in changed",
     "No reply yet. Cancel the sign-in and try again.",
     "Couldn’t confirm the cancellation. Open the sign-in and try again.",
     "Signed in, but nothing’s happening?", "Claude isn’t signed in on this computer yet.",

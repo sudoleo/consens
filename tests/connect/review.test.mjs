@@ -273,8 +273,9 @@ test("no objection, a used-up plan, a sign-in that ended and a reply that is non
   assert.equal(drivers.chatgpt.log.length, 3, "nor by a click, as long as it is known to be used up");
   app.providers.outcome("chatgpt", { k: "done" }, Infinity);
   app.providers.report("chatgpt", [{ window: "five_hour", used: 0, resets_at: 1_900_000_000 }]);
-  drivers.chatgpt.signedIn = false;
   assert.equal((await read("logout")).frame.data.code, "signed_out");
+  drivers.chatgpt.signedIn = false;
+  assert.equal((await server.ask("POST", address, { ...click(), client_request_id: "later" })).json.code, "signed_out");
 });
 
 test("a review stopped by a full window leaves the plan ready for a manual question", async (t) => {
@@ -454,9 +455,11 @@ test("a program that closes begins nothing any more, whoever was still waiting",
   await app.providers.refresh();
   let look;
   const looked = new Promise((resolve) => { look = resolve; });
-  app.providers.seen = () => looked;
+  let waits = 0;
+  app.providers.seen = () => { waits += 1; return looked; };
   const ask = (path, body) => app.api.handle({ route: app.api.match("POST", path), body: Buffer.from(JSON.stringify(body)) });
   const waiting = [ask(address, second), ask("/agent", question(chat, "hi", { model_id: CHATGPT }))];
+  await until(() => waits === 2);
   drivers.chatgpt.signedIn = true;
   await app.providers.refresh();
   const stopped = app.stop();

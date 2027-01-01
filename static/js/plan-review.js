@@ -245,14 +245,13 @@
       case "device_offline": return t("{computer} isn’t reachable.", vars);
       case "device_unknown": case "proof_required": return t("Allow this device on {computer} first.", vars);
       case "proof_expired": return t("The confirmation for this check expired. Try again.");
-      case "sign_in_changed": return App.connect.card(problem, { device: check.device }).body;
       case "busy": case "provider_busy": return t("There is too much going on right now. Try again in a moment.");
       case "too_large": return t("This answer is too long to be checked.");
       case "disk_full": return `${t(App.connect.card({ code: "disk_full", plan: check.writer }, { device: check.device }).title)}.`;
       case "interrupted": return t("The check was interrupted.");
       case "review_unreadable": return t("The review from {provider} couldn’t be read. The answer is unchanged.", { provider: checkedByPlan(check) ? vars.provider : "consens" });
       case "disabled": case "model_unavailable": return t("No other AI can check this answer right now.");
-      default: return t("The check didn’t work.");
+      default: return App.connectAccess?.unproven(check.device, problem.code) || t("The check didn’t work.");
     }
   }
 
@@ -710,8 +709,7 @@
         response.body?.cancel().catch(() => {});
         return undefined;
       }
-      const data = await App.readJson(response);
-      if (data?.code === "sign_in_changed") await App.connect.load({ force: true, afterPairing: true });
+      const data = await App.connect.heard(await App.readJson(response));
       if (!response.ok) throw App.httpError(response, data);
       return read(data.review, check.answer) || undefined;
     }, { timeoutMs: 30000 });

@@ -347,7 +347,13 @@ providers: {claude: Provider, chatgpt: Provider, gemini: Provider}}`
   Auch Fortsetzen, Wiederholen, parallele Antworten, Automatik, Nebenchat und Gegenprüfungen zählen.
   Bei Antwortauswahl und Kürzen erfasst `connect.fetch` die Anmeldung vor der Browserautorisierung.
   Eine reine Pause und reine Projektanweisungen enthalten kein zusätzliches Kontofeld.
-  Bei Abweichung oder fehlender Kennung trotz aktiver Anmeldung folgt `409 sign_in_changed`.
+  `connect.signIn` nennt beide Konten in einem Wort, `<sign_in von ChatGPT>.<subscription von Claude>`.
+  Was die Seite nicht kennt, bleibt darin leer. Vor dem Vergleich fragt das Programm nach, sobald die
+  Anmeldedateien sich geändert haben. Ein Wechsel im Terminal zählt damit auch, bevor ihn jemand bemerkt hat.
+  `chatgpt_account_changed` und `claude_account_changed` (409) bedeuten ein anderes Konto,
+  `chatgpt_account_new` und `claude_account_new` eines, das erst nach dem Klick bestätigt wurde.
+  Ist ein Konto gerade abgemeldet oder abgelehnt, ist das kein Wechsel: Wer dieses Abo fragt, bekommt dessen
+  eigenen Grund. Alle erlaubten Abos zählen, auch wenn nur ein Helfer sie später nutzen könnte.
   Der Entwurf bleibt erhalten. Erneut senden ist eine neue Wahl. `recover_only` liest nur.
   Helfer übernehmen den Stand ihres Auftrags. Beim Anlegen und Fortsetzen einer geplanten
   Aufgabe werden auch die Identitäten der für Helfer verfügbaren Anbieter lokal festgehalten.

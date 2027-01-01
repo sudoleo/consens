@@ -2515,12 +2515,16 @@
     if (agreed && sameUser(user)) await change(device, "POST", "/providers/chatgpt/logout", undefined, "Signing out didn’t work. Try again.");
   }
 
+  // Also for connect-doctor.js, which only opens from here.
+  const confirmSwitch = computer => App.confirm({ title: "Use another ChatGPT account?", confirmLabel: "Sign in with OpenAI",
+    body: t("consens opens OpenAI’s sign-in page on {computer}. Your chats stay here.", { computer }) });
+
   async function switchAccount(id, opener = null) {
     const user = connect.user();
     const device = connect.devices().find(item => item.id === id);
     if (!device?.providers.chatgpt || device.providers.chatgpt.busy) return;
     if (!canSwitch(device)) return canUpgrade(device) ? update(id) : undefined;
-    const agreed = await App.confirmConnectSwitch(device.name);
+    const agreed = await confirmSwitch(device.name);
     if (!agreed || user !== connect.user() || !connect.devices().some(item => item.id === id && item.online && canSwitch(item) && !item.providers.chatgpt?.busy)) return;
     open({ opener, plan: "chatgpt", device: id, switching: true });
     login("chatgpt", id);
@@ -2652,7 +2656,7 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", watch, { once: true });
   else watch();
 
-  App.connectSetup = Object.freeze({ open, openFromAddress, update, switchAccount, usePlan: choosePlan, handOver, begun, resumeHandover, expiredReturn, newPairing, cancelCode });
+  App.connectSetup = Object.freeze({ open, openFromAddress, update, switchAccount, confirmSwitch, usePlan: choosePlan, handOver, begun, resumeHandover, expiredReturn, newPairing, cancelCode });
   // What the computers said before this file was here.
   if (connect.status() === "ready") {
     showActiveAccount();

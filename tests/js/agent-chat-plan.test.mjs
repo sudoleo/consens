@@ -864,7 +864,7 @@ describe('a message on the own plan', () => {
     field.value = 'And the rent?';
     w.App.agentChat.steer();
     await vi.waitFor(() => expect(notes).toHaveLength(1));
-    expect(notes[0]).toEqual({ text: 'And the rent?', note_id: expect.stringMatching(/^[0-9a-f]{12}$/) });
+    expect(notes[0]).toEqual({ sign_in: '.', text: 'And the rent?', note_id: expect.stringMatching(/^[0-9a-f]{12}$/) });
     end();
     await running;
     await vi.waitFor(() => expect(field.value).toBe('And the rent?'));

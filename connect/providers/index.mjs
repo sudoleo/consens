@@ -543,8 +543,7 @@ export class Providers {
       && ["models_unavailable", "network_unreachable"].includes(found.detail));
     if (found.state === "ready" && !found.models?.length && !found.detail) status.detail = found.models ? "models_empty" : "models_unavailable";
     // The local owner stays here. Two consens accounts or two providers cannot compare their tags.
-    const subscription = !local && this.scope && owner && found.state === "ready"
-      ? createHmac("sha256", this.scope).update(`${id}:${owner}`).digest("hex").slice(0, 24) : "";
+    const subscription = !local && found.state === "ready" ? this.accountTag(id, owner) : "";
     // A successful sign-in can keep the same workspace. The tab may have missed signing_in.
     if (id === "chatgpt") status.sign_in = this.registrationTag(registration);
     // Not by its state before: an answer may have used the plan up during the look, and one look that failed knows nothing of the limit.
@@ -627,6 +626,33 @@ export class Providers {
   currentRegistration() {
     const active = this.drivers.chatgpt.account?.registration;
     return !this.drivers.chatgpt.account || Boolean(active && this.states.chatgpt.sign_in === this.registrationTag(active));
+  }
+
+  /** A switch in a terminal shows in the files at first. Asked before `unlike`, or it would compare with the account from before. */
+  async recheck() {
+    await Promise.all(["chatgpt", "claude"].filter((id) => this.allowed.includes(id) && this.drivers[id]).map((id) => this.fresh(id)));
+  }
+
+  /**
+   * The accounts a page showed at the click, as "<sign-in to ChatGPT>.<account of Claude>", against those here now:
+   * "" or the code of the refusal. Only another account is a switch. One that is signed out or refused at the moment
+   * gives its own reason where it is used, and no helper gets a later one (`strayed` in runs.mjs).
+   */
+  unlike(shown) {
+    const then = typeof shown === "string" ? shown.split(".") : [];
+    const codes = ["chatgpt", "claude"].map((id, at) => {
+      if (!this.allowed.includes(id) || !this.drivers[id]) return "";
+      const { state, sign_in, subscription } = this.states[id];
+      const open = ["ready", "limited"].includes(state) && (id === "chatgpt" ? sign_in : subscription);
+      const now = id === "chatgpt" ? this.registrationTag(this.drivers[id].account?.registration) || open : open || this.accountTag(id, this.who[id]);
+      if (then[at]) return now && now !== then[at] ? `${id}_account_changed` : "";
+      return open ? `${id}_account_new` : "";
+    }).filter(Boolean);
+    return codes.find((code) => code.endsWith("changed")) || codes[0] || "";
+  }
+
+  accountTag(id, owner) {
+    return this.scope && owner ? createHmac("sha256", this.scope).update(`${id}:${owner}`).digest("hex").slice(0, 24) : "";
   }
 
   /**
