@@ -6,7 +6,7 @@
 // (connect-folders.js). They are looked at and begun on pages of their own
 // (projects-page.js, all of them; project-page.js, one). The list of chats has
 // neither a project nor its chats: the entry Projects above it says when one
-// works, needs the person or has something new. This module keeps the projects and does what is done with
+// works, needs the person or has something new; one that is pinned has a row of its own there (sidebar-pins.js). This module keeps the projects and does what is done with
 // them: begin a chat or a whole project, rename, delete with Undo, move a chat
 // in or out. A folder is the computer's: it can only be hidden, and it is
 // never filled from here, for a chat that has begun keeps the folder it works
@@ -42,14 +42,14 @@
 //   ordered()            the person's own projects, newest first
 //   arrange(list, chats) both kinds with their rows, as the list just found them
 //   told({inside})       the rows say how their chats stand: the entry of the sidebar and the pages follow;
-//                        inside: the open chat has no row of its own, so the entry is marked for it
+//                        inside: the project of the open chat, which has no row of its own, so the project is marked
 //   all()                both kinds, {id, name, hint, folder}
 //   stateOf(id)          "needs" the person, "works", "waits" while nothing in it does, "done" and not seen yet, or ""
 //   standing(id)         how one chat stands itself, without what it gave to others
 //   nowOf(id, state)     that state as it is true right now: "away" for work on a computer that cannot be reached
 //   halted(id)           this project chat has said nothing since one of its tasks was stopped
 //   known(id), nameOf(id), heard()   heard: consens has named the projects
-//   titled(id, title, source)   a chat was given its title, perhaps before it stands in the list
+//   titled(id, title, source, topic)   a chat was given its title, perhaps before it stands in the list
 //   bring(id), hasChats(id), onPage(id)   all chats of the project whose page is open, whether they are here, and
 //                        whether that page was the last one open
 //   hasInstructions(id), setInstructions(id, on), request(method, path, body),
@@ -82,6 +82,7 @@
 //   newChat(id), startLead(id), leads()   a new chat there, one that becomes the project chat with its first
 //                        message, and whether the next message is that one
 //   rename(id, name), remove(id, {keyboard}), takeOut(id, {keyboard})   the last two with Undo; a folder is only hidden
+//   pinned(id), pin(id, on)   whether it stands in the sidebar; a folder does so in this browser alone
 //   menus                what a menu of projects is made of (project-menu.js)
 //   placed(), usedAt(id) all of it, for the next start (kept-chats.js)
 //   settle()             sends every deletion still offering its Undo;
@@ -141,7 +142,8 @@
     return (Array.isArray(list) ? list : []).filter(project => project && typeof project.id === "string"
       && typeof project.name === "string" && project.name && !seen.has(project.id) && seen.add(project.id))
       .map(project => ({ id: project.id, name: project.name, created_at: project.created_at || "",
-        instructions: project.instructions === true, ...(project.auto === true ? { auto: true } : {}) }));
+        instructions: project.instructions === true, ...(project.auto === true ? { auto: true } : {}),
+        ...(typeof project.pinned_at === "string" && project.pinned_at ? { pinned_at: project.pinned_at } : {}) }));
   }
 
   function find(id) {
@@ -235,21 +237,17 @@
 
   // What matters most of all projects, with the signs a chat's row has.
   const ENTRY = Object.freeze({ needs: "Projects, one needs you", works: "Projects, one is working", done: "Projects, one has something new" });
-  const TICK = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.6l3.2 3.2L13 4.8"/></svg>';
-  function told({ inside = false } = {}) {
+  function told({ inside = "" } = {}) {
     const entry = document.getElementById("sidebarProjects"), list = all();
+    // A pinned one says itself how it stands, so the entry speaks for the others.
+    const pins = list.filter(({ id }) => pinnedAt(id)).sort((one, other) => pinnedAt(one.id) - pinnedAt(other.id) || one.id.localeCompare(other.id));
+    App.sidebarPins?.render(pins.map(project => ({ ...project, state: stateOf(project.id) })), inside);
     if (entry) {
-      const none = !list.length && !offered, states = new Set(list.map(({ id }) => stateOf(id)));
+      const none = !list.length && !offered, states = new Set(list.filter(({ id }) => !pinnedAt(id)).map(({ id }) => stateOf(id)));
       const state = Object.keys(ENTRY).find(one => states.has(one)) || "";
       if (entry.hidden !== none) entry.hidden = none;
-      if (entry.classList.contains("is-around") !== inside) entry.classList.toggle("is-around", inside);
-      const sign = entry.querySelector(".sidebar-tasks-sign");
-      if ((sign.dataset.state || "") !== state) {
-        sign.dataset.state = state;
-        sign.classList.toggle("is-waiting", state === "needs");
-        sign.classList.toggle("spinner", state === "works");
-        sign.innerHTML = state === "done" ? TICK : "";
-      }
+      entry.classList.toggle("is-around", Boolean(inside) && !pinnedAt(inside));
+      App.sidebarPins?.sign(entry.querySelector(".sidebar-tasks-sign"), state);
       const label = App.t(ENTRY[state] || "Projects");
       if (entry.getAttribute("aria-label") !== label) entry.setAttribute("aria-label", label);
     }
@@ -257,16 +255,18 @@
     window.dispatchEvent(new CustomEvent("consensio:projects"));
   }
 
-  // The title its first chat gets names a project that began with a message. A computer's chat is called by its first
+  // The title its first chat gets names a project that began with a message: the topic in a few words that comes with it
+  // (connect/naming.mjs), else the title itself. A chat at consens has given its project the topic by then
+  // (bookmarks.py _name_project). A computer's chat is called by its first
   // words until then, and its list does not say which of the two it is. A task is no first chat, however early it ended.
   const naming = new Set();
   // Titles that come while the first answer is still written: its chat stands in the list only once that is over.
   const titles = new Map();
   const AGAIN_MS = 5000, TRIES = 3;
   const tries = new Map();
-  function titled(id, title, source = "generated") {
+  function titled(id, title, source = "generated", topic = "") {
     if (!title || !projects.some(project => project.auto)) return;
-    titles.set(id, { id, title, title_source: source });
+    titles.set(id, { id, title, title_source: source, topic });
     nameByTitle();
   }
   function firstOf(id) {
@@ -281,7 +281,7 @@
       const first = firstOf(project.id), title = String(first?.title || "").replace(/\s+/g, " ").trim();
       if (!title || !(bare(first.id) ? !plain(title).startsWith(plain(project.name)) : first.title_source === "generated")) continue;
       naming.add(project.id);
-      call("PATCH", `/projects/${encodeURIComponent(project.id)}`, { name: title.slice(0, NAME_CHARS), auto: true }).then(data => {
+      call("PATCH", `/projects/${encodeURIComponent(project.id)}`, { name: (first.topic || title).slice(0, NAME_CHARS), auto: true }).then(data => {
         const [named] = clean([data.project]), kept = find(project.id);
         if (!named || !kept) return;
         delete kept.auto;
@@ -529,7 +529,7 @@
     const before = JSON.stringify(projects);
     const there = named(list), own = projects.filter(project => unsaved.has(project.id));
     projects = [...there.filter(project => find(project.id) || !pendingDeletes.has(project.id))
-      .map(project => { const has = find(project.id) || {}; delete has.auto; return Object.assign(has, project); }), ...own];
+      .map(project => { const has = find(project.id) || {}; delete has.auto; delete has.pinned_at; return Object.assign(has, project); }), ...own];
     if (JSON.stringify(projects) === before) return;
     sync();
     syncHero();
@@ -875,6 +875,46 @@
     named();
   }
 
+  // ---- In the sidebar -----------------------------------------------------------
+
+  function pinnedAt(id) {
+    return folders.has(id) ? App.connectFolders.pinnedAt?.(id) || 0 : App.chatList?.toTime?.(find(id)?.pinned_at) || 0;
+  }
+  const pinning = new Set();
+  async function pin(id, on) {
+    if (Boolean(pinnedAt(id)) === on || !about(id)) return;
+    // Below the others, also where a clock goes wrong.
+    const at = Math.max(Date.now(), ...all().map(project => pinnedAt(project.id) + 1));
+    const show = () => { sync(); if (on) App.sidebarPins?.reveal(id); };
+    if (folders.has(id)) {
+      App.connectFolders.pin(id, on ? at : 0);
+      show();
+      return;
+    }
+    const put = time => { const project = find(id); if (project) { delete project.pinned_at; if (time) project.pinned_at = time; } };
+    let there = find(id).pinned_at || "";
+    put(on ? new Date(at).toISOString() : "");
+    show();
+    // One request at a time: the last wish counts, however fast it changes.
+    if (pinning.has(id)) return;
+    pinning.add(id);
+    try {
+      await made(id);
+      while (find(id) && Boolean(find(id).pinned_at) !== Boolean(there)) {
+        const { project } = await call("PATCH", `/projects/${encodeURIComponent(id)}/pin`, { pinned: !there });
+        there = project?.pinned_at || "";
+        if (Boolean(find(id)?.pinned_at) === Boolean(there)) put(there);
+      }
+    } catch (error) {
+      if (error.stale || lost(id, error)) return;
+      put(there);
+      popup(there ? "This project couldn’t be unpinned. Try again." : "This project couldn’t be pinned. Try again.");
+    } finally {
+      pinning.delete(id);
+    }
+    sync();
+  }
+
   // ---- Deleting, with Undo -----------------------------------------------------------
 
   function remove(id, { keyboard = false } = {}) {
@@ -1109,6 +1149,7 @@
     pendingDeletes.clear();
     unsaved.clear();
     naming.clear();
+    pinning.clear();
     titles.clear();
     tries.clear();
     clearTimeout(nameless);
@@ -1120,7 +1161,7 @@
   App.chatProjects = Object.freeze({
     adopt, renew, placedElsewhere, hasChats: id => loaded.has(id), onPage: id => id === paged, ordered, all, known, nameOf, titled, stateOf, standing, nowOf, halted, bring, hasInstructions, setInstructions, request: call, lost, folderGlyph, arrange, told, dressFolders, forgetFolders, usedAt: id => used.get(id) || 0,
     homeOf, handsOut: id => metaOf(id)?.coordinates === true, placeOf: placeFor, standsIn, glance, guiding, guide, placed: () => Object.fromEntries(placed), absent, file, join, left, heard: () => heard,
-    choices, showPicker, pickFor, closePicker: closeMenu, move, armed: () => armedId, startsIn: () => startsIn, toDraft, about, chatsOf, leadOf, mainOf, canLead, newChat: newChatIn, rename, remove, takeOut,
+    choices, showPicker, pickFor, closePicker: closeMenu, move, armed: () => armedId, startsIn: () => startsIn, toDraft, about, chatsOf, leadOf, mainOf, canLead, newChat: newChatIn, rename, pinned: id => pinnedAt(id) > 0, pin, remove, takeOut,
     menus: { openAt, menuItem, place, close: closeMenu, openAtButton: () => openMenu?.button || null }, startLead, leads, disarm, startNew, begin, made, sketch, awaited, unsaved: id => unsaved.has(id),
     // Where the next new chat works is the project's.
     fixes: () => Boolean(armedId || armedLead || armedFolder), settle: settleDeletes, reset, icons: ICONS,

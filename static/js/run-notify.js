@@ -274,7 +274,9 @@
     const ids = new Set();
     for (const run of runs) {
       ids.add(run.runId);
-      const now = App.tabStatus?.state?.(run) || null;
+      const state = App.tabStatus?.state?.(run) || null;
+      // Done, and the answer leaves something to decide.
+      const left = state === "ready" && App.openQuestions?.of(run.bookmark?.id).length > 0, now = left ? "asking" : state;
       const was = seen.get(run.runId);
       const hold = KIND[now] === "waiting" ? `hold:${run.metadata?.hold?.id || ""}` : null;
       const current = hold || now;

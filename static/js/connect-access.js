@@ -1024,6 +1024,7 @@
   function changes(body, turn) {
     results(body, turn);
     App.connectMore?.under(body, turn); // below its files
+    App.openQuestions?.under(body, turn);
   }
   function results(body, turn) {
     App.connectProjects?.under(body, turn);

@@ -812,6 +812,15 @@
    "{count} steps in the browser",
    "{tool} needs a sign-in"
   ],
+  "open-questions": [
+   "Choose this chat’s model again to answer here.",
+   "Close this question",
+   "Not sent. This has already been answered.",
+   "Open questions",
+   "Other answer…",
+   "Question closed.",
+   "This has already been answered."
+  ],
   "answer-ended-early": [
    "1 answer",
    "Agent model is not configured.",
@@ -1787,7 +1796,11 @@
   "projects": [
    "A project keeps the chats on one topic together, with instructions that apply to all of them.",
    "A project needs a name.",
+   "Back to projects",
    "Invalid project id.",
+   "Last used on {day}",
+   "Last used today",
+   "Last used yesterday",
    "New project",
    "Project name",
    "Project options",
@@ -1796,7 +1809,14 @@
    "Projects, one is working",
    "Projects, one needs you",
    "That project no longer exists.",
+   "The project could not be pinned.",
+   "This project couldn’t be pinned. Try again.",
    "Your projects hold 2,000 chats from your computers. Take some out first."
+  ],
+  "pin-project": [
+   "Pin to sidebar",
+   "Pinned projects",
+   "Unpin from sidebar"
   ],
   "project-page": [
    "1 not finished",
@@ -1896,6 +1916,7 @@
    "These chats couldn’t be moved. Try again.",
    "This chat couldn’t be moved. Try again.",
    "This project couldn’t be deleted. Try again.",
+   "This project couldn’t be unpinned. Try again.",
    "This project’s chats couldn’t be loaded. Try again.",
    "You have 100 projects. Delete one to make another."
   ],
@@ -6069,6 +6090,10 @@
   "static/js/sidebar-drafts.js": [
    "drafts"
   ],
+  "static/js/sidebar-pins.js": [
+   "pin-project",
+   "projects"
+  ],
   "static/js/sidebar-quota.js": [
    "allowance",
    "plan-models-limits"
@@ -6216,10 +6241,17 @@
   "static/js/order-tasks.js": [
    "project-chat"
   ],
+  "static/js/open-questions-card.js": [
+   "open-questions"
+  ],
+  "static/js/open-questions.js": [
+   "open-questions"
+  ],
   "static/js/project-page.js": [
    "project-page"
   ],
   "static/js/project-menu.js": [
+   "pin-project",
    "project-page",
    "manage-project",
    "project-instructions"

@@ -624,7 +624,7 @@ def turn_detail(turn_id: object, data: object, model_answers: dict[str, dict]) -
                       # page says so under the answer (agent-review.js wrapUpNote).
                       "agent_wrap_up",
                       # What the message field offers next (next_message.py).
-                      "suggested_next"):
+                      "suggested_next", "open_questions"):
             if field in source:
                 result[field] = source[field]
         # Its answer stands while its reviewers still work (agent_runs.hand_over):

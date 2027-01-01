@@ -48,6 +48,9 @@
   // When it began, a project chat with its orders, and what it gave to others (order-tasks.js).
   const orders = ({ coordinates, orders: given, order, task, began }) => ({ ...(typeof began === "string" && began ? { began } : {}), ...(coordinates === true ? { coordinates, orders: given || [], order } : {}), ...(task ? { task: { ...task, pictures: undefined, updates: undefined } } : {}) });
 
+  // What is open there: answered or not, its sign stands while the computer is away.
+  const asked = ({ questions }) => { const open = App.openQuestions?.read(questions) || []; return open.length ? { questions: open } : {}; };
+
   function keep() {
     clearTimeout(writing);
     writing = setTimeout(() => {
@@ -58,7 +61,7 @@
         .sort((a, b) => (App.chatList?.toTime(b.timestamp) || 0) - (App.chatList?.toTime(a.timestamp) || 0))
         .filter((item, index) => index < KEPT || (item.project_id && filed++ < FILED))
         .map(item => ({ id: item.id, title: String(item.title || item.query || "").slice(0, 200), time: item.timestamp || null,
-          plan: App.connect.author(item.id), ...(item.pinned ? { pinned: item.pinned_at || true } : {}), ...orders(item), ...folderOf(item.id) }));
+          plan: App.connect.author(item.id), ...(item.pinned ? { pinned: item.pinned_at || true } : {}), ...orders(item), ...asked(item), ...folderOf(item.id) }));
       try {
         if (chats.length || seen.size) localStorage.setItem(KEY, JSON.stringify({ uid, chats, seen: [...seen] }));
         else localStorage.removeItem(KEY);
@@ -78,7 +81,7 @@
     rows.forEach(item => { App.connect.setAuthor(item.id, item.plan); App.connectFolders?.keep(item.id, item.folder); });
     App.bookmarkUi?.addListRows?.(rows.map(item => ({ id: item.id, chat_id: item.id, title: item.title, query: item.title, title_source: "user",
       timestamp: item.time, mode: "Agent", execution_mode: "agent", project_id: null, pinned: Boolean(item.pinned),
-      pinned_at: typeof item.pinned === "string" ? item.pinned : null, ...orders(item) })));
+      pinned_at: typeof item.pinned === "string" ? item.pinned : null, ...orders(item), ...asked(item) })));
     App.chatList?.sync?.();
   }
 
@@ -102,6 +105,7 @@
       if (account !== uid || lists.get(id) !== own) return false;
       const rows = [...(more ? [] : page.pinned || []), ...(page.bookmarks || [])];
       own.cursor = page.has_more ? String(page.next_cursor || "") : "";
+      own.through = App.chatList?.toTime(page.bookmarks?.at(-1)?.timestamp) ?? Infinity;
       own.status = "ready";
       seen.add(id);
       // What the computer no longer has was deleted there or elsewhere. Only
@@ -189,6 +193,12 @@
   const hasMore = (device = "") => device ? Boolean(lists.get(device)?.cursor && lists.get(device).online)
     : [...lists.values()].some(own => own.cursor && own.online);
 
+  // As bookmarkUi.reaches, of one computer.
+  function reaches(device) {
+    const own = lists.get(device);
+    return own?.status !== "ready" ? Infinity : own.cursor ? own.through : -Infinity;
+  }
+
   // --- In the list (chat-list.js) ----------------------------------------------
 
   // Once consens has no further page, the computers' own older chats have a
@@ -275,7 +285,7 @@
   window.addEventListener("consensio:auth-state", begin);
   App.connect?.subscribe?.(refresh);
   // `again`: this page did not hear of the computer for a while (connect-tasks.js).
-  App.connectChats = Object.freeze({ again: id => { if (lists.has(id)) load(id); }, bring, dress, isAway, reach, clear() { clear(); uid = ""; }, keep, moreButton, awayNote, loadMore, hasMore,
+  App.connectChats = Object.freeze({ again: id => { if (lists.has(id)) load(id); }, bring, dress, isAway, reach, clear() { clear(); uid = ""; }, keep, moreButton, awayNote, loadMore, hasMore, reaches,
     forget(id) {
       const own = App.connect.chat(id);
       drop(item => item === id);

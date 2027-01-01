@@ -871,6 +871,9 @@ class AgentRunStore(AgentSessionStore, ChatStore):
                 # The page offers to go on from the answer's first moment,
                 # not only once its review ended (finish_run).
                 patch["agent_wrap_up"] = completion.wrap_up
+            if getattr(completion, "open_questions", None):
+                # With the answer, whose end is their text (agent_questions.py).
+                patch["open_questions"] = completion.open_questions
             tx.update(turn_ref, whole_text(patch))
             chat_patch = {"agent_lock_until": datetime.now(timezone.utc), "updated_at": firestore.SERVER_TIMESTAMP}
             if isinstance(getattr(completion, "workspace_used", None), bool):
@@ -977,6 +980,8 @@ class AgentRunStore(AgentSessionStore, ChatStore):
                     # What the message field offers as the next message
                     # (next_message.py), while this answer is the last one.
                     patch["suggested_next"] = completion.suggested_next
+                if status == "succeeded" and getattr(completion, "open_questions", None):
+                    patch["open_questions"] = completion.open_questions
                 if status == "succeeded" or fixed:
                     patch.update(assistant_response=completion.text or (turn_data.get("assistant_response") or "" if fixed else ""),
                                  completed_at=firestore.SERVER_TIMESTAMP,
