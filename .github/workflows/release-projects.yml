@@ -1,0 +1,52 @@
+name: Project content checks
+on:
+  push:
+    branches: [release/windows-git-1.17.20]
+permissions:
+  contents: read
+jobs:
+  projects:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-15-intel, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: c40760934bd8e4b32116f44797d8b34bc36d96d1
+          persist-credentials: false
+          fetch-depth: 85
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - if: always()
+        run: node --test --test-force-exit tests/connect/retention.test.mjs tests/connect/git_contents.test.mjs
+      - if: always()
+        shell: bash
+        run: node --import ./tests/connect/no_fsync.mjs --test --test-force-exit tests/connect/{windows_worktrees,coordinate,setup,install,exchange,undo,project,projects,twin,tree,repository,brought,branch,several,ways}.test.mjs
+  selection:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: c40760934bd8e4b32116f44797d8b34bc36d96d1
+          persist-credentials: false
+          fetch-depth: 85
+      - uses: actions/setup-python@v7
+        with:
+          python-version-file: .python-version
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: |
+          python -m venv venv
+          venv/bin/python -m pip install -q -r requirements-test.txt
+          npm ci --ignore-scripts
+          npm run build:check
+          pwsh ./dev.ps1 check changed -Base 0f04e31ab
