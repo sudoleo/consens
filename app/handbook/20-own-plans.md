@@ -27,8 +27,8 @@ Choose access. Nothing is selected. [[Whole computer]] needs separate confirmati
 ## Sign in to Claude or ChatGPT {#plan-sign-in}
 words: login plan, anmelden bei Claude, anmelden ChatGPT, Claude Code install, installieren, signed out, abgemeldet, wrong account, anderes Konto, use another account, claude login, authenticate, bei Claude anmelden, log in to ChatGPT, Claude Code fehlt, wo melde ich mein Abo an, sign in with my ChatGPT, anderes Claude Konto{% if has.gemini_plan %}, Gemini anmelden, Google-Konto bestätigen, QR-Code Gemini, verify Google account, Google still needs confirmation{% endif %}
 needs: own_plans
-- ChatGPT: [[Continue with ChatGPT]] in the setup window, or [[Settings]] → [[Connections]] → [[Sign in]] → [[Continue with ChatGPT]]. OpenAI's page opens on the connected computer. If Codex is missing, the first sign-in downloads about 150 MB.
-- Claude: Choose [[Set up]] → [[Install]] if Claude Code is missing, then [[Sign in]] beside Claude. Paste the line in a new PowerShell or Terminal window on the named computer. It uses the reported Claude path when available. Press Enter and sign in with your paid Claude plan in the browser. Setup updates automatically. Usage history can appear even when signed out.
+- ChatGPT: [[Continue with ChatGPT]] in the setup window, or [[Settings]] → [[Connections]] → [[Sign in]] → [[Continue with ChatGPT]]. OpenAI's page opens on the connected computer. If Codex is missing, the first sign-in downloads about 150 MB. Use [[Cancel sign-in]] to stop and start again.
+- Claude: Choose [[Set up]] → [[Install]] if Claude Code is missing, then [[Sign in]] beside Claude. Paste the line in a new PowerShell or Terminal window on the named computer. It uses the reported Claude path when available. Press Enter and sign in with your paid Claude plan in the browser. Setup updates automatically. If it does not, choose [[Check again]] and look for an error in the same terminal. Usage history can appear even when signed out.
 {% if has.gemini_plan %}- Gemini: [[Set up]] → [[Install]] downloads Google’s Antigravity CLI (about 300 MB, 800 MB during setup). [[Sign in]] opens Google Antigravity on the connected computer. Choose your Gemini account. Google may still require verification after sign-in. Follow its instructions, then return to consens and [[Sign in again]] with the same account. [[Open verification]] reopens the check. For a failed sign-in see [[Sign in with a command]]. To switch accounts use [[Other account]] if offered, otherwise `agy logout` and `agy login` in Terminal. If you see [[Show how]], update Connect or run `agy update`.
 {% endif %}
 
@@ -38,6 +38,8 @@ consens never sees the password. For Claude switch accounts in Claude Code.
 words: anderes ChatGPT-Konto, Kontowechsel, Konto wechseln, falsches Abo, bisheriges Konto, Konto unverändert, use another ChatGPT account, switch account, same email, workspace
 needs: own_plans
 Wait for running work to finish. Choose [[Settings]] → [[Connections]] → the computer → ChatGPT → [[Use another account]]. Choose the other account on OpenAI’s page.
+
+While OpenAI is open, messages still use the account shown. [[Show sign-in]] opens the choices in consens. [[Open again]] reopens OpenAI. [[Cancel switch]] or closing the setup window keeps the current account. Closing only the OpenAI tab leaves the current account usable. If an answer is running when the new sign-in finishes, wait for the answer and retry the switch.
 
 If the switch is canceled, rejected or fails, the working account stays connected. If the request never reached the computer, the same tab still asks after a reload. Check which account is shown. Choose [[Retry]] or [[Keep using this account]]. The tab remembers your choice for that attempt. A successful sign-in clears the notice even when you choose the same workspace. Approvals apply only to the same clearly identified workspace.
 

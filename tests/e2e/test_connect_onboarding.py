@@ -78,7 +78,8 @@ def failed_switch(page, dialog):
     settings.get_by_role("button", name=re.compile("ChatGPT")).click()
     settings.get_by_role("button", name="Anderes Konto verwenden").click()
     page.locator("#appConfirmDialog .confirm-accept").click()
-    expect(dialog).to_contain_text("Du bist weiterhin mit", timeout=14000)
+    expect(dialog).to_have_attribute("data-view", "switchFailed", timeout=14000)
+    expect(dialog).to_contain_text("Du bist weiterhin mit")
     expect(settings).to_contain_text("Du bist weiterhin mit")
     expect(dialog.get_by_role("button", name="Loslegen")).to_have_count(0)
     provider = page.evaluate("App.connect.devices()[0].providers.chatgpt")
@@ -177,7 +178,7 @@ def test_guest_through_first_answer(browser, tmp_path, account, plan, second):
             devices = page.evaluate("App.connect.devices().map(({name}) => name)")
             assert len(devices) == 1 + second
             assert "Studio" in devices
-            assert page.evaluate("App.connect.devices().find(d => d.name === 'Studio').installs") == 3
+            assert page.evaluate("App.connect.devices().find(d => d.name === 'Studio').installs") == 4
             selected = "claude" if choose_claude else "chatgpt"
             assert page.evaluate("App.agentChat.pick().model_id").startswith(f"plan:{selected}:")
             assert list(home.glob("accounts/*/chats/*/turns/*.json"))

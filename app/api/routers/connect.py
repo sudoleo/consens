@@ -1190,7 +1190,7 @@ def _note_seen(device, fields: dict) -> None:
     # Local paths and setup identifiers belong only on the owner's live connection.
     if "providers" in fields:
         fields = {**fields, "providers": {
-            name: {key: value for key, value in status.items() if key not in ("path", "target", "sign_in")}
+            name: {key: value for key, value in status.items() if key not in ("path", "target", "sign_in", "pending")}
             for name, status in fields["providers"].items()
         }}
     try:
@@ -1238,8 +1238,7 @@ def open_view(request: Request, payload: ViewRequest):
 
 
 def _fields(body: bytes) -> dict:
-    """A message's fields, of which only the names of the models are read here;
-    the rest of the body stays unseen."""
+    """Only inspect the fields needed to route and authorize this request."""
     try:
         payload = json.loads(body)
     except (ValueError, RecursionError):
@@ -1443,6 +1442,11 @@ async def pass_through(request: Request, device_id: str, path: str):
     if len(body) > route.body_limit:
         return refuse("too_large")
     allowed = []
+    if route.pattern in ("providers/chatgpt/login", "providers/claude/check"):
+        if target.split("/")[1] not in providers:
+            return refuse("disabled")
+        if route.pattern == "providers/claude/check" or _fields(body).get("action") != "cancel":
+            await run_sync(_throttle, uid, route.pattern, 10)
     if route.answer == "stream" and route.body:
         payload = _fields(body)
         reason = _model_allowed(payload, providers)

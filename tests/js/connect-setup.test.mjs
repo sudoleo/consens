@@ -1295,3 +1295,54 @@ it("a second installation can continue with the existing computer without approv
   button("Choose a connected computer").click();
   expect(d.textContent).toContain("Kitchen Mac");
 });
+
+it("a different tab can inspect an open switch without losing or changing the active registration", async () => {
+  const mac = machine({ installs: 4 });
+  Object.assign(mac.providers.chatgpt, { pending: "1".repeat(32), account: "active", sign_in: "f".repeat(24) });
+  const { open, button, App, w, refresh, calls, dialog } = await wizard([mac]);
+  const options = { plan: "chatgpt", device: "mac" };
+  expect(open(options).textContent).toContain("active");
+  expect(App.connect.firstReady(["chatgpt"], "mac")?.model_id).toBe("plan:chatgpt:gpt");
+  App.modalDialog.close(dialog());
+  await refresh();
+  expect(calls.filter(s => s.includes("/login"))).toEqual([]);
+  open(options);
+  mac.providers.chatgpt.busy = true;
+  await refresh();
+  expect(button("Open again").disabled).toBe(true);
+  expect(button("Cancel switch").disabled).toBe(false);
+  delete mac.providers.chatgpt.pending;
+  mac.providers.chatgpt.attempt = { result: "rejected", detail: "provider_busy", at: Date.now() };
+  await refresh();
+  expect(dialog().dataset.view).toBe("switchFailed");
+  expect(button("Retry").disabled).toBe(true);
+  button("Keep using this account").click();
+  expect(dialog().dataset.step).toBe("4");
+  expect(dialog().textContent).toContain("active");
+  expect(w.fetch.mock.calls.every(([, init]) => init.method === "GET")).toBe(true);
+});
+
+it("a failed check is not a Claude sign-out and a late reply cannot reach another dialog", async () => {
+  const mac = machine({ installs: 4 });
+  mac.providers.claude = { state: "signed_out", detail: "signed_out" };
+  const { open, button, App, w, dialog } = await wizard([mac]);
+  const request = w.fetch;
+  const waiting = Promise.withResolvers();
+  let first = true;
+  w.fetch = (url, init) => {
+    if (!url.endsWith("/providers/claude/check")) return request(url, init);
+    if (!first) return waiting.promise;
+    first = false;
+    return Promise.reject(new Error("offline"));
+  };
+  open({ plan: "claude", device: "mac" });
+  button("Check again").click();
+  await vi.waitFor(() => expect(dialog().textContent).toContain("couldn’t be checked"));
+  expect(dialog().textContent).not.toContain("Claude isn’t signed in");
+  button("Check again").click();
+  App.modalDialog.close(dialog());
+  open({ plan: "chatgpt", device: "mac" });
+  waiting.resolve(Response.json({ state: "signed_out" }));
+  await new Promise(resolve => setImmediate(resolve));
+  expect(dialog().textContent).not.toMatch(/keychain|Claude isn’t signed in/);
+});

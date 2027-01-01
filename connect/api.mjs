@@ -138,6 +138,8 @@ export class Api {
       ["DELETE", "/planned/(?<task>[0-9a-f]{32})", this.unplan],
       ["POST", "/providers/(?<plan>[a-z]+)/install", this.installProgram],
       ["POST", "/providers/gemini/login", this.signInToGemini],
+      ["POST", "/providers/chatgpt/login", this.chatGPTLogin],
+      ["POST", "/providers/claude/check", this.checkClaude],
       ["GET", `/agent/chats/${chat}/live`, this.follow],
       ["POST", `/agent/chats/${chat}/requests/${part}/stop`, this.stop],
       ["POST", `/agent/chats/${chat}/requests/${part}/start`, this.startAnyway],
@@ -1645,6 +1647,36 @@ export class Api {
       this.install(asked.plan, action, resolve, body.target).then(resolve, reject);
     });
     return json(202, {});
+  }
+
+  chatGPTLogin({ json: { action, id } }) {
+    const plans = this.providers;
+    if (!plans.allowed.includes("chatgpt")) return refuse(403, "not_eligible");
+    if (typeof id !== "string" || !KEY.test(id)) return refuse(422, "invalid_request");
+    if (action === "cancel") {
+      // Closing immediately can put this request ahead of "start" on the line.
+      this.cancelledLogins ||= new Set();
+      this.cancelledLogins.add(id);
+      if (this.cancelledLogins.size > 64) this.cancelledLogins.delete(this.cancelledLogins.values().next().value);
+      plans.cancelLogin(id);
+    } else if (action === "reopen") {
+      if (plans.signing?.id !== id) return refuse(409, "program_changed");
+      plans.login(id);
+    } else if (action === "start") {
+      if (this.cancelledLogins?.has(id)) return refuse(409, "cancelled");
+      if (plans.signing || plans.leaving || ["installing", "signing_in"].includes(plans.states.chatgpt.state)) return refuse(409, "provider_busy");
+      plans.login(id);
+    } else return refuse(422, "invalid_request");
+    return json(202, {});
+  }
+
+  async checkClaude() {
+    if (!this.providers.allowed.includes("claude")) return refuse(403, "not_eligible");
+    // A check started before the click may still be reading a stale keychain entry.
+    if (this.providers.looking.claude) await this.providers.looking.claude;
+    if (this.providers.allowed.includes("claude")) await this.providers.refresh("claude");
+    if (!this.providers.allowed.includes("claude")) return refuse(403, "not_eligible");
+    return json(200, { state: this.providers.states.claude.state });
   }
 
   /** Opens the maker's page in the browser of this computer. Nothing of the sign-in itself comes back here. */
