@@ -1261,3 +1261,37 @@ it("distinguishes missing ChatGPT usage from a new refusal after an old window e
   expect(dialog.textContent).not.toMatch(/Usage unknown|Everything is ready|Get started/);
   expect(button("Get started")).toBeUndefined();
 });
+
+it("shows the active local question and a fresh line after closing it", async () => {
+  const { w, open, button } = await wizard([]);
+  const list = w.fetch.getMockImplementation();
+  let state = { status: "waiting", step: "window" };
+  w.fetch.mockImplementation((url, init) => url.endsWith("/pairings") ? Response.json({ pairing_id: "p", commands: { mac: "secret" }, number: "4186 0927" }) :
+    url.endsWith("/pairings/p") ? Response.json(state) : list(url, init));
+  const d = open({ terminal: true });
+  await vi.waitFor(() => expect(d.querySelector("code")?.textContent).toBe("secret"));
+  for (const [step, words] of [["window", /window on your Mac/], ["number", /in Terminal/], ["access_window", /Choose access/], ["all_terminal", /full access/]]) {
+    state = { status: "waiting", step };
+    w.dispatchEvent(new w.Event("focus"));
+    await vi.waitFor(() => expect(d.textContent).toMatch(words));
+    expect(d.textContent.includes("4186 0927")).toBe(["window", "number"].includes(step));
+    expect(button("Copy the line")).toBeUndefined();
+  }
+  state = { status: "expired", reason: "cancelled" };
+  w.dispatchEvent(new w.Event("focus"));
+  await vi.waitFor(() => expect(d.textContent).toContain("Connection cancelled"));
+  expect(button("Get a new line")).toBeTruthy();
+});
+
+it("a second installation can continue with the existing computer without approving a browser", async () => {
+  const { w, open, button } = await wizard([machine()]);
+  const list = w.fetch.getMockImplementation();
+  w.fetch.mockImplementation((url, init) => url.endsWith("/pairings") ? Response.json({ pairing_id: "p", commands: { mac: "secret" } }) :
+    url.endsWith("/pairings/p") ? Response.json({ status: "expired", reason: "kept" }) : list(url, init));
+  const d = open({ terminal: true, another: true });
+  await vi.waitFor(() => expect(d.querySelector("code")?.textContent).toBe("secret"));
+  w.dispatchEvent(new w.Event("focus"));
+  await vi.waitFor(() => expect(d.textContent).toContain("Already connected"));
+  button("Choose a connected computer").click();
+  expect(d.textContent).toContain("Kitchen Mac");
+});

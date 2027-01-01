@@ -123,9 +123,9 @@ async function progress({ base, token }, request, waiting) {
   if (!response?.ok) throw Object.assign(new Error("pending"), { code: response?.status === 401 ? "expired_code" : "network" });
 }
 
-/** A window asks for access together with the account. In a terminal the browser's
- * number must match first; only then can the page see the open access question. */
-export async function pair({ paths, code, verifier, installing = false, base = BASE, ask = askTerminal, confirm, choose, print = console.log, onDecline = (key) => print(say(key, lang)),
+/** A supporting server can describe the local questions before exchanging the
+ * code. Older servers reserve a pending device while the access question is open. */
+export async function pair({ paths, code, verifier, installing = false, base = BASE, ask = askTerminal, confirm, choose, guidance, print = console.log, onDecline = (key) => print(say(key, lang)),
   request = globalThis.fetch, lang, current = () => true }) {
   const server = checkBase(base);
   const mark = () => readJson(paths.pairing, null, { damaged: null });
@@ -149,12 +149,19 @@ export async function pair({ paths, code, verifier, installing = false, base = B
   const wanted = await askCode({ code, ask, print, lang });
   if (!wanted || !current()) return null;
   const proof = { code: wanted, verifier };
-  const said = await post(server, "/connect/pair/inspect", { ...proof, guided: true }, request);
+  const said = await post(server, "/connect/pair/inspect", { ...proof, guided: true, ...(guidance && { steps: true }) }, request);
   const account = plainAddress(said.account);
   const browser = readBrowser(said.key);
   if (!account) throw Object.assign(new Error("account"), { code: "network" });
 
-  if (installing && before?.base === server && before.account.toLowerCase() === account.toLowerCase()) return { kept: true };
+  const steps = Boolean(guidance && said.steps && said.pairing_id);
+  const closeCode = reason => post(server, "/connect/pair/decline", {
+    ...proof, pairing_id: said.pairing_id, ...(steps && { reason }),
+  }, request).catch(() => {});
+  if (installing && before?.base === server && before.account.toLowerCase() === account.toLowerCase()) {
+    if (steps) await closeCode("kept");
+    return { kept: true };
+  }
 
   // An invalid or older code must not even displace a question. The order
   // comes from the server, independent of when the inspection arrived.
@@ -184,18 +191,21 @@ export async function pair({ paths, code, verifier, installing = false, base = B
   try {
     // Includes an interrupted run. Never give up a token already made current.
     if (prior?.base === server && prior.token && prior.token !== before?.token) await release(prior, request);
+    const report = async step => {
+      if (steps && active()) await post(server, "/connect/pair/step", { ...proof, pairing_id: said.pairing_id, step }, request);
+    };
     const decline = async () => {
-      if (said.pairing_id && mine()) {
-        await post(server, "/connect/pair/decline", { ...proof, pairing_id: said.pairing_id }, request).catch(() => {});
-      }
+      if (said.pairing_id && mine()) await closeCode(guidance?.());
       return null;
     };
     if (!active()) return decline();
     if (confirm) {
-      if (await confirm(account, browser?.name || "") !== true) return decline();
+      const previous = before && before.account !== account ? plainAddress(before.account) : "";
+      const number = browser ? pairingNumber(wanted, browser.id) : "";
+      if (await confirm(account, browser?.name || "", { previous, number, report, seconds: said.seconds }) !== true) return decline();
     } else {
       const previous = readJson(paths.device, null, { damaged: null });
-      if (!installing && previous?.token && previous.account !== account) print(say("pair.other", lang, { account: previous.account }));
+      if (!installing && previous?.token && previous.account !== account) print(say("pair.other", lang, { account: plainAddress(previous.account) }));
       const question = installing && before ? say("pair.switch", lang, { previous: plainAddress(before.account), account }) : say("pair.confirm", lang, { account });
       if (!yes(await ask(question))) {
         onDecline("pair.declined");
@@ -207,6 +217,8 @@ export async function pair({ paths, code, verifier, installing = false, base = B
       }
     }
     if (!active()) return decline();
+    const selected = steps && await choose();
+    if (steps && (!selected || !active())) return decline();
     try {
       room = reserve(paths.device);
     } catch (error) {
@@ -214,7 +226,7 @@ export async function pair({ paths, code, verifier, installing = false, base = B
     }
     const name = computerName();
     const { device_id: id, token, account_key: key, pending } = await post(server, "/connect/pair", {
-      ...proof, guided: true, ...(choose ? { awaiting: "access" } : {}), name, platform: PLATFORM, arch: process.arch, version: VERSION,
+      ...proof, guided: true, ...(choose && !steps ? { awaiting: "access" } : {}), name, platform: PLATFORM, arch: process.arch, version: VERSION,
     }, request);
     if (!/^cns_dev_[A-Za-z0-9_-]{43}$/.test(token || "")) throw Object.assign(new Error("token"), { code: "network" });
     device = { id, token, account, key, base: server, name, ...(order ? { order } : {}) };
@@ -230,13 +242,13 @@ export async function pair({ paths, code, verifier, installing = false, base = B
       throw unwritten(error);
     }
     if (!active()) return null;
-    if (pending && choose) {
+    if (pending && choose && !steps) {
       timer = setInterval(() => {
         if (active()) progress(device, request, true).catch(() => {});
         else clearInterval(timer);
       }, 20_000);
     }
-    const level = choose && await choose();
+    const level = selected || (choose && await choose());
     clearInterval(timer);
     if ((choose && !level) || !active()) return null;
     if (pending) await progress(device, request, false);
@@ -257,6 +269,10 @@ export async function pair({ paths, code, verifier, installing = false, base = B
       throw unwritten(error);
     }
     return saved ? { ...device, dir: accountDir(paths, key), browser, level } : null;
+  } catch (error) {
+    // A window can already be visible when a progress request fails.
+    if (steps && !device && mine()) await closeCode("cancelled");
+    throw error;
   } finally {
     clearInterval(timer);
     room?.drop();

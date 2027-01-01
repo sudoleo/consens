@@ -162,7 +162,7 @@ test("connected anew: the program before ends first, and under the app nothing i
   });
   assert.match(await type(["pair", "K7QXM-3PRTA"], []), /in der consens-App[^]*Nicht verbunden[^]*bleibt mit someone@example\.com verbunden/);
   state = "done";
-  assert.match(await type(["pair"], ["k7qxm 3prta"]), /in der consens-App[^]*Verbunden\./);
+  assert.match(await type(["pair"], ["k7qxm 3prta"]), /in der consens-App[^]*Fertig\./);
   assert.deepEqual(codes, ["K7QXM-3PRTA", "K7QXM-3PRTA"]);
   app.close();
   const installed = path.join(paths.home, "the-app.mjs");

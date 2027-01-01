@@ -2806,3 +2806,21 @@ Automatisiert: `letters.test.mjs`, `test_connect_letters_real.py`. Mit echten Ab
 - [ ] Zeitraum und „Tokens“/„API-Wert“ wechseln: Die Kurve gleitet. Draufzeigen, wischen und Pfeiltasten zeigen Tag und Werte.
 - [ ] Bei „Modelle von consens“ und beim Tageskontingent steht nirgends Geld.
 - [ ] Computer ausschalten: Der letzte Stand bleibt mit seiner Zeit stehen. Seite schließen: Das Programm liest nicht weiter.
+
+## Kopplung über die Zeile im Browser
+
+- [ ] Mac und Windows jeweils auf Deutsch und Englisch mit einem Testkonto.
+      Eine Zeile einfügen. Vor Browser und Terminal erscheint „consens“ mit
+      voller Adresse, Browser und derselben achtstelligen Zahl. Im Terminal
+      stehen bis zum Abschluss nur Einrichtung, Fensterhinweis und „Fertig“.
+- [ ] Bei allen Fenstern Enter, Leertaste und sofortiger Klick ohne Wirkung.
+      Keine Vorauswahl. Mit Tab und Umschalt+Tab jeden Knopf erreichen,
+      mit VoiceOver bzw. Narrator Namen und Erklärung prüfen. Erst bewusst
+      bestätigen. Drei Zugriffsarten, nur Vollzugriff fragt noch einmal.
+- [ ] Andere Zahl, Escape, Schließen, Codeablauf und Abbruch der letzten
+      Warnung jeweils ohne Freigabe. Die Seite erklärt den Abbruch und bietet
+      „Neue Zeile holen“. Bei Kontowechsel bleiben nach Abbruch Konto, Chats
+      und Zugriff erhalten. Erneut verbinden und Zugriff prüfen.
+- [ ] SSH, Linux und ausgefallene Fensterhilfe. Frage im Terminal, Browser
+      nennt den Ort. Nie zwei Antwortwege zugleich. Alte Seite mit aktuellem
+      Programm und aktuelle Seite mit älterem Programm bis zur Modellwahl prüfen.

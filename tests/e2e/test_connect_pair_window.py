@@ -1,0 +1,48 @@
+"""The page follows a local question. Its only action is to replace the line."""
+import re
+import pytest
+from playwright.sync_api import expect
+from test_connect_frontend import Computer, DESKTOP, PHONE_DARK, open_app, open_setup, shot
+from test_phase4_frontend import _json, phase4_server  # noqa: F401
+
+
+@pytest.mark.parametrize("view,platform,reason,outcome", [
+    (DESKTOP, "Mac", "mismatch", "Die Zahlen stimmten nicht überein"),
+    (PHONE_DARK, "Windows", "timeout", "Die Zeit ist abgelaufen"),
+    (DESKTOP, "Windows", "cancelled", "Verbindung abgebrochen"),
+])
+def test_local_pairing_questions(browser, phase4_server, view, platform, reason, outcome):
+    state = {"status": "waiting"}
+    computer = Computer()
+    context, page = open_app(browser, phase4_server, computer, view,
+                             extra=lambda page: page.route("**/agent/connect/pairings/p1", lambda route: _json(route, state)))
+    try:
+        dialog = open_setup(page, "{ terminal: true }")
+        dialog.get_by_role("radio", name=platform).click()
+        expect(dialog.get_by_role("button", name="Zeile kopieren")).to_be_enabled()
+        number = dialog.locator(".connect-number strong")
+        expect(number).to_have_text(re.compile(r"\d{4} \d{4}"))
+        digits = number.inner_text()
+        for step, words in [("window", "Auf deinem " + ("Mac" if platform == "Mac" else "PC")),
+                            ("access_window", "Wähle im Fenster"), ("all_window", "Bestätige den Vollzugriff"),
+                            ("all_terminal", "im Terminal" if platform == "Mac" else "in PowerShell")]:
+            state["step"] = step
+            page.evaluate("window.dispatchEvent(new Event('focus'))")
+            expect(dialog).to_contain_text(words, timeout=8000)
+            expect(dialog).to_have_attribute("data-step", "2" if step == "window" else "3")
+            expect(dialog.locator(".connect-command")).to_have_count(0)
+            if step == "window":
+                expect(number).to_have_text(digits)
+                expect(number).to_be_in_viewport(ratio=1)
+            else:
+                expect(number).to_have_count(0)
+            shot(page, f"pair-{platform}-{view[0]}-{step}")
+        state.update(status="expired", reason=reason)
+        page.evaluate("window.dispatchEvent(new Event('focus'))")
+        expect(dialog.get_by_role("heading")).to_have_text(outcome)
+        shot(page, f"pair-{platform}-{reason}")
+        dialog.get_by_role("button", name="Neue Zeile holen").click()
+        expect(dialog.get_by_role("button", name="Zeile kopieren")).to_be_enabled()
+        assert ("DELETE", "/agent/connect/pairings/p1") not in computer.calls
+    finally:
+        context.close()

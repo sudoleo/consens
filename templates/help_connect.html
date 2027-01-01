@@ -136,14 +136,14 @@
           <p class="on-mac">There you also choose <a href="#files">which files the AI can work with</a>. If you see a number there, it has to match the one in consens.</p>
           {%- else %}
           <p class="on-mac">Press Command and Space, type “Terminal” and press Return. Paste the line there and press Return.</p>
-          <p class="on-mac">It then asks three things: whether the account is yours, whether to allow this browser, and <a href="#files">what the AI can work with</a>. Allow the browser only if the number matches the one in consens.</p>
+          <p class="on-mac">In the consens window, check your email and compare the number with the one in your browser. Only connect if both match. Then choose <a href="#files">what your chats can do</a>. If no window opens, follow the prompts where you pasted the line.</p>
           {%- endif %}
           {%- if apps.windows %}
           <p class="on-windows">Install consens in the Store, open it and confirm your account.</p>
           <p class="on-windows">There you also choose <a href="#files">which files the AI can work with</a>. If you see a number there, it has to match the one in consens.</p>
           {%- else %}
           <p class="on-windows">Press the Windows key, type “PowerShell” and press Enter. Paste the line there and press Enter.</p>
-          <p class="on-windows">It then asks three things: whether the account is yours, whether to allow this browser, and <a href="#files">what the AI can work with</a>. Allow the browser only if the number matches the one in consens.</p>
+          <p class="on-windows">In the consens window, check your email and compare the number with the one in your browser. Only connect if both match. Then choose <a href="#files">what your chats can do</a>. If no window opens, follow the prompts where you pasted the line.</p>
           {%- endif %}
         </li>
         <li id="signin">
@@ -225,7 +225,7 @@
         </details>
         <details>
           <summary>Waiting for your computer</summary>
-          <p id="waiting">{% if apps %}If you installed the app, open it and confirm your account. If you used the line, finish the questions in Terminal or PowerShell and keep it open.{% else %}Open consens.io on your computer and <a href="#connect">connect it there</a>. If it is already connected, wake it up.{% endif %}</p>
+          <p id="waiting">{% if apps %}Open the consens window on your computer. If you pasted a line and no window opened, check Terminal or PowerShell.{% else %}Open consens.io on your computer and <a href="#connect">connect it there</a>. If it is already connected, wake it up.{% endif %}</p>
         </details>
         <details>
           {% if plans == "both" %}<summary>Claude or ChatGPT is signed out</summary>{% elif plans == "claude" %}<summary>Claude is signed out</summary>{% else %}<summary>ChatGPT is signed out</summary>{% endif %}
@@ -376,7 +376,7 @@
           <summary>Wrong account or Apple relay address</summary>
           {% if apps %}<p>If the app asks to stop work in a terminal installation, cancel to keep that installation and let replies and projects finish.</p>{% endif %}
           <p>If the terminal shows two consens addresses, press Enter to keep the current connection.</p>
-          <p id="login_account">Check the email in setup. An address ending in privaterelay.appleid.com forwards mail for Apple and may belong to a separate account. Choose “Switch account” and use your usual login. In Terminal or PowerShell, decline with “n” and copy a fresh line.</p>
+          <p id="login_account">Check the email in setup. An address ending in privaterelay.appleid.com may belong to a separate account. Cancel on your computer, choose “Switch account” in consens and get a new line.</p>
         </details>
         <details>
           <summary>Setup closed or several computers listed</summary>
@@ -394,8 +394,8 @@
         <details>
           <summary>Which access should I choose?</summary>
           <div id="confirm" class="guide-stage guide-confirm">
-            <div class="on-mac">{% if apps.mac %}{{ shot("confirm-mac", "Window of the app: “Connect this Mac to consens?” with your account and the button “Connect”") }}{% else %}{{ shot("terminal-mac", "Terminal with the pasted line, the questions about your account and this browser, and the number") }}{% endif %}</div>
-            <div class="on-windows">{% if apps.windows %}{{ shot("confirm-windows", "Window of the app: “Connect this PC to consens?” with your account and the button “Connect”") }}{% else %}{{ shot("terminal-windows", "PowerShell with the pasted line, the questions about your account and this browser, and the number") }}{% endif %}</div>
+            <div class="on-mac">{% if apps.mac %}{{ shot("confirm-mac", "Window of the app: “Connect this Mac to consens?” with your account and the button “Connect”") }}{% else %}{{ shot("terminal-mac", "Terminal with the setup line and a message to continue in the consens window") }}{% endif %}</div>
+            <div class="on-windows">{% if apps.windows %}{{ shot("confirm-windows", "Window of the app: “Connect this PC to consens?” with your account and the button “Connect”") }}{% else %}{{ shot("terminal-windows", "PowerShell with the setup line and a message to continue in the consens window") }}{% endif %}</div>
           </div>
           <p>If the access request below an answer doesn’t load, choose “Retry”. This only loads the question.</p>
           <p id="access">Choose “New folder” for a separate space. Choose “Your folders” for specific projects. “Whole computer” gives the AI all your rights. Check the selection before confirming. If setup is waiting, look for an unanswered question on your computer.</p>

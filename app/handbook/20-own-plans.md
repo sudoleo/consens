@@ -13,16 +13,16 @@ One can try ChatGPT Free. OpenAI decides at sign-in whether the account and work
 ## Connect a computer {#connect-computer}
 words: install, set up, einrichten, verbinden, installieren, download app, Terminal line, pairing, Mac verbinden, PC verbinden, Windows, Linux, how to connect, Programm, Code, first time, Anleitung, Computer koppeln, Laptop verbinden, wie richte ich das ein, link my laptop, auf meinem Rechner einrichten, set it up on my PC, Befehl kopieren, Zeile einfügen, paste the command
 needs: own_plans
-Open /app#connect, the model menu or [[Settings]] → [[Connections]]. From a phone send or copy the link. Check the email and [[Switch account]] if needed. Choose a plan or [[Both plans]], then a computer. If another computer appears, select it or choose [[Connect this PC]] or [[Connect this Mac]] to stay here.
+Open /app#connect or [[Settings]] → [[Connections]]. From a phone send or copy the link. Check your email and [[Switch account]] if needed. Choose a plan or [[Both plans]], then a computer.
 {% set apps = downloads() %}
 {% if apps.mac is defined %}- Open the Mac download (macOS 13.5+). For Intel use {% if apps.mac_intel is defined %}the link below the button{% else %}the Terminal line{% endif %}.
 {% endif %}{% if apps.windows is defined %}- On Windows open consens from the Microsoft Store.
 {% endif %}{% if apps %}- Or choose [[Rather in the terminal]].
-{% endif %}- For terminal setup (including Linux), paste the line in Terminal or PowerShell and press Enter. Avoid root and sudo. It works once for {{ pairing_minutes }} minutes. [[Code already used?]] replaces it.
+{% endif %}- Paste the line in Terminal or PowerShell and press Enter. Avoid root and sudo. It works once for {{ pairing_minutes }} minutes.
 
-Check the full email and any number against the browser. Confirm only a match (y or German j). Enter cancels or keeps the connection if two addresses appear. After an interruption choose [[Get a new line]].{% if apps %} When the app asks to stop running answers or projects, cancel to keep the terminal installation.{% endif %}
+Continue in the consens window on Mac or Windows. If already paired, choose the connected computer. Connect only if the email is yours and the numbers match. Switching interrupts running tasks. Escape or closing keeps the old account. After cancellation or expiry choose [[Get a new line]].
 
-Type 3 for [[New folder]] and confirm. [[Whole computer]] needs separate confirmation. If Connect starts in Terminal or PowerShell, keep it open. Wait for the connection before signing in to your plan. See /help/connect#setup.
+Choose access. Nothing is selected. [[Whole computer]] needs separate confirmation. On Linux, over SSH, with older versions or if the window fails, answer in the terminal. Type y (German j) to confirm each match, then 3 for [[New folder]]. If Connect runs in the terminal, keep it open. See /help/connect#setup.
 
 ## Sign in to Claude or ChatGPT {#plan-sign-in}
 words: login plan, anmelden bei Claude, anmelden ChatGPT, Claude Code install, installieren, signed out, abgemeldet, wrong account, anderes Konto, use another account, claude login, authenticate, bei Claude anmelden, log in to ChatGPT, Claude Code fehlt, wo melde ich mein Abo an, sign in with my ChatGPT, anderes Claude Konto{% if has.gemini_plan %}, Gemini anmelden, Google-Konto bestätigen, QR-Code Gemini, verify Google account, Google still needs confirmation{% endif %}

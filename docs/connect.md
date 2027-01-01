@@ -168,12 +168,11 @@ schließen; die Texte der öffentlichen Seiten richten sich danach
 
    Der Installer übergibt bei einer bestehenden Verbindung den Code an
    `repair <code>`. Beim selben Konto bleibt die Verbindung erhalten.
-   Für ein anderes Konto nennt das Terminal beide Adressen und weist vor der
+   Für ein anderes Konto nennt Connect beide Adressen und weist vor der
    Bestätigung darauf hin, dass der Wechsel laufende Antworten und Aufgaben
-   unterbricht. Enter oder ein fehlendes Terminal lassen alles beim alten
-   Konto. Erst nach Zustimmung, Kopplung und gespeicherter Zugriffsstufe
+   unterbricht. Abbrechen oder Schließen lässt die bestehende Verbindung unberührt. Erst nach Zustimmung, Kopplung und gespeicherter Zugriffsstufe
    ersetzt das Programm die Verbindung. Der Installer merkt sich vor dem Wechsel
-   die Prozessnummer. „Verbunden“ setzt die neue Kopplung und die Bestätigung
+   die Prozessnummer. „Fertig“ setzt die neue Kopplung und die Bestätigung
    des Servers voraus. Meldet sich noch das alte Programm, wartet der Installer
    auf die Freigabe des Kontrollsockets. Startet der Dienst nach dem Wechsel
    nicht, übernimmt das Terminal. Erst nach der Bestätigung geht es im Browser
@@ -189,20 +188,34 @@ schließen; die Texte der öffentlichen Seiten richten sich danach
    soll: Mit dem Namen gelten die Freigaben nicht mehr, und danach soll macOS nur fragen, wenn jemand davor sitzt. Den geltenden Namen erfährt das Modell mit
    „Ganzer Computer“ und Full Auto, damit es den richtigen Schalter nennt. Windows kennt solche Schalter für
    Programme nicht.
-3. `POST /connect/pair/inspect {code, verifier?, guided: true}` liefert
+3. `POST /connect/pair/inspect {code, verifier?, guided: true, steps?}` liefert
    `{account, key?, pairing_id, order}`. Vor der Entscheidung zeigt das Programm
    die **volle** Adresse des consens-Kontos. Wer das falsche Konto sieht, bricht ab,
    meldet sich auf consens.io mit dem richtigen Konto an und beginnt erneut.
    Bei Ablehnung löscht `POST /connect/pair/decline {code, verifier?, pairing_id}`
    genau diesen offenen Code. Eine bestehende Verbindung und die Chats bleiben.
+   Bei `steps: true` in Anfrage und Antwort liefert der Server auch die Restzeit in
+   Sekunden (`seconds`). Dann zeigt der Computer alle Fragen **vor** Schritt 4.
+   `POST /connect/pair/step {code, verifier?, pairing_id, step}` gibt der Seite
+   nur einen Hinweis. `window` steht für Konto und ggf. Zahl, `terminal` für die
+   Kontofrage im Terminal, `number` für den Vergleich dort. Bei `access_window`,
+   `access_terminal`, `all_window` und `all_terminal` nennt die Seite den Ort für
+   Zugriff oder Vollzugriff. Kein Schritt erteilt Rechte oder verlängert den Code.
+   Die Meldung braucht denselben Code und ggf. Nachweis wie beim Einlösen.
 4. `POST /connect/pair {code, verifier?, name, platform, arch, version, guided: true, awaiting?}`
    liefert `{device_id, token, account_key, pending: true}`. Unter `account_key`
    liegen die Chats eines Kontos auch nach einer Änderung der Adresse.
    Token `cns_dev_` + `token_urlsafe(32)`, gespeichert als SHA-256, nur einmal gezeigt.
    Höchstens fünf Rechner je Konto, auch während der Auswahl.
 5. `GET /agent/connect/pairings/{pairing_id}` meldet der Seite
-   `waiting | connected | expired` samt `device_id` bei `connected`. Das Terminal
-   schickt bei Schritt 4 `awaiting: "access"` mit. Solange die Frage offen ist,
+   `waiting | connected | expired` samt `device_id` bei `connected`. `waiting` kann
+   `step` mitgeben, `expired` den Grund aus `decline` (`cancelled`, `mismatch` oder
+   `timeout`). Bei erneuter Einrichtung desselben Kontos beendet `kept` den
+   Code ohne weitere Freigabe und führt zur Rechnerwahl. Alte Seiten können
+   beides ignorieren. Bei einem älteren Programm
+   ohne `steps` meldet die Prüfung ohne App-Nachweis `terminal`.
+   Ohne Unterstützung für `steps` schickt das Terminal bei Schritt 4
+   `awaiting: "access"` mit. Solange die Frage offen ist,
    steht dieses Feld am Rechner in `GET /agent/connect`. Das Programm erneuert
    die vorläufige Anmeldung alle 20 s über `POST /connect/device/pairing` mit
    Geräte-Token und `{awaiting: "access"}`. Nach 75 s ohne Nachricht verfällt sie.
@@ -224,7 +237,7 @@ Läuft die App, fragt ihr Fenster nach der Stufe. Das Terminal wartet auf diese 
 
 Wer eine Zeile fürs Terminal ausführt, soll damit nicht den Browser eines anderen
 freigeben. Hat die Seite beim Holen des Codes `key` mitgeschickt, zeigt sie deshalb neben
-der Zeile acht Ziffern (`1234 5678`), und das Terminal zeigt sie auch:
+der Zeile acht Ziffern (`1234 5678`), und der Computer berechnet sie unabhängig davon:
 
 ```
 key  = Kennung des Browsers wie bei „Unterschrift“ (32 Hex-Zeichen)
@@ -239,7 +252,10 @@ Probe: Code `K7QXM-3PRTA`, `key` `00112233445566778899aabbccddeeff` → `9470 90
 - Die Seite rechnet selbst und zeigt dazu den Satz: „Am Computer steht dieselbe Zahl.
   Gib diesen Browser dort nur frei, wenn sie übereinstimmt.“ Ohne `key` (kein WebCrypto) zeigt
   sie keine.
-- Das Terminal fragt zweimal: erst nach dem Konto, dann nach dem Browser mit Name und
+- Das Fenster „consens“ zeigt Adresse, Browser und Zahl gemeinsam. Erst
+  „Zahl stimmt – Konto verbinden“ (beim Wechsel „Zahl stimmt – Konto wechseln“)
+  führt zur Zugriffswahl. Bei einer Abweichung abbrechen und eine neue Zeile holen.
+- Im Rückfall fragt das Terminal zweimal: erst nach dem Konto, dann nach dem Browser mit Name und
   Zahl. Nur ein ausdrückliches Ja setzt die Kopplung fort. Nein, Enter oder eine
   ungültige Antwort brechen ab. Der Browser erhält keine Freigabe. Mit einer neuen
   Zeile auf consens.io lässt sich der Vergleich wiederholen.
@@ -4652,15 +4668,28 @@ sonst schreibt der Befehl die Datei.
 liegt), kommen ein Ja und alles, was mehr erlaubt, nur aus ihrem Fenster, auch wenn sie gerade
 nicht läuft. Das Terminal zeigt dann, nimmt weg, stuft herunter und sagt Nein; für alles andere
 verweist es auf das Fenster (`window`). Drei Befehle stellen dort eine Frage: `pair <Code>`, das
-auf die Antwort wartet, `commands on` und `tools on`. Ohne die App entscheidet das Terminal.
+auf die Antwort wartet, `commands on` und `tools on`. Ohne die App entscheidet bei der Kopplung das lokale Fenster oder das Terminal.
 
 Das schützt davor, dass die KI oder eine Webseite sich selbst Rechte gibt. Ein Programm, das
 ohnehin mit den vollen Rechten des Nutzers läuft, kann eine lokale App nie aufhalten, und
 nichts hier verspricht das.
 
-`pair` fragt nach dem Konto und gegebenenfalls dem Zahlenvergleich nach der Stufe.
-Enter wählt „Neuer Ordner“ (3). Auch eine ungültige Auswahl bleibt bei dieser Stufe.
-Ohne Terminal zum Antworten bricht die Kopplung ab. „Ganzer Computer“ (1) braucht
+**Kopplung nach der eingefügten Zeile.** `cli.mjs` gibt die Entscheidungen
+an `pair_questions.mjs`. `pair_window.mjs` öffnet vom Terminal aus unter macOS
+AppKit über das mitgelieferte osascript, unter Windows WPF über Windows PowerShell.
+Die vollständige Adresse und der einzeilige Browsername kommen als Daten über
+die Standardeingabe. Es gibt keine vorausgewählte Antwort. Die Knöpfe sind
+anfangs für 650 ms gesperrt. Tab steuert sie an, Escape und Schließen brechen ab.
+Das Fenster liegt über den anderen und lässt auf breiten Bildschirmen die Mitte
+für die Zahl im Browser frei. Der Zugriff hat drei gleichwertige Knöpfe mit
+Erklärungen. Nur „Ganzen Computer freigeben …“ öffnet eine weitere Frage.
+
+Ohne lokalen Bildschirm, bei SSH, unter Linux und in der CI fragt das Terminal.
+Sendet die Fensterhilfe binnen acht Sekunden kein `ready`, wartet Connect auf
+ihr Ende, bevor es das Terminal fragt. Nach `ready` ist ein Abbruch endgültig.
+Der Ablauf der Zeile beendet die Fragen. Im Terminal wählt Enter bei der
+Zugriffsstufe „Neuer Ordner“ (3). Auch eine ungültige Auswahl bleibt bei dieser
+Stufe. Ohne Fenster und Terminal bricht die Kopplung ab. „Ganzer Computer“ (1) braucht
 eine zweite, ausdrücklich bestätigte Frage, auch bei `access all`. Enter heißt dort Nein.
 Bei `access` behält Enter die bestehende Auswahl. `repair` ohne Code versucht für eine bestehende
 Terminalinstallation den Hintergrundstart wiederherzustellen. Es koppelt keinen Rechner.
@@ -7438,7 +7467,7 @@ auf einem Computer ohne Anmeldung nicht zu finden ist. Sprungadressen sind die F
 (`tests/test_connect_guide.py`) und öffnet beim Sprung seine Aufklappzeile, auch ohne
 JavaScript. Die ersten zwei Schritte gibt es je System in zwei Fassungen, je nachdem ob
 `app_downloads()` dafür eine Adresse nennt: App laden und öffnen, oder Zeile kopieren, im
-Terminal oder in PowerShell einfügen und dort die Fragen nach Konto, Browser und Stufe beantworten. Symbol, Menü und
+Terminal oder in PowerShell einfügen und am Computer Konto, Browser und Stufe bestätigen. Symbol, Menü und
 Deinstallation der App kommen in der Hilfe nur vor, wenn es sie für ein System gibt; der Weg
 für im Terminal Verbundene steht immer da. Die Zeilen sind die Worte der App: die wahrscheinlichen Fälle offen, die
 seltenen unter „Weitere Meldungen“.
@@ -7446,7 +7475,7 @@ Alle Bilder (Deutsch/Englisch, hell/dunkel, Mac/Windows) macht
 `scripts/render_connect_guide.py` in einem Lauf neu, aus der gebauten App, den Helfern
 in `tests/e2e/test_connect_frontend.py` und dem Fenster aus `desktop/ui`. Die Terminals sind
 gezeichnet, ihre Worte kommen aus `static/connect/install.*` und `connect/text.mjs`: Wer dort
-etwas ändert, was beim Verbinden erscheint, macht `terminal-…` neu (`--only terminal-`). Was ein Abo
+etwas ändert, was beim Verbinden erscheint, macht `terminal-…` und die Zeile neu (`--only terminal-,line-`). Was ein Abo
 zeigt, gibt es je Fassung (`…-both-…`, `…-claude-…`, ohne Zusatz für ChatGPT allein).
 
 **Fakten für Datenschutzerklärung und Hilfeseite.**

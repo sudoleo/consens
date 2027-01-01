@@ -328,6 +328,7 @@ dialog.modal.connect-dialog[data-step="4"] .connect-foot { margin-top: 10px; }
 .connect-logos.is-both .connect-logo img { width: 16px; height: 16px; }
 .connect-dialog[data-view="plans"] .connect-end { padding-bottom: 0; }
 .connect-dialog[data-view="line"] .connect-body { padding-top: 6px; }
+.connect-dialog[data-view="line"] .connect-stage + .connect-body { padding-top: 16px; }
 .connect-dialog[data-view="line"] :is(.connect-platforms, .connect-command) { margin-top: 10px; }
 /* Long commands scroll inside the selectable code so the comparison number and Copy stay in view. */
 .connect-dialog[data-view="line"] .connect-command code {
@@ -854,3 +855,6 @@ dialog.modal.connect-dialog > .modal-content.connect-sheet.with-account {
     flex-basis: calc(548px + max(env(safe-area-inset-bottom, 0px), 10px));
   }
 }
+
+dialog.modal.connect-dialog .connect-number.is-comparing { margin-top: 24px; }
+.connect-number.is-comparing strong { font-size: 32px; line-height: 42px; margin-bottom: 10px; }

@@ -1,0 +1,177 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { accessOf } from "../../connect/app.mjs";
+import { listen } from "../../connect/control.mjs";
+import { Service } from "../../connect/service.mjs";
+import { main } from "../../connect/cli.mjs";
+import { readDevice } from "../../connect/pair.mjs";
+import { locate, writeJson } from "../../connect/paths.mjs";
+import { pairingNumber } from "../../connect/proof.mjs";
+import { Browser } from "./browser.mjs";
+import { FakeServer, tempDir } from "./helpers.mjs";
+
+const code = "K7QXM-3PRTA";
+const account = "alex@example.org";
+const device = { device_id: "new", token: "cns_dev_" + "b".repeat(43), account_key: "c0".repeat(12), pending: true };
+
+async function trial(t, answers, { lang = "de", previous, fallback = [], steps = true, seconds = 300, automatic = false, failStep } = {}) {
+  const paths = locate({ CONSENS_HOME: tempDir(t), CONSENS_FILES: tempDir(t) });
+  const key = await Browser.make("Safari\n\u202e$(whoami) & _");
+  const reports = [], windows = [], terminal = [], printed = [];
+  const server = await FakeServer.open(t, { pages: {
+    "/connect/pair/inspect": { account, key, pairing_id: "a".repeat(32), steps, seconds },
+    "/connect/pair/step": body => { reports.push(body.step); return body.step === failStep ? [503, {}] : [204, ""]; },
+    "/connect/pair/decline": () => [204, ""],
+    "/connect/pair": () => [201, device],
+    "/connect/device/pairing": () => [204, ""],
+    "/connect/device": () => [204, ""],
+  } });
+  if (previous) writeJson(paths.device, { id: "original", token: "old", key: "ab".repeat(12), base: server.base, account: previous });
+  if (automatic) t.mock.method(Service.prototype, "install", async function () {
+    const door = await listen(paths, { status: () => ({ device: device.device_id, online: true }) });
+    t.after(() => door.close());
+    this.wait = async () => {};
+    return true;
+  });
+  const result = await main([previous ? "repair" : "pair", code, "--home", paths.home, "--base", server.base, ...automatic ? [] : ["--no-service"]], {
+    env: { LANG: lang, CONSENS_FILES: paths.files },
+    openPair: async (question, { ready, signal }) => {
+      windows.push(question);
+      const answer = answers.shift();
+      if (answer === null) return null;
+      await ready();
+      if (answer === "timeout") await new Promise(resolve => signal.addEventListener("abort", resolve, { once: true }));
+      return answer;
+    },
+    print: line => printed.push(line),
+    ask: async prompt => { terminal.push(prompt); return fallback.shift() ?? null; },
+  });
+  return { windows, reports, printed, terminal, result, paths, server, key };
+}
+
+for (const lang of ["de", "en"]) {
+  test(lang + ": two local decisions, full access takes a third and no prompt can answer them", async t => {
+    for (const [level, answers] of [["own", ["connect", "own"]], ["folder", ["connect", "folder"]], ["all", ["connect", "all", "allow"]]]) {
+      const { windows, reports, printed, terminal, result, paths, key } = await trial(t, answers, { lang });
+      assert.equal(result, 0);
+      const saved = readDevice(paths);
+      assert.equal(saved.account, account);
+      assert.equal(accessOf(paths, saved).most, level);
+      assert.equal(accessOf(paths, saved).local().devices[0].id, key.id);
+      assert.deepEqual(terminal, []);
+      assert.deepEqual(reports, ["window", "access_window", ...(level === "all" ? ["all_window"] : [])]);
+      assert.equal(windows[0].number, pairingNumber(code, key.id));
+      assert.ok(JSON.stringify(windows[0]).includes(account));
+      assert.ok(!JSON.stringify(windows[0]).includes("\u202e"));
+      assert.deepEqual(windows[1].buttons.map(b => b.id), ["own", "folder", "all", "cancel"]);
+      assert.ok(windows[1].buttons.slice(0, 3).every(b => b.detail?.length > 15));
+      for (const { buttons } of windows) {
+        assert.ok(buttons.every(b => b.label && !/^(?:yes|no|ja|nein|ok)$/i.test(b.label) && !b.default));
+      }
+      assert.equal(printed.length, 1);
+      assert.doesNotMatch(printed.join(" "), /access|consens-connect|folder/i);
+      if (level === "all") assert.match(windows[2].text, lang === "de" ? /ohne zu fragen/ : /without asking/);
+    }
+  });
+}
+for (const choices of [["cancel"], ["mismatch"], ["close"], ["connect", "cancel"], ["connect", "all", "cancel"], ["connect", "all", "all"], ["timeout"]]) {
+  test("no exchange or terminal retry after " + choices.join(", "), async t => {
+    const { server, terminal, result, paths, printed } = await trial(t, [...choices], { seconds: choices[0] === "timeout" ? 0.1 : 300, previous: "before@example.com" });
+    assert.equal(result, 1);
+    assert.deepEqual(terminal, []);
+    assert.ok(!server.asked.includes("/connect/pair"));
+    assert.ok(server.asked.includes("/connect/pair/decline"));
+    assert.equal(readDevice(paths).id, "original");
+    assert.match(printed.join(" "), /neue Zeile/);
+  });
+}
+test("a failed window falls back once, with the number still to compare", async t => {
+  const { terminal, result, reports, windows } = await trial(t, [null], { fallback: ["j", "j", "3"] });
+  assert.equal(result, 0);
+  assert.equal(terminal.length, 3);
+  assert.equal(windows.length, 1);
+  assert.deepEqual(reports, ["terminal", "number", "access_terminal"]);
+  assert.match(terminal[1], /\d{4} \d{4}/);
+});
+test("a failed access window repeats only that question and still checks full access", async t => {
+  const { terminal, result, reports } = await trial(t, ["connect", null], { fallback: ["1", "n"] });
+  assert.equal(result, 1);
+  assert.equal(terminal.length, 2);
+  assert.deepEqual(reports, ["window", "access_terminal", "all_terminal"]);
+});
+test("the old server needs no extra calls, account changes show both addresses", async t => {
+  const { windows, reports, result } = await trial(t, ["connect", "folder"], { steps: false, previous: "before@example.com" });
+  assert.equal(result, 0);
+  assert.match(JSON.stringify(windows[0]), /before@example.com/);
+  assert.match(JSON.stringify(windows[0]), /unterbricht/);
+  assert.deepEqual(reports, []);
+});
+
+test("SSH, non-interactive sessions and Linux stay in the terminal", async () => {
+  const { localScreen } = await import("../../connect/pair_window.mjs");
+  for (const platform of ["darwin", "win32", "linux"]) {
+    for (const key of ["SSH_TTY", "SSH_CLIENT", "SSH_CONNECTION", "CI"]) assert.equal(localScreen({ [key]: "test" }, platform), false);
+  }
+  assert.equal(localScreen({ SESSIONNAME: "Services" }, "win32"), false);
+  assert.equal(localScreen({ SESSIONNAME: "Console" }, "win32"), true);
+  assert.equal(localScreen({ DISPLAY: ":0" }, "linux"), false);
+});
+
+for (const platform of ["darwin", "win32"]) {
+  test(platform + ": readiness, closure, failure and timeout are exclusive, no data is executable", async () => {
+    const { spawn } = await import("node:child_process");
+    const { openPairWindow } = await import("../../connect/pair_window.mjs");
+    const name = "test$_(&)\n\u202e • ' \" <Markup/>";
+    const q = { name, buttons: [{ id: "allow" }] };
+    for (const [result, script, startup] of [
+      ["cancel", "console.log('cancel')"],
+      [null, "process.exit(1)"], [null, "setInterval(()=>{},100)", 100],
+      ["cancel", "console.log('ready');process.exitCode=1"], ["cancel", "console.log('ready\\nother')"],
+      ["allow", "console.log('ready\\nallow')"],
+    ]) {
+      let visible = 0;
+      const signal = AbortSignal.timeout(6000);
+      const answer = await openPairWindow(q, { signal, platform, startup, ready: async () => { visible++; },
+        start: (file, args, opts) => {
+          assert.ok(!opts.shell);
+          const source = platform === "win32" ? Buffer.from(args.at(-1), "base64").toString("utf16le") : args.at(-1);
+          assert.ok(!source.includes(name) && !args.join(" ").includes(name));
+          assert.match(source, platform === "win32" ? /IsDefault = \$false/ : /keyEquivalent = ""/);
+          assert.match(source, platform === "win32" ? /IsEnabled = \$false/ : /enabled = false/);
+          return spawn(process.execPath, ["-e", "const q=JSON.parse(require('fs').readFileSync(0,'utf8')); if(q.guard<600||q.name!=="+JSON.stringify(name)+") process.exit(2);"+script], opts);
+        } });
+      assert.equal(answer, result);
+      assert.equal(visible, Number(script.includes("ready")));
+    }
+  });
+}
+
+test("repair of the same account retires the line without changing the existing browser or level", async t => {
+  t.mock.method(Service.prototype, "repair", async () => ({ ok: true }));
+  const { server, paths, windows, terminal, result } = await trial(t, [], { previous: account });
+  assert.equal(result, 0);
+  assert.deepEqual(windows, []);
+  assert.deepEqual(terminal, []);
+  assert.equal(readDevice(paths).token, "old");
+  assert.deepEqual(server.asked, ["/connect/pair/inspect", "/connect/pair/decline"]);
+});
+
+test("only readiness and verified completion go to the terminal on a normal first connection", async t => {
+  const { result, printed, terminal } = await trial(t, ["connect", "folder"], { automatic: true });
+  assert.equal(result, 0);
+  assert.deepEqual(terminal, []);
+  assert.deepEqual(printed, [
+    "Weiter geht’s im Fenster „consens“.",
+    "Fertig. Du kannst dieses Fenster schließen und im Browser weitermachen.",
+  ]);
+});
+
+test("a failed progress request closes the attempt, without exchanging the code or changing the old account", async t => {
+  const { result, server, terminal, paths } = await trial(t, ["connect", "folder"], { previous: "before@example.com", failStep: "access_window" });
+  assert.equal(result, 1);
+  assert.deepEqual(terminal, []);
+  assert.equal(readDevice(paths).id, "original");
+  assert.ok(!server.asked.includes("/connect/pair"));
+  assert.equal(server.asked.at(-1), "/connect/pair/decline");
+});

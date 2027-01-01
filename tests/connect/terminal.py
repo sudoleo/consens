@@ -6,6 +6,7 @@ import sys
 
 pid, terminal = pty.fork()
 if not pid:
+    os.environ["SSH_TTY"] = os.ttyname(0)  # Exercise the terminal fallback even on a Mac with a display.
     os.execv(sys.argv[1], sys.argv[1:])
 lines = sys.stdin.buffer.read().splitlines(keepends=True)
 ended, asked = None, False

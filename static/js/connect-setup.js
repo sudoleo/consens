@@ -52,7 +52,7 @@
       awake: "Your Mac has to be on and online for answers.",
       keys: "Your sign-ins stay on your Mac", running: "The menu bar shows what is running.",
       signing: "Sign-in open on your Mac", line: "Connect your Mac in the terminal",
-      where: "Paste this line in Terminal, press Return and confirm your account.",
+      where: "Paste the line in Terminal and press Return. Keep this page open.",
     },
     windows: {
       download: "Get it from the Microsoft Store", other: "Download for Mac", here: "Connect this PC", ask: "Connect this PC to consens?", asked: "Only do this if you have just opened consens on your PC.",
@@ -64,7 +64,7 @@
       awake: "Your PC has to be on and online for answers.",
       keys: "Your sign-ins stay on your PC", running: "The taskbar shows what is running.",
       signing: "Sign-in open on your PC", line: "Connect your PC with PowerShell",
-      where: "Paste the line in PowerShell, press Enter and confirm your account. Command Prompt (cmd) won’t work.",
+      where: "Paste the line in PowerShell and press Enter. Keep this page open.",
     },
     linux: {
       download: "", other: "", here: "Connect this computer", ask: "Connect this computer to consens?", asked: "Only do this if you have just opened consens on your computer.",
@@ -185,7 +185,7 @@
   function issue(name) {
     if (rollback() || slowUpdate()) return "download";
     if (name === "away" || flow.recheck) return "offline";
-    if ((name === "line" && expired()) || name === "interrupted" || name === "full" || flow.error && (name === "line" || flow.handing)) return "pairing";
+    if ((name === "line" && expired() && flow.pairing?.reason !== "kept") || name === "interrupted" || name === "full" || flow.error && (name === "line" || flow.handing)) return "pairing";
     if (!computer()?.online) return "";
     if (App.connectAccess?.of(flow.device)?.status === "failed") return "access";
     if (name === "access") return "";
@@ -382,6 +382,7 @@
   function stepNumber(name) {
     if (flow.update || flow.handing || name === "unavailable" || name === "expired") return 0;
     if (name === "plans") return 1;
+    if (name === "line" && /^(access|all)_/.test(localStep())) return 3;
     if (!computer()) return 2;
     return name === "connected" && requested().every(usable) ? 4 : 3;
   }
@@ -702,7 +703,8 @@
         const failed = !waitingThere && App.connectAccess?.of(flow.device)?.status === "failed";
         const refresh = () => App.connectAccess?.refresh(flow.device, { force: true });
         if (!waitingThere && !failed) App.connectAccess?.refresh(flow.device);
-        const explanation = undecided() ? App.connectAccess.undecided(flow.device) : t("Choose on {computer} what the AI may work with.", { computer: computer().name });
+        const explanation = undecided() ? App.connectAccess.undecided(flow.device)
+          : t(system() === "windows" ? "Choose on {computer} in PowerShell what your chats can do." : "Choose on {computer} in Terminal what your chats can do.", { computer: computer().name });
         return [scene.stage({ platform: system(), low: true }), body(headline(waitingThere ? "Choose access on your computer" : "Checking access"),
           waitingThere && foot(data("span", "", explanation)), failed && lead("Access couldn’t be checked. Check the connection on your computer."),
           end(failed ? big("Try again", refresh) : waiting(say().waiting)))];
@@ -755,7 +757,7 @@
           end(waiting(words.waiting), foot(again, otherMac(), terminalWay())))];
       },
     },
-    line: { key: () => [flow.update], draw: drawLine, refresh: refreshLine },
+    line: { key: () => [flow.update, localStep()], draw: drawLine, refresh: () => { if (!localStep()) refreshLine(); } },
     rollback: {
       key: () => [rollback().version, rollback().rollback],
       draw: () => [body(headline("The update couldn’t start"), lead(rollbackText(rollback())),
@@ -1379,8 +1381,52 @@
     focusTarget()?.focus();
   }
 
+  function localStep() {
+    const pair = flow.pairing;
+    return pair?.reason || (expired() ? "" : pair?.step || "");
+  }
+
+  function localQuestion(step) {
+    const illustration = scene.stage({ platform: system(), low: true });
+    const windows = flow.platform === "windows";
+    if (step === "kept") {
+      return [illustration, body(headline("Already connected"), lead("Your chats and access settings are unchanged."),
+        end(big("Choose a connected computer", () => {
+          Object.assign(flow, { pairing: null, chooseDevice: true, update: "" });
+          go("invite");
+          connect.load({ force: true });
+        })))];
+    }
+    if (["cancelled", "timeout", "mismatch"].includes(step)) {
+      const title = step === "mismatch" ? "The numbers didn’t match" : step === "timeout" ? "Time ran out" : "Connection cancelled";
+      return [illustration, body(headline(title), lead(step === "mismatch" ? "Get a new line and compare the numbers again." : "Get a new line to try again."),
+        end(big("Get a new line", freshLine)))];
+    }
+    const number = flow.pairing.number;
+    const windowHint = !number ? "Check the email address in the consens window on your computer."
+      : windows ? "Compare this number in the consens window on your PC." : "Compare this number in the consens window on your Mac.";
+    const hints = {
+      window: windowHint,
+      terminal: !number ? (windows ? "Check your email address in PowerShell." : "Check your email address in Terminal.")
+        : windows ? "Confirm your account in PowerShell. If a number appears, compare it here." : "Confirm your account in Terminal. If a number appears, compare it here.",
+      number: windows ? "Compare this number in PowerShell." : "Compare this number in Terminal.",
+      access_window: "Choose what your chats can do in the consens window on your computer.",
+      access_terminal: windows ? "Choose what your chats can do in PowerShell." : "Choose what your chats can do in Terminal.",
+      all_window: "Confirm or cancel full access in the consens window on your computer.",
+      all_terminal: windows ? "Confirm or cancel full access in PowerShell." : "Confirm or cancel full access in Terminal.",
+    };
+    const comparing = ["window", "terminal", "number"].includes(step);
+    const title = comparing ? (number ? "Check your account and number" : "Check your account")
+      : step.startsWith("all_") ? "Review full access" : "Choose access on your computer";
+    const digits = node("p", "connect-number is-comparing");
+    digits.append(data("strong", "", number), node("span", "", "Only connect if the account is yours and both numbers match."));
+    return [illustration, body(headline(title), lead(hints[step]), comparing && number && digits,
+      end(waiting(say().waiting), foot(quiet("Get a new line", freshLine, "new-line"))))];
+  }
+
   let line = null;
   function drawLine() {
+    if (localStep()) return localQuestion(localStep());
     const tabs = node("div", "memory-segmented connect-platforms");
     tabs.setAttribute("role", "radiogroup");
     tabs.setAttribute("aria-label", "Your computer’s system");
@@ -1579,8 +1625,12 @@
         const found = await connect.request("GET", `/agent/connect/pairings/${encodeURIComponent(pairing.pairing_id)}`);
         if (pairing !== flow.pairing || viewNow() !== "line") return;
         const device = found?.status === "connected" && found.device_id;
+        if (found?.status === "waiting" && /^(window|terminal|number|(access|all)_(terminal|window))$/.test(found.step)) {
+          Object.assign(pairing, { step: found.step, taken: true });
+        }
         if (found?.status === "expired" || (device && pairing.confirmedDevice && device !== pairing.confirmedDevice)) {
-          Object.assign(pairing, { ends: 0, finished: true });
+          const reason = ["cancelled", "mismatch", "timeout", "kept"].includes(found.reason) ? found.reason : pairing.step ? "timeout" : "";
+          Object.assign(pairing, { ends: 0, finished: true, reason });
         } else if (device) {
           pairing.confirmedDevice = device;
           const loaded = await connect.load({ force: true, afterPairing: true });

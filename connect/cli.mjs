@@ -13,7 +13,9 @@ import { describe, examine, plansOf, serviceProblem } from "./doctor.mjs";
 import { ownName } from "./listed.mjs";
 import { logger } from "./log.mjs";
 import { OwnName, moveService } from "./own_name.mjs";
-import { BASE, PAIR_ERRORS, askCode, askTerminal, connectedAs, forgetToken, pair, readDevice, release, unwritten, wasRevoked, yes } from "./pair.mjs";
+import { BASE, PAIR_ERRORS, askCode, askTerminal, connectedAs, forgetToken, pair, plainAddress, readDevice, release, unwritten, wasRevoked, yes } from "./pair.mjs";
+import { PairQuestions } from "./pair_questions.mjs";
+import { localScreen, openPairWindow } from "./pair_window.mjs";
 import { changeSettings, locate, readJson } from "./paths.mjs";
 import { commandMode } from "./policy.mjs";
 import { CATALOG, PROVIDERS } from "./providers/catalog.mjs";
@@ -76,9 +78,9 @@ export async function startPaired({ service, status, switching = false, previous
 }
 
 class Cli {
-  constructor({ flags, print = console.log, ask = askTerminal, env = process.env }) {
+  constructor({ flags, print = console.log, ask = askTerminal, env = process.env, openPair = ask === askTerminal && localScreen(env) ? openPairWindow : null }) {
     this.paths = locate(flags.home ? { ...env, CONSENS_HOME: flags.home } : env);
-    Object.assign(this, { flags, print, ask, env, lang: language(env) });
+    Object.assign(this, { flags, print, ask, env, openPair, lang: language(env) });
     const installed = path.join(this.paths.app, "consens-connect.mjs");
     this.entry = fs.existsSync(installed) ? installed : fs.realpathSync(process.argv[1] || fileURLToPath(import.meta.url));
     const short = path.join(this.paths.home, "bin", process.platform === "win32" ? "consens-connect.cmd" : "consens-connect");
@@ -93,8 +95,9 @@ class Cli {
   async pair([code], installing = false) {
     const interrupted = new AbortController();
     const stop = () => interrupted.abort();
+    let questions;
     const ask = async (question) => {
-      const answer = await this.ask(question, interrupted.signal);
+      const answer = await this.ask(question, questions?.signal || interrupted.signal);
       if (answer === null) this.unanswered = true;
       return answer;
     };
@@ -113,27 +116,33 @@ class Cli {
       previousPid = running?.pid;
       previous = readDevice(this.paths);
       const log = previous && logger(this.paths);
+      questions = new PairQuestions({
+        open: this.openPair, lang: this.lang, ask, print: this.print, signal: interrupted.signal,
+        decline: reason => { this.declined = reason; return false; },
+      });
       device = await pair({ paths: this.paths, code, installing, base: this.flags.base || this.env.CONSENS_BASE || BASE, lang: this.lang, print: this.print, ask,
-        onDecline: (reason) => { this.declined = reason; },
-        choose: () => this.first(ask), current: () => !interrupted.signal.aborted && !appSetUp(this.paths) });
+        guidance: () => questions.timeout?.aborted ? "timeout" : this.declined === "pair.browser_no" ? "mismatch" : "cancelled",
+        confirm: questions.confirm.bind(questions), choose: () => questions.choose(),
+        current: () => !questions.signal.aborted && !appSetUp(this.paths) });
       if (device?.kept) {
-        this.say("pair.still", { account: previous.account });
+        this.say("pair.still", { account: plainAddress(previous.account) });
         return this.repair();
       }
       if (device && previous) forgetHistory(this.paths, previous, log);
     } catch (error) {
-      this.say(`error.${PAIR_ERRORS.includes(error.code) ? error.code : "network"}`, { home: this.paths.home });
+      this.say(`error.${PAIR_ERRORS.includes(error.code) ? error.code : "network"}`);
       if (installing && ["expired_code", "invalid_code", "used_code", "replaced_code"].includes(error.code)) return this.repair();
       const before = readDevice(this.paths);
-      if (before) this.say("pair.still", { account: before.account });
+      if (before) this.say("pair.still", { account: plainAddress(before.account) });
       return 1;
     } finally {
       for (const signal of signals) process.off(signal, stop);
     }
     if (!device) {
-      this.say(this.unanswered ? "pair.no_terminal" : this.declined || "pair.cancelled");
+      this.say(questions?.timeout?.aborted ? "error.expired_code" : interrupted.signal.aborted ? "pair.cancelled"
+        : this.unanswered ? "pair.no_terminal" : this.declined || "pair.cancelled");
       const kept = readDevice(this.paths);
-      if (kept) this.say("pair.still", { account: kept.account });
+      if (kept) this.say("pair.still", { account: plainAddress(kept.account) });
       return 1;
     }
     const { level } = device;
@@ -153,14 +162,12 @@ class Cli {
         forgetToken(this.paths, device.token);
       } catch { /* It is taken back at consens, and here it grants nothing. */ }
       await release(device);
-      this.say(`error.${failed}`, { home: this.paths.home });
+      this.say(`error.${failed}`);
       return 1;
     }
     if (!connectedAs(this.paths, device)) return 1;
-    this.say("access.now", { level: this.level(level) });
-    if (level === "folder") this.say("folder.hint");
     const automatic = this.flags.service !== false && this.env.CONSENS_SERVICE !== "off";
-    if (automatic) this.say("pair.starting");
+    if (!automatic && !questions.shown) this.say("access.now", { level: this.level(level) });
     // This runs in the user's own terminal, whose PATH the service will not have.
     const claude = await findClaude({ hint: readJson(this.paths.settings, {})?.claude });
     if (!connectedAs(this.paths, device)) return 1;
@@ -235,20 +242,13 @@ class Cli {
     const state = live?.pairing?.attempt === begun.attempt ? live.pairing.state : "network";
     if (state === "done") this.say("pair.done");
     else if (state === "declined") this.say("pair.declined");
-    else this.say(`error.${PAIR_ERRORS.includes(state) ? state : "network"}`, { home: this.paths.home });
+    else this.say(`error.${PAIR_ERRORS.includes(state) ? state : "network"}`);
     const { account } = readDevice(this.paths) || {};
     if (state !== "done" && account) this.say("pair.still", { account });
     return state === "done" ? 0 : 1;
   }
 
   async hosted() { return (await tell(this.paths, "status", { timeout: 3000 }))?.host === "desktop"; }
-
-  async first(ask) {
-    const answer = await ask(say("access.first", this.lang));
-    if (answer === null) return "";
-    if (answer.trim() === "1") return yes(await ask(say("access.confirm_all", this.lang))) ? "all" : "";
-    return answer.trim() === "2" ? "folder" : "own";
-  }
 
   level(name) { return say(`level.${name || "none"}`, this.lang); }
 
