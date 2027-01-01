@@ -370,7 +370,7 @@
           const sendButton = byId("sendButton");
           // While a response runs, the button is query-send.js's (Stop, or Send into it).
           if (sendButton && !sendButton.classList.contains("is-cancel-action") && !window.isRunActive?.()) {
-            const waiting = window.App.earlySend?.waiting?.() === true;
+            const waiting = window.App.earlySend?.waiting?.() === true || window.App.sendWaits?.() === true;
             const disabled = !enabled || waiting;
             if (sendButton.disabled !== disabled) sendButton.disabled = disabled;
             const title = !canAsk

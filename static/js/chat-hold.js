@@ -8,10 +8,11 @@
 // elsewhere after a layout, the page moves by the difference before anything is
 // painted.
 //
-// Only in the app's own chat. A browser may do this by itself (overflow-anchor),
-// but older versions of iOS do not know it, and newer ones let go of the text
-// while the page coasts; there it is switched off (chat-scroll.css), or both
-// would move the page.
+// In the app's own chat, and in a browser while the page follows an answer. A
+// browser may do this by itself (overflow-anchor), but older versions of iOS do
+// not know it, and newer ones let go of the text while the page coasts; where
+// this does it, that is switched off (chat-scroll.css), or both would move the
+// page.
 (function (window, document) {
   "use strict";
   const App = window.App = window.App || {};
@@ -23,7 +24,8 @@
   const DEPTH = 14;
   let held = null, chosen = null;
 
-  const on = () => document.documentElement.classList.contains("native-chat");
+  const on = () => document.documentElement.classList.contains("native-chat")
+    || document.body.classList.contains("chat-scroll-attached");
 
   // Where it is laid out, without what a glide draws elsewhere for a moment.
   function laidAt(node) {
@@ -74,7 +76,11 @@
     if (was && on() && App.chatScroll?.holds?.() && was.node.isConnected && was.node.getClientRects().length) {
       const y = window.scrollY, moved = place(y) - was.y;
       let shift = was.node.getBoundingClientRect().top + y - was.at;
-      if (Math.abs(laidAt(was.node) - was.laid) < 1) shift = 0;
+      // To a part of a pixel where it stood still. A glide that went on since
+      // then is no change above the text, and no part of one.
+      const laid = laidAt(was.node) - was.laid;
+      if (Math.abs(laid) < 1) shift = 0;
+      else if (Math.abs(shift - laid) > 1) shift = laid;
       // Whoever made the change can have moved the page already.
       if (Math.abs(shift) > .5 && y > 0 && Math.abs(moved - shift) > 1) {
         // A page that got too short was taken back by the browser, a part of the way.

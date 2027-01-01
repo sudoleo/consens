@@ -30,6 +30,9 @@
 // One message waits per chat, and what is sent after it joins it, as long as it
 // goes to the same model on the same computer, with the same access. One that no
 // longer goes by itself is not woken by that: its words return to the field.
+// Nothing can join one that may have arrived: what is sent after that waits
+// behind it (`next`) as a message of its own, and is the one that waits once
+// the first has arrived or was taken back.
 //
 // Every new chat waits under a key of its own: two that are begun without network
 // are two, in one tab or in several. What is written after a first message belongs
@@ -59,9 +62,13 @@
   const store = App.deviceStore.area("outbox", { most: 10, days: 7, chars: 40000000, strict: true, aside: true });
   const FRESH_MS = 24 * 60 * 60 * 1000;
   const LEASE_MS = 30000;
-  const RETRY_MS = 5000;
+  // Nothing says when a line that only looked alive works again. For the two minutes that a tunnel
+  // or a lift takes, nobody waits longer than three seconds once it does.
+  const RETRY_MS = [1000, 2000, ...Array(40).fill(3000), 10000, 20000, 30000, 60000];
+  // Without a way out an attempt is over at once. Its "Sending…" would only
+  // flicker, and the buttons beside it with it.
+  const SENDING_AFTER_MS = 600;
   const FOLLOW_MS = 5000;
-  const RETRY_MOST_MS = 60000;
   // For the end of a stopped answer.
   const AFTER_RETRY_MS = 1000;
   const AFTER_MOST_MS = 30000;
@@ -77,7 +84,9 @@
   // chat id -> what its row needs; the files stay in the store. `owner`: whose they are.
   let rows = new Map(), owner = null;
   let running = false, again = false, refreshed = false;
-  let timer = 0, delay = RETRY_MS;
+  let timer = 0, slow = 0, tries = 0;
+  // Taken back during an attempt: gone as soon as that one brought nothing.
+  const takenBack = new Set();
   // {key, at}: the new chat on the page has a message that waits, since that choice of a view.
   let begunHere = null;
   const view = () => App.runRegistry?.intent?.();
@@ -114,23 +123,37 @@
     if (!whose) return;
     const all = await store.all();
     if (!holds(whose)) return;
-    const had = rows.size;
+    const had = rows.size, before = holds(owner) ? rows : new Map(), now = Date.now();
+    // Since when it is under way. What this page finds so has been for a while.
+    const since = (id, item) => (!leased({ lease: item.lease || 0 }) ? 0 : before.get(id)?.id === item.id ? before.get(id).since || now : 1);
     owner = whose;
     rows = new Map(all.filter(([id, item]) => (onPlan(item) ? connect.allowed().length && (isNew(id) || connect.chat(id)) : item.body)).map(([id, item]) => [id,
-      { id: item.id, text: item.text, files: item.files.length, at: item.at, tried: item.tried === true, lease: item.lease || 0, locked: item.locked, stopped: item.stopped || "",
-        plan: onPlan(item), bookmark: item.body?.bookmark_id || id, answers: item.answers || null, busy: item.busy === true, after: item.after || "",
+      { id: item.id, text: item.text, files: item.files.length, at: item.at, tried: item.tried === true, lease: item.lease || 0, since: since(id, item), locked: item.locked, stopped: item.stopped || "",
+        plan: onPlan(item), bookmark: item.body?.bookmark_id || id, answers: [...(item.answers || []), ...(item.next?.answers || [])], busy: item.busy === true, after: item.after || "",
+        next: item.next ? { id: item.next.id, text: item.next.text, files: item.next.files.length, tried: item.next.tried === true } : null,
         project: item.begins || null, moved: item.moved || "", mover: item.mover || "", moved_at: item.moved_at || 0,
         pick: { model_id: item.model_id, device_id: onPlan(item) ? connect.chat(id)?.device || item.device || "" : "" } }]));
     App.chatProjects?.awaited([...rows.values()].map(row => row.project).filter(Boolean));
     if (had || rows.size) redraw();
+    clearTimeout(slow);
+    if ([...rows.values()].some(row => row.since && now - row.since < SENDING_AFTER_MS)) slow = setTimeout(redraw, SENDING_AFTER_MS + 20);
   }
 
   // One step in the store, then in every tab. `work` gets the item that waits;
   // resolves to it, null if nothing changed or that session is over.
+  // Removed, it makes room for what waits behind it; `all`: that goes with it.
   const there = (work, whose) => old => (old && holds(whose) ? work(old) : undefined);
-  async function change(id, work, whose = session()) {
+  const upNext = old => (old.next ? { ...old.next, ...(old.moved ? { moved: old.moved, mover: old.mover, moved_at: old.moved_at } : {}) } : null);
+  const joined = (one, two) => ({ text: App.quote?.join?.([one.text, two.text], [one.files, two.files]) ?? [one.text, two.text].join("\n\n"),
+    files: [...one.files, ...two.files], spoken: [...(one.spoken || []), ...(two.spoken || [])],
+    answers: one.answers || two.answers ? [...(one.answers || []), ...(two.answers || [])] : undefined });
+  const whole = ({ next, ...item }) => (next ? { ...item, ...joined(item, next) } : item);
+  async function change(id, work, whose = session(), { all = false } = {}) {
     if (!holds(whose)) return null;
-    const done = await store.change(id, there(work, whose));
+    const done = await store.change(id, there(old => {
+      const made = work(old);
+      return made === null && !all ? upNext(old) : made;
+    }, whose));
     if (done && holds(whose)) await load();
     if (done && holds(whose)) tell();
     return holds(whose) ? done?.before || null : null;
@@ -143,8 +166,9 @@
   function takes(pick, chatId) {
     if ((window.pendingAttachments || []).some(file => file.origin) || (!chatId && App.temporaryChat?.armed?.())) return false;
     // What is written next must not overtake it.
-    const before = rowOf(chatId);
-    if (before?.after && !before.stopped && !before.tried && !leased(before) && before.plan === onPlan(pick || {})) return true;
+    const before = rowOf(chatId || (begunHere && begunHere.at === view() ? begunHere.key : ""));
+    if (before && !before.stopped && !before.moved && before.plan === onPlan(pick || {})
+      && (before.tried || leased(before) || (chatId && before.after))) return true;
     if (!onPlan(pick || {})) return offline();
     const found = connect.entry(pick);
     if (!found || App.connectSeveral?.on?.() || connect.isTemporary(chatId)) return false;
@@ -193,13 +217,21 @@
       if (separate) { already = old.id === fresh.id; return undefined; }
       if (!old.tried && !leased(old) && (old.stopped || late(old))) { stale = old; return fresh; }
       // What may have arrived is asked for under its id and in its words.
+      if (old.tried || leased(old) || old.next) {
+        if (old.moved) { writing = false; return undefined; }
+        const next = old.next ? join(old.next) : fresh;
+        return next && { ...old, next };
+      }
+      return join(old);
+    });
+    function join(old) {
       writing = false;
-      if (old.tried || leased(old) || fresh.tried) return undefined;
+      if (old.tried || fresh.tried) return undefined;
       // Files of which only consens or the computer has the bytes cannot go with others.
       if ((old.fileIds || []).length > old.files.length || fresh.fileIds?.length) return undefined;
       if (!alike(old, fresh)) { apart = true; return undefined; }
-      const files = [...old.files, ...fresh.files];
-      if (files.length > (App.attachments?.maxFiles || files.length)) { tooMany = true; return undefined; }
+      const both = joined(old, fresh);
+      if (both.files.length > (App.attachments?.maxFiles || both.files.length)) { tooMany = true; return undefined; }
       writing = true;
       const { stopped, ...rest } = old;
       // Never opened, and its id is only for the request that gives way here (agent-chat.js new_chat).
@@ -211,10 +243,8 @@
       }
       // Where a chat works was chosen with its first message.
       if (isNew(chatId) && !old.auto_workspace) delete fresh.auto_workspace;
-      return { ...rest, ...fresh, text: App.quote?.join?.([old.text, fresh.text], [old.files, fresh.files]) ?? [old.text, fresh.text].join("\n\n"), files,
-        spoken: [...(old.spoken || []), ...(fresh.spoken || [])],
-        answers: old.answers || fresh.answers ? [...(old.answers || []), ...(fresh.answers || [])] : undefined };
-    });
+      return { ...rest, ...fresh, ...both };
+    }
     // Nobody is left to tell.
     if (whose && !holds(whose)) return true;
     if (!stored) {
@@ -232,7 +262,7 @@
     if (fresh.tried && onPlan(fresh)) connect.load({ force: true });
     run();
     // Once the field has let go of what was just sent.
-    if (stale) setTimeout(() => { if (holds(whose)) giveBack(chatId, stale); });
+    if (stale) setTimeout(() => { if (holds(whose)) giveBack(chatId, whole(stale)); });
     return true;
   }
 
@@ -253,8 +283,11 @@
   }
 
   // `key`: the message the row showed. Another tab may have changed it since.
+  const without = ({ next, ...old }) => old;
   async function edit(id, key) {
-    const item = await change(id, old => (old.id !== key || old.tried || leased(old) ? undefined : null));
+    const found = await change(id, old => (old.next?.id === key && !old.next.tried ? without(old)
+      : old.id !== key || old.tried || leased(old) ? undefined : null));
+    const item = found?.next?.id === key ? found.next : found;
     if (!item) { load(); return; }
     giveBack(id, item, { here: true });
     if (isNew(id) && item.device) App.connectAccess?.again(item.device, item);
@@ -262,7 +295,9 @@
   }
 
   const remove = async (id, key) => {
-    if (!await change(id, old => (old.id !== key || leased(old) ? undefined : null))) load();
+    const row = rowOf(id);
+    if (row?.id === key && leased(row)) { takenBack.add(key); return; }
+    if (!await change(id, old => (old.next?.id === key ? without(old) : old.id !== key || leased(old) ? undefined : null))) load();
   };
 
   // --- Sending ------------------------------------------------------------------------
@@ -481,9 +516,9 @@
 
   // The stopped answer does not end. Nothing began, so the words are free again.
   async function tooLong(id, { id: key }) {
-    const item = await change(id, old => (old.id !== key || (leased(old) && old.by !== tab) ? undefined : null));
+    const item = await change(id, old => (old.id !== key || (leased(old) && old.by !== tab) ? undefined : null), undefined, { all: true });
     if (!item) return "";
-    giveBack(id, item);
+    giveBack(id, whole(item));
     App.showPopup?.("The stopped answer hasn’t ended yet. Your message is back in the field.");
     return "";
   }
@@ -491,17 +526,30 @@
   async function arrived(id, item, chat, whose) {
     // A delayed receipt and another tab's recovery can both succeed. Only the
     // tab that removes the waiting message opens the chat and tells the others.
-    const removed = await change(id, old => (old.id === item.id ? null : undefined), whose);
+    const bookmark = item.body?.bookmark_id || chat;
+    // Its chat exists by now, and what was written behind it is a follow-up there.
+    const begun = isNew(id);
+    if (begun) await change(id, old => {
+      if (old.id !== item.id || !old.next) return undefined;
+      const { begins, project_id, servers, auto_workspace, chat: _made, ...next } = old.next;
+      const { new_chat, project_id: _project, ...body } = next.body || {};
+      return { ...old, next: { ...next, busy: true, ...(next.body ? { body: { ...body, bookmark_id: bookmark } } : {}) } };
+    }, whose);
+    const waits = begun && holds(whose) && (await store.all()).find(([key]) => key === id)?.[1];
+    if (waits?.id === item.id && waits.next && holds(whose)) await store.change(chat, old => (old ? undefined : waits.next));
+    const removed = await change(id, old => (old.id === item.id ? (old.next && !begun ? { ...upNext(old), busy: true } : null) : undefined), whose, { all: begun });
     if (!holds(whose)) return "";
     if (!removed) { await load(); return ""; }
+    // What waited behind it is the next one.
+    if (removed.next) again = true;
     const turn = { client_request_id: item.id, question: item.text, attachments: item.meta || [],
       agent_settings: { selection: { model_id: item.model_id ?? null, reasoning_effort: item.reasoning_effort || "default" }, file_ids: item.fileIds || [], ...(item.spoken?.length ? { dictated: true } : {}),
         ...(item.body ? { comparison_selection: item.body.comparison_models ?? null } : {}) } };
     // A first message that waited never had a visible run to bind its choice.
     if (item.chatReviewers) App.userSettings?.chatReviewers?.remember(chat, item.chatReviewers);
-    const news = { id: chat, bookmark: item.body?.bookmark_id || chat, turn };
+    const news = { id: chat, bookmark, turn };
     // A new chat opens here, where its row stood; the other tabs hear of it as of any other.
-    if (isNew(id)) { tell(); App.agentChat?.begun?.({ ...news, auth: whose, title: (App.lineNotes?.brief(item.text) ?? item.text).slice(0, 120) }); return ""; }
+    if (begun) { tell(); App.agentChat?.begun?.({ ...news, auth: whose, title: (App.lineNotes?.brief(item.text) ?? item.text).slice(0, 120) }); return ""; }
     tell(news);
     show(news);
     return "";
@@ -520,10 +568,10 @@
   async function drop(bookmark) {
     const whose = session();
     if (!whose || !bookmark) return;
-    if (connect.chat(bookmark)) return change(bookmark, () => null, whose);
+    if (connect.chat(bookmark)) return change(bookmark, () => null, whose, { all: true });
     const matches = item => item.body?.bookmark_id === bookmark;
     for (const [id, item] of await store.all()) {
-      if (matches(item)) await change(id, old => (matches(old) ? null : undefined), whose);
+      if (matches(item)) await change(id, old => (matches(old) ? null : undefined), whose, { all: true });
     }
   }
 
@@ -536,9 +584,9 @@
   // one, unless it was the user who has just deleted that chat here.
   async function lost(id, { disconnected = false } = {}) {
     if (!rowOf(id)) return;
-    const item = await change(id, old => (leased(old) && old.by !== tab ? undefined : null));
+    const item = await change(id, old => (leased(old) && old.by !== tab ? undefined : null), undefined, { all: true });
     if (!item || App.runRegistry?.isBlocked?.(item.body?.bookmark_id || id)) return;
-    giveBack(id, item, { lost: true });
+    giveBack(id, whole(item), { lost: true });
     App.showPopup?.(item.body ? "This chat no longer exists. Your waiting message is in a new chat."
       : disconnected ? "This computer is no longer connected. Your waiting message is in a new chat."
       : "This chat is no longer on your computer. Your waiting message is in a new chat.");
@@ -548,14 +596,14 @@
   // What may have arrived is asked for first, and starts nothing either (deliver).
   async function moved(id, entry) {
     const open = old => old.tried || leased(old);
-    const item = await change(id, old => (open(old) ? { ...old, moved: entry, mover: tab, moved_at: Date.now() } : null));
-    if (item && !open(item)) giveBack(id, { ...item, moved: entry });
+    const item = await change(id, old => (open(old) ? { ...old, moved: entry, mover: tab, moved_at: Date.now() } : null), undefined, { all: true });
+    if (item && !open(item)) giveBack(id, { ...whole(item), moved: entry });
   }
   // The page where it moved has that chat's field; another one takes the words only where that page is gone.
   const mayFollow = old => !old.mover || old.mover === tab || Date.now() - old.moved_at >= FOLLOW_MS;
   async function follow(id, key, whose) {
-    const item = await change(id, old => (old.id === key && old.moved && !old.tried && !leased(old) && mayFollow(old) ? null : undefined), whose);
-    if (item) giveBack(id, item);
+    const item = await change(id, old => (old.id === key && old.moved && !old.tried && !leased(old) && mayFollow(old) ? null : undefined), whose, { all: true });
+    if (item) giveBack(id, whole(item));
   }
   // The computer says so: the chat leaves the page, and with it comes gone().
   const vanished = async (id, plan) => {
@@ -603,6 +651,7 @@
       for (const [id, row] of [...rows]) {
         // Changed while the one before it was looked after.
         if (rowOf(id)?.id !== row.id) continue;
+        if (!leased(row) && takenBack.delete(row.id)) { await remove(id, row.id); continue; }
         if (row.plan && connect.status() === "ready" && !known.has(row.pick.device_id)) await lost(id, { disconnected: true });
         else if (row.moved && !row.tried && !leased(row)) {
           if (mayFollow(row)) await follow(id, row.id); else later = true;
@@ -610,6 +659,7 @@
           if (row.after && !row.tried && await ends(id, row)) {
             if (Date.now() - row.at >= AFTER_MOST_MS) await tooLong(id, row); else later = true;
           } else later = await send(id, row) === "again" || later;
+          if (takenBack.delete(row.id)) await remove(id, row.id);
         }
         // Another page has it, or had it when it closed. Of an answer at consens nobody says here when it ends.
         else if (row.after && !row.stopped && !row.tried && !leased(row) && !offline() && works(id, row) && Date.now() - row.at >= AFTER_MOST_MS) await tooLong(id, row);
@@ -618,20 +668,24 @@
     } finally { running = false; }
     if (later) {
       const soon = [...rows.values()].some(row => row.after && !row.stopped && !leased(row));
-      timer = setTimeout(run, soon ? AFTER_RETRY_MS : delay);
-      if (!soon) delay = Math.min(RETRY_MOST_MS, delay * 2);
-    } else delay = RETRY_MS;
+      timer = setTimeout(run, soon ? AFTER_RETRY_MS : RETRY_MS[Math.min(tries, RETRY_MS.length - 1)]);
+      if (!soon) tries += 1;
+    } else tries = 0;
     if (again) { again = false; if (!later || refreshed) run(); }
   }
 
   // --- The row over the field -----------------------------------------------------------
 
-  const waiting = chatId => (chatId ? [chatId] : App.temporaryChat?.armed?.() ? [] : [...rows.keys()].filter(isNew)).map(rowFor).filter(Boolean);
-  function rowFor(id) {
+  const waiting = chatId => (chatId ? [chatId] : App.temporaryChat?.armed?.() ? [] : [...rows.keys()].filter(isNew)).flatMap(rowsFor);
+  function rowsFor(id) {
     const row = rowOf(id);
-    if (!row) return null;
+    if (!row) return [];
+    const first = rowFor(id, row), { next } = row;
+    return next ? [first, rowFor(id, { ...row, ...next, lease: 0, stopped: "", at: Date.now() })] : [first];
+  }
+  function rowFor(id, row) {
     const pick = row.plan ? connect.entry(row.pick) : null;
-    const sending = leased(row);
+    const sending = leased(row) && Date.now() - row.since >= SENDING_AFTER_MS;
     const { files } = row;
     const away = row.plan && !offline() && deviceOf(row)?.online === false;
     const label = sending ? "Sending…" : row.stopped ? row.stopped : late(row) && !row.tried ? "Not sent"
@@ -640,7 +694,7 @@
           : files === 1 ? (away ? "Waits for your computer, with 1 file" : "Waits for the connection, with 1 file")
             : files ? t(away ? "Waits for your computer, with {count} files" : "Waits for the connection, with {count} files", { count: files })
               : away ? "Waits for your computer" : "Waits for the connection";
-    return { key: row.id, chat: id, text: row.text, label, sending, editable: !sending && !row.tried };
+    return { key: row.id, chat: id, text: row.text, label, sending, editable: !leased(row) && !row.tried };
   }
 
   function draw({ key, chat, text, label, sending, editable }) {
@@ -668,7 +722,7 @@
     rows = new Map();
     if (!holds(owner)) begunHere = null;
     clearTimeout(timer);
-    delay = RETRY_MS;
+    tries = 0;
     if (had) redraw();
     return load().then(run);
   };
@@ -682,12 +736,16 @@
   // Also of an account without a computer.
   window.addEventListener("consensio:auth-state", anew);
   // connect.js looks after the computers by itself then, and says so.
-  window.addEventListener("online", () => { delay = RETRY_MS; load().then(run); });
+  window.addEventListener("online", () => { tries = 0; load().then(run); });
   window.addEventListener("offline", redraw);
   App.connectTasks?.subscribe?.(({ steps, tick } = {}) => { if (!steps && !tick) run(); });
   // Another chat is on the page, and with it another row or none.
   window.addEventListener("consensio:run-registry-change", ({ detail }) => {
     if (rows.size && ["saved-view", "visible-cleared", "conversation-selected"].includes(detail?.type)) queueMicrotask(redraw);
+  });
+  // The answer before it is over, or the way out is there again: nothing to wait for.
+  window.addEventListener("consensio:run-registry-change", ({ detail }) => {
+    if (rows.size && detail?.type === "finished") queueMicrotask(run);
   });
   document.addEventListener("visibilitychange", () => { if (document.visibilityState !== "hidden") load().then(run); });
 

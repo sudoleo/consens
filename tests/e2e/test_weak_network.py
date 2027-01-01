@@ -155,6 +155,18 @@ def settled(page):
     page.wait_for_timeout(500)
 
 
+AT_REST = """() => new Promise(resolve => {
+  let last = "", same = 0;
+  const look = () => {
+    const now = scrollY + "/" + document.documentElement.scrollHeight;
+    same = now === last && scrollY > 0 ? same + 1 : 0;
+    last = now;
+    if (same >= 12) resolve(true); else requestAnimationFrame(look);
+  };
+  look();
+})"""
+
+
 def reopened(page):
     page.reload()
     page.wait_for_function(READY)
@@ -168,7 +180,8 @@ def test_an_answer_goes_on_after_a_break_whole_and_once(page, line, state):
     body = page.locator("#agentAnswerBody")
     expect(body).to_contain_text("consens-005", timeout=15000)
     line.turn(state)
-    expect(page.locator("#agentAnswerActivity")).to_contain_text("Verbindet neu")
+    # Where the reader is: under the words, not above an answer that may be longer than the screen.
+    expect(page.locator(".agent-answer-pending")).to_contain_text("Keine Verbindung. Geht von selbst weiter…")
     page.wait_for_timeout(3000)
     line.turn("open")
     expect(body).to_contain_text("consens-059-and-on from consens.", timeout=30000)
@@ -176,6 +189,30 @@ def test_an_answer_goes_on_after_a_break_whole_and_once(page, line, state):
     text = body.inner_text()
     assert [text.count(f"consens-{index:03}") for index in range(60)] == [1] * 60
     assert reopened(page) == ["slow answer"]
+
+
+LAST_READ = """() => {
+  const line = document.querySelector('#questionInput').closest('form, .composer, #composer')?.getBoundingClientRect().top || innerHeight;
+  const read = [...document.querySelectorAll('#agentAnswerBody p')].filter(part => part.getBoundingClientRect().top < line - 20);
+  return read.length ? read.at(-1).innerText.match(/Part-\\d+/)?.[0] || '' : ''; }"""
+
+
+def test_what_was_missed_leaves_the_last_words_read_in_view(page, line):
+    send(page, "reel please")
+    expect(page.locator("#agentAnswerBody")).to_contain_text("Part-010", timeout=20000)
+    line.turn("gone")
+    expect(page.locator(".agent-answer-pending")).to_contain_text("Keine Verbindung")
+    page.wait_for_timeout(1000)
+    last = page.evaluate(LAST_READ)
+    assert last
+    page.wait_for_timeout(5000)
+    line.turn("open")
+    expect(page.locator("#agentAnswerBody")).to_contain_text("Part-039", timeout=20000)
+    settled(page)
+    page.wait_for_timeout(1000)
+    place = page.evaluate("part => { const at = [...document.querySelectorAll('#agentAnswerBody p')].find(node => node.innerText.includes(part)).getBoundingClientRect(); return [at.top, at.bottom, innerHeight]; }", last)
+    assert place[1] > 0 and place[0] < place[2], (last, place)
+    expect(page.get_by_role("button", name="Neueste Nachricht")).to_be_visible()
 
 
 @pytest.mark.parametrize("state", STATES)
@@ -190,7 +227,7 @@ def test_a_message_sent_without_a_connection_goes_out_once(page, line, state):
         assert page.evaluate(QUESTIONS) == ["First one"]
         expect(page.locator("#agentAnswerBody")).to_contain_text("Hello from consens.")
     else:
-        expect(page.locator("#agentAnswerActivity")).to_contain_text("Verbindet neu")
+        expect(page.locator("#agentAnswerActivity")).to_contain_text("Keine Verbindung. Geht von selbst weiter…")
     page.wait_for_timeout(4000)
     if state == "gone":
         # The network is back while the server restarts: that is no answer to the message either.
@@ -204,6 +241,69 @@ def test_a_message_sent_without_a_connection_goes_out_once(page, line, state):
     expect(page.locator(ROW)).to_have_count(0)
     assert page.locator("#questionInput").input_value() == ""
     assert reopened(page) == ["First one", "Second from me"]
+
+
+def test_a_message_that_waits_leaves_the_reader_where_they_were(page, line):
+    send(page, "reel please")
+    settled(page)
+    expect(page.locator("#agentAnswerBody")).to_contain_text("Part-039", timeout=20000)
+    page.evaluate("() => scrollTo(0, 500)")
+    page.wait_for_timeout(500)
+    assert page.evaluate("() => scrollY") == 500
+    line.turn("gone")
+    by_hand(page, "Second from here")
+    expect(page.locator(ROW)).to_contain_text(WAITS)
+    page.wait_for_timeout(1000)
+    assert abs(page.evaluate("() => scrollY") - 500) <= 1
+
+
+def by_hand(page, words):
+    """Playwright's own fill and click scroll the page first."""
+    field = page.locator("#questionInput").bounding_box()
+    page.mouse.click(field["x"] + 40, field["y"] + field["height"] / 2)
+    page.keyboard.type(words)
+    page.keyboard.press("Enter")
+
+
+def test_every_message_over_a_dead_line_arrives_once_and_in_order(page, line):
+    send(page, "First one")
+    settled(page)
+    line.turn("gone")
+    for words, rows in (("Second", 1), ("Third", 2), ("Fourth", 2)):
+        by_hand(page, words)
+        expect(page.locator(ROW)).to_have_count(rows)
+        page.wait_for_timeout(700)
+    expect(page.locator(ROW).nth(1)).to_contain_text("Third")
+    page.wait_for_timeout(1500)
+    line.turn("open")
+    page.wait_for_function(f"() => ({QUESTIONS})().length === 3", timeout=40000)
+    settled(page)
+    asked = reopened(page)
+    assert [asked[0], asked[1], "".join(asked[2].split())] == ["First one", "Second", "ThirdFourth"]
+    expect(page.locator(ROW)).to_have_count(0)
+
+
+def test_a_chat_that_does_not_open_leaves_the_one_on_screen_in_its_place(page, line):
+    for words in ("Chat one", "reel please"):
+        page.locator("#newRunButton").click()
+        send(page, words)
+        settled(page)
+    assert reopened(page) == ["reel please"]
+    # One turn of the wheel this large, on a page that is still being laid out, goes into Chrome's rubber band.
+    page.wait_for_function(AT_REST)
+    page.mouse.move(700, 400)
+    page.mouse.wheel(0, -1500)
+    page.wait_for_timeout(700)
+    place = page.evaluate("() => scrollY")
+    assert 0 < place < page.evaluate("() => document.documentElement.scrollHeight - innerHeight") - 1000
+    # A chat kept on this device opens without the network too, once that copy is written. This is about one that is not there.
+    page.evaluate("() => { App.keptChats = { ...App.keptChats, view: async () => null }; }")
+    line.turn("gone")
+    row = page.locator("#bookmarksContainer .bookmark[data-id]").nth(1).bounding_box()
+    page.mouse.click(row["x"] + 40, row["y"] + row["height"] / 2)
+    expect(page.get_by_text("Keine Verbindung. Der Chat öffnet sich von selbst, sobald sie wieder da ist.")).to_be_visible(timeout=15000)
+    page.wait_for_timeout(900)
+    assert abs(page.evaluate("() => scrollY") - place) <= 1
 
 
 @pytest.mark.parametrize("state", STATES)
@@ -262,11 +362,11 @@ def test_a_chat_that_cannot_be_opened_says_so_and_opens_later(page, line):
     line.turn("gone")
     row = page.locator("#bookmarksContainer .bookmark[data-id]").nth(1)
     row.click()
-    expect(page.get_by_text(re.compile("nicht erreichbar|offline")).filter(visible=True).first).to_be_visible(timeout=15000)
+    expect(page.get_by_text("Keine Verbindung. Der Chat öffnet sich von selbst, sobald sie wieder da ist.")).to_be_visible(timeout=15000)
     assert page.evaluate(QUESTIONS) == ["Chat two"]
     assert page.locator("#questionInput").input_value() == "Half a thought"
     line.turn("open")
-    row.click()
+    # Nobody taps again.
     page.wait_for_function(f"() => JSON.stringify(({QUESTIONS})()) === '[\"Chat one\"]'")
 
 

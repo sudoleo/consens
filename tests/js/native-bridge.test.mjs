@@ -272,6 +272,20 @@ describe("native bridge", () => {
     expect(files[1]).toEqual({ name: "IMG_0001.jpeg", type: "image/jpeg", size: 20971520 });
   });
 
+  it("says what was picked before the app has read it, for this picker alone", async () => {
+    const { call, picked } = fixture("pick-files");
+    const { window, postMessage } = inApp(replies.picked);
+    const reply = Promise.withResolvers(), onPicked = vi.fn();
+    postMessage.mockImplementation(() => reply.promise);
+    const files = window.App.native.pickFiles({ ...call, onPicked });
+    window.dispatchEvent(new window.CustomEvent(picked.event, { detail: { files: picked.files } }));
+    expect(onPicked.mock.calls).toEqual([[picked.files.map(({ name, mime }) => ({ name, type: mime }))]]);
+    reply.resolve({ ok: true, files: [] });
+    await files;
+    window.dispatchEvent(new window.CustomEvent(picked.event, { detail: { files: picked.files } }));
+    expect(onPicked).toHaveBeenCalledTimes(1);
+  });
+
   it("hears a closed picker as no files and a missing camera as the app's reason", async () => {
     const { call } = fixture("pick-files");
     const closed = inApp(replies.done);

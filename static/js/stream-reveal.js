@@ -21,7 +21,7 @@
 // so it has its own lead and the short end of the light.
 // The reader is already looking at a fixed answer. Replacements must
 // be readable in full on their very first frame, even in a long paragraph.
-// Exports: App.streamReveal { active, stream, move, settle, pending, rewrite, prepare, lit }.
+// Exports: App.streamReveal { active, stream, stand, move, settle, pending, rewrite, prepare, lit }.
 // =====================================================================
 (() => {
   const App = window.App = window.App || {};
@@ -734,6 +734,13 @@
     schedule();
   }
 
+  // Words that were missed, not awaited: a pace would act out their writing.
+  function stand(body) {
+    const state = body?._streamReveal;
+    if (!state || state.settled || state.finish || foreign(state) || state.cut >= state.target.length) return;
+    show(state, state.target.length, performance.now(), false);
+  }
+
   // The last words of a fixed answer still come in at the pace and its full
   // render has not followed yet (settle). What belongs under the answer waits
   // for it: placed now, the words still to come pushed it down line by line.
@@ -882,5 +889,5 @@
     return result;
   }
 
-  App.streamReveal = { active, stream, move, settle, pending, rewrite, prepare, lit: element => litElements.has(element) };
+  App.streamReveal = { active, stream, stand, move, settle, pending, rewrite, prepare, lit: element => litElements.has(element) };
 })();

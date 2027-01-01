@@ -6259,8 +6259,8 @@ Der Browser folgt dem Lauf so lange wie möglich:
   ab dem zuletzt gesehenen Schritt; ebenso, wenn der Tab nach mehr als 20 s
   ohne ein Byte wieder sichtbar wird. Netzfehler verlangsamen das nur (bis 10 s
   Abstand); sobald das Netz zurück ist oder der Tab wieder sichtbar wird, fragt
-  er sofort. Solange keine Antwort durchkommt, steht „Reconnecting…“ in der
-  Aktivität.
+  er sofort. Solange keine Antwort durchkommt, steht „No connection. Continues by itself…“
+  unter den letzten Wörtern der Antwort, vor dem ersten Wort in der Aktivität.
 - Kennt der angefragte Server den Lauf nicht (neue Instanz nach einem Deploy,
   Puffer abgelaufen), fragt er per `recover_only` nach dem gespeicherten Turn
   (zählt nicht gegen das Sendelimit): fertig oder fehlgeschlagen beendet das
