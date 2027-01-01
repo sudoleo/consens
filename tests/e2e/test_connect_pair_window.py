@@ -17,7 +17,7 @@ def test_local_pairing_questions(browser, phase4_server, view, platform, reason,
     context, page = open_app(browser, phase4_server, computer, view,
                              extra=lambda page: page.route("**/agent/connect/pairings/p1", lambda route: _json(route, state)))
     opened = []
-    context.on("page", opened.append)
+    context.on("page", lambda new_page: opened.append(new_page))
     try:
         dialog = open_setup(page, "{ terminal: true }")
         dialog.get_by_role("radio", name=platform).click()
@@ -58,7 +58,7 @@ def test_pairing_continues_in_the_original_tab(browser, phase4_server, system, o
     context, page = open_app(browser, phase4_server, computer, DESKTOP, agent=WINDOWS if system == "windows" else "",
                              extra=lambda page: page.route("**/agent/connect/pairings/p1", lambda route: _json(route, state)))
     opened = []
-    context.on("page", opened.append)
+    context.on("page", lambda new_page: opened.append(new_page))
     try:
         dialog = open_setup(page, "{ terminal: true }")
         expect(dialog).to_contain_text("Wähle im Fenster", timeout=9000)
