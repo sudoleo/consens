@@ -68,6 +68,13 @@
     });
     list.addEventListener("scroll", earlier, { passive: true });
     page.prepend(nav);
+    if (!window.ResizeObserver) return;
+    let width = 0;
+    new ResizeObserver(() => {
+      if (width === document.body.clientWidth) return;
+      width = document.body.clientWidth;
+      nav.style.setProperty("--outline-page", `${width}px`);
+    }).observe(document.body);
   }
 
   // The page holds the newest messages; those before them come as the reader gets to the top of the list.

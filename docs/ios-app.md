@@ -1001,7 +1001,7 @@ App-Version**.
   `{version, can(name), saveFile(blob, name), openExternal(url),
   setAppearance('light'|'dark'), setNavigation({tab, visible, language}),
   signInWithGoogle(), webSignIn(url), haptic(kind),
-  share(content), ready(), pickFiles({source, count, maxBytes}),
+  share(content), ready(), pickFiles({source, count, maxBytes, onPicked}),
   sharedItems(action, id), widgetAccess({action, token})}`. Jede Methode gibt ein Promise; eine Absage
   wirft einen `Error` mit `.code`.
 - Steht die Brücke (`App.native` nicht `null`), trägt `<html>` die Klasse
@@ -1045,7 +1045,7 @@ App-Version**.
 | `share` | `{title?, text?, url?}` (Text oder Link nötig, Link nur `http(s)`) | `{completed}`: geteilt oder Sheet geschlossen | `App.share(...)`; im Browser `navigator.share` |
 | `shared-items` | `{action: "take"}`, `{action: "done", id}` oder `{action: "clear"}` | `take`: `{id, text?, files}` wie bei `pick-files`, ohne `id`, wenn nichts mehr wartet; sonst `{}` | `App.native.sharedItems(action, id)`; `native-shared.js` (oben, „Aus anderen Apps teilen“) |
 | `ready` | `{}` | `{}` | `native-bridge.js` sagt es selbst, sobald die Seite gemalt hat; die Abdeckung fällt |
-| `pick-files` | `{source, count, maxBytes}`: `source` `camera`, `photos` oder `files`, `count` 1–10, `maxBytes` bis 64 MB | `{files: [{name, mime, size, data?}]}`, leer, wenn die Person schließt; `data` Base64, fehlt über `maxBytes`; ohne Kamera `unsupported` | `App.native.pickFiles(...)` gibt `File`-Objekte; die Kacheln Kamera, Fotos und Dateien im (+)-Menü (unten, „Dateien auswählen“) |
+| `pick-files` | `{source, count, maxBytes}`: `source` `camera`, `photos` oder `files`, `count` 1–10, `maxBytes` bis 64 MB | `{files: [{name, mime, size, data?}]}`, leer, wenn die Person schließt; `data` Base64, fehlt über `maxBytes`; ohne Kamera `unsupported` | `App.native.pickFiles(...)` gibt `File`-Objekte; die Kacheln Kamera, Fotos und Dateien im (+)-Menü (unten, „Dateien auswählen“). Sobald die Auswahl schließt, sendet die App `consens-native:picked` mit `{files: [{name, mime}]}` (`PickedNames`); das Lesen und Umwandeln dauert länger |
 | `microphone` | keine Anfrage | keine | `NSMicrophoneUsageDescription` ist vorhanden. WebKit fragt beim Diktieren über `getUserMedia` nach der Freigabe. Alte Versionen ohne diese Fähigkeit zeigen kein Mikrofon. |
 | `keyboard` | keine Anfrage: die App sendet `consens-native:keyboard` | keine | `composer-keyboard.js` (oben, „Tastatur“); eine Anfrage ist `unsupported` |
 | `transparency` | keine Anfrage: die App sendet `consens-native:transparency` mit `{reduced, contrast}` nach jedem `ready` und bei jeder Änderung | keine | `native-bridge.js` setzt `html.no-glass` und `html.more-contrast` („Glas oder fest“); eine Anfrage ist `unsupported` |

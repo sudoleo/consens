@@ -6,7 +6,7 @@ afterEach(() => windows.splice(0).forEach(window => window.close()));
 
 const TURN = (text, top) => `<article class="thread-history-turn"><div class="thread-history-question" data-top="${top}"><div data-question="${text}">${text}</div></div></article>`;
 
-async function boot({ wide = true, turns = [["One", -900], ["Two", -300], ["Three", 200]], body = "" } = {}) {
+async function boot({ wide = true, turns = [["One", -900], ["Two", -300], ["Three", 200]], body = "", observe } = {}) {
   const env = loadScripts(["static/js/chat-outline.js"], {
     body: `<main id="appMain"><div id="threadHistory">${turns.map(turn => TURN(...turn)).join("")}</div>
       <div id="threadAsk" data-top="1500"><div id="threadAskText" data-question="Four">Four</div></div></main>`,
@@ -14,6 +14,7 @@ async function boot({ wide = true, turns = [["One", -900], ["Two", -300], ["Thre
       window.document.body.className = body;
       window.matchMedia = () => ({ matches: wide, addEventListener() {} });
       window.innerHeight = 800;
+      if (observe) window.ResizeObserver = class { constructor(callback) { observe(callback); } observe() {} };
       window.scrollTo = vi.fn();
       window.App = { t: text => text };
       window.Element.prototype.getBoundingClientRect = function () { return { top: Number(this.dataset.top || 0) }; };
@@ -76,4 +77,17 @@ it("lists the messages that are not built yet and builds the one a click asks fo
 
 it.each([["a narrow window or a finger", { wide: false }], ["a short chat", { turns: [["One", 0]] }], ["the start screen", { body: "is-hero" }]])("is not there with %s", async (_, options) => {
   expect((await boot(options)).nav()).toBeNull();
+});
+
+it("stands at the page's own width, which a dialog over it leaves as it is", async () => {
+  // Chrome counts the room of a scrollbar into 100vw while a dialog locks the page.
+  let measure;
+  const { window, nav } = await boot({ observe: callback => { measure = callback; } });
+  let width = 1553;
+  Object.defineProperty(window.document.body, "clientWidth", { get: () => width });
+  measure();
+  expect(nav().style.getPropertyValue("--outline-page")).toBe("1553px");
+  width = 1200;
+  measure();
+  expect(nav().style.getPropertyValue("--outline-page")).toBe("1200px");
 });

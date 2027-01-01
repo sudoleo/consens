@@ -2422,24 +2422,14 @@ body:not(.is-hero) .consensus-section::before {
 }
 
 /* A sent file still uploading in an Agent chat (attachments.js
-   markUploading): its place over the message waits in the same skeleton,
-   a picture at its own size with the picture held back, then it fades in;
-   another file says "Uploading…" for its size. */
-.message-attachments .attachment-chip.is-uploading {
+   markUploading): a file says "Uploading…" for its size. A picture stays as
+   it is: the sender has it already, and the answer's line says what goes on. */
+.message-attachments .attachment-chip.is-uploading:not(.is-image-tile) {
   position: relative;
   overflow: hidden;
 }
 
-.message-attachments .attachment-chip.is-image-tile.is-uploading {
-  border-radius: var(--radius-lg);
-  background: color-mix(in srgb, var(--ink) 8%, transparent);
-}
-
-.message-attachments .is-image-tile.is-uploading .attachment-chip-thumb {
-  opacity: 0;
-}
-
-.message-attachments .attachment-chip.is-uploading::after {
+.message-attachments .attachment-chip.is-uploading:not(.is-image-tile)::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -2464,7 +2454,7 @@ body:not(.is-hero) .consensus-section::before {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .message-attachments .attachment-chip.is-uploading::after { display: none; }
+  .message-attachments .attachment-chip.is-uploading:not(.is-image-tile)::after { display: none; }
 }
 
 @media (hover: hover) and (pointer: fine) {

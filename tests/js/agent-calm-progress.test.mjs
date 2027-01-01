@@ -505,6 +505,30 @@ describe("the calm live view", () => {
     activity.dispose(host);
   });
 
+  it("says which file is on its way before anything can be analyzed", () => {
+    const { activity, render, status, wait, host } = setup();
+    render({ uploading: { at: 1, of: 2, pictures: true } });
+    expect(status()).toBe("Uploading picture 1 of 2…");
+    wait(400);
+    render({ uploading: { at: 2, of: 2, pictures: true } });
+    expect(status()).toBe("Uploading picture 2 of 2…");
+    wait(400);
+    render({ uploading: { at: 1, of: 1, pictures: false } });
+    expect(status()).toBe("Uploading your file…");
+    wait(400);
+    render();
+    expect(status()).toBe("Analyzing your message…");
+    activity.dispose(host);
+  });
+
+  it("writes the head in the page's language before its width is measured", () => {
+    const { window, activity, render, host } = setup();
+    window.App.t = text => ({ "Working for": "Arbeitet seit" }[text] || text);
+    render();
+    expect(host.querySelector(".agent-activity-verb-text").textContent).toBe("Arbeitet seit");
+    activity.dispose(host);
+  });
+
   it("goes from “Analyzing your message…” straight to the model's first thought", () => {
     // Max 2026-11-11: “Sending…” after “Analyzing” made no sense; the next
     // line after it is a step of the model.

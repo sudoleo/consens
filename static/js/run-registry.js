@@ -281,7 +281,7 @@
     if (!spec.config?.planDevice && isFull()) {
       throw new RunRegistryError(
         "parallel_limit",
-        `Two comparisons are already running. Open or cancel one before starting another.`
+        "Two answers are already running. Wait for one to finish or stop it first."
       );
     }
 

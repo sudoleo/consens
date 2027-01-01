@@ -611,6 +611,15 @@ final class Preferences: PreferenceStore {
     func namesAPickedPhotoByItsType(_ suggested: String?, _ type: UTType, _ name: String) {
         #expect(FileName.picked(suggested: suggested, as: type) == name)
     }
+
+    @Test func saysWhatWasPickedAsTheReplyWill() throws {
+        let fixture = try #require(try Fixture.json("pick-files") as? [String: Any])
+        let picked = try #require(fixture["picked"] as? [String: Any])
+        let files = try #require(picked["files"] as? [[String: String]])
+        #expect(PickedNames.eventName == picked["event"] as? String)
+        let detail = PickedNames(files.compactMap { $0["name"] }).detail
+        #expect(detail["files"] as? [[String: String]] == files)
+    }
 }
 
 struct KeyboardMotionFixture: CustomTestStringConvertible, Sendable {

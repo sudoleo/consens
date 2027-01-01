@@ -79,13 +79,15 @@
 
   // Opening a chat, consent and project selection can outlive the click. Compare original
   // objects: even a replacement with the same name is a different file.
-  function guardSend({ restoring = false } = {}) {
+  // `files` false: those still being read may follow.
+  function guardSend({ restoring = false, files: whole = true } = {}) {
     const quote = () => JSON.stringify(App.quote?.snapshot?.() || "");
     const files = () => (window.pendingAttachments || []).filter(file => !file.previewOnly && file.data);
     const user = window.auth?.currentUser, key = owner.key, text = typed(), quoted = quote();
     const sent = files();
     return () => {
       if (user !== window.auth?.currentUser || key !== owner.key || text !== typed() || quoted !== quote()) return false;
+      if (!whole) return true;
       // Only a read from this tab's saved draft may add files after Send.
       const now = files().filter(file => !restoring || !restoredFiles.has(file) || sent.includes(file));
       return sent.length === now.length && sent.every((file, i) => file === now[i]);

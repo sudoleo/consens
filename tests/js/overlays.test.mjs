@@ -457,6 +457,27 @@ describe("one tooltip (E12)", () => {
     expect(send.hasAttribute("data-tooltip-title")).toBe(false);
   });
 
+  // A message sent into the running answer stands above the button that sent
+  // it, with its pencil and cross: the button's line must not lie over them.
+  it("keeps quiet on a button that was pressed, until the pointer has left it", () => {
+    vi.useFakeTimers();
+    const ctx = loadScripts(["static/js/tooltip.js"], { body: '<button id="send" type="button" title="Send question"><svg></svg></button>' });
+    contexts.push(ctx);
+    const { window, document } = ctx, send = document.getElementById("send");
+    window.App.tooltip.init();
+    const shown = () => { vi.advanceTimersByTime(1000); return document.querySelector(".global-tooltip").classList.contains("visible"); };
+    pointer(window, "pointerover", send);
+    pointer(window, "pointerdown", send);
+    send.innerHTML = "<svg></svg>";
+    pointer(window, "pointerover", send.firstElementChild);
+    expect(shown()).toBe(false);
+    expect(send.hasAttribute("title")).toBe(false);
+    pointer(window, "pointerout", send, "mouse", document.body);
+    expect(send.title).toBe("Send question");
+    pointer(window, "pointerover", send);
+    expect(shown()).toBe(true);
+  });
+
   // On a phone the open drawer takes the focus (its panel glyph), and the
   // browser counts a focus set by script as :focus-visible: "Collapse
   // sidebar" appeared under the finger and stayed, nothing takes it away

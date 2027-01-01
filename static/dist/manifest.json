@@ -1,5 +1,5 @@
 {
-  "sources": "fca6b76f10f9",
+  "sources": "a8b43fcfd10a",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -832,7 +832,7 @@
   "scripts": [
     {
       "name": "head",
-      "src": "/static/dist/head.19cf9d2d8045.js",
+      "src": "/static/dist/head.bfea89e05649.js",
       "module": false,
       "defer": false
     },
@@ -856,7 +856,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.8fada38b3f42.js",
+      "src": "/static/dist/app.6cba04ab6062.js",
       "module": false,
       "defer": true
     }
@@ -873,8 +873,8 @@
     },
     {
       "name": "reading-line",
-      "src": "/static/dist/later-reading-line.bf5fcafa23af.js",
-      "style": "/static/dist/later-reading-line.33f3572e3efc.css"
+      "src": "/static/dist/later-reading-line.05e3a220b07e.js",
+      "style": "/static/dist/later-reading-line.6e472e3d66d8.css"
     },
     {
       "name": "text-bands",
@@ -1153,7 +1153,7 @@
     }
   ],
   "styles": {
-    "app": "/static/dist/app.ea31fc97769d.css",
+    "app": "/static/dist/app.09f4e7c311d9.css",
     "home": "/static/dist/home.d48dba6a03af.css",
     "landing": "/static/dist/landing.22871f85f1ab.css",
     "public": "/static/dist/public.7f6b829c60da.css"
@@ -1161,7 +1161,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "220e64d9641f",
+      "hash": "95c43b9ed523",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -1289,18 +1289,18 @@
     }
   },
   "previous_assets": [
+    "app.ea31fc97769d.css",
     "app.b2e8ba0670e4.css",
-    "app.19cdcb3224d7.css",
+    "app.8fada38b3f42.js",
     "app.e04d077bf7b8.js",
-    "app.d31caca6c5a1.js",
     "auth.57aa7a91e112.js",
     "auth.3c2fb4d46f34.js",
     "demo.61fd576c8eaf.js",
     "demo.148b634e6806.js",
     "firebase.850f93291344.js",
     "firebase.1abcba5c7829.js",
+    "head.19cf9d2d8045.js",
     "head.98e2a69906da.js",
-    "head.6a623eb7392c.js",
     "home.fc33bcf24a9c.css",
     "home.49e48c38296a.css",
     "landing.9f278f94b270.css",
@@ -1415,6 +1415,8 @@
     "later-reaction-bar.b8b92ec03f23.css",
     "later-reaction-bar.4455d451b9c3.js",
     "later-reaction-bar.e6e9d01ade22.js",
+    "later-reading-line.33f3572e3efc.css",
+    "later-reading-line.bf5fcafa23af.js",
     "later-reading-line.d5287154815d.js",
     "later-selection.2e816660c31c.css",
     "later-selection.e023df95feef.js",

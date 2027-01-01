@@ -14,4 +14,9 @@ outside dev.ps1“, „ERROR: An object at the specified path …/check-firebase
 exist.“ Wartedatei: `dev.ps1`, `Join-QueueLine` und `Get-RunsAhead`. Vermutet: Zwischen Öffnen und
 Sperren hielt ein anderer Lauf die alte Datei für verwaist und löschte sie.
 
-**Vorschlag:** Fehlt die eigene Datei, legt der Lauf sie unter demselben Namen neu an.
+2027-01-01, macOS, sechs bis neun Läufe zugleich: Zwei wartende Läufe endeten in derselben Minute mit
+`exit 1`, ohne Portwechsel. Die Datei, die fehlte, war die eines **anderen** Laufs. Stelle: `Get-RunsAhead`,
+`Remove-Item` auf ein verwaistes Ticket, das ein zweiter Lauf im selben Moment schon gelöscht hat;
+`-ErrorAction SilentlyContinue` fängt das nicht ab.
+
+**Vorschlag:** In `Get-RunsAhead` mit `[IO.File]::Delete` löschen, das eine fehlende Datei hinnimmt. Fehlt die eigene Datei, legt der Lauf sie unter demselben Namen neu an.

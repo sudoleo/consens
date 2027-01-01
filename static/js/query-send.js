@@ -670,6 +670,69 @@
     }
   }
 
+  // A file still being read belongs to this draft: the message waits for it
+  // and goes by itself, as it stood when Send was pressed. Words written
+  // behind it meanwhile belong to the next one, a file taken out stays out.
+  // Not without a file that did not make it, nor once the message itself was
+  // changed or the chat is another.
+  let readingFiles = false;
+  async function filesRead() {
+    if (!window.App.attachments?.isImporting?.()) return true;
+    if (readingFiles) return false;
+    readingFiles = true;
+    const input = document.getElementById("questionInput"), pressed = input?.value || "";
+    const chosen = registry.intent(), same = window.App.composerDrafts?.guardSend?.({ files: false });
+    const changed = Promise.withResolvers();
+    const edited = () => { if (!input.value.startsWith(pressed)) changed.resolve(false); };
+    input?.addEventListener("input", edited);
+    // Only a wait somebody notices says what it is for.
+    let said = "";
+    const timer = setTimeout(() => {
+      window.App.composerNotice?.show("Goes out as soon as the files are ready.", { tone: "info", for: document.getElementById("sendButton") });
+      said = window.App.composerNotice?.current?.();
+    }, 400);
+    window.updateQuestionInputAccess?.();
+    try {
+      if (!(await Promise.race([window.App.attachments.imported(), changed.promise])) || chosen !== registry.intent()
+          || (input && !input.value.startsWith(pressed))) return false;
+      if (input && input.value !== pressed) stepAside(input, pressed);
+      if (same?.() !== false) return true;
+      wordsBack();
+      return false;
+    } finally {
+      clearTimeout(timer);
+      if (said && said === window.App.composerNotice.current()) window.App.composerNotice.clear();
+      input?.removeEventListener("input", edited);
+      readingFiles = false;
+      window.updateQuestionInputAccess?.();
+    }
+  }
+  // The words behind the message leave the field to it, and are back once it
+  // is gone, or where it did not go after all (wordsBack).
+  let aside = null;
+  function stepAside(input, pressed) {
+    wordsBack();
+    const gone = () => { if (!input.value) setTimeout(wordsBack); };
+    aside = { input, pressed, gone, rest: input.value.slice(pressed.length), user: window.auth?.currentUser };
+    input.value = pressed;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.addEventListener("input", gone);
+  }
+  function wordsBack() {
+    if (!aside) return;
+    const { input, pressed, gone, rest, user } = aside;
+    aside = null;
+    input.removeEventListener("input", gone);
+    if (user !== window.auth?.currentUser) return;
+    const whole = Boolean(pressed) && input.value === pressed;
+    input.value = whole ? pressed + rest : rest.trimStart() + input.value;
+    input.setSelectionRange?.(input.value.length, input.value.length);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+  window.App.wordsBack = wordsBack;
+  window.App.filesRead = filesRead;
+  window.App.sendWaits = () => readingFiles;
+
   // What the field holds, "" for nothing: two sends of the same are one gesture.
   function heldMessage() {
     const words = (document.getElementById("questionInput")?.value || "").trim();
@@ -681,7 +744,12 @@
   // When words last went into a running response.
   let steeredAt = 0;
   // `unasked`: a waiting message goes out by itself (agent-chat.js flushQueue).
-  window.sendQuestion = async function ({ unasked = false } = {}) {
+  window.sendQuestion = async function (options) {
+    try { await sendHeld(options); }
+    finally { wordsBack(); }
+  };
+
+  async function sendHeld({ unasked = false } = {}) {
     if (window.App.dictation?.busy()) return;
     // Sent here, so here is where the reader stays: a chat clicked before and
     // still asked for (openBookmark) no longer takes the screen.
@@ -719,12 +787,7 @@
       await restoring;
       if (chosen !== registry.intent() || registry.visible() !== visible || same?.() === false) return;
     }
-    // A file still being read belongs to this draft. Sending now would either
-    // drop it silently or let it surface later next to another question.
-    if (window.App.attachments?.isImporting?.()) {
-      window.App.showPopup?.("An attachment is still being added. Send again when it appears.");
-      return;
-    }
+    if (!(await filesRead()) || registry.visible() !== visible) return;
     // Models or access still load: the press waits instead of getting lost.
     if (!unasked && window.App.earlySend?.hold?.()) return;
     if (!unasked && !registry.claimStartAction(heldMessage())) return;
@@ -791,7 +854,7 @@
     });
     window.App.trackAsk?.(context);
     await executeRun(context);
-  };
+  }
 
   window.cancelCurrentQuery = function (runId = null) {
     const target = runId || registry.visible()?.runId;

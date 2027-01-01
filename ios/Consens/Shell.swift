@@ -527,6 +527,15 @@ final class Shell {
         }
     }
 
+    /// For the places of the files in the field (native-bridge.js).
+    private func tell(_ picked: PickedNames) {
+        Task { [page] in
+            _ = try? await page.callJavaScript(
+                "window.dispatchEvent(new CustomEvent(name, { detail }))",
+                arguments: ["name": PickedNames.eventName, "detail": picked.detail])
+        }
+    }
+
     /// VoiceOver can read ahead of the visible window. The page has to
     /// keep those answers in the accessibility tree while reading.
     func keepAnswersForReading(_ enabled: Bool) async {
@@ -745,7 +754,7 @@ final class Shell {
             find.presentFindNavigator(showingReplace: false)
             return .done()
         case .pickFiles(let request):
-            return await FilePicker.pick(request)
+            return await FilePicker.pick(request) { [weak self] in self?.tell($0) }
         case .sharedItems(let request):
             return await handle(request)
         case .push(let request):

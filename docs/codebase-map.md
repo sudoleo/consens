@@ -2321,6 +2321,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   zweiten zeichnet. Verschwindet das Ziel bei ruhendem Zeiger (etwa eine
   gelesene Helfernachricht), schließt der Tooltip beim Entfernen oder
   Verstecken per `hidden` auch ohne `pointerout`.
+  Eine gedrückte Marke bleibt still, bis der Zeiger sie einmal verlassen hat,
+  auch wenn der Druck sie umbenennt (Senden wird Stoppen): sonst läge die Zeile
+  über Stift und Kreuz der eben gesendeten, wartenden Nachricht.
   Wiederholt ein Tooltip nur den sichtbaren Text, erscheint
   er nicht; Ausnahme `data-tooltip-overflow` (seit 2026-10-22, Chat-Titel der
   Sidebar): der eigene Text, aber nur solange das Element ihn abschneidet
@@ -2713,11 +2716,19 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Solange eine Agent-Datei der gerade gesendeten Nachricht hochlädt
   (`App.attachments.markUploading(runId, files)`, gesetzt von `agent-chat.js`
   beim Senden, Datei für Datei beendet von `agent-workspace.js` `upload`, je
-  Lauf), steht ihre Kachel im selben Skelett (`.is-uploading`, `aria-busy`):
-  ein Bild in seiner Größe, das Bild selbst zurückgehalten, danach blendet es
-  ein; eine andere Datei sagt „Uploading…“ statt ihrer Größe. Seit
-  2026-10-29; vorher stand unter der Nachricht eine Zeile pro Datei
-  („Uploading and reading…“).
+  Lauf), trägt ihre Kachel `.is-uploading` und `aria-busy`: Ein Bild steht
+  dabei ganz da, eine andere Datei sagt „Uploading…“ statt ihrer Größe. Die
+  Zeile der Antwort nennt, welche Datei unterwegs ist (`uploadOf` in
+  `agent-chat.js`, `uploads` in `agent-activity.js`).
+  Die iPhone-App nennt ausgewählte Dateien, bevor sie sie gelesen hat
+  (`consens-native:picked`, `pickFiles({onPicked})`): `reserve` belegt ihre
+  Plätze sofort, `addFiles({slots})` füllt genau diese. „Senden“ wartet auf
+  Dateien, die noch gelesen werden (`filesRead` in `query-send.js`,
+  `attachments.imported`), und geht dann von selbst, so wie die Nachricht beim
+  Drücken dastand: Dahinter Getipptes tritt zur Seite (`stepAside`) und steht
+  nach dem Senden wieder im Feld (`App.wordsBack`). Nicht, wenn eine Datei
+  fehlt, die Nachricht selbst geändert wurde oder der Chat ein anderer ist.
+  Nach 400 ms sagt ein Hinweis über dem Feld, worauf gewartet wird.
   Die Vorschau (`#attachmentViewerModal`) zentriert ohne `[open]`-Bindung:
   beim Ausblenden behält der Dialog sein `display`, die Zentrierung fiel aber
   mit `[open]` weg und das Bild sprang dafür nach links oben (bis 2026-10-22).
@@ -2871,7 +2882,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Tests: `tests/js/chat-title.test.mjs`.
 - **Fragen eines langen Chats (ab 1200 px, mit Zeiger)** — `chat-outline.js` (`App.chatOutline.draw`): ab vier
   Fragen eine Spalte feiner Striche am linken Rand des Chats, `nav.chat-outline` als erstes Kind von `#appMain`, `position: sticky`,
-  damit sie mit der Textspalte wandert, wenn eine Leiste aufgeht. Hell sind die, deren Frage oder Antwort zu sehen ist (`.is-seen`). Unter Zeiger oder Fokus wird sie zur Liste der Fragen, ein Klick
+  damit sie mit der Textspalte wandert, wenn eine Leiste aufgeht. Ihr Abstand rechnet mit der Breite der Seite
+  (`--outline-page`), nicht mit `100vw`, das unter einem Dialog den Platz des Rollbalkens mitzählt. Hell sind die, deren Frage oder Antwort zu sehen ist (`.is-seen`). Unter Zeiger oder Fokus wird sie zur Liste der Fragen, ein Klick
   geht hin wie ein Suchtreffer (`chatScroll.returnTo` und `opened`, die Stelle hält, während darüber gebaut wird). Gelesen wird
   aus dem DOM (`.thread-history-question`, `#threadAsk`) und aus `followup.waitingTurns()` (noch nicht gebaut); wer in der Liste
   oben ankommt, holt mit `followup.further` die Seite davor.
@@ -5906,7 +5918,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   sofort. Dialoge, versteckte Tabs,
   Run-/Kontowechsel stoppen ausstehende Animationen. Verhaltenstests liegen in
   `tests/js/chat-scroll.test.mjs` und `tests/e2e/test_chat_scroll_frontend.py`.
-  **Kein Text springt (`chat-hold.js`, `App.chatHold`, nur `html.native-chat`):**
+  **Kein Text springt (`chat-hold.js`, `App.chatHold`, in der App und im Browser, solange die Seite einer Antwort folgt):**
   Wer etwas über dem Leser ändert, zieht die Seite selbst mit (`preserveAbove`,
   `far-turns.js`, `thread-history.js`). Für alles andere merkt sich
   `App.chatHold` die oberste Stelle, die im Blick beginnt, und vergleicht sie
@@ -5916,7 +5928,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   verschoben hat, sagt es mit `accept()`. `keep(node, change)` öffnet Platz
   über einer sichtbaren Nachricht (die Zeile zum Modellwechsel): Sie steht,
   das Ältere gleitet hoch (`threadGlide`). `overflow-anchor` ist dort aus,
-  sonst zöge WebKit zusätzlich. Korrigiert wird immer um den Unterschied
+  sonst zöge WebKit zusätzlich. Eine Stelle, die gerade noch gleitet, zählt
+  nach ihrem Platz im Layout, nicht nach dem gezeichneten. Korrigiert wird immer um den Unterschied
   (`scrollBy`), nie auf eine Position: iOS scrollt von sich aus weiter, und
   `scrollY` ist im Ausrollen ein Bild alt. Auch nach einer eigenen
   Verschiebung meldet iOS noch ein, zwei Bilder lang die Stelle davor;

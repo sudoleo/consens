@@ -99,6 +99,10 @@
   // no chat is open yet.
   const planComputer = chatId => App.connect?.chat?.(chatId)?.device || "";
   const isPlanId = id => String(id || "").startsWith("plan:");
+  // Which file of a message just sent is on its way (agent-workspace.js upload):
+  // its bytes lie in the run until the last one is stored.
+  const uploadOf = ({ attachments: files, metadata }) => (files?.length ? { at: Math.min((metadata.uploaded || 0) + 1, files.length), of: files.length,
+    pictures: files.every(file => String(file.mime).startsWith("image/")) } : null);
   const planRun = context => context?.config?.planDevice || planComputer(context?.metadata?.chatId);
   function homeSide() {
     const context = registry.visible();
@@ -1605,6 +1609,7 @@
       reactions: context.metadata.reactions,
       reconnecting: context.metadata.reconnecting === true && context.metadata.offline === true,
       unreachable: context.metadata.unreachable === true,
+      uploading: running ? uploadOf(context) : null,
       computer: own ? App.connect.deviceName(planRun(context)) : "",
       reviewEnded: !running && !following,
       // The review can change the answer after its last word.
@@ -2795,6 +2800,14 @@
       await restoring;
       if (registry.intent() !== intent || registry.visible() !== context || !steering() || openHold(context) || !same()) return false;
     }
+    // A file still being read belongs to these words: without it they would go into the run alone.
+    if (!openHold(context) && App.attachments?.isImporting?.()) {
+      if (!(await App.filesRead?.()) || registry.visible() !== context) return true;
+      // The answer ended meanwhile: the message is the next one.
+      if (!steering()) { await window.sendQuestion?.(); return true; }
+      // From here to the field's handover nothing is awaited.
+      setTimeout(() => App.wordsBack?.());
+    }
     let text = input.value;
     // A card takes the field's words alone: the passages stay with the draft.
     const spoken = openHold(context) ? App.dictated.pieces(input) : spokenNow();
@@ -2820,11 +2833,6 @@
       return true;
     }
     if (planRun(context) && App.connectAccess?.holdsBack(planRun(context))) return true;
-    // A file still being read belongs to these words: without it they would go into the run alone.
-    if (!openHold(context) && App.attachments?.isImporting?.()) {
-      App.showPopup?.("An attachment is still being added. Send again when it appears.");
-      return true;
-    }
     const available = open ? undefined : freshFiles(context);
     if (available === null) { App.showPopup?.(checkPausedFiles); return true; }
     const files = available?.keys || [];
@@ -6260,8 +6268,7 @@
           usage: { status: "simulation", key: null },
         });
       } catch (error) { refused = error; return; }
-      // Its files wait over the message from the first frame until stored
-      // (agent-workspace.js upload), not shown and then covered again.
+      // Uploading from the first frame on until stored (agent-workspace.js upload).
       if (context.attachments.length) App.attachments?.markUploading?.(context.runId, context.attachments);
       // The new run takes over the failed run's sidebar row, also that of a
       // first message that never went out and is sent again from its view;

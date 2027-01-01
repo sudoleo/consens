@@ -130,8 +130,8 @@ def test_each_image_of_a_message_gets_its_own_preview_also_after_reopening(brows
         expect(page.locator('#attachmentBar .attachment-chip:not(.is-loading)')).to_have_count(2)
         page.locator('#questionInput').fill('What do these two screenshots show?')
         page.locator('#sendButton').click()
-        # The tiles over the message wait in the skeleton while
-        # the files upload, not a row per file under the message.
+        # The pictures stand over the message while they upload, and the
+        # answer's line says so, not a row per file under the message.
         page.wait_for_function("() => document.querySelectorAll('.message-attachments .attachment-chip.is-image-tile.is-uploading').length === 2")
         for _ in range(100):
             if posts:
@@ -139,6 +139,8 @@ def test_each_image_of_a_message_gets_its_own_preview_also_after_reopening(brows
             page.wait_for_timeout(50)
         assert posts, 'the first upload is waiting'
         assert page.locator('.agent-upload-row').count() == 0
+        assert page.evaluate("() => [...document.querySelectorAll('#threadAskAttachments img')].map(i => getComputedStyle(i).opacity)") == ['1', '1']
+        expect(page.locator('.agent-current-status')).to_have_text('Uploading picture 1 of 2…')
         uploading[0] = False
         files(posts.pop())
         expect(page.locator('#agentAnswerBody')).to_contain_text('Two pictures.')

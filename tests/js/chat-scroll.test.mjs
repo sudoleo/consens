@@ -1290,6 +1290,16 @@ describe("conversation scroll", () => {
     app.dom.window.close();
   });
 
+  it("puts an opening chat back in its place before what came late is painted", () => {
+    const app = boot({ desktop: true, executing: true });
+    app.window.App.chatScroll.opened();
+    app.tick(3);
+    expect(app.window.scrollY).toBe(2400);
+    app.grow(27, []);
+    expect(app.window.scrollY).toBe(2427);
+    app.dom.window.close();
+  });
+
   it("a page reloaded during an answer stands at the end before anything says that it goes on", () => {
     const app = boot({ executing: true });
     let was = true;

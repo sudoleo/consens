@@ -457,6 +457,7 @@
     draggedUp = false;
     attached = kind; attachY = window.scrollY;
     document.body.classList.add("chat-scroll-attached");
+    App.chatHold?.accept();
     follow();
   }
   function follow() {
@@ -847,7 +848,8 @@
         else start("end");
       }
     }
-    if (settleTimer) {
+    // Before this layout is painted: the next frame would show it out of place first.
+    if (settleTimer || jump === "open") {
       if (toEnd && working() && covered()) { cancelFrame(); finish(); return; }
       if (occupied()) { pause(); return; }
       alignOpening(questionTop);
