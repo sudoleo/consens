@@ -15850,6 +15850,8 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Beide Menüebenen zeigen vor dem Start `App.planReview.notice` auch bei bestehender Kontoeinstellung.
   Fehlt die Bestätigung, bietet `finished` die Prüfung per Klick an.
   Der Hauptknopf verweist über `aria-describedby` auf den sichtbaren Hinweis.
+  `order-tasks.js` und `tasks.css` lassen die Zeile mit einer aktiven Prüfaktion
+  beim Einklappen abgeschlossener Unteraufgaben sichtbar.
   Auch bei gesetztem `plan_check_explained` erinnert er einmal je Konto und Browser
   (`consensio.reviewNotice.v2.`, lokales Merkmal ohne Chatinhalt).
   Bei geplanten Aufgaben speichert `wish` mit `scheduled` die Wahl auch während einer

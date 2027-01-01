@@ -972,6 +972,15 @@ def test_older_scheduled_check_waits_for_the_notice(browser, phase4_server):
         expect(hint).to_contain_text("beim Öffnen des Chats")
         expect(enable).to_have_attribute("aria-describedby", hint.get_attribute("id"))
         assert not computer.asked
+        tasks = page.locator("#agentAnswer .order-tasks")
+        for expanded in ("true", "false"):
+            tasks.locator(".tasks-count").click()
+            expect(tasks.locator(".tasks-count")).to_have_attribute("aria-expanded", expanded)
+            tasks.evaluate("node => Promise.allSettled(node.getAnimations({subtree:true}).map(a => a.finished))")
+            expect(enable).to_be_visible()
+            expect(hint).to_be_visible()
+        expect(tasks).to_have_attribute("data-folded", "")
+        assert not computer.asked
         shot(page, "geplant-hinweis")
         with page.expect_request(lambda request: request.method == "PATCH" and request.url.endswith("/review")) as mark:
             with page.expect_response(lambda response: response.url.endswith("/agent/connect/reviews")):

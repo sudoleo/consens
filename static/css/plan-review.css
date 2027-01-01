@@ -55,7 +55,6 @@ body:not(.is-hero) #agentAnswer:has(> :is(.plan-check-words, .plan-check-hint, .
 /* The row without evidence reaches 8px past the text for its glyphs' air. */
 .agent-watch-pill-row > .plan-check > :first-child { margin-left: 8px; }
 .agent-watch-pill-row > .plan-check > .plan-check-ask:first-child { margin-left: calc(8px - var(--air)); }
-.agent-answer :is(.agent-review, .agent-watch-pill-row):has(> .plan-check:not(:empty)) { column-gap: 12px; }
 .agent-review:has(> .plan-check:not(:empty)) > .agent-evidence-links { margin-left: 0; }
 
 /* That place says that it runs, also once the first notes are there. */
@@ -64,12 +63,12 @@ body:not(.is-hero) #agentAnswer:has(> :is(.plan-check-words, .plan-check-hint, .
 /* Under an answer that is refined afterwards the row speaks as at consens. The
    way to stop stands before those words: they come and go, it stays. */
 @media (min-width: 641px) {
+  .agent-answer :is(.agent-review, .agent-watch-pill-row):has(> .plan-check > *) { column-gap: 12px; }
   .agent-review.is-audit > .plan-check > .plan-check-stop:only-child { order: 1; }
   .agent-review:has(> .plan-check > .plan-check-stop) > .agent-review-reviewers { margin-right: -8px; }
 }
 
 @media (max-width: 640px) {
-  .agent-answer :is(.agent-review, .agent-watch-pill-row):has(> .plan-check:not(:empty)) { column-gap: 0; }
   /* Copy, Share, sources and More stay together. The choice wraps
      as a unit only when it would no longer fit beside those glyphs.
      The gap also clears their 44px targets outside the visual row. */

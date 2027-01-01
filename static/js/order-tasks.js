@@ -145,8 +145,8 @@
     while (next && between.includes(next)) next = next.nextElementSibling;
     const close = Boolean(folded && line && (next || document.getElementById("threadAsk")).contains(line));
     if (host.open === open && host.folded === folded && !gone.length && !back.length) { turn?.toggleAttribute("data-order-close", close); return; }
-    // Once its tasks are over so is the answer that gave them, and what can be done with it (tasks.css).
-    const pills = host.folded !== folded ? [...host.node.parentElement?.children || []].filter(one => one.matches(".agent-watch-pill-row")) : [];
+    // Keep a pending check with its hint while the completed tasks fold (tasks.css).
+    const pills = host.folded !== folded ? [...host.node.parentElement?.children || []].filter(one => one.classList.contains("agent-watch-pill-row") && !one.querySelector(".plan-check > *")) : [];
     const rows = host.open !== open ? [host.rows] : [], over = [...pills, ...gone];
     if (!first && !asked && over.some(read)) { waits = true; return; }
     Object.assign(host, { open, folded });
