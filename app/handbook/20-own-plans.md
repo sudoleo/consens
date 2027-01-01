@@ -15,7 +15,7 @@ words: install, set up, einrichten, verbinden, installieren, download app, Termi
 needs: own_plans
 Open /app#connect, the model menu or [[Settings]] → [[Connections]]. From a phone send or copy the link. Check the email and [[Switch account]] if needed. Choose a plan or [[Both plans]], then a computer. If another computer appears, select it or choose [[Connect this PC]] or [[Connect this Mac]] to stay here.
 {% set apps = downloads() %}
-{% if apps.mac is defined %}- On macOS 13.5+, open the .dmg and double-click consens. If busy, reopen the download after replies and projects finish.
+{% if apps.mac is defined %}- Open the Mac download (.dmg, macOS 13.5+) and double-click consens. If busy, reopen it when replies and projects finish.
 {% endif %}{% if apps.windows is defined %}- On Windows open consens from the Microsoft Store.
 {% endif %}{% if apps %}- Or choose [[Rather in the terminal]].
 {% endif %}- For terminal setup (including Linux), paste the line in Terminal or PowerShell and press Enter. Avoid root and sudo. It works once for {{ pairing_minutes }} minutes. [[Code already used?]] replaces it.
