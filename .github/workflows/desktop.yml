@@ -31,7 +31,7 @@ on:
         type: boolean
         default: false
       mac:
-        description: "Only the Mac, on this Intel machine (macos-26-intel, macos-15-intel), when none with an Apple chip is to be had"
+        description: "Only the Mac, starting on this runner (e.g. macos-15 or macos-15-intel)"
         type: string
 
 permissions:
@@ -124,6 +124,7 @@ jobs:
           npm install --global @anthropic-ai/claude-code
           node desktop/tests/programs.mjs --claude
       - name: Build one Mac test DMG for both processors
+        id: dmg
         if: ${{ !cancelled() }}
         env:
           EXPECTED: ${{ endsWith(inputs.mac, '-intel') && 'x86_64' || 'arm64' }}
@@ -136,7 +137,7 @@ jobs:
           python3 -m pip install --only-binary=:all: --require-hashes -r desktop/mac/requirements.txt
           node scripts/build_desktop.mjs --arch universal --pack
       - uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.dmg.outcome == 'success' }}
         with:
           name: mac-test-only
           path: desktop/target/pack/*-mac-universal.dmg
@@ -152,7 +153,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: node desktop/tests/rehearse.mjs ask "$APP"/Contents/MacOS/consens desktop/target/pictures/ask
       - name: Move to the applications, update, and come back from a broken update
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.dmg.outcome == 'success' }}
         run: node desktop/tests/rehearse.mjs move "$APP" desktop/target/pack/*-mac-universal.dmg
       - name: Failed Connect tests as annotations
         if: failure() && steps.connect.outcome == 'failure'

@@ -268,7 +268,7 @@ function packMac(app, arch) {
   const dmg = path.join(pack, `consens-${VERSION}-mac-${arch}.dmg`);
   const background = path.join(OUT, "window.tiff");
   run("/usr/bin/xcrun", ["swift", path.join(DESKTOP, "mac", "window.swift"), background]);
-  image(["create", "-ov", "-volname", "consens", "-size", "320m", "-fs", "HFS+", "-format", "UDRW", draft]);
+  image(["create", "-ov", "-volname", "consens", "-size", "320m", "-fs", "HFS+", "-type", "UDIF", draft]);
   mounted(draft, false, (volume) => {
     run("/usr/bin/ditto", [app, path.join(volume, "consens.app")]);
     fs.copyFileSync(background, path.join(volume, ".background.tiff"));
