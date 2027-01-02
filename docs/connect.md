@@ -596,7 +596,10 @@ läuft. Diese Pakete dienen nur zum Testen.
   desselben Teams ersetzen. Provisorisch signierte Testkopien dürfen nur gleichartige
   Testkopien mit bytegleicher Node-Laufzeit ersetzen. Bei der Erstinstallation dient
   der persönliche Programme-Ordner als Alternative zum gemeinsamen Ordner.
-  Die Kopie behält die Quarantänemarkierung und wird vor dem Tausch geprüft.
+  Die Kopie wird vor dem Tausch geprüft. Trägt sie denselben Code wie die laufende App, die
+  der Nutzer gerade in macOS zugelassen hat, verliert sie die Downloadmarkierung: Mit ihr startet
+  macOS eine App aus einem Schattenordner, und sie hielte sich dort auf Dauer für den Download.
+  Der Download selbst behält seine Markierung.
   Erst dann darf die laufende App nach eigener letzter Leerlaufprüfung enden.
   Bei älteren Terminaldiensten ohne Leerlaufmeldung bleibt Connect in Betrieb.
   Das Fenster „Auf Connect warten“ zeigt Version und Wartegrund. Es prüft

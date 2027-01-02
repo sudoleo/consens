@@ -27,6 +27,7 @@ const RETIRED: &str = ".consens-retired";
 const LEGACY: &str = ".consens-old.app";
 const PATIENCE: Duration = Duration::from_secs(60);
 const TRIAL: &str = "--consens-trial";
+const QUARANTINE: &str = "com.apple.quarantine";
 
 #[derive(Debug, PartialEq)]
 enum Issue {
@@ -359,7 +360,27 @@ fn prepare(app: &Path, fresh: &Path, expected: &Copy) -> Result<Copy> {
     if next.hash != expected.hash || next.test != expected.test || next.version != expected.version {
         return Err(Issue::Different);
     }
+    // macOS runs a marked app from a shadow folder, where it would take itself for a download for good.
+    // What the person has just let in is this very code, so the verified copy of it needs no second question.
+    #[cfg(not(test))]
+    if !admitted(fresh, std::process::id()) {
+        return Err(Issue::Different);
+    }
+    if !Command::new("/usr/bin/xattr").args(["-d", "-r", "-s", QUARANTINE]).arg(fresh).status()?.success() {
+        return Err(Issue::Permission);
+    }
     Ok(next)
+}
+
+/// Whether `process` runs the code of this copy. Under Rosetta it may be the one for the other processor.
+fn admitted(copy: &Path, process: u32) -> bool {
+    let hash = |target: &[&std::ffi::OsStr]| {
+        let output = Command::new("/usr/bin/codesign").arg("-dvvv").args(target).output().ok().filter(|output| output.status.success())?;
+        String::from_utf8_lossy(&output.stderr).lines().find_map(|line| line.strip_prefix("CDHash=").map(str::to_owned))
+    };
+    let Some(running) = hash(&[format!("+{process}").as_ref()]) else { return false };
+    let copy = copy.as_os_str();
+    hash(&[copy]).as_ref() == Some(&running) || ["arm64", "x86_64"].iter().any(|kind| hash(&["-a".as_ref(), kind.as_ref(), copy]).as_ref() == Some(&running))
 }
 
 fn same(app: &Path, expected: &Copy) -> bool {
@@ -1058,16 +1079,29 @@ mod tests {
         assert_eq!(compatible(path, &Copy { test: true, ..newer }, path, &old), Err(Issue::Different));
     }
 
+    fn marked(app: &Path) -> bool {
+        let paths = [app.to_path_buf(), app.join("Contents/Info.plist"), app.join("Contents/MacOS/consens")];
+        paths.iter().any(|path| Command::new("/usr/bin/xattr").args(["-p", QUARANTINE]).arg(path).output().unwrap().status.success())
+    }
+
+    fn mark_download(app: &Path) {
+        assert!(Command::new("/usr/bin/xattr").args(["-w", "-r", QUARANTINE, "0081;0;x;"]).arg(app).status().unwrap().success());
+    }
+
     #[test]
-    fn prepare_keeps_quarantine_and_the_exchange_is_reversible() {
+    fn only_a_verified_copy_of_the_admitted_app_loses_the_download_mark() {
         let place = Place::new("prepared");
         let first = place.app(NAME, "1.0.0");
         let source = place.app("from.app", "2.0.0");
         let fresh = place.0.join("prepared.app");
         let old = inspect(&first).unwrap();
-        assert!(Command::new("/usr/bin/xattr").args(["-w", "com.apple.quarantine", "0081;0;x;"]).arg(&source).status().unwrap().success());
+        mark_download(&source);
+        let other = Copy { hash: "0".repeat(40), ..inspect(&source).unwrap() };
+        assert_eq!(prepare(&source, &fresh, &other), Err(Issue::Different));
+        assert!(marked(&fresh));
+        fs::remove_dir_all(&fresh).unwrap();
         let next = prepare(&source, &fresh, &inspect(&source).unwrap()).unwrap();
-        assert!(Command::new("/usr/bin/xattr").args(["-p", "com.apple.quarantine"]).arg(&fresh).status().unwrap().success());
+        assert!(!marked(&fresh) && marked(&source) && same(&fresh, &next));
         assert!(exchange(&fresh, &first, false).is_err());
         assert!(same(&first, &old));
         exchange(&fresh, &first, true).unwrap();
@@ -1238,6 +1272,17 @@ mod tests {
         assert_eq!(reply, Err(Issue::Permission));
         assert!(plan.check(&target, &stage.join(NAME)));
         assert_eq!(restore(&plan, &place.0, &place.0.join("connect.sock"), &lock), Ok(Launch::Installed));
+    }
+
+    #[test]
+    fn only_the_code_that_runs_admits_its_copy() {
+        let mut running = Command::new("/bin/sleep").arg("20").spawn().unwrap();
+        let id = running.id();
+        let result = (admitted(Path::new("/bin/sleep"), id), admitted(Path::new("/usr/bin/true"), id));
+        let _ = running.kill();
+        let _ = running.wait();
+        assert_eq!(result, (true, false));
+        assert!(!admitted(Path::new("/bin/sleep"), id));
     }
 
     #[test]
