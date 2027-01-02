@@ -17,7 +17,7 @@ function boot({ own = {}, platform = 'macos', handheld = false, ...more } = {}) 
   const ctx = loadScripts(['static/js/connect-place.js'], {
     before(w) {
       w.Element.prototype.scrollIntoView = () => {};
-      w.App = { chatProjects: { leads: () => at.fixed && at.project !== false }, connectAccess: access, copyText: vi.fn(), t: (text, vars = {}) => text.replace(/\{(\w+)\}/g, (_, name) => vars[name]),
+      w.App = { chatProjects: { leads: () => at.fixed && at.project !== false, handsOut: chat => chat === at.chat && at.leading === true }, connectAccess: access, copyText: vi.fn(), t: (text, vars = {}) => text.replace(/\{(\w+)\}/g, (_, name) => vars[name]),
         connect: { handheld: () => handheld, deviceName: () => 'Mac', devices: () => [{ id: DEVICE, platform }], systemOf: value => ({ macos: 'mac' })[value] || value, subscribe: listener => { heard = listener; } },
         popover: { register() {}, unregister() {}, opened() {}, menuKeys() {}, leave: (_, done) => done() } };
     },
@@ -62,6 +62,20 @@ describe('the menu of places', () => {
     const { row } = boot({ fixed: true, auto: false, autoNote: 'Ordinary', plan: 'claude', own: { fullAuto: true, originals: [] }, project: false });
     expect(row('auto').textContent).toContain('Ordinary');
     expect(row('original')).toBeNull();
+  });
+
+  const BEGUN = { chat: 'abc', leading: true }, NEW = { fixed: true }, both = [true, false];
+  describe.each([
+    ['Claude in a sandbox', 'claude', { claude: { folder: 'contained' } }, 'Claude can run commands here in a sandbox.'],
+    ['ChatGPT', 'chatgpt', {}, 'ChatGPT can read known text files here. Web search uses cached results. Commands, folder searches and Git history are unavailable.'],
+    ['Claude without one', 'claude', {}, 'This project chat can read known files. It cannot run commands here.'],
+  ])('beside Full Auto of a project chat (%s)', (_, plan, commands, reads) => {
+    const cases = [['before', NEW], ['after', BEGUN]].flatMap(([when, at]) => both.flatMap(auto => both.map(direct => [when, auto, direct, at])));
+    it.each(cases)('says how far the commands of its tasks reach, %s the first message, Full Auto %s, direct changes %s', (_when, auto, direct, at) => {
+      const { row } = boot({ ...at, auto, plan, autoNote: 'Ordinary', own: { fullAuto: true, commands, originals: direct ? [FOLDER.id] : [] } });
+      expect(row('auto').querySelector('.place-note').textContent).toBe(`${reads} With Full Auto, tasks run commands without asking. These can delete files even outside a task’s own copy, including the originals, and send data over the internet. The project chat can send data over the internet without asking too.`);
+      expect([row('auto'), row('original')].map(line => line.getAttribute('aria-checked'))).toEqual([String(auto), String(direct)]);
+    });
   });
 
   it('lets the person stop a service that is still in the chat', async () => {

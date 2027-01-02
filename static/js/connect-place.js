@@ -151,15 +151,16 @@
 
   const projectChat = ({ chat }) => chat ? App.chatProjects?.handsOut?.(chat) : App.chatProjects?.leads?.() || access.coordinates?.();
 
+  // The rights of the project chat itself end at its own tools. Its tasks run commands as any other chat does.
   function projectNote(at) {
     if (!projectChat(at)) return at.autoNote;
     const { plan, own } = at;
     const reads = plan === "claude" && own.commands?.claude?.folder === "contained"
-      ? "Claude can run commands here in a sandbox. Tasks work in copies unless you allow direct changes."
+      ? "Claude can run commands here in a sandbox."
       : plan === "chatgpt"
         ? "ChatGPT can read known text files here. Web search uses cached results. Commands, folder searches and Git history are unavailable."
         : "This project chat can read known files. It cannot run commands here.";
-    return [t(reads), t("With Full Auto, available tools can send data over the internet without asking.")].join(" ");
+    return [t(reads), t("With Full Auto, tasks run commands without asking. These can delete files even outside a task’s own copy, including the originals, and send data over the internet. The project chat can send data over the internet without asking too.")].join(" ");
   }
 
   async function original({ device, now }, on) {

@@ -60,8 +60,8 @@ export function keptFiles(names, folder, lang = language()) {
 
 const MESSAGES = {
   "copy.branch": [
-    "Dieser Chat arbeitet in einer eigenen Kopie. Dein Projekt bleibt zunächst unverändert. Öffne „Details zum Chat“, prüfe die Änderungen und wähle „Ins Projekt übernehmen“. Dabei werden nur die Dateien übertragen. Bewahre die Kopie auf, wenn du auch die Git-Commits brauchst.",
-    "This chat works in its own copy. Your project stays unchanged for now. Open “Chat details”, review the changes and choose “Bring into the project”. Only the files are transferred. Keep the copy if you also need the Git commits.",
+    "Dieser Chat arbeitet in einer eigenen Kopie. Was er dort ändert, ist noch nicht in deinem Projekt. Öffne „Details zum Chat“, prüfe die Änderungen und wähle „Ins Projekt übernehmen“. Dabei werden nur die Dateien übertragen. Bewahre die Kopie auf, wenn du auch die Git-Commits brauchst.",
+    "This chat works in its own copy. What it changes there is not in your project yet. Open “Chat details”, review the changes and choose “Bring into the project”. Only the files are transferred. Keep the copy if you also need the Git commits.",
   ],
   "copy.answers": [
     "Mindestens eine Antwort arbeitet in einer Ordnerkopie. Wähle eine Antwort aus. Öffne „Details zum Chat“, prüfe die Änderungen und wähle „Ins Projekt übernehmen“. Dabei werden nur die Dateien übertragen.",
