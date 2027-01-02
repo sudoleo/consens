@@ -1126,8 +1126,10 @@ export class Api {
     if (!last || !this.goesOn(id, body.turn)) return stale();
     const { selection } = last.agent_settings;
     const { id: folder, access } = publicProject(this.store.get(id));
+    // The overview knows nothing of Full Auto, and a message that names no default ends it. What held until now goes on, and nothing beyond it.
+    const follows = this.runs.auto(id) && this.runs.allowed(id).follow;
     const answer = await this.ask(asked, {
-      chat_id: id, sign_in: body.sign_in, client_request_id: body.client_request_id, question: body.question, timezone: body.timezone, resume: true, turn: body.turn, ...selection, project: { id: folder, access }, check: body.check,
+      chat_id: id, sign_in: body.sign_in, client_request_id: body.client_request_id, question: body.question, timezone: body.timezone, resume: true, turn: body.turn, ...selection, project: { id: folder, access, ...(follows ? { follow_auto: true, consent: follows.consent } : {}) }, check: body.check,
     });
     return answer.stream || this.store.findTurn(id, turnId(id, body.client_request_id)) ? success({}) : answer;
   }

@@ -316,6 +316,30 @@ test("the computer default requires a signed chat, follows revocation and cannot
   assert.equal(app.access.fullAuto, false);
 });
 
+for (const [how, before, meanwhile, after] of [
+  ["keeps the default the chat had", true, () => {}, true],
+  ["takes no default the chat did not have", false, () => {}, false],
+  ["brings back none that was switched off for the chat meanwhile", true, ({ off, chat }) => off(chat), false],
+  ["brings back none that was switched off at the computer meanwhile", true, ({ server }) => server.ask("POST", "/access/auto", { on: false }), false],
+  ["gives none to a chat whose browser may no longer do anything", true, ({ app, browser }) => app.access.removeDevice(browser.id), false],
+]) test(`"Continue" in the overview ${how}`, async t => {
+  const { app, server, browser, begin, off, project } = await working(t, { most: "folder" });
+  const second = await (await Browser.make("Mac, Chrome")).approved(app);
+  app.access.grant("folder", true, 2);
+  const chat = await newChat(server);
+  const { answer, run } = await begin(chat, "slow", before ? { project: { ...project, follow_auto: true, consent: 2 } } : {});
+  assert.equal(app.runs.auto(chat), before);
+  app.runs.stop(chat, run.request, "device_offline");
+  await answer.finish();
+  await until(() => app.runs.idle);
+  await meanwhile({ app, server, browser, off, chat });
+  const turn = app.store.turn(chat, 1).id;
+  const { status, json } = await second.send(server, `POST /agent/chats/${chat}/resume`, { client_request_id: "click-1", turn, question: "Continue." });
+  assert.equal(status, 200, JSON.stringify(json));
+  await until(() => app.runs.idle && app.store.get(chat).turn_count === 2);
+  assert.equal(app.runs.auto(chat), after);
+});
+
 test("whole computer follows the local choice in signed chats only and a chat can opt out from the start", async t => {
   const { app, server, say, drivers, browser, off } = await working(t);
   const chat = await newChat(server);
