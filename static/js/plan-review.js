@@ -23,7 +23,8 @@
   // other page may call the check lost.
   const ORPHAN_MS = 60000;
   // Reading the terms for one check is no consent to checks that begin by themselves.
-  const CONFIRMED = "plan_check_confirmed", READ = "plan_check_read";
+  // And the yes to one scheduled task is a yes to that task alone.
+  const CONFIRMED = "plan_check_confirmed", READ = "plan_check_read", TASKS = "plan_check_tasks";
   // The setting says the sentence has been read, not which answer was
   // on screen when it disappeared. Only that turn needs the gap on reload.
   const HINT_TURN = "plan-check-hint-turn";
@@ -34,7 +35,7 @@
   const DONE = ENDS.slice(0, 2);
   const KINDS = ["wrong", "doubtful", "incomplete"];
 
-  // {key, chat, turn, writer, review, retry, problem, told, tried, starting, stopping, unsaved, wake}
+  // {key, chat, turn, task, writer, review, retry, problem, told, tried, starting, stopping, unsaved, wake}
   // of each answer whose check this page knows more about than its turn.
   const checks = new Map();
   const views = new Map();
@@ -219,8 +220,7 @@
     const device = deviceOf(check);
     const vars = { provider: nameOf(checkerOf(check)), computer: connect.deviceName(check.device) };
     switch (problem.code) {
-      case "cancelled": case "token_budget_exhausted": return "";
-      case "model_unavailable": return "";
+      case "cancelled": case "token_budget_exhausted": case "model_unavailable": return "";
       case "provider_access": case "provider_rate_limited": case "provider_error": case "provider_timeout": case "provider_unavailable":
         return t("The provider couldn’t complete the check. Try again later.");
       case "limit_reached": return limitWords(checkerOf(check), Date.parse(problem.at) || 0) || (failed(check) ? t("Not checked.") : "");
@@ -267,7 +267,7 @@
 
   function button(plan, check, enable = false) {
     const retry = failed(check) || (check.tried && !plan);
-    const label = enable ? t("Enable automatic consens checks") : retry ? t("Retry check with {provider}", { provider: nameOf(plan) }) : askFor(plan);
+    const label = enable ? t(enable === true ? "Enable automatic consens checks" : "Enable checks for this task") : retry ? t("Retry check with {provider}", { provider: nameOf(plan) }) : askFor(plan);
     const press = node("button", "connect-btn is-small is-light plan-check-press", label);
     press.prepend(markOf(plan));
     press.addEventListener("click", event => {
@@ -275,7 +275,7 @@
       // send to a different provider than the one the person clicked.
       const { item } = offer(check);
       if (item?.state !== "on" || item.plan !== plan) { each(place); return; }
-      const unread = !plan && !(enable ? confirmed() : explained());
+      const unread = !plan && (enable || !explained());
       if (unread && !document.getElementById(press.getAttribute("aria-describedby"))) {
         check.told = true;
         each(place);
@@ -307,6 +307,9 @@
 
   const confirmed = () => get(CONFIRMED) === true;
   const explained = () => confirmed() || get(READ) === true;
+  // `check.task`: only a run that names its task (connect.js). Past a hundred the oldest is asked about again.
+  const allowed = check => confirmed() || get(TASKS)?.includes(check.task);
+  const allow = task => App.userSettings.set(TASKS, [...new Set([task, ...(get(TASKS)?.split(",") || [])])].slice(0, 100).join());
 
   function stopButton(check) {
     const press = node("button", "connect-link plan-check-stop", t("Stop"));
@@ -344,10 +347,11 @@
     const { item, reason, more } = offer(check);
     check.more = more;
     const disclose = item?.id === "consens" && item.state === "on";
-    const enable = disclose && !check.tried && !confirmed() && (check.requested === "scheduled" || (check.requested && checker().wanted())) && automatic(check)?.state === "on";
+    // True for every answer to come, else the one task it is for.
+    const enable = disclose && !check.tried && check.requested && !allowed(check) && automatic(check)?.state === "on" && (checker().wanted() || check.task);
     const press = item?.state === "gone" ? chooser(check, item.id) : item && choice(button(item.plan, check, enable), check, more);
     const words = enable || (check.told && disclose) ? "" : wordsFor(check, { reason });
-    const hint = enable || (!words && disclose && (check.told || !view.body.classList.contains("thread-history-answer-body"))
+    const hint = enable || (!words && disclose && (check.told || !isOlder(view.body))
       && !explained());
     return { cells: press ? [press] : [], words, hint, enable };
   }
@@ -368,6 +372,7 @@
       press: () => App.agentChat.bringOver(App.reviewMessage.handover(check.review), turn.id || turn.turn_id) };
   }
 
+  const isOlder = body => body.classList.contains("thread-history-answer-body");
   const isLatest = view => view?.body.id === "agentAnswerBody";
   const folded = view => App.chatProjects?.handsOut?.(view.turn.plan_chat) === true
     && view.body.closest("#agentAnswer, .thread-history-turn")?.querySelector(".agent-activity")?.open !== true;
@@ -397,6 +402,10 @@
     if (row.nextElementSibling !== message) row.after(message);
   }
 
+  function tidy(row) {
+    if (row?.matches(".agent-watch-pill-row:empty")) row.remove();
+  }
+
   function place(view) {
     const { hint, element, check } = view, pill = view.body._copyPill, row = pill?.parentElement;
     if (!row) return;
@@ -411,7 +420,7 @@
       const previous = element.parentElement;
       pill.after(element);
       // Copy moved first. The last control out also takes the row's margin.
-      if (previous?.matches(".agent-watch-pill-row:empty")) previous.remove();
+      tidy(previous);
     }
     placeMessage(view, row);
     const latest = isLatest(view);
@@ -425,10 +434,9 @@
     const keep = latest && !view.message && (check.turn === hintTurn || (check.starting && hint.isConnected));
     if (!words && !said && !keep) { hint.remove(); return; }
     hint.inert = !words && !said;
-    hint.className = words ? "plan-check-words" : said ? "plan-check-hint" : "plan-check-space";
-    const wanted = checker().wanted();
-    hint.textContent = words || [enable && wanted && checker().waits(), t(HINT), enable
-      && t(wanted ? "Future answers will then go to consens automatically." : "Future scheduled checks start when you open the chat.")].filter(Boolean).join(" ");
+    hint.className = `plan-check-note plan-check-${words ? "words" : said ? "hint" : "space"}`;
+    hint.textContent = words || [enable === true && checker().waits(), t(HINT), enable
+      && t(enable === true ? "Future answers will then go to consens automatically." : "Future checks of this task start when you open the chat.")].filter(Boolean).join(" ");
     if (row.nextElementSibling !== hint) row.after(hint);
   }
 
@@ -451,8 +459,7 @@
     clearSoon();
     if (!check) return;
     if (!view) {
-      const hint = node("p");
-      view = { body, check, element: node("span", "plan-check"), hint, signature: "" };
+      view = { body, check, element: node("span", "plan-check"), hint: node("p"), signature: "" };
       views.set(body, view);
     }
     view.turn = turn;
@@ -492,7 +499,7 @@
       const left = pill.parentElement;
       if (left !== last.parentElement) {
         last.after(pill);
-        if (left?.matches(".agent-watch-pill-row:empty")) left.remove();
+        tidy(left);
       }
       last = pill;
     }
@@ -504,13 +511,13 @@
       if (view.check !== check) return;
       const { body, turn } = view;
       const row = () => body._copyPill?.parentElement;
-      const holds = () => row()?.contains(document.activeElement) || view.message?.contains(document.activeElement);
+      const holds = () => [row(), view.message].some(part => part?.contains(document.activeElement));
       const held = holds();
       // Grown above the window, an older answer leaves the text in view where it is.
       const above = body.closest(".thread-history-turn");
       const restore = above && App.chatScroll?.preserveAbove?.(above, above.nextElementSibling, { keepEnd: reveal });
       show(turn, check.review);
-      const activity = body.classList.contains("thread-history-answer-body")
+      const activity = isOlder(body)
         && body.parentElement.querySelector(":scope > .agent-answer-activity");
       if (activity) App.agentActivity?.renderTurn(activity, turn);
       else App.agentChat?.checkMoved?.(turn);
@@ -593,8 +600,7 @@
   // reviewer read there that the plan that answered refines (model-picker.js).
   function wishes(check, automatic = false) {
     // Retrying only asks for a verdict. Never call the author to refine the saved answer.
-    if (check.retry) return {};
-    if (get("findings_to_agent") === false) return {};
+    if (check.retry || get("findings_to_agent") === false) return {};
     const device = deviceOf(check);
     // A refinement already includes the notes in the next message (corrections.mjs).
     // Some computers ask for a separate confirmation for each flag.
@@ -627,7 +633,10 @@
     }
     if (!agreed) return;
     if (check.requested) check.tried = true;
-    if (!own && !(enable ? confirmed() : explained())) App.userSettings.set(enable ? CONFIRMED : READ, true);
+    if (!own) {
+      if (enable && enable !== true) allow(enable);
+      else if (enable || !explained()) App.userSettings.set(enable ? CONFIRMED : READ, true);
+    }
     open(check, own);
     const under = [...views.values()].find(view => view.check === check && view.body.isConnected);
     // A refused start must not scroll the answer to an empty verdict.
@@ -654,20 +663,22 @@
   // A scheduled run has nobody there as it ends: its task names the reviewer,
   // and whoever opens the chat sees its newest answer end only now (attach).
   function finished(turn, { chosen = false, lineup } = {}) {
-    const planned = turn?.agent_settings?.watch_run?.plan === true && turn.agent_settings.check === "consens";
+    const run = turn?.agent_settings?.watch_run, planned = run?.plan === true && turn.agent_settings.check === "consens";
     const choice = App.userSettings?.chatReviewers?.forChat(turn?.plan_chat);
     const wanted = choice ? choice.plan_checker === "consens" : checker().wanted();
     if (!planned && choice && !wanted) return;
     // What could not run as the message was sent is missing in it. This page knows
     // it was meant to (`lineup`); a page loaded since may only say so, not begin.
-    const due = planned || lineup || (lineup === undefined && wanted);
+    // A task names its own reviewer, or none.
+    const due = planned || lineup || (lineup === undefined && wanted && !run?.task_id);
     const check = checkOf(turn);
     const since = Date.now() + (App.connectAccess?.ahead?.(check?.device) || 0) - Date.parse(turn?.completed_at || "");
     if (!due || !check || turn.interim || check.review || check.starting || check.tried || turn.agent_review || turn.status !== "completed"
       || !text(turn.consensus).trim() || !(chosen || planned || since < FRESH_MS)) return;
     // Keep the intended reviewer and any refusal visible when subtasks fold.
     check.requested = planned ? "scheduled" : "once";
-    if (!confirmed() || !(lineup || chosen || turn.agent_settings.check === "consens") || App.aiConsent.needed()
+    check.task = planned && run.task_id;
+    if (!allowed(check) || !(lineup || chosen || turn.agent_settings.check === "consens") || App.aiConsent.needed()
       || !connect.allowed().includes(check.writer) || connect.isDamaged?.(turn.plan_chat) || automatic(check, lineup || undefined)?.state !== "on") return;
     check.starting = check.tried = true;
     open(check, null, true);
@@ -735,11 +746,12 @@
 
   async function startConsens(check, id, automatic, asked) {
     let kept;
+    const unbegun = () => mark(check, id, { code: "not_started" }).catch(() => {});
     try {
       kept = await mark(check, id, { ...wishes(check, automatic), automatic });
     } catch (error) {
       // Nothing went to consens. Whether the computer wrote it down is open.
-      if (!refused(error) || error.status >= 500) mark(check, id, { code: "not_started" }).catch(() => {});
+      if (!refused(error) || error.status >= 500) unbegun();
       throw Object.assign(new Error("Not begun"), { refused: true, data: error?.data, code: error?.status ? error.code : "" });
     }
     // Another device was first: that check is shown, no second one is paid.
@@ -758,7 +770,7 @@
       return arrived(check, review) || undefined;
     } catch (error) {
       if (error?.code === "model_unavailable") error.rejected = JSON.stringify(asked);
-      if (refused(error)) await mark(check, id, { code: "not_started" }).catch(() => {});
+      if (refused(error)) await unbegun();
       throw error;
     }
   }
@@ -931,9 +943,9 @@
     } else each(arrive);
   });
   window.addEventListener("consensio:token-budget", () => each(place));
-  App.userSettings?.onChange?.([CONFIRMED, READ, "plan_checker"], () => each(place));
+  App.userSettings?.onChange?.([CONFIRMED, READ, TASKS, "plan_checker"], () => each(place));
   // `toggle` does not bubble.
   document.addEventListener("toggle", event => { if (event.target.matches?.(".agent-activity")) each(view => { if (App.chatProjects?.handsOut?.(view.turn.plan_chat)) place(view); }); }, true);
 
-  App.planReview = { notice: HINT, confirmed, refresh: () => each(place), read, sync, attach, finished, lineup, get held() { return views.size; } };
+  App.planReview = { notice: HINT, confirmed, allow, refresh: () => each(place), read, sync, attach, finished, lineup, get held() { return views.size; } };
 })();

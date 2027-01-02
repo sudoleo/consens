@@ -175,10 +175,15 @@ class UserSettings(_Strict):
 
     # Open tabs can report a completed check independently of the notice.
     plan_check_explained: Optional[bool] = None
-    # Only an informed start or an explicit choice during setup confirms it.
+    # Only the button that says so or the choice of consens as the reviewer
+    # confirms it, never a scheduled task.
     plan_check_confirmed: Optional[bool] = None
     # The terms of one single check were read. Nothing begins by itself for it.
     plan_check_read: Optional[bool] = None
+    # The scheduled tasks consens may check without that confirmation, the
+    # latest first. One that is missing (a full list, a second device that
+    # wrote last) is asked about again.
+    plan_check_tasks: Optional[str] = Field(default=None, pattern=r"^[0-9a-f]{32}(,[0-9a-f]{32}){0,99}$")
     # The way to the user's own ChatGPT plan (plan-offer.js, connect-setup.js):
     # the account remembers it, so that neither the offer nor the greeting
     # comes again in the next browser.

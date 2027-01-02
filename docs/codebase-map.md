@@ -14575,9 +14575,11 @@ getrimmt, leer = keine; `reviewer-instructions.js` hält das Feld
 (`AgentRequest.reviewer_instructions`), Watch-Läufe lesen ihn mit `reviewers`;
 nur der Systemprompt der Prüfer enthält ihn, der Agent sieht und ändert ihn
 nie; siehe „Anweisung an die Prüfer“ in §4),
-`plan_check_confirmed` (ausdrückliche Zustimmung zu automatischen oder geplanten
+`plan_check_confirmed` (ausdrückliche Zustimmung zu allen automatischen
 Prüfungen), `plan_check_read` (Hinweis bei einem einzelnen Start gelesen; gibt wie
-`plan_check_explained` für offene Tabs keine automatische Prüfung frei),
+`plan_check_explained`, das nur noch der Server für offene Tabs annimmt, keine
+automatische Prüfung frei), `plan_check_tasks` (bis zu 100 IDs geplanter Aufgaben,
+die consens auch ohne `plan_check_confirmed` prüfen darf, die neueste zuerst),
 `plan_offer` (`{days: 1..3, last}`: an wie vielen Tagen das Angebot des eigenen
 Abos unter dem leeren Kontingent stand), `plan_wish` (`{day, opened, scope?}` mit optionaler Abo-Wahl: der Tag, an
 dem jemand die Einrichtung am Handy wollte; `opened`, sobald sie sich am Computer

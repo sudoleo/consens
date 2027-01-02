@@ -237,7 +237,8 @@ def test_save_a_future_check_while_reviewers_are_busy(browser, phase4_server):
         sheet.locator(".wc-start").click()
         expect(plan_rows(page)).to_have_count(1)
         assert doer.asked_for[0][2]["check"]["source"] == "consens"
-        assert page.evaluate("App.userSettings.get('plan_check_confirmed')")
+        # The yes counts for this task, not for the answers in other chats.
+        assert page.evaluate("[App.userSettings.get('plan_check_tasks'), App.userSettings.get('plan_check_confirmed') ?? null]") == [doer.asked_for[0][2]["id"], None]
     finally:
         context.close()
 

@@ -393,13 +393,118 @@ it('does not ask for automatic checks when the daily allowance is empty', async 
 it.each([false, true])('shows the terms before an unconfirmed automatic check (scheduled: %s)', async scheduled => {
   const { w, turn, calls, draw, d, button } = await boot({ choice: scheduled ? 'other' : 'consens', settings: { plan_checker_known: '', plan_check_confirmed: false } });
   d.getElementById('body').id = 'agentAnswerBody';
-  if (scheduled) turn.agent_settings.watch_run = { plan: true };
+  if (scheduled) turn.agent_settings.watch_run = { plan: true, task_id: 'f'.repeat(32) };
   else w.App.planReview.finished(turn);
   draw();
   await rest();
   expect(calls).toEqual([]);
-  expect(button().textContent).toContain('consens');
+  expect(button().textContent).toMatch(scheduled ? /this task/ : /consens/);
   expect(d.querySelector('.plan-check-hint')?.textContent).toMatch(/chat up to this answer.*daily allowance/i);
+});
+
+describe('a task with consens as its reviewer', () => {
+  const TASK = 'f'.repeat(32), OTHER = 'e'.repeat(32);
+  const answer = (method, path, body) => (method === 'PATCH' ? [200, { review: review({ request_id: body.request_id }), request: { question: 'When?', answer: ANSWER } }]
+    : method === 'POST' ? [202, { review: review({ request_id: body.review_id }) }] : new Promise(() => {}));
+  // The newest answer came from a run of `task`, and nobody saw it end.
+  const ran = async (task = TASK, { settings = {}, ...options } = {}) => {
+    const it = await boot({ seen: false, choice: 'other', answer, settings: { plan_check_confirmed: false, ...settings }, ...options });
+    it.d.getElementById('body').id = 'agentAnswerBody';
+    it.turn.agent_settings.watch_run = { plan: true, ...(task ? { task_id: task } : {}) };
+    const body = it.d.getElementById('agentAnswerBody');
+    const next = (id, fields) => {
+      const turn = { ...it.turn, agent_review: undefined, id: id.repeat(32), ...fields };
+      it.w.App.planReview.attach(body, turn, { eligible: true });
+      return turn;
+    };
+    return { ...it, next, hint: () => it.d.querySelector('.plan-check-hint')?.textContent || '' };
+  };
+
+  it('is checked by itself once it was confirmed, and no other task is', async () => {
+    const mine = await ran(TASK, { settings: { plan_check_tasks: `${OTHER},${TASK}` } });
+    mine.draw();
+    await vi.waitFor(() => expect(mine.starts()).toHaveLength(1));
+    ctx.dom.window.close();
+    const other = await ran('d'.repeat(32), { settings: { plan_check_tasks: `${OTHER},${TASK}` } });
+    other.draw();
+    await rest();
+    expect(other.calls).toEqual([]);
+    expect(other.button().textContent).toBe('Enable checks for this task');
+  });
+
+  it('confirms only itself with its button: no other task and no ordinary answer', async () => {
+    const { w, draw, calls, starts, button, settings, hint, next, turn } = await ran();
+    draw();
+    await rest();
+    expect(calls).toEqual([]);
+    expect(button().textContent).toBe('Enable checks for this task');
+    expect(hint()).toMatch(/chat up to this answer.*daily allowance.*this task/i);
+    button().click();
+    await vi.waitFor(() => expect(starts()).toHaveLength(1));
+    expect([settings.get('plan_check_tasks'), settings.get('plan_check_confirmed')]).toEqual([TASK, false]);
+    next('b');
+    await vi.waitFor(() => expect(starts()).toHaveLength(2));
+    next('c', { agent_settings: { ...turn.agent_settings, watch_run: { plan: true, task_id: OTHER } } });
+    await rest();
+    expect(button().textContent).toBe('Enable checks for this task');
+    // consens was chosen for the account before there was a confirmation.
+    settings.set('plan_checker', 'consens');
+    expect([w.App.planChecker.source(), w.App.planChecker.wish('chatgpt', DEVICE)]).toEqual(['', null]);
+    const plain = { ...turn, agent_review: undefined, id: 'd'.repeat(32), completed_at: new Date().toISOString(), agent_settings: { model_id: turn.agent_settings.model_id } };
+    w.App.planReview.finished(plain, { lineup: w.App.planReview.lineup() });
+    await rest();
+    expect(starts()).toHaveLength(2);
+  });
+
+  it('needs no confirmation of its own where automatic checks have one', async () => {
+    const { draw, starts, settings } = await ran(TASK, { settings: { plan_check_confirmed: true } });
+    draw();
+    await vi.waitFor(() => expect(starts()).toHaveLength(1));
+    expect(settings.has('plan_check_tasks')).toBe(false);
+  });
+
+  it('switches everything on only where the account chose consens, and says so', async () => {
+    const { draw, button, hint, settings, starts } = await ran(TASK, { choice: 'consens' });
+    draw();
+    expect(button().textContent).toBe('Enable automatic consens checks');
+    expect(hint()).toMatch(/future answers.*automatically/i);
+    button().click();
+    await vi.waitFor(() => expect(starts()).toHaveLength(1));
+    expect([settings.get('plan_check_confirmed'), settings.has('plan_check_tasks')]).toEqual([true, false]);
+  });
+
+  it('asks each time for a run that names no task', async () => {
+    const { draw, calls, starts, button, settings, next } = await ran('');
+    draw();
+    await rest();
+    expect(calls).toEqual([]);
+    expect(button().textContent).toBe('Have consens check this');
+    button().click();
+    await vi.waitFor(() => expect(starts()).toHaveLength(1));
+    expect([settings.get('plan_check_confirmed'), settings.has('plan_check_tasks')]).toEqual([false, false]);
+    next('b');
+    await rest();
+    expect(starts()).toHaveLength(1);
+  });
+
+  it('keeps the newest hundred: one that fell out is asked about again', async () => {
+    const full = Array.from({ length: 100 }, (_, index) => index.toString(16).padStart(32, '0'));
+    const { w, settings } = await ran(TASK, { settings: { plan_check_tasks: full.join(',') } });
+    w.App.planReview.allow(TASK);
+    expect(settings.get('plan_check_tasks').split(',')).toEqual([TASK, ...full.slice(0, 99)]);
+    w.App.planReview.allow(full[3]);
+    expect(settings.get('plan_check_tasks').split(',')).toEqual([full[3], TASK, ...full.slice(0, 3), ...full.slice(4, 99)]);
+  });
+
+  it('offers to switch nothing on for a task without a reviewer', async () => {
+    const { turn, draw, calls, button, hint } = await ran(TASK, { choice: 'consens', seen: true });
+    delete turn.agent_settings.check;
+    draw();
+    await rest();
+    expect(calls).toEqual([]);
+    expect(button()?.textContent || '').not.toMatch(/enable/i);
+    expect(hint()).not.toMatch(/waiting/i);
+  });
 });
 
 it('makes no automatic promise for an offline computer', async () => {
@@ -411,15 +516,15 @@ it('makes no automatic promise for an offline computer', async () => {
 it('offers to enable planned checks for an earlier task before sending anything', async () => {
   const { w, turn, d, calls, draw, button, settings } = await boot({ choice: 'other', seen: false });
   d.getElementById('body').id = 'agentAnswerBody';
-  turn.agent_settings.watch_run = { plan: true };
+  turn.agent_settings.watch_run = { plan: true, task_id: 'f'.repeat(32) };
   draw();
   await rest();
   expect(calls).toEqual([]);
-  expect(button().textContent).toMatch(/enable.*consens/i);
+  expect(button().textContent).toMatch(/enable.*this task/i);
   expect(d.querySelector('.plan-check-hint')?.textContent).toMatch(/chat up to this answer.*daily allowance/i);
   button().click();
   await vi.waitFor(() => expect(calls[0]?.slice(0, 2)).toEqual(['PATCH', REVIEW]));
-  expect(settings.get('plan_check_confirmed')).toBe(true);
+  expect([settings.get('plan_check_tasks'), settings.get('plan_check_confirmed')]).toEqual(['f'.repeat(32), false]);
   expect(settings.get('plan_checker')).toBe('other');
   w.App.planReview.finished(turn);
   await rest();
@@ -447,12 +552,12 @@ it('preserves the chosen plan model when its allowance is exhausted at schedulin
 it.each([false, true])('keeps the planned feedback when enabled by hand (subtasks: %s)', async subtasks => {
   const { turn, draw, calls, d, button, settings } = await boot({ seen: false, choice: 'off' });
   d.getElementById('body').id = 'agentAnswerBody';
-  turn.agent_settings.watch_run = { plan: true };
+  turn.agent_settings.watch_run = { plan: true, task_id: 'f'.repeat(32) };
   if (subtasks) turn.tasks = [{ task: { state: 'done' } }];
   draw();
   await rest();
   expect(calls).toEqual([]);
-  expect(button()?.textContent).toMatch(/enable.*consens/i);
+  expect(button()?.textContent).toMatch(/enable.*this task/i);
   expect(d.querySelector('.plan-check-hint')?.textContent).toMatch(/chat up to this answer.*daily allowance/i);
   button().click();
   await vi.waitFor(() => expect(calls[0]?.[2]).toMatchObject({ automatic: false, findings_to_agent: true }));

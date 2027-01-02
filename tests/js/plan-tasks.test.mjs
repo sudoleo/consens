@@ -20,7 +20,7 @@ const task = (extra = {}) => ({
 });
 const done = { at: ago(2), due: ago(2), state: "done", text: "Three issues are open." };
 
-function boot({ withChecker = false, tasks = [], plans = true, online = true, most = "folder", watches = [], ready = true, answer = null, consent = true, stored = null, telegram = { configured: false }, reviewer = "", theirs = null, asks = false } = {}) {
+function boot({ withChecker = false, confirmed = true, tasks = [], plans = true, online = true, most = "folder", watches = [], ready = true, answer = null, consent = true, stored = null, telegram = { configured: false }, reviewer = "", theirs = null, asks = false } = {}) {
   const device = { id: "d1", name: "MacBook", online, schedules: Boolean(theirs), plans, takes: Boolean(theirs), access: 1, providers: { claude: { state: "ready", models: [{ id: "sonnet" }, { id: "opus", first: true }] } } };
   const state = { tasks: structuredClone(tasks), calls: [], tell: () => {} };
   const lane = { status: "ready", most, asking: "", key: { state: "allowed" }, folders: [{ id: "f1", name: "site", place: "~/site", gone: false }, { id: "f2", name: "old", place: "~/old", gone: true }] };
@@ -77,7 +77,7 @@ function boot({ withChecker = false, tasks = [], plans = true, online = true, mo
     window.DEFAULT_CONSENSUS_PRESET = 'fast';
     device.check = 1;
     Object.assign(window.App, {
-      activeConsensusPresetId: () => 'fast', planReview: { confirmed: () => true },
+      activeConsensusPresetId: () => 'fast', planReview: { confirmed: () => confirmed, allow: vi.fn() },
       userSettings: { get: key => key === 'plan_checker' ? reviewer : null, set: vi.fn() },
       tokenBudget: { view: () => ({ state: state.budget }), resetInfo: () => ({ clock: '01:00' }) },
     });
@@ -798,11 +798,31 @@ it.each(['out', 'busy', 'unavailable'])('saves the chosen daily reviewer when th
   sheet.querySelector('.wc-start').click();
   await vi.waitFor(() => expect(it.sent('POST')).toHaveLength(1));
   expect(it.sent('POST')[0][2].check).toMatchObject({ source: 'consens' });
-  expect(it.App.userSettings.set).toHaveBeenCalledWith('plan_check_confirmed', true);
+  expect(it.App.userSettings.set).not.toHaveBeenCalled();
   expect(it.App.planChecker.wish('claude', 'd1', 'consens')).toBeNull();
   it.state.status = 'ready';
   it.state.budget = 'ok';
   expect(it.App.planChecker.wish('claude', 'd1', 'consens')).toMatchObject({ source: 'consens' });
+});
+
+it.each([false, true])('confirms consens for the saved task alone, and not again where automatic checks are on (%s)', async confirmed => {
+  const it = boot({ withChecker: true, confirmed, tasks: [task()] });
+  await it.page();
+  const choose = async sheet => {
+    sheet.querySelector('.wc-row-reader').click();
+    sheet.querySelector('[data-key="consens"]').click();
+    sheet.querySelector('.wc-done').click();
+    sheet.querySelector('.wc-start').click();
+  };
+  it.App.watchSheet.open({ plan: true, task: 'Read the news' });
+  choose(it.$('dialog.watch-sheet'));
+  expect(it.App.planReview.allow).not.toHaveBeenCalled();
+  await vi.waitFor(() => expect(it.sent('POST')).toHaveLength(1));
+  const [, , { id, check }] = it.sent('POST')[0];
+  expect(check).toMatchObject({ source: 'consens' });
+  await new Promise(resolve => setTimeout(resolve, 20));
+  expect(it.App.planReview.allow.mock.calls).toEqual(confirmed ? [] : [[id]]);
+  expect(it.App.userSettings.set).not.toHaveBeenCalled();
 });
 
 it('keeps the task card’s reviewer for later runs during a cooldown', async () => {

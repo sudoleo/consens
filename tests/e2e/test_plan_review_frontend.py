@@ -974,11 +974,13 @@ def test_older_scheduled_check_waits_for_the_notice(browser, phase4_server, view
     try:
         open_chat(page)
         expect(page.locator("#agentAnswer .tasks-count-words")).to_have_text("1 Sache fertig")
-        enable = press(page, "Automatische Prüfung einschalten")
+        enable = press(page, "Prüfung dieser Aufgabe einschalten")
         expect(enable).to_be_visible()
         hint = page.locator("#agentAnswer .plan-check-hint")
         expect(hint).to_contain_text(HINT)
-        expect(hint).to_contain_text("beim Öffnen des Chats")
+        expect(hint).to_contain_text("Künftige Prüfungen dieser Aufgabe starten beim Öffnen des Chats.")
+        # A phone's innerWidth grows with content that is too wide: the view itself does not.
+        assert page.evaluate("document.documentElement.scrollWidth") <= view[0]
         expect(enable).to_have_attribute("aria-describedby", hint.get_attribute("id"))
         assert not computer.asked
         tasks = page.locator("#agentAnswer .order-tasks")
@@ -996,7 +998,7 @@ def test_older_scheduled_check_waits_for_the_notice(browser, phase4_server, view
                 enable.click()
         assert mark.value.post_data_json["findings_to_agent"] is True
         assert len(computer.asked) == 1
-        assert page.evaluate("App.userSettings.get('plan_check_confirmed')")
+        assert page.evaluate("[App.userSettings.get('plan_check_tasks'), App.userSettings.get('plan_check_confirmed') ?? null]") == ["f" * 32, None]
     finally:
         context.close()
 

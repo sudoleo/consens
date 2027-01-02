@@ -3561,14 +3561,20 @@ unter der Zeile. An einer älteren Antwort oder wenn dort ein anderer Hinweis st
 zeigt ihn der erste Klick, der nächste startet. Das Pfeilmenü nennt ihn sowohl am
 Eintrag „consens“ als auch vor „Mit … KIs prüfen“, unabhängig von der Kontoeinstellung.
 Am Hauptknopf ist er über `aria-describedby` zugeordnet. Ein Fehler ersetzt den Hinweis.
-Das Konto merkt sich zweierlei. `plan_check_read` hält fest, dass der Hinweis bei einem
+Das Konto merkt sich dreierlei. `plan_check_read` hält fest, dass der Hinweis bei einem
 einzelnen Start zu sehen war: Er entfällt danach, von selbst beginnt deshalb nichts.
 `plan_check_confirmed` ist die ausdrückliche Zustimmung zur Automatik, beim
-Einrichten der Automatik oder einer geplanten Aufgabe oder mit „Automatische
-Prüfung einschalten“ an einer Antwort. Das Anzeigen der Zeile, ein
+Einrichten der Automatik oder mit „Automatische Prüfung einschalten“ an einer
+Antwort. Sie gilt auch für geplante Aufgaben. `plan_check_tasks` nennt die Aufgaben,
+die consens ohne diese Zustimmung prüfen darf: beim Wählen von consens in der Aufgabe
+oder mit „Prüfung dieser Aufgabe einschalten“ an ihrer Antwort. Das gilt nie für andere
+Antworten. Die Liste hält die neuesten 100 IDs. Was herausfällt oder verloren geht, weil
+ein zweites Gerät zuletzt geschrieben hat, wird erneut gefragt. Die ID einer gelöschten
+Aufgabe bleibt ohne Wirkung stehen. Ein Lauf ohne Aufgaben-ID (aus einer anderen App
+übernommen) bietet nur die Prüfung dieser einen Antwort an. Das Anzeigen der Zeile, ein
 Prüfergebnis, `plan_check_read`, `plan_check_explained` und `plan_checker_known`
 genügen dafür nicht. Bis die Einstellungen eines anderen Kontos geladen sind,
-gelten beide als nicht gegeben (`user-settings.js`).
+gilt keine dieser Zustimmungen.
 
 Ist consens als Prüfer gewählt, fehlt aber die Zustimmung, geht nichts hinaus. An der
 frisch beendeten Antwort steht dann, dass die Automatik auf die Bestätigung wartet, mit

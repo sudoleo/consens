@@ -1,5 +1,5 @@
 {
-  "sources": "ecca8a2be07b",
+  "sources": "5c02f04d0c98",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -832,7 +832,7 @@
   "scripts": [
     {
       "name": "head",
-      "src": "/static/dist/head.a95be2cd20b2.js",
+      "src": "/static/dist/head.d2920d3508a7.js",
       "module": false,
       "defer": false
     },
@@ -856,7 +856,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.d9150a5cfc60.js",
+      "src": "/static/dist/app.b7868af92ab5.js",
       "module": false,
       "defer": true
     }
@@ -1019,7 +1019,7 @@
     },
     {
       "name": "watches",
-      "src": "/static/dist/later-watches.11e83f3a7c45.js",
+      "src": "/static/dist/later-watches.3147abe6cedf.js",
       "style": "/static/dist/later-watches.50a5c8eddf39.css"
     },
     {
@@ -1153,7 +1153,7 @@
     }
   ],
   "styles": {
-    "app": "/static/dist/app.3fad57130d95.css",
+    "app": "/static/dist/app.4e9aa09dd3c7.css",
     "home": "/static/dist/home.d48dba6a03af.css",
     "landing": "/static/dist/landing.22871f85f1ab.css",
     "public": "/static/dist/public.7f6b829c60da.css"
@@ -1161,7 +1161,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "ab4485d3cd90",
+      "hash": "8c1b44e0f365",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -1289,18 +1289,18 @@
     }
   },
   "previous_assets": [
+    "app.3fad57130d95.css",
     "app.84f59c8e2e7b.css",
-    "app.a0dbe1bfe6e3.css",
+    "app.d9150a5cfc60.js",
     "app.5dbc2dd90c67.js",
-    "app.77bc4df08d59.js",
     "auth.3c2fb4d46f34.js",
     "auth.57aa7a91e112.js",
     "demo.61fd576c8eaf.js",
     "demo.148b634e6806.js",
     "firebase.1abcba5c7829.js",
     "firebase.1693bbc2f36e.js",
-    "head.d5472f0e7874.js",
-    "head.d98324a0abed.js",
+    "head.33d4862e1f17.js",
+    "head.a95be2cd20b2.js",
     "home.4f439260d66e.css",
     "home.fc33bcf24a9c.css",
     "landing.30198d74901b.css",
@@ -1446,8 +1446,8 @@
     "later-usage.9b728a9a5405.js",
     "later-usage.547d18a85c69.js",
     "later-watches.e19847ecb679.css",
+    "later-watches.11e83f3a7c45.js",
     "later-watches.ef20dd84e00d.js",
-    "later-watches.d309eaa02506.js",
     "later-work-log.e22232a0e7c5.js",
     "later-workspace-view.13ac1e09e4b0.css",
     "later-workspace-view.ea18344064ac.css",
