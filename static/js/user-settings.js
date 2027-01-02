@@ -692,7 +692,11 @@
   function addPending(owner, names) {
     const record = syncRecord();
     if (record.owner === owner) saveSyncRecord(owner, record.pending.concat(names), record.base);
-    else saveSyncRecord(owner, names, 0);
+    else {
+      // What the last account agreed to must not pass for this one's, on a later page either.
+      NAMES.filter(foreignConsent).forEach(name => DEFINITIONS[name].write(null));
+      saveSyncRecord(owner, names, 0);
+    }
   }
 
   function isCurrent(candidate) {

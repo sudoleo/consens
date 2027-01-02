@@ -3574,7 +3574,8 @@ Aufgabe bleibt ohne Wirkung stehen. Ein Lauf ohne Aufgaben-ID (aus einer anderen
 übernommen) bietet nur die Prüfung dieser einen Antwort an. Das Anzeigen der Zeile, ein
 Prüfergebnis, `plan_check_read`, `plan_check_explained` und `plan_checker_known`
 genügen dafür nicht. Bis die Einstellungen eines anderen Kontos geladen sind,
-gilt keine dieser Zustimmungen.
+gilt keine dieser Zustimmungen. Ändert jemand vorher eine andere Einstellung, löscht
+`user-settings.js` die des vorigen Kontos aus dem Browser.
 
 Ist consens als Prüfer gewählt, fehlt aber die Zustimmung, geht nichts hinaus. An der
 frisch beendeten Antwort steht dann, dass die Automatik auf die Bestätigung wartet, mit

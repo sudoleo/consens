@@ -1,5 +1,5 @@
 {
-  "sources": "5c02f04d0c98",
+  "sources": "058001210d90",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -832,7 +832,7 @@
   "scripts": [
     {
       "name": "head",
-      "src": "/static/dist/head.d2920d3508a7.js",
+      "src": "/static/dist/head.33d4862e1f17.js",
       "module": false,
       "defer": false
     },
@@ -1299,7 +1299,7 @@
     "demo.148b634e6806.js",
     "firebase.1abcba5c7829.js",
     "firebase.1693bbc2f36e.js",
-    "head.33d4862e1f17.js",
+    "head.d2920d3508a7.js",
     "head.a95be2cd20b2.js",
     "home.4f439260d66e.css",
     "home.fc33bcf24a9c.css",
