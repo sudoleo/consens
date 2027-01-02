@@ -599,6 +599,41 @@ describe("sync with the account", () => {
     expect(server.settings).not.toHaveProperty("plan_check_confirmed");
   });
 
+  // The record says whose the browser's values are, and it changes hands with the first own change.
+  it.each([[1, 0], [2, 0], [2, 3]])("knows which values are the new account's after the page was read again (times: %i, account revision %i)", async (times, revision) => {
+    const given = { [SYNC_KEY]: JSON.stringify({ owner: OTHER, pending: ["system_prompt"], base: 4 }),
+      "consensio.settingsSeeded": "1", systemPrompt: "From before.", runMode: "compare" };
+    const first = open({ server: fakeServer(), storage: given });
+    first.settings.start({ uid: UID, getToken: () => new Promise(() => {}) });
+    first.settings.set("run_mode", "agent");
+    let last = first;
+    for (let time = 1; time <= times; time += 1) {
+      const server = fakeServer({ revision });
+      last = { ...open({ server, storage: { ...last.local } }), server };
+      if (time < times) {
+        last.settings.start({ uid: UID, getToken: () => new Promise(() => {}) });
+        last.settings.set("claim_counts", false);
+      }
+    }
+    await last.start();
+    await last.settings.flush();
+    const own = { run_mode: "agent", ...(times > 1 ? { claim_counts: false } : {}) };
+    expect(last.server.settings).toEqual(own);
+    expect([last.settings.get("run_mode"), last.settings.get("system_prompt")]).toEqual(["agent", undefined]);
+    expect(Object.keys(record(last.local)).sort()).toEqual(["base", "owner", "pending"]);
+  });
+
+  it("keeps a guest's own values for the account they sign in with, also after the page was read again", async () => {
+    const first = open({ server: fakeServer(), storage: { systemPrompt: "Mine." } });
+    first.settings.start({ uid: UID, getToken: () => new Promise(() => {}) });
+    first.settings.set("run_mode", "agent");
+    const server = fakeServer();
+    const next = open({ server, storage: { ...first.local } });
+    await next.start();
+    await next.settings.flush();
+    expect(server.settings).toEqual({ run_mode: "agent", system_prompt: "Mine." });
+  });
+
   it("removes the account's settings from this browser on sign-out", async () => {
     const server = fakeServer({ settings: { run_mode: "compare", system_prompt: "Mine." }, revision: 1 });
     const { settings, start, events, local } = open({ server });

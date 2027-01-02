@@ -674,7 +674,8 @@
   // ---- Sync with the account -------------------------------------------------
   // The record: whose values this browser holds (owner), the changes not yet
   // confirmed by that account (pending) and the newest account revision this
-  // browser knows (base).
+  // browser knows (base). `foreign`: until that account answered, only the
+  // pending ones are its own.
   function syncRecord() {
     const raw = parseJson(readKey(SYNC_KEY));
     const record = isPlainObject(raw) ? raw : {};
@@ -682,20 +683,21 @@
       owner: typeof record.owner === "string" && record.owner ? record.owner : null,
       pending: Array.isArray(record.pending) ? record.pending.filter(name => NAMES.includes(name)) : [],
       base: Number.isInteger(record.base) && record.base > 0 ? record.base : 0,
+      foreign: record.foreign === true,
     };
   }
 
-  function saveSyncRecord(owner, pending, base) {
-    writeKey(SYNC_KEY, JSON.stringify({ owner, pending: Array.from(new Set(pending)), base }));
+  function saveSyncRecord(owner, pending, base, foreign) {
+    writeKey(SYNC_KEY, JSON.stringify({ owner, pending: Array.from(new Set(pending)), base, ...(foreign ? { foreign } : {}) }));
   }
 
   function addPending(owner, names) {
     const record = syncRecord();
-    if (record.owner === owner) saveSyncRecord(owner, record.pending.concat(names), record.base);
+    if (record.owner === owner) saveSyncRecord(owner, record.pending.concat(names), record.base, record.foreign);
     else {
       // What the last account agreed to must not pass for this one's, on a later page either.
       NAMES.filter(foreignConsent).forEach(name => DEFINITIONS[name].write(null));
-      saveSyncRecord(owner, names, 0);
+      saveSyncRecord(owner, names, 0, record.owner !== null);
     }
   }
 
@@ -941,7 +943,7 @@
       clearReviewers();
     }
     const record = syncRecord();
-    session = { uid, getToken, loaded: false, foreign: record.owner !== null && record.owner !== uid,
+    session = { uid, getToken, loaded: false, foreign: record.foreign || (record.owner !== null && record.owner !== uid),
       loading: null, inflight: null, staleAnswer: false };
     session.ready = load(session);
     return session.ready;

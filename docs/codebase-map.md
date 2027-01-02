@@ -14697,7 +14697,9 @@ Abmelden und nach einer Kontolöschung. Regeln beim Laden (`adopt`):
   wenn die eigene, unbestätigte Anfrage schon angekommen war).
 - Ein Konto ohne Einstellungen (`revision` 0) bekommt die Werte dieses
   Browsers — außer sie gehören laut Sync-Datensatz einem anderen Konto (dann
-  Defaults).
+  Defaults). Ändert jemand vor der ersten Antwort etwas, wechselt `owner` schon
+  damit; `foreign` hält im Datensatz fest, dass bis zur Antwort nur die Namen in
+  `pending` zu diesem Konto gehören, auch nach einem Neuladen.
 - Der erste Abgleich eines Browsers überhaupt (Marke
   `consensio.settingsSeeded` fehlt, kein eigener Sync-Datensatz) füllt
   Einstellungen, die das Konto noch nicht hat, mit den Werten des Browsers;
