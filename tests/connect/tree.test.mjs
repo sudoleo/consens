@@ -204,7 +204,8 @@ test("a branch deleted and made anew elsewhere is not taken for the one a chat w
 test("asking the server ends with whoever it asked for a login", posix, async (t) => {
   const { dir, project, copies } = place(t), bin = path.join(dir, "bin"), seen = path.join(dir, "pid"), { PATH } = process.env;
   fs.mkdirSync(bin);
-  fs.writeFileSync(path.join(bin, "ssh"), `#!/bin/sh\ntrap "" TERM\nexec >/dev/null 2>&1\necho "$$ $*" > ${seen}\nwhile :; do sleep 0.2; done\n`, { mode: 0o755 });
+  // It keeps the line to Git open: once that is closed, newer versions of Git give up by themselves before anybody has to end them.
+  fs.writeFileSync(path.join(bin, "ssh"), `#!/bin/sh\ntrap "" TERM\nexec 2>/dev/null\necho "$$ $*" > ${seen}\nwhile :; do sleep 0.2; done\n`, { mode: 0o755 });
   git(project, "remote", "add", "origin", "ssh://nobody@example.invalid/x.git");
   process.env.PATH = `${bin}:${PATH}`;
   t.after(() => { process.env.PATH = PATH; });

@@ -62,6 +62,9 @@ const app = new App({
   // The lock of a running project opens the folder of the runtime, which lies in the real home.
   ...(folder ? { hosts: { home: os.homedir() } } : {}),
 });
+// An answer waits only half a second for the list of its files and then goes
+// without it. A busy runner takes longer; changes.test.mjs covers the deadline.
+Object.assign(app.changes.limits, { before: 30_000, after: 30_000 });
 if (folder) {
   app.access.grant("all", undefined, fullAuto ? 2 : 0);
   await app.access.addFolder(folder);
