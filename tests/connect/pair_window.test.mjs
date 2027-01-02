@@ -52,7 +52,7 @@ async function trial(t, answers, { lang = "de", previous, fallback = [], steps =
       const answer = answers.shift();
       if (answer === null) return null;
       await ready();
-      if (answer === "timeout") await new Promise(resolve => signal.addEventListener("abort", resolve, { once: true }));
+      if (answer === "timeout" && !signal.aborted) await new Promise(resolve => signal.addEventListener("abort", resolve, { once: true }));
       return answer;
     },
     print: line => printed.push(line),
