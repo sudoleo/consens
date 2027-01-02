@@ -473,7 +473,7 @@ export class Runs {
         if (now) this.store.keep({ ...now, allowed: { ...this.allowed(chatId), ...more, connection: this.access.device } });
       },
       free: () => this.freeIn(run),
-      offers: () => place.access !== "own" && !run.fixedPermissions && !run.tamed && this.owner(chatId)?.signed === true && !this.heardMemory(run),
+      offers: () => !this.rests && place.access !== "own" && !run.fixedPermissions && !run.tamed && this.owner(chatId)?.signed === true && !this.heardMemory(run),
     });
     pausable(run, (reason) => this.stop(chatId, request, reason), (until) => this.standStill(run, until));
     run.halted = new Promise((resolve) => { run.halt = resolve; });

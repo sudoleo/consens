@@ -6,6 +6,7 @@ import { accounts, computer, granted, newChat, question, until } from "./helpers
 import { planner } from "./planner.mjs";
 import { claudePermission } from "../../connect/asking.mjs";
 
+process.env.TZ = "Europe/Berlin";
 const OLD = { accounts: undefined };
 const PUSH = { tool_name: "Bash", input: { command: "git push", dangerouslyDisableSandbox: true } };
 
@@ -115,6 +116,24 @@ test("nobody can switch it on meanwhile, neither for a chat that is there nor fo
   // A tab of today that is still open.
   for (const project of [ON, { auto: true, consent: 2 }]) assert.equal((await say(other, "hi", project)).status, 200);
   assert.deepEqual([app.runs.auto(chat), app.runs.auto(other), await shown(chat), await shown(other)], [false, false, false, false]);
+});
+
+test("what asks for a command does not offer to switch it on meanwhile", async (t) => {
+  const { app, server, say, before, back, forth, working } = await setup(t);
+  const offered = async (begin, chat) => {
+    const answer = begin(chat, "think hush"), run = await working(chat);
+    run.holds.ask({ command: "git push" });
+    const { auto = false } = run.holds.hold;
+    app.runs.stop(chat, run.request);
+    await answer;
+    return auto;
+  };
+  const chat = await newChat(server);
+  assert.equal(await offered(say, chat), true);
+  await back();
+  assert.equal(await offered(before, chat), false);
+  await forth();
+  assert.equal(await offered(say, chat), true);
 });
 
 test("the switch in the middle of an answer: a folder asks with the next step, the whole computer ends", async (t) => {
