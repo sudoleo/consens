@@ -237,8 +237,9 @@ schließen; die Texte der öffentlichen Seiten richten sich danach
    Höchstens fünf Rechner je Konto, auch während der Auswahl.
 5. `GET /agent/connect/pairings/{pairing_id}` meldet der Seite
    `waiting | connected | expired` samt `device_id` bei `connected`. `waiting` kann
-   `step` mitgeben, `expired` den Grund aus `decline` (`cancelled`, `mismatch` oder
-   `timeout`). Beim selben Konto steht `checking` für die Prüfung des Dienstes.
+   `step` mitgeben, `expired` den Grund aus `decline` (`cancelled`, `mismatch`, `timeout`,
+   aus der App auch `window`, `network` oder ein Fehlercode der Kopplung wie
+   `disk_full`). Beim selben Konto steht `checking` für die Prüfung des Dienstes.
    `unavailable` bietet einen neuen Versuch an. Erst nach der Online-Meldung des
    zugehörigen Geräts beendet `kept` den
    Code ohne weitere Freigabe und führt zur Rechnerwahl. Alte Seiten können
@@ -289,8 +290,8 @@ Probe: Code `K7QXM-3PRTA`, `key` `00112233445566778899aabbccddeeff` → `9470 90
   Zahl. Nur ein ausdrückliches Ja setzt die Kopplung fort. Nein, Enter oder eine
   ungültige Antwort brechen ab. Der Browser erhält keine Freigabe. Mit einer neuen
   Zeile auf consens.io lässt sich der Vergleich wiederholen.
-- Das Fenster der App braucht die Zahl nicht: Sie hat den Browser auf diesem Computer
-  selbst geöffnet und nimmt den Code nur mit ihrem eigenen `state` und `verifier`.
+- Bei der [Übergabe an die App](#einrichten-ohne-terminal-mac-und-windows) stehen die Zahl und
+  die Auswahl im selben Fenster. Der Knopf bestätigt beides gemeinsam.
 
 Mit `guided` unterscheidet der Server `expired_code`, `used_code` und `replaced_code`
 (404), solange er den Grund noch kennt. Sonst und für ältere Programme gilt
@@ -531,34 +532,66 @@ Der einmalige Downloadvermerk trägt die Abo-Auswahl zum Rückweg von der App.
 
 **Übergabe an die App**
 
-Beim Öffnen würfelt die App ein Geheimnis (`verifier`), dessen SHA-256
-(hex) `state` ist, lauscht auf
-`127.0.0.1:<port>` und öffnet `<Basis>/app?connect=desktop&port=<port>&state=<state>`
-im Browser. Die Seite holt mit dem angemeldeten Konto einen Code
-(`POST /agent/connect/pairings` mit `state` als `challenge`) und leitet das Fenster auf
-`http://127.0.0.1:<port>/pair?code=<code>&state=<state>`. Die App nimmt nur ihren
-eigenen `state`, einmal, höchstens 10 Minuten lang, zeigt die **volle**
-Kontoadresse und die drei Zugriffsstufen. „Neuer Ordner“ ist gewählt. „Ganzer Computer“
-verlangt nach „Verbinden“ eine eigene Bestätigung. Das Fenster nennt auch den Browser,
-der bei erfolgreicher Kopplung freigegeben wird. Das Fenster zu
-schließen heißt nein. Danach leitet sie den Browser auf `<Basis>/app?connect=done`. `port` ist
-eine Zahl von 1024 bis 65535, `state` 32 bis 64 Zeichen aus `A-Za-z0-9_-`. Die
-Seite baut die Adresse selbst und leitet nirgendwo anders hin. Den alten Namen
-`connect=mac` nimmt sie weiter an, ebenso einen anders geformten `state` älterer
-Apps. Deren Code ist nicht gebunden.
+Die App erzeugt pro Versuch ein lokales Geheimnis (`verifier`) und bildet
+`state = SHA-256(verifier)` als Hexwert. Sie lauscht auf `127.0.0.1:<port>` und öffnet
+`<Basis>/app?connect=desktop&port=<port>&state=<state>&opened=<Millisekunden>`.
+Die Seite entfernt die Angaben aus der Adresse. Zehn Minuten ab dem Öffnen
+bleibt der Vorgang gültig. Die App prüft die Frist selbst.
 
-So eine Adresse kann jeder verlinken. Ohne Klick holt die Seite deshalb nur dann
-einen Code, wenn dieses Konto in diesem Browser in den letzten 15 Minuten die App
-geladen hat (`consensio.connectStart.v1`, gilt einmal). Sonst fragt sie „Diesen Mac
-mit consens verbinden?“, und erst der Knopf holt ihn. „Abbrechen“ vergisst den Aufruf.
-Der Code steht nur in der Weiterleitung auf den eigenen Computer. Die App antwortet
-dort immer mit einer Umleitung auf eine Adresse ohne ihn und mit
-`Referrer-Policy: no-referrer`, und die Seite ersetzt ihren Eintrag im Verlauf.
-Der Rückweg setzt die Einrichtung am gekoppelten Computer fort.
+„Mit der consens-App fortfahren?“ zeigt Computer und Kontoadresse. Der Fokus
+liegt auf der Frage. „Konto wechseln“ führt zur Anmeldung. Nach „Konto
+bestätigen“ prüft die Seite den Stand der Webseite und fordert mit `state` als
+`challenge` und ihrem Browserschlüssel einen Einmalcode bei consens an.
 
-Am Mac lädt der Hauptknopf die App für Apple-Chips (`apps.mac`), ein kleiner Link
-darunter die für Intel (`apps.mac_intel`): Der Browser verrät den Chip nicht. Unter
-Windows führt der Knopf in den Store. `/app?connect=desktop-update` zeigt dasselbe
+Dann geht der Tab selbst zu
+`http://127.0.0.1:<port>/pair?code=…&state=…&check=…`, und die App schickt ihn mit 303
+nach `<Basis>/app?connect=done&state=<state>` zurück. Im Hintergrund ginge es nicht: Safari
+verbietet einer https-Seite Anfragen an den eigenen Rechner, Chrome und Firefox fragen erst
+nach. `check` ist der Prüfwert für Code, E-Mail und Vergleichszahl. Die App nimmt nur GET am
+genauen Host, jede Angabe einmal und den ersten Code. Wer später kommt, kehrt mit
+`reason=used` zurück, nach dem Ende mit `reason=over`. Der Code steht nur in der
+Weiterleitung (`no-store`, `no-referrer`), nicht in der Seite davor oder danach. Er gilt einmal
+und nur mit dem Geheimnis, das die App allein consens zeigt. Ohne `check` kommt der Aufruf von
+einer Seite aus der Zeit vor einem Update: Die App bittet dann, sie zu aktualisieren.
+
+Wie es ausgeht, erfährt die Seite vom Server (Schritt 5 oben), alle zwei Sekunden. Die App
+meldet `window`, sobald sie fragt, und danach alle fünf Sekunden. So merkt sie auch, dass die Seite den
+Code zurückgenommen hat, und schließt ihre Frage.
+
+Der Tab behält Kopplungskennung, Konto, State und Zahl, nie den Code. Nach der Rückkehr und
+nach dem Neuladen prüft er die Kopplung im angemeldeten Konto und zeigt dieselbe Zahl bis zur
+ursprünglichen Frist. Wer weitergeht oder abbricht, bekommt einen nächsten Schritt:
+
+| Was geschieht | Was die Seite tut |
+| --- | --- |
+| Die App ist beendet, der Browser zeigt seine Fehlerseite, dann Zurück | Nach 12 s ohne Meldung der App nimmt sie den Code zurück und nennt den Weg in der App |
+| Dialog geschlossen, Abbruch | Nimmt den Code zurück, die App schließt ihre Frage |
+| Tab geschlossen | Die App fragt weiter. Ohne Antwort endet sie nach zehn Minuten |
+| Kontowechsel | Nimmt den Code mit dem bisherigen Konto zurück und weist auf den Neustart in der App hin |
+| Zweiter Tab oder Browser | „Dieser Link wurde schon verwendet“, der eigene Code verfällt |
+| App während des Vergleichs beendet | Unter der Zahl steht, dass man die App öffnen soll |
+
+Die App berechnet aus dem Code und dem von consens bestätigten Browserschlüssel
+dieselbe [Vergleichszahl](#die-zahl-beim-verbinden) wie der Browser. Sie prüft
+den Prüfwert mit der von consens gemeldeten Kontoadresse. Das Fenster zeigt
+Konto, Browser und Zahl rechts neben dem Vergleich im Browser. Nach Wahl von „Neuer Ordner“, „Deine Ordner“ oder
+„Ganzer Computer“ wird „Zahl stimmt – Konto verbinden“ aktiv. Vollzugriff
+erfordert eine weitere Bestätigung. „Zurück zur Auswahl“ lässt die Frage offen.
+Die Antwort gehört zur Vorgangskennung, Zahl und Stufe.
+
+Bei Erfolg geht es im wartenden Tab ohne Neuladen weiter. Er prüft die gespeicherte Kopplung im angemeldeten Konto und die Gerätekennung
+in der Computerliste. Auch bei einer Anmeldung oder einem Versionswechsel
+bleibt der Vorgang im Tab. Eine ältere Rückkehr mit Kopplungs-ID kann die
+Statusprüfung fortsetzen. Ohne eindeutige Bestätigung führt „Verbindungen
+öffnen“ direkt zur Liste. Ein Aufruf von `connect=done` aus dem Menü dient
+der Anmeldung. Eine neue Einrichtung setzt die App mit Vergleichszahl voraus.
+
+Auf dem Mac ist `apps.mac` das gemeinsame DMG. `apps.mac_intel` bleibt dafür leer.
+Eine zweite Adresse dient nur noch getrennten Downloads. Der Dateiname muss `consens-<Version>-<Commit>.dmg` bleiben, wie `scripts/sign_mac.mjs` ihn
+vergibt: `/app?connect=desktop-update&have=<Version>` kommt von einem Download, der älter ist als
+das laufende Connect, und bietet nur eine Datei an, die nicht wieder älter ist. Sonst sagt die
+Seite, dass es noch keine neuere App gibt und consens weiterläuft. Ohne Windows-Adresse
+bleibt der Einstieg unter Windows die Terminalzeile. `/app?connect=desktop-update` zeigt dasselbe
 Fenster für eine neue Fassung; meldet sich der Computer damit, geht es von selbst
 weiter. Auch bei einem freiwilligen Update merkt sich das Fenster den Computer
 und wartet, bis er online ist und keine neuere Version mehr angeboten wird.
@@ -586,8 +619,9 @@ Sie besteht aus zwei Prozessen und enthält keine zweite Logik:
 - Das Programm aus `connect/` läuft in mitgeliefertem Node als `consens-connect
   desktop`. Über seine Ausgabe schreibt es bei jeder Änderung den ganzen Zustand als
   eine Zeile JSON (`connect/desktop.mjs`, `desktop/src/state.rs`), über die Eingabe
-  liest es einen Befehl je Zeile: `connect`, `confirm <level> <id> [confirmed]`,
-  `decline <id>`, `pause`, `resume`,
+  liest es einen Befehl je Zeile: `connect`, `confirm <level> <id> [Bestätigung]`
+  (im Browserweg die acht Ziffern, bei Vollzugriff mit Präfix `confirmed-2:`),
+  `decline <id> [window]`, `pause`, `resume`,
   `disconnect`, `signin`, `seen`, `folder`, `web`, `download`, `adopted`,
   `person <JSON>` ([Am Computer entscheiden](#am-computer-entscheiden)),
   `stop_run <chat> <request>` (ohne `request` von älteren Hüllen: der erste Lauf des Chats),
@@ -605,9 +639,8 @@ prüft die Hülle vor der Übernahme eines eigenen LaunchAgent die Zuordnung zu
 `CONSENS_HOME` und den tatsächlichen Status des Anmeldeobjekts. Ohne Freigabe
 bleibt der alte Dienst in Betrieb, das Menü bietet einen neuen Versuch an.
 Die Hülle übergibt den bestätigten Pfad als `CONSENS_ADOPT`. Bei laufender
-Arbeit oder einer Fassung ohne Auskunft darüber fragt die App ausdrücklich,
-ob sie laufende Antworten und Projekte beenden darf. Abbrechen behält den
-Dienst. Ein zunächst freier Prozess prüft beim Stopp noch einmal, ob eine
+Arbeit oder einer Fassung ohne Auskunft darüber verschiebt der Mac den Wechsel,
+unter Windows ist die ausdrückliche Bestätigung einer Unterbrechung nötig. Ein zunächst freier Prozess prüft beim Stopp noch einmal, ob eine
 Antwort oder ein Projekt begonnen hat. Ein belegter Socket ohne Antwort
 verhindert die Übernahme. Das Programm merkt sich die Übergabe über `adopt`
 in `settings.json`. Eine ältere Hülle darf ohne Kennung keinen neuen
@@ -622,17 +655,22 @@ oder nach der Übernahme einer solchen Installation (macOS `SMAppService`, Windo
 abschalten. Nach dem Hochfahren wartet sie 30 s, ihre Prozesse haben niedrigere
 Priorität. Wach hält sie den Computer nur, während eine Antwort läuft.
 
+Die Desktop-Prüfung auf GitHub hält die Kopplung und die Zugriffsauswahl
+in deutscher Sprache in beiden Erscheinungsbildern fest. Der Browser der
+Prüfung zeigt die Vergleichszahl mit Beispieldaten, die gebaute App daneben
+berechnet sie selbst. Die Bilder liegen in `mac-pictures` und `windows-pictures`.
+
 **Budget.** Die App muss auf einem schwachen Rechner unbemerkt bleiben. Wird eine
 Grenze gerissen, wird die CI rot (`scripts/build_desktop.mjs`,
 `desktop/tests/rehearse.mjs budget`):
 
-| | Grenze | Mac mit Apple-Chip, Paketgrößen und Windows vom 22.12.2026 |
+| | Grenze | Messwerte für Mac und Windows |
 |---|---|---|
 | Speicher in Ruhe, beide Prozesse | Mac 50 MB, Windows 60 MB (Private Working Set) | 40 bis 42 MB (Hülle 16, der Rest Node); Windows in der CI 13 MB |
 | Rechenzeit in Ruhe | 1 s je Stunde (auf den geteilten Maschinen der CI 2 s) | 0,2 bis 0,6 s, hochgerechnet aus dem mittleren von sieben Abschnitten zu 30 s: Auf den geteilten Macs der CI braucht zeitweise auch ein Node, das nur auf die Uhr sieht, ein Vielfaches. Die Grenze wächst dort in diesem Verhältnis mit, höchstens auf das Vierfache (`processorLimit`) |
 | Schreiben in Ruhe | nichts | nichts |
-| Download | 50 MB | DMG 29 MB, Zip 38 MB (Intel 32 und 41) |
-| Installiert, ohne Codex | 200 MB | 106 MB (Intel 110) |
+| Download | Universal-DMG 68 MiB, sonst 50 MiB | Gemeinsam 58,2 MiB, getrennt 29,4 MiB für Apple-Chips und 32,3 MiB für Intel |
+| Installiert, ohne Codex | Universal-App 230 MiB, sonst 200 MiB | Gemeinsam 217,4 MiB, getrennt 107,0 und 111,4 MiB |
 
 Beim Start auf dem Mac gibt Node vorübergehend belegten Speicher mit `MallocSpaceEfficient=1` frühzeitig
 zurück. Vorgaben aus der Umgebung bleiben erhalten. Die Hülle begrenzt ihre Einstellung auf Connect,
@@ -643,36 +681,109 @@ höchstens 50 MB, Codex 33 MB (kurze Antworten ohne Befehle und Werkzeuge; Codex
 einen nachgestellten Server).
 
 **Verteilung.** `node scripts/build_desktop.mjs --pack` baut für das System, auf dem es
-läuft. Ohne die Umgebungsvariablen, die dort unter SIGNING stehen, taugen die Pakete
-nur zum Probieren.
-- Mac: DMG und Zip, je eines für Apple-Chip und Intel (beide in einem wären über dem
-  Budget). Der Browser verrät den Chip nicht verlässlich, die Seite muss also fragen.
-  Verteilt wird nur signiert und von Apple beglaubigt, weil macOS sonst davor warnt;
-  das braucht ein bezahltes Apple-Entwicklerkonto (Team `LGQH8TJ4BQ`). Eine Fassung zum
-  Verteilen entsteht mit
+läuft. Diese Pakete dienen nur zum Testen.
+- Mac: ein DMG für Apple-Chips und Intel. Beide brauchen ihre eigene Hülle und
+  Laufzeit. Den Chip muss niemand kennen. Die Grenzen für das gemeinsame Paket
+  lassen gegenüber der Summe der beiden Downloads und Apps etwas Platz für die
+  Signaturen und das Finder-Fenster. Beim lokalen Packen in einer eigenen
+  Python-Umgebung zuerst `python3 -m pip install --only-binary=:all: --require-hashes -r desktop/mac/requirements.txt`.
+  `desktop/mac/window.swift` und `window.py` gestalten das Finder-Fenster. Darin
+  gibt es nur die App und den Hinweis zum Doppelklick in beiden Sprachen.
 
-  ```
-  export CONSENS_SIGN_IDENTITY="Developer ID Application" CONSENS_NOTARY_PROFILE=consens
-  node scripts/build_desktop.mjs --arch arm64 --pack && node scripts/build_desktop.mjs --arch x64 --pack
-  ```
+  GitHub stellt nur das Testpaket `mac-test-only` und sein Bauprotokoll bereit.
+  Diese Laufartefakte sind für angemeldete Leser des öffentlichen Repositorys abrufbar.
+  Der private Schlüssel bleibt im Schlüsselbund des Macs, der die Freigabe erstellt.
+  Für den lokalen Schlüssel „Developer ID Application“ im Schlüsselbund „Anmeldung“
+  unter „Zugriff“ die Rückfrage mit Passwort einstellen und keine dauerhaft erlaubten
+  Programme eintragen. Nur eigene Signieranforderungen einmal erlauben. Bei der
+  Ausstellung **G2 Sub-CA (Xcode 11.4.1 or later)** wählen. Die
+  [Apple-Anleitung](https://developer.apple.com/help/account/certificates/replace-developer-id-certificates/)
+  nennt eine jährliche Erneuerung. Einmal selbst im Terminal mit
+  `xcrun notarytool store-credentials consens-mac` das Profil anlegen.
+  Die Angaben einschließlich des anwendungsspezifischen Passworts nur auf die
+  interaktiven Fragen von Apple eingeben.
 
-  Das Skript unterschreibt Hülle und Node mit Hardened Runtime und Zeitstempel, reicht Zip
-  und DMG bei Apple ein, heftet die Bestätigung an und packt beides wieder aus, um zu
-  prüfen, was die Leute bekommen: jedes Programm darin samt Rechten, Unterschrift,
-  Gatekeeper und Bestätigung. Nur wenn am Ende „to be handed out“ steht, darf es hinaus.
-  Mehr Rechte als `allow-jit` bekommt nur Node für Intel (`allow-unsigned-executable-memory`);
-  ohne das startet es nicht. Aus Downloads oder dem DMG gestartet
-  kopiert sich die App nach Programme und startet dort neu; so ersetzt auch eine neue
-  Fassung die alte (`desktop/src/system/mac_move.rs`). Das Ziel heißt immer
-  `consens.app`, gleich wie der Download heißt; ersetzt wird nur eine App mit unserer
-  Bundle-ID, sonst nimmt sie den Programme-Ordner des Benutzers. Die alte Fassung bleibt
-  als `.consens-old.app` daneben, bis das Programm der neuen geantwortet hat. Geschieht
-  das 60 s lang nicht, kommt sie zurück; ein abgebrochener Umzug wird beim nächsten
-  nachgeholt.
-- Windows: MSIX für den Microsoft Store, der es signiert und aktualisiert. Name und
-  Herausgeber kommen aus dem Partner Center. Ein eigenes Installationsprogramm gibt es
-  nicht: Unsigniert würde Windows davor warnen. Der Ordner aus
-  `desktop/target/app` läuft zum Probieren auch ohne Installation, dann ohne Autostart.
+  Auf einem Mac mit Xcode, Node ab 24 und angemeldetem GitHub CLI in einem
+  geprüften, sauberen Checkout der Spitze von `main`:
+  `node scripts/sign_mac.mjs <vollständiger Commit>`. Das startet für diesen
+  Stand einen frischen GitHub-Bau ohne wiederverwendete Build-Caches.
+  Beide Macs prüfen dieselbe Datei, der zweite erzeugt die eingebettete Fassung
+  von Connect zum Vergleich erneut. Vor der Signatur müssen eine freigegebene
+  Connect-Fassung über 1.17.20 und `node scripts/build_connect.mjs --check --release`
+  vorliegen. Das Skript vergleicht Herkunft, beide Prüfungen, Archiv, DMG und
+  alle App-Dateien mit dem Bauprotokoll. Es übernimmt die Finder-Anordnung.
+  Nach persönlicher Bestätigung übermittelt es die signierte App in einem ZIP und
+  das DMG an Apple, heftet beide Nachweise an und prüft das fertige Paket
+  einschließlich G2, Gatekeeper und der Rechte je Prozessor. Die fertige Datei
+  bleibt lokal unter `desktop/target/pack`. Eine Veröffentlichung ist ein eigener Schritt.
+  Pro Benutzer läuft eine lokale Signierung. Nach Abbruch im selben Checkout
+  denselben Befehl für denselben Stand wiederholen. Laufkennung, Prüfsummen,
+  Zwischenstände und Apple-Kennungen liegen im persönlichen Ordner
+  `~/Library/Application Support/consens/MacSigning`. Die Prüfung der Herkunft
+  und die persönliche Bestätigung gelten auch beim Fortsetzen. Eine begonnene
+  Signierung darf nach einem Fortschritt auf `main` nur für den ursprünglichen
+  Commit mit dem ursprünglichen GitHub-Nachweis weiterlaufen. Der Commit muss
+  weiterhin in `main` enthalten und das Testpaket noch verfügbar sein.
+  Fehlt die Apple-Kennung, wird der Verlauf geprüft. Bei genau einem Treffer
+  wird die Prüfung fortgesetzt. Ohne Treffer erst bei Apple klären, ob die
+  Datei eingegangen ist. Nur wenn sie fehlt, mit `ERNEUT` dieselben Bytes nach
+  erneuter Prüfung senden. Ein unklarer Verlauf stoppt die Freigabe.
+  Eine private Kopie des fertigen DMG bleibt im Arbeitsordner. Bei gelöschter
+  Ausgabedatei stellt derselbe Befehl sie nach Prüfung lokal wieder her.
+  Nur die eingebettete Node-Laufzeit erhält `allow-jit` auf beiden Mac-Typen.
+  Die Hülle hat keine zusätzlichen Signaturberechtigungen.
+  Beim Doppelklick prüft `desktop/src/system/mac_move.rs` die Signatur und
+  Versionsnummer. Eine vorhandene App darf nur eine neuere Developer-ID-Fassung
+  desselben Teams ersetzen. Provisorisch signierte Testkopien dürfen nur gleichartige
+  Testkopien mit bytegleicher Node-Laufzeit ersetzen. Bei der Erstinstallation dient
+  der persönliche Programme-Ordner als Alternative zum gemeinsamen Ordner.
+  Die Kopie wird vor dem Tausch geprüft. Trägt sie denselben Code wie die laufende App, die
+  der Nutzer gerade in macOS zugelassen hat, verliert sie die Downloadmarkierung: Mit ihr startet
+  macOS eine App aus einem Schattenordner, und sie hielte sich dort auf Dauer für den Download.
+  Der Download selbst behält seine Markierung.
+  Erst dann darf die laufende App nach eigener letzter Leerlaufprüfung enden.
+  Bei älteren Terminaldiensten ohne Leerlaufmeldung bleibt Connect in Betrieb. Erst eine Fassung
+  über 1.17.20 meldet sie, vorher kann die App kein Terminal-Connect übernehmen.
+  Das Fenster „consens wird noch vorbereitet“ zeigt Version und Wartegrund. Es prüft
+  selbstständig und auf „Erneut prüfen“. Details stehen unter Einstellungen →
+  Verbindungen im Menü neben dem Mac. „Später“ schließt das Fenster ohne
+  Übernahme. Meldet der aktualisierte Dienst eine aktive Verbindung und Leerlauf,
+  geht es mit derselben Ordnerwahl wie beim ersten Versuch weiter.
+  Beide Verzeichnisse tauschen atomar ihre Plätze. Die alte Fassung bleibt
+  bis zur Startmeldung in `.consens-install`. Falls die neue nicht startet und
+  kein Prozess mehr läuft, tauscht der Download nach einer Minute zurück.
+  Das gesperrte `plan.json` in diesem Ordner beschreibt beide geprüften Kopien.
+  Ein erneuter Start aus dem Download oder aus Programme vergleicht die Kopien
+  mit dem Plan. Er kann den Wechsel fortsetzen, nach Bestätigung zurücktauschen
+  oder einen abgeschlossenen Start aufräumen. Eine bestätigte oder bereits
+  wiederhergestellte App startet auch dann, wenn das Aufräumen warten muss.
+  Vor dem Löschen werden Ordnerinhalt und Signaturen erneut geprüft.
+  Unklare Reste bleiben erhalten.
+  Vom Doppelklick bis zur Übergabe an die neue App sagt ein Fenster in einem Satz, was
+  gerade geschieht (`mac_progress.rs`): vorbereiten, installieren oder aktualisieren, prüfen,
+  öffnen, wiederherstellen. Es ist ein eigener Prozess (`--progress`), denn die Arbeit belegt
+  den einzigen Faden des Installers. Der schreibt je Schritt eine Zeile; endet seine Ausgabe,
+  geht das Fenster. Der Balken läuft ohne Prozent, weil sich nur das Kopieren messen ließe. Bei
+  „Bewegung reduzieren“ steht dort die vergangene Zeit. Abbrechen gibt es nicht: Zwischen Tausch
+  und Startmeldung stünde danach eine unbestätigte App in Programme.
+  Ist in der laufenden App noch ein Verbinden offen (`connecting` in `status`), sagt der Installer das
+  und führt dorthin. Läuft schon eine neuere Fassung, bleibt sie in Betrieb, auch während sie arbeitet.
+  Lehnt das Terminal-Connect die Übernahme ab, startet die App nicht weiter mit dem Computer.
+  Bei einem Hindernis nennt ein Fenster an seiner Stelle
+  den nächsten Schritt. Aus dem Download selbst arbeitet die App nicht.
+  Die Testpakete haben keine Unterschrift von Apple. Diese Punkte zeigt erst das erste echt
+  signierte Paket, vor seiner Veröffentlichung auf einem Mac je Prozessor durchgehen:
+  - Schlüsselbund-Frage und ihre Ablehnung, Developer ID mit Team und Zeitstempel in beiden Teilen.
+  - Die Einreichung bei Apple samt Wiederaufnahme. Kein Geheimnis in Ausgabe und Zwischenständen.
+  - Erster und zweiter Start nach dem Laden mit einem echten Browser, auch ohne Internet:
+    Schattenordner, und ob Apple ein zweites Mal fragt.
+  - Update zwischen zwei freigegebenen Fassungen mit Downloadmarkierung.
+  - Die Frage von macOS, ob consens eine App in „Programme“ ersetzen darf.
+  - Start mit dem Computer.
+  - Node allein mit `allow-jit`: eine Antwort, ein Werkzeug und ein Projekt je Prozessor.
+- Windows: Das MSIX mit Testidentität dient der Installationsprobe auf GitHub.
+  Die Website bietet keinen Windows-Download an. Der Ordner aus `desktop/target/app`
+  läuft zum Probieren auch ohne Installation, dann ohne Autostart.
 - Eine eigene Aktualisierung hat die App nicht. Meldet der Server eine neuere Fassung,
   steht „Neue Version laden“ im Menü und öffnet `<Basis>/app?connect=desktop-update`.
 
@@ -5018,6 +5129,11 @@ Netz führt dorthin. Fremder Text ist darin schon gesäubert: Steuer- und Richtu
 fehlen in Namen, in Befehlen stehen sie als `\u{202e}`. Ein Fenster zeigt ihn trotzdem
 nur als Text, den Befehl ganz und in fester Schrift.
 
+Die App zeigt vor der Wahl beim Verbinden und unter „Zugriff …“ die schon für
+„Deine Ordner“ freigegebenen Pfade dieses Kontos. Entfernte Ordner fehlen.
+Die Pfade bleiben am Computer. Ändert sich die Liste während des Verbindens,
+beginnt die Person mit der aktuellen Liste von vorn.
+
 **Terminal:** `access [all|folder|own]`, `folder [Pfad]`, `folder remove <Nummer>`,
 `tools`, `tools on|off <Nummer>`, `asks`, `devices`, `devices remove <Nummer>`. Läuft das Programm, entscheidet es selbst;
 sonst schreibt der Befehl die Datei.
@@ -5080,6 +5196,9 @@ Computer. Ohne App nutzt `window.mjs` auf Mac und Windows die Systemfenster
 der Einrichtung. Der Dienst meldet `opening` und `open`, nach der Antwort
 `ready`, `cancelled`, `timeout`, `away` oder `failed`. Nach zwei Minuten
 schließt die unbeantwortete Auswahl. Dabei bleiben die Rechte erhalten.
+Die Desktop-App meldet denselben Ablauf über `access_window: "timeout"`.
+Die Kennung `access_request` gehört zu einer einzelnen Frage am Computer.
+Die direkt im Menü geöffnete Auswahl hat keine Frist.
 Die Seite wartet anhand von `asking`. Bei einem älteren Programm fehlen
 die Angaben zum Fenster, dann gilt der bisherige Weg.
 Alle drei Stufen sind wählbar, auch „Neuer Ordner“. Die Stufe „Deine Ordner“
@@ -5112,9 +5231,11 @@ person: null | {device, most, question: "" | "access" | "folder" | "commands" | 
 decided: null | {do, error, count}                    // wie die letzte Entscheidung ausging
 ```
 
-Die App antwortet mit `confirm <level> <id>` oder `decline <id>` für genau diesen Versuch.
-Nur `confirm all <id> confirmed-2` nach einer zweiten Frage erlaubt Vollzugriff. Dabei
-steht der Fokus auf Abbrechen und Enter erteilt keine Erlaubnis. Für spätere
+Die App antwortet mit `confirm <level> <id> [Bestätigung]` oder `decline <id>` für genau diesen Versuch.
+Bei der Übergabe vom Browser enthält die Bestätigung die acht Ziffern.
+Vollzugriff braucht die zweite Frage und `confirmed-2:<Ziffern>` bzw. `confirmed-2`
+bei manueller Codeeingabe. Der Fokus liegt auf „Zurück zur Auswahl“.
+Enter erteilt keine Erlaubnis. Für spätere
 Entscheidungen schreibt sie `person <JSON>` in einer Zeile:
 
 | `do` | dazu | Wirkung |
@@ -6902,8 +7023,13 @@ jeden Abruf Pflicht.
    `node scripts/build_connect.mjs --check --release` und die Installationsprobe
    mit dem Freigabestand ausführen. Ohne Desktop-Angebot bleiben
    `CONNECT_APP_MAC_URL`, `CONNECT_APP_MAC_INTEL_URL` und `CONNECT_APP_WINDOWS_URL`
-   leer. Beim Anbieten der App Desktop-Hülle und Programm gemeinsam prüfen
-   und nur geprüfte, signierte Downloads verlinken.
+   leer. **Reihenfolge für das Desktop-Angebot** – zuerst die Webseite mit
+   allen nachgeladenen Dateien einschließlich `connect-setup` ausliefern.
+   Aufruf in einem bereits offenen Tab, Aktualisierung, Vergleichszahl und
+   Rückkehr in einem frischen Tab prüfen. Bei einem Versionswechsel die
+   offene Seite mit „Seite aktualisieren“ fortsetzen. Dann die gemeinsame
+   Fassung von Desktop-Hülle und Programm prüfen. Erst danach geprüfte,
+   signierte Downloads verlinken.
 4. Server, Oberfläche, Anleitung, beide Installer, Manifest und das dazugehörige
    signierte Programm gemeinsam freigeben. Der manuelle Workflow
    `deploy-render.yml` prüft den gewählten Commit vor jedem Render-Aufruf
@@ -7821,8 +7947,7 @@ Handy. Es steht in `static/js/plan-offer.js` (`App.planOffer`) und `plan-hint.js
   und entfernt die lokale Freigabe. Ein noch gültiger Desktop-Aufruf behält
   seine ursprüngliche Frist.
 - **Hilfe.** `/help/connect#setup` und das Handbuch richten den Einstieg
-  nach `connect_access.app_downloads()` je System aus. Ohne Intel-Download
-  gilt für einen Intel-Mac die Terminalzeile. Zur Messung der einzelnen
+  nach `connect_access.app_downloads()` je System aus. Zur Messung der einzelnen
   Schritte siehe [Analytics](analytics.md#ein-eigenes-abo-einrichten).
 
 **Vom Handy zum Computer.** Am Handy lässt sich nichts installieren. „Link per Mail
@@ -7934,7 +8059,10 @@ zusammengesetzt. Der Normalfall ist `both`. Regeln für Claude auf diesen Seiten
 „Claude Code“ nur als Text, kein Logo von Anthropic (auch nicht in den Bildern), kein
 eigener Anmeldeknopf, kein Eindruck einer Partnerschaft.
 Der Abschnitt der Startseite nennt zum Einrichten die App, wenn es sie für mindestens ein
-System zum Herunterladen gibt (`app_downloads()`), sonst die Zeile zum Kopieren.
+System zum Herunterladen gibt (`app_downloads()`), sonst die Zeile zum Kopieren. Gibt es
+sie nur für den Mac, nennen Startseite und Anleitung beide Wege: App auf dem Mac, Zeile
+unter Windows und Linux. Der Umschalter der Anleitung führt Linux dann mit Windows.
+Ohne `CONNECT_APP_MAC_INTEL_URL` gilt der eine Download für jeden Mac.
 
 **Anleitung** (`/help/connect`, `templates/help_connect.html`). Sie ist erst öffentlich,
 wenn ein Abo für alle offen ist, sonst 404. Wem ein Anbieter schon vorher offen steht

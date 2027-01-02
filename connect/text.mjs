@@ -151,7 +151,7 @@ const MESSAGES = {
   "pair.folder": ["Deine Ordner erlauben", "Allow your folders"],
   "pair.folder_detail": ["Du wählst die Ordner auf diesem Computer aus. Manche Befehle brauchen auch dort deine Zustimmung.", "You choose folders on this computer. Some commands need your approval even there."],
   "pair.all": ["Ganzen Computer freigeben …", "Allow the whole computer…"],
-  "pair.all_detail": ["Mit Full Auto darf die KI Befehle ausführen und Internetadressen aufrufen, ohne zu fragen.", "With Full Auto, the AI can run commands and open web addresses without asking."],
+  "pair.all_detail": ["Mit Full Auto darf die KI Dateien ändern und löschen, Befehle ausführen und Internetadressen aufrufen, ohne zu fragen.", "With Full Auto, the AI can change and delete files, run commands and open web addresses without asking."],
   "pair.new_account": ["Neu: {account}", "New: {account}"],
   "pair.folders": ["Schon freigegeben für „Deine Ordner“:", "Already approved for “Your folders”:"],
   "pair.kept": ["Verbunden. Falls der Browser eine neue Zeile verlangt, lade die Seite neu.", "Connected. If the browser asks for a new line, reload the page."],

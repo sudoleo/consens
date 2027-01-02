@@ -493,7 +493,7 @@ def test_german_uses_one_word_for_one_thing():
     other_words = {
         r"[Ww]erkzeug": "Tool", r"\bnoch mal\b": "noch einmal", r"[Vv]ersuche? es (morgen )?erneut": "noch einmal",
         r"\b([Pp]er|[Dd]ie|[Dd]er|[Ee]iner?|[Kk]eine) Mail\b": "E-Mail", r"^Warten? auf": "Wartet auf",
-        r"[Hh]eutige[sn]? Kontingent": "Tageskontingent", r"consens-App": "consens-Programm",
+        r"[Hh]eutige[sn]? Kontingent": "Tageskontingent", r"^(?!Mit der consens-App fortfahren\?$)[\s\S]*consens-App": "consens-Programm",
         r"\b[Ll]ogg(e|st)? dich": "Melde dich an", r"\b(einen|den|dem|das) Key\b": "Schlüssel",
         r"(Antwort|Lauf|Jederzeit) anhalten": "stoppen", r"[Bb]ezahlte Pläne": "Tarife",
     }

@@ -38,12 +38,20 @@ pub struct Person {
     pub most: String,
     pub full_auto: Option<bool>,
     pub question: String,
+    pub access_request: String,
     /// Whose commands `question` is about when it is "commands".
     pub commands: Vec<String>,
     /// The skill or server it is about when it is "tool".
     pub tool: Option<Tool>,
+    pub folders: Vec<Folder>,
     pub waiting: Vec<Device>,
     pub holds: Vec<Asked>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub struct Folder {
+    pub path: String,
 }
 
 /// One of the person's own skills or servers. Whoever wrote it, or a project, chose every word in it.
@@ -146,6 +154,8 @@ pub struct Pairing {
     pub account: String,
     /// The browser that is approved together with this connection.
     pub browser: String,
+    pub number: String,
+    pub folders: Vec<String>,
     pub error: String,
 }
 

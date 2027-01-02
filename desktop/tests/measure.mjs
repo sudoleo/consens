@@ -7,11 +7,26 @@ import { fileURLToPath } from "node:url";
 
 import { processes, treeOf } from "../../connect/listening.mjs";
 
+export { eject } from "../mac/package.mjs";
+
 export const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const WINDOWS = process.platform === "win32";
 const MB = 1024 * 1024;
 
 export const run = (program, args) => execFileSync(program, args, { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] }).trim();
+
+/** A disk image of this folder. macOS may still look through what was just signed, and then refuses. */
+export function pack(volume, folder, image) {
+  for (let left = 5; ; left--) {
+    try {
+      return run("/usr/bin/hdiutil", ["create", "-quiet", "-ov", "-volname", volume, "-srcfolder", folder, "-format", "UDRO", image]);
+    } catch (error) {
+      if (!left) throw error;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2000);
+    }
+  }
+}
+
 let swift;
 export function prepareHand() {
   if (WINDOWS || swift) return;
@@ -19,6 +34,8 @@ export function prepareHand() {
   run("/usr/bin/xcrun", ["swiftc", "-O", path.join(HERE, "hand.swift"), "-o", file]);
   swift = file;
 }
+
+export const handFile = () => { prepareHand(); return swift; };
 
 export function hand(...args) {
   if (WINDOWS) return run("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path.join(HERE, "hand.ps1"), ...args.map(String)]);

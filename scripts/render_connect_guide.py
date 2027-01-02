@@ -323,6 +323,9 @@ class Shots:
             save(rounded(page.screenshot(clip=around), 26), name, self.keep)
 
     def window(self, name, system, language, theme):
+        save(self.window_picture(system, language, theme), name, self.keep)
+
+    def window_picture(self, system, language, theme):
         words = dict((key, (de, en)) for key, de, en in re.findall(
             r'^\s*(\w+): "((?:[^"\\]|\\.)*)", "((?:[^"\\]|\\.)*)";', (self.desktop / "src/words.rs").read_text("utf-8"), re.M))
         own = "Mac" if system == "mac" else "PC"
@@ -330,11 +333,12 @@ class Shots:
         def say(key):
             return json.loads(f'"{words[key][0 if language == "de" else 1]}"').replace("{}", own)
 
-        view = {"title": say("connect_title"), "text": "", "name": "name@example.com", "code": "", "quote": "", "to_the_end": "",
-                "choices": [{"title": say(f"level_{level}"), "text": say(f"level_{level}_text"), "command": level} for level in ("all", "folder", "own")],
-                "facts": [], "button": {"text": say("connect"), "command": "all"}, "more": None, "busy": False, "careful": False,
-                "cancel": {"text": say("cancel"), "command": "x"}}
-        context = self.browser.new_context(viewport={"width": 420, "height": 700}, device_scale_factor=SCALE, color_scheme=theme)
+        view = {"title": say("connect_title"), "text": say("compare"), "name": "name@example.com", "code": "9470 9092",
+                "choices": [{"title": say(f"level_{level}"), "text": say("pair_all_text" if level == "all" else f"level_{level}_text"), "command": level} for level in ("own", "folder", "all")],
+                "full_access": [say("pair_full"), say("access_all")],
+                "facts": [{"icon": "browser", "text": ("Mac, Safari" if system == "mac" else "Windows, Edge") + "\n" + say("also_allowed")}],
+                "button": {"text": say("match_account"), "command": ""}, "cancel": {"text": say("cancel"), "command": "x"}}
+        context = self.browser.new_context(viewport={"width": 420, "height": 940}, device_scale_factor=SCALE, color_scheme=theme)
         try:
             page = context.new_page()
             platform = "MacIntel" if system == "mac" else "Win32"
@@ -344,7 +348,9 @@ class Shots:
             page.add_style_tag(content=FRAME)
             page.evaluate("mac => document.body.insertAdjacentHTML('afterbegin', mac)", LIGHTS if system == "mac" else BAR)
             page.wait_for_timeout(200)
-            save(page.locator("body").screenshot(omit_background=True), name, self.keep)
+            page.locator(".go:disabled").wait_for()
+            assert not page.locator(".choice[aria-checked=true]").count()
+            return page.locator("body").screenshot(omit_background=True)
         finally:
             context.close()
 

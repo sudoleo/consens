@@ -1886,8 +1886,8 @@ def test_rollback_only_on_the_live_line_never_in_the_database(server):
     assert shown()["online"] and "update" not in shown()
     line.rollback = update
     computer.close()
-    until(lambda: not shown()["online"])
-    assert "update" not in shown()
+    until(lambda: server.hub.get(UID, computer.id) is None)
+    assert not shown()["online"] and "update" not in shown()
     assert "rolledBackFrom" not in str(server.db.documents)
     for wrong in [[], None, {"result": "other"}, {**update, "rolledBackFrom": MARKER}, {**update, "rolledBackAt": True}]:
         assert connect_state.rollback_of(wrong) is None
@@ -2059,8 +2059,11 @@ def test_device_keeps_only_the_confirmed_registration_for_offline_delivery(serve
         return server.client.get("/agent/connect", headers=headers()).json()["devices"][0]
 
     computer.close()
-    # What it last said is stored just after the line is gone.
-    saved = until(lambda: next((now for now in [shown()] if not now["online"] and now["providers"]), None))
+    # What it last said is stored just after the line is gone. Ask the store:
+    # the page itself answers only 60 times a minute.
+    until(lambda: server.repo.list(UID)[0].get("providers"))
+    saved = shown()
+    assert not saved["online"]
     assert saved["providers"]["chatgpt"].get("sign_in") == tag
     assert "pending" not in saved["providers"]["chatgpt"]
     assert "instance" not in saved and "sign_in_check" not in saved

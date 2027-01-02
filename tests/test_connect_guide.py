@@ -107,6 +107,7 @@ def test_nothing_tells_of_an_app_nobody_can_download(client, switches, downloads
     # What only the app has: its icon and menu, its place on the computer.
     of_the_app = r"small app|consens icon|menu bar|taskbar|Resume|Quit|Trash|Settings › Apps|Microsoft Store"
     assert bool(re.search(of_the_app, page)) is bool(systems)
+    assert ('id="desktop_window"' in page) is bool(systems)
     assert ("Trash" in page) is ("mac" in systems) and ("Settings › Apps" in page) is ("windows" in systems)
     account = between(page, 'id="account">', "</p>")
     assert "Click “Cancel” in the consens window." in account and "If the terminal asks" in account
@@ -371,6 +372,25 @@ def test_setup_troubleshooting_links_and_handbook_follow_the_available_downloads
         assert "desktop program" not in guide and "small app" not in read("desktop-app")
 
 
+@pytest.mark.parametrize("prefix, each, linux, both", [
+    ("", "On a Mac you download the app. On Windows and Linux you paste one line once. You keep working in your browser.",
+     "On Linux, click “Connect this computer”", "Apple silicon and Intel"),
+    ("/de", "Auf dem Mac lädst du die App. Unter Windows und Linux fügst du einmal eine Zeile ein. Du arbeitest weiter im Browser.",
+     "Klicke unter Linux auf „Diesen Computer verbinden“", "Apple-Chip und mit Intel")])
+@pytest.mark.parametrize("systems", DOWNLOADS)
+def test_an_app_for_the_mac_alone_leaves_the_line_to_windows_and_linux(client, switches, downloads, prefix, each, linux, both, systems):
+    switches("all", "all", "all")
+    downloads(*systems)
+    page = client.get(prefix + "/help/connect").text
+    alone = "mac" in systems and "windows" not in systems
+    assert [text in page for text in (each, linux, "data-linux", "<span>Windows, Linux</span>")] == [alone] * 4
+    # One download for every Mac, unless the other one has a link of its own.
+    assert (both in between(page, '<li id="download">', '<li id="signin">')) is ("mac" in systems)
+    from app.services import handbook
+    devices = handbook.text_of(handbook.sections()["devices"], handbook.Reader())
+    assert ("On a Mac it is an app to download" in devices) is alone
+
+
 def test_the_intel_link_is_explained_only_when_it_exists(client, switches, downloads):
     switches("all", "all", "all")
     downloads("mac", "mac_intel")
@@ -400,3 +420,15 @@ def test_guide_shows_the_four_steps_and_privacy_explains_exits(client, switches,
                  ["Continue with ChatGPT", "Get started", "This device", "Allow"]):
         assert word in page
     assert furthest in client.get(prefix + "/privacy").text
+
+
+@pytest.mark.parametrize("prefix, action, update", [
+    ("", "Numbers match – connect account", "latest version"),
+    ("/de", "Zahl stimmt – Konto verbinden", "aktuelle Version"),
+])
+def test_desktop_window_help_names_the_confirmation_and_the_next_step(client, switches, downloads, prefix, action, update):
+    switches("all", "all", "all")
+    downloads("mac", "windows")
+    page = client.get(prefix + "/help/connect").text
+    assert action in between(page, '<div id="confirm"', '</details>')
+    assert update in between(page, '<p id="desktop_window">', '</p>')

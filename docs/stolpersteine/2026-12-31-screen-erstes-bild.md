@@ -16,5 +16,7 @@ einzeln danach in 1,3 Sekunden.
 Am 01.01.2027 blieb in `screen.test.mjs:211` das Bild nach einem Klick aus.
 Nach 20,5 Sekunden brach der Test ab. Einzeln bestand er in 5,5 Sekunden.
 
+Am 01.01.2027 traf dieselbe Meldung in `check changed` nach 20 Sekunden auch die Prüfung der vollständigen Seitenansicht (`tests/connect/screen.test.mjs:603`). Der vorherige Durchlauf dieses Tests hatte in 13,6 Sekunden bestanden, der folgende in 9 Sekunden.
+
 **Vorschlag:** Bei einem Zeitlimit getrennt ausgeben, ob der Seitentitel
 oder das erste Bild ausblieb.

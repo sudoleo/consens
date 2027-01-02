@@ -887,7 +887,7 @@ Gezeichnetes. Laptop und Handy sind gerenderte eigene Modelle ohne Herstellerzei
   steht nur im HTML, wenn `connect_access.public_plans()` (in Vorlagen `own_plans()`)
   etwas nennt: `both`, `claude` oder `chatgpt` (nur Umgebungsvariablen, kein
   Datenbankzugriff). Kennt `connect_access.app_downloads()` einen Download, nennt der
-  Hinweis die App, sonst die Zeile zum Kopieren. Jede Fassung hat eigene ganze Sätze.
+  Hinweis die App, sonst die Zeile zum Kopieren, bei einem Download nur für den Mac beides. Jede Fassung hat eigene ganze Sätze.
   Andere KIs prüfen dort nur auf Klick, das sagt der Text so. Claude steht dort nur mit
   Namen, ohne das Logo von Anthropic. Die Bilder zeigen ein Abo von ChatGPT; gibt es nur
   Claude, steht der Abschnitt ohne sie. Bis 980 px steht dort nur das Handy
@@ -15784,7 +15784,12 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Weniger an (`onlyLess` in `connect/person.mjs`). Bei Terminalinstallationen öffnet
   `connect/window.mjs` für `POST /access/ask` die Zugriffswahl mit `PairQuestions`
   auf Mac und Windows. `GET /access` nennt über `access_window` den Stand für
-  „Zugriff ändern“ in `connect-approve.js`. Die Seite erhält keine lokalen Pfade.
+  „Zugriff ändern“ in `connect-approve.js`. Beim Verbinden liest die App die bisherigen
+  Freigaben zum `account_key` aus der Vorschau. Die Ordnerliste erscheint in der
+  App auch beim Ändern der Stufe. Die Seite erhält keine lokalen Pfade.
+  `AccessWindow` in `connect/desktop.mjs` beendet eine von der Seite angeforderte
+  Auswahl nach zwei Minuten über `Access.unanswered`. Die lokale `access_request`
+  ordnet Entscheidung und Schließen genau einem Versuch zu.
   `local` meldet die nächste Fragezeit, die Ordnerwahl und ob Antworten mit
   Ordnerzugriff laufen. `what: "restrict"` schränkt direkt auf `own` ein.
   `folder_window.mjs` nutzt über `pair_window.mjs` NSOpenPanel bzw. IFileDialog.
@@ -16217,9 +16222,32 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Erst für ein berechtigtes Konto lädt er die Übergabe und die Rückkehr mit
   `connect-setup` nach (`desktop-pairing.js`, `App.desktopPairing.run`).
   Ein Kontowechsel während des Ladens oder der Bestätigung verwirft den Aufruf.
-  Hat der Nutzer das Programm in diesem Browser gerade heruntergeladen, erkennt
-  `connectSetup.begun()` das. Sonst holt `handOver(…, {ask: true})` vor der
-  Codevergabe die Zustimmung ein. Terminalzeile und Desktop-Rückweg mit Kopplungs-ID gelten nur
+  `handOver` holt bei jeder Desktopanfrage eine Bestätigung für das
+  angezeigte Konto ein. Der erste Fokus liegt auf der Frage. Ein erneuter
+  Versuch behält die ursprüngliche Frist (`opened` oder erster Empfang).
+  Vor der Übergabe prüft `desktop-pairing.js` den Stand über `/api/build`
+  und geht dann mit dem ganzen Tab zu `connect/arrival.mjs` auf `127.0.0.1`, das ihn
+  nach `connect=done&state=…` zurückschickt. Eine Anfrage im Hintergrund
+  gibt es nicht, und die CSP erlaubt auch keine. Davor greifen `takeDownload` für die Abo-Auswahl und
+  `consensio.desktopUsed.v2` (bis zu 16 befristete Fingerabdrücke).
+  Web Locks koordinieren die Übergabe zwischen Tabs. `follow` fragt den Server
+  nach `step`, Ergebnis und Grund. Abbruch, Kontowechsel und Ablauf nehmen den Code zurück,
+  `connect/desktop.mjs` merkt das an der nächsten Meldung (`ASK_MS`) und schließt die Frage.
+  Der Tab hält Zahl, Kopplungs-ID, Konto und State bis zum Abschluss bereit, nie den Code.
+  Nach Neuladen oder Zurück entscheidet der Status dieser Kopplung.
+  Beim Kontowechsel bleibt danach nur der Hinweis zum Neustart erhalten.
+  `connect-setup.js` und `connect/proof.mjs` bilden die Vergleichszahl aus
+  Einmalcode und Browserkennung. `connect/desktop.mjs` gleicht Konto und Zahl
+  mit der Übergabe ab. `desktop/src/view.rs` bindet die gewählte Stufe und
+  Zahl an den aktuellen Vorgang. In `desktop/ui/page.js` beginnt die Wahl leer
+  und Vollzugriff hat eine eigene Frage mit Rückweg. Der Vergleich steht im
+  Browser links (`data-comparing`), das Fenster der App rechts (`beside`).
+  `connect=done&state=…` prüft State und Konto gegen die im Tab gespeicherte
+  Kopplung. Bei einem Eintrag mit nur der Kopplungs-ID gilt die Statusabfrage
+  im angemeldeten Konto. Ältere Programme und die Anmeldung im Menü nutzen
+  `connect=done`. Bei unklarem Ergebnis öffnet `returnIssue` auf Wunsch die
+  Verbindungen über `App.openSettings("connectionsSettingsSection")`.
+  Terminalzeile und Desktop-Rückweg mit Kopplungs-ID gelten nur
   für das Gerät aus der Statusantwort, wenn es auch beim anschließenden Laden
   der Geräteliste noch vorhanden ist. Nach lokalem Ablauf der Terminalzeile
   prüft der Tab die eigene Kopplungs-ID, sobald er wieder sichtbar ist.
@@ -16230,8 +16258,8 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   den Desktop-Rückweg (`?connect=done` in `desktop-pairing.js`). Beide Abläufe
   bleiben an das Konto und die erste gemeldete Geräte-ID gebunden. Bei
   `expired`, einer abweichenden Geräte-ID oder einem Kontowechsel enden
-  die Versuche sofort. Bei `expired` bietet `expiredReturn` eine erneute
-  Einrichtung an, ohne einen anderen Rechner auszuwählen. Eine andere Einrichtung bricht den Desktop-Rückweg
+  die Versuche sofort. Bei `expired` verweist `expiredReturn` auf die App
+  auf diesem Computer. Eine andere Einrichtung bricht den Desktop-Rückweg
   über `App.connectDesktop.cancelReturn` ab.
   `App.connect.disconnected` meldet bestätigte
   Trennungen über den BroadcastChannel `consens-connect` an die Tabs desselben
@@ -16317,7 +16345,7 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Antwort, in der es fehlte. `connectSetup.newPairing` schickt den Schlüssel beim Verbinden
   mit und lässt ihn bei 422 weg. Schließt jemand das Fenster, ohne die Zeile kopiert zu
   haben, verwirft `callOff` den Code am Server; eine kopierte kann noch unterwegs sein.
-  Neben der Zeile steht die Zahl aus Code und Schlüssel (`connectKey.number`), die auch
+  Neben der Zeile steht die Zahl aus Code und Schlüssel (`pairingNumber` in `connect-setup.js`), die auch
   das Terminal zeigt. Ist `most` nach dem Verbinden leer, sagen Fenster und Menü, dass am
   Computer noch zu entscheiden ist (`connectAccess.undecided`); das offene Fenster sieht
   dafür weiter nach.
@@ -17871,12 +17899,17 @@ Verteilung in [`docs/connect.md`](connect.md#einrichten-ohne-terminal-mac-und-wi
   heißt, steht in `questions.rs`. `view.rs` macht aus dem Zustand (`state.rs`), was Menü und
   Fenster zeigen, `words.rs` hat die Texte in beiden Sprachen; sie stehen nicht in
   `app/i18n/de`. Alles, was nur ein System kann, steht in `src/system/`, der Umzug nach
-  Programme samt Update und Rückweg in `mac_move.rs`.
+  Programme samt Update und Rückweg in `mac_move.rs`, das Fenster dabei in `mac_progress.rs`
+  (eigener Prozess `--progress`, eine Zeile je Schritt auf der Standardeingabe).
+  `status` nennt dem Installer mit `connecting` (`browser` oder `confirm`) ein offenes Verbinden.
+  Läuft Connect neuer als der Download, öffnet der Installer `?connect=desktop-update&have=<Version>`;
+  `update(…)` in `connect-setup.js` liest die angebotene Fassung am Dateinamen ab.
   `mac_adoption.rs` verlangt vor einer Übernahme den aktiven Autostart und hält
   die plist des zugehörigen LaunchAgent bereit, bis das Programm antwortet.
   `stay.rs` meldet `autostart on|off|unknown` und quittiert `adopted` nur bei
   aktivem Autostart. `desktop/tests/installation.mjs` prüft beide Terminalinstaller
   auf frischen Rechnern (Job `installation` in `desktop.yml`).
+  Wäre eine Zugriffsstufe verdeckt, rückt `data-tight` den Inhalt enger: Bei 1280 × 720 bleiben alle drei sichtbar.
   Die Freigabe in `desktop/ui/page.js` begrenzt die Fensterhöhe auf die
   verfügbare Bildschirmhöhe abzüglich 60 Punkten. Bei Platzmangel schrumpfen zuerst
   das Logo und die Abstände, dann die sichtbare Höhe des Befehls oder der Auswahl. Bei weniger als
@@ -17922,8 +17955,8 @@ Verteilung in [`docs/connect.md`](connect.md#einrichten-ohne-terminal-mac-und-wi
   `repair` nur den Dienst. Mit Installationscode prüft `pair.mjs` das Konto.
   Nur nach einem ausdrücklichen Ja und gespeicherter neuer Freigabe ersetzt
   der Installer die Verbindung. Vor der Übernahme eines Dienstes prüft die
-  Desktop-App `status.busy`. Bei unbekannter oder laufender Arbeit braucht sie
-  die ausdrückliche Bestätigung der Unterbrechung. Sonst prüft `work.mjs`
+  Desktop-App `status.busy`. Bei unbekannter oder laufender Arbeit verschiebt
+  der Mac den Wechsel. Windows fragt vor der Unterbrechung. Sonst prüft `work.mjs`
   nochmals beim Stopp, ob es noch frei ist. Der Desktopstatus enthält
   `autostart` und `update.available`. Unter dem Lock von `device.json` müssen
   Versuch und bisherige Verbindung noch stimmen, sonst gibt das Programm den
@@ -17936,6 +17969,29 @@ Verteilung in [`docs/connect.md`](connect.md#einrichten-ohne-terminal-mac-und-wi
   `program.rs` setzt auf dem Mac `MallocSpaceEfficient=1` für Node, sofern die Umgebung nichts vorgibt.
   `desktop.mjs` entfernt die von der Hülle markierte Einstellung vor dem Start weiterer Programme.
   `.github/workflows/desktop.yml` baut und prüft auf beiden Systemen, nachts und auf Abruf.
+  Für das gemeinsame DMG verbindet `lipo` vor dem Signieren beide Hüllen und beide
+  Node-Fassungen. `desktop/mac/window.swift` und `window.py` legen den Finder-Hintergrund
+  und das einzige App-Symbol fest. `mac_packages` prüft dasselbe Test-DMG auf
+  beiden Prozessoren. `desktop/mac/package.mjs` erstellt das Bauprotokoll und prüft
+  die Dateien und Rechte. `scripts/sign_mac.mjs` startet vom lokalen Mac aus mit
+  `mac_source` einen sauberen Bau des genannten Hauptbranch-Commits samt Connect-
+  Freigabeprüfung. Nur lokal entstehen mit Schlüsselbund und Apple-Beglaubigung
+  die endgültigen Signaturen. Eine Sperre gilt über Checkouts hinweg, Lauf und
+  Apple-Einreichungen sind je Commit und Prüfsumme wiederaufnehmbar.
+  Der erste Hauptbranch-Stand bleibt gebunden. Ohne Treffer im Apple-Verlauf
+  braucht es eine ausdrückliche Bestätigung und eine erneute Prüfung.
+  Einrichtung unter „Verteilung“ in `docs/connect.md`.
+  `mac_move.rs` bereitet die Kopie in Programme vor, prüft Herausgeber und Version
+  und tauscht die Verzeichnisse atomar. `desktop.mjs` meldet `busy` und `parent`
+  und prüft beim Kommando `replace` die Prozessnummer und laufende Arbeit erneut.
+  `stay.rs` bestätigt den Start der neuen Kopie nach der ersten Programmmeldung.
+  Die Kopien, `plan.json` und die Markierungen `started` und `reverting` erlauben
+  den Wiederanlauf nach einem Abbruch. Das Aufräumen einer abgeschlossenen
+  Installation ist vom Start getrennt. `.consens-retired` erlaubt die erneute
+  Prüfung der Reste beim nächsten Öffnen. Bei älteren Terminaldiensten liest
+  das Wartefenster Version und Wartegrund über den Kontrollsocket und setzt
+  die Installation nach bestätigtem Leerlauf fort. `mac_adoption.rs` stellt bei einem
+  frühen Ende des Probestarts auch den unveränderten Terminaldienst wieder her.
   Der Job `windows-plans` prüft auf x64 und ARM64 die Ersteinrichtung ohne Administratorrechte.
   `dev.ps1 check windows-plans` startet `desktop/tests/windows-plans.ps1` auf kurzlebigen Windows-Runnern.
   Es startet `desktop/tests/windows-plans.mjs` unter einem frischen Standardkonto mit den

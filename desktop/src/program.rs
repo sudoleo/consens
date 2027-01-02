@@ -26,6 +26,9 @@ pub struct Program {
     input: Option<ChildStdin>,
     #[cfg(target_os = "macos")]
     pub adoption: Option<system::Adoption>,
+    /// The app begins with the computer only because it was about to take over from the terminal service.
+    #[cfg(target_os = "macos")]
+    pub registered: bool,
     started: Instant,
     wait: Duration,
 }
@@ -36,6 +39,8 @@ impl Program {
             input: None,
             #[cfg(target_os = "macos")]
             adoption: None,
+            #[cfg(target_os = "macos")]
+            registered: false,
             started: Instant::now(),
             wait: Duration::from_secs(1),
         }
@@ -85,8 +90,10 @@ impl Program {
     pub fn ended(&mut self, code: Option<i32>) -> Next {
         self.input = None;
         #[cfg(target_os = "macos")]
-        if let Some(adoption) = self.adoption.take() {
-            adoption.restore();
+        if let Some(adoption) = self.adoption.take()
+            && !adoption.restore()
+        {
+            system::service_unavailable();
         }
         if matches!(code, Some(0 | ALREADY)) {
             return Next::Quit;

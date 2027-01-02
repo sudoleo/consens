@@ -3,7 +3,10 @@
   "use strict";
   const system = navigator.userAgentData?.platform || navigator.platform || "";
   const windows = document.querySelector('.guide-system input[value="windows"]');
-  if (windows && /^win/i.test(system)) windows.checked = true;
+  // Linux shares the line with Windows where the Mac has an app. Firefox on
+  // Android calls itself Linux too.
+  const linux = windows?.hasAttribute("data-linux") && /^linux/i.test(system) && !/android/i.test(navigator.userAgent);
+  if (windows && (linux || /^win/i.test(system))) windows.checked = true;
 
   // An address from the app opens its case and brings its line to the top.
   // Not every browser opens a closed <details> for an address within it.

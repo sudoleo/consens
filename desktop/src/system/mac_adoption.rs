@@ -10,12 +10,14 @@ pub struct Adoption {
 }
 
 impl Adoption {
-    pub fn prepare() -> Result<Option<Self>, ()> {
+    /// `registered` becomes true when this is what made the app begin with the computer.
+    pub fn prepare(registered: &mut bool) -> Result<Option<Self>, ()> {
         let home = std::env::var_os("HOME").map(PathBuf::from).ok_or(())?;
         let root = std::env::var_os("CONSENS_HOME").map(PathBuf::from).unwrap_or_else(|| home.join(".consens"));
         Self::at(&home.join("Library/LaunchAgents/io.consens.connect.plist"), &root, || {
             if autostart() == Some(false) {
                 set_autostart(true);
+                *registered = true;
             }
             autostart()
         })
@@ -47,10 +49,36 @@ impl Adoption {
         }
     }
 
-    pub fn restore(&self) {
-        if self.unchanged() {
+    pub fn restore(&self) -> bool {
+        if !self.unchanged() {
+            return true;
+        }
+        #[cfg(test)]
+        {
+            std::fs::write(self.file.with_extension("restored"), b"bootstrap").is_ok()
+        }
+        #[cfg(not(test))]
+        {
             let domain = format!("gui/{}", unsafe { libc::getuid() });
-            let _ = Command::new("/bin/launchctl").args(["bootstrap", &domain]).arg(&self.file).status();
+            let label = format!("{domain}/io.consens.connect");
+            // launchd may still be releasing the old registration after bootout.
+            for _ in 0..30 {
+                if !self.unchanged() {
+                    return true;
+                }
+                if Command::new("/bin/launchctl").args(["bootstrap", &domain]).arg(&self.file).status().is_ok_and(|s| s.success()) {
+                    return true;
+                }
+                if let Ok(loaded) = Command::new("/bin/launchctl").args(["print", &label]).output()
+                    && loaded.status.success()
+                    && String::from_utf8_lossy(&loaded.stdout).lines().any(|line| line.trim() == format!("path = {}", self.file.display()))
+                    && Command::new("/bin/launchctl").args(["kickstart", &label]).status().is_ok_and(|s| s.success())
+                {
+                    return true;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(300));
+            }
+            false
         }
     }
 }
@@ -58,6 +86,27 @@ impl Adoption {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn early_trial_exit_restores_the_terminal_service() {
+        let file = std::env::temp_dir().join(format!("consens-trial-{}.plist", std::process::id()));
+        let root = Path::new("/home/test");
+        std::fs::write(&file, "<plist version=\"1.0\"><dict><key>EnvironmentVariables</key><dict><key>CONSENS_HOME</key><string>/home/test</string></dict></dict></plist>").unwrap();
+        let mut program = crate::program::Program::new();
+        for (code, trial) in [(crate::program::ALREADY, false), (1, true)] {
+            program.adoption = Adoption::at(&file, root, || Some(true)).unwrap();
+            program.registered = true;
+            assert!(program.adoption.is_some());
+            assert_eq!(crate::stay::after_exit(&mut program, Some(code), false, trial), crate::program::Next::Quit);
+            assert!(program.adoption.is_none() && file.is_file() && file.with_extension("restored").is_file());
+            assert!(!program.registered, "an app that does not take over must not come back at every login");
+        }
+        program.registered = true;
+        assert!(matches!(crate::stay::after_exit(&mut program, Some(1), false, false), crate::program::Next::Again(_)));
+        assert!(program.registered, "it tries again, and only then is it clear who begins with the computer");
+        std::fs::remove_file(file.with_extension("restored")).unwrap();
+        std::fs::remove_file(file).unwrap();
+    }
 
     #[test]
     fn only_a_confirmed_login_and_a_working_app_can_retire_the_same_service() {
@@ -73,6 +122,8 @@ mod tests {
         let handover = Adoption::at(&file, root, || Some(true)).unwrap().unwrap();
         assert!(file.exists());
         std::fs::write(&file, "another installation").unwrap();
+        assert!(handover.restore());
+        assert!(!file.with_extension("restored").exists());
         handover.finish();
         assert!(file.exists());
         std::fs::write(&file, plist).unwrap();

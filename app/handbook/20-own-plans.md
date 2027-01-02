@@ -13,16 +13,17 @@ One can try ChatGPT Free. OpenAI decides at sign-in whether the account and work
 ## Connect a computer {#connect-computer}
 words: install, set up, einrichten, verbinden, installieren, download app, Terminal line, pairing, Mac verbinden, PC verbinden, Windows, Linux, how to connect, Programm, Code, first time, Anleitung, Computer koppeln, Laptop verbinden, wie richte ich das ein, link my laptop, auf meinem Rechner einrichten, set it up on my PC, Befehl kopieren, Zeile einfügen, paste the command
 needs: own_plans
-Open /app#connect or [[Settings]] → [[Connections]]. From a phone send or copy the link. Check your email and [[Switch account]] if needed. Choose a plan or [[Both plans]], then a computer.
+Open /app#connect or [[Settings]] → [[Connections]]. From a phone, send the link. Check your email or [[Switch account]]. Choose a plan or [[Both plans]], then a computer.
 {% set apps = downloads() %}
-{% if apps.mac is defined %}- Open the Mac download (macOS 13.5+). For Intel use {% if apps.mac_intel is defined %}the link below the button{% else %}the Terminal line{% endif %}.
-{% endif %}{% if apps.windows is defined %}- On Windows open consens from the Microsoft Store.
-{% endif %}{% if apps %}- Or choose [[Rather in the terminal]].
-{% endif %}- Paste the line in Terminal or PowerShell and press Enter. Avoid root and sudo. It works once for {{ pairing_minutes }} minutes.
+{% if apps.mac is defined %}- Open the Mac download (.dmg, macOS 13.5+) and double-click consens. If it keeps preparing, see your Mac’s menu in [[Connections]].
+{% endif %}{% if apps.windows is defined %}- On Windows open consens from the Microsoft Store. If it asks to stop running work, cancel to keep the terminal installation.
+{% endif %}{% if apps %}- Confirm only if you opened consens here. Check the account and number in both windows.
+- Or choose [[Rather in the terminal]].
+{% endif %}- Terminal or PowerShell: paste the line, press Enter. No root or sudo. Valid once for {{ pairing_minutes }} minutes.
 
-Continue in the consens window on Mac or Windows. If already paired, choose the connected computer. Connect only if the email is yours and the numbers match. Switching interrupts running tasks. Escape or closing keeps the old account. After cancellation or expiry choose [[Get a new line]].
+For terminal setup on Mac or PC, continue in the consens window. Choose the paired computer if shown. Connect only if the email is yours and the numbers match. Switching interrupts running tasks. Escape or closing keeps the old account. After cancellation or expiry choose [[Get a new line]].
 
-Choose access for the account shown. Check any previously allowed folders. Nothing is selected. [[Whole computer]] needs separate confirmation. The original browser tab automatically shows the next step. Close the terminal yourself when setup says it is done. On Linux, over SSH, with older versions or if the window fails, answer in the terminal. Type y (German j) to confirm each match, then 3 for [[New folder]]. If Connect runs in the terminal, keep it open. See /help/connect#setup.
+Choose access. Check any previously allowed folders. Nothing is selected. [[Whole computer]] needs separate confirmation. The original tab continues automatically. On Linux, over SSH, with older versions or if the window fails, answer in the terminal: y (German j) for each match, then 3 for [[New folder]]. If Connect runs in the terminal, keep it open. See /help/connect#setup.
 
 ## Sign in to Claude or ChatGPT {#plan-sign-in}
 words: login plan, anmelden bei Claude, anmelden ChatGPT, Claude Code install, installieren, signed out, abgemeldet, wrong account, anderes Konto, use another account, claude login, authenticate, bei Claude anmelden, log in to ChatGPT, Claude Code fehlt, wo melde ich mein Abo an, sign in with my ChatGPT, anderes Claude Konto{% if has.gemini_plan %}, Gemini anmelden, Google-Konto bestätigen, QR-Code Gemini, verify Google account, Google still needs confirmation{% endif %}
@@ -48,15 +49,15 @@ On 1.17.17 and the released 1.17.19, choose [[Update Connect]] if offered. Other
 ## Finish setup and choose the first model {#finish-plan-setup}
 words: Alles bereit, Loslegen, Modell fehlt, erstes Modell, beide Abos, welches Abo, five computers, fünf Computer, Zeile kopieren, PowerShell, Intel, ARM64
 needs: own_plans
-Setup links start fresh. After reload, use [[Continue setup]] in the same tab’s model menu. The desktop app opens its own tab. If the request expires, choose [[Set up the connection again]].
+Setup links start fresh. After reload, use [[Continue setup]] in the same tab’s model menu. Compare the numbers in the app and the tab it opens. Reload that tab to resume. After an account change, an expired link or a closed app, start again in the app: Connect my account (Mein Konto verbinden). If a link was used, check [[Open Connections]].
 
-At {{ computers }} computers, choose one to [[Disconnect]] and confirm before adding another. {% set apps = downloads() %}{% if apps.mac is defined %}For the right Mac download, look under Apple menu → About This Mac for Chip (Apple) or Processor (Intel).{% endif %}{% if apps.windows is defined %} Windows Settings → System → About shows the system type. The Microsoft Store chooses the build.{% endif %}
+At {{ computers }} computers, [[Disconnect]] one before adding another. {% set apps = downloads() %}{% if apps.mac is defined %}{% if apps.mac_intel is defined %}On Intel, use the link below the button.{% else %}The Mac download fits Apple silicon and Intel.{% endif %}{% endif %}{% if apps.windows is defined %} On a PC, the Microsoft Store chooses the build.{% endif %}
 
-If copying fails, press Command+C or Ctrl+C on the selected line. Find Terminal with Command+Space. Use PowerShell on Windows. See [[What does this line do?]] for removal.
+If copying fails, press Command+C or Ctrl+C. See [[What does this line do?]] for removal.
 
 At [[Everything is ready]] check computer, account, model and plan. [[Get started]] opens chat without sending. Reconfirm plan changes. If offline, reconnect and choose [[Check again]]. See [[Check and repair connection]] in [[Connections]].
 
-With two ready plans, choosing one checks account and model and opens chat. Switching accounts waits for running answers: finish or stop them. If asked, restart afterwards. For a postponed update, try later. The current account stays connected until the switch is confirmed and saved.
+With two ready plans, choosing one opens chat. Switching accounts waits for running answers: finish or stop them. For a postponed update, try later. The current account stays connected until the switch is saved.
 
 With [[Both plans]] choose the first model. From Claude instructions go back or use ChatGPT if ready. At a limit, wait until the time shown or switch plans. For an empty list use [[Reload models]].
 
@@ -75,7 +76,7 @@ There are three levels, chosen on the computer itself:
 - [[Your folders]] lets you choose project folders. To use [[Full Auto]] for all chats, confirm it separately on the computer.
 - [[Whole computer]]: by default, the AI can read, change and delete files with your permissions, run commands and send data over the internet without asking. This includes scheduled tasks. Safeguards still apply.
 
-In [[Settings]] → [[Connections]], choose [[Change access]]. The website can only request more access. Confirm in the consens window on the computer. [[Whole computer]] and [[Full Auto]] for [[Your folders]] need a second confirmation. To restrict immediately, choose [[Use only a new folder]]. Replies needing more access stop. Saved folders stay inactive. End remote sessions before confirming. If nobody answers, unlock the computer and retry there. {% set apps = downloads() %}{% if apps.mac is defined %}In the Mac app you can also choose Access from the consens icon in the menu bar. {% endif %}{% if apps.windows is defined %}In the Windows app you can also choose Access from the consens icon in the taskbar. {% endif %}With older programs or without a desktop see /help/connect#files.
+In [[Settings]] → [[Connections]], choose [[Change access]]. The website can only request more access. Confirm in the consens window on the computer. [[Whole computer]] and [[Full Auto]] for [[Your folders]] need a second confirmation. It lists folders already approved for this account. To restrict immediately, choose [[Use only a new folder]]. Replies needing more access stop. Saved folders stay inactive. End remote sessions before confirming. If nobody answers, unlock it and retry. {% set apps = downloads() %}{% if apps.mac is defined %}In the Mac app you can also choose Access from the consens icon in the menu bar. {% endif %}{% if apps.windows is defined %}In the Windows app you can also choose Access from the consens icon in the taskbar. {% endif %}With older programs or without a desktop see /help/connect#files.
 
 ## Choose the folder of a chat {#plan-folder}
 words: working directory, Projektordner, Ordner wählen, choose folder, change folder, where does it work, Arbeitsordner, repo, repository, anderer Ordner, in welchem Ordner arbeitet er, falscher Ordner, which directory, anderes Projekt öffnen, mein Repo auswählen, work in my repo, Verzeichnis, Ordner wechseln
@@ -117,7 +118,11 @@ needs: own_plans
 {% set apps = downloads() %}
 {% if apps.mac is defined %}The Mac app is in the menu bar.
 {% endif %}{% if apps.windows is defined %}The Windows app is in the taskbar.
-{% endif %}{% if apps %}Its menu lets you open the folder or consens, pause and resume, disconnect, change access, continue in the browser, get the new version, start at login or quit. While paused or quit, no answers run on this computer.
+{% endif %}{% if apps %}Choose [[Confirm account]] only if you opened the app on this computer and the address is yours. Otherwise use [[Switch account]] or [[Cancel]]. Compare the number in the app with consens.io and check the account and browser. Choose access, then “Numbers match – connect account”. Nothing is selected. Whole computer needs another confirmation. You can go back to the choices. Change access later under “Access …” in the consens menu.
+
+Setup continues in the browser. Refresh the page or update the app if asked. If the result is unclear, use [[Open Connections]] to check the computer before starting over.
+
+Its menu lets you open the folder or consens, pause and resume, disconnect, change access, continue in the browser, get the new version, start at login or quit. While paused or quit, no answers run on this computer.
 {% endif %}A computer connected in the terminal has no icon. Connect normally starts when you sign in to the computer.
 
 ## Commands for the terminal {#connect-commands}

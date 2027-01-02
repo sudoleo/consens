@@ -141,8 +141,9 @@ def test_expired_desktop_return(browser, phase4_server):
         expect(dialog).to_contain_text("Verbindung")
         shot(page, "1-5")
         expect(dialog).not_to_contain_text("MacBook Pro")
-        dialog.get_by_role("button", name="Verbindung erneut einrichten").click()
-        expect(dialog).to_have_attribute("data-view", "plans")
+        expect(dialog).to_have_attribute("data-view", "expired")
+        expect(dialog).to_contain_text("Starte die Verbindung in der App von consens")
+        expect(dialog.locator("code")).to_have_count(0)
         assert not any(method == "POST" for method, _ in computer.calls)
     finally:
         context.close()

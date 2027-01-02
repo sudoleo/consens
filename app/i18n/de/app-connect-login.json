@@ -1,9 +1,10 @@
 {
   "Switch account": "Konto wechseln",
   "Apple forwards mail to you at this address.": "Apple leitet deine Mails über diese Adresse weiter.",
-  "The connection request expired. Open consens on your computer to start again.": "Die Anfrage ist abgelaufen. Öffne consens auf deinem Computer, um neu zu beginnen.",
+  "The connection request expired. Open consens on your computer to start again.": "Diese Verbindungsanfrage gilt nicht mehr. Starte die Verbindung in der App von consens erneut.",
   "Switch your consens account?": "Dein consens-Konto wechseln?",
   "This logs you out in every tab and removes this browser’s access to your computers. Setup will continue after you log in.": "Du wirst in allen Tabs abgemeldet. Dieser Browser verliert die Freigabe für deine Computer. Nach der Anmeldung geht die Einrichtung weiter.",
   "Try another way to log in": "Anders anmelden",
-  "Your browser blocked the pop-up. Log in by email here.": "Dein Browser hat das Anmeldefenster blockiert. Melde dich hier per E-Mail an."
+  "Your browser blocked the pop-up. Log in by email here.": "Dein Browser hat das Anmeldefenster blockiert. Melde dich hier per E-Mail an.",
+  "Your account changed. Start the connection again in the consens app.": "Dein Konto hat sich geändert. Starte die Verbindung in der App von consens erneut."
 }

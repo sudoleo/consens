@@ -5,7 +5,7 @@ from collections import Counter
 import pytest
 from playwright.sync_api import expect
 
-from test_connect_frontend import APPS, CALL, Computer, device, open_app, open_setup, provider, serve_download, shot
+from test_connect_frontend import APPS, CALL, Computer, desktop_reply, device, open_app, open_setup, opened, provider, serve_download, shot
 from test_phase4_frontend import _route_account_settings, phase4_server  # noqa: F401
 
 
@@ -39,15 +39,20 @@ def test_download_return_in_another_tab_counts_one_setup(browser, phase4_server,
         def program(route):
             computer.devices.append(device())
             computer.pairing = "connected"
-            route.fulfill(status=302, headers={"Location": phase4_server + "/app?connect=done"})
+            desktop_reply(route, [], phase4_server)
 
         second = context.new_page()
         _route_account_settings(second)
         for pattern, handler in computer.routes().items():
             second.route(pattern, handler)
         second.route(re.compile(r"^http://127\.0\.0\.1:52431/"), program)
-        second.goto(f"{phase4_server}/app?connect=desktop&port=52431&state={CALL}", wait_until="commit")
+        second.goto(f"{phase4_server}/app?connect=desktop&port=52431&state={CALL}{opened()}", wait_until="commit")
         dialog = second.locator("#connectDialog")
+        expect(dialog).to_have_attribute("data-view", "ask")
+        expect(dialog).to_contain_text("account-a@example.invalid")
+        assert ("POST", "/agent/connect/pairings") not in computer.calls
+        assert second.evaluate("!!localStorage.getItem('consensio.connectStart.v1')")
+        dialog.get_by_role("button", name="Konto bestätigen").click()
         expect(dialog).to_have_attribute("data-step", "4", timeout=12000)
         expect(dialog).to_contain_text("ChatGPT")
         shot(second, "uebergabe")

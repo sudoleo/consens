@@ -102,7 +102,7 @@ test("anybody on this computer may knock at the open port", async (t) => {
   await assert.rejects(attempt, { code: "cancelled" });
   const arrival = new Arrival({ base: "http://127.0.0.1:1" });
   assert.equal(await knock(new URL(await arrival.start()).searchParams.get("port")), 400);
-  arrival.settle({ over: true });
+  arrival.close();
 });
 
 test("a message of the wrong form ends the line, not the program", async (t) => {

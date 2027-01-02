@@ -1468,6 +1468,8 @@ export class Api {
   shownAccess({ query }) {
     const key = query.get("key") || "";
     const ways = (id) => Object.fromEntries(LEVELS.map((level) => [level, this.providers.commands(id, level) || "off"]));
+    // A question that is over by now must not stand in the same answer as open.
+    this.windows?.check?.();
     const shown = this.access.shown(KEY.test(key) ? key : "", Object.fromEntries(PROVIDERS.map((id) => [id, ways(id)])));
     const window = this.windows?.status || (!this.terminal ? this.access.windowStatus || "ready" : "");
     const local = { retry: this.access.retry, running: this.runs.usingFolders, folder: this.windows?.folderStatus === "terminal" && !this.access.asking ? "ready" : this.windows?.folderStatus };

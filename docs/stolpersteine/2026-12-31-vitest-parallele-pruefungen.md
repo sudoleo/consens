@@ -21,6 +21,10 @@ Am 01.01.2027 überschritt `tests/js/project-page.test.mjs:834` die fünf Sekund
 
 2027-01-01 meldete Vitest parallel zur Browserprüfung mit zwei Prozessen „TestTimeoutError: Test timed out in 5000ms.“ in `tests/js/later.test.mjs:53`, `modal-dialogs.test.mjs:52`, `motion-tokens.test.mjs:134` und `project-page.test.mjs:834`.
 
+2027-01-01 meldete Vitest bei zwei parallelen Testprozessen in `tests/js/agent-live-flows.test.mjs:29` „TestTimeoutError: Test timed out in 5000ms.“ (13298 ms). Die mittlere Systemlast über eine Minute lag bei rund 304. Beim nächsten Lauf bestand dieser Test, während `tests/js/later.test.mjs:53` nach 7952 ms dasselbe Zeitlimit meldete.
+
+2027-01-01 meldete Vitest bei einem einzelnen Testprozess und mehreren gleichzeitigen Prüfungen einen Fehler in `tests/js/project-page.test.mjs:834` nach 12528 ms. Die mittlere Systemlast über eine Minute lag bei rund 262.
+
 Am 01.01.2027 überschritten bei 54 ausgewählten Dateien zwölf Tests das Zeitlimit, darunter erneut `tests/js/project-page.test.mjs:834` und `tests/js/start-order.test.mjs:88`. Die mittlere Systemlast über eine Minute lag kurz darauf bei 304.
 
 Am 01.01.2027 meldete `check changed` bei 68 Dateien „TestTimeoutError: Test timed out in 5000ms.“ für `tests/js/later.test.mjs:53` (6856 ms), `tests/js/project-page.test.mjs:834` (7933 ms) und `tests/js/start-order.test.mjs:88` (5089 ms). Die mittlere Systemlast über eine Minute lag bei 139.

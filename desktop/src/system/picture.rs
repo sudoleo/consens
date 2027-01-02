@@ -1,5 +1,6 @@
 //! With a state on standard input:
 //!   consens --picture <pair|access|device|hold|leave> <light|dark> <file>   a window's picture, without showing one or coming to the front
+//!   consens --picture progress <light|dark> <file>       the window of an installation, for a line such as "de install" or "en check still"
 //!   consens --picture menu <light|dark>                  opens the menu for two seconds; only the system can draw it, and only on the screen
 use std::process::exit;
 
@@ -41,6 +42,27 @@ pub fn picture_of_menu(args: &[String]) {
     if let Some(menu) = unsafe { menu.ns_menu().cast::<NSMenu>().as_ref() } {
         println!("opening {}", super::now());
         menu.popUpMenuPositioningItem_atLocation_inView(None, NSPoint::new(60.0, 560.0), None);
+    }
+}
+
+pub fn picture_of_progress(args: &[String]) {
+    let (Some(main), Some(file)) = (MainThreadMarker::new(), args.get(1)) else { return };
+    NSApplication::sharedApplication(main).setActivationPolicy(NSApplicationActivationPolicy::Prohibited);
+    look(args.first().is_some_and(|look| look == "dark"));
+    let mut line = String::new();
+    let _ = std::io::stdin().read_line(&mut line);
+    let words: Vec<&str> = line.split_whitespace().collect();
+    let window = super::mac_progress::Window::new(main, words.contains(&"de"));
+    if let Some(step) = words.iter().find_map(|word| super::mac_progress::Step::named(word)) {
+        window.say(step);
+    }
+    window.tick(words.contains(&"still"));
+    if let Some(frame) = window.window.contentView().and_then(|view| unsafe { view.superview() }) {
+        let bounds = frame.bounds();
+        if let Some(bitmap) = frame.bitmapImageRepForCachingDisplayInRect(bounds) {
+            frame.cacheDisplayInRect_toBitmapImageRep(bounds, &bitmap);
+            write(&bitmap, file);
+        }
     }
 }
 

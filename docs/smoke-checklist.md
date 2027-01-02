@@ -2838,6 +2838,17 @@ Automatisiert: `letters.test.mjs`, `test_connect_letters_real.py`. Mit echten Ab
 - [ ] Bei „Modelle von consens“ und beim Tageskontingent steht nirgends Geld.
 - [ ] Computer ausschalten: Der letzte Stand bleibt mit seiner Zeit stehen. Seite schließen: Das Programm liest nicht weiter.
 
+## Kopplung über die Desktop-App
+
+- [ ] In beiden Sprachen und Farbschemata Konto, Computer, Browser und gleiche
+      Zahl prüfen. Am Anfang ist keine Stufe ausgewählt. Vollzugriff öffnet
+      eine zweite Frage. Zurück zur Auswahl und Abbrechen getrennt prüfen.
+- [ ] Neuen und schon geöffneten Tab mit der aktuellen App prüfen. Auch nach
+      Anmeldung oder Aktualisierung erscheint der richtige Computer. Bei
+      unklarem Ausgang die Liste mit „Verbindungen öffnen“ prüfen.
+- [ ] Fenster beim Vergleichen schließen und mit der App erneut beginnen.
+      Für den nächsten Vorgang eine eigene Zahl und leere Auswahl prüfen.
+
 ## Kopplung über die Zeile im Browser
 
 - [ ] Mac und Windows jeweils auf Deutsch und Englisch mit einem Testkonto.

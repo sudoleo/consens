@@ -11,7 +11,7 @@ import { Access } from "./access.mjs";
 import { PLATFORM } from "./app.mjs";
 import { accountDir, forgetIn, locked, noSpace, readJson, reserve, sweep, sweepUnfinished, writeJson } from "./paths.mjs";
 import { lives } from "./process.mjs";
-import { pairingNumber, readBrowser } from "./proof.mjs";
+import { pairingNumber, readBrowser, visible } from "./proof.mjs";
 import { say } from "./text.mjs";
 import { VERSION } from "./version.mjs";
 
@@ -133,7 +133,7 @@ function savedFolders(paths, key) {
 
 /** A supporting server can describe the local questions before exchanging the
  * code. Older servers reserve a pending device while the access question is open. */
-export async function pair({ paths, code, verifier, installing = false, base = BASE, ask = askTerminal, confirm, choose, guidance, superseded, repair, prepare, print = console.log, onDecline = (key) => print(say(key, lang)),
+export async function pair({ paths, code, verifier, installing = false, base = BASE, ask = askTerminal, confirm, choose, guidance, reason, showFolders = false, superseded, repair, prepare, print = console.log, onDecline = (key) => print(say(key, lang)),
   request = globalThis.fetch, lang, current = () => true }) {
   const server = checkBase(base);
   const mark = () => readJson(paths.pairing, null, { damaged: null });
@@ -157,17 +157,18 @@ export async function pair({ paths, code, verifier, installing = false, base = B
   const wanted = await askCode({ code, ask, print, lang });
   if (!wanted || !current()) return null;
   const proof = { code: wanted, verifier };
-  const said = await post(server, "/connect/pair/inspect", { ...proof, guided: true, ...(guidance && { steps: true }) }, request);
+  const said = await post(server, "/connect/pair/inspect", { ...proof, guided: true, ...((guidance || showFolders) && { steps: true }) }, request);
   const account = plainAddress(said.account);
   const browser = readBrowser(said.key);
   if (!account) throw Object.assign(new Error("account"), { code: "network" });
 
-  const steps = Boolean(guidance && said.steps && said.pairing_id);
+  const reports = Boolean((guidance || showFolders) && said.steps && said.pairing_id);
+  const steps = Boolean(guidance && reports);
   const serviceSteps = steps && said.service_steps === true;
   const deadline = Date.now() + Math.ceil(1000 * (Number.isFinite(said.seconds) ? Math.min(600, Math.max(0, said.seconds)) : 600));
   const remaining = () => Math.max(0, deadline - Date.now()) / 1000;
-  const closeCode = reason => post(server, "/connect/pair/decline", {
-    ...proof, pairing_id: said.pairing_id, ...(steps && { reason }),
+  const closeCode = (why = "cancelled") => post(server, "/connect/pair/decline", {
+    ...proof, pairing_id: said.pairing_id, ...(reports && { reason: why }),
   }, request).catch(() => {});
   const unchanged = installing && before?.base === server && before.account.toLowerCase() === account.toLowerCase()
     && (!said.account_key || before.key === said.account_key);
@@ -217,10 +218,10 @@ export async function pair({ paths, code, verifier, installing = false, base = B
     // Includes an interrupted run. Never give up a token already made current.
     if (prior?.base === server && prior.token && prior.token !== before?.token) await release(prior, request);
     const report = async step => {
-      if (steps && active()) await post(server, "/connect/pair/step", { ...proof, pairing_id: said.pairing_id, step }, request);
+      if (reports && active()) await post(server, "/connect/pair/step", { ...proof, pairing_id: said.pairing_id, step }, request);
     };
     const decline = async () => {
-      if (said.pairing_id && (mine() || (steps && order && mark()?.pairing !== said.pairing_id))) await closeCode(guidance?.());
+      if (said.pairing_id && (mine() || (steps && order && mark()?.pairing !== said.pairing_id))) await closeCode((guidance || reason)?.());
       return null;
     };
     if (!active()) return decline();
@@ -250,10 +251,14 @@ export async function pair({ paths, code, verifier, installing = false, base = B
         return { kept: true, online: false, reason: problem };
       }
     }
+    const approved = showFolders ? savedFolders(paths, said.account_key) : [];
     if (confirm) {
+      if (showFolders) await report("window");
+      if (!active()) return decline();
+      const folders = approved.map(name => visible(name).replaceAll("\n", "\\n").replaceAll("\t", "\\t"));
       const previous = before && before.account !== account ? plainAddress(before.account) : "";
       const number = browser ? pairingNumber(wanted, browser.id) : "";
-      if (await confirm(account, browser?.name || "", { previous, number, report, seconds: remaining() }) !== true) return decline();
+      if (await confirm(account, browser?.name || "", { previous, number, folders, report, seconds: remaining() }) !== true) return decline();
     } else {
       const previous = readJson(paths.device, null, { damaged: null });
       if (!installing && previous?.token && previous.account !== account) print(say("pair.other", lang, { account: plainAddress(previous.account) }));
@@ -281,8 +286,11 @@ export async function pair({ paths, code, verifier, installing = false, base = B
     }, request);
     if (!/^cns_dev_[A-Za-z0-9_-]{43}$/.test(token || "")) throw Object.assign(new Error("token"), { code: "network" });
     device = { id, token, account, key, base: server, name, ...(order ? { order } : {}) };
-    if (!ACCOUNT_KEY.test(key) || (steps && said.account_key && key !== said.account_key)) throw Object.assign(new Error("account_key"), { code: "network" });
+    if (!ACCOUNT_KEY.test(key) || ((steps || showFolders) && said.account_key && key !== said.account_key)) throw Object.assign(new Error("account_key"), { code: "network" });
     if (!active()) return null;
+    if (showFolders && JSON.stringify(savedFolders(paths, key)) !== JSON.stringify(approved)) {
+      throw Object.assign(new Error("folders"), { code: "replaced_code" });
+    }
     if (installing && before?.base === server && before.key === key) return { kept: true };
     try {
       room.write(device);
@@ -323,7 +331,7 @@ export async function pair({ paths, code, verifier, installing = false, base = B
     return saved ? { ...device, dir: accountDir(paths, key), browser, level, consent } : null;
   } catch (error) {
     // A window can already be visible when a progress request fails.
-    if (steps && !device && mine()) await closeCode("cancelled");
+    if (reports && !device && mine()) await closeCode(steps ? "cancelled" : PAIR_ERRORS.includes(error.code) ? error.code : "network");
     throw error;
   } finally {
     clearInterval(watch);

@@ -54,12 +54,28 @@ struct Stay {
     leaving: bool,
 }
 
+pub(crate) fn after_exit(program: &mut Program, code: Option<i32>, begun: bool, trial: bool) -> Next {
+    let result = program.ended(code.filter(|code| *code != program::ALREADY || begun || !trial));
+    #[cfg(target_os = "macos")]
+    {
+        let result = if !begun && trial && code != Some(program::ALREADY) { Next::Quit } else { result };
+        // The terminal service goes on and begins with the computer itself.
+        if result == Next::Quit && std::mem::take(&mut program.registered) {
+            #[cfg(not(test))]
+            system::set_autostart(false);
+        }
+        result
+    }
+    #[cfg(not(target_os = "macos"))]
+    result
+}
+
 impl Stay {
     fn start(&mut self) {
         self.again = None;
         self.reported = None;
         #[cfg(target_os = "macos")]
-        match system::Adoption::prepare() {
+        match system::Adoption::prepare(&mut self.program.registered) {
             Ok(adoption) => self.program.adoption = adoption,
             Err(()) => {
                 self.state.connection = "handover".into();
@@ -77,9 +93,7 @@ impl Stay {
     }
 
     fn ended(&mut self, code: Option<i32>) {
-        // The program of the copy that this one replaces can take a moment to end.
-        let code = code.filter(|code| *code != program::ALREADY || self.begun || !system::on_trial());
-        match self.program.ended(code) {
+        match after_exit(&mut self.program, code, self.begun, system::on_trial()) {
             Next::Quit => self.leaving = true,
             Next::Again(wait) => {
                 self.again = Some(Instant::now() + wait);
@@ -166,10 +180,15 @@ impl Stay {
     fn show_window(&mut self, shown: Shown) {
         self.close();
         self.first &= shown.why != Why::First;
-        let Ok(exe) = std::env::current_exe() else { return };
+        let mut unavailable = || {
+            if shown.kind == PAIR {
+                self.program.send(&format!("decline {} window", shown.about));
+            }
+        };
+        let Ok(exe) = std::env::current_exe() else { return unavailable() };
         let mut command = Command::new(exe);
         command.args(["--window", shown.kind]).args(shown.quiet().then_some("quiet")).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
-        let Ok(mut child) = command.spawn() else { return };
+        let Ok(mut child) = command.spawn() else { return unavailable() };
         self.windows += 1;
         let (id, tell, output) = (self.windows, self.tell.clone(), child.stdout.take());
         std::thread::spawn(move || {
@@ -217,6 +236,7 @@ impl Stay {
             #[cfg(target_os = "macos")]
             if let Some(adoption) = self.program.adoption.take() {
                 adoption.finish();
+                self.program.registered = false;
             }
             self.program.send("adopted");
         }

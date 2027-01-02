@@ -72,7 +72,7 @@
       if (!choice?.confirm || view.busy) return;
       window.show({
         ...view, title: choice.title, text: choice.text, careful: true, choices: [], more: null,
-        button: { text: choice.confirm, command: choice.command }, confirming: true,
+        button: { text: choice.confirm, command: choice.command }, confirming: true, previous: view.back ? view : null,
       });
       document.querySelector(".cancel")?.focus();
     };
@@ -107,10 +107,11 @@
     const title = view.access && view.confirming && !view.title.endsWith("?") ? view.button.text + "?" : view.title;
     const parts = [
       make("div", "app", drawing("0 0 279 200", { fill: "currentColor" }, MARK)),
-      ...(view.confirming || (view.access && view.quote) ? [make("p", "sender", "consens")] : []),
+      ...(view.full_access || view.confirming || (view.access && view.quote) ? [make("p", "sender", "consens")] : []),
       make("h1", "", title),
     ];
     if (view.name) parts.push(make("p", "name", view.name));
+    if (view.full_access && view.facts.length) parts.push(make("div", "facts", ...view.facts.map(fact)));
     if (view.code) parts.push(make("p", "code", view.code));
     if (view.text) parts.push(make("p", "text", view.text));
     if (view.quote) {
@@ -119,15 +120,32 @@
       parts.push(quote);
       if (view.to_the_end) parts.push(make("p", "to-the-end", view.to_the_end));
     }
+    if (view.folders?.length) {
+      const list = make("ul", "", ...view.folders.map(path => make("li", "", path)));
+      list.tabIndex = 0;
+      list.setAttribute("aria-label", view.folder_label);
+      parts.push(make("section", "folders", make("strong", "", view.folder_label), " ", list));
+    }
     if (view.choices.length) parts.push(choices(view, go));
-    if (view.facts.length) parts.push(make("div", "facts", ...view.facts.map(fact)));
+    if (view.confirming && view.change_access) parts.push(make("p", "change", view.change_access));
+    if (!view.full_access && view.facts.length) parts.push(make("div", "facts", ...view.facts.map(fact)));
     if (view.busy) {
       const spin = drawing("0 0 18 18", { class: "spin", fill: "none", stroke: "currentColor", "stroke-width": 2, "stroke-linecap": "round" }, "M9 1.5A7.5 7.5 0 0 1 16.5 9");
       go.append(spin);
       go.setAttribute("aria-label", view.button.text);
       go.setAttribute("aria-busy", "true");
     }
+    if (view.next_step) parts.push(make("p", "change next", view.next_step));
     parts.push(go);
+    if (view.previous) {
+      const back = make("button", "cancel back", view.back);
+      back.type = "button";
+      back.addEventListener("click", () => {
+        window.show(view.previous);
+        document.querySelector('.choice[aria-checked="true"]')?.focus();
+      });
+      parts.push(back);
+    }
     if (view.more) parts.push(button("cancel", view.more.command, view.busy, view.more.text));
     if (view.cancel.text) parts.push(button("cancel", view.cancel.command, view.busy, view.cancel.text));
     const main = make("main", "question", ...parts);
@@ -135,6 +153,7 @@
     main.setAttribute("aria-label", title.replace("\n", " "));
     if (view.access) main.dataset.access = "";
     if (view.confirming || view.choices.length) main.dataset.choice = "";
+    if (view.full_access) main.dataset.pair = "";
     if (view.careful) main.dataset.careful = "";
     if (view.confirming) main.dataset.confirming = "";
     return main;
@@ -144,6 +163,8 @@
     if (main.getBoundingClientRect().height <= limit) return;
     main.dataset.compact = "";
     const quote = main.querySelector(".quote");
+    // Nobody chooses well between levels while one of them is out of sight.
+    if (main.querySelector(".choices") && main.getBoundingClientRect().height > limit) main.dataset.tight = "";
     const excess = main.getBoundingClientRect().height - limit;
     // Keep at least three lines readable. For even smaller screens the page
     // itself can still scroll, including the button to refuse.
@@ -180,6 +201,7 @@
   window.addEventListener("focus", guard);
   let last = "";
   window.show = (view) => {
+    if (view.confirming && view.full_access) [view.title, view.text] = view.full_access;
     const text = JSON.stringify(view);
     if (text === last) return;
     last = text;

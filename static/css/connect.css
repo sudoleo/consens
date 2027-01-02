@@ -862,3 +862,29 @@ dialog.modal.connect-dialog > .modal-content.connect-sheet.with-account {
 
 dialog.modal.connect-dialog .connect-number.is-comparing { margin-top: 24px; }
 .connect-number.is-comparing strong { font-size: 32px; line-height: 42px; margin-bottom: 10px; }
+
+.connect-dialog:is([data-view="ask"], [data-view="expired"]) .connect-frame { flex-basis: auto; }
+.connect-dialog[data-view="ask"] .connect-account bdi, .connect-dialog[data-view="expired"] .connect-account { display: none; }
+.connect-here { display: block; margin: 14px auto 0; font-size: 15px; font-weight: 500; }
+/* The app opens on the right. Leave both numbers on screen, also at larger zoom. */
+@media (min-width: 600px) {
+  dialog.modal.connect-dialog[data-comparing][open] {
+    display: grid;
+    justify-items: start;
+    padding-inline: max(12px, calc(25vw - 210px));
+  }
+  dialog.modal.connect-dialog[data-comparing] > .modal-content.connect-sheet {
+    width: min(420px, 55vw);
+    margin-inline: 0;
+  }
+}
+@media (max-height: 540px) {
+  .connect-dialog[data-comparing] .connect-stage { display: none; }
+}
+.connect-comparison { display: block; margin: 16px auto; font-size: 34px; font-variant-numeric: tabular-nums; letter-spacing: .04em; }
+.connect-retry { margin: 12px 0 0; font-size: 14px; font-weight: 500; }
+.connect-identity { margin: 3px auto 4px; font-size: 17px; font-weight: 600; overflow-wrap: anywhere; }
+dialog.modal.connect-dialog[data-view="ask"] > .modal-content.connect-sheet h2.connect-title { max-width: 100%; text-wrap: wrap; }
+.connect-dialog[data-view="ask"] .connect-foot [data-focus="cancel"] { color: var(--ink); font-size: 14px; font-weight: 500; }
+.connect-dialog[data-view="ask"] .connect-end { padding-top: 24px; }
+.connect-dialog[data-view="expired"] .connect-body { padding-bottom: 12px; }

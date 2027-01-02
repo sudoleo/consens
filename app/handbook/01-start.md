@@ -97,7 +97,7 @@ To use another account, log out and log in with the other address. There is no f
 words: phone, tablet, Android, Windows, Mac, Linux, Safari, Chrome, Firefox, Edge, app installieren, install, home screen, mobile, Handy, Computer, sync, synchronisieren, mehrere Geräte, geht das auf dem Tablet, auf mehreren Geräten, Handy und Computer, am Fernseher, gleiche Chats überall, other devices, which browser, muss ich was installieren
 consens.io runs in a current browser on computers, tablets and phones, Android included; nothing has to be installed. Chats, projects, memory and settings belong to the account and are the same on every device. A draft that has not been sent, the appearance, an own OpenRouter key and a few comfort switches stay in the browser they were set in.
 
-An iPhone app exists but is still in testing and not in the App Store. For the person's own Claude or ChatGPT plan there is a small program for Mac, Windows and Linux.
+An iPhone app exists but is still in testing and not in the App Store. For the person's own Claude or ChatGPT plan there is a small program for Mac, Windows and Linux.{% set apps = downloads() %}{% if apps.mac is defined and apps.windows is not defined %} On a Mac it is an app to download, on Windows and Linux one line to paste. It only connects the computer; work goes on in the browser.{% endif %}
 
 ## Early access, price and what is free {#early-access}
 words: cost, price, pay, subscription, buy, kostenlos, Preis, kostet, bezahlen, Abo, kaufen, upgrade, Plus, Pro, free, beta, early access, money, was kostet das, muss ich zahlen, irgendwann bezahlen, Rechnung, umsonst, gratis, keep using it, pay at some point, Testphase, trial, wie teuer, Preisliste, Kreditkarte

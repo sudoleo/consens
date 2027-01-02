@@ -184,6 +184,9 @@ class FirestoreConnectDevices:
             entry = entries.get(pairing_id, {})
             if entry.get("code_hash") != code_hash or not _live(entry, now):
                 raise ConnectDeviceError("invalid_code")
+            # The app asks this way again and again whether its question is still wanted.
+            if entry.get("step") == step:
+                return
             entry["step"] = step
             self._write_slots(transaction, uid, devices, entries, now)
 

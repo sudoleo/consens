@@ -314,9 +314,9 @@
   const guide = (place = "") => (state.help ? `/help/connect${place && `#${place}`}` : "");
 
   // Where the consens program for this system can be downloaded; "" while
-  // there is none. `mac` is the one for Apple chips, `mac_intel` the other:
-  // the browser does not say which one a Mac has. The one switch between the download and the line for the
-  // terminal: every surface asks here.
+  // there is none. `mac` fits every Mac unless `mac_intel` has an address too:
+  // the browser does not say which chip a Mac has. The one switch between the
+  // download and the line for the terminal: every surface asks here.
   function app(platform) {
     const address = text(state.apps[platform], 500);
     return /^https:\/\/[^\s/]/.test(address) || /^\/[^/\\]/.test(address) ? address : "";
