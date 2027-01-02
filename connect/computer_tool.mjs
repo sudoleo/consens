@@ -174,8 +174,10 @@ export class ComputerTools {
     show("running");
     const waits = setInterval(() => { run.heard = Date.now(); }, 60_000);
     const said = [];
+    let release;
     try {
       await this.leave(run, seat, gone);
+      release = this.computer.reserve?.();
       this.take(run);
       const blind = seat.sees === false;
       // macOS tells a program that runs already nothing of a leave to see the screen. Before steps it has to stay: the marks are its.
@@ -204,6 +206,7 @@ export class ComputerTools {
       if (!known && !(error instanceof Wrong)) this.runs.log("computer_failed", { error: error.code || error.name });
       return refused(text);
     } finally {
+      release?.();
       clearInterval(waits);
       if (this.computer.holder?.run === run) this.computer.holder.last = Date.now();
     }

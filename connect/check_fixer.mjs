@@ -124,7 +124,7 @@ export class CheckFixer {
   }
 
   /** The person switches it on. `right` is what the click was allowed: `{ device, access }`. Returns "" or why not. */
-  async set(chat, repository, from, right, { number, words, timezone, check }) {
+  async set(chat, repository, from, right, { number, words, timezone, check, signedIn }) {
     const known = this.store.get(chat);
     if (!known?.turn_count || known.temporary || known.parent || known.side_of) return "not_possible";
     if (typeof words !== "string" || !words.trim() || words.length > WORDS_CHARS) return "invalid_request";
@@ -134,7 +134,7 @@ export class CheckFixer {
     if (this.runs.open(chat) === "undecided") return "undecided";
     const selection = this.chosen(chat);
     const plans = planOf(selection?.model_id);
-    const agreed = await agree(this.providers, { plans: [...new Set([...plans, ...planOf(check?.model_id)])], path: this.shared(chat) });
+    const agreed = await agree(this.providers, { plans: [...new Set([...plans, ...planOf(check?.model_id)])], path: this.shared(chat), signedIn });
     if (!plans.length || plans.some((plan) => !agreed.who[plan] || agreed.who[plan] === UNKNOWN)) return "signed_out";
     if (known.twin?.id !== this.store.get(chat)?.twin?.id) return "not_possible";
     const id = this.idOf(from);

@@ -86,6 +86,12 @@ export function tied(t, command, args, options) {
 
 export const ALL_CHECKS = { claude: ["other", "same", "consens"], chatgpt: ["other", "same", "consens"] };
 
+/** As a page writes them down: "<sign-in to ChatGPT>.<account of Claude>". */
+export const accounts = (app) => {
+  const { chatgpt, claude } = app.providers.shown();
+  return `${chatgpt?.sign_in || ""}.${claude?.subscription || ""}`;
+};
+
 /** The server's end of the line, as routers/connect.py speaks it. */
 export class FakeServer {
   static async open(t, options = {}) {
@@ -168,8 +174,16 @@ export class FakeServer {
     if (message.t === "end") Object.assign(exchange, { done: true, error: message.error });
   }
 
+  /** What a page adds on its own (static/js/connect.js signIn): the accounts it shows at the click. `sign_in: undefined` stands for a page that says nothing. */
+  clicked(method, target, body) {
+    const begins = /^\/(?:agent|chats\/warm|planned(?:\/.+)?|agent\/chats\/.+\/(?:notes|resume|later|shorten|pick|review|checks))$/.test(target);
+    if (!this.app || !begins || !["POST", "PATCH"].includes(method) || Object.getPrototypeOf(body ?? 0) !== Object.prototype || "sign_in" in body || body.proof) return body;
+    return { ...body, sign_in: accounts(this.app) };
+  }
+
   /** Sends a request and returns what has come back so far; `finish()` waits for its end. */
-  request(method, target, body, { type = "application/json", window = this.window, refill = true } = {}) {
+  request(method, target, said, { type = "application/json", window = this.window, refill = true } = {}) {
+    const body = this.clicked(method, target, said);
     const [address, search = ""] = target.split("?");
     const bytes = body === undefined ? Buffer.alloc(0) : Buffer.isBuffer(body) ? body : Buffer.from(JSON.stringify(body));
     this.next += 1;
@@ -431,6 +445,7 @@ export async function computer(t, { server, home = tempDir(t), pace = 5, times =
   app.runs.slots = roomy(slots);
   app.runs.known = { at: Date.now(), value: {} };
   t.after(() => app.stop());
+  line.app = app;
   if (start) {
     await app.start();
     // Many of these start at once, and beside other test runs the computer can stand still for seconds.

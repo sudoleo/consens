@@ -1742,8 +1742,10 @@ export class Runs {
   strayed(run) {
     const { agreed, provider, parent, planned } = run;
     if (run.stopping || run.over) return null;
+    // Whose account the task was not confirmed for is told as that, also where the switch itself is only noticed now.
+    const unconfirmed = parent && agreed?.scheduled && departs(this.gate.providers, agreed, { plans: [provider] });
     const then = run.verified || run.signedIn;
-    const changes = this.gate.providers.generation(provider) - then[provider].turns;
+    const changes = unconfirmed ? 0 : this.gate.providers.generation(provider) - then[provider].turns;
     // A helper cannot choose a new account for its parent, even on a plan
     // outside a scheduled order. A retry already has a confirmed generation.
     if (changes > 1 || (changes && (run.verified || parent))) return this.changedLogin(run);
@@ -1761,10 +1763,11 @@ export class Runs {
     }
     const overtaken = planned && !run.begun ? this.plans.overtaken(planned) || this.plans.refusal(planned.order) : "";
     if (overtaken) return { k: "failed", code: overtaken };
-    // A helper may be on a plan that the order itself does not use.
-    if (parent && !(provider in agreed.who)) return null;
-    if (!departs(this.gate.providers, agreed, { plans: [provider] })) return null;
-    return this.changedLogin(run);
+    if (unconfirmed) {
+      parent.run.unconfirmed = provider;
+      return { k: "failed", code: "helper_account" };
+    }
+    return departs(this.gate.providers, agreed, { plans: [provider] }) ? this.changedLogin(run) : null;
   }
 
   /** Where the record of this answer lies, if not with its chat, whose account it is (a hash, no address), and what it knows of the memory (memory.mjs). */

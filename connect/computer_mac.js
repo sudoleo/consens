@@ -261,7 +261,8 @@ const parentOf = (pid) => {
 const promptFile = $.NSProcessInfo.processInfo.environment.objectForKey("CONSENS_PROMPT");
 function localPrompt() {
   if (!$.NSFileManager.defaultManager.fileExistsAtPath(promptFile)) return 0;
-  return Number(ObjC.unwrap($.NSString.stringWithContentsOfFileEncodingError(promptFile, 4, null))) || -1;
+  const pid = Number(ObjC.unwrap($.NSString.stringWithContentsOfFileEncodingError(promptFile, 4, null)));
+  return pid < 0 ? 0 : pid || -1;
 }
 const desktopPid = Number(ObjC.unwrap($.NSProcessInfo.processInfo.environment.objectForKey("CONSENS_DESKTOP_PID")));
 const persons = ({ pid, app }) => desktopPid === pid || localPrompt() === pid || PERSONS.has(bundleOf(pid)) || (app === "osascript" && parentOf(pid) === $.getppid());

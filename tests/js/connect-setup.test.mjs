@@ -227,9 +227,9 @@ it("takes a Windows user from an offline PC to Claude sign-in without another pa
 
 const available = id => ({ state: "ready", models: [{ id, label: id.toUpperCase() }] });
 const machine = (more = {}) => ({ id: "mac", name: "Kitchen Mac", platform: "macos", online: true, version: "1.1.0",
-  providers: { claude: available("opus"), chatgpt: available("gpt") }, ...more });
+  sign_in_check: more.installs >= 4 ? 1 : 0, providers: { claude: available("opus"), chatgpt: available("gpt") }, ...more });
 
-async function wizard(devices, { hash = "", welcomed = false, settings = false, apps = { mac: "/test.dmg" }, plans = ["claude", "chatgpt"] } = {}) {
+async function wizard(devices, { saved, locks, hash = "", welcomed = false, settings = false, apps = { mac: "/test.dmg" }, plans = ["claude", "chatgpt"] } = {}) {
   const calls = [];
   const { window: w, document } = loadScripts([
     "static/js/app-core.js", "static/js/modal-dialog.js", "static/js/connect.js", "static/js/connect-desktop.js", "static/js/connect-funnel.js",
@@ -237,6 +237,8 @@ async function wizard(devices, { hash = "", welcomed = false, settings = false, 
   ], { body: settings ? '<div id="ownPlansSettings"></div>' : "", before(win) {
     // The setup starts on a Mac even when jsdom inherits a Linux runner's user agent.
     Object.defineProperty(win.navigator, "userAgent", { value: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)" });
+    if (locks) Object.defineProperty(win.navigator, "locks", { value: locks });
+    if (saved) win.sessionStorage.setItem("consensio.connectSwitch.v1", JSON.stringify(saved));
     win.history.replaceState(null, "", "/app" + hash);
     win.auth = { currentUser: { uid: "u", getIdToken: async () => "test" } };
     win.App = { agentChat: { choosePlan: vi.fn() }, userSettings: { status: () => ({ loaded: true }), get: () => welcomed, set: () => { welcomed = true; } },
@@ -1333,6 +1335,24 @@ it("a different tab can inspect an open switch without losing or changing the ac
   expect(w.fetch.mock.calls.every(([, init]) => init.method === "GET")).toBe(true);
 });
 
+it("says what a check found when the plan is still no good, and says nothing stale once it is another reason", async () => {
+  const mac = machine({ installs: 4, name: "Studio" });
+  mac.providers.claude = { state: "signed_out", detail: "claude_free" };
+  const { open, button, w, dialog } = await wizard([mac]);
+  const request = w.fetch;
+  w.fetch = (url, init) => (url.endsWith("/providers/claude/check") ? Promise.resolve(Response.json({ state: "signed_out" })) : request(url, init));
+  open({ plan: "claude", device: "mac" });
+  const result = () => dialog().querySelector(".connect-end [role=status]:not([hidden])")?.textContent || "";
+  expect(result()).toBe("");
+  button("Check again").click();
+  await vi.waitFor(() => expect(result()).toContain("Just checked on Studio. Nothing has changed."));
+  mac.providers.claude = { state: "signed_out", detail: "claude_plan_unknown" };
+  button("Check again").click();
+  await vi.waitFor(() => expect(dialog().textContent).toContain("can’t confirm a paid Claude plan"));
+  await vi.waitFor(() => expect(button("Check again")?.disabled).toBe(false));
+  expect(result()).not.toContain("Nothing has changed");
+});
+
 it("a failed check is not a Claude sign-out and a late reply cannot reach another dialog", async () => {
   const mac = machine({ installs: 4 });
   mac.providers.claude = { state: "signed_out", detail: "signed_out" };
@@ -1396,4 +1416,319 @@ it.each([["answers", /answer.*stop it/], ["busy", /running projects/], ["updatin
   await vi.waitFor(() => expect(d.textContent).toContain("Time ran out"));
   expect(d.textContent).toMatch(words);
   expect(button("Get a new line")).toBeTruthy();
+});
+
+it("only a click in the current dialog can start Claude Code, with no path or arguments", async () => {
+  const mac = machine({ installs: 5 });
+  mac.providers.claude = { state: "signed_out", detail: "signed_out", path: "/not/from/the/page" };
+  const { App, open, button, dialog } = await wizard([mac]);
+  const approve = Promise.withResolvers();
+  App.connectAccess = { ready: () => approve.promise, of: () => null, refresh: async () => {} };
+  const sent = [];
+  App.connectKey = { sent: async ({ body, sign, line }) => {
+    sent.push({ body, sign, line });
+    return Response.json({ window: "open" });
+  }};
+  open({ plan: "claude" });
+  expect(dialog().textContent).toContain("directly with Anthropic");
+  expect(button("Sign in to Claude")).toBeTruthy();
+  expect(sent).toEqual([]);
+  button("Sign in to Claude").click();
+  App.modalDialog.close(dialog());
+  approve.resolve(true);
+  await new Promise(resolve => setImmediate(resolve));
+  expect(sent).toEqual([]);
+  open({ plan: "claude" });
+  button("Sign in to Claude").click();
+  await vi.waitFor(() => expect(button("Check again")).toBeTruthy());
+  expect(sent).toEqual([{ body: {}, sign: true, line: "POST /providers/claude/login" }]);
+  expect(dialog().querySelector("code, textarea, input")).toBeNull();
+  const help = dialog().querySelector("details");
+  expect(help.querySelector("summary").textContent).toContain("code");
+  expect(dialog().textContent).toContain("updates automatically");
+  expect(help.open).toBe(false);
+  help.querySelector("summary").click();
+  expect(help.open).toBe(true);
+  expect(help.textContent).toContain("press Enter");
+});
+
+it.each(["claude_free", "claude_api", "claude_plan_unknown"])("leaves a signed-in %s account to its owner", async detail => {
+  const mac = machine({ installs: 5 });
+  mac.providers.claude = { state: "signed_out", detail };
+  const { open, button } = await wizard([mac]);
+  const dialog = open({ plan: "claude" });
+  expect(dialog.querySelector("code")).toBeNull();
+  button("Use another account").click();
+  expect(dialog.querySelector("code").textContent).toContain("auth login");
+  expect(button("Sign in to Claude")).toBeUndefined();
+});
+
+it.each(["close", "keep"])("cancels a delayed or lost start even after the placement timeout: %s", async end => {
+  const mac = machine({ installs: 4 });
+  const a = await wizard([mac]);
+  const seen = [], request = a.w.fetch;
+  const late = Promise.withResolvers();
+  a.w.fetch = (url, init) => {
+    if (!url.endsWith("/login")) return request(url, init);
+    const order = JSON.parse(init.body);
+    seen.push(order);
+    return order.action === "start" ? late.promise : Promise.resolve(Response.json({}));
+  };
+  await a.App.connectSetup.switchAccount("mac");
+  await vi.waitFor(() => expect(seen).toHaveLength(1));
+  const now = Date.now();
+  const clock = vi.spyOn(a.w.Date, "now").mockReturnValue(now + 9000);
+  try {
+    await a.refresh();
+    if (end === "close") a.App.modalDialog.close(a.dialog());
+    else (a.button("Keep using this account") || a.button("Cancel switch")).click();
+    await vi.waitFor(() => expect(seen[1]).toEqual({ action: "cancel", id: seen[0].id }));
+  } finally { clock.mockRestore(); late.resolve(Response.json({})); }
+});
+
+it.each([true, false])("restores cancellation even with setup loaded before devices, first sign-in %s", async first => {
+  const mac = machine({ installs: 4 });
+  const id = "b".repeat(32);
+  if (first) mac.providers.chatgpt = { state: "signed_out" };
+  const a = await wizard([mac]);
+  if (first) {
+    a.open({ device: "mac", plan: "chatgpt" });
+    a.button("Continue with ChatGPT").click();
+  } else await a.App.connectSetup.switchAccount("mac");
+  const key = "consensio.connectSwitch.v1";
+  const saved = JSON.parse(a.w.sessionStorage.getItem(key));
+  expect(saved?.entries[0][1].id).toBeTruthy();
+  saved.entries[0][1].id = id;
+  mac.providers.chatgpt.pending = id;
+  if (first) mac.providers.chatgpt.state = "signing_in";
+  const b = await wizard([mac], { saved });
+  await vi.waitFor(() => expect(b.w.fetch.mock.calls.some(([url, init]) =>
+    url.endsWith("/login") && JSON.parse(init.body).id === id && JSON.parse(init.body).action === "cancel")).toBe(true));
+});
+
+it("keeps the Claude check result and help when the status redraws the dialog", async () => {
+  const mac = machine({ installs: 4 });
+  mac.providers.claude = { state: "signed_out", detail: "login_expired" };
+  const a = await wizard([mac]);
+  const request = a.w.fetch;
+  a.w.fetch = (url, init) => {
+    if (!url.endsWith("/check")) return request(url, init);
+    mac.providers.claude.detail = "signed_out";
+    return Promise.resolve(Response.json({ state: "signed_out" }));
+  };
+  a.open({ plan: "claude", device: "mac" });
+  a.button("Check again").click();
+  await vi.waitFor(() => expect(a.dialog().textContent).toContain("Claude isn’t signed in"));
+  expect(a.dialog().textContent).toContain("keychain");
+  mac.providers.claude.detail = "claude_plan_unknown";
+  await a.refresh();
+  expect(a.dialog().textContent).toContain("paid Claude plan");
+  expect(a.dialog().textContent).not.toContain("Claude isn’t signed in");
+});
+
+it("keeps the account usable during the Codex download without a dead reopen button", async () => {
+  const mac = machine({ installs: 4 });
+  Object.assign(mac.providers.chatgpt, { pending: "1".repeat(32), downloading: true, account: "active" });
+  const a = await wizard([mac]);
+  const d = a.open({ plan: "chatgpt", device: "mac" });
+  expect(d.textContent).toContain("Downloading Codex");
+  expect(a.button("Open again")).toBeUndefined();
+  mac.providers.chatgpt.downloading = false;
+  await a.refresh();
+  expect(a.button("Open again")).toBeTruthy();
+  a.button("Keep chatting").click();
+  expect(d.open).toBe(false);
+  expect(a.calls.filter(s => s.includes("/login"))).toEqual([]);
+});
+
+it("ends a switch on a confirmed program restart, not a reconnect", async () => {
+  const mac = machine({ installs: 4, sign_in_check: 1, instance: "a".repeat(24) });
+  mac.providers.chatgpt.account = "active";
+  const a = await wizard([mac]);
+  await a.App.connectSetup.switchAccount("mac");
+  await vi.waitFor(() => expect(a.w.fetch.mock.calls.some(([url]) => url.endsWith("/login"))).toBe(true));
+  const order = a.w.fetch.mock.calls.find(([url]) => url.endsWith("/login"));
+  mac.providers.chatgpt.pending = JSON.parse(order[1].body).id;
+  await a.refresh();
+  delete mac.providers.chatgpt.pending;
+  await a.refresh();
+  expect(a.button("Cancel switch")).toBeTruthy();
+  mac.instance = "b".repeat(24);
+  await a.refresh();
+  expect(Boolean(a.button("Cancel switch"))).toBe(false);
+  expect(a.dialog().textContent).toContain("active");
+});
+
+it("a duplicated session leaves its original tab in charge of the switch", async () => {
+  const mac = machine({ installs: 4, sign_in_check: 1 });
+  const a = await wizard([mac]);
+  await a.App.connectSetup.switchAccount("mac");
+  const saved = JSON.parse(a.w.sessionStorage.getItem("consensio.connectSwitch.v1"));
+  mac.providers.chatgpt.pending = saved.entries[0][1].id;
+  const locks = { request: vi.fn((name, options, run) => run(null)) };
+  const b = await wizard([mac], { saved, locks });
+  await b.refresh();
+  expect(b.w.fetch.mock.calls.some(([url]) => url.endsWith("/login"))).toBe(false);
+  expect(locks.request).toHaveBeenCalled();
+});
+
+it("offers sign-out for a program with cancellation but without local account checks", async () => {
+  const mac = machine({ installs: 4, sign_in_check: 0 });
+  const a = await wizard([mac]);
+  await a.App.connectSetup.switchAccount("mac");
+  await new Promise(resolve => setImmediate(resolve));
+  expect(a.calls.filter(s => s.includes("/login"))).toEqual([]);
+});
+
+it("keeps the confirmed Claude account and offers one model check in a consens window", async () => {
+  const mac = machine();
+  Object.assign(mac.providers.claude, { models: [], detail: "claude_models_unconfirmed" });
+  const { open } = await wizard([mac]);
+  const dialog = open({ device: mac.id, plan: "claude" });
+  expect(dialog.querySelector(".connect-app")).toBeTruthy();
+  expect(dialog.querySelector(".connect-logo")).toBeNull();
+  expect(dialog.querySelector("[data-focus=reload-claude]").textContent).toBe("Reload models");
+  expect(dialog.querySelector("code")).toBeNull();
+});
+
+async function claudeDesktop(result = "open", ready = async () => true, said = {}) {
+  const mac = machine({ installs: 5, instance: "a".repeat(24) });
+  mac.providers.claude = { state: "signed_out", detail: "signed_out", ...said };
+  const page = await wizard([mac]);
+  page.App.connectAccess = { ready, of: () => null, refresh: async () => {} };
+  const sent = vi.fn(async () => Response.json(typeof result === "string" ? { window: result } : result));
+  page.App.connectKey = { sent };
+  const dialog = page.open({ plan: "claude", device: "mac" });
+  const primary = () => [...dialog.querySelectorAll("button[data-main]")].map(b => b.textContent);
+  return { ...page, dialog, sent, primary, mac };
+}
+
+it("lets the person retry after leaving the computer during browser approval", async () => {
+  const wait = Promise.withResolvers();
+  const a = await claudeDesktop("open", () => wait.promise);
+  a.button("Sign in to Claude").click();
+  a.mac.online = false;
+  await a.refresh();
+  wait.resolve(true);
+  await new Promise(resolve => setImmediate(resolve));
+  a.mac.online = true;
+  await a.refresh();
+  expect(a.sent).not.toHaveBeenCalled();
+  expect(a.primary()).toEqual(["Sign in to Claude"]);
+  a.button("Sign in to Claude").click();
+  await vi.waitFor(() => expect(a.sent).toHaveBeenCalledOnce());
+});
+
+it("only offers terminal help after asking to start Claude", async () => {
+  const a = await claudeDesktop();
+  expect(a.button("Check again")).toBeUndefined();
+  expect(a.primary()).toEqual(["Sign in to Claude"]);
+  expect(a.dialog.textContent).toContain("Kitchen Mac");
+});
+
+it.each(["open", "unavailable", "locked", "computer_busy", "unknown"])("one next step for a Claude launch reporting %s", async result => {
+  const a = await claudeDesktop(result);
+  a.button("Sign in to Claude").click();
+  await vi.waitFor(() => expect(a.sent).toHaveBeenCalledOnce());
+  const running = result === "open";
+  expect(a.primary()).toEqual([running ? "Check again" : "Retry"]);
+  expect(a.dialog.textContent).toContain("Kitchen Mac");
+  expect(a.dialog.textContent).not.toContain("is open on");
+  if (result === "locked") expect(a.dialog.textContent).toContain("Unlock");
+  if (result === "computer_busy") expect(a.dialog.textContent).toContain("using");
+  if (result === "unavailable") {
+    const details = a.dialog.querySelector("details");
+    expect(details.open).toBe(false);
+    expect(details.querySelector("code").textContent).toContain("auth login");
+  }
+  if (running) {
+    expect(a.button("Open again")).toBeUndefined();
+    a.mac.providers.claude.attempt = { at: Date.now(), window: "closed" };
+    await a.refresh();
+    expect(a.primary()).toEqual(["Open again"]);
+  }
+});
+
+// Another tab, another device or this one before a reload began it: the computer says how it stands.
+it.each([["locked", "Unlock", "Retry"], ["computer_busy", "using", "Retry"], ["unavailable", "couldn’t open", "Retry"], ["open", "No tab or just a code?", "Check again"], ["closed", "wasn’t confirmed", "Open again"]])(
+  "a tab that waits for a start elsewhere goes on with it once it is %s", async (window, words, next) => {
+  const at = Date.now();
+  const a = await claudeDesktop({ window: "opening", at });
+  a.button("Sign in to Claude").click();
+  await vi.waitFor(() => expect(a.dialog.textContent).toContain("Opening…"));
+  // What was before is no news.
+  a.mac.providers.claude.attempt = { at: at - 1, window: "closed" };
+  await a.refresh();
+  expect(a.dialog.textContent).toContain("Opening…");
+  a.mac.providers.claude.attempt = { at, window };
+  await a.refresh();
+  expect(a.dialog.textContent).toContain(words);
+  expect(a.primary()).toEqual([next]);
+});
+
+it("is in the running sign-in at once after a reload, and has a next step when that start fails or the program restarts", async () => {
+  const at = Date.now();
+  const a = await claudeDesktop("open", async () => true, { attempt: { at, window: "open" } });
+  expect(a.primary()).toEqual(["Check again"]);
+  expect(a.dialog.textContent).toContain("No tab or just a code?");
+  a.mac.instance = "b".repeat(24);
+  delete a.mac.providers.claude.attempt;
+  await a.refresh();
+  expect(a.primary()).toEqual(["Open again"]);
+  const b = await claudeDesktop("open", async () => true, { attempt: { at, window: "opening" } });
+  expect(b.dialog.textContent).toContain("Opening…");
+  b.mac.providers.claude.attempt.window = "locked";
+  await b.refresh();
+  expect(b.dialog.textContent).toContain("Unlock");
+  expect([...a.sent.mock.calls, ...b.sent.mock.calls]).toEqual([]);
+  // Whoever opens the dialog later begins at the beginning.
+  const c = await claudeDesktop("open", async () => true, { attempt: { at, window: "locked" } });
+  expect(c.primary()).toEqual(["Sign in to Claude"]);
+});
+
+it("ends the wait for a window of a program that is no longer there", async () => {
+  const a = await claudeDesktop("open");
+  a.button("Sign in to Claude").click();
+  await vi.waitFor(() => expect(a.primary()).toEqual(["Check again"]));
+  a.mac.instance = "b".repeat(24);
+  await a.refresh();
+  expect(a.primary()).toEqual(["Open again"]);
+});
+
+it("offers the model check in Settings too, where the texts about a task send people", async () => {
+  const mac = machine();
+  Object.assign(mac.providers.claude, { models: [], detail: "claude_models_unconfirmed" });
+  const { document, dialog, calls } = await wizard([mac], { settings: true });
+  document.querySelector(`[data-focus="plan-${mac.id}-claude"]`).click();
+  const reload = [...document.querySelectorAll("#ownPlansSettings .connect-plan-ways button")].find(el => el.textContent === "Reload models");
+  const before = calls.length;
+  reload.click();
+  await vi.waitFor(() => expect(dialog().textContent).toContain("Still not confirmed. Try again in a moment."));
+  expect(calls.length).toBeGreaterThan(before);
+});
+
+it("says what came of each model check, and after the second one how to go on", async () => {
+  const mac = machine();
+  Object.assign(mac.providers.claude, { models: [], detail: "claude_models_unconfirmed" });
+  const { open, document } = await wizard([mac]);
+  const dialog = open({ device: mac.id, plan: "claude" });
+  const reload = async () => {
+    dialog.querySelector("[data-focus=reload-claude]").click();
+    expect(dialog.querySelector("[data-focus=reload-claude]").textContent).toBe("Checking…");
+    await vi.waitFor(() => expect(dialog.querySelector("[data-focus=reload-claude]")?.textContent).not.toBe("Checking…"));
+  };
+  await reload();
+  const result = () => dialog.querySelector(".connect-end [role=status]")?.textContent;
+  expect(result()).toBe("Still not confirmed. Try again in a moment.");
+  expect(dialog.querySelector("code")).toBeNull();
+  await reload();
+  expect(dialog.querySelector(".connect-lead").textContent).toBe("Claude Code still can’t confirm your models. Sign in to Claude once more, then reload the models.");
+  expect(dialog.querySelector("code").textContent).toContain("auth login");
+  expect(result()).toMatch(/^Just checked on .+\. Nothing has changed\.$/);
+  expect(dialog.querySelector(".connect-view").textContent).not.toContain("false");
+  expect(document.activeElement.dataset.focus).toBe("reload-claude");
+  // It works again: nothing of it is left, also for the next time.
+  Object.assign(mac.providers.claude, machine().providers.claude);
+  await reload();
+  expect(dialog.querySelector("code")).toBeNull();
 });

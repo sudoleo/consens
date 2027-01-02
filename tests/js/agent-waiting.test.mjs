@@ -482,7 +482,7 @@ describe("a picture in a running chat", () => {
     const id = uploads[0].url.split("/").pop();
     expect(calls).toHaveLength(1);
     const body = calls[0][2];
-    expect(body).toEqual({ image_text: file.name, note_id: expect.any(String), file_ids: [id], attached: { [id]: { name: file.name, sum: "sum" } } });
+    expect(body).toEqual({ sign_in: ".", image_text: file.name, note_id: expect.any(String), file_ids: [id], attached: { [id]: { name: file.name, sum: "sum" } } });
     const next = { ...file };
     w.pendingAttachments.push(next);
     expect(w.App.agentChat.waitingAttachments()).toEqual([file]);

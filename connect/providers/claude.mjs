@@ -89,14 +89,14 @@ export function* claudePrograms({ env = process.env, home = os.homedir(), hint =
 }
 
 // npm's .cmd wrapper needs a shell. Start the package entry with Connect's own Node instead.
-const launch = (command, args) => /[\\/]@anthropic-ai[\\/]claude-code[\\/]cli\.js$/i.test(command)
+export const claudeLaunch = (command, args) => /[\\/]@anthropic-ai[\\/]claude-code[\\/]cli\.js$/i.test(command)
   ? [process.execPath, [command, ...args]] : [command, args];
 
 /** `outdated` marks one that is too old to be locked in. */
 export async function findClaude({ env = process.env, ...options } = {}) {
   let old = null;
   for (const file of claudePrograms({ env, ...options })) {
-    const { code, stdout } = await run(...launch(file, ["--version"]), { env: childEnv(env) });
+    const { code, stdout } = await run(...claudeLaunch(file, ["--version"]), { env: childEnv(env) });
     const version = /^(?:Claude Code )?(\d+\.\d+\.\d+)\b/.exec(stdout.trim())?.[1];
     if (code !== 0 || !version) continue;
     const found = { command: file, version };
@@ -106,24 +106,30 @@ export async function findClaude({ env = process.env, ...options } = {}) {
   return old;
 }
 
+async function reportedAccount(command, env) {
+  const { stdout } = await run(...claudeLaunch(command, ["auth", "status", "--json"]), { env, cwd: os.tmpdir() });
+  try { return JSON.parse(stdout); } catch { return undefined; }
+}
+
+// An unusable account (for example a free one) can still be signed in.
+export async function claudeSignedOut(command, env = childEnv()) {
+  const status = await reportedAccount(command, env);
+  return status?.loggedIn === false && (!status.apiKeySource || status.apiKeySource === "none");
+}
+
 /**
  * Only a Claude plan counts. An API key or a Console login works in Claude Code
  * too, but would bill the user per request without them having chosen that.
  */
 export async function claudeStatus(command, env = childEnv()) {
-  const { stdout } = await run(...launch(command, ["auth", "status", "--json"]), { env, cwd: os.tmpdir() });
-  let status;
-  try {
-    status = JSON.parse(stdout);
-  } catch {
-    return { state: "error", detail: "provider_error", account: "", plan: "" };
-  }
+  const status = await reportedAccount(command, env);
+  if (status === undefined) return { state: "error", detail: "provider_error", account: "", plan: "" };
   const plan = status?.loggedIn && status.authMethod === "claude.ai" && status.subscriptionType;
   const api = status?.loggedIn && (["console", "api_key", "api_key_helper"].includes(status.authMethod)
     || (status.apiKeySource && status.apiKeySource !== "none"));
   if (!plan || api || freePlan(plan)) {
     const expired = !status?.loggedIn && Date.parse(status?.loginExpiresAt) <= Date.now();
-    const detail = api ? "claude_api" : freePlan(plan) ? "claude_free" : expired ? "login_expired" : "signed_out";
+    const detail = api ? "claude_api" : freePlan(plan) ? "claude_free" : status?.loggedIn ? "claude_plan_unknown" : expired ? "login_expired" : "signed_out";
     return { state: "signed_out", detail, account: "", plan: "" };
   }
   return { state: "ready", detail: "", account: maskAccount(status.email), owner: accountKey(status.email), plan: clip(String(plan), 40) };
@@ -690,7 +696,7 @@ export class ClaudeSession {
     if (tools) writePrivate(toolsFile, JSON.stringify(claudeTools(tools)));
     const args = review ? claudeReviewArgs({ settingsFile, promptFile, model, effort, side, search })
       : (mend ? claudeMendArgs : claudeArgs)({ settingsFile, promptFile, toolsFile, model, effort, session, commands, access, reads, pictures, shorten, pages: Boolean(proxy) || access === "all" });
-    this.lines = new JsonLines(...launch(command, args), {
+    this.lines = new JsonLines(...claudeLaunch(command, args), {
       cwd: workspace,
       env: childEnv(env, {
         CLAUDE_CODE_TMPDIR: tmp, DISABLE_AUTOUPDATER: "1", ...(review || !commands ? { CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1" } : {}), ...(once ? SHORT_CACHE : {}), ...(this.servers.any ? { MCP_TIMEOUT: String(START_WAIT * 1000) } : {}), ...(proxy ? {} : tools ? besideProxy(env) : {}), ...commandsEnv({ access, commands, tmp, proxy, env, folder: workspace, dir: review || mend ? "" : home }), ...overrides,
@@ -1025,7 +1031,7 @@ async function inquire({ command, env = childEnv(), cwd = os.tmpdir(), timeout, 
     timer = setTimeout(resolve, timeout);
     signal?.addEventListener("abort", resolve, { once: true });
     const next = () => lines.send({ type: "control_request", request_id: String(answers.length), request: requests[answers.length] });
-    lines = new JsonLines(...launch(command, [
+    lines = new JsonLines(...claudeLaunch(command, [
       "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--restricted",
       "--setting-sources", "", "--strict-mcp-config", "--no-session-persistence", "--tools", "",
     ]), {

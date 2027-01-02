@@ -6353,7 +6353,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Auftrag hier und dort eingeschaltet ist (`twiceText`). `forget(device, chat)` ruft `connect-chats.js`, wenn
   ein Chat gelöscht wurde.
 - **`plan-tasks.js`** — `App.planTasks.{control, card, targets, runNow, pause,
-  resume, remove, openRun, takeable, takenText, offText, runText, repeats, scheduleOf, scheduleText}`: Aufgaben, die
+  resume, confirm, remove, openRun, takeable, takenText, problemText, runText, repeats, scheduleOf, scheduleText}`: Aufgaben, die
   das eigene Abo zu festen Zeiten auf dem Computer des Nutzers erledigt
   (docs/connect.md, „Über das eigene Abo planen“). Bei gleich gebliebenem
   Datum und gleicher Minute übernimmt der Editor den exakten Einzeltermin.
@@ -15638,14 +15638,50 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   gleich. Ein Programm von früher übergeht in `welcome` einen Anbieter, den es nicht kennt.
 - Anbieterstatus (`connect/providers/index.mjs`, `connect_state.providers_of`) enthält den Pfad von
   Claude Code oder Gemini nur auf der offenen Leitung des eigenen Kontos. `connect._note_seen` entfernt
-  ihn sowie `target`, `sign_in` und `pending` vor dem Speichern. Bei `limited` zählt `resets_at` in Unix-Millisekunden, beim ChatGPT-Download
+  ihn sowie `target` und `pending` vor dem Speichern. Nur bei `sign_in_check: 1` aus
+  `connect/link.mjs` bleibt die gerätebezogene Kennung `sign_in` für die Offline-Warteschlange erhalten. Bei `limited` zählt `resets_at` in Unix-Millisekunden, beim ChatGPT-Download
   nennt `download_mb` die ungefähre Größe. Nach der Anmeldung kommen Status und Modellliste gemeinsam.
   `App.chatGPTBusy` sperrt den Kontowechsel beim Start und direkt vor dem Speichern bei laufender Arbeit.
   Ab `installs: 4` leitet `connect_paths` die Aufträge unter `/connect/d/{device}` an `connect/api.mjs` weiter.
   `POST /providers/chatgpt/login` steuert mit `start`, `reopen` und `cancel` einen einzelnen Versuch
-  (`pending`), während der aktive Zugang weiter für Nachrichten und Limits gilt.
+  (`pending` mit optionalem `downloading`), während der aktive Zugang weiter für Nachrichten und Limits gilt.
+  `query-send.js` hält die Geräteliste beim Klick fest. `agent-chat.js` und `connect-outbox.js`
+  behalten die gezeigten Konten (`connect.signIn`: ChatGPT-Anmeldung und Claude-Konto) als `sign_in` auch bei
+  verzögertem Versand. `connect.js` sendet sie im Nachrichtenkörper vor der Signatur. Das
+  Programm (`recheck`, `unlike` in `connect/providers/index.mjs`), für ältere ohne `sign_in_check` das Relay
+  (`_other_account`), weist Abweichungen vor Beginn mit
+  `<anbieter>_account_changed` oder `<anbieter>_account_new` zurück. `_save` hält neue Konten auch nach kurzem
+  Aufwachen fest. `connect-fix.js` schickt `sign_in` beim Einschalten der automatischen Reparatur mit, `fixChecks` vergleicht. Die Seite lädt den Stand neu (`connect.heard`),
+  nennt Anbieter und Grund und stellt den Entwurf wieder her.
+  `connect.fetch` bestimmt bei Antwortwahl und Kürzen das Konto vor der Autorisierung.
+  `agreed.mjs` hält die bestätigten Helferkonten für `planned.mjs` und `later.mjs` fest.
+  Automatische Fortsetzungen übernehmen die ursprüngliche Zuordnung.
+  `runs.mjs` prüft sie vor dem Helferstart. Ohne Bestätigung bleibt die Hauptaufgabe erhalten.
+  Bei `claude_models_unconfirmed` bleibt die bestätigte Anmeldung sichtbar, der Dialog
+  fragt über `POST /providers/claude/check` erneut nach den Modellen und nennt das Ergebnis.
+  Nachrichten lehnt `Providers.refusal` mit diesem Code ab, `planned.mjs` und `later.mjs` warten damit.
+  `connect-archive.js` lädt die asynchronen Archivzugriffe mit `connect-archive-work` bei Bedarf.
+  Benutzer und Sitzung stehen vor dem Nachladen fest.
   Bei Abbruch entwertet `Providers.cancelLogin` den Versuch auch im lokalen Listener.
-  `POST /providers/claude/check` aktualisiert den lokalen Stand ohne Anmeldeauftrag. `siwc.mjs` prüft Berechtigung und
+  `POST /providers/claude/check` aktualisiert den lokalen Stand ohne Anmeldeauftrag.
+  `connect/link.mjs` meldet `installs: 5`, wenn das Programm ein Terminal öffnen kann.
+  `connect-setup.js` sendet auf Klick ein signiertes `POST /providers/claude/login` ohne Argumente.
+  `connect/api.mjs` prüft Freigabe und Signatur. `ClaudeSignIn` in `connect/claude_window.mjs`
+  prüft den vom lokalen `RealClaude` ermittelten Pfad und den abgemeldeten Zustand erneut.
+  Die Sitzungsprüfung läuft unmittelbar vor dem Öffnen. `locked` und `computer_busy` führen
+  zum erneuten Versuch auf dem benannten Rechner. `connect/local_prompt.mjs` reserviert
+  `paths.computer/prompt.json` unter derselben Dateisperre für interaktive Fenster
+  (positive Prozessnummer) und Computerbedienung (negative Prozessnummer).
+  `ComputerTools.turn` hält die Reservierung über alle Schritte, `Computer.ask` und
+  `Computer.open` auch bei Einzelaufrufen. Die nativen Helfer beachten aktive Fenster.
+  `connect/cli.mjs --claude-terminal` liest aus dem privaten Startordner nur Programmpfad,
+  Sprache und Elternprozess. Das unveränderte `claude auth login` läuft mit eigenen Terminalkanälen. Kein Fensterinhalt
+  wird an Connect geleitet. Der Helfer überwacht das Programmende. Der Dienst fragt danach
+  den Anmeldestatus frisch ab. Bis zur Bestätigung trägt der abgemeldete Claude-Status `attempt: {at, window}`
+  (`ClaudeSignIn.attempt`, gesetzt in `Providers.set`, geprüft in `connect_state.py`): was aus dem letzten Start
+  wurde. Danach richtet sich `claudeWindow()` in `connect-setup.js`, in jedem Tab und nach dem Neuladen.
+  Ältere Programme behalten die Terminalzeile.
+  `siwc.mjs` prüft Berechtigung und
   Modellzugriff vor dem atomaren Wechsel der Registrierung. Tokenhilfe und Websuche bleiben an die
   Registrierung der Sitzung gebunden. `refresh.lock` nennt Prozessnummer,
   Zugriffskennung und, soweit lesbar, Prozessstart und Systemsitzung.
@@ -15658,7 +15694,7 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Die erste Statusabfrage und die Abmeldung entfernen unter der Sperre inaktive
   eigene Registrierungsdateien. `profile` hält die Identität neuer Anmeldungen
   getrennt von Altfreigaben. Der lokale Kontoschlüssel trennt Benutzer und Workspaces auch
-  für `agreed.mjs`, `balancer.mjs` und den Verbrauch. Ohne eindeutige Zuordnung zählt die einzelne
+  für `agreed.mjs`, `balancer.mjs` und den Verbrauch. `Providers.remember` sichert Zeitfenster und lokale Sperrfrist je Workspace in `usage.json`. Ohne eindeutige Zuordnung zählt die einzelne
   Registrierung. Bei alten ChatGPT-Anmeldungen ohne `subscription` trennt `limits.js`
   die Rechner. Codex 0.179.0 meldet bei `account/read` keine Workspace-ID.
   Der zusätzliche Abruf liefert dann keinen Messwert. Schritt 4, Modellwähler
@@ -16097,7 +16133,10 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   fragt der Dialog Connect nach dem Stand. Ältere Programme liefern nur die letzte Meldung.
   Bei `pending` lädt `connect.js` den Dialogcode auch für den Kontohinweis im Chat nach.
   Der startende Tab meldet seinen Abbruch beim Schließen und mit `pagehide`. Nach einem Neuladen
-  kann er denselben Wechsel anhand der gemerkten Kennung beenden. Ein einzelner bekannter
+  gleicht er bei der ersten Geräteliste auch einen verzögerten Start und die erste Anmeldung ab.
+  „Im Chat weiterschreiben“ lässt den Versuch offen. Der Hinweis am Chat bietet den Abbruch an.
+  `flow.claudeCheck` übersteht einen neu gezeichneten Dialog. `claude_plan_unknown` bezeichnet einen
+  angemeldeten Nutzer, dessen Abo Connect nicht bestätigen kann. Ein einzelner bekannter
   Rechner bleibt beim Aufruf für ein Abo auch offline das Ziel, bis jemand einen anderen wählt.
   Rückmeldungen gelten nur für den laufenden Dialog und den gewählten Rechner.
   Bei `#connect` mit bekannten Computern, mehreren möglichen Zielen und neu
@@ -16134,7 +16173,8 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Downloadzeit auch ohne geladenen Dialog (`plan-offer.js`). Offene ChatGPT-
   Wechsel hält `consensio.connectSwitch.v1` im Tab pro Konto und Gerät mit
   Zeitpunkt, bisheriger Abo-Kennung und Anmeldekennung, ohne Mailadresse oder Code.
-  `sign_in` identifiziert die Registrierung auch nach Neuladen und fehlt in Firestore.
+  Eine Sperre je Versuch über die Web Locks API unterscheidet den startenden Tab von einer Kopie.
+  `instance` aus dem Hello gilt für die Programmlaufzeit. Ein Neustart beendet das Warten.
   Eine neue Anmeldung löst den offenen Wechsel auch bei gleichem Abo auf.
   Beim ausdrücklichen Behalten merkt sich der Tab nur den Zeitpunkt des quittierten
   Versuchs. Eine weitere Ablehnung wird wieder angezeigt.
@@ -17127,6 +17167,8 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   oder gibt ihren Platz ohne die Wartefrist für laufende Modellaufrufe frei. Ab `Runs.dispatch`
   bleibt der laufende Auftrag auch vor der ersten Rückmeldung des Anbieters bestehen.
   `Planned.shown` ordnet Rückfragen des jüngsten Laufs über dessen Chat und Turn-ID zu.
+  `Planned.lacking` nennt den Anbieter, dessen Helfer die Aufgabe ohne bestätigtes Konto nicht nutzen kann;
+  `strayed` merkt ihn am Lauf (`unconfirmed`), `ended` meldet ihn einmal (`news.mjs`, `helper`).
   Nach einem Ordnerwechsel verweist die Liste bis zum Abschluss dieses Laufs noch auf seinen
   Chat. Die Projektanweisungen bleiben an den Chat der Aufgabe gebunden. Die Zuordnung prüft
   `tests/connect/planned_switch.test.mjs`.

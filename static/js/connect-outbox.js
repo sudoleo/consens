@@ -188,7 +188,7 @@
       body.replaces, body.timezone, servers && [...servers].sort()
     ]);
     return options(one) === options(two)
-      && ["model_id", "device", "project_id"].every(key => (one[key] || "") === (two[key] || ""))
+      && ["model_id", "device", "sign_in", "project_id"].every(key => (one[key] || "") === (two[key] || ""))
       && (one.reasoning_effort || "default") === (two.reasoning_effort || "default")
       && level(one) === level(two)
       // A chat that is to work in a copy does so with every message.
@@ -480,7 +480,7 @@
         // A message queued without a reviewer must still go out without one.
         const check = item.check;
         body = project => {
-          return { ...message, model_id: item.model_id, reasoning_effort: item.reasoning_effort || "default", file_ids: fileIds, timezone: item.timezone || "", ...App.nextMessage?.asked(),
+          return { ...message, sign_in: item.sign_in || ".", model_id: item.model_id, reasoning_effort: item.reasoning_effort || "default", file_ids: fileIds, timezone: item.timezone || "", ...App.nextMessage?.asked(),
             ...(item.coordinates ? { coordinates: true } : {}), ...(project ? { project, ...(item.own_copy ? { own_copy: true, ...(item.base ? { base: item.base } : {}) } : item.auto_workspace ? { auto_workspace: true } : {}) } : {}), ...(named.length ? { consens_models: named } : {}), ...(images ? { consens_images: true } : {}), ...(cloud ? { consens_cloud: "named" } : {}), ...(check ? { check } : {}) };
         };
       }

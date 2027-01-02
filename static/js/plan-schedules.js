@@ -88,14 +88,14 @@
     if (task?.source !== "consens" || !plan || typeof raw.enabled !== "boolean" || !/^[0-9a-f]{32}$/.test(raw.id)) return null;
     const { id = "", access = "own" } = raw.project || {};
     const runs = list(raw.runs).filter(run => moment(run.at)).slice(0, 10);
-    return { ...task, plan, given: text(raw.given, 120), prompt: typeof raw.prompt === "string" ? raw.prompt.slice(0, PROMPT_MAX) : "", when: raw.when && typeof raw.when === "object" ? raw.when : null, off: text(raw.off, 40), chat: /^[0-9a-f]{32}$/.test(raw.chat) ? raw.chat : "",
+    return { ...task, plan, given: text(raw.given, 120), prompt: typeof raw.prompt === "string" ? raw.prompt.slice(0, PROMPT_MAX) : "", when: raw.when && typeof raw.when === "object" ? raw.when : null, off: text(raw.off, 40), helper: text(raw.helper, 20), chat: /^[0-9a-f]{32}$/.test(raw.chat) ? raw.chat : "",
       taken: /^[0-9a-f]{16}$/.test(raw.taken) ? raw.taken : "", unread: raw.unread === true, project: { id: text(id, 64), access: ["folder", "all"].includes(access) ? access : "own" }, model_id: text(raw.model_id, 200), reasoning_effort: text(raw.reasoning_effort, 40),
       // Beside a run that began when it was to, its time says nothing.
       if_changed: raw.if_changed === "git_head" ? "git_head" : "", only_news: raw.only_news === true, mail: raw.mail === true, telegram: raw.telegram === true,
       check: ["other", "same", "consens"].includes(raw.check?.source) ? { source: raw.check.source, model: text(raw.check.model, 80) } : null,
       runs: task.runs.map((run, index) => ({ ...run, due: ["missed", "unchanged"].includes(run.state) || runs[index].code === "source_unreadable" || Date.parse(run.at) - Date.parse(run.due) < LATE_MS ? "" : run.due,
         model: text(runs[index].model, 80), requested: text(runs[index].requested, 80),
-        changed: runs[index].changed === true, code: text(runs[index].code, 40), resets: moment(runs[index].resets_at), quiet: runs[index].quiet === true, unchecked: runs[index].unchecked === true,
+        changed: runs[index].changed === true, code: text(runs[index].code, 40), resets: moment(runs[index].resets_at), quiet: runs[index].quiet === true, unchecked: runs[index].unchecked === true, helper: text(runs[index].helper, 20),
         objections: Number.isSafeInteger(runs[index].objections) ? runs[index].objections : 0 })) };
   }
 
@@ -355,6 +355,8 @@
     const [last] = item.runs;
     // A question in a chat waits until it is answered, looked at or not.
     if (last?.state === "needs" && item.source === "consens") return "needs";
+    // So does a helper whose account nobody confirmed.
+    if (item.helper && !item.off) return "needs";
     if (seen[item.key] === newest(item)) return "";
     if (item.off || last?.state === "missed" || last?.code === "model_unavailable") return "unrun";
     if (["needs", "failed"].includes(last?.state)) return last.state;
@@ -438,7 +440,8 @@
     const [last] = item.runs;
     if (running(item)) return { words: t("Running now."), own: false };
     if (item.source === "consens") {
-      return item.off ? { words: App.planTasks.offText(item), own: false } : last ? ownRun(item, last) : { words: t("It has not run yet."), own: false };
+      const problem = App.planTasks.problemText(item);
+      return problem ? { words: problem, own: false } : last ? ownRun(item, last) : { words: t("It has not run yet."), own: false };
     }
     if (last?.text || last?.needs) return { words: last.text || last.needs, own: true };
     if (last?.state === "failed" || last?.state === "stopped") return { words: t("The last run did not finish."), own: false };

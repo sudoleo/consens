@@ -15,8 +15,8 @@ import { helpersOf, waits } from "./tasks.mjs";
 export const SHORT = 10_000;
 /** So long something waits for a line that is down just now, as after a restart of consens. */
 const KEEP = 10 * 60_000;
-/** What is told of a task at set times without a chat (planned.mjs): it was turned off, its one time passed, or the person has something open in its chat (runs.mjs `open`). */
-const OF_TASKS = ["off", "missed", "undecided", "goes_on"];
+/** What is told of a task at set times without a chat (planned.mjs): it was turned off, its one time passed, the person has something open in its chat (runs.mjs `open`), or one of its helpers needs them to confirm an account. */
+const OF_TASKS = ["off", "missed", "undecided", "goes_on", "helper"];
 
 export class News {
   constructor({ store, running, send = () => false, short = SHORT }) {
@@ -103,7 +103,11 @@ export class News {
       return;
     }
     // Nobody was waiting for one that began by itself, however quick it was.
-    if (unseen?.request === run.request && (run.unprompted || Date.now() - run.startedAt >= this.short)) this.tell(run.chat, asks ? "waiting" : unseen.state, this.telling(run), "", run.planned?.onNotice);
+    if (unseen?.request !== run.request) return;
+    const lacks = unseen.state === "done" && run.planned?.lacks;
+    if (lacks) this.tell("", "helper", this.telling(run));
+    // Questions it left need the person as well, apart from the account.
+    if ((!lacks || asks) && (run.unprompted || Date.now() - run.startedAt >= this.short)) this.tell(run.chat, asks ? "waiting" : unseen.state, this.telling(run), "", run.planned?.onNotice);
   }
 
   tell(id, kind, task = null, question = "", sent) {

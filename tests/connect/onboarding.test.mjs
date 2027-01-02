@@ -5,7 +5,7 @@ import { test } from "node:test";
 
 import { locate, writeJson } from "../../connect/paths.mjs";
 import { Providers, RealChatGPT, RealClaude } from "../../connect/providers/index.mjs";
-import { claudePrograms, claudeStatus } from "../../connect/providers/claude.mjs";
+import { claudePrograms, claudeSignedOut, claudeStatus } from "../../connect/providers/claude.mjs";
 import { PLAN_SCOPE } from "../../connect/providers/siwc.mjs";
 import { ClaudeInstaller, GeminiSignIn } from "../../connect/vendor.mjs";
 import { program, tempDir } from "./helpers.mjs";
@@ -43,7 +43,7 @@ test("Claude search includes both Homebrews, npm and both WinGet links without t
   assert.ok(paths.includes(path.join("/opt/homebrew/bin", "claude")) && paths.includes(path.join("/usr/local/bin", "claude")));
 });
 
-test("Claude is checked and signed into at the path saved by the terminal", posix, async t => {
+test("Claude is checked at the path saved by the terminal", posix, async t => {
   const fake = program(t, "claude", { auth: { loggedIn: false } });
   const command = path.join(fake.dir, "Büro O'Neil $HOME", "claude");
   fs.mkdirSync(path.dirname(command));
@@ -65,10 +65,12 @@ test("missing Claude Code, Free, API billing and a signed-out user have distinct
     [{ loggedIn: false, loginExpiresAt: "2001-02-03T00:00:00Z" }, "login_expired"],
     [{ loggedIn: true, authMethod: "api_key" }, "claude_api"],
     [{ loggedIn: true, authMethod: "console" }, "claude_api"],
-    [{ loggedIn: true, authMethod: "unknown" }, "signed_out"],
+    [{ loggedIn: true, authMethod: "unknown" }, "claude_plan_unknown"],
+    [{ loggedIn: true, authMethod: "claude.ai" }, "claude_plan_unknown"],
   ]) {
     fake.set({ auth });
     assert.equal((await claudeStatus(fake.command)).detail, detail);
+    assert.equal(await claudeSignedOut(fake.command), auth.loggedIn === false);
   }
   const driver = new RealClaude({ paths: temporary(t), find: async () => null });
   assert.equal((await driver.look()).detail, "claude_missing");
@@ -387,4 +389,12 @@ test("a broken Claude link stays untouched with an actionable explanation", posi
   fs.symlinkSync(path.join(home, "missing"), installer.target);
   await assert.rejects(installer.install(), { code: "claude_broken" });
   assert.ok(fs.lstatSync(installer.target).isSymbolicLink());
+});
+
+test("Claude status remains signed in when the models cannot confirm the account", posix, async t => {
+  const fake = program(t, "claude", { auth: { loggedIn: true, authMethod: "claude.ai", subscriptionType: "pro" }, account: {} });
+  const driver = new RealClaude({ paths: temporary(t), find: async () => ({ command: fake.command }) });
+  driver.accounts.seal = async () => "";
+  const result = await driver.look();
+  assert.deepEqual([result.state, result.detail, result.models], ["ready", "claude_models_unconfirmed", []]);
 });

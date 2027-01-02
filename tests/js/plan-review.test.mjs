@@ -222,7 +222,23 @@ it('lets go of the answer to the click and follows the other plan like any page'
   button().click();
   await vi.waitFor(() => expect(turn.agent_review?.status).toBe('succeeded'));
   expect(cancel).toHaveBeenCalled();
-  expect(sent(calls, 'POST', REVIEW)[0][2]).toEqual({ model_id: 'plan:claude:m', reasoning_effort: 'default', client_request_id: id, tell_agent: true });
+  expect(sent(calls, 'POST', REVIEW)[0][2]).toEqual({ sign_in: '.', model_id: 'plan:claude:m', reasoning_effort: 'default', client_request_id: id, tell_agent: true });
+});
+
+it('starts the check by an own plan with the account shown at the click, whatever shows while the notice is read', async () => {
+  const [clicked, later] = ['a'.repeat(24), 'b'.repeat(24)];
+  const { w, button, state, calls, turn } = await boot({ providers: { claude: plan({ subscription: clicked }), chatgpt: plan() },
+    answer: (_method, _path, request) => [200, { review: review({ status: 'succeeded', source: 'plan', request_id: request.client_request_id, audit: found }) }] });
+  let agree;
+  w.App.aiConsent.ensure.mockImplementation(() => new Promise(resolve => { agree = resolve; }));
+  button().click();
+  await vi.waitFor(() => expect(agree).toBeTypeOf('function'));
+  state.providers = { claude: plan({ subscription: later }), chatgpt: plan() };
+  await w.App.connect.load({ force: true });
+  expect(w.App.connect.signIn(DEVICE)).toBe(`.${later}`);
+  agree(true);
+  await vi.waitFor(() => expect(turn.agent_review?.status).toBe('succeeded'));
+  expect(calls).toEqual([['POST', REVIEW, expect.objectContaining({ sign_in: `.${clicked}`, model_id: 'plan:claude:m' })]]);
 });
 
 it.each([
@@ -281,7 +297,7 @@ it('keeps a failed check visible in a folded project and retries only that revie
   retry.click();
   retry.click();
   await vi.waitFor(() => expect(turn.agent_review?.status).toBe('succeeded'));
-  expect(calls).toEqual([['POST', REVIEW, { model_id: 'plan:claude:opus', reasoning_effort: 'default', client_request_id: expect.any(String) }]]);
+  expect(calls).toEqual([['POST', REVIEW, { sign_in: '.', model_id: 'plan:claude:opus', reasoning_effort: 'default', client_request_id: expect.any(String) }]]);
   expect(calls[0][2].client_request_id).not.toBe('failed-check');
   expect(turn.consensus).toBe(ANSWER);
   expect(button()).toBeNull();

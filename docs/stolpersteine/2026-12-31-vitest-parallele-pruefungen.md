@@ -13,6 +13,7 @@ Am 01.01.2027 überschritten bei einer mittleren Systemlast von 162 auf 12 Kerne
 Am 01.01.2027 lief `tests/js/later.test.mjs:53` bei 65 ausgewählten Dateien in dasselbe Zeitlimit (5949 ms). Die mittlere Systemlast über eine Minute lag bei rund 60.
 
 Am 31.12.2026 meldete Vitest „TestTimeoutError: Test timed out in 5000ms.“ für `tests/js/project-page.test.mjs:834` (7013 ms) und `tests/js/start-order.test.mjs:88` (6832 ms).
+Am 01.01.2027 lief `start-order.test.mjs` auch mit vier Vitest-Prozessen in die Grenze (6284 ms). Bei hoher Last scheiterten zudem 13 Fälle in sechs Dateien. Die gezielte Prüfung dieser Dateien mit drei Prozessen bestand ohne Änderung der Zeitgrenze.
 
 Am 01.01.2027 überschritt `tests/js/project-page.test.mjs:834` die fünf Sekunden bei drei Vitest-Prozessen (13.747 ms) und einzeln (9.708 ms). Die mittlere Systemlast über eine Minute lag bei rund 486.
 

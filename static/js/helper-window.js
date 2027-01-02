@@ -239,7 +239,8 @@
     const failed = (view.failed || view.missing) && !turn;
     say(parts.state, view.status(turn && works(helper) ? { ...helper, waiting: false, state: failure || cancelled ? "failed" : "done" } : helper));
     view.progress(empty && !failed, failed ? failureReason(view.missing ? { status: 404 } : view.error) : "");
-    if (!failed) say(parts.note, card ? [App.t(card.title), App.t(card.body)].join(". ").replace("..", ".") : turn && !answer && !cancelled ? App.t("This helper left no answer.")
+    if (!failed) say(parts.note, helper.code === "helper_account" ? App.connectHelpers.line(helper, device)
+      : card ? [App.t(card.title), App.t(card.body)].join(". ").replace("..", ".") : turn && !answer && !cancelled ? App.t("This helper left no answer.")
         : "");
     parts.note.hidden = !parts.note.textContent;
     const missed = [...view.mail.unread.values()];
@@ -470,7 +471,7 @@
     }
     let status = 0, code = "";
     try {
-      const response = await post(own, "notes", { text: item.text, note_id: item.noteId });
+      const response = await post(own, "notes", { text: item.text, note_id: item.noteId, sign_in: App.connect.signIn?.(own.device) });
       status = response.status;
       if (!response.ok) code = (await response.json().catch(() => null))?.code || "";
     } catch (_) { /* it says so and can be sent again */ }

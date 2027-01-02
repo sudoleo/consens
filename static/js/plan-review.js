@@ -244,11 +244,11 @@
       case "proof_expired": return t("The confirmation for this check expired. Try again.");
       case "busy": case "provider_busy": return problem.block === "" ? t("The consens reviewers were busy.") : t("There is too much going on right now. Try again in a moment.");
       case "too_large": return t("This answer is too long to be checked.");
-      case "disk_full": return `${t(connect.card({ code: "disk_full", plan: check.writer }, { device: check.device }).title)}.`;
+      case "disk_full": case "claude_models_unconfirmed": return `${t(connect.card({ code: problem.code, plan: check.writer }, { device: check.device }).title)}.`;
       case "interrupted": return t("The check was interrupted.");
       case "review_unreadable": return t("The review from {provider} couldn’t be read. The answer is unchanged.", { provider: checkedByPlan(check) ? vars.provider : "consens" });
       case "disabled": case "review_disabled": return t("Checking by consens is off.");
-      default: return t("The check didn’t work.");
+      default: return App.connectAccess?.unproven(check.device, problem.code) || t("The check didn’t work.");
     }
   }
 
@@ -628,7 +628,8 @@
   }
 
   async function start(check, item, enable = false) {
-    const own = item.plan && { plan: item.plan, model_id: `plan:${item.plan}:${item.model.id}` };
+    // The account shown at the click, whatever shows once the notice is read.
+    const own = item.plan && { plan: item.plan, model_id: `plan:${item.plan}:${item.model.id}`, sign_in: App.connect.signIn?.(check.device) };
     if (check.starting || going(check) || DONE.includes(check.review?.status)) return;
     const asked = generation;
     check.starting = true;
@@ -726,17 +727,18 @@
   // The answer to the click stays open for as long as the check runs. It is
   // let go at once: the program goes on, and every page follows it alike.
   async function startOwn(check, id, own) {
+    const { sign_in } = own;
     const user = window.auth?.currentUser;
     return App.withRequestDeadline(async signal => {
       const token = await user.getIdToken();
       const response = await App.connectKey.sent({ uid: user.uid, ...lineOf(check, "POST"), sign: signs(check),
-        body: { model_id: own.model_id, reasoning_effort: "default", client_request_id: id, ...wishes(check), ...ownWords() } },
+        body: { sign_in, model_id: own.model_id, reasoning_effort: "default", client_request_id: id, ...wishes(check), ...ownWords() } },
       body => fetch(addressOf(check), { method: "POST", signal, headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body }));
       if (response.ok && /event-stream/.test(response.headers.get("Content-Type") || "")) {
         response.body?.cancel().catch(() => {});
         return undefined;
       }
-      const data = await App.readJson(response);
+      const data = await App.connect.heard(await App.readJson(response));
       if (!response.ok) throw App.httpError(response, data);
       return read(data.review, check.answer) || undefined;
     }, { timeoutMs: 30000 });

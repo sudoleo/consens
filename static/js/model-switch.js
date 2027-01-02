@@ -41,7 +41,7 @@
 
   // Nothing of these is left once another model has answered. Of the others something remains for the person,
   // such as steps that may have taken effect or a full disk: they stay in view.
-  const SETTLED = new Set(["provider_error", "provider_busy", "provider_rate_limited", "provider_unavailable", "provider_timeout", "provider_rejected", "model_declined", "model_unavailable",
+  const SETTLED = new Set(["provider_error", "provider_busy", "provider_rate_limited", "provider_unavailable", "provider_timeout", "provider_rejected", "model_declined", "model_unavailable", "claude_models_unconfirmed",
     "declined", "busy", "too_large", "conversation_too_long", "limit_reached", "quota", "agent_tokens_exhausted", "agent_token_reservation", "signed_out", "not_eligible", "device_offline"]);
   const reasonOf = head => head?.parentElement?.querySelector(":scope > .thread-history-answer > .agent-failure-line") || null;
 

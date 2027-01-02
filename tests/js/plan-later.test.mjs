@@ -37,6 +37,16 @@ function boot({ device = {}, temporary = false, goesOn = null, kept = null } = {
 const names = (card) => card.actions.map((action) => (Array.isArray(action) ? action[1] : action.label));
 
 describe("App.planLater", () => {
+  it("says why the computer did not take it, and a general word only where nobody knows", async () => {
+    const { state, App } = boot();
+    App.connect.card = ({ code, plan }, { device }) => (code === "signed_out" && plan === "claude" && device === "mac" ? { title: "Claude is signed out" } : null);
+    for (const [code, words] of [["signed_out", "Claude is signed out"], ["device_unknown", "Allow this device first."], ["odd", "Your computer couldn’t do that. Try again."]]) {
+      state.ask.mockRejectedValueOnce(Object.assign(new Error(code), { code }));
+      await App.planLater.order(CHAT, TURN);
+      expect(App.showPopup).toHaveBeenLastCalledWith(words);
+    }
+  });
+
   it("offers to go on, with the hour and the day it is not today", () => {
     const { card } = boot();
     expect(names(card())).toEqual(["Continue at 14:00", "Manage usage", "Ask a consens model"]);

@@ -303,12 +303,20 @@ test("task models: an empty confirmed offer is not an invitation to dispatch an 
 for (const [detail, model] of [
   ["models_unavailable", "claude-opus-5-6"], ["claude_models_unconfirmed", "opus"], ["claude_models_unconfirmed", "claude-opus-5-6"],
 ]) test("task models: " + detail + " neither authorizes nor disables " + model, async t => {
-  const { claude, due, server } = await imported(t, model);
+  const { claude, due, server, saved, go, only } = await imported(t, model);
   const look = claude.look.bind(claude);
   claude.look = async () => ({ ...await look(), models: [], detail });
-  const task = await due();
+  let task = await due();
+  const lasts = detail === "claude_models_unconfirmed";
+  if (lasts) {
+    // Claude may confirm them any moment: the run waits its two hours before it is missed.
+    assert.deepEqual([saved.waits.code, task.runs, told(server).length], [detail, [], 0]);
+    go(MORNING + 2 * HOUR + 60_000);
+    await until(() => saved.runs.length);
+    task = await only();
+  }
   assert.equal(claude.log.length, 0);
-  assert.equal(task.runs[0]?.code, "provider_busy");
+  assert.equal(task.runs[0]?.code, lasts ? detail : "provider_busy");
   assert.equal(task.enabled, true);
   await until(() => told(server).length);
 });

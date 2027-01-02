@@ -99,6 +99,11 @@ class Doer(Planner):
             known["runs"] = [{**ran("running"), "due": None}, *known["runs"]]
         else:
             known.update({name: value for name, value in body.items() if name in ("when", "enabled", "project", "if_changed", "only_news", "mail", "telegram")})
+            if body.get("confirm"):
+                known.pop("helper")
+                if known["over"]:
+                    known.update(over=False)
+                    known["runs"] = [{**ran("running"), "due": None}, *known["runs"]]
             if "enabled" in body:
                 known.update(off="", next=at(hours=20) if body["enabled"] else None)
             known["prompt"] = body.get("text", known["prompt"])
@@ -147,9 +152,39 @@ def test_they_stand_in_the_one_list_and_can_be_run_paused_and_deleted(browser, p
         mail = panel.get_by_role("switch", name="E-Mail")
         mail.click()
         expect(mail).to_have_attribute("aria-checked", "false")
-        assert doer.asked_for[-1] == ("PATCH", f"/planned/{ISSUES['id']}", {"mail": False})
+        assert doer.asked_for[-1] == ("PATCH", f"/planned/{ISSUES['id']}", {"sign_in": ".", "mail": False})
         shot(page, f"abo-mitteilungen-{name}")
         assert panel.evaluate(FITS)
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("view", [DESKTOP, DARK, PHONE, NARROW], ids=lambda view: f"{suffix(view)}-{view[0]}")
+def test_a_helper_whose_account_nobody_confirmed_has_one_click(browser, phase4_server, view):
+    name = f"{suffix(view)}-{view[0]}"
+    mac = {**device(), "schedules": 2, "access": 1}
+    mac["providers"]["chatgpt"]["account"] = "a…a@example.org"
+    lost = {"helper": "chatgpt"}
+    doer = Doer(mac, own=[
+        own(1, "Schau die offenen Issues durch.", {"every": "weekdays", "time": "08:00"}, runs=[{**ran(text="Nichts Neues.", hours=-4), **lost}], **lost),
+        own(2, "Vergleiche die drei Angebote.", {"every": "once", "at": _iso(hours=-4)}, over=True, next=None, runs=[{**ran(text="Ein Angebot fehlt noch.", hours=-4), **lost}], **lost),
+    ])
+    context, page = open_page(browser, phase4_server, doer, view)
+    try:
+        for words, button in [("Issues", "Konto bestätigen"), ("Angebote", "Bestätigen und erneut ausführen")]:
+            plan_rows(page).filter(has_text=words).locator(".aw-open").click()
+            panel = page.locator("dialog.wd-detail[open]")
+            problem = panel.locator(".wd-problem")
+            expect(problem).to_contain_text("a…a@example.org")
+            expect(problem.get_by_role("button")).to_have_text([button])
+            expect(panel).not_to_contain_text("Fortsetzen")
+            assert panel.evaluate(FITS)
+            shot(page, f"helferkonto-{words.lower()}-{name}")
+            problem.get_by_role("button", name=button).click()
+            expect(problem).to_have_count(0)
+            assert [(method, body.get("confirm")) for method, _, body in doer.asked_for if method == "PATCH"][-1] == ("PATCH", True)
+            page.keyboard.press("Escape")
+            expect(panel).to_have_count(0)
     finally:
         context.close()
 

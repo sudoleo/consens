@@ -309,6 +309,25 @@ test("a taken-back right ends it, one that stands carries it", async (t) => {
   }
 });
 
+test("while Claude Code has not confirmed its models it waits, and goes on by itself once it has", async (t) => {
+  const one = await stopped(t, 60);
+  const look = one.drivers.claude.look.bind(one.drivers.claude);
+  let confirmed = false;
+  one.drivers.claude.look = async () => ({ ...await look(), ...(confirmed ? {} : { models: [], detail: "claude_models_unconfirmed" }) });
+  await one.app.providers.refresh("claude");
+  const seen = one.app.providers.seen.bind(one.app.providers);
+  one.app.providers.seen = (id) => { one.app.providers.looked = {}; return seen(id); };
+  await one.click();
+  // The refill is there, and now the models are what is missing.
+  await until(() => one.app.providers.states.claude.detail === "claude_models_unconfirmed");
+  await sleep(200);
+  const waiting = await one.turns();
+  assert.deepEqual([waiting.length, waiting[0].agent_failure.lapsed, one.drivers.claude.log.length], [1, undefined, 0]);
+  confirmed = true;
+  const turns = await ended(one);
+  assert.equal(turns[1].status, "completed");
+});
+
 test("a question to several models waits for all of their plans", async (t) => {
   const line = await FakeServer.open(t);
   const { server, app, drivers } = await computer(t, { server: line, later: soon });
@@ -1459,3 +1478,26 @@ test("a Stop just after the answer ends withdraws only its automatic continuatio
   await stop(turn.client_request_id);
   assert.equal(next.app.later.of(chat)?.turn, turn.id, "a later click is independent");
 });
+
+for (const automatic of [false, true]) {
+  test("helpers after a limit keep the accounts from the decision, automatic: " + automatic, async t => {
+    const advance = alarm(t);
+    const setup = await computer(t, { later: soon });
+    const { app, server, drivers } = setup;
+    const person = await signing(setup, "chatgpt");
+    if (automatic) assert.equal((await always(server)).status, 200);
+    refuses(drivers.claude, REFILL);
+    const chat = await newChat(server);
+    const text = "delegate " + JSON.stringify([{ title: "Colour", model: GPT, task: "blue" }]);
+    await server.ask("POST", "/agent", question(chat, text));
+    const [turn] = await turnsOf(server, chat);
+    if (!automatic) assert.equal((await server.ask("POST", `/agent/chats/${chat}/later`, { turn: turn.id, question: "Go on." })).status, 200);
+    await until(() => app.later.of(chat));
+    person.id = "b";
+    await app.providers.refresh("chatgpt");
+    advance(app);
+    const [, result] = await ended({ app, turns: () => turnsOf(server, chat) });
+    assert.equal(drivers.chatgpt.log.length, 0);
+    assert.match(result.assistant_response, /another account|somebody else/i);
+  });
+}

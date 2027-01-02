@@ -32,6 +32,7 @@ const SIGNED = {
   "POST /planned/:id/run": ({ task }) => [`/planned/${task}/run`, { request: "run-1" }],
   "POST /providers/:id/install": () => ["/providers/gemini/install", {}],
   "POST /providers/gemini/login": () => ["/providers/gemini/login", {}],
+  "POST /providers/claude/login": () => ["/providers/claude/login", {}],
   "POST /agent/chats/:id/shorten": ({ chat }) => [`/agent/chats/${chat}/shorten`, { client_request_id: "short-1" }],
   "POST /agent/chats/:id/turns/:id/undo": ({ chat, turn }) => [`/agent/chats/${chat}/turns/${turn}/undo`, { back: false }],
   "POST /agent/chats/:id/copy/take": ({ chat }) => [`/agent/chats/${chat}/copy/take`, {}],

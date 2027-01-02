@@ -35,9 +35,13 @@ Nichts hier darf ein Konto des Nutzers bei Anthropic, OpenAI oder Google gefähr
   gewöhnlicher Chat bei consens ([„Ein Gespräch wechselt die Seite“](#ein-gespräch-wechselt-die-seite)).
 - **Zugänge verlassen den Rechner nie.** Weder Token noch Anmeldecode noch
   Anmeldeadresse laufen über consens.io, stehen in Logs oder im Protokoll
-  unten. „Continue with ChatGPT“ öffnet OpenAIs Seite auf dem Rechner. **Für Claude
-  bietet consens keine Anmeldung an**: Der Nutzer meldet sich selbst in Claude Code
-  an, consens stößt das weder an noch nimmt es einen Code entgegen. Für Gemini startet das Programm auf dem
+  unten. „Continue with ChatGPT“ öffnet OpenAIs Seite auf dem Rechner. **Für Claude öffnet Connect auf ausdrücklichen Klick ein Terminalfenster** mit dem
+  unveränderten `claude auth login`. Der Nutzer meldet sich bei Anthropic in Claude Code mit
+  seinem eigenen Abo an. Claude Code öffnet selbst den Browser, nimmt die Antwort entgegen
+  und verwahrt den Zugang. consens liest weder die Ausgabe noch die Eingaben dieser Anmeldung.
+  Grundlage sind Anthropics [Nutzungsregeln](https://code.claude.com/docs/en/legal-and-compliance)
+  und [Anmeldehilfe](https://code.claude.com/docs/en/authentication), gelesen am 01.01.2027.
+  Für Gemini startet das Programm auf dem
   Rechner nach einem Klick Googles eigenes, unverändertes `agy login`: Es öffnet Googles Seite selbst, nimmt die
   Antwort selbst entgegen und behält den Zugang ([Gemini einrichten](#gemini-einrichten)).
 - **Nichts wird umgangen:** keine fremde Client-ID, kein nachgebauter Client,
@@ -331,7 +335,7 @@ Notiz]` und, solange der Agent das Gedächtnis ändern darf, `memory` mit den Ke
 und `memory_update: {prompt, description, schema}` ([Gedächtnis](#gedächtnis)). Ist es gerade nicht
 lesbar, 503: Er arbeitet mit dem weiter, was er weiß.
 
-`Device` = `{id, name, platform, version, online, last_seen_at, update_required, access, awaiting?: "access",
+`Device` = `{id, name, platform, version, online, last_seen_at, update_required, access, awaiting?: "access", sign_in_check?, instance?,
 providers: {claude: Provider, chatgpt: Provider, gemini: Provider}}`
 
 `Provider` = `{state, detail, account, subscription?, sign_in?, plan, models, usage, usage_at, path?, target?, resets_at?, download_mb?, busy?, pending?, attempt?, models_stale?, host?}`
@@ -346,9 +350,9 @@ providers: {claude: Provider, chatgpt: Provider, gemini: Provider}}`
   Bei ChatGPT bezeichnet `pending` nur den offenen Versuch (32 kleine Hex-Zeichen, nur auf der
   offenen Leitung, unabhängig von OpenAIs Anmeldung). Bei einem Wechsel bleiben Zustand, gekürzte
   Adresse, Modelle, Freigaben und Verbrauch des aktiven Kontos gültig. Bei der ersten Anmeldung
-  steht die Kennung neben `installing` oder `signing_in`.
+  steht die Kennung neben `installing` oder `signing_in`. `downloading: true` markiert den Codex-Download auch beim Wechsel.
   ChatGPT meldet mit `busy: true`, dass der Kontowechsel warten muss. Der letzte erfolglose Versuch
-  steht bis zum nächsten Versuch in `attempt: {result, detail, at}`. `result` ist `canceled`, `failed`
+  steht bis zum nächsten Versuch in `attempt: {result, detail, at, id?}`. `result` ist `canceled`, `failed`
   oder `rejected`, `at` die Unix-Zeit in Millisekunden. `state` gilt weiter für das aktive Konto.
 - Nur bei Claude und Gemini nennt `path` das tatsächlich gefundene Programm. Der Server verwirft relative
   Pfade, Steuerzeichen und Werte über 1024 Zeichen. Der Pfad bleibt auf der offenen Leitung des eigenen
@@ -377,9 +381,55 @@ providers: {claude: Provider, chatgpt: Provider, gemini: Provider}}`
   Der Rechner bildet die 24 kleinen Hex-Zeichen mit demselben Verfahren über
   `chatgpt.login:` und die lokale Registrierungskennung. Eine neue Anmeldung
   ändert `sign_in` auch bei gleichem Workspace. Eine Token-Erneuerung oder ein
-  Neustart lässt die Kennung unverändert. Sie bleibt auf der offenen Leitung.
+  Neustart lässt die Kennung unverändert. Bei `sign_in_check: 1` bleibt sie für die
+  Offline-Warteschlange beim letzten Gerätestand gespeichert. Gespeichert wird höchstens einmal je Minute.
+  Am Verbindungsende kommt ein Schreibvorgang dazu, wenn ein Konto (`sign_in` oder `subscription`) neu ist.
+  So bleibt es auch nach kurzem Aufwachen bekannt. Die zufällige Prozesskennung
+  `instance` und die Versuchskennung bleiben auf der offenen Leitung.
   Der Tab vergleicht sie nach einem Wechsel mit seinem gespeicherten Stand.
   Die Bestätigung des bisherigen Kontos gilt nur für den angezeigten Versuch.
+  Die Seite hält die Kennung beim Senden fest, auch vor Freigaben, Uploads und für wartende
+  Nachrichten. Sie steht im Auftrag vor dessen Signatur. Ein Programm mit `sign_in_check: 1` vergleicht
+  beim Eingang und unmittelbar vor dem Start mit der aktiven Registrierung, für alle anderen vergleicht
+  der Server vor der Weitergabe.
+  Auch Fortsetzen, Wiederholen, parallele Antworten, Automatik, Nebenchat und Gegenprüfungen zählen,
+  ebenso das Einschalten der automatischen Reparatur von Checks (`git/checks`).
+  Bei Antwortauswahl und Kürzen erfasst `connect.fetch` die Anmeldung vor der Browserautorisierung.
+  Eine reine Pause und reine Projektanweisungen enthalten kein zusätzliches Kontofeld.
+  `connect.signIn` nennt beide Konten in einem Wort, `<sign_in von ChatGPT>.<subscription von Claude>`.
+  Was die Seite nicht kennt, bleibt darin leer. Vor dem Vergleich fragt das Programm nach, sobald die
+  Anmeldedateien sich geändert haben. Ein Wechsel im Terminal zählt damit auch, bevor ihn jemand bemerkt hat.
+  `chatgpt_account_changed` und `claude_account_changed` (409) bedeuten ein anderes Konto,
+  `chatgpt_account_new` und `claude_account_new` eines, das erst nach dem Klick bestätigt wurde.
+  Ist ein Konto gerade abgemeldet oder abgelehnt, ist das kein Wechsel: Wer dieses Abo fragt, bekommt dessen
+  eigenen Grund. Alle erlaubten Abos zählen, auch wenn nur ein Helfer sie später nutzen könnte.
+  Gibt es für beide denselben Grund, nennt die Meldung das Abo, das gefragt ist.
+  Der Entwurf bleibt erhalten. Erneut senden ist eine neue Wahl. `recover_only` liest nur.
+  Helfer übernehmen den Stand ihres Auftrags. Beim Anlegen und Fortsetzen einer geplanten
+  Aufgabe werden auch die Identitäten der für Helfer verfügbaren Anbieter lokal festgehalten.
+  Fehlt eine passende Bestätigung, auch bei älteren Aufgaben, entfällt nur dieser Helfer.
+  Der Lauf und die Aufgabe tragen dann `helper` mit dem Anbieter. Beim ersten Mal geht die Meldung `helper`
+  hinaus, auch wenn der Lauf „nichts Neues“ sagt. Unter „Geplant“ nennt die Aufgabe danach Konto und Grund.
+  „Konto bestätigen“ (`PATCH {confirm: true}`) gilt ab dem nächsten Lauf. Eine einmalige Aufgabe läuft nach
+  „Bestätigen und erneut ausführen“ gleich noch einmal. Ist nichts mehr zu bestätigen, etwa aus einem zweiten Tab,
+  antwortet das Programm `409 task_changed`, und es beginnt kein weiterer Lauf. Das eigene Konto der Aufgabe ändert dieser Klick nicht.
+  Pausieren und fortsetzen oder ein neuer Termin bestätigen es ebenso, eine Textänderung nicht. Beim Fortsetzen nach einem Limit gilt für Helfer die Zuordnung beim Klick,
+  bei automatischer Fortsetzung die der ursprünglichen Nachricht. Bei gespeicherten Aufgaben und automatischen
+  Fortsetzungen gilt die Zustimmung zum bestätigten Workspace. Damit bleibt eine Erneuerung
+  derselben Anmeldung möglich. Verbrauch und Sperrfrist werden lokal je Identität aufbewahrt.
+  Ohne eindeutige Workspace-Zuordnung bleibt eine neue Registrierung getrennt.
+  1.17.17, 1.17.19 und 1.17.20 (`installs: 2`) kennen keine Registrierungskennung. Für sie setzt der Server
+  die `subscription` als `sign_in` ein. Nach einer Anmeldung, die er auf der offenen Verbindung sieht, ist es
+  bis zu deren Ende eine zufällige Kennung. Nur nach ausdrücklich gemeldetem Abbruch beim selben bestätigten
+  Abo bleibt die bisherige.
+  **Offline-Eingabe:** Eine Nachricht an einen schlafenden Rechner wartet mit den Konten, die er zuletzt
+  gemeldet hat. Ohne gespeichertes `sign_in` nimmt `connect.signIn` für ChatGPT die `subscription`. Nach dem
+  Aufwachen geht sie beim selben Konto genau einmal hinaus, auch wenn das Programm inzwischen aktualisiert
+  wurde: `unlike` erkennt die `subscription` wieder. Ist ein anderes Konto angemeldet, bleibt sie mit dem Grund
+  liegen. Zwei Workspaces derselben E-Mail unterscheiden diese Programme über eine Neuverbindung hinweg nicht.
+  Eine alte Seite ohne Kennung muss vor dem Senden neu geladen werden.
+  Sie kennt dafür keinen Fehlercode, deshalb bekommt ihre Nachricht den Hinweis als Text einer
+  sofort beendeten Antwort (`connect_relay.outdated`); alles andere erhält `409 page_outdated`.
 - `plan`: kurzes Wort (`max`, `plus`) oder leer
 - `models`: `[{id, label, efforts: [..], default}]`, höchstens 30
   - Bei Claude bleibt `id` die Wahl aus `initialize.models[].value` (etwa `opus` oder
@@ -432,7 +482,12 @@ providers: {claude: Provider, chatgpt: Provider, gemini: Provider}}`
     Widerspruch verwirft es beide Angaben.
 - Nach dem Anmelden liest das Programm Zustand und Modelle zusammen neu. Solange es darauf wartet, bleibt
   `signing_in` sichtbar. Eine verspätete Antwort von davor zählt nicht. Auch bei `ready` kann die Liste leer
-  sein. Bei einem vorübergehenden Abruffehler bleibt die letzte bestätigte Liste desselben Kontos
+  sein. `claude_models_unconfirmed` bedeutet, dass Claude Code die Anmeldung bestätigt hat,
+  die Modelle aber noch nicht feststehen. Das ist vorübergehend und sagt nichts über ein Modell:
+  Nachrichten lehnt das Programm mit diesem Code ab, geplante Aufgaben und „Später fortsetzen“
+  warten damit. „Modelle neu laden“ fragt Claude Code erneut und sagt, was herauskam; nach der
+  zweiten erfolglosen Prüfung zeigt der Dialog die erneute Anmeldung.
+  Bei einem vorübergehenden Abruffehler bleibt die letzte bestätigte Liste desselben Kontos
   mit `models_stale: true` erhalten. Bei einer leeren oder veralteten Liste prüft das Programm auf
   Nachfrage schon nach zehn Sekunden erneut.
 - `usage`: `[{window: "five_hour"|"seven_day", used: 0..1, resets_at}]`
@@ -629,7 +684,7 @@ vor dem Server den Close-Code verschlucken. Eine neue Verbindung desselben
 Rechners ersetzt die alte.
 
 Rechner → Server
-- `hello {protocol: 2, version, name, platform, providers, access, check, files?: true, consens_helpers?: true, consens_images?: true, consens_memory?: true, consens_chats?: true, consens_cloud?: true, projects?: 1, undo?: 1, copies?: 2, schedules?: 3, later?: 2, shorten?: 1, guides?: 1, coordinates?: 1, installs?: 3, git?: 1, carried?: 1, auto?: 1, browser?: 1, simulator?: 1, load?: 1, usage?: 2, warm?: 1}`
+- `hello {protocol: 2, version, name, platform, providers, access, check, files?: true, consens_helpers?: true, consens_images?: true, consens_memory?: true, consens_chats?: true, consens_cloud?: true, projects?: 1, undo?: 1, copies?: 2, schedules?: 3, later?: 2, shorten?: 1, guides?: 1, coordinates?: 1, installs?: 5, sign_in_check?: 1, instance?, git?: 1, carried?: 1, auto?: 1, browser?: 1, simulator?: 1, load?: 1, usage?: 2, warm?: 1}`
   (`access`: [Stufen](#an-echten-projekten-arbeiten), `check`: [Prüfer](#prüfer), `files`:
   [Dateien mit `@`](#dateien-mit-), `projects`: [Laufende Projekte](#laufende-projekte),
   `undo`: [Zurücknehmen](#zurücknehmen), `copies`: [Ein Chat in eigener Kopie](#ein-chat-in-eigener-kopie),
@@ -808,8 +863,16 @@ Oberfläche sie zeichnet. Ein Chat hat genau einen Listeneintrag; `{chat}` und
 - `POST /agent/chats/{chat}/shorten {client_request_id, model_id}` → SSE: siehe [Lange Chats](#lange-chats).
   `model_id` ist das Modell der letzten Antwort: Der Server prüft daran, ob dieses Abo freigegeben ist
 - `POST /providers/claude/install` → 202: [Claude Code einrichten](#claude-code-einrichten)
+- Ab `installs: 5` nimmt `POST /providers/claude/login` nur einen signierten leeren Auftrag
+  an. Antwort ist `{window: "opening" | "open" | "locked" | "computer_busy" | "unavailable", at?}`. Der Server prüft Eigentümer und
+  Freigabe und lässt zehn Versuche pro Minute zu. Der Rechner prüft zusätzlich die Signatur.
+  Läuft schon ein Versuch, nennt die Antwort dessen Stand. Abgemeldet trägt Claude auf der Leitung
+  `attempt: {at, window}`, zusätzlich mit `"closed"`, sobald das Fenster zu ist und die letzte Prüfung keine
+  Anmeldung ergab. `at` bleibt für einen Versuch gleich und steigt mit jedem weiteren. Danach richtet sich
+  jeder Tab, auch nach dem Neuladen: Ein gescheiterter Start erreicht alle, die auf ihn warten. Wechselt
+  `instance`, gilt ein offenes Fenster als beendet. Ein geöffnetes Fenster ist kein Nachweis einer Anmeldung.
 - Ab `installs: 4` gibt `POST /providers/claude/check` nach einer lokalen Prüfung `{state}` zurück.
-  `POST /providers/chatgpt/login` → 202 nimmt `{action, id}` an. `start` startet einen Versuch mit
+  `POST /providers/chatgpt/login` → 202 nimmt `{action, id, instance?}` an. `start` nennt den gemeldeten Programmlauf und startet einen Versuch mit
   einer zufälligen Kennung. `reopen` und `cancel` gelten nur für diesen Versuch. Der Stand kommt
   wie bei der Anmeldung älterer Seiten über `providers`. Beide Wege prüfen Eigentümer und freigeschalteten Anbieter.
 - `POST /providers/gemini/install`, `POST /providers/gemini/login` → 202: [Gemini einrichten](#gemini-einrichten)
@@ -1823,10 +1886,10 @@ Die tägliche Durchsicht (`memory_review.py`) sieht Chats auf dem Rechner weiter
 Antworten fallen weg (`known: false`), dann gilt der gespeicherte Turn.
 
 Fehler als `{error, code}`, Codes: `device_offline | signed_out | limit_reached |
-not_eligible | model_unavailable | provider_busy | provider_error | program_error |
+not_eligible | model_unavailable | claude_models_unconfirmed | provider_busy | provider_error | program_error |
 sandbox_unavailable | busy | cancelled | interrupted | session_uncertain | checkout_changed | update_required |
 too_large | disk_full | folder_gone | copy_large | base_gone | base_unfit | setup_failed | copy_incomplete | review_unreadable | hold_timeout |
-program_outdated | declined | cut_short | account_changed | task_changed | clock_changed | source_unreadable | source_overtaken | too_late`, bei einem Helfer von consens auch
+program_outdated | declined | cut_short | account_changed | helper_account | task_changed | clock_changed | source_unreadable | source_overtaken | too_late`, bei einem Helfer von consens auch
 `allowance_reached | not_allowed | cloud_unavailable | cloud_time_over | cloud_busy`
 (die letzten drei nur beim [Cloud-Rechner](#der-cloud-rechner-als-helfer)). `account_changed` gibt es nur bei vorher Bestelltem: Jetzt ist vielleicht ein
 anderes Konto angemeldet, gesendet wurde nichts. Ebenso nur bei einer
@@ -2442,7 +2505,7 @@ höchstens 16.000 Zeichen, alle zusammen 600 KB, damit die Liste in eine Antwort
 - **Wen sie erreicht.** Die Geräte des Nutzers immer, E-Mail und Telegram nach `mail` und
   `telegram` (ab Werk an, bei Läufen mehrmals am Tag aus, nie nach „Jetzt ausführen“):
   [Mitteilungen](#mitteilungen).
-- **Ein Lauf** ist `{at, due, state, code, text, resets_at, chat, turn, check?, objections?, unchecked?, quiet?}`, `state`
+- **Ein Lauf** ist `{at, due, state, code, text, resets_at, chat, turn, check?, objections?, unchecked?, quiet?, helper?}`, `state`
   `running | needs | done | failed | stopped | missed`. Der Turn trägt
   `agent_settings.planned = {task, due}`.
 - **Vorbereiten im Chat.** `prepare_schedule` (`connect/planned_tool.mjs`) legt nichts an: Es
@@ -2673,12 +2736,13 @@ dem er eingeschaltet wurde, dieselbe Nachricht, die der Knopf „Von der KI behe
 `agent_settings.fixing` = `{number, tried}`. Das Einschalten ist
 der Auftrag für höchstens drei Versuche an diesem einen Pull Request.
 
-- `POST /agent/chats/{chat}/git/checks {repository, on, number, words, timezone, check?}`, mit
+- `POST /agent/chats/{chat}/git/checks {repository, on, number, words, timezone, check?, sign_in}`, mit
   Unterschrift → `{fixing}`, und `/git` nennt `fixing` am Repository: `{on, chat, tries, running, why?, logs?}`.
   `words` ist der Text der Nachricht in der Sprache der Seite. Er nennt nur die Nummer: Namen und
   Ausgabe der Checks stammen von anderen und stehen als Daten daneben (`fixingNote`).
   409 `not_possible` (kein offener Pull Request dieser Nummer, temporärer Chat), `undecided` (im Chat ist
-  zwischen mehreren Antworten nicht gewählt), `signed_out`, `too_many`.
+  zwischen mehreren Antworten nicht gewählt), `signed_out`, `too_many`, und beim Einschalten `<anbieter>_account_changed`
+  oder `<anbieter>_account_new`, wenn die Seite beim Klick ein anderes Konto zeigte. Ausschalten geht immer.
 - **Modell, Denkstufe und Konto** stehen seit dem Einschalten im Auftrag: die, die der Nutzer zuletzt gefragt hat.
   Was danach im Chat läuft, ändert daran nichts.
 - **Der Rechner sieht nach, nie die Seite**, alle zwei Minuten und nur solange etwas eingeschaltet ist.
@@ -6362,10 +6426,45 @@ Fehlt es, holt „Installieren“ es auf den Rechner (`connect/vendor.mjs`):
   gemerkten Ort, die native Installation, PATH, beide [Homebrew-Pfade](https://docs.brew.sh/FAQ),
   [globale npm-Installationen](https://docs.npmjs.com/cli/v11/configuring-npm/folders/) und unter Windows
   auch die Links und [Paketordner von WinGet](https://learn.microsoft.com/en-us/windows/package-manager/winget/settings).
-  Die erste geeignete Fassung liefert `path` für die Zeile mit
-  [`auth login`](https://code.claude.com/docs/en/cli-reference). Nur der Nutzer führt sie aus.
+  Die erste geeignete Fassung liefert den Pfad für
+  [`auth login`](https://code.claude.com/docs/en/cli-reference) und die Statusprüfung.
+  Auf Mac und Windows startet `ClaudeSignIn` in `connect/claude_window.mjs` erst nach einem
+  Klick und nur bei ausdrücklich abgemeldetem Claude Code. Es prüft Ort, Version und
+  `auth status --json` nochmals. Ein unbekanntes Abo berechtigt zu keinem Start.
+  Es läuft nur ein Versuch je Programm. Die Seite bestimmt weder Pfad noch Argumente.
+  Vor dem Öffnen prüft Connect, ob der Nutzer auf dem benannten Rechner lokal angemeldet
+  und der Bildschirm entsperrt ist. Ist das unklar, bleibt das Fenster zu. Die örtliche
+  Reservierung aus `local_prompt.mjs` schließt eine Computerbedienung durch consens und
+  eine Anmeldung gegenseitig aus. Sie gilt auch zwischen einzelnen Schritten einer Bedienung.
+  Beim Ende, auch nach Abbruch, wird sie freigegeben. Ist der eingetragene Prozess beendet,
+  kann die nächste Aktion die Reservierung übernehmen.
+  Auf dem Mac startet `/usr/bin/open` im Terminal eine kurze private Startzeile, die sich
+  selbst entfernt. Ordner und Startdatei haben Modus 0700, die Daten 0600. Windows öffnet
+  mit [start](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/start)
+  ohne `/b` eine eigene Konsole. Der Dienst vergibt schon beim Erstellen des Ordners
+  ausdrücklich Rechte nur für den aktuellen Windows-Benutzer, ohne Rechte vom
+  übergeordneten Ordner zu übernehmen. Erst nach der Prüfung schreibt er die Startdaten.
+  Beide Wege rufen das installierte Connect mit `--claude-terminal` auf. Die temporären
+  Daten enthalten den örtlichen Pfad, die Prozessnummer und die Sprachwahl. Nur der
+  interaktive Prozess startet Claude Code und überlässt ihm alle drei Terminalkanäle.
+  Er meldet lokal Start und Ende, `ClaudeSignIn.attempt` daraus jedem Tab den Stand des Fensters. Ist Connect beendet, der Zugriff entzogen oder sind
+  zehn Minuten um, beendet er den Anmeldeprozess. Danach folgt eine frische Statusprüfung.
+  Die Seite nennt den Browser auf dem verbundenen Computer und bietet „Erneut prüfen“ an.
+  Ein Prozessstart belegt weder die Sichtbarkeit eines Fensters noch eine Anmeldung.
+  Erst nach Ende ohne Bestätigung erscheint „Erneut öffnen“. Bei einem fehlgeschlagenen
+  Fensterstart ist „Erneut versuchen“ die Hauptaktion und „Anmeldung per Befehl“ ausklappbar.
+  Ein Code gehört ausschließlich in Claude Codes eigenes Terminalfenster. Er kann nötig sein,
+  wenn der automatische Tab ausbleibt oder die Rückkehr nicht klappt. Nur dann den Link im
+  Terminal verwenden. Ohne Oberfläche, über SSH, auf älteren Rechnern und bei fehlgeschlagenem
+  Fensterstart bleibt die Zeile zum Kopieren. Das Schließen nach dem Ende bestimmt das Profil von
+  [Terminal auf dem Mac](https://support.apple.com/de-de/guide/terminal/trmlshll/mac)
+  bzw. [Windows Terminal](https://learn.microsoft.com/en-us/windows/terminal/customize-settings/profile-advanced).
+  Connect verändert keine Profile und steuert keine fremden Fenster.
   Kehrt die Seite in den Vordergrund zurück oder wählt jemand „Erneut prüfen“, fragt sie ab
-  `installs: 4` unmittelbar nach dem Stand von Claude Code. Auch bei unveränderten Dateien prüft
+  `installs: 4` unmittelbar nach dem Stand von Claude Code. `claude_plan_unknown` bedeutet,
+  dass Claude Code eine Anmeldung meldet, das passende Abo aber offen ist. Bei
+  `claude_models_unconfirmed` steht die Anmeldung fest. „Modelle neu laden“ prüft erneut.
+  Auch bei unveränderten Dateien prüft
   Connect den Anmeldestatus und bei Erfolg die Modelle. Ältere Programme liefern den letzten
   gemeldeten Stand. Ob das Terminal geschlossen oder der Schlüsselbund gesperrt wurde, weiß die Seite nicht.
 - **Aktualisieren** unterschreibt `{action: "update", target}`, Installieren `{action: "install"}`.
@@ -6786,9 +6885,10 @@ im Log. Unlesbares übergeht er, mehr als 120 je Minute auch.
   Frage steht noch offen, die Antwort hat noch niemand gesehen). Dasselbe gilt für das, was
   gleich nach dem Start geschieht. Ist der Computer aus, kommt nichts.
 
-**Eine Aufgabe für das eigene Abo** hat vier Arten mehr, alle mit leerem `chat`: `off` (sie wurde von selbst
+**Eine Aufgabe für das eigene Abo** hat fünf Arten mehr, alle mit leerem `chat`: `off` (sie wurde von selbst
 abgeschaltet, mehrere zugleich sind eine Meldung), `missed` (eine einmalige lief nicht), `undecided` und `goes_on`
-(sie lief nicht, weil in ihrem Chat [etwas offen ist](#was-von-selbst-beginnt)). Trägt `welcome` `planned_news: true`, kommt `task: {run, mail, telegram}` mit: `run` macht
+(sie lief nicht, weil in ihrem Chat [etwas offen ist](#was-von-selbst-beginnt)) und `helper` (ein Helfer fehlte, weil sein
+Konto für die Aufgabe nicht bestätigt ist; einmal statt der Meldung des Laufs). Trägt `welcome` `planned_news: true`, kommt `task: {run, mail, telegram}` mit: `run` macht
 aus einer wiederholten Meldung keine zweite, die beiden Schalter sagen, ob sie auch als E-Mail und
 bei Telegram ankommen soll. Bei `failed` kann `task.reason` den Grund ergänzen.
 `model_unavailable` verweist zur Modellwahl unter „Geplant“, `signed_out` zur
@@ -7090,7 +7190,7 @@ Versionsnummer gebildet. Keine Protokolle, Namen, IDs des Rechners, Pfade oder O
 - Einstellungen › Verbindungen hat je Computer die Zeile „Skills und Werkzeuge“, sobald dort etwas
   eingerichtet ist und der ganze Computer erlaubt ist (`connect-approve.js`, Daten aus `connect-tools.js`). Ausschalten wirkt
   sofort, Einschalten fragt am Computer. Im Eingabefeld ruft `/name` einen eingeschalteten Skill auf.
-- Bei der Claude-Anmeldung nutzt die Anleitung den vom Computer gemeldeten
+- Für die Claude-Anmeldung per Klick wählt der Rechner den Befehl selbst. Die Ersatzzeile nutzt den gemeldeten
   absoluten Programmpfad aus `path` in einfachen Anführungszeichen. Ohne Pfad zeigt sie unter Windows `& "$HOME/.local/bin/claude.exe" auth login`,
   sonst `~/.local/bin/claude auth login`. Nach der Anmeldung aktualisiert sich der Stand von selbst.
 - Suche, Archiv, Mehrfachauswahl, Download, „In neuem Chat weitermachen“, der Stift an einer
@@ -7627,9 +7727,16 @@ mehreren bereiten Abos ohne ausdrückliche Wahl fragt der Dialog nach. Ist das
 Abo leer, zählt das späteste erschöpfte Zeitfenster, sonst `resets_at` des
 Anbieters in Millisekunden. Ein anderes Abo braucht einen Klick. Eine leere
 Modellliste lässt sich neu laden. Beim ChatGPT-Kontowechsel startet die Seite
-nur die Anmeldung. Ab `installs: 4` zeigt sie das bisherige Konto im Dialog und beim Schreiben.
-„Wechsel abbrechen“, Schließen und Neuladen beenden den eigenen Versuch. Beim Neuladen hilft die
-in diesem Tab gemerkte Kennung, falls die Anfrage beim Verlassen verloren ging. Das Schließen des
+nur die Anmeldung. Ab `installs: 4` mit `sign_in_check: 1` zeigt sie das bisherige Konto im Dialog und beim Schreiben.
+„Im Chat weiterschreiben“ schließt nur den Dialog. „Wechsel abbrechen“, × und Neuladen des
+startenden Tabs fordern den Abbruch an. Bis zur Bestätigung bleibt die Kennung erhalten. Beim Neuladen hilft die
+in diesem Tab gemerkte Kennung, falls die Anfrage beim Verlassen verloren ging. Das gilt auch
+für die erste Anmeldung. Die Web Locks API trennt den startenden Tab von seiner Kopie.
+Eine neue `instance` beendet die Warteansicht. Ein verspäteter Start mit der alten Kennung
+wird verworfen. Ohne Kontakt zum Computer ist keine Bestätigung möglich. Der alte
+Aufruf ohne Versuchskennung kann ab `installs: 4` kein bestehendes Konto wechseln. Dazu die
+Seite neu laden. Bei Stufe 3 ist ein Wechsel möglich, währenddessen kann das Senden gesperrt
+sein. Stufe 2 sowie Stufe 4 ohne örtliche Prüfung erfordern ein Update oder vorherige Abmeldung. Das Schließen des
 OpenAI-Tabs kann der Rechner nicht erkennen. Das bisherige Konto bleibt ohne Wartezeit nutzbar.
 Laufende ChatGPT-Arbeit sperrt den Wechsel beim Start und nochmals unmittelbar vor dem Speichern. Nach einem erfolglosen Wechsel
 zeigen Einstellungen und Einrichtung das bisherige Konto. Der Dialog bietet

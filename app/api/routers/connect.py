@@ -11,6 +11,7 @@ import asyncio
 import json
 import logging
 import re
+import secrets
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -25,6 +26,7 @@ from starlette.responses import Response
 
 from app.api.routers import agent, chat
 from app.core import config as cfg, i18n
+from app.core.i18n_middleware import request_language
 from app.core.observability import safe_exception
 from app.core.rate_limit import (
     RATE_LIMITED_CODE, ApiUidRateLimitExceeded, api_uid_limiter, client_ip_key, limiter, rate_limit_message,
@@ -51,7 +53,7 @@ from app.services.connect_memory import connect_memory
 from app.services.connect_hub import (
     DEAD_SECONDS, HEARTBEAT_SECONDS, PROTOCOL, SEND_SECONDS, Line, LineError, Pace, hub, most_lines, parse,
 )
-from app.services.connect_relay import REFUSALS, RelayResponse, collected, failure, refusal, refusal_headers, until_gone
+from app.services.connect_relay import REFUSALS, RelayResponse, collected, failure, outdated, refusal, refusal_headers, until_gone
 from app.services.connect_review import review_options
 from app.services.llm.agent_client import default_agent_model_id
 from app.services.llm.credentials import openrouter_api_key, resolve_developer_api_keys
@@ -107,8 +109,9 @@ CHECKED_SECONDS = RECHECK_SECONDS + 60
 # While somebody uses a line, its account's status is read again a minute
 # before it leaves the cache, so that no request waits for it.
 IN_USE_SECONDS, AHEAD_SECONDS = 600, AUTH_TOMBSTONE_CACHE_TTL_SECONDS - 60
-# Computers written to Firestore within the last minute. Whatever a program
-# says and however often it reconnects, it causes no more writes than this.
+# Computers written to Firestore within the last minute, and the accounts that
+# stand there. Whatever a program says and however often it reconnects, only
+# another account causes one more write.
 _saved = TTLCache(maxsize=4096, ttl=60)
 # What nobody waits for. Its own few threads, so that a slow database fills
 # neither those of the requests nor asyncio's pool, which on one CPU has five.
@@ -127,6 +130,62 @@ _placing: set[asyncio.Future] = set()
 _CHAT = re.compile(r"[0-9a-f]{32}")
 # Where the user answers what an answer on their computer asks them.
 HOLD = "agent/chats/{chat}/requests/{request}/hold"
+_STARTS = {"agent", "chats/warm", "planned", "planned/{task}", "planned/{task}/run",
+           "agent/chats/{chat}/resume", "agent/chats/{chat}/shorten", "agent/chats/{chat}/later",
+           "agent/chats/{chat}/turns/{turn}/pick", "agent/chats/{chat}/turns/{turn}/review",
+           "agent/chats/{chat}/requests/{request}/notes", "agent/chats/{chat}/git/review", "agent/chats/{chat}/git/checks"}
+
+
+def _legacy_registration(line, said, previous):
+    # These programs report whose plan it is and nothing of the sign-in. The
+    # former is the label, so that what waited for the computer still fits
+    # after a reconnect. After a sign-in seen on this line it is a fresh one:
+    # two workspaces can share the subscription, and nothing older may pass.
+    current = said.get("chatgpt", {})
+    if line.sign_in_check:
+        return
+    if line.installs >= 4:
+        line.changing = bool(current.get("pending"))
+        return
+    if line.installs not in (2, 3):
+        return
+    old = previous.get("chatgpt", {})
+    line.changing = current.get("state") in ("installing", "signing_in")
+    if line.changing:
+        line.signed_anew = True
+        if old.get("subscription") and old.get("sign_in"):
+            line.previous_login = old
+        return
+    # Only an explicit cancellation followed by the same subscription can
+    # restore a legacy label. A successful new login gets a fresh one.
+    if current.get("state") == "signed_out" and current.get("detail") == "cancelled":
+        return
+    if old.get("detail") == "cancelled" and line.previous_login:
+        old = line.previous_login
+    line.previous_login = None
+    if current.get("sign_in") or current.get("state") not in ("ready", "limited"):
+        return
+    if old.get("subscription") == current.get("subscription") and old.get("account") == current.get("account"):
+        current["sign_in"] = old.get("sign_in")
+    current["sign_in"] = current.get("sign_in") or (not line.signed_anew and current.get("subscription")) or secrets.token_hex(12)
+
+
+def _other_account(line, providers, shown, model=""):
+    """"" or why a message waits: the accounts of the page at the click, "<sign-in to ChatGPT>.<account of
+    Claude>", against those of this line. The same rule as in connect/providers/index.mjs (unlike), for
+    programs that do not compare by themselves. `model`: whose plan is asked, named first."""
+    then = (shown if isinstance(shown, str) else "").split(".")
+    codes = []
+    for place, (plan, field) in enumerate((("chatgpt", "sign_in"), ("claude", "subscription"))):
+        said = line.providers.get(plan, {}) if plan in providers else {}
+        now, before = said.get(field), then[place] if place < len(then) else ""
+        # Away, a program that reports its sign-in is known by whose plan it is as well.
+        if (now and before not in (now, line.installs > 2 and said.get("subscription"))) or (plan == "chatgpt" and line.changing and plan in providers):
+            codes.append(f"{plan}_account_{'changed' if before else 'new'}")
+    own = str(model).partition(":")[2].partition(":")[0]
+    return min(codes, key=lambda code: (code.endswith("new"), not code.startswith(f"{own}_")), default="")
+
+
 # The computer balances the user's own plans (connect/balancer.mjs).
 _PLAN_AUTO = "plan:auto"
 _PLAN_MODEL = re.compile(rf"plan:{connect_access.ONE_OF_THEM}:[^\s]{{1,140}}")
@@ -321,6 +380,7 @@ def list_computers(request: Request):
                    **({"guides": line.guides} if line is not None and line.guides else {}),
                    **({"coordinates": line.coordinates} if line is not None and line.coordinates else {}),
                    **({"note_images": True} if line is not None and line.note_images else {}),
+                   **({"sign_in_check": 1, "instance": line.instance} if line is not None and line.sign_in_check else {}),
                    **({"installs": line.installs} if line is not None and line.installs else {}),
                    **({"git": line.git} if line is not None and line.git else {}),
                    **({"carried": line.carried} if line is not None and line.carried else {}),
@@ -482,11 +542,18 @@ def remove_computer(request: Request, device_id: str):
 def _sign_in_order(request: Request, device_id: str, provider: str, order: str):
     uid, providers = _allowed(request)
     if provider != "chatgpt":
-        # Claude is signed in to by its owner, in Claude Code itself.
+        # Starting Claude Code requires a signed request through the relay.
         raise _refused("not_found")
     if provider not in providers:
         raise _refused("disabled")
     _known_device(device_id)
+    line = hub.get(uid, device_id)
+    if line and order == "login" and line.providers.get("chatgpt", {}).get("state") in ("ready", "limited"):
+        if line.installs >= 4:
+            raise _refused("sign_in_changed")
+        if line.placing:
+            raise _refused("busy")
+        line.changing = True
     if not hub.tell(uid, device_id, {"t": order, "provider": provider}):
         raise _refused("device_offline" if _owns(uid, device_id) else "not_found")
     return {"status": "sent"}
@@ -823,6 +890,11 @@ async def computer_line(websocket: WebSocket):
     line.coordinates = connect_state.coordinates_of(hello.get("coordinates"))
     line.note_images = hello.get("note_images") is True
     line.installs = connect_state.installs_of(hello.get("installs"))
+    line.sign_in_check = type(hello.get("sign_in_check")) is int and hello["sign_in_check"] == 1
+    instance = hello.get("instance")
+    if line.sign_in_check and isinstance(instance, str) and re.fullmatch(r"[a-f0-9]{24}", instance):
+        line.instance = instance
+    _legacy_registration(line, line.providers, {})
     line.git = connect_state.git_of(hello.get("git"))
     line.carried = connect_state.carried_of(hello.get("carried"))
     line.browser = connect_state.browser_of(hello.get("browser"))
@@ -854,8 +926,8 @@ async def computer_line(websocket: WebSocket):
         line.lost()
         if hub.get(device.uid, device.device_id) is None:
             live_board.computer_away(device.uid, device.device_id)
+            await asyncio.shield(_save(device, {**line.unsaved, "providers": line.providers}, local=line.sign_in_check))
         logging.info("Connect line closed device=%s", device.device_id)
-        await asyncio.shield(_save(device, {**line.unsaved, "providers": line.providers}))
 
 
 @router.websocket("/connect/view")
@@ -1042,6 +1114,7 @@ async def _listen(line: Line) -> None:
         kind = message["t"]
         if kind == "providers":
             said = connect_state.providers_of(message.get("providers"))
+            _legacy_registration(line, said, line.providers)
             if not connect_state.same_news(line.providers, said):
                 line.unsaved["providers"] = said
             before, line.providers = line.providers, said
@@ -1138,7 +1211,7 @@ async def _keep(line: Line) -> None:
         if (recheck or line.unsaved) and line.device.device_id not in _saved:
             # The list of models stays shown while the computer is off.
             fields, line.unsaved = {**line.unsaved, "providers": line.providers}, {}
-            await _save(line.device, fields)
+            await _save(line.device, fields, local=line.sign_in_check)
         await asyncio.sleep(ACCESS_SECONDS)
 
 
@@ -1182,19 +1255,27 @@ def _read_ahead(uid: str) -> None:
         pass
 
 
-async def _save(device, fields: dict) -> None:
-    """Note what the computer said and that it was here, or nothing when that
-    was done within the last minute."""
-    if device.device_id not in _saved:
-        _saved[device.device_id] = True
-        await _in_background(_note_seen, device, fields)
+async def _save(device, fields: dict, *, local=False) -> None:
+    """At most once a minute, except for an account that is not among those saved last: a message written
+    while the computer is away names it. Signed out for a moment keeps the one before."""
+    accounts = {(plan, field, said[field]) for plan, said in (fields.get("providers") or {}).items()
+                for field in ("subscription", *(["sign_in"] if local else [])) if said.get(field)}
+    if device.device_id not in _saved or accounts - _saved[device.device_id]:
+        _saved[device.device_id] = accounts
+        await _in_background(_note_seen, device, fields, local)
 
 
-def _note_seen(device, fields: dict) -> None:
-    # Local paths and setup identifiers belong only on the owner's live connection.
+def _note_seen(device, fields: dict, local=False) -> None:
+    # Offline messages may keep the device-scoped label only when the
+    # computer compares it. A relay-generated label expires with the line.
+    omit = {"path", "target", "pending", "downloading"}
+    if not local:
+        omit.add("sign_in")
     if "providers" in fields:
         fields = {**fields, "providers": {
-            name: {key: value for key, value in status.items() if key not in ("path", "target", "sign_in", "pending")}
+            name: {key: ({k: v for k, v in value.items() if k != "id"} if key == "attempt" else value)
+                   for key, value in status.items() if key not in omit
+                   and not (key == "attempt" and name == "claude")}
             for name, status in fields["providers"].items()
         }}
     try:
@@ -1446,10 +1527,10 @@ async def pass_through(request: Request, device_id: str, path: str):
     if len(body) > route.body_limit:
         return refuse("too_large")
     allowed = []
-    if route.pattern in ("providers/chatgpt/login", "providers/claude/check"):
+    if route.pattern in ("providers/chatgpt/login", "providers/claude/check", "providers/claude/login"):
         if target.split("/")[1] not in providers:
             return refuse("disabled")
-        if route.pattern == "providers/claude/check" or _fields(body).get("action") != "cancel":
+        if route.pattern != "providers/chatgpt/login" or _fields(body).get("action") != "cancel":
             await run_sync(_throttle, uid, route.pattern, 10)
     if route.answer == "stream" and route.body:
         payload = _fields(body)
@@ -1469,6 +1550,42 @@ async def pass_through(request: Request, device_id: str, path: str):
     if line is None:
         return refuse("device_offline")
 
+    # Recheck after the last await. From here through admission a legacy
+    # account switch cannot overtake the request on its way to the computer.
+    login = route.pattern == "providers/chatgpt/login" and _fields(body).get("action") == "start"
+    repair = route.pattern == "doctor/repair" and _fields(body).get("id") in ("chatgpt.switch", "chatgpt.login")
+    if login and line.instance and _fields(body).get("instance") != line.instance:
+        return refuse("sign_in_changed")
+    if (login or repair) and not line.sign_in_check and line.providers.get("chatgpt", {}).get("state") in ("ready", "limited"):
+        return refuse("sign_in_changed")
+    placing = route.pattern in _STARTS and request.method in ("POST", "PATCH")
+    if placing:
+        fields = _fields(body)
+        if request.method == "PATCH":
+            changes = fields.keys() - {"proof", "sign_in"}
+            placing = route.pattern == "planned/{task}" and not (
+                changes == {"enabled"} and fields.get("enabled") is False
+                or changes == {"project_instructions"} and isinstance(fields.get("project_instructions"), str))
+        elif route.pattern == "agent" and fields.get("recover_only") is True:
+            placing = False
+        elif route.pattern.endswith("/git/checks"):
+            placing = fields.get("on") is not False
+    if placing:
+        # A program that compares by itself also knows what one of before had reported of the same account.
+        code = "" if line.sign_in_check and "sign_in" in fields else _other_account(
+            line, providers, fields.get("sign_in"), fields.get("model_id"))
+        if code and "sign_in" not in fields:
+            code = "page_outdated"
+        if code:
+            if allowed:
+                _withdraw(uid, device_id, allowed, over=False)
+            # Only the chat itself says that it is not looking for an earlier answer. What waits for the
+            # computer leaves it out and would take an event stream for a message that arrived.
+            if code == "page_outdated" and route.pattern == "agent" and fields.get("recover_only") is False:
+                log(f"200:{code}")
+                return outdated(request_language(request))
+            return refuse(code)
+        line.placing += 1
     exchange = None
     gone = asyncio.ensure_future(until_gone(request.receive))
     try:
@@ -1492,6 +1609,8 @@ async def pass_through(request: Request, device_id: str, path: str):
             await exchange.close()
         raise
     finally:
+        if placing:
+            line.placing -= 1
         gone.cancel()
         await asyncio.gather(gone, return_exceptions=True)
     if allowed and not isinstance(response, RelayResponse) and not (route.pattern == HOLD and response.status_code < 400):

@@ -11,6 +11,8 @@ window.App.connectDetails = Object.freeze({
   login_expired: "The link expired. Try again.",
   network_unreachable: "Check the computer’s internet connection and try again.",
   claude_api: "Claude Code needs a paid plan. An API key won’t work.",
+  claude_models_unconfirmed: "You’re signed in to Claude Code. The models couldn’t be confirmed yet.",
+  claude_plan_unknown: "Claude Code is signed in, but Connect can’t confirm a paid Claude plan. Check your plan or choose another account.",
   claude_free: "Use a paid Claude plan that includes Claude Code.",
   claude_missing: "Claude Code is missing. Install it on this computer.",
   update_manual: "Update Claude Code where you installed it.",

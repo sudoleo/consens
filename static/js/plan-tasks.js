@@ -133,8 +133,17 @@
     return t(WHY[item.off] || "It cannot run like this any more. Look at how it is set up.", where);
   }
 
-  // What helps: "resume", another "folder", a look at how it is set up ("change"), or nothing that can be done here.
-  function remedy({ off }) {
+  // What stands in the way of a task or of a helper of it, "" for nothing.
+  function problemText(item) {
+    if (item.off || !item.helper) return item.off ? offText(item) : "";
+    const where = { computer: item.computer, provider: App.connect?.PROVIDERS[item.helper]?.name || "", account: App.connect?.devices().find(({ id }) => id === item.device)?.providers[item.helper]?.account || "" };
+    return t(where.account ? "A helper with {provider} couldn’t start. You haven’t confirmed the account {account} on {computer} for this task yet."
+      : "A helper with {provider} couldn’t start. You haven’t confirmed its account on {computer} for this task yet.", where);
+  }
+
+  // What helps: "resume", another "folder", a look at how it is set up ("change"), to "confirm" an account, or nothing that can be done here.
+  function remedy({ off, helper }) {
+    if (!off) return helper ? "confirm" : "";
     if (["folder_unknown", "folder_changed", "access_changed"].includes(off)) return "folder";
     if (["access_denied", "device_unknown", "chat_gone", "chat_damaged", "account_changed", "account_unsure"].includes(off)) return "resume";
     return ["disk_full", "not_saved"].includes(off) ? "" : "change";
@@ -150,7 +159,8 @@
       const MISSED = {
         offline: "Missed: {computer} had no connection.", busy: "Missed: its chat was still busy.",
         undecided: "Missed: first choose one of the answers in its chat.", goes_on: "Missed: an answer in its chat was still to continue after a limit.", interrupted: "Missed: consens on {computer} was restarting.", too_late: "Missed: it couldn’t begin in time.",
-        signing_in: "Missed: {provider} on {computer} wasn’t ready in time.", disk_full: "Missed: {computer} had no space left.", not_saved: "Missed: {computer} couldn’t save anything.",
+        signing_in: "Missed: {provider} on {computer} wasn’t ready in time.", claude_models_unconfirmed: "Missed: Claude on {computer} couldn’t confirm your models in time. If that stays so, open Claude in Settings under Connections.",
+        disk_full: "Missed: {computer} had no space left.", not_saved: "Missed: {computer} couldn’t save anything.",
       };
       return t(MISSED[run.code] || "Missed: {computer} was off or asleep.", where);
     }
@@ -160,6 +170,7 @@
       session_uncertain: "The answer broke off. Check what changed before you continue.",
       limit_reached: run.resets ? "Your plan was used up until {time}." : "Your plan was used up.", signed_out: "{provider} was signed out on {computer}.", folder_gone: "Its folder was not there.",
       model_unavailable: "The model was unavailable.", interrupted: "consens on {computer} stopped while it was running.", disk_full: "{computer} has no space left.",
+      claude_models_unconfirmed: "Claude on {computer} couldn’t confirm your models. If that stays so, open Claude in Settings under Connections.",
       not_eligible: "This plan can’t be used here.", hold_timeout: "Nobody decided whether the work goes on.",
       provider_busy: "{provider} wasn’t responding.", declined: "The safeguards of {provider} stopped the answer.", cut_short: "The answer got too long.",
       program_outdated: "This model needs a newer Claude Code on {computer}.",
@@ -182,8 +193,9 @@
       folder_gone: "This folder is no longer there.", access_changed: "Its chat has less access now. Choose the folder again.", chat_unsigned: "This chat can’t get more access. Plan the task on the page Scheduled.",
       chat_gone: "Its chat was deleted.", chat_damaged: "A file of its chat is damaged on {computer}.", task_unknown: "This task no longer exists.", disk_full: "{computer} has no space left.",
       account_changed: "Another account may be signed in on {computer} now. Resume the task if it is to run with that one.", account_unsure: "It is unclear right now which account is signed in on {computer}. Try again in a moment.",
+      claude_models_unconfirmed: "Claude on {computer} couldn’t confirm your models. If that stays so, open Claude in Settings under Connections.",
       signed_out: "Your plan is signed out on {computer}. Sign in there first.", folder_changed: "Another folder is in its place now. Choose the folder again.",
-      not_saved: "{computer} couldn’t save that yet. The task doesn’t run for now, and consens keeps trying to save it.", task_changed: "Reopen the task and try again.",
+      not_saved: "{computer} couldn’t save that yet. The task doesn’t run for now, and consens keeps trying to save it.", task_changed: "The task was changed just now. Take another look at it.",
       source_unreadable: "Choose a project with a readable Git commit and its own .git folder.",
       run_unknown: "This run is no longer on {computer}.", run_unreadable: "consens can’t read this run on {computer}.",
     };
@@ -193,6 +205,7 @@
   // --- What the computer is asked to do ----------------------------------------------
 
   async function signed(device, method, path, body, current) {
+    body = { sign_in: App.connect.signIn?.(device), ...body };
     if (!(await App.connectAccess.ready(device)) || (current && !(await current()))) return null;
     const { task } = await App.connect.ask(device, method, path, body, { sign: true });
     App.planSchedules.put(device, task);
@@ -201,6 +214,7 @@
 
   // Resolves to null when the user did not allow this browser or the provider.
   async function save({ device, plan, id, change = false, body }) {
+    body = { sign_in: App.connect.signIn?.(device), ...body };
     if (App.aiConsent && !(await App.aiConsent.ensure({ certain: true, plan: App.connect.PROVIDERS[plan].name }))) return null;
     return change ? signed(device, "PATCH", `/planned/${id}`, body) : signed(device, "POST", "/planned", { ...body, id });
   }
@@ -218,6 +232,13 @@
   const at = item => `/planned/${item.id}`;
   const runNow = item => tried(item, () => signed(item.device, "POST", `${at(item)}/run`, { request: newId() }));
   const resume = (item, current) => tried(item, () => signed(item.device, "PATCH", at(item), { enabled: true }, current));
+  // For the helpers of a task. One that ran already has no next run in which they could work.
+  const confirm = item => tried(item, async () => {
+    const task = await signed(item.device, "PATCH", at(item), { confirm: true });
+    if (task && item.over) return signed(item.device, "POST", `${at(item)}/run`, { request: newId() });
+    if (task) App.toast?.({ message: t("Confirmed. The next run can use the helper.") });
+    return task;
+  });
   const set = (item, values) => tried(item, () => signed(item.device, "PATCH", at(item), values));
   // Neither needs a signature: they only end something.
   const pause = item => tried(item, async () => {
@@ -702,5 +723,5 @@
   }
   App.planSchedules.subscribe(draw);
 
-  App.planTasks = Object.freeze({ card, control, endText, targets, offText, remedy, runText, repeats, scheduleOf, scheduleText, runNow, pause, resume, remove, set, openRun, takeable, takenText });
+  App.planTasks = Object.freeze({ card, control, endText, targets, problemText, remedy, runText, repeats, scheduleOf, scheduleText, runNow, pause, resume, confirm, remove, set, openRun, takeable, takenText });
 })();

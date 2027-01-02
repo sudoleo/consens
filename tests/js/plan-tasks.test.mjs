@@ -21,7 +21,7 @@ const task = (extra = {}) => ({
 const done = { at: ago(2), due: ago(2), state: "done", text: "Three issues are open." };
 
 function boot({ withChecker = false, confirmed = true, tasks = [], plans = true, online = true, most = "folder", watches = [], ready = true, answer = null, consent = true, stored = null, telegram = { configured: false }, reviewer = "", theirs = null, asks = false } = {}) {
-  const device = { id: "d1", name: "MacBook", online, schedules: Boolean(theirs), plans, takes: Boolean(theirs), access: 1, providers: { claude: { state: "ready", models: [{ id: "sonnet" }, { id: "opus", first: true }] } } };
+  const device = { id: "d1", name: "MacBook", online, schedules: Boolean(theirs), plans, takes: Boolean(theirs), access: 1, providers: { claude: { state: "ready", models: [{ id: "sonnet" }, { id: "opus", first: true }] }, chatgpt: { state: "ready", account: "me@example.org", models: [] } } };
   const state = { tasks: structuredClone(tasks), calls: [], tell: () => {} };
   const lane = { status: "ready", most, asking: "", key: { state: "allowed" }, folders: [{ id: "f1", name: "site", place: "~/site", gone: false }, { id: "f2", name: "old", place: "~/old", gone: true }] };
   const ask = vi.fn(async (id, method, path, body, options = {}) => {
@@ -313,6 +313,53 @@ describe("tasks of the user's own plan", () => {
     await vi.waitFor(() => expect(it.$$(".wd-detail-actions button").map(text)).toContain("Pause"));
   });
 
+  it("leads from a helper that could not start to its account, and keeps the task going", async () => {
+    const ran = { ...done, helper: "chatgpt", quiet: true };
+    const it = boot({ tasks: [task({ chat: CHAT, helper: "chatgpt", runs: [ran] })], answer: async (method, _path, body) => {
+      if (method === "PATCH" && body.confirm) Object.assign(it.state.tasks[0], { helper: "" });
+    } });
+    await it.page();
+    const why = "A helper with ChatGPT couldn’t start. You haven’t confirmed the account me@example.org on MacBook for this task yet.";
+    expect(text(it.$(".aw-row.is-new .aw-line"))).toBe(why);
+    // Not its chat: the button is here.
+    await it.opened(ID);
+    expect(it.window.openBookmark).not.toHaveBeenCalled();
+    expect(text(it.$(".wd-problem-text"))).toBe(why);
+    expect(text(it.$(".wd-find-late"))).toBe("A helper with ChatGPT didn’t start.");
+    expect(it.$$(".wd-detail .is-primary").map(text)).toEqual(["Confirm account"]);
+    expect(it.$$(".wd-detail-actions button").map(text)).toEqual(["Open chat", "Run now", "Pause"]);
+    it.press(".wd-problem button", "Confirm account");
+    await vi.waitFor(() => expect(it.$$(".wd-problem")).toEqual([]));
+    expect([it.sent("PATCH").map(call => call[2]), it.sent("POST")]).toEqual([[{ confirm: true }], []]);
+    expect(text(it.$(".toast"))).toContain("Confirmed. The next run can use the helper.");
+    expect(it.App.planSchedules.attention(it.App.planSchedules.items()[0])).toBe("");
+  });
+
+  it("confirms the helper of a task that ran once and runs it again at once", async () => {
+    const it = boot({ tasks: [task({ enabled: false, over: true, next: null, helper: "chatgpt", when: { every: "once", at: ago(2) }, runs: [{ ...done, helper: "chatgpt" }] })], answer: async (method, _path, body) => {
+      if (method === "PATCH" && body.confirm) Object.assign(it.state.tasks[0], { helper: "" });
+    } });
+    await it.page();
+    await it.opened(ID);
+    expect(it.$$(".wd-detail-actions button").map(text)).toEqual([]);
+    it.press(".wd-problem button", "Confirm and run again");
+    await vi.waitFor(() => expect(it.sent("POST").map(([, path]) => path)).toEqual([`/planned/${ID}/run`]));
+    expect(it.sent("PATCH").map(call => call[2])).toEqual([{ confirm: true }]);
+    await vi.waitFor(() => expect(text(it.$(".wd-detail-status"))).toContain("Running now"));
+  });
+
+  it("does not run it again when the account was not confirmed", async () => {
+    const it = boot({ tasks: [task({ enabled: false, over: true, next: null, helper: "chatgpt", when: { every: "once", at: ago(2) }, runs: [done] })], answer: async method => {
+      if (method === "PATCH") throw Object.assign(new Error("no"), { code: "signed_out" });
+    } });
+    await it.page();
+    await it.opened(ID);
+    it.press(".wd-problem button", "Confirm and run again");
+    await vi.waitFor(() => expect(it.$(".toast")).toBeTruthy());
+    expect(it.sent("POST")).toEqual([]);
+    expect(it.$$(".wd-problem button").map(text)).toEqual(["Confirm and run again"]);
+  });
+
   it("has a folder that was replaced chosen again, also when it is the same one", async () => {
     const it = boot({ tasks: [task({ enabled: false, off: "folder_changed", next: null })],
       answer: async (method, _path, body) => { if (method === "PATCH" && !body.project?.again) throw Object.assign(new Error("no"), { code: "folder_changed" }); } });
@@ -375,6 +422,9 @@ describe("tasks of the user's own plan", () => {
     expect(said({ state: "missed", code: "goes_on" })).toBe("Missed: an answer in its chat was still to continue after a limit.");
     expect(said({ state: "missed", code: "asleep" })).toBe("Missed: MacBook was off or asleep.");
     expect(said({ state: "failed", code: "task_changed" })).toBe("The task was changed before this run could begin.");
+    // Nothing says that the model is gone, and this is where it can be looked at.
+    expect(said({ state: "missed", code: "claude_models_unconfirmed" })).toBe("Missed: Claude on MacBook couldn’t confirm your models in time. If that stays so, open Claude in Settings under Connections.");
+    expect(said({ state: "failed", code: "claude_models_unconfirmed" })).toBe("Claude on MacBook couldn’t confirm your models. If that stays so, open Claude in Settings under Connections.");
   });
 
   it("lets a reviewer be chosen beside whose limit it uses, and tells of news only if wanted", async () => {

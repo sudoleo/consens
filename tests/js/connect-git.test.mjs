@@ -20,14 +20,14 @@ const settle = async () => { for (let i = 0; i < 6; i += 1) await new Promise((r
 const WHOLE = { status: "succeeded", request: "r1", chat: "1".repeat(32), by: "Anthropic", read: 1, total: 1, left: [], part: [], changed: 0 };
 
 function boot({ cloud = false, stand = STAND, pull = null, able = true, allowed = true, changes = [FILE.path], checker = "", author = "claude", blocked = {}, depths = ["work"] } = {}) {
-  const state = { stand, pull, asked: [], said: [], body: null, git: able, allowed, tell: null, live: { known: true, done: false }, refuse: null };
+  const state = { stand, pull, asked: [], said: [], body: null, git: able, allowed, tell: null, live: { known: true, done: false }, refuse: null, signIn: "g1.c1" };
   const { window, document } = loadScripts(["static/js/line-notes.js", "static/js/changed-files-gate.js", "static/js/line-selection.js", "static/js/file-diff.js", "static/js/project-changes.js", "static/js/connect-whole.js", "static/js/connect-fix.js", "static/js/connect-git.js", ...(cloud ? ["static/js/agent-github.js"] : [])], {
     body: '<div id="panel"></div>',
     before(win) {
       win.open = vi.fn();
       win.App = {
         t: (text, values = {}) => text.replace(/\{(\w+)\}/g, (_, name) => values[name]),
-        connect: { subscribe: (listener) => { state.tell = listener; }, user: () => "one", chat: (id) => { const [, device, chat] = id.split("_"); return { device, chat }; }, project: () => ({ access: "folder", id: "1".repeat(12) }), devices: () => [{ id: MAC, online: true, git: state.git }], depths: () => depths, allowed: () => ["claude", "chatgpt"], PROVIDERS: { claude: { name: "Claude", maker: "Anthropic" }, chatgpt: { name: "ChatGPT", maker: "OpenAI" } }, planOf: () => "claude", otherPlan: plan => (plan === "claude" ? "chatgpt" : "claude"), author: () => author, blocked: (_, plan) => blocked[plan] || null,
+        connect: { subscribe: (listener) => { state.tell = listener; }, user: () => "one", chat: (id) => { const [, device, chat] = id.split("_"); return { device, chat }; }, project: () => ({ access: "folder", id: "1".repeat(12) }), devices: () => [{ id: MAC, online: true, git: state.git }], depths: () => depths, allowed: () => ["claude", "chatgpt"], PROVIDERS: { claude: { name: "Claude", maker: "Anthropic" }, chatgpt: { name: "ChatGPT", maker: "OpenAI" } }, planOf: () => "claude", otherPlan: plan => (plan === "claude" ? "chatgpt" : "claude"), author: () => author, signIn: () => state.signIn, blocked: (_, plan) => blocked[plan] || null,
           ask: vi.fn(async (device, method, path, body, options) => {
             if (method === "GET") return state.live;
             state.asked.push([method, path.slice(path.search(/\/(git|requests)/)), body, options?.sign]);
@@ -1119,7 +1119,7 @@ describe("App.connectGit", () => {
     press("Have ChatGPT check the whole change");
     await settle();
     const [asked] = state.asked.filter(([, path]) => path === "/git/review");
-    expect(asked).toEqual(["POST", "/git/review", { repository: "", model_id: "plan:chatgpt:one", client_request_id: asked[2].client_request_id }, true]);
+    expect(asked).toEqual(["POST", "/git/review", { repository: "", model_id: "plan:chatgpt:one", client_request_id: asked[2].client_request_id, sign_in: "g1.c1" }, true]);
     expect(part("review").textContent).toContain("ChatGPT is checking the whole change…");
     press("Stop");
     expect(state.asked.at(-1).slice(0, 2)).toEqual(["POST", "/requests/r1/stop"]);
@@ -1218,7 +1218,7 @@ describe("App.connectGit", () => {
     button().click();
     await settle();
     const sent = state.asked.filter(([, path]) => path === "/git/checks");
-    expect(sent).toEqual([["POST", "/git/checks", { repository: "", on: true, number: 12, timezone: expect.any(String), check: undefined, words: "Checks of pull request #12 failed. Find out why, fix it and push." }, true]]);
+    expect(sent).toEqual([["POST", "/git/checks", { repository: "", on: true, number: 12, timezone: expect.any(String), check: undefined, sign_in: "g1.c1", words: "Checks of pull request #12 failed. Find out why, fix it and push." }, true]]);
     expect(button().getAttribute("aria-checked")).toBe("true");
     expect(part("pull").textContent).toContain("1 of 3 tries used.");
     expect([...part("pull").querySelectorAll("button")].map((node) => node.textContent)).toEqual(["Fix failed checks automatically"]);

@@ -178,8 +178,8 @@ public static class ConsensHands {
   static readonly string PromptFile = Environment.GetEnvironmentVariable("CONSENS_PROMPT");
   static uint LocalPrompt() {
     if (!File.Exists(PromptFile)) return 0;
-    uint pid;
-    try { if (uint.TryParse(File.ReadAllText(PromptFile), out pid)) return pid; }
+    int pid;
+    try { if (int.TryParse(File.ReadAllText(PromptFile), out pid)) return pid < 0 ? 0 : (uint)pid; }
     catch (IOException) { }
     return uint.MaxValue;
   }

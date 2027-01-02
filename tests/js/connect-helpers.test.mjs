@@ -725,6 +725,17 @@ describe("App.connectHelpers", () => {
     expect(unread()).toContain("And in euros.");
   });
 
+  it("says of a helper whose account nobody confirmed where that is done, in its row and when it is opened", async () => {
+    const turn = { client_request_id: "req-1", consensus: "", status: "failed", agent_failure: { code: "helper_account" }, agent_activity: [] };
+    const { tell, dialog, rows } = working({ conversation: { turns: [turn], running: null } });
+    await settled();
+    tell(helper(1, "failed", { code: "helper_account" }));
+    await settled();
+    const words = "Account not confirmed. Open the task under Scheduled.";
+    expect(rows.querySelector(".helper-words").textContent).toContain(words);
+    expect(dialog.querySelector(".helper-note").textContent).toBe(words);
+  });
+
   it("knows a message by its id when the helper read it and ended before the computer's answer came", async () => {
     let answer;
     const { window, state, write, dialog, drawn } = working({ notes: () => new Promise((resolve) => { answer = resolve; }) });

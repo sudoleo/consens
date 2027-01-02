@@ -1389,9 +1389,8 @@
     } else redraw();
     let turn = null, code = "";
     try {
-      const headers = { Authorization: `Bearer ${await window.auth.currentUser.getIdToken()}`, "Content-Type": "application/json" };
       const response = await App.connect.fetch(`/agent/chats/${encodeURIComponent(chatId)}/turns/${encodeURIComponent(turnId)}/pick`,
-        { method: "POST", headers, body: JSON.stringify({ answer, checks }) });
+        { method: "POST", auth: true, body: JSON.stringify({ answer, checks }) });
       const data = await response.json();
       if (response.ok) turn = data.turn;
       else code = data.code;
@@ -2041,7 +2040,9 @@
   }
   // Retry sends the failed message again, as a new turn in the same chat,
   // with its files and the model now selected (so a busy model can be swapped).
+  const shownPlans = () => App.connect?.devices?.();
   async function retryFailed() {
+    const shown = shownPlans();
     const context = registry.visible();
     if (chatSide() && !App.connect.fresh()) {
       // Two reopened chats both have a null visible run. The same chat
@@ -2058,7 +2059,7 @@
       if (blocker) return App.toast?.({ message: blocker.message });
     }
     if (context?.config.executionMode === 'agent' && ['failed', 'canceled'].includes(context.status) && !stoppedByHand(context)) {
-      return send(null, { retry: {
+      return send(null, { shown, retry: {
         runId: context.runId, question: context.question, basis: context.basis,
         temporaryToken: context.metadata.temporaryToken || "",
         chatId: context.metadata.requestSent ? context.metadata.chatId : null,
@@ -2078,7 +2079,7 @@
     const turn = basis?.currentTurn;
     if (!basis?.chatId || turn?.status !== 'failed') return;
     if (turn.agent_settings?.several) App.connectSeveral?.again(turn.agent_settings.several, turn.agent_settings.device_id);
-    return send(null, { retry: {
+    return send(null, { shown, retry: {
       question: basis.question, basis, chatId: basis.chatId, bookmarkId: basis.bookmarkId,
       fileIds: turn.agent_settings?.file_ids || [], attachmentMeta: turn.attachments || [], dictated: turn.agent_settings?.dictated === true, answers: turn.agent_settings?.answers,
       googleSelection: turn.agent_settings?.google_selection || null, googleDataConsent: App.agentGoogle?.consent?.() === true,
@@ -2108,6 +2109,7 @@
       App.showPopup?.("This works once the running answer is finished.");
       return;
     }
+    const shown = shownPlans();
     bringing.add(chatId);
     try {
       // This answer's own choice, and one under way in the chat's newest turn: the message would go on without it.
@@ -2118,7 +2120,7 @@
       const basis = registry.getSelectedConversationBasis();
       if (busy() || taking.has(basis?.turnId) || !basis?.chatId || basis.chatId !== chatId || basis.continuationUnavailable) return;
       stay();
-      await send(null, { retry: {
+      await send(null, { shown, retry: {
         question, basis, chatId, bookmarkId: basis.bookmarkId, alone: true,
         fileIds: [], attachmentMeta: [], googleSelection: null, googleDataConsent: App.agentGoogle?.consent?.() === true,
       } });
@@ -2682,7 +2684,7 @@
   // Its id is made here, before it is sent: what the run read is known by it,
   // however the answer to the POST fared, and the same one sent again counts once.
   const newNote = () => crypto.randomUUID().replaceAll("-", "").slice(-12);
-  const savedItem = item => ({ text: item.text, state: item.state, noteId: item.noteId, ...heard(item),
+  const savedItem = item => ({ sign_in: item.sign_in, text: item.text, state: item.state, noteId: item.noteId, ...heard(item),
     ...(item.afterAnswer ? { afterAnswer: true } : {}),
     ...(item.unsure || item.state === "sending" || item.state === "leaving" ? { unsure: true } : {}), ...(item.files ? { files: true } : {}),
     ...(item.fileIds ? { fileIds: item.fileIds } : {}), ...(item.read ? { read: true } : {}), ...(item.request ? { request: item.request } : {}) });
@@ -2720,7 +2722,7 @@
     const gone = sentNotes();
     return (Array.isArray(saved) ? saved : [])
       .filter(item => item && typeof item.text === "string" && item.text.trim() && (includeWithdrawn || gone.get(item.noteId || item.id) !== WITHDRAWN))
-      .map(item => ({ key: ++queueSerial, text: item.text, state: ["waiting", "now"].includes(item.state) ? "waiting" : "queued", back: true, waits: 0,
+      .map(item => ({ key: ++queueSerial, sign_in: item.sign_in, text: item.text, state: ["waiting", "now"].includes(item.state) ? "waiting" : "queued", back: true, waits: 0,
         noteId: [item.noteId, item.id].find(id => typeof id === "string" && id) || newNote(),
         ...(Array.isArray(item.spoken) ? heard(item) : {}),
         ...(item.afterAnswer === true ? { afterAnswer: true, tried: true } : {}),
@@ -2788,7 +2790,7 @@
   }
   // ``now`` (Ctrl/Cmd+Enter, app-init.js): the message breaks off what runs.
   // In an empty field the shortcut is the "Send now" of the waiting rows.
-  async function steer({ now = false, afterAnswer = false } = {}) {
+  async function steer({ now = false, afterAnswer = false, shown = shownPlans() } = {}) {
     if (afterAnswer && (now || !canQueue())) return false;
     const context = registry.opening() ? null : registry.visible();
     const input = questionField();
@@ -2863,7 +2865,7 @@
       text = App.quote.withLines(text);
       App.lineNotes.clear();
     }
-    const item = { key: ++queueSerial, text, ...heard({ spoken }), state: "queued", noteId: newNote(), sent: Date.now(), goes: true, ...(now ? { now: true } : {}), ...(files.length ? { files, fileIds, fileNames: available.payload.map(file => file.name), tried: true } : {}),
+    const item = { key: ++queueSerial, sign_in: App.connect?.signIn?.(planRun(context), shown), text, ...heard({ spoken }), state: "queued", noteId: newNote(), sent: Date.now(), goes: true, ...(now ? { now: true } : {}), ...(files.length ? { files, fileIds, fileNames: available.payload.map(file => file.name), tried: true } : {}),
       ...(afterAnswer ? { afterAnswer: true, tried: true } : {}),
       // Too long for the running response: a question of its own after it.
       ...(quoted && text.length > NOTE_CHARS ? { tried: true } : {}) };
@@ -2976,7 +2978,7 @@
       const words = ids ? { image_text: item.text, file_ids: ids } : { text: item.text };
       posted = true;
       const response = await chatFetch(notesUrl(context), { method: "POST",
-        body: JSON.stringify({ ...words, note_id: item.noteId, ...(item.spoken?.length ? { dictated: true } : {}), ...(item.answers?.length ? { answers: item.answers } : {}),
+        body: JSON.stringify({ ...words, sign_in: item.sign_in || (planRun(context) ? "." : undefined), note_id: item.noteId, ...(item.spoken?.length ? { dictated: true } : {}), ...(item.answers?.length ? { answers: item.answers } : {}),
           // At consens the open questions stand on the list entry; a computer knows its chat's.
           ...(!item.answers?.length || planRun(context) ? {} : { bookmark_id: context.bookmark.id }), ...(item.now ? { now: true } : {}) }),
         headers });
@@ -3281,7 +3283,7 @@
     const queue = queueOf(context);
     const another = sentNotes().has(noteId);
     const replace = replacement && !another && registry.isExecuting(context.runId);
-    const next = replace ? { key: ++queueSerial, state: "queued", noteId: newNote(), text: replacement, ...heard({ spoken }),
+    const next = replace ? { key: ++queueSerial, state: "queued", noteId: newNote(), sign_in: item.sign_in, text: replacement, ...heard({ spoken }),
       ...(item.files ? { files: item.files, fileIds: item.fileIds, fileNames: item.fileNames, bare: item.bare } : {}),
       ...(item.afterAnswer ? { afterAnswer: true, tried: true } : {}),
       ...(item.files || replacement.length > NOTE_CHARS ? { tried: true } : {}) } : null;
@@ -3733,7 +3735,7 @@
     const timezone = deviceTimezone();
     if (device) {
       if (App.connectSeveral?.on?.()) return;
-      destinations.set(item, { ...settings, timezone, files, device, project: config.planProject,
+      destinations.set(item, { ...settings, timezone, files, device, sign_in: item.sign_in, project: config.planProject,
         ...App.connectAccess?.asCopy(config.ownCopy), check: metadata.check });
     } else {
       if (isPlanId(pick.model_id) || App.agentGoogle?.selection?.() || App.agentGoogle?.consent?.()) return;
@@ -3907,6 +3909,8 @@
         App.dictated.set(input, dictated);
         if (notes) App.quote.set(App.quote.both(App.quote.snapshot(), notes));
         input.dispatchEvent(new Event("input", { bubbles: true }));
+        // Two notes written on opposite sides of a switch must not travel together.
+        if (left.some(item => item.sign_in !== left[0].sign_in)) return;
         following = { text: words, id: followUpId(left), notes: left.map(item => item.noteId), items: left };
         window.sendQuestion?.({ unasked: true });
       }, 0);
@@ -5984,7 +5988,7 @@
     const first = basis?.bookmarkId ? {} : { ...(metadata.chatId ? { chat: metadata.chatId } : {}), ...(projectId ? { project_id: projectId } : {}), ...(mcpServers ? { servers: mcpServers } : {}) };
     if (!(await App.connectOutbox.put(chat, { id: context.requestIdentity, chatReviewers: metadata.chatReviewers, text: context.question, files, model_id, reasoning_effort: reasoning_effort || "default",
       timezone: deviceTimezone(), tried: metadata.requestSent === true && !after, ...(after ? { after, busy: true } : {}), ...first, ...heard(metadata),
-      ...(own ? { check: metadata.check, device: own, project: context.config.planProject, coordinates: context.config.coordinates, ...App.connectAccess?.asCopy(context.config.ownCopy), ...(context.config.autoWorkspace ? { auto_workspace: true } : {}) } : { body: metadata.asks }),
+      ...(own ? { sign_in: metadata.sign_in, check: metadata.check, device: own, project: context.config.planProject, coordinates: context.config.coordinates, ...App.connectAccess?.asCopy(context.config.ownCopy), ...(context.config.autoWorkspace ? { auto_workspace: true } : {}) } : { body: metadata.asks }),
       ...(fileIds.length ? { fileIds, meta: metadata.uploadedFiles || context.attachmentMeta } : {}) }))) return false;
     if (!registry.isAuthCurrent(context)) return true;
     // The row over the field has the message now, so the thread is the saved one.
@@ -6078,14 +6082,14 @@
     // to whatever chat was opened meanwhile.
     App.attachments?.detachForMessage?.(originals);
   }
-  async function send(recovery = null, { retry = null, paused = null } = {}) {
+  async function send(recovery = null, { retry = null, paused = null, shown = shownPlans() } = {}) {
     // A queued message may arrive while the handoff script or the file list
     // loads. As with opening a chat, its automatic redraw waits for our choice.
-    if (!recovery && !following && moving()) return registry.choose(openChat(), () => sendMessage(recovery, retry, paused));
-    return sendMessage(recovery, retry, paused);
+    if (!recovery && !following && moving()) return registry.choose(openChat(), () => sendMessage(recovery, retry, paused, shown));
+    return sendMessage(recovery, retry, paused, shown);
   }
 
-  async function sendMessage(recovery, retry, paused) {
+  async function sendMessage(recovery, retry, paused, atClick) {
     if (recovery) return recoverAnswer(recovery);
     if (!canUse()) {
       // A guest is asked in the login dialog; an account
@@ -6133,6 +6137,8 @@
     // The user's own plan: the chat, its files and the answer stay on their
     // computer, and nobody at consens reviews them.
     const own = isPlanId(settings.model_id) ? App.connect?.entry?.(settings) : null;
+    const queued = paused?.item || (!retry && following?.text === draft && following.items[0]);
+    const sign_in = queued ? queued.sign_in || "." : App.connect?.signIn?.(own?.device_id, atClick);
     // A project prompt, upload or token refresh can outlive the visible chat.
     const check = own && own.plan !== "auto" ? App.planChecker?.wish?.(own.plan, own.device_id) ?? null : null;
     const lineup = own && own.plan !== "auto" && App.planReview?.lineup?.();
@@ -6190,7 +6196,7 @@
       let refusal = "";
       const stored = await App.connectOutbox.put(home || "", { chatReviewers, text: question, ...heard({ spoken, answers }), files: selected?.payload ?? window.getAttachmentsPayload?.() ?? [], model_id: settings.model_id,
         reasoning_effort: settings.reasoning_effort || "default", timezone: deviceTimezone(), ...(projectId ? { project_id: projectId } : {}),
-        ...(own ? { check, device: own.device_id, project, ...(leads ? { coordinates: true } : App.connectAccess?.asCopy(App.connectAccess.ownCopy(own.device_id, home || "", project))),
+        ...(own ? { sign_in, check, device: own.device_id, project, ...(leads ? { coordinates: true } : App.connectAccess?.asCopy(App.connectAccess.ownCopy(own.device_id, home || "", project))),
           ...(!leads && project && App.connectAccess?.autoWorkspace?.(own.device_id, home || "", project) ? { auto_workspace: true } : {}) }
           : { body: askBody({ bookmarkId: basis?.bookmarkId || newBookmark(), settings, reviewerMode, comparisonModels, projectId }), ...(servers ? { servers } : {}) }) },
         { refused: message => { refusal = message; } })
@@ -6301,7 +6307,7 @@
             ...(several.length ? { several: several.map(entry => ({ model_id: entry.model_id, label: entry.label,
               reasoning_effort: effortFor(entry, settings.reasoning_effort) })) } : {}) },
           // unsent: until the request goes out (composer-drafts.js).
-          metadata: { chatReviewers, check, lineup, unsent: true, ...heard({ spoken, answers }), ...(basis && answers.length ? { settles: answers } : {}), draftQuestion: paused ? "" : draft, quotedContext: retry || paused ? '' : App.quote?.snapshot?.() ?? App.quote?.text?.() ?? '',
+          metadata: { sign_in, chatReviewers, check, lineup, unsent: true, ...heard({ spoken, answers }), ...(basis && answers.length ? { settles: answers } : {}), draftQuestion: paused ? "" : draft, quotedContext: retry || paused ? '' : App.quote?.snapshot?.() ?? App.quote?.text?.() ?? '',
             ...(retry ? { fileIds: retry.fileIds } : {}), ...(replaces ? { replaces } : {}), ...(undecided ? { undecided } : {}), ...(waited ? { sends: waited.notes } : {}),
             ...(nextPaused ? { nextPaused } : {}),
             ...(temporaryToken ? { temporaryToken } : {}),
@@ -6483,7 +6489,7 @@
       context.consensus.status = "streaming";
       registry.update(context.runId, () => {});
       let body = {
-        ...context.metadata.asks, chat_id: chatId, question, client_request_id: context.requestIdentity,
+        ...context.metadata.asks, ...(own && { sign_in }), chat_id: chatId, question, client_request_id: context.requestIdentity,
         recover_only: Boolean(recovery),
         ...(spoken.length ? { dictated: true } : {}),
         ...(answers.length ? { answers } : {}),

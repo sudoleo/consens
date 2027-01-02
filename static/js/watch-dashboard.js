@@ -362,7 +362,8 @@
     const { words, own } = sign === 'needs' && last.needs ? { words: last.needs, own: true } : schedules.line(item);
     const group = sign ? 'new' : item.over ? 'ended' : now ? 'today' : !item.enabled ? 'paused' : daysTo(item.next) === 0 ? 'today' : 'upcoming';
     const past = group === 'new' || group === 'ended';
-    const chat = Boolean(item.chat) && ['needs', 'ran', 'failed'].includes(sign);
+    // What a helper needs stands in the panel, not in the chat.
+    const chat = Boolean(item.chat) && ['needs', 'ran', 'failed'].includes(sign) && (sign !== 'needs' || last?.state === 'needs');
     // Another app starts it: where and when, and the way into consens.
     if (item.source !== 'consens' && group !== 'ended') {
       const next = now ? [App.t('Running now')] : item.enabled ? ahead(item.next) : [App.t('Paused')];
@@ -1324,9 +1325,9 @@
         : el('span', 'wd-find-text is-quiet', said ? said.words : App.t(run.state === 'running' ? 'Running now.' : kind === 'missed' ? 'It did not finish.' : 'It ran.')));
       if (run.model) copy.append(data('span', 'wd-find-late', run.requested ? App.t('{model} answered instead of {requested}.', run) : run.model));
       if (run.changed && run.code !== 'source_overtaken' && run.code !== 'source_unreadable') copy.append(el('span', 'wd-find-late', App.t('Local Git commit changed.')));
-      const checked = said && App.planSchedules.checkText(run);
-      if (checked) {
-        const note = el('span', 'wd-find-late', checked);
+      const helper = App.connect?.PROVIDERS?.[run.helper]?.name;
+      for (const words of said ? [helper && App.t('A helper with {provider} didn’t start.', { provider: helper }), App.planSchedules.checkText(run)].filter(Boolean) : []) {
+        const note = el('span', 'wd-find-late', words);
         note.setAttribute('data-i18n-skip', '');
         copy.append(note);
       }
@@ -1476,13 +1477,13 @@
     }
     const more = el('div', 'wd-detail-more');
     // Without its folder it would only be refused.
-    if (!remedy || remedy === 'resume') {
+    if (!remedy || remedy === 'resume' || (remedy === 'confirm' && !item.over)) {
       const run = planButton(item, 'run', 'Run now', App.planTasks.runNow);
       run.disabled = item.away || running;
       more.append(run);
     }
     // A single time is changed or deleted, never paused. What a problem needs stands beside its words.
-    if (!remedy && !item.over && !(item.enabled && item.when?.every === 'once')) more.append(item.enabled ? planButton(item, 'pause', 'Pause', App.planTasks.pause) : resumeButton(item));
+    if ((!remedy || remedy === 'confirm') && !item.over && !(item.enabled && item.when?.every === 'once')) more.append(item.enabled ? planButton(item, 'pause', 'Pause', App.planTasks.pause) : resumeButton(item));
     if (more.childElementCount) box.append(more);
     return box;
   }
@@ -1495,13 +1496,14 @@
     return change;
   }
 
-  // Why it no longer runs, and the one button that helps.
+  // Why it or a helper of it does not run, and the one button that helps.
   function planProblem(item, remedy) {
     const box = el('section', 'wd-problem');
-    const why = el('p', 'wd-problem-text', App.planTasks.offText(item));
+    const why = el('p', 'wd-problem-text', App.planTasks.problemText(item));
     why.setAttribute('data-i18n-skip', '');
     box.append(why);
     if (remedy === 'resume') box.append(resumeButton(item, ' is-primary'));
+    else if (remedy === 'confirm') box.append(planButton(item, 'confirm', item.over ? 'Confirm and run again' : 'Confirm account', App.planTasks.confirm, ' is-primary'));
     else if (remedy) box.append(changePlan(item, 'wd-button is-primary', remedy === 'folder' ? 'Choose a folder' : 'Change', { at: remedy === 'folder' ? 'folder' : '', key: 'remedy' }));
     return box;
   }
@@ -1527,9 +1529,9 @@
     status.append(el('span', 'wd-status-dot ' + (now ? 'is-now' : item.enabled && !item.over ? 'is-on' : 'is-off')), words);
     parts.state.replaceChildren(status);
     const sections = [];
-    const remedy = own && item.off ? App.planTasks.remedy(item) : '';
+    const remedy = own ? App.planTasks.remedy(item) : '';
     if (item.about) sections.push(data('p', 'wd-plan-about', item.about));
-    if (own && item.off) sections.push(planProblem(item, remedy));
+    if (own && (item.off || item.helper)) sections.push(planProblem(item, remedy));
     sections.push(planRuns(item));
     const { section: task, head, title, rows: facts } = group('task', 'Task', ' is-facts');
     const fact = (key, label, value) => { if (value) facts.append(setting(key, App.t(label), value, { valueData: true })); };

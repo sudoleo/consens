@@ -42,8 +42,9 @@ KINDS = frozenset({DONE, WAITING, FAILED})
 # said they know it (push-worker.js); others would show it as news.
 OVER = "over"
 # What a planned task has to tell without a chat to open: it turned itself off
-# (planned_news.py), or it did not run at its time (also agent_watches._tell_unrun).
-TASK_KINDS = frozenset({"off", "model_unavailable", "signed_out", "missed", "undecided", "goes_on"})
+# (planned_news.py), it did not run at its time (also agent_watches._tell_unrun),
+# or one of its helpers waits for the person to confirm an account.
+TASK_KINDS = frozenset({"off", "model_unavailable", "signed_out", "missed", "undecided", "goes_on", "helper"})
 CHAT_RE = re.compile(r"^[\w-]{1,200}$", re.ASCII)
 # Whoever sent it is still there: an answer within this time is no news.
 SHORT_RUN_SECONDS = 10
@@ -56,6 +57,7 @@ TASK_WORDS = {
     "off": "A planned task was switched off.", "missed": "A planned task did not run.",
     "undecided": "A planned task did not run. First choose one of the answers in its chat.",
     "goes_on": "A planned task did not run. An answer in its chat is still to continue after a limit.",
+    "helper": "A helper of a planned task did not start. First confirm the account it would use.",
 }
 RETRY_SECONDS = 2
 MAX_WAITING = 200

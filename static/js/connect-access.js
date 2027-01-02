@@ -710,7 +710,7 @@
   }
 
   // The same for what is no answer to a question: "" where the signature was not the reason.
-  const unproven = (id, code) => (["device_unknown", "proof_required", "proof_expired"].includes(code) ? refused(id, code) : "");
+  const unproven = (id, code) => /_account_(changed|new)$/.test(code) ? connect.card({ code }, { device: id }).body : (["device_unknown", "proof_required", "proof_expired"].includes(code) ? refused(id, code) : "");
 
   // What only a new chat can have.
   function elsewhere(code, id) {

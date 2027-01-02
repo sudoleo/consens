@@ -6,6 +6,7 @@ import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { isMainThread } from "node:worker_threads";
 
+import { runClaudeTerminal } from "./claude_window.mjs";
 import { beginAccess } from "./app.mjs";
 import { appSetUp, taken, tell } from "./control.mjs";
 import { desktop } from "./desktop.mjs";
@@ -630,7 +631,8 @@ export async function main(argv, more = {}) {
 // Built into one file, this is also what a thread of changes.mjs starts with.
 const started = isMainThread && process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url);
 if (started) {
-  const code = await main(process.argv.slice(2));
+  const code = process.argv[2] === "--claude-terminal" ? await runClaudeTerminal(process.argv[3])
+    : await main(process.argv.slice(2));
   // Written answers first: exit() does not wait for a pipe.
   process.stdout.write("", () => process.exit(code));
 }
