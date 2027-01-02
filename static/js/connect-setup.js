@@ -1094,7 +1094,7 @@
     if (direct && !ended && !running) {
       if (!asked) return view(t("consens opens a terminal window on {computer} so Claude Code can open the browser there for you to sign in directly with Anthropic.", where),
         big("Sign in to Claude", openClaude, { focus: "login-claude" }));
-      if (["asking", "opening"].includes(asked.status)) return [stage, body(headline("Sign in to Claude"), waiting("Opening…"))];
+      if (["asking", "opening"].includes(asked.status)) return [stage, body(headline("Sign in to Claude"), end(waiting("Opening…")))];
       if (asked.status === "locked") return view(t("Unlock {computer}, then try again here.", where), retry);
       if (asked.status === "computer_busy") return view(t("consens is already using {computer}. Wait for that action to finish, then try again.", where), retry);
       if (asked.status === "unavailable") {
