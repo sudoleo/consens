@@ -785,6 +785,16 @@ fn connecting(reply: Option<&Value>, de: bool) -> Option<String> {
     Some(text.into())
 }
 
+/// What the window says next: nothing new, another text, or that the wait is over.
+fn heard(reply: Result<Option<Value>>, pairing: bool, de: bool) -> Option<Option<String>> {
+    match reply {
+        // One late answer does not mean that the person is done connecting.
+        Err(_) if pairing => None,
+        reply if pairing => Some(connecting(reply.ok().flatten().as_ref(), de)),
+        reply => Some(progress(reply.ok().flatten().as_ref(), de)),
+    }
+}
+
 // Keep the modal run loop responsive even if a service takes the full socket timeout.
 fn wait_for(issue: &Issue, socket: &Path) -> bool {
     use block2::RcBlock;
@@ -801,9 +811,7 @@ fn wait_for(issue: &Issue, socket: &Path) -> bool {
     let pairing = *issue == Issue::Pairing;
     std::thread::spawn(move || {
         loop {
-            let reply = request(&socket, "status").ok().flatten();
-            let text = if pairing { connecting(reply.as_ref(), de) } else { progress(reply.as_ref(), de) };
-            if send.send(text).is_err() {
+            if heard(request(&socket, "status"), pairing, de).is_some_and(|text| send.send(text).is_err()) {
                 break;
             }
             match requests.recv_timeout(Duration::from_secs(if pairing { 1 } else { 2 })) {
@@ -1222,8 +1230,10 @@ mod tests {
         assert!(connecting(Some(&open("failed")), false).unwrap().contains("window"));
         // Whatever comes then, the installation itself finds out.
         for next in [Some(json!({"host":"desktop","busy":false})), Some(json!({"host":"desktop","busy":true})), None] {
-            assert_eq!(connecting(next.as_ref(), true), None);
+            assert_eq!(heard(Ok(next), true, true), Some(None));
         }
+        assert_eq!(heard(Err(Issue::Unknown), true, true), None, "a late answer changes nothing");
+        assert!(heard(Err(Issue::Unknown), false, true).flatten().unwrap().contains("nicht verfügbar"));
     }
 
     #[test]
