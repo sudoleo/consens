@@ -291,14 +291,14 @@ const PERSON = {
 };
 
 /** One window by itself, as desktop/src/stay.rs starts it. The keyboard has to stay where it is. */
-async function ask(program, pictures, { kind, about = "", press, expect, name = kind, state = {}, pairing }, look) {
+async function ask(program, pictures, { kind, about = "", press, expect, name = kind, state = {}, pairing, language = "de" }, look) {
   const before = hand("front", 0);
   const app = spawn(program, ["--window", kind, "quiet"], { stdio: ["pipe", "pipe", "ignore"] });
   const said = [];
   app.stdout.on("data", (part) => said.push(...String(part).split("\n").filter(Boolean)));
   const ended = new Promise((resolve) => { app.on("exit", resolve); });
   try {
-    app.stdin.write(`${JSON.stringify({ language: "de", connection: pairing ? "disconnected" : "ready", account: pairing ? "" : ACCOUNT, person: pairing ? null : { ...PERSON, ...state }, pairing, about })}\n`);
+    app.stdin.write(`${JSON.stringify({ language, connection: pairing ? "disconnected" : "ready", account: pairing ? "" : ACCOUNT, person: pairing ? null : { ...PERSON, ...state }, pairing, about })}\n`);
     const at = () => hand("windows", app.pid).split("\n").find(Boolean)?.trim().split(" ").map(Number);
     const window = await until(at, 30_000).catch(() => null);
     check(`${name}: the window opens`, Boolean(window));
@@ -342,9 +342,11 @@ async function accessPictures(program, pictures) {
       theme(WINDOWS ? Number(!dark) : dark);
       if (!WINDOWS) await until(() => mac() === String(dark), 10000);
       const mode = dark ? "dark" : "light";
-      await ask(program, pictures, { kind: "pair", pairing, name: "pair-de-" + mode }, true);
       const state = { most: "own", question: "access", access_request: "sample", folders: folders.map(path => ({ path })) };
-      await ask(program, pictures, { kind: "access", state, name: "access-de-" + mode }, true);
+      for (const language of ["de", "en"]) {
+        await ask(program, pictures, { kind: "pair", language, pairing, name: `pair-${language}-${mode}` }, true);
+        await ask(program, pictures, { kind: "access", language, state, name: `access-${language}-${mode}` }, true);
+      }
     }
   } finally {
     theme(original);
@@ -497,7 +499,8 @@ async function move(app, dmg) {
       // An active terminal installation must never see a stop or lose its connection.
       const ui = await import("./mac-alert.mjs");
       const defer = async (name, language = "de", confirm = false) => {
-        const child = ui.start(downloaded, language);
+        // One look at each appearance without a second round.
+        const child = ui.start(downloaded, language, { dark: language === "en" });
         try {
           const expected = {
             busy: /arbeitet noch|still working/i, backup: /Hilfe|help/i, older: /installiert|already on your Mac/i,
