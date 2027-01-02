@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { lockFor } from "../../connect/contained.mjs";
+import { lockFor, lockable } from "../../connect/contained.mjs";
 import { Hosting } from "../../connect/hosting.mjs";
 import { Holds } from "../../connect/holds.mjs";
 import { ProjectTools } from "../../connect/projects_tool.mjs";
@@ -113,7 +113,7 @@ test("a merge carries the selected branch to the person", async () => {
   await wait;
 });
 
-for (const restart of [false, true]) test(`a restricted service uses the folder profile on ${restart ? "restart" : "start"}`, async t => {
+for (const restart of [false, true]) test(`a restricted service uses the folder profile on ${restart ? "restart" : "start"}`, { skip: !lockable() && "needs the sandbox of a Mac" }, async t => {
   const { app, server, given, folder, browser } = await granted(t);
   const chat = await newChat(server);
   await browser.send(server, "POST /agent", question(chat, "hi", { project: { id: folder, access: "all", auto: false } }));
