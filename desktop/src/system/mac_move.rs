@@ -18,6 +18,8 @@ use objc2_foundation::{NSData, NSSize, NSString};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use super::mac_progress::{self as progress, Step};
+
 const ID: &str = "io.consens.desktop";
 const NAME: &str = "consens.app";
 const STAGE: &str = ".consens-install";
@@ -82,6 +84,7 @@ impl Issue {
         if matches!(self, Self::Restore) {
             return matches!(std::env::var("CONSENS_TEST_INTERRUPT").as_deref(), Ok("recover" | "again"));
         }
+        progress::end();
         let Some(alert) = self.alert(super::mac::language().starts_with("de")) else { return false };
         let choice: isize = unsafe { msg_send![&*alert, runModal] };
         take_away(&alert);
@@ -96,12 +99,7 @@ impl Issue {
         // No default key equivalent. A Return intended for another window must not accept.
         unsafe {
             let alert: Retained<AnyObject> = msg_send![class, new];
-            // Launch Services may still be indexing a newly mounted download.
-            if let Some(app) = bundle()
-                && let Ok(bytes) = fs::read(app.join("Contents/Resources/consens.icns"))
-                && let Some(image) = NSImage::initWithData(NSImage::alloc(), &NSData::with_bytes(&bytes))
-            {
-                let _: () = msg_send![&*image, setSize: NSSize::new(64.0, 64.0)];
+            if let Some(image) = icon() {
                 let _: () = msg_send![&*alert, setIcon: &*image];
             }
             let _: () = msg_send![&*alert, setMessageText: &*NSString::from_str(question)];
@@ -134,6 +132,14 @@ impl Issue {
         };
         let _ = open.status();
     }
+}
+
+// Launch Services may still be indexing a newly mounted download.
+pub(super) fn icon() -> Option<Retained<NSImage>> {
+    let bytes = fs::read(bundle()?.join("Contents/Resources/consens.icns")).ok()?;
+    let image = NSImage::initWithData(NSImage::alloc(), &NSData::with_bytes(&bytes))?;
+    image.setSize(NSSize::new(64.0, 64.0));
+    Some(image)
 }
 
 /// AppKit would do it with the next turn of the run loop. Installing or restoring holds that up for seconds, with an answered window in front of the person.
@@ -223,7 +229,7 @@ fn until(limit: Duration, reached: impl Fn() -> bool) -> bool {
 
 fn others() -> bool {
     let own = std::process::id() as i32;
-    NSRunningApplication::runningApplicationsWithBundleIdentifier(&NSString::from_str(ID)).iter().any(|other| other.processIdentifier() != own)
+    NSRunningApplication::runningApplicationsWithBundleIdentifier(&NSString::from_str(ID)).iter().any(|other| other.processIdentifier() != own && !progress::is_window(other.processIdentifier()))
 }
 
 fn request(socket: &Path, line: &str) -> Result<Option<Value>> {
@@ -341,6 +347,7 @@ fn prepare(app: &Path, fresh: &Path, expected: &Copy) -> Result<Copy> {
         let reason = String::from_utf8_lossy(&copy.stderr);
         return Err(if reason.contains("No space left") || reason.contains("quota exceeded") { Issue::Space } else { Issue::Permission });
     }
+    progress::show(Step::Check);
     let next = inspect(fresh)?;
     if next.hash != expected.hash || next.test != expected.test || next.version != expected.version {
         return Err(Issue::Different);
@@ -381,6 +388,7 @@ fn mark(stage: &Path, name: &str) -> Result<()> {
 fn publish(app: &Path, folder: &Path, previous: Option<Copy>, source: &Copy) -> Result<(Plan, fs::File)> {
     checkpoint("begin");
     let temp = private(folder)?;
+    progress::show(if previous.is_some() { Step::Update } else { Step::Install });
     let result = (|| {
         let next = prepare(app, &temp.join(NAME), source)?;
         checkpoint("copied");
@@ -559,6 +567,7 @@ fn install(app: &Path, folder: &Path, socket: &Path) -> Result<Launch> {
         return Err(Issue::Backup);
     }
     let resuming = present(&stage);
+    progress::show(if resuming { Step::Check } else { Step::Prepare });
     let (plan, lock) = if resuming {
         resume(&stage).map_err(|error| {
             #[cfg(test)]
@@ -636,6 +645,7 @@ fn install(app: &Path, folder: &Path, socket: &Path) -> Result<Launch> {
         return Ok(Launch::Installed);
     }
     let started = stage.join("started");
+    progress::show(Step::Open);
     let confirmed = open(&there, true) && until(PATIENCE, || started.is_file());
     if !confirmed && !until(Duration::from_secs(8), || !others() || started.is_file()) {
         return Err(Issue::Backup);
@@ -643,6 +653,8 @@ fn install(app: &Path, folder: &Path, socket: &Path) -> Result<Launch> {
     if !markers(&stage, &lock)?.0 {
         return restore(&plan, folder, socket, &lock);
     }
+    // The new copy is there. Cleaning up behind it needs no window.
+    progress::end();
     if !plan.check(&there, &fresh) {
         return Err(Issue::Backup);
     }
@@ -651,6 +663,7 @@ fn install(app: &Path, folder: &Path, socket: &Path) -> Result<Launch> {
 }
 
 fn restore(plan: &Plan, folder: &Path, socket: &Path, lock: &fs::File) -> Result<Launch> {
+    progress::show(Step::Restore);
     let there = folder.join(NAME);
     let stage = folder.join(STAGE);
     let fresh = stage.join(NAME);
@@ -761,6 +774,8 @@ fn wait_for_service(socket: &Path) -> bool {
         let timer: Retained<AnyObject> = msg_send![timers, timerWithTimeInterval: 0.2f64, repeats: true, block: &*update];
         let events: Retained<AnyObject> = msg_send![loops, currentRunLoop];
         let _: () = msg_send![&*events, addTimer: &*timer, forMode: &*NSString::from_str("NSModalPanelRunLoopMode")];
+        progress::end();
+        super::mac::to_front();
         let ready = loop {
             let choice: isize = msg_send![&*alert, runModal];
             if choice != 1000 {
@@ -801,6 +816,9 @@ pub fn settle() -> bool {
     } else {
         system
     };
+    if passing {
+        progress::show(Step::Prepare);
+    }
     if present(&folder.join(RETIRED)) {
         let _ = retry_cleanup(folder);
     }
@@ -819,15 +837,31 @@ pub fn settle() -> bool {
             result => break result,
         }
     };
+    if result == Ok(Launch::Installed) {
+        progress::show(Step::Open);
+    }
     // The plan lock must be gone before a relaunch. A verified app already
     // running from Applications simply continues even if cleanup has to wait.
     match result {
-        Ok(Launch::Here) => return false,
+        Ok(Launch::Here) => {
+            progress::end();
+            return false;
+        }
         Ok(Launch::Installed) if !open(&target.join(NAME), false) => Issue::Start.show(target),
+        Ok(Launch::Installed) => wait_for_app(&socket),
         Err(issue) => issue.show(target),
         _ => {}
     }
+    progress::end();
     true
+}
+
+/// The window stays until the app takes over: it is connected, or has begun to connect.
+fn wait_for_app(socket: &Path) {
+    let status = || request(socket, "status").ok().flatten().filter(|answer| answer["host"] == "desktop");
+    if until(Duration::from_secs(30), || status().is_some()) {
+        until(Duration::from_secs(3), || status().is_none_or(|answer| answer["online"] == true || answer["busy"] == true));
+    }
 }
 
 pub fn on_trial() -> bool {
@@ -911,10 +945,44 @@ mod tests {
     }
 
     #[test]
+    fn the_person_sees_what_an_installation_does() {
+        use Step::{Check, Install, Open, Prepare, Restore, Update};
+        let place = Place::new("steps");
+        let source = place.app("from.app", "1.0.0");
+        let socket = place.0.join("connect.sock");
+        progress::told();
+        assert_eq!(install(&source, &place.0, &socket), Ok(Launch::Installed));
+        assert_eq!(progress::told(), [Some(Prepare), Some(Install), Some(Check)]);
+        // Nothing stands beside a question or an error: whoever shows one ends this first.
+        assert_eq!(install(&source, &place.0, &socket), Err(Issue::Older));
+        assert_eq!(progress::told(), [Some(Prepare)]);
+        fs::remove_dir_all(&source).unwrap();
+        place.app("from.app", "2.0.0");
+        let worker = |phase: &str| {
+            let run = Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "system::mac_move::tests::interruption_worker", "--nocapture"])
+                .env("CONSENS_TEST_FOLDER", &place.0)
+                .env("CONSENS_TEST_INTERRUPT", phase)
+                .output()
+                .unwrap();
+            String::from_utf8(run.stdout).unwrap()
+        };
+        // The new copy has reported itself: what is left to clean up needs no window.
+        let steps = worker("recover");
+        assert!(steps.contains(&format!("{:?}", [Some(Prepare), Some(Update), Some(Check), Some(Open), None])), "{steps}");
+        fs::remove_dir_all(&source).unwrap();
+        place.app("from.app", "3.0.0");
+        worker("launched");
+        let steps = worker("recover");
+        assert!(steps.contains(&format!("{:?}", [Some(Check), Some(Restore)])), "{steps}");
+    }
+
+    #[test]
     fn interruption_worker() {
         let Some(dir) = std::env::var_os("CONSENS_TEST_FOLDER").map(PathBuf::from) else { return };
         let result = install(&dir.join("from.app"), &dir, &dir.join("connect.sock"));
         assert!(result.is_ok() || result == Err(Issue::Older), "{result:?}");
+        println!("{:?}", progress::told());
     }
 
     #[test]

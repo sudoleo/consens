@@ -32,6 +32,8 @@ export function prepareHand() {
   swift = file;
 }
 
+export const handFile = () => { prepareHand(); return swift; };
+
 export function hand(...args) {
   if (WINDOWS) return run("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path.join(HERE, "hand.ps1"), ...args.map(String)]);
   prepareHand();

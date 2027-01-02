@@ -2,9 +2,10 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
+import { promisify } from "node:util";
 import { sleep, until } from "../../tests/connect/helpers.mjs";
-import { family, HERE, hand, run } from "./measure.mjs";
+import { family, HERE, hand, handFile, run } from "./measure.mjs";
 
 export const pictures = path.join(HERE, "../target/pictures");
 export const executable = app => path.join(app, "Contents/MacOS/consens");
@@ -66,6 +67,65 @@ export async function picture(child, name, words, click) {
   if (/erneut prüfen|check again/i.test(button)) return;
   // Also while the app goes on working. A second click would hide a window that hangs.
   await until(() => child.exitCode !== null || !window(), 2000).catch(() => assert.fail(name + " stays after the click"));
+}
+
+/** From the click until the installer ends something is there to see: one window takes over from the other. */
+export function follow(child) {
+  const seen = promisify(execFile)(handFile(), ["follow", String(child.pid)]).then(({ stdout }) => stdout.trim().split("\n").map(line => line.split(" ").map(Number)));
+  return async name => {
+    const spans = await seen;
+    console.log("windows of " + name + ": " + spans.map(([time, count]) => time + " ms × " + count).join(", "));
+    // The first is the start of the program itself, the last its end.
+    const first = spans[0][1] === 0 ? spans[0][0] : 0;
+    assert(first < 4000, name + " shows nothing for " + first + " ms");
+    const gaps = spans.slice(1, -1).filter(([, count]) => !count);
+    assert(gaps.every(([time]) => time < 500), name + " leaves the person without a window: " + JSON.stringify(spans));
+    assert(spans.at(-1)[1] || spans.at(-1)[0] < 1500, name + " works on without a window: " + JSON.stringify(spans));
+    await until(() => !family(child.pid).length && !run("/bin/ps", ["-axwwo", "command="]).includes("--progress"), 5000);
+  };
+}
+
+const SAYS = {
+  prepare: /wird vorbereitet|Preparing/i, install: /wird installiert|Installing/i, update: /wird aktualisiert|Updating/i,
+  check: /wird gepr|Checking/i, open: /wird ge.ffnet|Opening/i, restore: /wird wiederhergestellt|Restoring/i,
+};
+
+/** Holds the program the installer waits for, so that a fast Mac shows the step as long as a slow one. */
+export async function step(child, name, program, { language, appearance, still }) {
+  const held = program && Number((await promisify(execFile)(handFile(), ["hold", String(child.pid), program])).stdout);
+  try {
+    const window = await until(async () => {
+      await sleep(50);
+      const own = family(child.pid).find(({ name: command }) => command.includes(" --progress"));
+      const line = own && hand("windows", own.pid).split("\n").find(Boolean);
+      return line && { pid: own.pid, id: Number(line.split(" ")[0]) };
+    }, 20_000);
+    fs.mkdirSync(pictures, { recursive: true });
+    for (const look of still ? ["light"] : ["light", "dark"]) {
+      await appearance(look === "dark");
+      const image = path.join(pictures, "progress-" + name + "-" + language + "-" + (still ? "still" : look) + ".png");
+      let text = "";
+      await until(async () => {
+        await sleep(200);
+        hand("picture", window.id, image);
+        text = hand("text", image);
+        return SAYS[name].test(text) && hand("shade", image) === look;
+      }, 20_000).catch(() => assert.fail(name + " in " + look + ", read: " + text));
+      assert(language === "de" ? /wird/.test(text) : !/wird/.test(text), text);
+      const other = image + ".next.png";
+      await sleep(still ? 1200 : 350);
+      hand("picture", window.id, other);
+      assert(!fs.readFileSync(image).equals(fs.readFileSync(other)), name + " stands still");
+      fs.unlinkSync(other);
+    }
+    const spoken = hand("spoken", window.pid);
+    assert(SAYS[name].test(spoken.split("\n").find(line => line.startsWith("AXStaticText")) || ""), "VoiceOver finds: " + spoken);
+    if (!still) assert(SAYS[name].test(spoken.split("\n").find(line => /^AX(Progress|Busy)Indicator/.test(line)) || ""), "VoiceOver finds: " + spoken);
+    console.log("ok   " + name + " · " + language + " · " + spoken.replaceAll("\n", " | "));
+  } finally {
+    await appearance(false);
+    if (held) process.kill(held, "SIGCONT");
+  }
 }
 
 export async function closed(child, limit = 60_000) {

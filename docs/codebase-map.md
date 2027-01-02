@@ -17767,7 +17767,8 @@ Verteilung in [`docs/connect.md`](connect.md#einrichten-ohne-terminal-mac-und-wi
   heißt, steht in `questions.rs`. `view.rs` macht aus dem Zustand (`state.rs`), was Menü und
   Fenster zeigen, `words.rs` hat die Texte in beiden Sprachen; sie stehen nicht in
   `app/i18n/de`. Alles, was nur ein System kann, steht in `src/system/`, der Umzug nach
-  Programme samt Update und Rückweg in `mac_move.rs`.
+  Programme samt Update und Rückweg in `mac_move.rs`, das Fenster dabei in `mac_progress.rs`
+  (eigener Prozess `--progress`, eine Zeile je Schritt auf der Standardeingabe).
   `mac_adoption.rs` verlangt vor einer Übernahme den aktiven Autostart und hält
   die plist des zugehörigen LaunchAgent bereit, bis das Programm antwortet.
   `stay.rs` meldet `autostart on|off|unknown` und quittiert `adopted` nur bei

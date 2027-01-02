@@ -6,6 +6,10 @@
 //   hand edges <file>        whether the window in that picture has one colour up to both sides: even, striped
 //   hand display <w> <h>     switches the main screen to the largest size that fits there, until the session ends, and says which it has then
 //   hand screen <file>
+//   hand follow <pid>        until that process ends: how long its windows and those of its children stayed the same, as "milliseconds count", one line per change
+//   hand hold <pid> <name>   stops the next child of that name and says its pid
+//   hand spoken <pid>        what VoiceOver finds in its windows: role and text
+//   hand still <on|off>      whether macOS now reduces motion, after asking it to
 //   hand usage <pid>         memory in bytes as Activity Monitor counts it, processor time in seconds
 import AppKit
 import CoreGraphics
@@ -21,6 +25,17 @@ func photograph(_ how: [String]) throws -> Never {
   camera.waitUntilExit()
   exit(camera.terminationStatus)
 }
+
+func children(of parent: Int32) -> [Int32] {
+  var found = [Int32](repeating: 0, count: 256)
+  let count = proc_listchildpids(parent, &found, Int32(found.count * MemoryLayout<Int32>.size))
+  return Array(found.prefix(max(0, Int(count))))
+}
+func name(of pid: Int32) -> String {
+  var bytes = [CChar](repeating: 0, count: 256)
+  return proc_name(pid, &bytes, 256) > 0 ? String(cString: bytes) : ""
+}
+func now() -> Int { Int(DispatchTime.now().uptimeNanoseconds / 1_000_000) }
 
 switch args.count > 2 ? args[1] : "" {
 case "windows":
@@ -56,6 +71,12 @@ case "finder":
   let bitmap = NSBitmapImageRep(data: try Data(contentsOf: URL(fileURLWithPath: args[2])))!
   let title = bitmap.colorAt(x: bitmap.pixelsWide / 3, y: bitmap.pixelsHigh * 52 / 480)!.usingColorSpace(.sRGB)!
   print(title.brightnessComponent < 0.55 ? "dark" : "light")
+case "shade":
+  // Just inside the left edge, where no text stands.
+  let bitmap = NSBitmapImageRep(data: try Data(contentsOf: URL(fileURLWithPath: args[2])))!
+  let y = bitmap.pixelsHigh / 2
+  let edge = (0..<bitmap.pixelsWide).first { bitmap.colorAt(x: $0, y: y)!.alphaComponent > 0.99 }!
+  print(bitmap.colorAt(x: edge + 8, y: y)!.usingColorSpace(.sRGB)!.brightnessComponent < 0.5 ? "dark" : "light")
 case "text", "targets":
   // A valid image and a saved Finder window do not prove that Finder drew the instructions.
   let words = VNRecognizeTextRequest()
@@ -101,6 +122,56 @@ case "usage":
   var clock = mach_timebase_info()
   mach_timebase_info(&clock)
   print(used.ri_phys_footprint, Double(used.ri_user_time + used.ri_system_time) * Double(clock.numer) / Double(clock.denom) / 1e9)
+case "follow":
+  let parent = Int32(args[2])!
+  var last = -1
+  var since = now()
+  while kill(parent, 0) == 0 && name(of: parent) != "" {
+    let family = Set([parent] + children(of: parent))
+    let windows = (CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []).filter { window in
+      guard let owner = window["kCGWindowOwnerPID"] as? Int, let place = window["kCGWindowBounds"] as? [String: Double] else { return false }
+      return family.contains(Int32(owner)) && place["Width"]! > 200
+    }
+    if windows.count != last {
+      if last >= 0 { print(now() - since, last) }
+      last = windows.count
+      since = now()
+    }
+    usleep(25_000)
+  }
+  print(now() - since, last)
+case "hold":
+  let end = now() + 120_000
+  while now() < end {
+    if let child = children(of: Int32(args[2])!).first(where: { name(of: $0) == args[3] }), kill(child, SIGSTOP) == 0 {
+      print(child)
+      exit(0)
+    }
+    usleep(1_000)
+  }
+  exit(1)
+case "spoken":
+  func read(_ element: AXUIElement, _ name: String) -> AnyObject? {
+    var value: AnyObject?
+    return AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success ? value : nil
+  }
+  func walk(_ element: AXUIElement) {
+    let text = [kAXValueAttribute, kAXDescriptionAttribute, kAXTitleAttribute].compactMap { read(element, $0) as? String }.first { !$0.isEmpty } ?? ""
+    print(read(element, kAXRoleAttribute) as? String ?? "?", text)
+    for child in read(element, kAXChildrenAttribute) as? [AXUIElement] ?? [] { walk(child) }
+  }
+  for window in read(AXUIElementCreateApplication(Int32(args[2])!), kAXWindowsAttribute) as? [AXUIElement] ?? [] { walk(window) }
+case "still":
+  // A setting of whoever sits at this Mac.
+  guard ProcessInfo.processInfo.environment["RUNNER_ENVIRONMENT"] == "github-hosted" else { exit(3) }
+  let change = Process()
+  change.executableURL = URL(fileURLWithPath: "/usr/bin/defaults")
+  change.arguments = ["write", "com.apple.universalaccess", "reduceMotion", "-bool", args[2] == "on" ? "true" : "false"]
+  try change.run()
+  change.waitUntilExit()
+  DistributedNotificationCenter.default().postNotificationName(.init("com.apple.universalaccess.reduceMotion"), object: nil, userInfo: nil, deliverImmediately: true)
+  RunLoop.main.run(until: Date(timeIntervalSinceNow: 1))
+  print(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? "on" : "off")
 case "screen": try photograph([args[2]])
 default: exit(2)
 }

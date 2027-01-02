@@ -614,7 +614,14 @@ läuft. Diese Pakete dienen nur zum Testen.
   wiederhergestellte App startet auch dann, wenn das Aufräumen warten muss.
   Vor dem Löschen werden Ordnerinhalt und Signaturen erneut geprüft.
   Unklare Reste bleiben erhalten.
-  Bei einem Hindernis nennt ein Fenster
+  Vom Doppelklick bis zur Übergabe an die neue App sagt ein Fenster in einem Satz, was
+  gerade geschieht (`mac_progress.rs`): vorbereiten, installieren oder aktualisieren, prüfen,
+  öffnen, wiederherstellen. Es ist ein eigener Prozess (`--progress`), denn die Arbeit belegt
+  den einzigen Faden des Installers. Der schreibt je Schritt eine Zeile; endet seine Ausgabe,
+  geht das Fenster. Der Balken läuft ohne Prozent, weil sich nur das Kopieren messen ließe. Bei
+  „Bewegung reduzieren“ steht dort die vergangene Zeit. Abbrechen gibt es nicht: Zwischen Tausch
+  und Startmeldung stünde danach eine unbestätigte App in Programme.
+  Bei einem Hindernis nennt ein Fenster an seiner Stelle
   den nächsten Schritt. Aus dem Download selbst arbeitet die App nicht.
 - Windows: Das MSIX mit Testidentität dient der Installationsprobe auf GitHub.
   Die Website bietet keinen Windows-Download an. Der Ordner aus `desktop/target/app`

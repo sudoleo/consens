@@ -431,8 +431,10 @@ async function move(app, dmg) {
   const there = "/Applications/consens.app";
   const word = (inside) => path.join(inside, "Contents", "Resources", "version.txt");
   const volumes = [];
-  let older, restore;
-  const start = async (version, name, change = () => {}) => {
+  let older, restore, steps;
+  // Each processor shows one half of the steps in each language.
+  const [first, second] = process.arch === "arm64" ? ["de", "en"] : ["en", "de"];
+  const start = async (version, name, change = () => {}, language = "") => {
     const folder = path.join(home, version);
     const copy = path.join(folder, name);
     fs.mkdirSync(folder);
@@ -447,7 +449,7 @@ async function move(app, dmg) {
     run("/usr/bin/hdiutil", ["create", "-quiet", "-volname", `consens ${version}`, "-srcfolder", folder, "-format", "UDRO", image]);
     run("/usr/bin/hdiutil", ["attach", "-quiet", "-nobrowse", image]);
     volumes.push(`/Volumes/consens ${version}`);
-    if (version === "interrupted") return spawn(path.join(volumes.at(-1), name, "Contents/MacOS/consens"), [], { stdio: ["ignore", "ignore", "inherit"] });
+    if (language) return spawn(path.join(volumes.at(-1), name, "Contents/MacOS/consens"), ["-AppleLanguages", `(${language})`], { stdio: ["ignore", "ignore", "inherit"] });
     // Right after the disk image is there, macOS may still say that the app in it has no executable.
     await until(() => { try { run("/usr/bin/open", [path.join(volumes.at(-1), name)]); return true; } catch { return false; } }, 30_000);
   };
@@ -504,6 +506,7 @@ async function move(app, dmg) {
         appearance(language === "en");
         await until(() => mode() === String(language === "en"), 10_000);
         const child = ui.start(downloaded, language);
+        const followed = ui.follow(child);
         try {
           const expected = {
             busy: /arbeitet noch|still working/i, backup: /Hilfe|help/i, older: /installiert|already on your Mac/i,
@@ -524,10 +527,19 @@ async function move(app, dmg) {
             await ui.picture(child, file + "-offline", /offline/i, /später|later/i);
           }
           await ui.closed(child);
+          await followed(file);
         } finally {
           if (child.exitCode === null && !child.signalCode && child.kill()) await once(child, "exit");
           appearance(original);
         }
+      };
+      steps = async (child, language, work) => {
+        const followed = ui.follow(child);
+        await work((name, program, still) => ui.step(child, name, program, {
+          language, still, appearance: async dark => { appearance(dark); await until(() => mode() === String(dark), 10_000); },
+        }));
+        if (child.exitCode === null) await until(() => child.exitCode !== null, 120_000);
+        await followed("installation in " + language);
       };
       older = () => defer("older");
       restore = language => defer("restore", language, language === "de");
@@ -566,7 +578,12 @@ async function move(app, dmg) {
       } finally {
         fs.rmdirSync(backup);
       }
-      run("/usr/bin/open", [downloaded]);
+      await steps(ui.start(downloaded, first), first, async step => {
+        await step("prepare", "codesign");
+        await step("install", "ditto");
+        await step("check", "codesign");
+        await step("open", "open");
+      });
     } else {
       await start("one", "consens.app");
     }
@@ -577,8 +594,15 @@ async function move(app, dmg) {
       await older();
       await settled("the older download leaves the installed version running", "two", 2);
     }
-    await start("broken", "consens 3.app", (copy) => fs.writeFileSync(path.join(copy, "Contents", "Resources", "connect.mjs"), "process.exit(1);\n"));
+    const broken = await start("broken", "consens 3.app", (copy) => fs.writeFileSync(path.join(copy, "Contents", "Resources", "connect.mjs"), "process.exit(1);\n"), steps && second);
     const backupWord = word("/Applications/.consens-install/consens.app");
+    const shown = steps?.(broken, second, async step => {
+      await step("update", "ditto");
+      await step("check", "codesign");
+      await step("open");
+      await step("restore", "codesign");
+    });
+    shown?.catch(() => {});
     const waiting = await until(async () => {
       await sleep(300);
       return fs.existsSync(backupWord) && fs.readFileSync(backupWord, "utf8") === "two" &&
@@ -586,17 +610,23 @@ async function move(app, dmg) {
     }, 120_000).catch(() => false);
     check("the old copy waits for the new one to begin", waiting, rest().join(", "));
     await settled("a copy that does not begin makes room for the old one", "two", 3);
+    await shown;
     if (restore) {
-      const installer = await start("interrupted", "consens 4.app", copy => fs.writeFileSync(path.join(copy, "Contents/Resources/connect.mjs"), "process.exit(1);\n"));
+      const installer = await start("interrupted", "consens 4.app", copy => fs.writeFileSync(path.join(copy, "Contents/Resources/connect.mjs"), "process.exit(1);\n"), second);
+      const still = hand("still", "on") === "on";
       try {
+        if (still) await (await import("./mac-alert.mjs")).step(installer, "update", "ditto", { language: second, still, appearance: async () => {} });
+        else console.log("skip  this macOS does not let a test reduce motion");
         await until(async () => {
           await sleep(100);
           return fs.existsSync(backupWord) && fs.readFileSync(backupWord, "utf8") === "two" && fs.readFileSync(word(there), "utf8") === "interrupted";
         }, 120_000);
       } finally {
+        hand("still", "off");
         if (installer.exitCode === null && !installer.signalCode && installer.kill("SIGKILL")) await once(installer, "exit");
       }
       check("the installer itself was interrupted", installer.signalCode === "SIGKILL");
+      await until(() => !run("/bin/ps", ["-axwwo", "command="]).includes("--progress"), 5000);
       await until(async () => { await sleep(500); return !running().length; }, 30_000);
       await restore("en");
       check("both copies remain until confirmation", fs.readFileSync(backupWord, "utf8") === "two" && fs.readFileSync(word(there), "utf8") === "interrupted");

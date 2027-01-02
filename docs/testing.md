@@ -1160,7 +1160,10 @@ betreibt auf dem Wegwerfrechner die archivierte 1.17.19 mit Testschlüssel,
 lokalem Server und Testanbieter. Eine Antwort und ein Vorschauprojekt
 laufen bis zum Ende. Die Probe prüft den automatischen Wechsel, die Rückkehr
 des Dienstes und die Übernahme von Verbindung und Autostart im persönlichen
-Programme-Ordner. Die Fensterprobe klickt auf die fotografierten Knöpfe. Die Bildprüfung sucht auf
+Programme-Ordner. Das Fortschrittsfenster hält die Probe an, indem sie das Programm stoppt, auf das
+der Installer gerade wartet (`step` in `mac-alert.mjs`), nimmt es hell und dunkel auf, verlangt eine
+Bewegung zwischen zwei Aufnahmen und liest mit, was VoiceOver darin findet. Apple-Chip und Intel
+zeigen je die andere Sprache. `follow` misst die Zeit ohne jedes Fenster: höchstens 500 ms. Die Fensterprobe klickt auf die fotografierten Knöpfe. Die Bildprüfung sucht auf
 jedem Installationsfenster nach der dunklen Kachel und der weißen Marke von consens.
 Nur der lokale Befehl in `docs/connect.md` („Verteilung“) braucht persönliche
 Zugangsdaten. Sein GitHub-Lauf prüft `--check --release` und bleibt ein Testbau.

@@ -12,7 +12,7 @@ import { Service } from "../../connect/service.mjs";
 import { signedText } from "../../connect/update.mjs";
 import { bundle, describe } from "../../scripts/build_connect.mjs";
 import { connected, FakeServer, newChat, question, sleep, until } from "../../tests/connect/helpers.mjs";
-import { closed, picture, start } from "./mac-alert.mjs";
+import { closed, follow, picture, start } from "./mac-alert.mjs";
 import { eject, prepareHand, run } from "./measure.mjs";
 
 assert(process.env.RUNNER_ENVIRONMENT === "github-hosted" && process.env.GITHUB_ACTIONS === "true" && process.platform === "darwin");
@@ -93,6 +93,7 @@ try {
   const project = "http://127.0.0.1:" + fs.readFileSync(file("project-port"), "utf8");
   assert.equal(await (await fetch(project)).text(), "ok");
   child = start(path.join(volume, "consens.app"), "de", { limited: true });
+  const followed = follow(child);
   await picture(child, "live-offline", /offline/i);
   server.greet = true;
   if (server.socket.readyState === 1) server.welcome();
@@ -121,6 +122,7 @@ try {
   assert.notEqual(updated.pid, original.pid);
   // A hosted Intel Mac needs up to a minute only to check the signatures of the copies.
   await closed(child, 240_000);
+  await followed("taking over from the terminal");
   assert(!fs.existsSync(system) && fs.existsSync(installed), "personal Applications");
   const recovered = await wait("service restored after failed app start", s => !fs.existsSync(file("fail-once")) && s.pid !== updated.pid && s.version === version && !s.host && s.online);
   assert(service.ours());
