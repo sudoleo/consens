@@ -112,7 +112,7 @@ words! {
     browser: "Weiter im Browser", "Continue in browser";
     newer: "Neue Version laden", "Get the new version";
     autostart: "Beim Anmelden starten", "Start at login";
-    handover: "Connect läuft weiter wie bisher", "Connect keeps running as before";
+    handover: "consens läuft weiter wie bisher", "consens keeps running as before";
     login_needed: "Autostart erlauben und erneut versuchen", "Allow login and try again";
     move_first: "In Programme legen und dort öffnen", "Move to Applications and open there";
     login_blocked: "Autostart gesperrt. Einstellungen prüfen", "Startup blocked. Check settings";

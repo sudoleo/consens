@@ -753,7 +753,7 @@ fn progress(reply: Option<&Value>, de: bool) -> Option<String> {
     let update = &answer["update"];
     let holding = &update["holding"];
     let reason = if answer["online"] == false {
-        say("Connect ist gerade offline. Prüfe deine Internetverbindung.", "Connect is offline. Check your internet connection.")
+        say("consens ist gerade offline. Prüfe deine Internetverbindung.", "consens is offline. Check your internet connection.")
     } else if holding["answers"].as_u64().unwrap_or_default() > 0 {
         say("Das Update wartet, bis alle Antworten fertig sind.", "The update is waiting for replies to finish.")
     } else if holding["projects"].as_array().is_some_and(|p| !p.is_empty()) {
@@ -761,17 +761,17 @@ fn progress(reply: Option<&Value>, de: bool) -> Option<String> {
     } else if holding["viewing"] == true {
         say("Schließe den Browser oder Simulator neben dem Chat, wenn du fertig bist.", "Close the browser or simulator beside the chat when you’re ready.")
     } else if holding["other"] == true || answer["busy"] == true {
-        say("Connect arbeitet noch im Hintergrund.", "Connect is still working in the background.")
+        say("consens arbeitet noch im Hintergrund.", "consens is still working in the background.")
     } else if answer["busy"] == false && answer["online"] == true && answer["stopping"] != true && update["pending"] != true {
         return None;
     } else if update["result"] == "failed" {
-        say("Connect konnte das Update nicht laden. Prüfe die Internetverbindung.", "Connect couldn’t download the update. Check your internet connection.")
+        say("consens konnte das Update nicht laden. Prüfe die Internetverbindung.", "consens couldn’t download the update. Check your internet connection.")
     } else if update["available"].is_string() || update["pending"] == true {
-        say("Das Update wird automatisch installiert, sobald Connect bereit ist.", "The update installs automatically when Connect is ready.")
+        say("Das Update wird automatisch installiert, sobald consens bereit ist.", "The update installs automatically when consens is ready.")
     } else {
-        say("Connect hat noch kein passendes Update gemeldet. Du kannst später weitermachen.", "Connect hasn’t reported a suitable update yet. You can continue later.")
+        say("Für diesen Mac gibt es noch kein passendes Update. Du kannst später weitermachen.", "There’s no suitable update for this Mac yet. You can continue later.")
     };
-    Some(format!("Connect {number}\n{reason}"))
+    Some(format!("Version {number}\n{reason}"))
 }
 
 /// Where the connecting stands. None once it is settled.
