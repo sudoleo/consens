@@ -278,13 +278,17 @@
             </details>
             <details>
               <summary>This model isn’t available in your plan</summary>
-              <p id="model_unavailable">{% if plans == "chatgpt" %}<span id="program_outdated"></span>{% endif %}Pick another one in the model menu.</p>
+              <p id="model_unavailable">{% if plans == "chatgpt" %}<span id="program_outdated"></span><span id="claude_models_unconfirmed"></span>{% endif %}Pick another one in the model menu.</p>
             </details>
             <details>
               {% if plans == "both" %}<summary>This message is too large for Claude or ChatGPT</summary>{% elif plans == "claude" %}<summary>This message is too large for Claude</summary>{% else %}<summary>This message is too large for ChatGPT</summary>{% endif %}
               <p id="too_large">Shorten the text or leave out files. Each file can have up to 5 MB.</p>
             </details>
             {%- if plans != "chatgpt" %}
+            <details>
+              <summary>Claude hasn’t confirmed your models yet</summary>
+              <p id="claude_models_unconfirmed">You’re signed in, but Claude Code doesn’t say yet which models you can use. This usually passes, so try again in a moment. If it doesn’t, go to Settings › Connections, open Claude and click “Reload models”. There you also see how to sign in to Claude once more.</p>
+            </details>
             <details>
               <summary>Claude Code is missing</summary>
               <p id="claude_missing">Go to Settings › Connections, click “Set up” next to Claude and then “Install”. Or <a href="https://code.claude.com/docs/en/setup" rel="noopener">install Claude Code yourself</a> on the connected computer. Click “Sign in” next to Claude. Run the line on that computer and sign in with Anthropic.</p>

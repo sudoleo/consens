@@ -2382,6 +2382,12 @@
       facts.append(line);
     }
     const ways = node("div", "connect-plan-ways");
+    if (provider.detail === "claude_models_unconfirmed") {
+      ways.append(action(device, "reload-claude", "Reload models", event => {
+        open({ opener: event.currentTarget, plan, device: device.id });
+        reloadModels();
+      }));
+    }
     ways.append(link("connect-link", "Manage usage", PROVIDERS[plan].usage));
     if (plan === "chatgpt") {
       if (!legacy || upgrade) {

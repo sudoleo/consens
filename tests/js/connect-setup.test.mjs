@@ -1461,6 +1461,18 @@ it("keeps the confirmed Claude account and offers one model check in a consens w
   expect(dialog.querySelector("code")).toBeNull();
 });
 
+it("offers the model check in Settings too, where the texts about a task send people", async () => {
+  const mac = machine();
+  Object.assign(mac.providers.claude, { models: [], detail: "claude_models_unconfirmed" });
+  const { document, dialog, calls } = await wizard([mac], { settings: true });
+  document.querySelector(`[data-focus="plan-${mac.id}-claude"]`).click();
+  const reload = [...document.querySelectorAll("#ownPlansSettings .connect-plan-ways button")].find(el => el.textContent === "Reload models");
+  const before = calls.length;
+  reload.click();
+  await vi.waitFor(() => expect(dialog().textContent).toContain("Still not confirmed. Try again in a moment."));
+  expect(calls.length).toBeGreaterThan(before);
+});
+
 it("says what came of each model check, and after the second one how to go on", async () => {
   const mac = machine();
   Object.assign(mac.providers.claude, { models: [], detail: "claude_models_unconfirmed" });

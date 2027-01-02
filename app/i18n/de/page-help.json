@@ -141,6 +141,8 @@
   "Claude is busy or couldn’t finish the answer": "Claude ist überlastet oder wurde nicht fertig",
   "This message is too large for Claude or ChatGPT": "Diese Nachricht ist zu groß für Claude oder ChatGPT",
   "This message is too large for Claude": "Diese Nachricht ist zu groß für Claude",
+  "Claude hasn’t confirmed your models yet": "Claude hat deine Modelle noch nicht bestätigt",
+  "You’re signed in, but Claude Code doesn’t say yet which models you can use. This usually passes, so try again in a moment. If it doesn’t, go to Settings › Connections, open Claude and click “Reload models”. There you also see how to sign in to Claude once more.": "Du bist angemeldet, aber Claude Code sagt noch nicht, welche Modelle du nutzen kannst. Das gibt sich meist von selbst, versuch es also gleich noch einmal. Wenn nicht, geh zu Einstellungen › Verbindungen, öffne Claude und klicke auf „Modelle neu laden“. Dort siehst du auch, wie du dich noch einmal bei Claude anmeldest.",
   "Claude Code is missing": "Claude Code fehlt noch",
   "Claude Code is out of date": "Claude Code ist veraltet",
   "Go to Settings › Connections, click “Set up” next to Claude and then “Install”. Or <0>install Claude Code yourself</0> on the connected computer. Then sign in there with Anthropic. consens notices this by itself.": "Klicke unter Einstellungen › Verbindungen neben Claude auf „Einrichten“ und dann auf „Installieren“. Oder <0>installiere Claude Code selbst</0> auf dem verbundenen Computer. Melde dich dann dort bei Anthropic an. consens merkt das von selbst.",
