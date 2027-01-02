@@ -1460,7 +1460,7 @@
     const running = select.dataset.running === 'true' && RUNNING_NOTE;
     // The other plan turns with the one that answers: said once that is so.
     const turns = checker.turns && t('When {provider} answers, {writer} checks.', { provider: checker.name, writer: checker.writer });
-    const note = running || checker.waiting || (checker.known ? turns : 'It’s best when a different AI checks than the one that answers.');
+    const note = running || checker.waiting || checker.apart || (checker.known ? turns : 'It’s best when a different AI checks than the one that answers.');
     if (note) state.menu.append(el('p', 'model-picker-plan-note model-picker-checker-note', note));
     for (const source of checker.all) {
       const chosen = checker.id === source.id;
@@ -2133,7 +2133,7 @@
       run: () => (planChecker.agreed(source.id) && !["away", "gone"].includes(source.state) ? planChecker.start(source.id) : sheet(source)),
     }));
     const children = [
-      ...(checker.known ? [{ title: t("Check answers"), checked: checker.on, run: () => planChecker.turn(!checker.on) }] : []),
+      ...(checker.known ? [{ title: t("Check answers"), detail: checker.apart || "", checked: checker.on, run: () => planChecker.turn(!checker.on) }] : []),
       { section: true, children: rows },
     ];
     const source = checker.all.find(item => item.id === checker.id);

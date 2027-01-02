@@ -202,7 +202,9 @@
     const base = { on, writer: from.name, known: known().length > 0, all, turns: chosen?.id === "other" && otherPlan(otherPlan(from.plan)) === from.plan };
     if (!on) {
       const waiting = wanted() && waits(), words = waiting || t("Reviewers off");
-      return { ...base, id: "", state: "off", waiting, words, short: words, title: words, value: t(waiting ? "Not confirmed" : "Off") };
+      // `apart`: what the switch does not reach.
+      const apart = base.known && !waiting && t("Scheduled tasks keep their own reviewer.");
+      return { ...base, id: "", state: "off", waiting, apart, words, short: words, title: words, value: t(waiting ? "Not confirmed" : "Off") };
     }
     const away = ["away", "limited", "gone"].includes(chosen.state);
     return { ...chosen, ...base, value: away ? t("Not right now") : chosen.model?.label || chosen.name };

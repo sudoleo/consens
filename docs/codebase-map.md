@@ -15786,7 +15786,8 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   `model-picker.js` die wirksame Stufe als eigene Zeile im Modellmenü und bei der
   Prüferwahl. Die Unterseite `checker-depth:<Ausgangsansicht>` erklärt alle verfügbaren
   Stufen und führt zur aufrufenden Zeile zurück. `planChecker.view()` liefert dem Composer
-  den Text zur wirksamen Stufe. „Live-Prüfung“ benennt die Auswahl. Erst die
+  den Text zur wirksamen Stufe und ausgeschaltet mit `apart` den Satz, dass geplante
+  Aufgaben ihren eigenen Prüfer behalten (am Schalter im Menü, auch auf dem iPhone). „Live-Prüfung“ benennt die Auswahl. Erst die
   Prüfnachricht nennt den Zeitpunkt der Übergabe. `review-message.js` kombiniert
   `live_review` mit `feedback.findings[].delivered`, wenn sowohl während der Arbeit
   als auch nach der Antwort Hinweise übergeben wurden. Auf dem iPhone liefert `nativeModelMenu` dieselben

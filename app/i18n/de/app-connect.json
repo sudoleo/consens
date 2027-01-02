@@ -581,6 +581,7 @@
   "Enable automatic consens checks": "Automatische Prüfung einschalten",
   "Enable checks for this task": "Prüfung dieser Aufgabe einschalten",
   "Automatic checking is waiting for your confirmation.": "Die automatische Prüfung wartet auf deine Bestätigung.",
+  "Scheduled tasks keep their own reviewer.": "Geplante Aufgaben behalten ihren eigenen Prüfer.",
   "Future answers will then go to consens automatically.": "Künftige Antworten gehen dann von selbst an consens.",
   "Not confirmed": "Nicht bestätigt",
   "Future checks of this task start when you open the chat.": "Künftige Prüfungen dieser Aufgabe starten beim Öffnen des Chats.",

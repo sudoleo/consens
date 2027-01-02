@@ -604,6 +604,24 @@ it.each([false, true])('keeps the planned feedback when enabled by hand (subtask
   expect(settings.get('plan_checker')).toBe('off');
 });
 
+it('says beside the switched-off checks that scheduled tasks keep their reviewer, and only there', async () => {
+  const words = 'Scheduled tasks keep their own reviewer.';
+  const { w } = await boot({ choice: 'other' });
+  const { planChecker } = w.App;
+  expect(planChecker.view().apart).toBeFalsy();
+  planChecker.turn(false);
+  expect(planChecker.view().apart).toBe(words);
+  planChecker.turn(true);
+  expect(planChecker.view().apart).toBeFalsy();
+  ctx.dom.window.close();
+  // Nothing was ever switched on: there is nothing to switch off.
+  expect((await boot({ choice: 'off', settings: { plan_checker_known: '' } })).w.App.planChecker.view().apart).toBeFalsy();
+  ctx.dom.window.close();
+  // Chosen for the account and not confirmed: that is said instead.
+  const open = (await boot({ settings: { plan_check_confirmed: false, plan_checker_known: 'other' } })).w.App.planChecker.view();
+  expect([open.waiting, open.apart]).toEqual(['Automatic checking is waiting for your confirmation.', false]);
+});
+
 it.each([true, false])('does not infer confirmation from account history (scheduled: %s)', async scheduled => {
   const { w, turn, d, draw, calls, button, settings } = await boot({ settings: { plan_check_explained: true, plan_check_confirmed: false } });
   const { planChecker, planReview } = w.App;
