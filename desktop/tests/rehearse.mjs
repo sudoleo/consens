@@ -26,7 +26,7 @@ import { listen, tell } from "../../connect/control.mjs";
 import { readDevice } from "../../connect/pair.mjs";
 import { locate, readJson, writeJson } from "../../connect/paths.mjs";
 import { FakeServer, newChat, question, sleep, until } from "../../tests/connect/helpers.mjs";
-import { HERE, WINDOWS, check, family, finish, hand, prepareHand, processorLimit, run, sameFamily, steadyFamily, total, usage } from "./measure.mjs";
+import { HERE, WINDOWS, check, family, finish, hand, pack, prepareHand, processorLimit, run, sameFamily, steadyFamily, total, usage } from "./measure.mjs";
 
 // The machines of the CI are virtual and shared: they need more time for the same work.
 const LIMIT = { memory: WINDOWS ? 60 : 50, cpuPerHour: process.env.CI ? 2 : 1 };
@@ -453,7 +453,7 @@ async function move(app, dmg) {
     change(copy);
     run("/usr/bin/codesign", ["--force", "--options", "runtime", "--sign", "-", copy]);
     const image = path.join(home, `${version}.dmg`);
-    run("/usr/bin/hdiutil", ["create", "-quiet", "-volname", `consens ${version}`, "-srcfolder", folder, "-format", "UDRO", image]);
+    pack(`consens ${version}`, folder, image);
     run("/usr/bin/hdiutil", ["attach", "-quiet", "-nobrowse", image]);
     volumes.push(`/Volumes/consens ${version}`);
     if (language) return spawn(path.join(volumes.at(-1), name, "Contents/MacOS/consens"), ["-AppleLanguages", `(${language})`], { stdio: ["ignore", "ignore", "inherit"] });

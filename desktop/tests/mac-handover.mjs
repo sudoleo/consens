@@ -13,7 +13,7 @@ import { signedText } from "../../connect/update.mjs";
 import { bundle, describe } from "../../scripts/build_connect.mjs";
 import { connected, FakeServer, newChat, question, sleep, until } from "../../tests/connect/helpers.mjs";
 import { closed, follow, picture, start } from "./mac-alert.mjs";
-import { eject, prepareHand, run } from "./measure.mjs";
+import { eject, pack, prepareHand, run } from "./measure.mjs";
 
 assert(process.env.RUNNER_ENVIRONMENT === "github-hosted" && process.env.GITHUB_ACTIONS === "true" && process.platform === "darwin");
 const paths = locate({});
@@ -72,7 +72,7 @@ function disk() {
   const fail = 'const files = await import("node:fs"); const marker = this.paths.home + "/fail-once"; if (files.existsSync(marker)) { files.unlinkSync(marker); process.exit(0); }';
   fs.writeFileSync(path.join(copy, "Contents/Resources/connect.mjs"), change(next, stop, stop + fail));
   run("/usr/bin/codesign", ["--force", "--options", "runtime", "--sign", "-", copy]);
-  run("/usr/bin/hdiutil", ["create", "-quiet", "-volname", path.basename(volume), "-srcfolder", source, "-format", "UDRO", image]);
+  pack(path.basename(volume), source, image);
   run("/usr/bin/hdiutil", ["attach", "-quiet", "-nobrowse", image]);
 }
 /** What macOS would open at the next login. Both answers come up below, so a changed format cannot pass unnoticed. */

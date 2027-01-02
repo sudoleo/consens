@@ -24,6 +24,18 @@ export function eject(volume) {
   }
 }
 
+/** A disk image of this folder. macOS may still look through what was just signed, and then refuses. */
+export function pack(volume, folder, image) {
+  for (let left = 5; ; left--) {
+    try {
+      return run("/usr/bin/hdiutil", ["create", "-quiet", "-ov", "-volname", volume, "-srcfolder", folder, "-format", "UDRO", image]);
+    } catch (error) {
+      if (!left) throw error;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2000);
+    }
+  }
+}
+
 let swift;
 export function prepareHand() {
   if (WINDOWS || swift) return;

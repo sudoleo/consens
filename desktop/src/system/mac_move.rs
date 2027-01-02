@@ -264,7 +264,12 @@ fn busy(answer: &Value) -> Issue {
 }
 
 fn status(socket: &Path) -> Result<Option<Value>> {
-    let Some(answer) = request(socket, "status")? else {
+    idle(request(socket, "status"))
+}
+
+/// What the service answered, if it may be stopped.
+fn idle(reply: Result<Option<Value>>) -> Result<Option<Value>> {
+    let Some(answer) = reply? else {
         return if others() { Err(Issue::Unknown) } else { Ok(None) };
     };
     match answer["busy"].as_bool() {
@@ -621,8 +626,9 @@ fn install(app: &Path, folder: &Path, socket: &Path) -> Result<Launch> {
             None
         };
         // Whether this download is of any use comes first: nobody should wait for work to end only to hear that it is not.
-        check_running(socket, &source)?;
-        status(socket)?;
+        let reply = request(socket, "status");
+        check_running(&reply, &source)?;
+        idle(reply)?;
         fs::create_dir_all(folder)?;
         if !fs::symlink_metadata(folder)?.is_dir() {
             return Err(Issue::Permission);
@@ -643,12 +649,13 @@ fn install(app: &Path, folder: &Path, socket: &Path) -> Result<Launch> {
             return Ok(if app == there { Launch::Here } else { Launch::Installed });
         }
         if resuming {
-            if let Err(issue) = check_running(socket, &plan.next) {
+            let reply = request(socket, "status");
+            if let Err(issue) = check_running(&reply, &plan.next) {
                 // Otherwise this copy would stand in the way of the newer download.
                 let _ = retire(folder, &plan, &lock, true);
                 return Err(issue);
             }
-            status(socket)?;
+            idle(reply)?;
         }
         let stopped = release(socket, plan.previous.is_some())?;
         checkpoint("released");
@@ -733,8 +740,8 @@ fn restore(plan: &Plan, folder: &Path, socket: &Path, lock: &fs::File) -> Result
 }
 
 /// A service that updated itself can be ahead of a download.
-fn check_running(socket: &Path, source: &Copy) -> Result<()> {
-    if let Ok(Some(active)) = request(socket, "status")
+fn check_running(reply: &Result<Option<Value>>, source: &Copy) -> Result<()> {
+    if let Ok(Some(active)) = reply
         && let Some(running) = active["version"].as_str()
         && let running = version(running)?
         && running > source.version

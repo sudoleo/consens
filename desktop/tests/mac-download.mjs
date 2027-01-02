@@ -14,7 +14,7 @@ import { listen, tell } from "../../connect/control.mjs";
 import { locate } from "../../connect/paths.mjs";
 import { connected, FakeServer, sleep, until } from "../../tests/connect/helpers.mjs";
 import { closed, picture, pictures, start } from "./mac-alert.mjs";
-import { eject, hand, prepareHand, run } from "./measure.mjs";
+import { eject, hand, pack, prepareHand, run } from "./measure.mjs";
 
 if (process.env.RUNNER_ENVIRONMENT !== "github-hosted") throw new Error("Only on a hosted Mac: this replaces the app of whoever sits here.");
 const there = "/Applications/consens.app", paths = locate({}), root = fs.mkdtempSync(path.join(os.tmpdir(), "download-"));
@@ -87,7 +87,7 @@ try {
   run("/usr/bin/ditto", ["--noqtn", first, copy]);
   for (const field of ["CFBundleVersion", "CFBundleShortVersionString"]) run("/usr/bin/plutil", ["-replace", field, "-string", "90.0.0", path.join(copy, "Contents/Info.plist")]);
   run("/usr/bin/codesign", ["--force", "--options", "runtime", "--sign", "-", copy]);
-  run("/usr/bin/hdiutil", ["create", "-quiet", "-volname", "consens next", "-srcfolder", source, "-format", "UDRO", update]);
+  pack("consens next", source, update);
   await download(update, "/Volumes/consens next");
   pid = await works("update with a download", "90.0.0");
   assert([...places].some(file => file.includes("/AppTranslocation/")));

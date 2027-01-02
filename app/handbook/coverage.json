@@ -3685,6 +3685,7 @@
    "Your sign-ins stay on your Mac",
    "Your sign-ins stay on your PC",
    "consens connect {version}, Node {node}, {system}",
+   "consens keeps running as before",
    "consens keeps running on this computer as it is. Try again later.",
    "consens keeps running on this computer as it is. You don’t need to do anything.",
    "{name} Code: {code} It may then control your chats on this Mac. Allow it only if it shows the same code.",
@@ -4039,7 +4040,6 @@
   ],
   "disconnect": [
    "Check that systemd is running in your user session.",
-   "Connect keeps running as before",
    "Copy the link",
    "Disconnect Mac …",
    "Disconnect one to make room for this computer.",
