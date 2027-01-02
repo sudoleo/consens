@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
 
-import { FakeServer, until } from "./helpers.mjs";
-import { HOUR, MORNING, planner } from "./planner.mjs";
+import { FakeServer, newChat, question, until } from "./helpers.mjs";
+import { HOUR, MORNING, OPUS, planner } from "./planner.mjs";
 
 process.env.TZ = "Europe/Berlin";
 
@@ -312,4 +312,70 @@ test("the click confirms the helper alone, and only somebody who can be named", 
   for (const plan of ["claude", "chatgpt"]) await app.providers.refresh(plan);
   assert.equal((await change(id, { confirm: true })).status, 200);
   assert.equal(app.planned.find(id).order.who.claude, was, "whose plan the task itself uses takes its own click");
+});
+
+// Signed in, and the models are not confirmed just now -----------------------------
+
+/** What a look at Claude says: `open.models` are there, or Claude Code has not confirmed them. */
+function models({ app, drivers: { claude: driver } }) {
+  const open = { confirmed: false, looks: 0 }, look = driver.look.bind(driver);
+  driver.look = async () => {
+    open.looks += 1;
+    return { ...await look(), ...(open.confirmed ? {} : { models: [], detail: "claude_models_unconfirmed" }) };
+  };
+  // Each look may ask anew, as it would ten seconds later.
+  const seen = app.providers.seen.bind(app.providers);
+  app.providers.seen = (id) => { app.providers.looked = {}; return seen(id); };
+  return open;
+}
+
+test("models that are not confirmed right now make a run wait, and it begins once they are", async (t) => {
+  const setup = await planner(t);
+  const { app, plan, go, only, settled, drivers } = setup;
+  const { json: { task } } = await plan();
+  const open = models(setup);
+  await app.providers.refresh("claude");
+  go(MORNING);
+  await until(() => app.planned.tasks.get(task.id).waits?.code === "claude_models_unconfirmed");
+  assert.deepEqual([(await only()).runs, drivers.claude.log.length], [[], 0], "no run that failed");
+  const before = open.looks;
+  open.confirmed = true;
+  go(MORNING + 60_000);
+  const done = await settled("done");
+  assert.deepEqual([done.runs.length, drivers.claude.log.length, open.looks > before], [1, 1, true], "it looks again by itself");
+});
+
+test("where that lasts, each run is missed with its reason and the person hears of it once", async (t) => {
+  const server = await FakeServer.open(t, { greeting: { news: true, planned_news: true } });
+  const setup = await planner(t, { server });
+  const { app, plan, go, only, drivers } = setup;
+  const { json: { task } } = await plan();
+  models(setup);
+  await app.providers.refresh("claude");
+  for (const day of [0, 1]) {
+    go(MORNING + day * DAY);
+    await until(() => app.planned.tasks.get(task.id).waits?.code === "claude_models_unconfirmed");
+    go(MORNING + day * DAY + 2 * HOUR + 60_000);
+    await until(async () => (await only()).runs.length === day + 1);
+  }
+  const { runs, enabled, off } = await only();
+  assert.deepEqual([runs.map(({ state, code }) => [state, code]), enabled, off, drivers.claude.log.length],
+    [[["missed", "claude_models_unconfirmed"], ["missed", "claude_models_unconfirmed"]], true, "", 0]);
+  const news = () => server.said.filter(({ t: about }) => about === "news").map(({ kind, chat }) => [kind, chat]);
+  await until(() => news().length);
+  assert.deepEqual(news(), [["missed", ""]]);
+});
+
+test("run now and a message say the same of it, and never that the model is gone", async (t) => {
+  const setup = await planner(t);
+  const { app, server, browser, plan, drivers } = setup;
+  const { json: { task } } = await plan();
+  models(setup);
+  await app.providers.refresh("claude");
+  const run = await browser.send(server, `POST /planned/${task.id}/run`, { request: "click-1" });
+  assert.deepEqual([run.status, run.json.code], [409, "claude_models_unconfirmed"]);
+  const chat = await newChat(server);
+  const asked = await server.ask("POST", "/agent", question(chat, "hi", OPUS));
+  assert.match(JSON.stringify(asked.json ?? asked.frames), /claude_models_unconfirmed/);
+  assert.equal(drivers.claude.log.length, 0);
 });

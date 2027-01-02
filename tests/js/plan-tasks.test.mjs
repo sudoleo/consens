@@ -409,6 +409,9 @@ describe("tasks of the user's own plan", () => {
     expect(said({ state: "missed", code: "goes_on" })).toBe("Missed: an answer in its chat was still to continue after a limit.");
     expect(said({ state: "missed", code: "asleep" })).toBe("Missed: MacBook was off or asleep.");
     expect(said({ state: "failed", code: "task_changed" })).toBe("The task was changed before this run could begin.");
+    // Nothing says that the model is gone, and this is where it can be looked at.
+    expect(said({ state: "missed", code: "claude_models_unconfirmed" })).toBe("Missed: Claude on MacBook couldn’t confirm your models in time. If that stays so, open Claude in Settings under Connections.");
+    expect(said({ state: "failed", code: "claude_models_unconfirmed" })).toBe("Claude on MacBook couldn’t confirm your models. If that stays so, open Claude in Settings under Connections.");
   });
 
   it("lets a reviewer be chosen beside whose limit it uses, and tells of news only if wanted", async () => {

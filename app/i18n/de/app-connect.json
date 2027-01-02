@@ -1,4 +1,9 @@
 {
+  "Claude hasn’t confirmed your models yet": "Claude hat deine Modelle noch nicht bestätigt",
+  "Missed: Claude on {computer} couldn’t confirm your models in time. If that stays so, open Claude in Settings under Connections.": "Verpasst: Claude konnte auf {computer} deine Modelle nicht rechtzeitig bestätigen. Bleibt es dabei, öffne Claude in den Einstellungen unter „Verbindungen“.",
+  "Claude on {computer} couldn’t confirm your models. If that stays so, open Claude in Settings under Connections.": "Claude konnte auf {computer} deine Modelle nicht bestätigen. Bleibt es dabei, öffne Claude in den Einstellungen unter „Verbindungen“.",
+  "Still not confirmed. Try again in a moment.": "Noch nicht bestätigt. Versuch es gleich noch einmal.",
+  "Claude Code still can’t confirm your models. Sign in to Claude once more, then reload the models.": "Claude Code kann deine Modelle weiterhin nicht bestätigen. Melde dich noch einmal bei Claude an und lade die Modelle dann neu.",
   "You’re signed in to Claude Code. The models couldn’t be confirmed yet.": "Du bist bei Claude Code angemeldet. Welche Modelle du nutzen kannst, ist noch unklar.",
   "Account not confirmed. Open the task under Scheduled.": "Konto nicht bestätigt. Öffne die Aufgabe unter „Geplant“.",
   "A helper with {provider} couldn’t start. You haven’t confirmed the account {account} on {computer} for this task yet.": "Ein Helfer mit {provider} konnte nicht starten. Du hast das Konto {account} auf {computer} für diese Aufgabe noch nicht bestätigt.",

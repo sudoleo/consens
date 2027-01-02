@@ -15607,7 +15607,8 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Automatische Fortsetzungen übernehmen die ursprüngliche Zuordnung.
   `runs.mjs` prüft sie vor dem Helferstart. Ohne Bestätigung bleibt die Hauptaufgabe erhalten.
   Bei `claude_models_unconfirmed` bleibt die bestätigte Anmeldung sichtbar, der Dialog
-  fragt über `POST /providers/claude/check` erneut nach den Modellen.
+  fragt über `POST /providers/claude/check` erneut nach den Modellen und nennt das Ergebnis.
+  Nachrichten lehnt `Providers.refusal` mit diesem Code ab, `planned.mjs` und `later.mjs` warten damit.
   `connect-archive.js` lädt die asynchronen Archivzugriffe mit `connect-archive-work` bei Bedarf.
   Benutzer und Sitzung stehen vor dem Nachladen fest.
   Bei Abbruch entwertet `Providers.cancelLogin` den Versuch auch im lokalen Listener.

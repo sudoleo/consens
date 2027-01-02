@@ -583,6 +583,15 @@ describe('the card of a message that stopped', () => {
     expect([out.title, out.actions[0][0]]).toEqual([`${name} is signed out`, `connect:${plan}`]);
   });
 
+  it('says of models Claude has not confirmed yet that they are to be tried again, and where to look at it', async () => {
+    const { connect } = await boot();
+    const waits = card(connect, 'claude_models_unconfirmed');
+    expect(waits.title).toBe('Claude hasn’t confirmed your models yet');
+    expect(waits.actions.slice(0, 2).map(([name]) => name)).toEqual(['retry', 'connect:claude']);
+    Object.assign(connect.devices()[0].providers.claude, { state: 'ready', models: [], detail: 'claude_models_unconfirmed' });
+    expect(connect.sendBlocker(`plan:claude:m1#${DEVICE}`)).toMatchObject({ action: 'connect:claude', label: 'Show how', message: expect.not.stringMatching(/part of your plan/) });
+  });
+
   it('lets an answer that had begun go on instead of asking a second time', async () => {
     const { connect } = await boot();
     const first = (code, more) => card(connect, code, { resumable: true, ...more }).actions[0][0];

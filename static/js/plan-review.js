@@ -246,6 +246,7 @@
       case "device_unknown": case "proof_required": return t("Allow this device on {computer} first.", vars);
       case "proof_expired": return t("The confirmation for this check expired. Try again.");
       case "busy": case "provider_busy": return t("There is too much going on right now. Try again in a moment.");
+      case "claude_models_unconfirmed": return `${t(App.connect.card(problem, { device: check.device }).title)}.`;
       case "too_large": return t("This answer is too long to be checked.");
       case "disk_full": return `${t(App.connect.card({ code: "disk_full", plan: check.writer }, { device: check.device }).title)}.`;
       case "interrupted": return t("The check was interrupted.");

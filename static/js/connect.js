@@ -657,7 +657,7 @@
     if (!model && device && found.available) {
       const status = device.providers[parsed.plan];
       const message = App.connectDetail?.(parsed.plan, status.modelsStale ? "models_stale" : status.detail);
-      return { ...found, available: false, reason: "model", unavailable_reason: message || t("This model is no longer part of your plan.") };
+      return { ...found, available: false, reason: /unconfirmed$/.test(status.detail) ? "missing" : "model", unavailable_reason: message || t("This model is no longer part of your plan.") };
     }
     return found;
   }
@@ -952,6 +952,7 @@
     const direct = ["work-direct", "Work in the project directly"];
     const simple = {
       model_unavailable: ["This model isn’t available in your plan", [other]],
+      claude_models_unconfirmed: ["Claude hasn’t confirmed your models yet", [...again, ["connect:claude", "Show how"], other]],
       account_changed: provider && [t("{provider} may be logged in with another account now", vars), [...again, other], t("This was planned with the account from before, so nothing was sent.")],
       provider_busy: [provider ? t("{provider} is busy right now", vars) : "This model is busy right now", [...again, other]],
       checkout_changed: ["The pull request or local changes could no longer be confirmed. No attempt was used.", []],

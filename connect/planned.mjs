@@ -39,7 +39,7 @@ import { SOURCE, isRevision, localRevision } from "./planned_source.mjs";
 import { plainText, sumOf } from "./proof.mjs";
 import { countPlaces } from "./counted.mjs";
 import { planModel } from "./providers/catalog.mjs";
-import { UNKNOWN } from "./providers/index.mjs";
+import { UNCONFIRMED, UNKNOWN } from "./providers/index.mjs";
 import { OTHER, describe, nextOf, once } from "./rhythm.mjs";
 import { gistOf, waits } from "./tasks.mjs";
 
@@ -59,7 +59,7 @@ const MOST_DAYS = 10;
 /** Of these the person has to hear and decide anew. The others may be over by the next time. */
 const RIGHTS = ["access_denied", "access_changed", "device_unknown", "folder_unknown", "folder_needed", "project_fixed", "chat_unsigned", "chat_gone", "chat_damaged", "account_changed", "account_unsure", "folder_changed"];
 /** These may pass within the time a run has. */
-const PASSING = ["offline", "busy", "undecided", "goes_on", "signing_in", "account_unsure", "disk_full", "not_saved"];
+const PASSING = ["offline", "busy", "undecided", "goes_on", "signing_in", "account_unsure", UNCONFIRMED, "disk_full", "not_saved"];
 /** What the person has open in the chat (runs.mjs `open`): no later run begins either until they have seen to it, so they hear of it also where a missed one alone is no news. */
 const OPEN = ["undecided", "goes_on"];
 /** Something newer counts: what that is, `tick` sees at once. */
@@ -355,11 +355,12 @@ export class Planned {
     }
   }
 
-  /** The one that waits did not come to begin. For as long as the person has the same thing open they hear of it once. */
+  /** The one that waits did not come to begin. For as long as the person has the same thing open they hear of it once, and as often that the models are not confirmed: that can last. */
   miss(task, code) {
     const [before] = task.runs;
     this.note(task, { due: task.waits.due, state: "missed", code });
-    if (OPEN.includes(code) && !(before?.state === "missed" && before.code === code)) this.runs.news.tell("", code, this.channels(task));
+    const kind = OPEN.includes(code) ? code : code === UNCONFIRMED && task.order.when.every !== "once" && "missed";
+    if (kind && !(before?.state === "missed" && before.code === code)) this.runs.news.tell("", kind, this.channels(task));
   }
 
   /** The one that waits comes to nothing, for a reason that does not pass. */
@@ -507,11 +508,12 @@ export class Planned {
     if (conditional && !this.compare(task)) return;
     if (!this.online()) refuse("offline");
     // Signed in a moment ago, or nobody has looked since the computer woke up.
-    if (this.providers.refusal(provider, model) === "signed_out") {
+    if (["signed_out", UNCONFIRMED].includes(this.providers.refusal(provider, model))) {
       await this.providers.seen(provider);
       if (["installing", "signing_in"].includes(this.providers.states[provider].state)) refuse("signing_in");
     }
     for (const plan of plansOf(order)) await this.providers.fresh(plan);
+    if (this.providers.unconfirmed(provider)) refuse(UNCONFIRMED);
     if (task.chat && !this.broken(task.chat)) await this.runs.several.settled(task.chat);
     // A retry can overtake this click while the provider checks the account, and even finish first.
     if (!due && requested(task, request)) return;

@@ -73,6 +73,7 @@ SIGN_IN_ELSEWHERE = {
     "On this computer, sign out in Antigravity CLI, then sign in with the other account.",
     "consens is signed in to ChatGPT as {account}.",
     "Sign in to {provider} on {computer}, then send your message again.",
+    "Claude Code still can’t confirm your models. Sign in to Claude once more, then reload the models.",
     "Sign in with your ChatGPT account, then you can start.",
     "You sign in directly with OpenAI. consens never sees your password.",
     "Already verified? Give Google a moment, then sign in again with the same account. If you haven’t finished, open verification below.",

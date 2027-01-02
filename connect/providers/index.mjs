@@ -63,6 +63,7 @@ function loginFailure(error) {
 
 /** Whose plan it is when nobody can say so. Nothing goes on with it, also not what began with it. */
 export const UNKNOWN = "?";
+export const UNCONFIRMED = "claude_models_unconfirmed";
 
 /** Linux has a sandbox only where bubblewrap may make one, which some distributions forbid. */
 export async function sandboxReady() {
@@ -107,7 +108,7 @@ export class RealClaude {
     if (status.state !== "ready") return status;
     try {
       const models = await readClaudeModels({ command });
-      if (!models) return { ...status, models: [], detail: "claude_models_unconfirmed" };
+      if (!models) return { ...status, models: [], detail: UNCONFIRMED };
       return withModels(status, models);
     } catch (error) {
       return withoutModels(status, error);
@@ -918,12 +919,17 @@ export class Providers {
       || (refusedAt !== null && !(this.acceptedSince[id] > refusedAt));
   }
 
+  /** Signed in, and the provider's program could not say just now which models there are. This passes, and says nothing about any model. */
+  unconfirmed(id) {
+    return this.states[id].detail === UNCONFIRMED;
+  }
+
   /** null, or why this model cannot be asked. */
   refusal(id, model) {
     const reason = this.unready(id);
     if (reason) return reason;
     const { models } = this.states[id];
-    if (this.states[id].detail === "claude_models_unconfirmed") return "model_unavailable";
+    if (this.unconfirmed(id)) return UNCONFIRMED;
     if (!validModel(model) || (models.length && !models.some((entry) => entry.id === model))) return "model_unavailable";
     return null;
   }

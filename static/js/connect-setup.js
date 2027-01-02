@@ -135,7 +135,7 @@
   // `decide`: takes the answer to "Connect this Mac to consens?".
   // `doing`: per plan {device, what, at, seen, done}, what a computer was asked to do
   // for it ("install", "login"), and whether it has been at it. It is only ever replaced, FRESH shares it.
-  const FRESH = { claudeCheck: null, minimized: false, view: "invite", from: "", plan: "", device: "", known: null, asked: {}, doing: {}, error: "", update: "", updateAt: 0, chooseDevice: false, scope: "", full: false,
+  const FRESH = { claudeCheck: null, reloads: null, minimized: false, view: "invite", from: "", plan: "", device: "", known: null, asked: {}, doing: {}, error: "", update: "", updateAt: 0, chooseDevice: false, scope: "", full: false,
     recheck: false, started: false, arrived: 0, loadedAt: 0, handing: null, decide: null, mail: "", wishedAt: 0 };
   // `build`: the program that was downloaded last, a key of connect.app().
   const flow = { ...FRESH, platform: platformHere(), build: "", pairing: null, making: false };
@@ -839,7 +839,7 @@
       draw: drawSwitchFailure,
     },
     connected: {
-      key: () => [flow.device, flow.plan, computer().name, system(), computer().installs, computer().availableVersion, App.connectAccess?.of(flow.device)?.key?.state, undecided(), Boolean(flow.asked.chatgpt), flow.error, flow.recheck, planState(flow.plan).subscription, connect.allowed().map(plan => {
+      key: () => [flow.device, flow.plan, computer().name, system(), computer().installs, computer().availableVersion, App.connectAccess?.of(flow.device)?.key?.state, undecided(), Boolean(flow.asked.chatgpt), flow.error, flow.reloads, flow.recheck, planState(flow.plan).subscription, connect.allowed().map(plan => {
         const { state, detail, plan: tariff, account, unheard, modelsStale, busy, target } = programState(plan);
         return [plan, state, detail, tariff, account, unheard, modelsStale, busy, target, pick(plan)?.id, pick(plan)?.label, connect.leftOf?.(computer(), plan)?.words, connect.blocked?.(computer(), plan)?.words];
       })],
@@ -1093,17 +1093,23 @@
 
   const targetName = () => data("p", "connect-lead", computer().name);
 
+  const modelsUnconfirmed = () => planState("claude").detail === "claude_models_unconfirmed";
   async function reloadModels() {
-    const run = setupRun;
+    if (flow.reloads?.asking) return;
+    const run = setupRun, { device } = flow;
     flow.error = "";
+    const reloads = flow.reloads = { device, count: flow.reloads?.device === device ? flow.reloads.count : 0, asking: modelsUnconfirmed() };
+    if (reloads.asking) draw();
     try {
-      if (planState("claude").detail === "claude_models_unconfirmed" && computer().installs >= 4) {
-        await connect.ask(flow.device, "POST", "/providers/claude/check", {});
+      if (reloads.asking && computer().installs >= 4) {
+        await connect.ask(device, "POST", "/providers/claude/check", {});
       }
       if (!await connect.load({ force: true, afterPairing: true })) throw new Error();
+      reloads.count = reloads.asking && device === flow.device && modelsUnconfirmed() ? reloads.count + 1 : 0;
     } catch {
       if (run === setupRun) flow.error = "Couldn’t load the models. Check your connection and try again.";
     }
+    reloads.asking = false;
     if (run === setupRun) draw();
   }
 
@@ -1303,11 +1309,18 @@
     const words = say();
     const wanted = requested();
     if (wanted.every(usable)) return drawReady(wanted);
-    if (flow.plan === "claude" && planState("claude").detail === "claude_models_unconfirmed") {
-      return [scene.stage({ platform: system(), low: true }),
-        body(headline("Claude Code"), lead(App.connectDetails.claude_models_unconfirmed),
-          end(big("Reload models", reloadModels, { focus: "reload-claude" }),
-            flow.error && foot(lead(flow.error)), flow.scope === "both" && usable("chatgpt") && usePlan("chatgpt")))];
+    if (flow.plan === "claude" && modelsUnconfirmed()) {
+      const { device, count = 0, asking } = flow.reloads || {}, tries = device === flow.device ? count : 0;
+      const reload = big(asking ? "Checking…" : "Reload models", reloadModels, { focus: "reload-claude" });
+      // Not disabled, which would take the focus away from under the person.
+      reload.setAttribute("aria-disabled", String(Boolean(asking)));
+      const result = flow.error || (tries && !asking ? "Still not confirmed. Try again in a moment." : "");
+      const said = result && foot(lead(result));
+      if (said) said.setAttribute("role", "status");
+      // Asking again alone did not help: a new sign-in is what the person can do about it.
+      return [tries < 2 && scene.stage({ platform: system(), low: true }),
+        body(headline("Claude Code"), lead(tries < 2 ? App.connectDetails.claude_models_unconfirmed : "Claude Code still can’t confirm your models. Sign in to Claude once more, then reload the models."),
+          tries > 1 && terminalSignIn("claude"), end(reload, said, flow.scope === "both" && usable("chatgpt") && usePlan("chatgpt")))];
     }
     const alternatives = wanted.some(plan => ["limited", "ready", "error"].includes(planState(plan).state));
     const plans = alternatives ? [...wanted, ...connect.allowed().filter(id => !wanted.includes(id) && usable(id))] : wanted;

@@ -34,6 +34,7 @@ export const FAILURES = {
   limit_reached: "The plan's limit is reached.",
   not_eligible: "This plan cannot be used here.",
   model_unavailable: "This model is not available.",
+  claude_models_unconfirmed: "Claude Code is signed in, but has not confirmed its models yet. This can pass: try again in a moment.",
   provider_busy: "The provider is busy.",
   checkout_changed: "The pull request or local changes could no longer be confirmed. No attempt was used.",
   provider_error: "The provider reported an error.",

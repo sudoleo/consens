@@ -1442,3 +1442,27 @@ it("keeps the confirmed Claude account and offers one model check in a consens w
   expect(dialog.querySelector("[data-focus=reload-claude]").textContent).toBe("Reload models");
   expect(dialog.querySelector("code")).toBeNull();
 });
+
+it("says what came of each model check, and after the second one how to go on", async () => {
+  const mac = machine();
+  Object.assign(mac.providers.claude, { models: [], detail: "claude_models_unconfirmed" });
+  const { open, document } = await wizard([mac]);
+  const dialog = open({ device: mac.id, plan: "claude" });
+  const reload = async () => {
+    dialog.querySelector("[data-focus=reload-claude]").click();
+    expect(dialog.querySelector("[data-focus=reload-claude]").textContent).toBe("Checking…");
+    await vi.waitFor(() => expect(dialog.querySelector("[data-focus=reload-claude]")?.textContent).not.toBe("Checking…"));
+  };
+  await reload();
+  const result = () => dialog.querySelector(".connect-end [role=status]")?.textContent;
+  expect(result()).toBe("Still not confirmed. Try again in a moment.");
+  expect(dialog.querySelector("code")).toBeNull();
+  await reload();
+  expect(dialog.querySelector(".connect-lead").textContent).toBe("Claude Code still can’t confirm your models. Sign in to Claude once more, then reload the models.");
+  expect(dialog.querySelector("code").textContent).toContain("auth login");
+  expect(document.activeElement.dataset.focus).toBe("reload-claude");
+  // It works again: nothing of it is left, also for the next time.
+  Object.assign(mac.providers.claude, machine().providers.claude);
+  await reload();
+  expect(dialog.querySelector("code")).toBeNull();
+});

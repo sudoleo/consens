@@ -381,7 +381,10 @@ providers: {claude: Provider, chatgpt: Provider, gemini: Provider}}`
 - Nach dem Anmelden liest das Programm Zustand und Modelle zusammen neu. Solange es darauf wartet, bleibt
   `signing_in` sichtbar. Eine verspätete Antwort von davor zählt nicht. Auch bei `ready` kann die Liste leer
   sein. `claude_models_unconfirmed` bedeutet, dass Claude Code die Anmeldung bestätigt hat,
-  die Modelle aber noch nicht feststehen. „Modelle neu laden“ fragt Claude Code erneut.
+  die Modelle aber noch nicht feststehen. Das ist vorübergehend und sagt nichts über ein Modell:
+  Nachrichten lehnt das Programm mit diesem Code ab, geplante Aufgaben und „Später fortsetzen“
+  warten damit. „Modelle neu laden“ fragt Claude Code erneut und sagt, was herauskam; nach der
+  zweiten erfolglosen Prüfung zeigt der Dialog die erneute Anmeldung.
   Bei einem vorübergehenden Abruffehler bleibt die letzte bestätigte Liste desselben Kontos
   mit `models_stale: true` erhalten. Bei einer leeren oder veralteten Liste prüft das Programm auf
   Nachfrage schon nach zehn Sekunden erneut.
@@ -1760,7 +1763,7 @@ Die tägliche Durchsicht (`memory_review.py`) sieht Chats auf dem Rechner weiter
 Antworten fallen weg (`known: false`), dann gilt der gespeicherte Turn.
 
 Fehler als `{error, code}`, Codes: `device_offline | signed_out | limit_reached |
-not_eligible | model_unavailable | provider_busy | provider_error | program_error |
+not_eligible | model_unavailable | claude_models_unconfirmed | provider_busy | provider_error | program_error |
 sandbox_unavailable | busy | cancelled | interrupted | session_uncertain | checkout_changed | update_required |
 too_large | disk_full | folder_gone | copy_large | base_gone | base_unfit | setup_failed | copy_incomplete | review_unreadable | hold_timeout |
 program_outdated | declined | cut_short | account_changed | helper_account | task_changed | clock_changed | source_unreadable | source_overtaken | too_late`, bei einem Helfer von consens auch

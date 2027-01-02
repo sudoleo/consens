@@ -59,7 +59,7 @@ export async function askAfresh(providers, plans) {
 export function planState(providers, plans, agreed) {
   for (const plan of plans) {
     const state = providers.unready(plan), other = departs(providers, agreed, { plans: [plan] });
-    if (other === "unsure" || (state && !["signed_out", "not_eligible"].includes(state))) return "wait";
+    if (other === "unsure" || providers.unconfirmed(plan) || (state && !["signed_out", "not_eligible"].includes(state))) return "wait";
     if (state === "not_eligible") return "failed";
     if (state || other) return "account";
   }
