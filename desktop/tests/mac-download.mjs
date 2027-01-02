@@ -19,6 +19,8 @@ import { eject, prepareHand, run } from "./measure.mjs";
 if (process.env.RUNNER_ENVIRONMENT !== "github-hosted") throw new Error("Only on a hosted Mac: this replaces the app of whoever sits here.");
 const there = "/Applications/consens.app", paths = locate({}), root = fs.mkdtempSync(path.join(os.tmpdir(), "download-"));
 const volumes = [];
+/** Where the app ran from since the last double-click. */
+const places = new Set();
 const attribute = (...args) => { try { return execFileSync("/usr/bin/xattr", args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch { return ""; } };
 const marked = file => attribute("-p", "com.apple.quarantine", file);
 const version = app => run("/usr/bin/plutil", ["-extract", "CFBundleVersion", "raw", "-o", "-", path.join(app, "Contents/Info.plist")]);
@@ -33,7 +35,9 @@ async function download(image, volume) {
   await until(() => fs.existsSync(path.join(volume, "consens.app")), 60_000);
   volumes.push(volume);
   const app = path.join(volume, "consens.app");
-  assert(marked(app), "the app on the disk carries the mark of its file");
+  const disk = run("/sbin/mount", []).split("\n").find(line => line.includes(" on " + volume + " ("));
+  assert(/\bquarantine\b/.test(disk), "the disk carries the mark of its file: " + disk);
+  places.clear();
   await until(async () => { await sleep(500); try { run("/usr/bin/open", [app]); return true; } catch { return false; } }, 30_000);
   return app;
 }
@@ -43,12 +47,13 @@ async function works(name, expected) {
     await until(async () => {
       await sleep(400);
       const now = running();
+      for (const { file } of now) places.add(file);
       seen = { app: fs.existsSync(there) && version(there), rest: rest(), running: now, status: await status() };
       return seen.app === expected && !seen.rest.length && now.length === 1 && now[0].file.startsWith(there + "/") && seen.status?.host === "desktop" && seen.status.online;
     }, 180_000);
   } catch { assert.fail(name + ": " + JSON.stringify(seen)); }
   assert(!marked(there), "the installed app is no download any more");
-  console.log("ok   " + name + " · " + JSON.stringify(seen.running));
+  console.log("ok   " + name + " · " + JSON.stringify([...places]));
   return seen.running[0].pid;
 }
 async function quit(pid) {
@@ -69,10 +74,13 @@ try {
   const first = await download(image, "/Volumes/consens");
   const own = version(first);
   let pid = await works("first start of the download", own);
-  assert(marked(first) && marked(image), "the download itself stays as it was");
+  assert([...places].some(file => file.includes("/AppTranslocation/")), "macOS ran the download from its shadow folder");
+  assert(marked(image), "the download itself stays as it was");
   await quit(pid);
+  places.clear();
   run("/usr/bin/open", [there]);
   pid = await works("second start, from Applications", own);
+  assert.deepEqual([...places], [there + "/Contents/MacOS/consens"]);
 
   const source = path.join(root, "next"), copy = path.join(source, "consens.app"), update = path.join(root, "update.dmg");
   fs.mkdirSync(source);
@@ -82,6 +90,7 @@ try {
   run("/usr/bin/hdiutil", ["create", "-quiet", "-volname", "consens next", "-srcfolder", source, "-format", "UDRO", update]);
   await download(update, "/Volumes/consens next");
   pid = await works("update with a download", "90.0.0");
+  assert([...places].some(file => file.includes("/AppTranslocation/")));
   await quit(pid);
   run("/usr/bin/open", [there]);
   await quit(await works("second start after the update", "90.0.0"));
