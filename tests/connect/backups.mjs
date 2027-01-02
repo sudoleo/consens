@@ -11,3 +11,10 @@ export function backups(root, kind) {
   });
 }
 export const backup = (root, kind) => backups(root, kind)[0];
+
+/** What is written down of a merge that is not over: `{file, record}`. */
+export function halted(root) {
+  const notes = path.join(path.dirname(root), "backups");
+  const [file] = fs.readdirSync(notes).filter(name => name.startsWith("consens-saved-")).map(name => path.join(notes, name));
+  return { file, record: JSON.parse(fs.readFileSync(file, "utf8")) };
+}

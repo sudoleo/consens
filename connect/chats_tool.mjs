@@ -207,7 +207,7 @@ export class ChatTools {
     } catch (error) {
       const why = UNMERGED[error.code === "git" ? "merge_unable" : error.code];
       if (!why) throw error;
-      return not(`${why}${error.files?.length ? ` These files: ${error.files.join(", ")}.` : ""}${error.said ? ` Git says: ${error.said}` : ""}`);
+      return not(`${why}${error.linked ? " On this computer there is a second name for the same file (a hard link), and replacing it would part the two." : ""}${error.files?.length ? ` These files: ${error.files.join(", ")}.` : ""}${error.said ? ` Git says: ${error.said}` : ""}`);
     }
   }
 

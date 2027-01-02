@@ -81,8 +81,8 @@ const page = (query, standard, most) => {
 
 export class Api {
   /** `terminal`: nobody sees a window here, so a question names the command that answers it. */
-  constructor({ store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, repository, pulls, hosting, load, gauges, easy, fast, goEasy, holding, balancer, spent, later, fixer, letters, coordination, search, install = () => {}, signIn = () => {}, terminal = false, windows = null, show = showFolder, forgetSessions = () => {}, log = () => {} }) {
-    Object.assign(this, { store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, repository, pulls, hosting, load, gauges, easy, fast, goEasy, holding, balancer, spent, later, fixer, letters, coordination, search, install, signIn, terminal, windows, show, forgetSessions, log });
+  constructor({ store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, repository, pulls, hosting, load, gauges, easy, fast, goEasy, holding, balancer, growth, spent, later, fixer, letters, coordination, search, install = () => {}, signIn = () => {}, terminal = false, windows = null, show = showFolder, forgetSessions = () => {}, log = () => {} }) {
+    Object.assign(this, { store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, repository, pulls, hosting, load, gauges, easy, fast, goEasy, holding, balancer, growth, spent, later, fixer, letters, coordination, search, install, signIn, terminal, windows, show, forgetSessions, log });
     this.copySession = randomBytes(32).toString("hex");
     this.shortening = new Shortening(runs);
     this.arriving = new Map();
@@ -912,7 +912,7 @@ export class Api {
       if (receipt) receipt.commit = commit;
       return success({ branch: plainText(branch, 200), into: plainText(into, 200), files });
     } catch (error) {
-      if (/^merge_/.test(error.code || "")) return refuse(409, error.code, "The branch was not merged.", { files: (error.files || []).map((name) => plainText(name, 500)), ...(error.said ? { said: plainText(withoutSecrets(error.said), 400) } : {}) });
+      if (/^merge_/.test(error.code || "")) return refuse(409, error.code, "The branch was not merged.", { files: (error.files || []).map((name) => plainText(name, 500)), ...(error.linked ? { linked: true } : {}), ...(error.said ? { said: plainText(withoutSecrets(error.said), 400) } : {}) });
       if (error.code === "folder_busy") return refuse(409, "folder_busy", "An answer is at work in this folder.", error.more);
       if (["access_denied", "folder_gone", "copy_unknown", "use_git"].includes(error.code)) return refuse(409, "folder_gone", "This folder cannot be used any more.", { project: publicProject(this.store.get(id)) });
       if (error.code === "git") return refuse(409, "merge_unable", "The branch was not merged.", { files: [], said: plainText(withoutSecrets(error.said || ""), 400) });
@@ -1218,13 +1218,15 @@ export class Api {
     return this.runs.beginAnyway(id, request) ? json(200, { status: "started" }) : refuse(404, "not_running", "Request not found");
   }
 
-  /** What consens put aside instead of deleting it. With `open`, one of the places `backups` named, it shows that folder here, or with `here` false only says where it is. */
+  /** What consens put aside instead of deleting it. With `open`, one of the places `backups` named, it shows that folder here, or with `here` false only says where it is. With `later` the person put the word about their size away: that moves nothing, so any page of theirs may. */
   backups(asked) {
-    const { open, here } = asked.json;
+    const { open, here, later } = asked.json;
+    if (later === true) { this.growth.putAway(); return success(); }
     if (open !== undefined && !/^[0-9a-f]{32}$/.test(open)) return refuse(422, "invalid_request");
     return this.copyAction(asked, "", "recovery", async () => {
       const { copies } = this.runs.projects;
       const result = open === undefined ? await backups(copies) : await openBackups(copies, open, this.show, here === true);
+      if (open === undefined) this.growth.took(result);
       return result ? success(result) : refuse(404, "folder_gone", "This folder is not there any more.");
     });
   }

@@ -291,6 +291,15 @@ describe('a worktree', () => {
     expect(env.order.mock.calls[0][0]).toContain('Do not change any files or publish anything.');
   });
 
+  it('explains a file with a second name instead of speaking of an overlap', async () => {
+    const env = await panel({}, { answer: refuse('merge_open', { files: ['a.js'], linked: true }) });
+    env.link('Bring into the project').click();
+    await vi.waitFor(() => expect(env.host.textContent).toContain('a.js also exists under a second name on your computer (a hard link).'));
+    expect(env.host.textContent).toContain('Your project is unchanged.');
+    expect(env.App.confirm).not.toHaveBeenCalled();
+    expect(env.order).not.toHaveBeenCalled();
+  });
+
   it('refreshes the saved chat version before offering help, even when help is declined', async () => {
     const saved = 'd'.repeat(40);
     const env = await panel({}, { answer: (path, body, state) => {
@@ -365,9 +374,9 @@ describe('a worktree', () => {
 
   it('leads to the backups where the disk is full', async () => {
     const env = await panel({}, { answer: refuse('merge_full') });
-    env.App.openSettings = vi.fn();
+    env.App.connectStrain = { saved: vi.fn() };
     env.link('Bring into the project').click();
-    await vi.waitFor(() => expect(env.App.openSettings).toHaveBeenCalledWith('ownPlansSettings'));
+    await vi.waitFor(() => expect(env.App.connectStrain.saved).toHaveBeenCalledTimes(1));
     expect(env.order).not.toHaveBeenCalled();
   });
 
@@ -566,10 +575,14 @@ describe('the pending project operation', () => {
     const waiting = env.App.connectCopy.drop(CHAT);
     await settle();
     try {
-      expect(env.App.connectCopy.discarding(CHAT)).toBe(true);
-      expect(env.App.connectCopy.discarding('elsewhere')).toBe(false);
+      expect(env.App.connectCopy.discarding(CHAT)).toBe('Checking files… You can keep working in other chats.');
+      // Whoever sends there is told.
+      env.App.showPopup = vi.fn();
+      expect(env.App.connectCopy.discarding(CHAT, true)).toBeTruthy();
+      expect(env.App.showPopup.mock.calls).toEqual([['Connect is checking the copy. Send your message when it finishes.']]);
+      expect(env.App.connectCopy.discarding('elsewhere', true)).toBe('');
       expect(env.App.connectPanel.refresh).toHaveBeenCalled();
     } finally { gate.resolve({ status: 'success', saved: true }); await waiting; }
-    expect(env.App.connectCopy.discarding(CHAT)).toBe(false);
+    expect(env.App.connectCopy.discarding(CHAT)).toBe('');
   });
 });

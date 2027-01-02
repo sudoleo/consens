@@ -16637,7 +16637,10 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Anzahl, Zeitraum und Dateigröße. `POST /recovery` (unterschrieben, `Api.backups`) fragt `connect/recovery.mjs`:
   `look` misst und nennt Orte nur als Kennung, `open` öffnet einen davon im Dateimanager oder nennt nur den Pfad,
   wenn der Klick von woanders kommt (`App.connect.sits`). `merge_files.mjs shelve` legt die Sicherung einer Übernahme
-  zu den anderen, auf einem anderen Laufwerk nach `.git/consens-backups`.
+  zu den anderen. `backups.mjs` (`putAway`, `reserve`, `isHouse`) wählt den Ort auf dem Laufwerk der Datei und führt
+  Buch (`accounts/<Konto>/backups/`), auch über den Plan laufender Übernahmen. `growth.mjs` (`Growth`) misst im
+  Hintergrund und meldet viele Sicherungen über `Tasks.strained` als `saved`; `connect-strain.js` zeigt den Hinweis.
+  Tests: `tests/connect/{retention,volume,growth}.test.mjs`, `volume` auf einem echten zweiten Laufwerk.
   `consens-merge` im gemeinsamen Git-Verzeichnis nennt den laufenden Vorgang.
   Für die Weboberfläche liefert `Api.lacking` bei langen Vergleichen und `?preview=1` eine vorläufige Liste
   ohne Freigabe (`checking`). `Api.copyAction` liefert für Merge und Verwerfen mit `wait` bei Bedarf
@@ -16705,7 +16708,7 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `taken.files` nur die tatsächlich übernommenen Änderungen.
   Bei Dateiübernahme und Rücknahme prüft `exchange.mjs` die Unterstützung für Hardlinks an einer
   eigenen leeren Datei. `exchange` und `mend` behalten ersetzte Fassungen in einer Sicherung je Vorgang
-  oder am lokalen Nebennamen.
+  und Laufwerk (`backups.mjs`).
   Wechselt der Chat mit einer von mehreren Antworten den Ordner (`Several.settle`), ziehen die Einträge
   mit (`moved`, `again`); `Several.settled` wartet vorher auf das, was im alten noch geschrieben wird.
   Tests: `tests/connect/{changes,whose,exchange,undo}.test.mjs`, harte Enden an jeder Stelle: `storm.mjs`.

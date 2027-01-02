@@ -13,7 +13,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { createHash, randomBytes } from "node:crypto";
 
-import { backupSlot, freeName, openNoLinks, readPlain, written } from "./workspace.mjs";
+import { letGo, putAway, reserve } from "./backups.mjs";
+import { openNoLinks, readPlain, written } from "./workspace.mjs";
 
 /** Read into memory as a whole, one at a time. */
 export const MOST = 10 * 1024 * 1024;
@@ -134,29 +135,13 @@ export function restoreName(from, to) {
   if (sameFile(from, to)) gone(from);
 }
 
-/** `recovery`: `{root, project, title, chat, turn}`. All files of one step share the backup it gets here (`slot`). */
-function keep(file, recovery, name) {
+/** `target`: the place made sure of before. Another program can have cleared it meanwhile. */
+function keep(file, recovery, folder, name, target) {
   if (!recovery) return;
-  const { root, slot, ...more } = recovery;
   try {
-    if (!slot || !fs.existsSync(slot)) recovery.slot = backupSlot(root, { kind: "exchange", ...more });
-    fs.renameSync(file, freeName(path.join(recovery.slot, "files"), native(name)));
-  } catch {
-    // A disconnected or different volume leaves the file under its local name.
-    if (recovery.slot && recovery.slot !== slot) {
-      fs.rmSync(path.join(recovery.slot, "record.json"), { force: true });
-      hollow(recovery.slot);
-      delete recovery.slot;
-    }
-  }
-}
-
-/** Takes away folders that stayed empty, and nothing else. */
-function hollow(dir) {
-  try {
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) if (entry.isDirectory()) hollow(path.join(dir, entry.name));
-    fs.rmdirSync(dir);
-  } catch { /* something lies in it */ }
+    if (target && !fs.lstatSync(target, { throwIfNoEntry: false })) { fs.renameSync(file, target); return; }
+  } catch { /* looked for anew */ }
+  try { putAway(recovery, folder, native(name), file); } catch { /* No disk takes it any more: it stays under its local name. */ }
 }
 
 function sameFile(a, b) {
@@ -181,6 +166,7 @@ export function exchange(folder, name, from, to, { fresh, aside, recovery }) {
   const base = path.basename(file);
   return inside(folder, path.dirname(file), (at, sync) => {
     if (!alike(versionAt(at(base)), from)) return false;
+    let target = "";
     // Restoring an original also needs an exclusive name. Check support
     // before ever moving it, including on a disk that has no hard links.
     if (from) {
@@ -192,6 +178,8 @@ export function exchange(folder, name, from, to, { fresh, aside, recovery }) {
         fs.linkSync(probe, at(fresh));
         if (!sameFile(at(fresh), probe)) throw Object.assign(new Error("changed"), { code: "EEXIST" });
         gone(at(fresh));
+        // Nothing is moved without a place on this disk for the version that goes.
+        if (recovery) target = reserve(recovery, folder, file, probe);
       } finally {
         if (versionAt(probe)?.sum === sumOf(Buffer.alloc(0))) gone(probe);
       }
@@ -230,7 +218,7 @@ export function exchange(folder, name, from, to, { fresh, aside, recovery }) {
         } catch (error) {
           // A new file can arrive at the old name while somebody still writes through an open handle.
           if (error.code === "EEXIST") {
-            if (from && alike(versionAt(at(aside)), from)) keep(at(aside), recovery, name);
+            if (from && alike(versionAt(at(aside)), from)) keep(at(aside), recovery, folder, name, target);
             return false;
           }
           if (from) back(at, base, aside);
@@ -244,17 +232,18 @@ export function exchange(folder, name, from, to, { fresh, aside, recovery }) {
           if (to && alike(versionAt(at(base)), to)) {
             const saved = at(besides().aside);
             fs.renameSync(at(base), saved);
-            keep(saved, recovery, name);
+            keep(saved, recovery, folder, name);
           }
           back(at, base, aside);
           return false;
         }
-        keep(at(aside), recovery, name);
+        keep(at(aside), recovery, folder, name, target);
       }
       sync();
       return true;
     } finally {
-      if (prepared && versionAt(at(fresh)) !== null) keep(at(fresh), recovery, name);
+      if (prepared && versionAt(at(fresh)) !== null) keep(at(fresh), recovery, folder, name);
+      if (target && versionAt(target) === null) letGo(recovery);
     }
   }, Boolean(to));
 }
@@ -280,19 +269,19 @@ export function mend(folder, name, from, to, { fresh, aside, recovery }) {
       for (const other of [fresh, fresh + ".probe"]) {
         if (versionAt(at(other)) === null) continue;
         if (sameFile(at(other), at(base)) || sameFile(at(other), at(aside))) gone(at(other));
-        else keep(at(other), recovery, name);
+        else keep(at(other), recovery, folder, name);
       }
       const left = versionAt(at(aside));
       const now = versionAt(at(base));
       const done = alike(now, to);
       if (left === null) return done;
       if (sameFile(at(aside), at(base))) gone(at(aside));
-      else if (alike(left, from) && (now !== null || to === null)) keep(at(aside), recovery, name);
+      else if (alike(left, from) && (now !== null || to === null)) keep(at(aside), recovery, folder, name);
       else if (now === null) back(at, base, aside);
       else if (done && to) {
         const saved = at(besides().aside);
         fs.renameSync(at(base), saved);
-        keep(saved, recovery, name);
+        keep(saved, recovery, folder, name);
         back(at, base, aside);
         return false;
       }

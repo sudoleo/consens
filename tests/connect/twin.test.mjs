@@ -1249,7 +1249,7 @@ test("a replacement refuses the intermediate name left by a failed undo without 
   const refused = ["linkSync", "renameSync"].map(method => {
     const original = fs[method];
     return t.mock.method(fs, method, (from, to) => {
-      if (path.basename(to) === "x.txt") throw Object.assign(new Error(), { code: "ENOSPC" });
+      if (path.basename(to) === "x.txt" && !/[\\/]recovery[\\/]/.test(to)) throw Object.assign(new Error(), { code: "ENOSPC" });
       return original(from, to);
     });
   });
@@ -1855,6 +1855,25 @@ test("backups: an approved browser learns how much there is, and where on a clic
   assert.match(name, /^shop - \d{4}-\d\d-\d\d \d\d\.\d\d - .+ - [0-9a-f]{8}$/);
   assert.equal(fs.readFileSync(path.join(files, "a.txt"), "utf8"), "my draft");
   assert.ok(fs.readdirSync(root).some(one => /^(?:Read me|Lies mich)\.txt$/.test(one)));
+});
+
+test("backups: every page hears that they have grown, and any page may put that away", async t => {
+  const { server, plain, app, post } = await twin(t, {}, save({ "a.txt": "my draft" }));
+  await discard(post);
+  const { copies } = app.runs.projects, big = path.join(backup(copies.recovery(), "copy").files, "big");
+  fs.writeFileSync(big, "");
+  fs.truncateSync(big, 11 * 1024 ** 3);
+  const stream = app.runs.tasks.follow(), next = async () => JSON.parse(/^data: (.*)$/m.exec((await stream.next()).value)[1]);
+  assert.equal((await next()).saved, undefined);
+  // A look the person asked for says it at once.
+  await recovery(server);
+  const { saved } = await next();
+  assert.ok(saved.bytes > 11 * 1024 ** 3);
+  assert.equal((await plain.ask("POST", "/recovery", { later: true })).status, 200);
+  assert.deepEqual(await next(), { strain: null, tasks: [], gone: [] });
+  await recovery(server);
+  assert.equal(app.runs.tasks.saved, null);
+  stream.leave();
 });
 
 test("backups: nothing of them is ever deleted, and the person may do it", async t => {

@@ -20,6 +20,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { setImmediate } from "node:timers/promises";
 import { promisify } from "node:util";
 
+import { inGit, isHouse } from "./backups.mjs";
 import { cloned, copyNew } from "./clone.mjs";
 import { count, difference, join, MAX_TEXT, textOf } from "./difference.mjs";
 import { made } from "./engines.mjs";
@@ -136,9 +137,9 @@ async function each(items, work) {
  * names of those in it, `aside` the folders that are left out because an engine
  * fills them (engines.mjs); what is in it already stays out. One in which
  * `marks` knows a file is looked at all the same, for otherwise that file would
- * seem to be deleted.
+ * seem to be deleted. `houses` gets our own folders for backups (backups.mjs).
  */
-async function look(folder, { repositories = [], skipped, aside = new Set(), marks = null, check } = {}) {
+async function look(folder, { repositories = [], houses = [], skipped, aside = new Set(), marks = null, check } = {}) {
   const files = new Map();
   let holds = null;
   const known = (name) => {
@@ -161,6 +162,7 @@ async function look(folder, { repositories = [], skipped, aside = new Set(), mar
         const name = path.join(dir, entry.name);
         if (GIT.test(entry.name)) repositories.push(name);
         if (entry.isDirectory()) {
+          if (isHouse(path.join(folder, name))) { houses.push(name); continue; }
           if (again.has(entry.name) && !known(posix(name))) aside.add(posix(name));
           if (!heavy(entry.name) && !worktrees(name) && !aside.has(posix(name))) below.push(name);
           else if (skipped && !GIT.test(entry.name)) skipped.push(name);
@@ -545,7 +547,7 @@ export class Copies {
     // Somebody chose a branch, and a copy of the project would begin with another one without a word.
     if (base) throw problem("base_unfit");
     const left = await this.leftOut(source);
-    const files = await look(source, { aside: new Set(left) });
+    const houses = [], files = await look(source, { aside: new Set(left), houses });
     on();
     // The full check can read a large copy.json. Keep it outside the per-file loop.
     if (!authorized()) throw problem("cancelled");
@@ -567,7 +569,7 @@ export class Copies {
     try {
       if (!this.roomy()) throw full();
       // Each entry goes over in one piece, except a folder that holds something which stays out.
-      const out = new Set([WORKTREES, ...left.map(native)]);
+      const out = new Set([WORKTREES, ...(fs.existsSync(path.join(source, inGit)) ? [inGit] : []), ...houses, ...left.map(native)]);
       const split = new Set([...out].flatMap((name) => name.split(path.sep).slice(0, -1).map((_, at, parts) => parts.slice(0, at + 1).join(path.sep))));
       const names = [], opened = [];
       const steady = () => {

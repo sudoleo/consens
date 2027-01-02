@@ -119,9 +119,10 @@ export class Undo {
    * `place(chat, folder)`: whether a chat may write in this folder right now. `busy(folder)`:
    * the chat whose answer is at work there, or null. `edited(chat, turn, own)`: the files an answer
    * says it edited, or null where nobody else can have written. For records without `own`: there everything changed meanwhile stands as the answer's.
+   * `git(folder)`: the repository it belongs to, for backups on its disk (backups.mjs).
    */
-  constructor({ store, place, busy, edited = null, log = () => {}, room = ROOM }) {
-    Object.assign(this, { store, place, busy, edited, log, room });
+  constructor({ store, place, busy, edited = null, git = () => "", log = () => {}, room = ROOM }) {
+    Object.assign(this, { store, place, busy, edited, git, log, room });
     /** What is being written right now: {chat, folder, done}. */
     this.steps = new Set();
   }
@@ -129,7 +130,7 @@ export class Undo {
   /** Where the versions go that one step replaces. */
   recovery(chat, turn) {
     const { project, title } = this.store.get(chat) || {};
-    return { root: recoveryDir(this.store.dir), project: project?.name || "", title: title || "", chat, turn };
+    return { root: recoveryDir(this.store.dir), project: project?.name || "", title: title || "", chat, turn, git: this.git };
   }
 
   dir(chat) { return this.store.path(chat, "undo"); }

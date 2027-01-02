@@ -429,8 +429,8 @@
       copy.type = "button";
       copy.addEventListener("click", () => App.copyText(shown.path, copy));
       where.setAttribute("role", "status");
-      where.append(data("p", "", t(shown.open ? "The folder is open on {computer}. It’s here:" : shown.here ? "{computer} couldn’t open a window. The folder is here:" : "The folder is on {computer}. Open it there:", { computer: device.name })), path, copy,
-        node("p", "", "Each folder name shows the project, date and chat. consens deletes nothing here. Delete what you no longer need yourself and close programs using those files first."));
+      where.append(data("p", "", t(shown.open ? "The folder is open on {computer}. It’s here:" : shown.here ? "{computer} couldn’t open a window. The folder is here:" : "Open consens on {computer} and choose “Show backups” there. You can also find the folder by its path:", { computer: device.name })), path, copy,
+        node("p", "", "Each folder name shows the project, date and chat. consens deletes nothing here. Delete what you no longer need yourself and close programs using those files first. Then empty the trash, or the space stays in use."));
       row.append(where);
     }
     if (!state.busy && !state.error && !info && window.IntersectionObserver) {

@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-import { backup, backups } from "./backups.mjs";
+import { backup, backups, halted } from "./backups.mjs";
 import { Copies } from "../../connect/project.mjs";
 import { Repository } from "../../connect/repository.mjs";
 
@@ -202,7 +202,7 @@ test("boundary: a hard stop between index and branch is taken back by the next l
     await trees.merge(${JSON.stringify(project)}, ${JSON.stringify({ branch: "consens/work", commit: git(project, "rev-parse", "consens/work"), into: "main", head: was })});
   `;
   assert.throws(() => execFileSync(process.execPath, ["--input-type=module", "-e", program], { stdio: "pipe" }), error => error.status === 83);
-  const { slot, record } = backup(recovery, "merge"), plan = JSON.parse(read(slot, "plan.json"));
+  const { record } = halted(recovery), { plan } = record;
   assert.deepEqual([head(), plan.head, read(record.folder, "old/a"), read(project)], [was, was, "base", "branch"]);
   await copies.trees.mended(path.join(project, ".git"));
   assert.deepEqual([head(), read(project), git(project, "status", "--porcelain")], [was, "base", ""]);
@@ -370,7 +370,7 @@ test("guard: before a rename the recovery plan has the bytes Git converted", asy
   t.mock.method(fs, "renameSync", (from, to) => {
     if (path.basename(path.dirname(to)) === "old") {
       const area = path.dirname(path.dirname(to));
-      const { files } = JSON.parse(read(backup(copies.recovery(), "merge").slot, "plan.json"));
+      const { files } = halted(copies.recovery()).record.plan;
       const saved = path.join(area, "original", files[0].slot);
       protectedAtRename = fs.existsSync(saved) && fs.readFileSync(saved, "utf8") === actual;
     }

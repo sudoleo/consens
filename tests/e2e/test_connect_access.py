@@ -1705,7 +1705,8 @@ def test_the_backups_of_the_approved_computer_open_there_or_say_where(browser, p
         expect(settings.locator(f'[data-focus^="recovery-{other}"]')).to_have_text("Sicherungen von Shop anzeigen")
         row.click()
         shown = settings.locator(".connect-backups-place")
-        expect(shown).to_contain_text("Der Ordner ist auf MacBook" if view[0] > 700 else "Der Ordner liegt auf MacBook")
+        expect(shown).to_contain_text("Der Ordner ist auf MacBook" if view[0] > 700 else "wähle dort „Sicherungen anzeigen“")
+        expect(shown).to_contain_text("Leere danach den Papierkorb")
         expect(shown.locator("code")).to_have_text(place)
         assert station.asked == [(here, view[0] > 700)]
         shown.evaluate("node => node.scrollIntoView({block: 'center'})")

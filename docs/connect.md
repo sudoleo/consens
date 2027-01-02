@@ -1654,6 +1654,7 @@ Programm, sind wartende Fragen `interrupted` und beginnen später nicht von selb
   `deleted`. `rows` trägt dazu die Listeneinträge der Chats, deren Name, Anheftung oder Ablage sich
 geändert hat oder die neu sind, in der Form von `GET /bookmarks`; ältere Programme senden es nicht, dann
 ändert sich die Liste einer offenen Seite erst beim nächsten Laden.
+- `saved`, nur solange viele Sicherungen zu melden sind: `{bytes}` ([Hinweis](#kopien-eines-projekts)). Es kommt immer mit `strain` zusammen; fehlt es dort, gibt es nichts mehr zu melden.
 - `strain`, nur wenn es etwas zu sagen gibt oder das vorbei ist (`null`): [Wenn der Rechner kämpft](#wenn-der-rechner-kämpft).
 
 `Task` = `{id, title, updated_at, state: running | queued | done | failed, provider,
@@ -2692,16 +2693,30 @@ Connect erneut. Solange im Projekt etwas von der gewählten Antwort fehlt:
   nennt Art (`kind`: `copy`, `unfinished`, `draft`, `exchange`, `merge`), Projekt, Chat und Zeit.
   Mehrere Dateien eines Zurücknehmens teilen sich einen Ordner, weitere Fassungen heißen `name (2)`.
   Die Sicherung einer Git-Übernahme zieht nach deren Ende durch Umbenennen dorthin um (`merge_files.mjs shelve`).
-  Liegt das Projekt auf einem anderen Laufwerk, bleibt sie unter `.git/consens-backups/`, denn eine Kopie
-  bekäme nicht mehr mit, was ein Editor noch in die alte Datei schreibt.
+  Hat eine Übernahme nur neue Dateien gebracht, entsteht kein Eintrag.
+  Liegt das Projekt auf einem anderen Laufwerk oder geht in den privaten Ordner nichts mehr, steht der Ordner
+  auf dem Laufwerk des Projekts (`backups.mjs`), denn eine Kopie bekäme nicht mehr mit, was ein Editor noch in
+  die alte Datei schreibt: mit Git unter `.git/consens-backups/`, sonst in einem verborgenen Ordner
+  `.consens-backups-<Zufall>` oben im Projekt. Arbeitskopien, Vergleiche und Übernahmen lassen beide aus.
+  Erkannt wird der zweite am Namen und an seiner `record.json`, ein Ordner des Nutzers mit ähnlichem Namen
+  bleibt Teil des Projekts. Vor einem Austausch probiert Connect den Platz mit einer leeren Datei (`reserve`);
+  ohne Platz bleibt die Datei, wie sie ist.
+  Was Connect selbst dazu wissen muss, liegt neben `recovery/` in `accounts/<Konto>/backups/`: die Orte auf
+  anderen Laufwerken (`places.json`), der Plan jeder laufenden Übernahme (`consens-saved-….json`) und das
+  Weggeklickte (`said.json`). In `recovery/` darf der Nutzer jederzeit alles löschen.
   Unter Einstellungen → Verbindungen nennt ab `copies: 4` ein zugelassener Browser Anzahl, Zeitraum und
   Dateigröße. Die Größe ist die Summe der Dateien, mehrfach verlinkte zählen einmal; was beim Löschen
   frei wird, kann weniger sein und steht deshalb nirgends.
-  `POST /recovery` (unterschrieben) liefert `{count, bytes, partial, first, last, low, places: [{id, project}]}`.
+  `POST /recovery` (unterschrieben) liefert `{count, bytes, partial, first, last, low, tight, places: [{id, project}]}`.
   `{open: <id>, here}` öffnet einen dieser Orte im Dateimanager des Rechners und liefert `{path, open}`.
   Den Pfad bestimmt immer Connect, eine unbekannte Kennung ergibt 404 `folder_gone`. Mit `here: false`, vom
-  Handy oder einem anderen Rechner, geht kein Fenster auf, und die Seite zeigt nur den Pfad zum Kopieren.
+  Handy oder einem anderen Rechner, geht kein Fenster auf. Die Seite sagt, an welchem Computer man consens öffnet, und zeigt den Pfad zum Kopieren.
   Löscht der Nutzer dort selbst etwas, fehlt es beim nächsten Blick, mehr nicht.
+- **Hinweis auf viele Sicherungen** (`growth.mjs`). Connect misst sie stündlich im Hintergrund, solange der Hinweis
+  steht alle 5 Minuten. Er kommt ab 10 GiB oder wenn auf einem Laufwerk weniger als 10 GiB frei sind und dort
+  mindestens 1 GiB Sicherungen liegen. Er steht in der Zeile über dem Eingabefeld jedes Chats auf diesem Computer
+  und auf der Seite Aufgaben (`connect-strain.js`), mit Größe, „Sicherungen anzeigen“ und dem Papierkorb.
+  Weggeklickt (`POST /recovery {later: true}`, ohne Unterschrift) gilt für alle Seiten, bis weitere 10 GiB dazugekommen sind.
   Bei weniger als 1 GiB freiem Platz legt Connect keine neue Kopie an. Bei einer offenen alten Löschliste bleibt der Rest stehen.
 
 **Der Vergleich** (`Copies.changed`):
@@ -2842,21 +2857,22 @@ Im gemeinsamen Git-Verzeichnis nennt die Datei `consens-merge` den Ordner `conse
 Übernahme und den Prozess. Darin liegen die Originale unter `old/` mit ihren eigenen Namen, die neuen Dateien
 zuerst unter `new/`, zurückgenommene unter `undo/` und der vorige Index als `index.before`. Für Inhalte, die Git
 beim Speichern umwandelt, liegt schon vor der ersten Umbenennung eine geprüfte Abschrift unter `original/`.
-Der Plan (`plan.json`) steht im privaten Ordner der Sicherung, nie im Repository: Dort könnte ihn jemand
-unterschieben. Den Verweis veröffentlicht Connect erst, wenn der Plan vollständig auf der Platte ist, und die
+Der Plan steht im privaten Ordner `backups/` neben den Sicherungen, nie im Repository: Dort könnte ihn jemand
+unterschieben. Unter den Sicherungen könnte ihn der Nutzer mit wegräumen. Den Verweis veröffentlicht Connect erst, wenn der Plan vollständig auf der Platte ist, und die
 Sicherung ist eingetragen, bevor große Daten entstehen. Scheitert etwas davor, geht das Vorbereitete wieder weg.
 
 **Eine unterbrochene Übernahme löst sich selbst** (`merge_files.mjs settle`, gerufen von `Trees.settled` vor
 jedem Merge und Commit und von `Trees.mended` vor Anzeige und Verwerfen). Maßgeblich ist, was auf der Platte liegt:
 Enthält der Branch das Ergebnis, fehlt nur das Aufräumen. Steht er noch auf dem alten Stand, kommen die Originale an freie
 Namen zurück und der Index, wenn er noch der dieser Übernahme ist. Eine neuere Fassung im Projekt bleibt, das
-Original liegt dann in der Sicherung. Hat inzwischen jemand den Branch gewechselt oder den Plan gelöscht, rührt
-Connect das Projekt nicht an und hebt nur die Sperre auf. Das Zurücklegen braucht keinen freien Platz für Inhalte.
+Original liegt dann in der Sicherung. Hat inzwischen jemand den Branch gewechselt oder fehlt der Plan (eine Übernahme
+eines anderen Kontos), rührt Connect das Projekt nicht an, hebt die Sperre auf und führt den Ordner unter den Sicherungen. Das Zurücklegen braucht keinen freien Platz für Inhalte.
 Verweigert die Platte etwas, kommt `merge_full` oder `merge_recover`, und der nächste Versuch macht dort weiter.
 Arbeitet ein anderer lebender Prozess daran, bleibt es bei `merge_pending`, längstens eine Stunde.
 Die ursprünglichen Bytes bleiben auch bei umgewandelten Zeilenenden erhalten.
 Bei Änderungen an Links, Submodulen oder nur an der Schreibung eines Namens sowie beim
 Wechsel zwischen Datei und Ordner kann Connect die Übernahme ablehnen (`merge_structure`).
+Eine Datei mit zweitem Namen (Hardlink) ersetzt es nicht: `merge_open` trägt dann `linked`, und die Seite erklärt den Grund.
 Die Seite bietet dann an, den Chat die Dateien prüfen zu lassen. Sonst den Branch in einem Git-Programm zusammenführen.
 Eine reine Änderung der Großschreibung gilt beim Commit nicht als zweite vorgemerkte Fassung.
 Die Erlaubnis für `merge_chat` gilt für genau diesen Stand und nie auf Dauer.
@@ -5278,8 +5294,7 @@ gefragt ist zweimal dieselbe Antwort.
 - **Dateiaustausch** (`connect/exchange.mjs`). Die neue Fassung bekommt den Namen nur,
   wenn er frei ist. Connect prüft Hardlinks an einer eigenen leeren Datei, verschiebt das
   Original und vergleicht den Inhalt erneut. Die bisherige Fassung bleibt unter
-  `files/` einer Sicherung oder, wenn der Umzug scheitert, unter dem Nebennamen
-  `.consens-…` neben der Datei. Bei einem Abbruch rettet `mend` auch unklare Zwischendateien.
+  `files/` einer Sicherung auf demselben Laufwerk. Bei einem Abbruch rettet `mend` auch unklare Zwischendateien.
   Die Sicherung bleibt, bis der Nutzer sie selbst löscht.
 - Eine neue Datei verschwindet, eine gelöschte kommt wieder, Rechte gehen mit. Ordner, die nur für
   neue Dateien entstanden, gehen, wenn sie leer sind.
@@ -5697,8 +5712,8 @@ Jede Anbietersitzung bekommt darin einen exklusiv angelegten Ordner. Dadurch kan
 Aufräumen nach einer Anmeldung oder Prüfung keine gleichnamige laufende Sitzung treffen.
 
 **Speicher prüfen** mit `consens-connect doctor`. Der Bericht nennt Ort und Dateigröße der
-Sicherungen im Ordner `recovery` des verbundenen Kontos. Sicherungen im Git-Verzeichnis
-zählen separat. Der Bericht nennt den freien Platz für
+Sicherungen im Ordner `recovery` des verbundenen Kontos. Sicherungen im Projekt oder seinem
+Git-Verzeichnis zählen separat. Der Bericht nennt den freien Platz für
 Connect-Daten (`CONSENS_HOME`, auch `--home`), Chatverläufe des verbundenen Kontos
 (`accounts/<Konto>/chats`) und Arbeitsdateien (`CONSENS_FILES`, sonst `~/consens`).
 Connect folgt Ordnerverweisen und misst für noch fehlende Ordner am nächsten vorhandenen
@@ -5863,7 +5878,9 @@ neue gilt, sobald OpenAI geantwortet hat, auch wenn er noch nicht an seinem Plat
 
 **Entfernen.** `consens-connect uninstall` nimmt nur, was das Programm selbst angelegt
 hat, nach genauem Namen, und den Dienst nur, wenn er zu dieser Installation gehört.
-Alles andere in `~/.consens` bleibt. Entfernen und Trennen auf dem Computer
+Alles andere in `~/.consens` bleibt. Sicherungen bleiben immer, auch wenn die Chats gehen: Es löscht dann je Konto
+alles außer `recovery/` und, solange anderswo Sicherungen liegen, `backups/`. Am Ende nennt es jeden Ort. Installer,
+Update, Trennen und Kontowechsel rühren `accounts/` nicht an. Entfernen und Trennen auf dem Computer
 nehmen ihn mit `DELETE /connect/device` (Geräte-Token) auch auf consens.io von der Liste.
 Das versucht das Programm einmal und höchstens 3 s lang; lokal ist er in jedem Fall
 getrennt. Klappt es nicht, sagt es in einem Satz, dass er noch in den Einstellungen steht.

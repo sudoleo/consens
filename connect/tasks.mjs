@@ -94,6 +94,8 @@ export class Tasks {
     this.later = null;
     /** What the person is told of a computer that struggles (relief.mjs), null while there is nothing to tell. */
     this.strain = null;
+    /** What they are told of backups that grow (growth.mjs), null the same way. */
+    this.saved = null;
     /** Hears that a chat began, waits, ended or was read (standing.mjs). */
     this.standing = null;
     /** Chat to {chat, turn, text}. */
@@ -101,8 +103,8 @@ export class Tasks {
   }
 
   /** Every page hears of it, whatever it shows. */
-  strained(strain) {
-    this.strain = strain;
+  strained(strain, saved = this.saved) {
+    Object.assign(this, { strain, saved });
     for (const follower of this.followers) {
       follower.strain = true;
       follower.quick = true;
@@ -235,7 +237,7 @@ export class Tasks {
         if (lead?.coordinates && !lead.archived_at && !lead.temporary && !lead.parent) members.set(lead.id, lead);
       }
       const rows = [...members.values()].map(bookmarkMeta);
-      yield frame({ all: true, now: new Date().toISOString(), tasks, gone: [], ...(rows.length ? { rows } : {}), projects: this.projectsOf(hosted), ...(this.strain ? { strain: this.strain } : {}), ...(this.suggested.size ? { suggested: [...this.suggested.values()] } : {}) });
+      yield frame({ all: true, now: new Date().toISOString(), tasks, gone: [], ...(rows.length ? { rows } : {}), projects: this.projectsOf(hosted), ...(this.strain ? { strain: this.strain } : {}), ...(this.saved ? { saved: this.saved } : {}), ...(this.suggested.size ? { suggested: [...this.suggested.values()] } : {}) });
       for (;;) {
         while (!follower.dirty.size && !follower.projects.size && !follower.strain && !follower.suggested.size && !follower.left) await this.wait(follower);
         if (follower.left) return;
@@ -252,7 +254,7 @@ export class Tasks {
         follower.rows.clear();
         const suggested = [...follower.suggested].map((id) => this.suggested.get(id)).filter(Boolean);
         follower.suggested.clear();
-        const change = { tasks: [], gone: [], ...(suggested.length ? { suggested } : {}), ...(hosts.length ? { projects: this.projectsOf(hosts) } : {}), ...(strain ? { strain: this.strain } : {}) };
+        const change = { tasks: [], gone: [], ...(suggested.length ? { suggested } : {}), ...(hosts.length ? { projects: this.projectsOf(hosts) } : {}), ...(strain ? { strain: this.strain, ...(this.saved ? { saved: this.saved } : {}) } : {}) };
         for (const id of ids) {
           const task = this.describe(id), before = sent.get(id);
           if (!task) {

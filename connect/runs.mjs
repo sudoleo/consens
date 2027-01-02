@@ -147,7 +147,8 @@ export class Runs {
     this.standing = this.tasks.standing = new Standing({ store, running: this.running, later: (id) => this.tasks.later?.of(id), send });
     this.projects = new Projects({ store, files, of: (chat) => this.projectOf(chat), copies, log });
     this.kept = new Kept({ store, projects: this.projects, changes, log });
-    this.undo = new Undo({ store, place: (chat, folder) => this.mayWrite(chat, folder), busy: (folder) => this.atWork(folder), edited: (chat, id, own) => this.editedBy(chat, id, own), log });
+    this.undo = new Undo({ store, place: (chat, folder) => this.mayWrite(chat, folder), busy: (folder) => this.atWork(folder), edited: (chat, id, own) => this.editedBy(chat, id, own),
+      git: (folder) => gitOf(folder, this.projects?.repository?.home)?.common || "", log });
     this.helpers = new Helpers(this, { offers, limited, label });
     /** Others put their tools in here as well (app.mjs). */
     this.toolbox = new Toolbox([this.helpers], { log });

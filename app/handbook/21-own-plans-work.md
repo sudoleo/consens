@@ -85,7 +85,14 @@ Automatic cleanup can save up to 300 uncommitted files (50 MB) in a folder endin
 
 For a copy you requested, choose [[Tools and details]] → [[Discard the copy]]. After confirmation the folder is set aside and a slot opens. Work in other chats during the check. Send your draft afterwards. If disconnected, check [[Chat details]] before trying again.
 
-consens never deletes backups: replaced files, merges and cleared copies stay on your computer. On an approved device open [[Settings]] → [[Connections]]. Under your computer, [[Show backups]] opens their folder there. From a phone or another computer you see where it is, with [[Copy path]]. Each folder name shows project, date and chat; your files are in “files”. Copy back what you need. To free up space, delete folders you no longer need yourself and close programs using them first. The file size shown is approximate, and deleting can free less. Backups on another drive have their own button.
+## Backups of replaced files {#plan-backups}
+words: Sicherung, Sicherungen anzeigen, backup, show backups, alte Fassung, Datei wiederherstellen, restore file, Festplatte voll, disk full, Speicherplatz, Papierkorb, trash, .consens-backups, recovery
+needs: own_plans
+consens never deletes backups: replaced files, merges and cleared copies stay on your computer. On an approved device open [[Settings]] → [[Connections]]. Under your computer, [[Show backups]] opens their folder there. On a phone or another computer, open consens on that computer and choose [[Show backups]] there; you also see the path, with [[Copy path]].
+
+Each folder name shows project, date and chat; your files are in “files”. Copy back what you need.
+
+To free up space, delete folders you no longer need yourself and close programs using them first, then empty the trash. From about 10 GB, or when a drive runs low, a line above the message field tells you; hide it and it returns only after another 10 GB. The file size shown is approximate, and deleting can free less. Backups on another drive have their own button. Removing consens keeps them too.
 
 ## Git, commits and pull requests {#plan-git}
 words: commit, push, branch, PR, CI, checks failed, Pull-Request, GitHub Actions, merge, conflicts, Konflikte, rerun, automatisch reparieren, fix checks, review whole change, mach einen PR, Tests rot, build failed, push it, hochladen zu GitHub, create a PR, CI ist rot, red checks, main einmischen, merge conflicts, Pull Request erstellen, committen

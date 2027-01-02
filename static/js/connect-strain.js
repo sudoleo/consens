@@ -6,6 +6,9 @@
 // A click shows who holds the memory. connect-tasks.js hears
 // it from the computer and loads this file with the first word of it.
 //
+// The same line says when the backups there have grown (connect/growth.mjs),
+// in every chat on that computer: nobody but the user ever deletes them.
+//
 // The names of the user's other programs are read for that view alone. They
 // are asked for with the signature of an allowed device and kept nowhere.
 (function () {
@@ -87,15 +90,40 @@
     const easy = press("computer-strain-act", "Go easy on this computer", () => spare(node._device, easy));
     const off = press("computer-strain-act", "Stop limiting parallel work", () => spare(node._device, off, false));
     const more = press("computer-strain-act is-quiet", "Details", () => open(node._device, more));
-    const hide = press("computer-strain-hide", "", () => { hidden.set(node._key, node._mark); draw(); });
+    const saved = press("computer-strain-act", "Show backups", () => showSaved(node._device));
+    const hide = press("computer-strain-hide", "", () => {
+      hidden.set(node._key, node._mark);
+      // For every page, until much more has come. Without an answer it is put away here alone.
+      if (!saved.hidden) connect.ask(node._device, "POST", "/recovery", { later: true }).catch(() => {});
+      draw();
+    });
     hide.setAttribute("aria-label", "Hide");
     hide.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg>';
     const acts = el("span", "computer-strain-acts");
     const show = press("computer-strain-act", "View tasks", () => App.watch.openTasks());
-    acts.append(start, off, easy, more, show);
+    acts.append(start, off, easy, more, show, saved);
     node.append(dot, words, acts, hide);
     node.hidden = true;
-    return Object.assign(node, { _parts: { words, start, off, easy, more, show, hide } });
+    return Object.assign(node, { _parts: { words, start, off, easy, more, show, saved, hide } });
+  }
+
+  // Everywhere else a word about the backups leads to their row in the settings:
+  // there a device is allowed first as well. It comes once the computer is heard.
+  async function showSaved(device = "") {
+    if (!await App.openSettings("connectionsSettingsSection")) return;
+    const settings = document.getElementById("ownPlansSettings");
+    if (App.settingsPhone?.active()) document.querySelector('[data-settings-open-page="ownPlansSettings"]')?.click();
+    for (let i = 0; i < 20; i += 1) {
+      const rows = [...settings.querySelectorAll(".connect-backups")], row = rows.find(one => one.querySelector(`[data-focus$="${device}"]`)) || rows[0];
+      if (row && (row.querySelector("button") || i > 10)) { row.scrollIntoView({ block: "center" }); return; }
+      await new Promise(resolve => setTimeout(resolve, 150));
+    }
+  }
+  const grown = device => { const { bytes } = tasks.saved?.(device) || {}; return bytes > 0 ? bytes : 0; };
+  function savedWords(device) {
+    const vars = { size: size(grown(device)), computer: connect.deviceName(device) };
+    return connect.devices().length < 2 ? t("Your backups have grown to about {size}. Delete what you no longer need, then empty the trash.", vars)
+      : t("The backups on {computer} have grown to about {size}. Delete what you no longer need, then empty the trash.", vars);
   }
 
   // From now on, before it gets short (docs/connect.md, "Rechner schonen").
@@ -110,20 +138,22 @@
   }
 
   // Shows the line, or takes it away when the user has put exactly this away.
-  function fill(node, { device, chat = "", waits = "", words, now }) {
+  function fill(node, { device, chat = "", waits = "", words, now, saved = false }) {
     const key = chat || device;
     if (hidden.get(key) === now && !waits) { node.hidden = true; return; }
     const strain = tasks.strain(device);
     const { start, off, easy, more, hide } = node._parts;
     Object.assign(node, { _device: device, _chat: chat, _key: key, _mark: now });
     node.toggleAttribute("data-waits", Boolean(waits));
-    node.dataset.level = waits === "easy" ? "easy" : strain?.level || "tight";
+    node.toggleAttribute("data-saved", saved);
+    node._parts.saved.hidden = !saved;
+    node.dataset.level = saved || waits === "easy" ? "easy" : strain?.level || "tight";
     write(node._parts.words, words);
     start.hidden = !waits || waits === "folder";
     node._parts.show.hidden = waits !== "folder";
     off.hidden = waits !== "easy" || !App.computerLoad?.goEasy;
-    easy.hidden = Boolean(chat) || strain?.easy !== false || !App.computerLoad?.goEasy;
-    more.hidden = waits === "easy" || waits === "folder";
+    easy.hidden = saved || Boolean(chat) || strain?.easy !== false || !App.computerLoad?.goEasy;
+    more.hidden = saved || waits === "easy" || waits === "folder";
     // What waits is the user's own message: that is not put away.
     hide.hidden = Boolean(waits);
     node.hidden = false;
@@ -136,22 +166,28 @@
     const task = own ? tasks.get(id) : null;
     const waits = task?.state === "queued" ? task.short || "" : "";
     const ended = own && !waits ? (tasks.strain(own.device)?.ended || []).filter(item => item.chat === own.chat) : [];
-    if (!waits && !ended.length) { if (bar) bar.hidden = true; return; }
+    const saved = own && !waits && !ended.length && grown(own.device) > 0;
+    if (!waits && !ended.length && !saved) { if (bar) bar.hidden = true; return; }
     if (!bar?.isConnected) {
       const field = document.querySelector(".input-section > .chat-input-container");
       if (!field) return;
       bar = lineOf("agent-composer-notice");
       (document.getElementById("agentHold") || field).before(bar);
     }
+    if (saved) return void fill(bar, savedLine(own.device));
     const now = JSON.stringify([tasks.strain(own.device)?.since || "", ended.map(({ bytes }) => bytes)]);
     fill(bar, { device: own.device, chat: id, waits, words: brief(waits, ended.at(-1)), now });
   }
 
-  // On the page Tasks: one line for each computer that struggles.
+  // Put away in one place it is in all of them, and said again once the computer does.
+  const savedLine = device => ({ device, chat: `saved ${device}`, words: savedWords(device), now: "saved", saved: true });
+
+  // On the page Tasks: one line for each computer that struggles, and for one with many backups.
   function drawPage() {
     const page = document.getElementById("tasksPage");
     if (!page || page.hidden) return;
-    const struggling = connect.devices().filter(({ id }) => tasks.strain(id)).map(({ id }) => id);
+    const ids = connect.devices().map(({ id }) => id);
+    const struggling = [...ids.filter(tasks.strain).map(device => { const strain = tasks.strain(device); return { device, words: sentences(device, strain), now: mark(strain) }; }), ...ids.filter(grown).map(savedLine)];
     if (!host) {
       if (!struggling.length) return;
       host = el("div", "computer-strain-list");
@@ -159,13 +195,11 @@
     }
     while (host.children.length > struggling.length) host.lastChild.remove();
     while (host.children.length < struggling.length) host.append(lineOf(""));
-    struggling.forEach((device, i) => {
-      const strain = tasks.strain(device);
-      fill(host.children[i], { device, words: sentences(device, strain), now: mark(strain) });
-    });
+    struggling.forEach((line, i) => fill(host.children[i], line));
   }
 
   function draw() {
+    for (const { id } of connect.devices()) if (!grown(id)) hidden.delete(`saved ${id}`);
     drawBar();
     drawPage();
   }
@@ -332,6 +366,6 @@
     draw();
   });
   window.addEventListener("consensio:run-registry-change", draw);
-  App.connectStrain = Object.freeze({ draw, open });
+  App.connectStrain = Object.freeze({ draw, open, saved: showSaved });
   draw();
 })();

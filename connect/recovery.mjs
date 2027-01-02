@@ -4,41 +4,42 @@
  * to a file, and only the person knows what they need. Whatever they delete
  * themselves is simply not there the next time.
  *
- * Nearly all of them lie side by side in one private folder. Those of a merge
- * cannot leave the disk of their project without losing what an editor still
- * writes to them, so on another disk they stay in the project's repository.
+ * Nearly all of them lie side by side in one private folder, those of a
+ * project on another disk in a folder there (backups.mjs).
  */
 import fs from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import { setImmediate } from "node:timers/promises";
 
-import { HOUSE, merges, shelve } from "./merge_files.mjs";
+import { houses, straight } from "./backups.mjs";
+import { merges, shelve } from "./merge_files.mjs";
 import { say } from "./text.mjs";
 
+/** With less room than this on their disk, backups of this size are worth clearing up. */
+const TIGHT = 10 * 1024 ** 3, WORTH = 1024 ** 3;
 /** What this program wrote down beside the files. */
-const OWN = new Set(["record.json", "plan.json", "Location.txt", "Speicherort.txt"]);
+const OWN = new Set(["record.json"]);
 /** A look at a large folder ends in time for the page, and then says "at least". */
 const PATIENCE = 20_000;
 const exists = file => fs.lstatSync(file, { throwIfNoEntry: false });
-/** A folder under just this name, and no link to another one. */
-const straight = dir => { try { return fs.lstatSync(dir).isDirectory() && fs.realpathSync(dir) === dir; } catch { return false; } };
+const below = dir => fs.readdirSync(dir).filter(name => !name.startsWith(".")).map(name => path.join(dir, name)).filter(straight);
 const idOf = dir => createHash("sha256").update(dir).digest("hex").slice(0, 32);
 
-/** Where backups lie, `{dir, project}`, with the private folder first. `dirs`: those of them outside of it, each with its place. */
+/** Where backups lie, `{dir, project}`, with the private folder first. `dirs`: each single one of them, with `saved` where it does not say itself when that was. */
 async function found(copies) {
-  const root = copies.recovery(), places = new Map([[root, { dir: root, project: "" }]]), dirs = [];
-  for (const { slot, record } of merges(root)) {
-    const { folder, project } = record, common = path.dirname(folder), house = path.join(common, HOUSE);
+  const root = copies.recovery(), places = [{ dir: root, project: "" }], dirs = [];
+  for (const one of merges(root)) {
+    const { folder, project, saved } = one.record, common = path.dirname(folder);
     // What a program held on to the last time may be free by now.
-    if (exists(folder)) await copies.trees?.alone(common, () => { if (!exists(path.join(common, "consens-merge"))) shelve({ slot, record }); });
-    for (const [dir, place] of [[folder, folder], [path.join(house, path.basename(slot)), house]]) {
-      if (!straight(dir)) continue;
-      dirs.push({ dir, saved: record.saved });
-      if (!places.has(place)) places.set(place, { dir: place, project: path.basename(project) });
-    }
+    await copies.trees?.alone(common, () => { if (!exists(path.join(common, "consens-merge"))) shelve(one, root); });
+    if (!straight(folder)) continue;
+    dirs.push({ dir: folder, saved });
+    places.push({ dir: folder, project: path.basename(project) });
   }
-  return { root, places: [...places.values()], dirs };
+  for (const { dir, project } of houses(root)) if (straight(dir)) places.push({ dir, project: path.basename(project) });
+  for (const { dir } of places) if (!dirs.some(one => one.dir === dir)) try { dirs.push(...below(dir).map(one => ({ dir: one }))); } catch { /* a disk that is being taken away */ }
+  return { root, places: places.filter(({ dir }) => dir === root || dirs.some(one => one.dir === dir || path.dirname(one.dir) === dir)), dirs };
 }
 
 /** The size of the files below `dir`, each counted once however many names it has. Resolves to false where not all of it could be read. */
@@ -66,12 +67,11 @@ async function measure(dir, seen, sum, until) {
   return true;
 }
 
-/** `{count, bytes, partial, first, last, low, places: [{id, project}]}`. No path: the page asks for one on a click. */
+/** `{count, bytes, partial, first, last, low, tight, places: [{id, project}]}`. `tight`: a disk has little room left, and the backups on it are a good part of that. No path: the page asks for one on a click. */
 export async function look(copies, patience = PATIENCE) {
-  const { root, places, dirs } = await found(copies), seen = new Set(), until = Date.now() + patience;
+  const { places, dirs } = await found(copies), on = new Map(), seen = new Set(), until = Date.now() + patience;
   const info = { count: 0, bytes: 0, partial: false, first: 0, last: 0 };
-  const names = fs.readdirSync(root).filter(name => !name.startsWith(".")).map(name => path.join(root, name)).filter(straight);
-  for (const { dir, saved } of [...names.map(dir => ({ dir })), ...dirs]) {
+  for (const { dir, saved } of dirs) {
     const sum = { files: 0, bytes: 0 };
     try {
       if (!await measure(dir, seen, sum, until)) info.partial = true;
@@ -81,12 +81,15 @@ export async function look(copies, patience = PATIENCE) {
     }
     if (!sum.files) continue;
     const at = saved || recorded(dir) || exists(dir)?.birthtimeMs || 0;
+    const place = places.find((one) => dir === one.dir || path.dirname(dir) === one.dir)?.dir;
+    on.set(place, (on.get(place) || 0) + sum.bytes);
     info.count += 1;
     info.bytes += sum.bytes;
     if (at) info.first = Math.min(info.first || at, at);
     info.last = Math.max(info.last, at);
   }
-  return { ...info, low: !copies.roomy(), places: places.map(({ dir, project }) => ({ id: idOf(dir), project })) };
+  const tight = [...on].some(([dir, bytes]) => bytes >= WORTH && copies.free(dir) < TIGHT);
+  return { ...info, low: !copies.roomy(), tight, places: places.map(({ dir, project }) => ({ id: idOf(dir), project })) };
 }
 
 const recorded = dir => {

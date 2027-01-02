@@ -2840,6 +2840,17 @@
   "clean up leftover working folders",
   "Kann ich das Aufräumen der Worktrees abschalten?"
  ],
+ "plan-backups": [
+  "Wo sind meine Sicherungen?",
+  "Datei zurückholen, die consens ersetzt hat",
+  "Die Sicherungen sind auf 10 GB angewachsen",
+  "Kann ich den Sicherungsordner löschen?",
+  "Was ist der Ordner .consens-backups in meinem Projekt?",
+  "Sicherungen vom Handy aus öffnen",
+  "where are the backups of replaced files",
+  "does consens delete my backups",
+  "Show backups"
+ ],
  "plan-git": [
   "Er soll einen Commit machen und hochladen",
   "Pull Request aus dem Chat erstellen",

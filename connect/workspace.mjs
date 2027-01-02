@@ -179,18 +179,19 @@ export function recoveryDir(dir) {
   return root;
 }
 
-/**
- * A folder for one backup, by a name that says in a file manager what it is
- * of: the project, when, and the chat. What the person had lies in `files`.
- */
-export function backupSlot(root, { project = "", title = "", ...more }) {
-  const now = new Date(), two = (number) => String(number).padStart(2, "0");
+/** What a backup is called, so that a file manager says what it is of: the project, when, and the chat. */
+export function backupName({ project = "", title = "", saved = Date.now() }) {
+  const now = new Date(saved), two = (number) => String(number).padStart(2, "0");
   const when = `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())} ${two(now.getHours())}.${two(now.getMinutes())}`;
   // Windows still has programs that end at 260 characters, and the files have paths of their own.
-  const name = [safeName(path.basename(project), "consens", 24), when, safeName(title, "", 32), randomBytes(4).toString("hex")].filter(Boolean).join(" - ");
-  const slot = path.join(root, name);
+  return [safeName(path.basename(project), "consens", 24), when, safeName(title, "", 32), randomBytes(4).toString("hex")].filter(Boolean).join(" - ");
+}
+
+/** A folder for one backup. What the person had lies in `files`. */
+export function backupSlot(root, { project = "", title = "", ...more }) {
+  const saved = Date.now(), slot = path.join(root, backupName({ project, title, saved }));
   fs.mkdirSync(slot, { mode: 0o700 });
-  writeJson(path.join(slot, "record.json"), { ...more, project, title, saved: now.getTime() });
+  writeJson(path.join(slot, "record.json"), { ...more, project, title, saved });
   return slot;
 }
 

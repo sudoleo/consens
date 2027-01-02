@@ -106,13 +106,18 @@
       return;
     }
     if (done.code === "merge_full" && here) {
-      if (await App.confirm({ title: t("Your computer is low on space."), body: t("There isn’t enough free space on your computer to apply the changes. Nothing was lost. Free up some space and try again."), confirmLabel: t("Show backups") })) App.openSettings("ownPlansSettings");
+      if (await App.confirm({ title: t("Your computer is low on space."), body: t("There isn’t enough free space on your computer to apply the changes. Nothing was lost. Free up some space and try again."), confirmLabel: t("Show backups") })) App.connectStrain.saved();
       return;
     }
     if (["merge_structure", "merge_volume"].includes(done.code) && here && spec.order) {
       const look = await App.confirm({ title: t("Connect can’t apply these changes itself"), confirmLabel: t("Have the chat check the files"),
         body: t(done.code === "merge_volume" ? "Connect can’t safely replace files on this drive. Your project is unchanged. The chat can check the files and explain the next steps." : "These changes affect links, submodules or folder names. Your project is unchanged. The chat can check the files and explain the next steps.") });
       if (look && list.host.isConnected) spec.order(t("Connect can’t bring this chat’s branch into the project by itself. Check which files are the reason and explain the safest way step by step. Do not change any files or publish anything."));
+      return;
+    }
+    // No help with the overlap: nobody edited anything there.
+    if (done.code === "merge_open" && some && done.data?.linked === true) {
+      await settle(list, [t("Your project is unchanged. {files} also exists under a second name on your computer (a hard link). Connect would part the two and doesn’t replace such a file. Remove the second name, or merge the branch in your Git app.", { files: some })]);
       return;
     }
     const taken = listOf(list.found?.taken).length > 0;
@@ -477,5 +482,12 @@
     for (const list of lists) { list.turn += 1; App.projectChanges.clear(list.host); }
     lists.clear();
   });
-  App.connectCopy = Object.freeze({ follow, drop, replace, discarding: chat => discarding.has(chat) });
+  // What to say while a copy is being looked through, "" where none is. `sending`: the person is told at once.
+  function dropping(chat, sending = false) {
+    if (!discarding.has(chat)) return "";
+    if (sending) App.showPopup?.("Connect is checking the copy. Send your message when it finishes.");
+    return t("Checking files… You can keep working in other chats.");
+  }
+
+  App.connectCopy = Object.freeze({ follow, drop, replace, discarding: dropping });
 })();
