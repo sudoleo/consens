@@ -5,10 +5,10 @@ The computer is played by `Computer`: the server's routes for it and its own
 chats, as the contract describes them. Nothing here reaches consens' models, a
 provider or Firestore.
 """
-import hashlib
 import json
 import os
 import re
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
@@ -132,6 +132,7 @@ class Computer:
     def __init__(self, *devices, chats=(), turns=None, access=("claude", "chatgpt"), saved=(), consent=True, apps=None, mail=False):
         self.saved, self.consent, self.apps = list(saved), consent, apps or {}
         self.devices, self.chats, self.turns, self.access = list(devices), list(chats), dict(turns or {}), access
+        self.step = self.reason = ""
         self.pairing, self.calls, self.uploads, self.notes, self.help, self.mail = "waiting", [], [], [], False, mail
 
     def routes(self):
@@ -160,7 +161,10 @@ class Computer:
         if path.endswith("/setup-mail"):
             return _json(route, {"status": "sent"})
         if "/pairings/" in path:
-            return _json(route, {"status": self.pairing, "device_id": self.devices[-1]["id"] if self.pairing == "connected" else None})
+            if method == "DELETE" or self.reason:
+                self.pairing = "expired"
+            return _json(route, {"status": self.pairing, "device_id": self.devices[-1]["id"] if self.pairing == "connected" else None,
+                                 **({"step": self.step} if self.step else {}), **({"reason": self.reason} if self.reason else {})})
         found = next((item for item in self.devices if item["id"] == path.split("/")[4]), None)
         if path.endswith("/login"):
             found["providers"]["chatgpt"] = provider("chatgpt", "signing_in")
@@ -1289,20 +1293,19 @@ def test_a_line_that_ran_out_is_replaced_with_one_press(browser, phase4_server):
         context.close()
 
 
-LOCAL_CHALLENGE = "a1" * 32
-CALL = hashlib.sha256(("consens-desktop-1:" + LOCAL_CHALLENGE).encode()).hexdigest()
+CALL = "a1" * 32
 
 
-def desktop_reply(route, asked, done=True):
-    headers = {"Access-Control-Allow-Origin": route.request.headers["origin"]}
-    if route.request.method == "POST":
-        asked.append(route.request.post_data.split("\n")[:2])
-        result = {"ticket": "a" * 32}
-    elif "?wait=" in route.request.url:
-        result = {"done": done, "over": not done}
-    else:
-        result = {"challenge": LOCAL_CHALLENGE}
-    route.fulfill(json=result, headers=headers)
+def opened():
+    return f"&opened={int(time.time() * 1000)}"
+
+
+def desktop_reply(route, asked, server):
+    """The app itself: it takes the code and sends the browser back to consens."""
+    got = parse_qs(urlsplit(route.request.url).query)
+    asked.append([got["state"][0], got["code"][0]])
+    assert route.request.method == "GET" and re.fullmatch("[0-9a-f]{64}", got["check"][0])
+    route.fulfill(status=303, headers={"Location": f"{server}/app?connect=done&state={CALL}"})
 
 
 @pytest.mark.parametrize("query, port", [
@@ -1320,11 +1323,11 @@ def test_the_program_gets_its_code_and_nobody_else(browser, phase4_server, query
     asked = []
 
     def program(route):
-        desktop_reply(route, asked)
+        desktop_reply(route, asked, phase4_server)
 
     # The program itself: the one address outside of consens this may reach.
     started = "sessionStorage.setItem('seen', (sessionStorage.getItem('seen') || '') + location.search);"
-    context, page = open_app(browser, phase4_server, computer, path=f"/app?{query}", before=started,
+    context, page = open_app(browser, phase4_server, computer, path=f"/app?{query}" + opened(), before=started,
                              extra=lambda page: page.route(re.compile(r"^http://127\.0\.0\.1:52431/"), program),
                              ready="() => App.connect?.status() === 'ready'")
     dialog = page.locator("#connectDialog")
@@ -1362,7 +1365,7 @@ def test_confirm_the_app_and_account_after_opening_the_download(browser, phase4_
         route.fulfill(status=200, content_type="text/html", body="<title>consens</title>")
 
     def call():
-        page.goto(f"{phase4_server}/app?connect=desktop&port=52431&state={CALL}", wait_until="commit")
+        page.goto(f"{phase4_server}/app?connect=desktop&port=52431&state={CALL}{opened()}", wait_until="commit")
 
     context, page = open_app(browser, phase4_server, computer, extra=lambda page: page.route(re.compile(r"^http://127\.0\.0\.1:52431/"), program))
     serve_download(page)
@@ -1395,10 +1398,11 @@ def test_a_guest_logs_in_first_and_the_program_goes_on(browser, phase4_server):
     asked = []
 
     def program(route):
-        desktop_reply(route, asked, done=False)
+        desktop_reply(route, asked, phase4_server)
+        computer.reason = "cancelled"
 
     signed_in = "if (sessionStorage.getItem('in')) window.__E2E_INITIAL_UID = 'account-a';"
-    context, page = open_app(browser, phase4_server, computer, path=f"/app?connect=desktop&port=52431&state={CALL}", uid=None, before=signed_in,
+    context, page = open_app(browser, phase4_server, computer, path=f"/app?connect=desktop&port=52431&state={CALL}{opened()}", uid=None, before=signed_in,
                              extra=lambda page: page.route(re.compile(r"^http://127\.0\.0\.1:52431/"), program), ready="() => true")
     try:
         expect(page.get_by_text("Melde dich an, um deinen Computer zu verbinden.")).to_be_visible()

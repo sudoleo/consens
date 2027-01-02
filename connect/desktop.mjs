@@ -38,6 +38,9 @@ import { ALREADY, openPage, realDrivers, widenPath } from "./work.mjs";
 const COMMANDS = ["connect", "confirm", "decline", "pause", "resume", "disconnect", "folder", "web", "signin", "download", "seen", "adopted", "quit"];
 /** Shorter than this a missing line is not worth a word: the server restarts, the computer woke up. */
 const PATIENCE = 10_000;
+/** How often an open question looks whether the page still waits for it, and what says that it does not. */
+const ASK_MS = 5000;
+const GONE = ["invalid_code", "expired_code", "used_code", "replaced_code"];
 const CHAT = /^[0-9a-f]{32}$/;
 
 /** Older services cannot say whether it is safe to stop. Closing the prompt always keeps them. */
@@ -437,7 +440,7 @@ export class Desktop {
     if (this.attempt && this.attempt.step !== "failed") return undefined;
     const arrival = new Arrival({
       base: this.base, lifetime: this.options.lifetime,
-      onExpire: () => { if (this.attempt?.arrival === arrival) this.cancelPairing(); },
+      onExpire: () => { if (this.attempt?.arrival === arrival) this.cancelPairing(false, "timeout"); },
     });
     return this.pairing({ arrival, step: "browser" }, async (now) => {
       const url = await arrival.start();
@@ -481,14 +484,20 @@ export class Desktop {
         paths: this.paths, code: code || "-", verifier, base: this.base, ask: async () => null,
         current: () => this.attempt === attempt,
         superseded: () => { if (this.attempt === attempt) attempt.decide(false); },
-        showFolders: true,
-        confirm: (account, browser, { number, folders }) => {
+        showFolders: true, reason: () => attempt.reason,
+        confirm: async (account, browser, { number, folders, report }) => {
           if (this.attempt !== attempt) return false;
           if (arrival && !arrival.matches(code, account, number)) {
-            arrival.settle({ over: true, reason: "mismatch" });
+            attempt.reason = "mismatch";
             return false;
           }
-          return new Promise(resolve => now({ step: "confirm", account, folders, browser: typed ? "" : browser, number: typed ? "" : number, decide: resolve }));
+          // Whoever gives up on the page must not be asked here any longer.
+          const wanted = setInterval(() => report("window").catch(error => {
+            if (GONE.includes(error.code) && attempt.step === "confirm" && this.attempt === attempt) this.cancelPairing();
+          }), this.options.ask || ASK_MS);
+          try {
+            return await new Promise(resolve => now({ step: "confirm", account, folders, browser: typed ? "" : browser, number: typed ? "" : number, decide: resolve }));
+          } finally { clearInterval(wanted); }
         },
       });
       attempt.pending = pending;
@@ -498,7 +507,7 @@ export class Desktop {
       if (this.attempt !== attempt) return;
       if (!device) {
         this.attempt = null;
-        arrival?.settle({ over: true });
+        arrival?.settle();
       } else {
         const paired = await this.next(async () => {
           if (this.attempt !== attempt || this.device?.token !== previous?.token || !connectedAs(this.paths, device)) {
@@ -535,10 +544,10 @@ export class Desktop {
         });
         if (!paired) return;
         over("done");
-        if (arrival) arrival.settle({ done: true });
+        arrival?.settle();
       }
     } catch (error) {
-      arrival?.settle({ over: true, reason: PAIR_ERRORS.includes(error.code) ? error.code : "network" });
+      arrival?.settle();
       if (this.attempt !== attempt) return;
       over(PAIR_ERRORS.includes(error.code) ? error.code : "network");
       if (error.code === "over") this.attempt = null;
@@ -564,18 +573,18 @@ export class Desktop {
 
   /** Also closes the window after an error, and takes back an attempt that still waits for the browser. */
   decline(reason) {
-    if (reason === "window") this.attempt?.arrival?.settle({ over: true, reason });
-    this.cancelPairing(true);
+    this.cancelPairing(true, reason);
   }
 
   // A disconnect also ends a yes whose answer is still on its way.
-  cancelPairing(dismissError = false) {
+  cancelPairing(dismissError = false, reason = "cancelled") {
     const { attempt } = this;
     if (!attempt || (!dismissError && attempt.step === "failed")) return;
     this.attempt = null;
+    attempt.reason = reason || "cancelled";
     if (attempt.typed?.state === "open") attempt.typed.state = "declined";
     attempt.decide(false);
-    attempt.arrival?.settle({ over: true });
+    attempt.arrival?.settle();
     this.tell();
   }
 

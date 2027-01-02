@@ -9,7 +9,7 @@ import time
 import pytest
 from playwright.sync_api import expect
 
-from test_connect_frontend import APPS, CALL, DARK, DESKTOP, PHONE, PHONE_DARK, WINDOWS, Computer, device, open_app, shot
+from test_connect_frontend import APPS, CALL, DARK, DESKTOP, PHONE, PHONE_DARK, WINDOWS, Computer, device, open_app, opened, shot
 from test_phase4_frontend import _json, _route_account_settings, phase4_server  # noqa: F401
 
 
@@ -33,8 +33,8 @@ def receiver(base):
             matches = visit.matches(code, "account-a@example.invalid", number);
             console.log(matches ? number : "unavailable");
           } else {
-            visit.settle(outcome === "done" && matches ? {done:true} : {over:true, reason:outcome});
-            break;
+            visit.settle();
+            console.log("settled");
           }
         }
     """
@@ -52,6 +52,17 @@ def receiver(base):
 def answer(program, outcome):
     program.stdin.write(outcome + "\n")
     program.stdin.flush()
+    return program.stdout.readline().strip()
+
+
+def decide(computer, program, reason=""):
+    """The app has decided, and the server knows how."""
+    assert answer(program, "settle") == "settled"
+    if reason:
+        computer.reason = reason
+    else:
+        computer.devices.append(device())
+        computer.pairing = "connected"
 
 
 @pytest.mark.parametrize("language,view,agent", [
@@ -96,22 +107,19 @@ def test_desktop_confirmation_and_retry(browser, phase4_server, language, view, 
             shot(page, name + "-retry")
             dialog.get_by_role("button", name="Erneut versuchen" if language == "de" else "Try again").click()
             expect(dialog.locator(".connect-comparison")).to_have_text(re.compile(r"^\d{4} \d{4}$"))
-            assert page.url == phase4_server + "/app"
+            page.wait_for_url(phase4_server + "/app")
             assert len(attempts) == 2 and attempts[0]["challenge"] == attempts[1]["challenge"]
             shot(page, name + "-waiting")
             key = attempts[1]["key"]
-            answer(app, "compare " + key["spki"])
-            number = app.stdout.readline().strip()
+            number = answer(app, "compare " + key["spki"])
             assert number == dialog.locator(".connect-comparison").inner_text()
             check_window(browser, language, desktop, 320 if view[0] < 700 else 420, view[2], number, key["name"])
             if view[0] < 700:
-                answer(app, "over")
+                decide(computer, app, "cancelled")
                 expect(dialog.locator("#connectTitle")).to_have_text("Verbindung nicht abgeschlossen" if language == "de" else "Connection not completed")
                 shot(page, name + "-over")
             else:
-                computer.devices.append(device())
-                computer.pairing = "connected"
-                answer(app, "done")
+                decide(computer, app)
                 expect(dialog).to_have_attribute("data-step", "4", timeout=12000)
                 assert page.evaluate("location.search") == ""
             page.goto(phase4_server + path)
@@ -147,7 +155,7 @@ def test_comparison_has_room_for_the_app_and_survives_reload(browser, phase4_ser
             assert page.evaluate("window.__waiting")
             expect(number).to_have_text(digits, timeout=12000)
             assert computer.calls.count(("POST", "/agent/connect/pairings")) == 1
-            answer(app, "over")
+            decide(computer, app, "cancelled")
             expect(page.locator("#connectTitle")).to_have_text("Verbindung nicht abgeschlossen")
         finally:
             context.close()
@@ -175,11 +183,12 @@ def test_two_tabs_share_one_desktop_confirmation(browser, phase4_server):
             assert len(pending) == 1
             second.get_by_role("button", name="Konto bestätigen").click()
             assert not computer.calls
+            first.unroute("**/agent/connect/pairings")
             computer.manage(pending.pop())
             expect(first.locator(".connect-comparison")).to_be_visible()
             expect(second.locator("#connectDialog")).to_contain_text("schon verwendet")
-            assert computer.calls == [("POST", "/agent/connect/pairings")]
-            answer(app, "over")
+            assert computer.calls.count(("POST", "/agent/connect/pairings")) == 1
+            decide(computer, app, "cancelled")
             expect(first.locator("#connectDialog")).to_contain_text("Verbindung nicht abgeschlossen")
         finally:
             context.close()
@@ -187,7 +196,7 @@ def test_two_tabs_share_one_desktop_confirmation(browser, phase4_server):
 
 def test_desktop_question_closes_when_the_account_changes(browser, phase4_server):
     computer = Computer()
-    context, page = open_app(browser, phase4_server, computer, path=f"/app?connect=desktop&port=52431&state={CALL}")
+    context, page = open_app(browser, phase4_server, computer, path=f"/app?connect=desktop&port=52431&state={CALL}{opened()}")
     try:
         dialog = page.locator("#connectDialog")
         expect(dialog.locator(".connect-identity")).to_have_text("account-a@example.invalid")
@@ -204,9 +213,9 @@ def test_desktop_question_closes_when_the_account_changes(browser, phase4_server
 
 def test_desktop_link_past_its_deadline(browser, phase4_server):
     computer = Computer()
-    opened = int(time.time() * 1000) - 610000
+    began = int(time.time() * 1000) - 610000
     context, page = open_app(browser, phase4_server, computer, DARK,
-                             path=f"/app?connect=desktop&port=52431&state={CALL}&opened={opened}")
+                             path=f"/app?connect=desktop&port=52431&state={CALL}&opened={began}")
     try:
         expect(page.locator("#connectDialog")).to_have_attribute("data-view", "expired")
         expect(page.locator("#connectDialog")).to_contain_text("Verbindungsanfrage")
@@ -217,28 +226,61 @@ def test_desktop_link_past_its_deadline(browser, phase4_server):
 
 
 def test_one_app_accepts_one_browser(browser, phase4_server):
+    computers = Computer(), Computer()
     with receiver(phase4_server) as (path, app):
-        first, a = open_app(browser, phase4_server, Computer(), path=path)
-        second, b = open_app(browser, phase4_server, Computer(), DARK, path=path, uid="account-b")
+        first, a = open_app(browser, phase4_server, computers[0], path=path)
+        second, b = open_app(browser, phase4_server, computers[1], DARK, path=path, uid="account-b")
         try:
             for page, uid in [(a, "account-a"), (b, "account-b")]:
                 expect(page.locator(".connect-identity")).to_have_text(uid + "@example.invalid")
-                page.set_extra_http_headers({"Accept-Language": "de"})
             a.get_by_role("button", name="Konto bestätigen").click()
             expect(a.locator(".connect-comparison")).to_be_visible()
             b.get_by_role("button", name="Konto bestätigen").click()
             expect(b.locator("#connectTitle")).to_have_text("Dieser Link wurde schon verwendet")
             expect(b.get_by_role("button", name="Verbindungen öffnen")).to_be_visible()
             shot(b, "desktop-two-browsers")
-            assert a.url == phase4_server + "/app"
-            answer(app, "over")
+            assert b.url == phase4_server + "/app"
+            assert ("DELETE", "/agent/connect/pairings/p1") in computers[1].calls
+            expect(a.locator(".connect-comparison")).to_be_visible()
+            decide(computers[0], app, "cancelled")
             expect(a.locator("#connectTitle")).to_have_text("Verbindung nicht abgeschlossen")
         finally:
             first.close()
             second.close()
 
 
-@pytest.mark.parametrize("link", ["done&state=" + CALL, "mac&port=52431&state=" + "Z" * 40])
+@pytest.mark.parametrize("language,view", [("de", DESKTOP), ("en", DARK)])
+def test_the_next_step_after_the_app_has_gone(browser, phase4_server, language, view):
+    """The browser shows its own error then. Back leads to a page that helps, and Reload does not ask the app twice."""
+    computer = Computer()
+    german = language == "de"
+    with receiver(phase4_server) as (path, app):
+        context, page = open_app(browser, phase4_server, computer, view, language=language, path=path)
+        try:
+            dialog = page.locator("#connectDialog")
+            press = dialog.get_by_role("button", name="Konto bestätigen" if german else "Confirm account")
+            expect(press).to_be_visible()
+            app.kill()
+            app.wait()
+            with page.expect_event("requestfailed", lambda request: request.url.startswith("http://127.0.0.1") and "/pair?" in request.url):
+                press.click()
+            page.wait_for_timeout(300)
+            page.go_back(wait_until="commit")
+            expect(dialog).to_contain_text("nicht erreichen" if german else "couldn’t reach", timeout=20000)
+            expect(dialog).to_contain_text("„Mein Konto verbinden“" if german else "“Connect my account”")
+            expect(dialog.locator(".connect-comparison")).to_have_count(0)
+            shot(page, f"desktop-{language}-app-gone")
+            assert computer.calls.count(("POST", "/agent/connect/pairings")) == 1
+            assert ("DELETE", "/agent/connect/pairings/p1") in computer.calls
+            page.reload()
+            page.wait_for_function("() => App.connect?.fresh() === true")
+            page.wait_for_timeout(500)
+            expect(page.locator("#connectDialog[open]")).to_have_count(0)
+        finally:
+            context.close()
+
+
+@pytest.mark.parametrize("link", ["done&state=" + CALL, "mac&port=52431&state=" + "a" * 64])
 def test_desktop_link_needs_its_own_request(browser, phase4_server, link):
     computer = Computer(device())
     context, page = open_app(browser, phase4_server, computer, path="/app?connect=" + link)
@@ -345,27 +387,9 @@ def test_steps_after_a_desktop_message(browser, phase4_server, language, view):
                 expect(dialog.locator("code, .connect-comparison")).to_have_count(0)
                 shot(page, f"desktop-{language}-{view[0]}-{code}")
                 page.goto(phase4_server + path)
-            page.route("**/consens/setup", lambda route: route.abort(), times=1)
-            press.click()
-            expect(dialog).to_contain_text("nicht erreichen" if language == "de" else "couldn’t reach")
-            shot(page, f"desktop-{language}-{view[0]}-unreachable")
-            assert not computer.calls
-            page.goto(phase4_server + path)
-
-            def separate_request(route):
-                headers = {"Access-Control-Allow-Origin": phase4_server}
-                route.fulfill(json={"challenge": "a" * 64}, headers=headers)
-
-            page.route("**/consens/setup", separate_request, times=1)
-            press.click()
-            expect(dialog).to_contain_text("anderen Verbindungsanfrage" if language == "de" else "doesn’t match the connection request")
-            expect(dialog).to_contain_text("Starte die Verbindung" if language == "de" else "Start the connection again")
-            assert not computer.calls
-            shot(page, f"desktop-{language}-{view[0]}-different")
-            page.goto(phase4_server + path)
             press.click()
             expect(dialog.locator(".connect-comparison")).to_be_visible()
-            answer(app, "window")
+            decide(computer, app, "window")
             expect(dialog).to_contain_text("nicht anzeigen" if language == "de" else "couldn’t display")
             shot(page, f"desktop-{language}-{view[0]}-window")
             expect(dialog.get_by_role("button", name="Hilfe öffnen" if language == "de" else "Open help")).to_be_visible()

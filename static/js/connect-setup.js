@@ -806,7 +806,7 @@
             headline(number ? "Compare the numbers" : "Preparing the connection…"),
             number && data("strong", "connect-comparison", number),
             number && lead("Connect your account in the consens app only if the numbers match."),
-            end(waiting(words.waiting)))];
+            end(waiting(words.waiting), number && foot(node("span", "", "Don’t see the window? Open the consens app on this computer."))))];
         }
         return [scene.stage({ platform: system() }), body(headline(words.joining), lead(flow.error || "One moment, then it goes on."),
           end(waiting(words.waiting)))];
@@ -1828,7 +1828,7 @@
   }
 
   function decided(yes) {
-    if (!yes && flow.comparison) App.desktopPairing?.cancel();
+    if (!yes) App.desktopPairing?.cancel();
     const { decide } = flow;
     flow.decide = null;
     decide?.(yes);
@@ -2076,10 +2076,12 @@
     } else if (code === "update_app") {
       expiredReturn("This version of consens needs an update", "Update the consens app on this computer.");
     } else if (code === "unreachable") {
-      expiredReturn("We couldn’t reach the app", "Reopen consens on this computer.");
+      expiredReturn("We couldn’t reach the app", "Open the consens app on this computer. If it doesn’t open a new page by itself, choose “Connect my account” there.");
     } else if (code === "update_page") {
       expiredReturn("Refresh this page", "A new version is available. Refresh the page to continue setup.",
         action("Refresh page", () => { restore?.(); location.reload(); }));
+    } else if (code === "over" || code === "timeout") {
+      expiredReturn();
     } else if (code === "used") {
       expiredReturn("This link has already been used", "Check your connection in Settings.", connections);
     } else if (code === "uncertain") {
@@ -2121,7 +2123,7 @@
     });
     try {
       if (resume) {
-        flow.comparison = resume;
+        flow.comparison = resume === true ? "" : resume;
         draw();
         if (!ui.dialog.open) App.modalDialog.open(ui.dialog, { focus: focusTarget });
       }

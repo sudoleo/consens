@@ -106,7 +106,7 @@
     const url = new URL(window.location.href);
     if (url.pathname === "/app" && url.searchParams.has("connect")) {
       desktopCall = {};
-      for (const name of ["connect", "port", "state", "opened"]) {
+      for (const name of ["connect", "port", "state", "opened", "reason"]) {
         desktopCall[name] = url.searchParams.getAll(name);
         url.searchParams.delete(name);
       }

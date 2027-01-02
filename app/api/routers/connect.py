@@ -175,7 +175,8 @@ class InspectRequest(CodeRequest):
 
 
 class DeclineRequest(CodeRequest):
-    reason: str = Field(default="cancelled", pattern=r"^(cancelled|mismatch|timeout|kept|unavailable)$")
+    # The page that sent the code waits for how it ended, and with a window of the app it has nobody else to ask.
+    reason: str = Field(default="cancelled", pattern=r"^(cancelled|mismatch|timeout|kept|unavailable|window|network|too_many_computers|rate_limited|replaced_code|disk_full|not_writable)$")
     pairing_id: str = Field(pattern=r"^[0-9a-f]{32}$")
 
 

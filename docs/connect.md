@@ -209,8 +209,9 @@ schließen; die Texte der öffentlichen Seiten richten sich danach
    Höchstens fünf Rechner je Konto, auch während der Auswahl.
 5. `GET /agent/connect/pairings/{pairing_id}` meldet der Seite
    `waiting | connected | expired` samt `device_id` bei `connected`. `waiting` kann
-   `step` mitgeben, `expired` den Grund aus `decline` (`cancelled`, `mismatch` oder
-   `timeout`). Beim selben Konto steht `checking` für die Prüfung des Dienstes.
+   `step` mitgeben, `expired` den Grund aus `decline` (`cancelled`, `mismatch`, `timeout`,
+   aus der App auch `window`, `network` oder ein Fehlercode der Kopplung wie
+   `disk_full`). Beim selben Konto steht `checking` für die Prüfung des Dienstes.
    `unavailable` bietet einen neuen Versuch an. Erst nach der Online-Meldung des
    zugehörigen Geräts beendet `kept` den
    Code ohne weitere Freigabe und führt zur Rechnerwahl. Alte Seiten können
@@ -404,33 +405,43 @@ Der einmalige Downloadvermerk trägt die Abo-Auswahl zum Rückweg von der App.
 **Übergabe an die App**
 
 Die App erzeugt pro Versuch ein lokales Geheimnis (`verifier`) und bildet
-`challenge = SHA-256(verifier)` sowie `state = SHA-256("consens-desktop-1:" + challenge)`
-als Hexwerte. Sie lauscht auf `127.0.0.1:<port>` und öffnet
+`state = SHA-256(verifier)` als Hexwert. Sie lauscht auf `127.0.0.1:<port>` und öffnet
 `<Basis>/app?connect=desktop&port=<port>&state=<state>&opened=<Millisekunden>`.
 Die Seite entfernt die Angaben aus der Adresse. Zehn Minuten ab dem Öffnen
 bleibt der Vorgang gültig. Die App prüft die Frist selbst.
 
 „Mit der consens-App fortfahren?“ zeigt Computer und Kontoadresse. Der Fokus
 liegt auf der Frage. „Konto wechseln“ führt zur Anmeldung. Nach „Konto
-bestätigen“ prüft die Seite den Stand der Webseite und liest unter
-`http://127.0.0.1:<port>/consens/setup` die Challenge. Nur bei passendem
-State fordert sie mit dieser Challenge und ihrem Browserschlüssel einen
-Einmalcode bei consens an. Die lokale Adresse akzeptiert nur den genauen
-Host und die Herkunft der eingerichteten Seite. Je nach Browser kann eine
-Freigabe für lokale Verbindungen nötig sein.
+bestätigen“ prüft die Seite den Stand der Webseite und fordert mit `state` als
+`challenge` und ihrem Browserschlüssel einen Einmalcode bei consens an.
 
-Die Seite bleibt auf consens und übergibt State, Code und den Prüfwert
-für Code, E-Mail und Vergleichszahl in einer POST-Anfrage. Die App nimmt
-die Übergabe einmal an. Erst die Empfangsbestätigung überträgt die Abo-Auswahl
-und markiert den Link in diesem Browser als verwendet. Mit der Quittung
-wartet der Tab auf das Ergebnis oder beendet seine Frage beim Abbrechen.
-Das lokale Geheimnis gibt das Programm nur bei consens an.
+Dann geht der Tab selbst zu
+`http://127.0.0.1:<port>/pair?code=…&state=…&check=…`, und die App schickt ihn mit 303
+nach `<Basis>/app?connect=done&state=<state>` zurück. Im Hintergrund ginge es nicht: Safari
+verbietet einer https-Seite Anfragen an den eigenen Rechner, Chrome und Firefox fragen erst
+nach. `check` ist der Prüfwert für Code, E-Mail und Vergleichszahl. Die App nimmt nur GET am
+genauen Host, jede Angabe einmal und den ersten Code. Wer später kommt, kehrt mit
+`reason=used` zurück, nach dem Ende mit `reason=over`. Der Code steht nur in der
+Weiterleitung (`no-store`, `no-referrer`), nicht in der Seite davor oder danach. Er gilt einmal
+und nur mit dem Geheimnis, das die App allein consens zeigt. Ohne `check` kommt der Aufruf von
+einer Seite aus der Zeit vor einem Update: Die App bittet dann, sie zu aktualisieren.
 
-Der Tab behält die Quittung und die Zahl für den Vergleich. Beim Neuladen prüft
-er die Kopplung im angemeldeten Konto. Wartet sie noch und bestätigt die App
-den Empfang, erscheint dieselbe Zahl bis zur ursprünglichen Frist. Die Seite
-erstellt dafür keinen weiteren Code. Ein Kontowechsel nach der Übergabe beendet
-den Versuch. Nach der Anmeldung weist die Seite auf den Neustart in der App hin.
+Wie es ausgeht, erfährt die Seite vom Server (Schritt 5 oben), alle zwei Sekunden. Die App
+meldet `window`, sobald sie fragt, und danach alle fünf Sekunden. So merkt sie auch, dass die Seite den
+Code zurückgenommen hat, und schließt ihre Frage.
+
+Der Tab behält Kopplungskennung, Konto, State und Zahl, nie den Code. Nach der Rückkehr und
+nach dem Neuladen prüft er die Kopplung im angemeldeten Konto und zeigt dieselbe Zahl bis zur
+ursprünglichen Frist. Wer weitergeht oder abbricht, bekommt einen nächsten Schritt:
+
+| Was geschieht | Was die Seite tut |
+| --- | --- |
+| Die App ist beendet, der Browser zeigt seine Fehlerseite, dann Zurück | Nach 12 s ohne Meldung der App nimmt sie den Code zurück und nennt den Weg in der App |
+| Dialog geschlossen, Abbruch | Nimmt den Code zurück, die App schließt ihre Frage |
+| Tab geschlossen | Die App fragt weiter. Ohne Antwort endet sie nach zehn Minuten |
+| Kontowechsel | Nimmt den Code mit dem bisherigen Konto zurück und weist auf den Neustart in der App hin |
+| Zweiter Tab oder Browser | „Dieser Link wurde schon verwendet“, der eigene Code verfällt |
+| App während des Vergleichs beendet | Unter der Zahl steht, dass man die App öffnen soll |
 
 Die App berechnet aus dem Code und dem von consens bestätigten Browserschlüssel
 dieselbe [Vergleichszahl](#die-zahl-beim-verbinden) wie der Browser. Sie prüft
@@ -440,8 +451,7 @@ Konto, Browser und Zahl rechts neben dem Vergleich im Browser. Nach Wahl von „
 erfordert eine weitere Bestätigung. „Zurück zur Auswahl“ lässt die Frage offen.
 Die Antwort gehört zur Vorgangskennung, Zahl und Stufe.
 
-Bei Erfolg öffnet der wartende Tab `<Basis>/app?connect=done&state=<state>`.
-Er prüft die gespeicherte Kopplung im angemeldeten Konto und die Gerätekennung
+Bei Erfolg geht es im wartenden Tab ohne Neuladen weiter. Er prüft die gespeicherte Kopplung im angemeldeten Konto und die Gerätekennung
 in der Computerliste. Auch bei einer Anmeldung oder einem Versionswechsel
 bleibt der Vorgang im Tab. Eine ältere Rückkehr mit Kopplungs-ID kann die
 Statusprüfung fortsetzen. Ohne eindeutige Bestätigung führt „Verbindungen

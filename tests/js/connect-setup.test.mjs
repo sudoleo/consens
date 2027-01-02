@@ -433,60 +433,60 @@ it("works out the number for the app and the terminal when starting setup (docs/
   expect((await App.connectSetup.newPairing()).number).toBe("");
 });
 
+const PRINT = "a".repeat(64);
+const pageKey = { sum: async () => PRINT, of: async () => ({ spki: "public", id: "00112233445566778899aabbccddeeff" }), name: () => "tab" };
+/** The server of a desktop setup: one code, and what the app has said about it. */
+function pairing(w, App, made = Response.json({ pairing_id: "fresh", code: "ABCDE-23456" })) {
+  const list = w.fetch.getMockImplementation(), server = { status: "waiting", step: "window" };
+  App.connectKey = pageKey;
+  w.fetch.mockImplementation(async (url, init) => url.endsWith("/pairings") ? made
+    : url.includes("/pairings/") ? Response.json(init.method === "DELETE" ? {} : server) : list(url, init));
+  return server;
+}
+const takenBack = ["/agent/connect/pairings/fresh", expect.objectContaining({ method: "DELETE" })];
+
 it("keeps a comparison until the app or the user ends it, including across a new page", async () => {
   const { w, App, dialog } = await wizard([]);
-  const keep = vi.fn(), navigate = vi.fn(), state = "a".repeat(64);
-  App.connectKey = { sum: async () => state, of: async () => ({ spki: "public", id: "00112233445566778899aabbccddeeff" }), name: () => "tab" };
-  w.fetch.mockResolvedValueOnce(Response.json({ challenge: "b".repeat(64) }))
-    .mockResolvedValueOnce(Response.json({ pairing_id: "fresh", code: "ABCDE-23456" }))
-    .mockResolvedValueOnce(Response.json({ ticket: "1".repeat(32) }))
-    .mockRejectedValueOnce(new w.DOMException("Navigation", "AbortError"));
-  const run = App.desktopPairing.run({ call: { port: 49152, state }, current: () => true, keep, navigate });
+  pairing(w, App);
+  const keep = vi.fn(), navigate = vi.fn();
+  App.desktopPairing.run({ call: { port: 49152, state: PRINT }, current: () => true, keep, navigate });
   dialog().querySelector("[data-main]").click();
-  await run;
-  expect(dialog().textContent).toContain("Open Connections");
+  await vi.waitFor(() => expect(dialog().querySelector(".connect-comparison")).toBeTruthy());
+  expect(navigate).toHaveBeenCalledExactlyOnceWith(App.desktopPairing.address({ port: 49152, state: PRINT }, "ABCDE-23456", PRINT));
   const saved = keep.mock.calls.at(-1)[0];
-  expect(saved).toMatchObject({ state, pairing: "fresh", ticket: "1".repeat(32) });
+  expect(saved).toMatchObject({ state: PRINT, pairing: "fresh", number: expect.stringMatching(/^\d{4} \d{4}$/) });
+  expect(JSON.stringify(saved)).not.toContain("ABCDE");
   const next = await wizard([]);
-  next.App.connectKey = { sum: async () => state };
-  const wait = Promise.withResolvers();
-  next.w.fetch.mockResolvedValueOnce(Response.json({ status: "waiting" }))
-    .mockResolvedValueOnce(Response.json({ used: true, challenge: "b".repeat(64) }))
-    .mockReturnValueOnce(wait.promise);
-  const resumed = next.App.desktopPairing.run({ saved, state, current: () => true, keep, navigate });
+  const server = pairing(next.w, next.App);
+  delete server.step;
+  const resumed = next.App.desktopPairing.run({ saved, state: PRINT, returned: true, current: () => true, keep, navigate });
   await vi.waitFor(() => expect(next.dialog()?.querySelector(".connect-comparison")?.textContent).toBe(saved.number));
-  wait.resolve(Response.json({ done: true }));
+  expect(next.dialog().textContent).toContain("Don’t see the window?");
+  next.App.modalDialog.close(next.dialog());
   await resumed;
-  expect(navigate).toHaveBeenCalledExactlyOnceWith(state);
+  expect(next.w.fetch).toHaveBeenCalledWith(...takenBack);
+  expect(navigate).toHaveBeenCalledOnce();
 });
 
 it("ends this local question when the account changes during comparison", async () => {
   const { w, App, dialog } = await wizard([]);
-  const waiting = Promise.withResolvers(), navigate = vi.fn();
-  App.connectKey = { sum: async () => "a".repeat(64), of: async () => ({ spki: "public", id: "00112233445566778899aabbccddeeff" }), name: () => "tab" };
-  w.fetch.mockResolvedValueOnce(Response.json({ challenge: "b".repeat(64) }))
-    .mockResolvedValueOnce(Response.json({ pairing_id: "fresh", code: "ABCDE-23456" }))
-    .mockResolvedValueOnce(Response.json({ ticket: "1".repeat(32) }))
-    .mockReturnValueOnce(waiting.promise);
-  const run = App.desktopPairing.run({ call: { port: 49152, state: "a".repeat(64) }, current: () => true, keep: vi.fn(), navigate });
+  pairing(w, App);
+  const run = App.desktopPairing.run({ call: { port: 49152, state: PRINT }, current: () => true, keep: vi.fn(), navigate: vi.fn() });
   dialog().querySelector("[data-main]").click();
   await vi.waitFor(() => expect(Boolean(dialog().querySelector(".connect-comparison"))).toBe(true));
   expect(dialog().hasAttribute("data-comparing")).toBe(true);
   w.auth.currentUser = null;
   App.connect.setAccess("", {});
-  expect(w.fetch.mock.calls.at(-1)[1].body).toBe("cancel " + "1".repeat(32));
-  waiting.resolve(Response.json({ over: true }));
   await run;
-  expect(navigate).not.toHaveBeenCalled();
+  await vi.waitFor(() => expect(w.fetch).toHaveBeenCalledWith("/agent/connect/pairings/fresh", { method: "DELETE", headers: { Authorization: "Bearer test" } }));
 });
 
 it.each(["closed", "replaced"])("discards a late desktop pairing after setup is %s", async mode => {
   const { w, App, dialog, open } = await wizard([]);
   const pending = Promise.withResolvers(), keep = vi.fn();
   const navigate = vi.fn();
-  App.connectKey = { sum: async () => "a".repeat(64), of: async () => ({ spki: "public", id: "00112233445566778899aabbccddeeff" }), name: () => "tab" };
-  w.fetch.mockResolvedValueOnce(Response.json({ challenge: "b".repeat(64) })).mockReturnValueOnce(pending.promise);
-  const run = App.desktopPairing.run({ call: { port: 49152, state: "a".repeat(64) }, current: () => true, keep, navigate });
+  pairing(w, App, pending.promise);
+  const run = App.desktopPairing.run({ call: { port: 49152, state: PRINT }, current: () => true, keep, navigate });
   await vi.waitFor(() => expect(dialog()?.open).toBe(true));
   dialog().querySelector("[data-main]").click();
   await vi.waitFor(() => expect(w.fetch).toHaveBeenCalledWith("/agent/connect/pairings", expect.objectContaining({ method: "POST" })));
@@ -496,7 +496,7 @@ it.each(["closed", "replaced"])("discards a late desktop pairing after setup is 
   await run;
   expect(navigate).not.toHaveBeenCalled();
   expect(keep).toHaveBeenLastCalledWith(null);
-  expect(w.fetch).toHaveBeenCalledWith("/agent/connect/pairings/fresh", expect.objectContaining({ method: "DELETE" }));
+  expect(w.fetch).toHaveBeenCalledWith(...takenBack);
 });
 
 it("resumes the selected plan, measures each step once and uses only the model shown for the first question", async () => {

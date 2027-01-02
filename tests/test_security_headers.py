@@ -61,10 +61,10 @@ class SecurityHeadersTests(unittest.TestCase):
             self.assertEqual((policy["form-action"], policy["frame-ancestors"]), ("'self'", "'none'"), path)
             self.assertEqual(self._raw(path, b"x-frame-options"), [b"DENY"])
 
-    def test_desktop_setup_is_a_local_request_of_the_top_level_app(self):
+    def test_no_page_asks_this_computer_in_the_background(self):
+        # Safari refuses it, and other browsers ask the person first (static/js/desktop-pairing.js goes there instead).
         for path in ("/app", "/app/tasks", "/", "/help/connect"):
-            local = [url for url in self._policy(path)["connect-src"].split() if "127.0.0.1" in url]
-            self.assertEqual(local, ["http://127.0.0.1:*/consens/setup"] if path == "/app" else [])
+            self.assertNotIn("127.0.0.1", self._policy(path)["connect-src"])
             self.assertEqual(self._raw(path, b"x-frame-options"), [b"DENY"])
 
     def test_the_app_may_show_its_own_blobs(self):

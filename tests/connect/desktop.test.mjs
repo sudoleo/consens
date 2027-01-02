@@ -79,13 +79,26 @@ const local = (address, target, headers = {}) => new Promise((resolve, reject) =
   }).on("error", reject);
 });
 const sum = text => createHash("sha256").update(text).digest("hex");
-const setup = address => `http://127.0.0.1:${where(address).port}/consens/setup`;
-const ask = (address, path = "", body) => fetch(setup(address) + path, {
-  headers: { Origin: new URL(address).origin }, body, method: body ? "POST" : "GET",
-}).then(response => response.json());
-const bring = (address, code = CODE, browser = firstBrowser, email = DEVICE.account) =>
-  ask(address, "", [where(address).state, code, sum(JSON.stringify([code, email, pairingNumber(code, browser.id)]))].join("\n"));
-const result = (address, ticket) => ask(address, "?wait=" + ticket);
+const pairUrl = (address, { code = CODE, browser = firstBrowser, email = DEVICE.account } = {}) =>
+  `/pair?code=${code}&state=${where(address).state}&check=${sum(JSON.stringify([code, email, pairingNumber(code, browser.id)]))}`;
+/** What the browser does with the code, and where it is sent from there. */
+const bring = async (address, ...rest) => {
+  const [code, browser, email] = rest;
+  const { status, headers } = await local(address, pairUrl(address, { code, browser, email }));
+  assert.equal(status, 303);
+  return headers.location;
+};
+const returned = (address, reason) => `${new URL(address).origin}/app?connect=done&state=${where(address).state}${reason ? "&reason=" + reason : ""}`;
+/** A server that hands on to the page how far the question is. */
+function guided(more = {}) {
+  const steps = [], declines = [];
+  let gone = false;
+  const pages = { ...account,
+    "/connect/pair/inspect": ({ code }) => (code === CODE ? [200, { account: DEVICE.account, key: firstKey, steps: true, account_key: KEY, pairing_id: "a".repeat(32) }] : [404, { code: "invalid_code" }]),
+    "/connect/pair/step": ({ step }) => { steps.push(step); return gone ? [404, { code: "invalid_code" }] : [204, ""]; },
+    "/connect/pair/decline": ({ reason }) => { declines.push(reason); return [204, ""]; }, ...more };
+  return { pages, steps, declines, withdraw() { gone = true; } };
+}
 
 test("the first start: browser, the whole address, a yes, and only then a connection", async (t) => {
   const proofs = [];
@@ -101,25 +114,20 @@ test("the first start: browser, the whole address, a yes, and only then a connec
   assert.ok(Number(port) >= 1024);
   assert.match(state, /^[0-9a-f]{64}$/);
 
-  const { challenge } = await ask(address);
-  assert.equal(sum("consens-desktop-1:" + challenge), state);
-  const { ticket } = await bring(address);
-  assert.match(ticket, /^[a-f0-9]{32}$/);
+  assert.equal(await bring(address), returned(address));
   await one.at("confirm");
   assert.equal(one.last().pairing.account, DEVICE.account);
   assert.ok(!one.server.asked.includes("/connect/pair") && !fs.existsSync(one.paths.device));
 
-  const settled = result(address, ticket);
   confirm(one.program, "own");
   await one.is("ready");
   assert.equal(one.last().pairing, null);
   assert.equal(one.last().account, DEVICE.account);
-  assert.deepEqual(await settled, { done: true });
   assert.ok(!JSON.stringify(one.told).includes(TOKEN));
   // What the address showed is only the print of what this program alone can say.
   assert.equal(proofs.length, 2);
-  for (const proof of proofs) assert.equal(sum(proof), challenge);
-  await assert.rejects(until(async () => { await local(address, "/wait"); return false; }, 5000), /ECONNREFUSED/);
+  for (const proof of proofs) assert.equal(sum(proof), state);
+  assert.equal(await bring(address), returned(address, "used"), "whoever follows the link again is not left on a page that does not load");
 });
 
 test("connecting grants what the person chose there, to the browser they came from, and nothing of before", async (t) => {
@@ -153,8 +161,7 @@ test("connecting grants what the person chose there, to the browser they came fr
     one.program.receive("connect");
     await until(() => one.opened.length > before);
     const address = one.opened.at(-1);
-    const { ticket } = await bring(address, CODE, browser, email);
-    assert.deepEqual(await result(address, ticket), { over: true, reason: "mismatch" });
+    await bring(address, CODE, browser, email);
     await until(() => !one.program.attempt);
     assert.equal(tokens, 1);
     assert.equal(readDevice(one.paths), null);
@@ -310,48 +317,82 @@ test("the app leaves word that it is there", async (t) => {
   assert.equal(appSetUp(one.paths), false);
 });
 
-test("the way back takes only its own state, once, and no page that calls itself something else", async (t) => {
+test("the way back takes only its own state, once, and sends nobody anywhere but to consens", async (t) => {
   const one = await app(t);
   one.program.receive("connect");
   await until(() => one.opened.length);
   const [address] = one.opened;
   const { state, port } = where(address);
-  // A refused call does not stay in the address either: the code is in it.
-  const refused = await local(address, `/pair?code=${CODE}&state=${"x".repeat(64)}`);
-  assert.deepEqual([refused.status, refused.headers.location], [303, "/over"]);
-  assert.equal((await local(address, "/consens/setup")).status, 400);
-  const origin = new URL(address).origin;
-  assert.equal((await local(address, "/consens/setup", { origin, host: `example.invalid:${port}` })).status, 400);
-  const posted = text => fetch(setup(address), { method: "POST", headers: { origin }, body: text });
-  for (const body of [`${state}\n${CODE}\n${state}\n${state}`, `${"0".repeat(64)}\n${CODE}\n${state}`, `${state}\nexample\n${state}`]) {
-    assert.equal((await posted(body)).status, 400);
+  const good = pairUrl(address);
+  for (const wrong of [good.replace(state, "x".repeat(64)), good.replace(`&state=${state}`, ""), `${good}&state=${state}`, "/", "/over", "/consens/setup"]) {
+    const { status, headers, text } = await local(address, wrong);
+    assert.deepEqual([status, headers.location], [200, undefined], wrong);
+    assert.ok(!text.includes(CODE) && !text.includes("<a "));
   }
+  assert.equal((await local(address, good, { host: `example.invalid:${port}` })).status, 400);
+  assert.equal((await fetch(`http://127.0.0.1:${port}${good}`, { method: "POST", redirect: "manual" })).status, 400);
   assert.equal(one.last().pairing.step, "browser");
-  assert.ok((await bring(address)).ticket);
-  assert.deepEqual(await bring(address), { used: true });
-  assert.equal((await ask(address)).used, true);
-  // "connect" again only brings the page back; "confirm" before there is a question does nothing.
+  const { headers } = await local(address, `${good}&next=https://example.invalid`);
+  assert.deepEqual([headers.location, headers["cache-control"], headers["referrer-policy"]], [returned(address), "no-store", "no-referrer"]);
+  assert.equal(headers["access-control-allow-origin"], undefined);
+  assert.equal(await bring(address), returned(address, "used"));
   await one.at("confirm");
   one.program.receive(`decline ${one.program.attempt.id}`);
   await until(() => one.last().pairing === null);
   assert.ok(!one.server.asked.includes("/connect/pair") && !fs.existsSync(one.paths.device));
 });
 
+test("a link whose question is over leads back to consens instead of into nowhere", async (t) => {
+  const one = await app(t);
+  one.program.receive("connect");
+  await until(() => one.opened.length);
+  one.program.receive(`decline ${one.program.attempt.id}`);
+  await until(() => one.last().pairing === null);
+  assert.equal(await bring(one.opened[0]), returned(one.opened[0], "over"));
+  assert.ok(!one.server.asked.includes("/connect/pair/inspect"));
+});
+
 test("a pending desktop question closes when the attempt expires", async (t) => {
-  const one = await app(t, { app: { lifetime: 1000 } });
+  const { pages, declines } = guided();
+  const one = await app(t, { pages, app: { lifetime: 1000 } });
   one.program.receive("connect");
   await until(() => one.opened.length);
   const [address] = one.opened;
   assert.ok(Number(where(address).opened) <= Date.now());
-  const { ticket } = await bring(address);
+  await bring(address);
   await one.at("confirm");
   const id = one.program.attempt.id;
-  const settled = await result(address, ticket);
-  assert.deepEqual(settled, { over: true });
-  assert.equal(one.program.attempt, null);
   await until(() => one.last().pairing === null);
+  await until(() => declines.length);
+  assert.deepEqual(declines, ["timeout"]);
   one.program.receive(`confirm own ${id}`);
   assert.ok(!one.server.asked.includes("/connect/pair"));
+  await assert.rejects(local(address, "/"), /ECONNREFUSED/);
+});
+
+test("the page hears that the app has its code and why it ended, and giving up there closes the question here", async (t) => {
+  const browser = await Browser.make("Another browser");
+  for (const [outcome, more] of [["window"], ["cancelled"], ["mismatch", [CODE, browser]], ["too_many_computers"], ["withdrawn"]]) {
+    const server = guided(outcome === "too_many_computers" ? { "/connect/pair": () => [409, { code: outcome }] } : {});
+    const one = await app(t, { pages: server.pages, app: { ask: 20 } });
+    one.program.receive("connect");
+    await until(() => one.opened.length);
+    await bring(one.opened[0], ...(more || []));
+    if (outcome !== "mismatch") await one.at("confirm");
+    await until(() => server.steps[0] === "window");
+    if (outcome === "window") one.program.receive(`decline ${one.program.attempt.id} window`);
+    if (outcome === "cancelled") one.program.receive(`decline ${one.program.attempt.id}`);
+    if (outcome === "too_many_computers") confirm(one.program, "own");
+    if (outcome === "withdrawn") {
+      await sleep(60);
+      assert.equal(one.last().pairing.step, "confirm", "a page that waits keeps the question open");
+      server.withdraw();
+    }
+    await until(() => server.declines.length);
+    assert.equal(server.declines[0], outcome === "withdrawn" ? "cancelled" : outcome);
+    await until(() => (outcome === "too_many_computers" ? one.last().pairing.error === outcome : one.last().pairing === null));
+    assert.equal(readDevice(one.paths), null);
+  }
 });
 
 test("an attempt nobody finishes ends by itself, a wrong code says so and can be tried again", async (t) => {
@@ -1023,7 +1064,7 @@ test("the matching number, account and attempt accompany the access decision", a
   const one = await app(t, { pages: { ...account, "/connect/pair/inspect": { account: DEVICE.account, key } } });
   one.program.receive("connect");
   await until(() => one.opened.length);
-  const { ticket } = await bring(one.opened[0], CODE, browser);
+  await bring(one.opened[0], CODE, browser);
   await one.at("confirm");
   const { number, id } = one.last().pairing;
   assert.equal(number, pairingNumber(CODE, browser.id));
@@ -1033,12 +1074,11 @@ test("the matching number, account and attempt accompany the access decision", a
   assert.equal(one.program.attempt?.step, "confirm");
   assert.ok(!one.server.asked.includes("/connect/pair"));
   one.program.receive(`decline ${id} window`);
-  assert.deepEqual(await result(one.opened[0], ticket), { over: true, reason: "window" });
   await until(() => !one.last().pairing);
   assert.ok(!one.server.asked.includes("/connect/pair"));
 });
 
-test("the browser can refresh setup on this computer", async t => {
+test("a page from before an update gets a fresh one and its code is not taken", async t => {
   const one = await app(t);
   one.program.receive("connect");
   await until(() => one.opened.length);
@@ -1052,38 +1092,9 @@ test("the browser can refresh setup on this computer", async t => {
   assert.equal(one.program.attempt.step, "browser");
 });
 
-test("closing the comparison ends only the question with this receipt", async t => {
-  const one = await app(t);
-  one.program.receive("connect");
-  await until(() => one.opened.length);
-  const [address] = one.opened;
-  const { ticket } = await bring(address);
-  await one.at("confirm");
-  await ask(address, "", "cancel other");
-  assert.equal(one.program.attempt?.step, "confirm");
-  await ask(address, "", "cancel " + ticket);
-  assert.equal(one.program.attempt?.step, undefined);
-  assert.ok(!one.server.asked.includes("/connect/pair") && !fs.existsSync(one.paths.device));
-});
-
-test("an older tab gets the next step when its request has ended", async t => {
-  const one = await app(t);
-  one.program.receive("connect");
-  await until(() => one.opened.length);
-  const [address] = one.opened;
-  const before = await local(address, "/over", { "accept-language": "de" });
-  assert.match(before.text, /Starte die Verbindung/);
-  assert.doesNotMatch(before.text, /schon verwendet/);
-  await bring(address);
-  const after = await local(address, "/over?state=" + where(address).state);
-  assert.match(after.text, /already been used/);
-  assert.match(after.text, /Check your connection in Settings/);
-  assert.ok(!one.server.asked.includes("/connect/pair"));
-});
-
 test("only folders already approved for this account are shown before connecting", async t => {
   const pages = { ...account, "/connect/pair/inspect": body => [200, { account: DEVICE.account, key: firstKey,
-    ...(body.steps && { steps: true, account_key: KEY, pairing_id: "a".repeat(32) }) }] };
+    ...(body.steps && { steps: true, account_key: KEY, pairing_id: "a".repeat(32) }) }], "/connect/pair/step": [204, ""] };
   const one = await app(t, { pages });
   const dir = tempDir(t);
   const save = (key, name) => writeJson(path.join(one.paths.accounts, key, "access.json"), { version: 1, most: "own", folders: [

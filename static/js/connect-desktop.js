@@ -16,7 +16,9 @@
     if (type === "done") {
       if (raw.port?.length || raw.opened?.length) return null;
       if (!raw.state?.length) return { done: true };
-      return STATE.test(state) ? { done: true, state } : null;
+      // Sent back without having been let in: another tab was first, or the app no longer waits.
+      const reason = ["used", "over"].includes(only("reason")) ? only("reason") : "";
+      return STATE.test(state) ? { done: true, state, ...(reason && { reason }) } : null;
     }
     const port = only("port");
     if (!["desktop", "mac"].includes(type) || !/^[1-9]\d{3,4}$/.test(port) || port < 1024 || port > 65535 ||
@@ -95,7 +97,7 @@
         if (value?.pairing) visit.pairing = value.pairing;
         keep(value, at);
       };
-      await App.desktopPairing.run({ call: visit.done ? null : visit, saved, older, state: visit.state, until: started + LIFE_MS, current, keep: remember });
+      await App.desktopPairing.run({ call: visit.done ? null : visit, saved, older, state: visit.state, reason: visit.reason, returned: Boolean(arrived?.done || saved?.back), until: started + LIFE_MS, current, keep: remember });
       target = null;
     } finally { running = false; }
   }

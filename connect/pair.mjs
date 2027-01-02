@@ -133,7 +133,7 @@ function savedFolders(paths, key) {
 
 /** A supporting server can describe the local questions before exchanging the
  * code. Older servers reserve a pending device while the access question is open. */
-export async function pair({ paths, code, verifier, installing = false, base = BASE, ask = askTerminal, confirm, choose, guidance, showFolders = false, superseded, repair, print = console.log, onDecline = (key) => print(say(key, lang)),
+export async function pair({ paths, code, verifier, installing = false, base = BASE, ask = askTerminal, confirm, choose, guidance, reason, showFolders = false, superseded, repair, print = console.log, onDecline = (key) => print(say(key, lang)),
   request = globalThis.fetch, lang, current = () => true }) {
   const server = checkBase(base);
   const mark = () => readJson(paths.pairing, null, { damaged: null });
@@ -164,8 +164,8 @@ export async function pair({ paths, code, verifier, installing = false, base = B
 
   const reports = Boolean((guidance || showFolders) && said.steps && said.pairing_id);
   const steps = Boolean(guidance && reports);
-  const closeCode = reason => post(server, "/connect/pair/decline", {
-    ...proof, pairing_id: said.pairing_id, ...(steps && { reason }),
+  const closeCode = (why = "cancelled") => post(server, "/connect/pair/decline", {
+    ...proof, pairing_id: said.pairing_id, ...(reports && { reason: why }),
   }, request).catch(() => {});
   const unchanged = installing && before?.base === server && before.account.toLowerCase() === account.toLowerCase()
     && (!said.account_key || before.key === said.account_key);
@@ -218,7 +218,7 @@ export async function pair({ paths, code, verifier, installing = false, base = B
       if (reports && active()) await post(server, "/connect/pair/step", { ...proof, pairing_id: said.pairing_id, step }, request);
     };
     const decline = async () => {
-      if (said.pairing_id && (mine() || (steps && order && mark()?.pairing !== said.pairing_id))) await closeCode(guidance?.());
+      if (said.pairing_id && (mine() || (steps && order && mark()?.pairing !== said.pairing_id))) await closeCode((guidance || reason)?.());
       return null;
     };
     if (!active()) return decline();
@@ -232,7 +232,7 @@ export async function pair({ paths, code, verifier, installing = false, base = B
     }
     const approved = showFolders ? savedFolders(paths, said.account_key) : [];
     if (confirm) {
-      if (showFolders && !verifier) await report("window");
+      if (showFolders) await report("window");
       if (!active()) return decline();
       const folders = approved.map(name => visible(name).replaceAll("\n", "\\n").replaceAll("\t", "\\t"));
       const previous = before && before.account !== account ? plainAddress(before.account) : "";
@@ -310,7 +310,7 @@ export async function pair({ paths, code, verifier, installing = false, base = B
     return saved ? { ...device, dir: accountDir(paths, key), browser, level, consent } : null;
   } catch (error) {
     // A window can already be visible when a progress request fails.
-    if (reports && !device && mine()) await closeCode("cancelled");
+    if (reports && !device && mine()) await closeCode(steps ? "cancelled" : PAIR_ERRORS.includes(error.code) ? error.code : "network");
     throw error;
   } finally {
     clearInterval(watch);

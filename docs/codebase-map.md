@@ -16148,19 +16148,15 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   angezeigte Konto ein. Der erste Fokus liegt auf der Frage. Ein erneuter
   Versuch behält die ursprüngliche Frist (`opened` oder erster Empfang).
   Vor der Übergabe prüft `desktop-pairing.js` den Stand über `/api/build`
-  und die lokale Challenge gegen den State. Die CSP der Seite `/app` erlaubt
-  dafür `http://127.0.0.1:*/consens/setup` (`app/core/security.py`).
-  `connect/arrival.mjs` prüft Host und Origin und nimmt eine Übergabe an.
-  Der Browser wartet auf der eigenen Seite mit der lokalen Quittung auf den
-  Abschluss. Erst nach Empfang greifen `takeDownload` für die Abo-Auswahl und
+  und geht dann mit dem ganzen Tab zu `connect/arrival.mjs` auf `127.0.0.1`, das ihn
+  nach `connect=done&state=…` zurückschickt. Eine Anfrage im Hintergrund
+  gibt es nicht, und die CSP erlaubt auch keine. Davor greifen `takeDownload` für die Abo-Auswahl und
   `consensio.desktopUsed.v2` (bis zu 16 befristete Fingerabdrücke).
-  Web Locks koordinieren die Übergabe zwischen Tabs. Abbruch, Kontowechsel
-  und Ablauf schließen die Frage am Computer. Nach der Übergabe hält der Tab
-  Quittung, Zahl, Kopplungs-ID, Konto, Port und State bis zum Abschluss bereit.
-  Auch wenn der Browser die Statusabfrage beim Seitenwechsel unterbricht,
-  bleibt die Quittung erhalten. Nach dem Neuladen entscheidet der Status
-  dieser Kopplung. Bei `waiting` und
-  passender lokaler Empfangsbestätigung setzt der Tab nur den Vergleich fort.
+  Web Locks koordinieren die Übergabe zwischen Tabs. `follow` fragt den Server
+  nach `step`, Ergebnis und Grund. Abbruch, Kontowechsel und Ablauf nehmen den Code zurück,
+  `connect/desktop.mjs` merkt das an der nächsten Meldung (`ASK_MS`) und schließt die Frage.
+  Der Tab hält Zahl, Kopplungs-ID, Konto und State bis zum Abschluss bereit, nie den Code.
+  Nach Neuladen oder Zurück entscheidet der Status dieser Kopplung.
   Beim Kontowechsel bleibt danach nur der Hinweis zum Neustart erhalten.
   `connect-setup.js` und `connect/proof.mjs` bilden die Vergleichszahl aus
   Einmalcode und Browserkennung. `connect/desktop.mjs` gleicht Konto und Zahl

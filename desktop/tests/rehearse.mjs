@@ -65,9 +65,7 @@ async function showComparison() {
   const box = digits.getBoundingClientRect();
   if (box.width && box.height && document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2) === digits) {
     await new Promise(resolve => setTimeout(resolve, 750));
-    return fetch("http://127.0.0.1:" + Number(asked.get("port")) + "/consens/setup", {
-      method: "POST", body: [asked.get("state"), "K7QXM-3PRTA", "${check}"].join("\\n"),
-    });
+    location.assign("http://127.0.0.1:" + Number(asked.get("port")) + "/pair?code=K7QXM-3PRTA&check=${check}&state=" + asked.get("state"));
   }
 }
 if (asked.get("port")) showComparison();

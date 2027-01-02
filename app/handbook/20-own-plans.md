@@ -15,7 +15,7 @@ words: install, set up, einrichten, verbinden, installieren, download app, Termi
 needs: own_plans
 Open /app#connect or [[Settings]] → [[Connections]]. From a phone, send the link. Check your email or [[Switch account]]. Choose a plan or [[Both plans]], then a computer.
 {% set apps = downloads() %}
-{% if apps.mac is defined %}- Open the Mac download (.dmg, macOS 13.5+) and double-click consens. If it waits for Connect, see your Mac’s menu in [[Connections]].
+{% if apps.mac is defined %}- Open the Mac download (.dmg, macOS 13.5+) and double-click consens. If it keeps preparing, see your Mac’s menu in [[Connections]].
 {% endif %}{% if apps.windows is defined %}- On Windows open consens from the Microsoft Store. If it asks to stop running work, cancel to keep the terminal installation.
 {% endif %}{% if apps %}- Confirm only if you opened consens here. Check the account and number in both windows.
 - Or choose [[Rather in the terminal]].
@@ -49,9 +49,9 @@ On an older version, choose [[Update Connect]] if offered. Otherwise, sign out o
 ## Finish setup and choose the first model {#finish-plan-setup}
 words: Alles bereit, Loslegen, Modell fehlt, erstes Modell, beide Abos, welches Abo, five computers, fünf Computer, Zeile kopieren, PowerShell, Intel, ARM64
 needs: own_plans
-Setup links start fresh. After reload, use [[Continue setup]] in the same tab’s model menu. Compare the numbers in the app and the tab it opens. Reload that tab to resume. If you switch accounts during comparison or the link expires, restart in the app. For a used link or an unclear result, check the list under [[Open Connections]]. Update the app when asked.
+Setup links start fresh. After reload, use [[Continue setup]] in the same tab’s model menu. Compare the numbers in the app and the tab it opens. Reload that tab to resume. If you switch accounts during comparison, the link expires or the app closes, start again in the app: Connect my account (Mein Konto verbinden). For a used link or an unclear result, check the list under [[Open Connections]].
 
-At {{ computers }} computers, choose one to [[Disconnect]] and confirm before adding another. {% set apps = downloads() %}{% if apps.mac is defined %}{% if apps.mac_intel is defined %}Apple menu → About This Mac names your chip. Intel uses the link below the button.{% else %}The Mac download works on Apple silicon and Intel.{% endif %}{% endif %}{% if apps.windows is defined %} Windows Settings → System → About shows the system type. The Microsoft Store chooses the build.{% endif %}
+At {{ computers }} computers, choose one to [[Disconnect]] and confirm before adding another. {% set apps = downloads() %}{% if apps.mac is defined %}{% if apps.mac_intel is defined %}Apple menu → About This Mac names your chip. Intel uses the link below the button.{% else %}The Mac download works on Apple silicon and Intel.{% endif %}{% endif %}{% if apps.windows is defined %} On a PC, the Microsoft Store chooses the build.{% endif %}
 
 If copying fails, press Command+C or Ctrl+C. Command+Space finds Terminal. On Windows use PowerShell. See [[What does this line do?]] for removal.
 
