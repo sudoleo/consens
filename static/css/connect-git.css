@@ -1,7 +1,7 @@
 /* How a project stands in Git, one level down in the panel (connect-git.js):
    words and links on the panel's own ground, the files as everywhere. */
 .connect-panel-scroll[data-kind="git"] { font-size: var(--font-size-ui); line-height: 1.5; }
-.connect-panel-scroll[data-kind="git"] > div:not([hidden]) ~ div:not([hidden], .git-ways) { margin-top: 18px; }
+.connect-panel-scroll[data-kind="git"] > div:not([hidden]) ~ div:not([hidden]) { margin-top: 18px; }
 .git-line { min-width: 0; margin: 0; color: var(--ink-2); text-wrap: pretty; }
 .git-fold > summary { display: flex; align-items: center; gap: 6px; width: fit-content; min-height: 28px; list-style: none; cursor: pointer; }
 .git-fold > summary::-webkit-details-marker { display: none; }
@@ -15,10 +15,6 @@
 .git-commits span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .git-commits code { flex: none; color: var(--ink-3); font-size: var(--font-size-xs); }
 .git-checks .text-link { min-height: 0; }
-.git-ways { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-/* The panel takes the ground from its buttons; these two keep theirs. */
-.git-ways > .connect-btn { padding: 0 14px; border-radius: var(--radius-pill); }
-.git-ways > .connect-btn:not(.is-quiet) { background: var(--button-bg); color: var(--button-text); }
 .git-pull-title { display: flex; align-items: baseline; gap: 6px; color: var(--ink); font-weight: 600; text-decoration: none; }
 .git-pull-title > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .git-pull-number { color: var(--ink-3); font-weight: 400; }
@@ -50,12 +46,10 @@
 
 @media (hover: hover) and (pointer: fine) {
   .names-file:hover { text-decoration-color: currentColor; }
-  .git-ways > .connect-btn:not(.is-quiet):hover { background: var(--button-bg-hover); color: var(--button-text); }
   .git-pull-title:hover > span:first-child { text-decoration: underline; text-underline-offset: 3px; }
 }
 @media (max-width: 640px) {
   .connect-panel-scroll[data-kind="git"] { font-size: 0.9375rem; }
-  .git-ways > .connect-btn { min-height: 44px; }
   :is(.git-pull, .git-mark, .git-review-head, .git-whole) button.text-link { min-height: 44px; }
   .git-pull > .git-switch { min-height: 44px; }
 }
