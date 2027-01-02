@@ -2784,6 +2784,14 @@
   "does usage in other apps count",
   "remaining usage of my subscription"
  ],
+ "plan-auto": [
+  "Wie schalte ich Full Auto für alle Chats ein?",
+  "Wie ändere ich Full Auto für nur einen Chat?",
+  "Warum fragt der Projektchat nach einer Erlaubnis?",
+  "Gilt Ganzer Computer auch für geplante Aufgaben?",
+  "Which chats use my computer's Full auto setting?",
+  "Where is the Full auto switch on this computer?"
+ ],
  "plan-approvals": [
   "Er fragt ständig um Erlaubnis, das nervt",
   "Einmal erlauben oder immer, was ist der Unterschied?",

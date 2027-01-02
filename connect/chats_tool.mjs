@@ -197,7 +197,10 @@ export class ChatTools {
     const shown = await projects.copies.stood(chat.twin.id);
     if (!shown.branch || !shown.into) return not(`${shown.branch ? "the project" : "that worktree"} is on no branch right now.`);
     if (!shown.commits && !shown.open) return { parts: [`${shown.into} has everything of ${shown.branch} already.`] };
-    const brings = shown.brings || shown.commits, why = [`${titled(chat.title)}: ${brings} ${brings === 1 ? "commit" : "commits"} into ${shown.into}`, ...(shown.open ? [`${shown.open} open ${shown.open === 1 ? "file is" : "files are"} committed first`] : [])].join(", ");
+    const brings = shown.brings || shown.commits;
+    const why = this.runs.known.value.language?.startsWith("de")
+      ? [`${titled(chat.title)} · ${brings} ${brings === 1 ? "Commit" : "Commits"} nach ${shown.into}`, ...(shown.open ? [`${shown.open} offene ${shown.open === 1 ? "Datei wird" : "Dateien werden"} vorher gespeichert`] : [])].join(", ")
+      : [`${titled(chat.title)}: ${brings} ${brings === 1 ? "commit" : "commits"} into ${shown.into}`, ...(shown.open ? [`${shown.open} open ${shown.open === 1 ? "file is" : "files are"} committed first`] : [])].join(", ");
     const said = await questioned(run, { command: `git merge ${shown.branch}`, why, folder: "", once: true }, new Promise((resolve) => { gone.addEventListener("abort", resolve, { once: true }); }));
     if (said.action !== "continue") return not(said.text ? `the person says: ${said.text}` : said.action === "deny" ? "the person did not allow it." : "the person did not answer.");
     if (!this.runs.may(run) || run.over || gone.aborted) return not("this answer is over or its access has changed.");

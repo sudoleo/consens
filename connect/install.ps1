@@ -151,10 +151,10 @@ function Install-ConsensConnect([string]$Code) {
             }
         }
         $download = -not (Test-Node $node)
+        Say 'consens wird eingerichtet.' 'Setting up consens.'
         if ($download) { $required = 192 }
         if ($drive.AvailableFreeSpace -lt ($required * 1MB)) { Stop-Storage }
         if ($download) {
-            Say 'Node wird geladen, etwa 35 MB.' 'Downloading Node, about 35 MB.'
             $zip = Join-Path $work 'node.zip'
             Get-File "$mirror/v$nodeVersion/$name.zip" $zip
             Test-File $zip $nodeSums[$processor]
@@ -179,7 +179,6 @@ function Install-ConsensConnect([string]$Code) {
             if (-not (Test-Node $node)) { Stop-Blocked }
         }
 
-        Say 'consens connect wird installiert.' 'Installing consens connect.'
         $metadata = Join-Path $work 'manifest.json'
         Get-File "$base/static/connect/manifest.json" $metadata
         try { $manifest = Get-Content -Raw -LiteralPath $metadata | ConvertFrom-Json } catch { Stop-Damaged }

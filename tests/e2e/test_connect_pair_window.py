@@ -1,0 +1,74 @@
+"""The page follows a local question. Its only action is to replace the line."""
+import re
+import pytest
+from playwright.sync_api import expect
+from test_connect_frontend import Computer, DESKTOP, PHONE_DARK, WINDOWS, device, open_app, open_setup, provider, shot
+from test_phase4_frontend import _json, phase4_server  # noqa: F401
+
+
+@pytest.mark.parametrize("view,platform,reason,outcome", [
+    (DESKTOP, "Mac", "mismatch", "Die Zahlen stimmten nicht überein"),
+    (PHONE_DARK, "Windows", "timeout", "Die Zeit ist abgelaufen"),
+    (DESKTOP, "Mac", "unavailable", "Dieser Computer war nicht erreichbar"),
+    (DESKTOP, "Windows", "cancelled", "Verbindung abgebrochen"),
+])
+def test_local_pairing_questions(browser, phase4_server, view, platform, reason, outcome):
+    state = {"status": "waiting"}
+    computer = Computer()
+    context, page = open_app(browser, phase4_server, computer, view,
+                             extra=lambda page: page.route("**/agent/connect/pairings/p1", lambda route: _json(route, state)))
+    opened = []
+    context.on("page", lambda new_page: opened.append(new_page))
+    try:
+        dialog = open_setup(page, "{ terminal: true }")
+        dialog.get_by_role("radio", name=platform).click()
+        expect(dialog.get_by_role("button", name="Zeile kopieren")).to_be_enabled()
+        number = dialog.locator(".connect-number strong")
+        expect(number).to_have_text(re.compile(r"\d{4} \d{4}"))
+        digits = number.inner_text()
+        for step, words in [("checking", "Verbindung wird geprüft"), ("window", "Auf deinem " + ("Mac" if platform == "Mac" else "PC")),
+                            ("access_window", "Wähle im Fenster"), ("all_window", "Bestätige den Vollzugriff"),
+                            ("all_terminal", "im Terminal" if platform == "Mac" else "in PowerShell")]:
+            state["step"] = step
+            page.evaluate("window.dispatchEvent(new Event('focus'))")
+            expect(dialog).to_contain_text(words, timeout=8000)
+            expect(dialog).to_have_attribute("data-step", "2" if step in ("checking", "window") else "3")
+            expect(dialog.locator(".connect-command")).to_have_count(0)
+            if step == "window":
+                expect(number).to_have_text(digits)
+                expect(number).to_be_in_viewport(ratio=1)
+            else:
+                expect(number).to_have_count(0)
+            shot(page, f"pair-{platform}-{view[0]}-{step}")
+        state.update(status="expired", reason=reason)
+        page.evaluate("window.dispatchEvent(new Event('focus'))")
+        expect(dialog.get_by_role("heading")).to_have_text(outcome)
+        shot(page, f"pair-{platform}-{reason}")
+        dialog.get_by_role("button", name="Neue Zeile holen").click()
+        expect(dialog.get_by_role("button", name="Zeile kopieren")).to_be_enabled()
+        assert not opened
+        assert ("DELETE", "/agent/connect/pairings/p1") not in computer.calls
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("system,own", [("mac", "Mac"), ("windows", "PC")])
+def test_pairing_continues_in_the_original_tab(browser, phase4_server, system, own):
+    state = {"status": "waiting", "step": "access_window"}
+    computer = Computer()
+    context, page = open_app(browser, phase4_server, computer, DESKTOP, agent=WINDOWS if system == "windows" else "",
+                             extra=lambda page: page.route("**/agent/connect/pairings/p1", lambda route: _json(route, state)))
+    opened = []
+    context.on("page", lambda new_page: opened.append(new_page))
+    try:
+        dialog = open_setup(page, "{ terminal: true }")
+        expect(dialog).to_contain_text("Wähle im Fenster", timeout=9000)
+        computer.devices.append(device(platform=system, claude=provider("claude", "signed_out", "signed_out"),
+                                       chatgpt=provider("chatgpt", "signed_out", "signed_out")))
+        state.update(status="connected", device_id=computer.devices[-1]["id"])
+        expect(dialog.get_by_role("heading")).to_have_text(f"Dein {own} ist verbunden", timeout=9000)
+        expect(dialog.get_by_role("button", name="Weiter mit ChatGPT")).to_be_visible()
+        assert context.pages == [page] and not opened
+        shot(page, f"pair-{own}-connected")
+    finally:
+        context.close()

@@ -165,7 +165,7 @@ test("a chat says itself that its messages need a signature, also on the lowest 
   const plain = await newChat(server);
   assert.ok(!("keyed" in (await server.ask("POST", "/agent", question(plain, "hi"))).frames.at(-1).data.turn.agent_settings.project));
   assert.deepEqual(await seen(plain), [undefined, undefined, undefined]);
-  assert.deepEqual((await server.ask("PATCH", `/chats/${plain}/access`, { access: "own" })).json.project, { id: "", name: "", access: "own" });
+  assert.deepEqual((await server.ask("PATCH", `/chats/${plain}/access`, { access: "own" })).json.project, { id: "", name: "", access: "own", auto_off: true });
 
   const { data } = (await browser.send(server, "POST /agent", inFolder(chat, "hi", folder))).frames.at(-1);
   assert.deepEqual([data.turn.agent_settings.project.keyed, data.bookmark_meta.project.keyed], [true, true]);

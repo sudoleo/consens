@@ -1175,10 +1175,10 @@
             "update",
             "switchAccount",
             "handOver",
+            "expiredReturn",
             "newPairing"
           ],
           "until": {
-            "begun": false,
             "openFromAddress": false,
             "usePlan": false
           }
@@ -1196,7 +1196,9 @@
         },
         "connectApprove": {
           "waits": [
-            "open"
+            "open",
+            "askThere",
+            "hurry"
           ]
         }
       },

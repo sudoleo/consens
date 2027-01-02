@@ -287,3 +287,121 @@ test("what a website may load is leave neither for a project nor to open that ad
   says = () => "no";
   assert.equal(await page.may("cdn.example", { web: true }), "no");
 });
+
+test("the computer default requires a signed chat, follows revocation and cannot undo a chat's off", async t => {
+  const { app, server, say, browser, off, project } = await working(t, { most: "folder" });
+  const chat = await newChat(server);
+  const follow = { project: { ...project, follow_auto: true } };
+  await say(chat, "hi");
+  assert.equal(app.runs.auto(chat), false);
+  assert.equal((await server.ask("POST", "/access/auto", { on: true })).status, 403);
+  assert.equal(app.access.fullAuto, false);
+  assert.equal((await browser.send(server, "POST /access/auto", { on: true })).status, 202);
+  assert.equal(app.access.fullAuto, false);
+  assert.equal(app.access.asking, "access");
+  await app.person({ do: "grant", level: "folder", folder_auto: true, confirmed: true, device: app.device.id, consent: 2 });
+  assert.equal((await server.ask("GET", "/access")).json.full_auto, true);
+  await say(chat, "another", follow);
+  assert.equal(app.runs.auto(chat), true);
+  assert.equal((await server.ask("POST", "/access/auto", { on: false })).status, 200);
+  assert.equal(app.runs.auto(chat), false);
+  await browser.send(server, "POST /access/auto", { on: true });
+  await app.person({ do: "grant", level: "folder", folder_auto: true, confirmed: true, device: app.device.id, consent: 2 });
+  await say(chat, "again", follow);
+  assert.equal(app.runs.auto(chat), true);
+  await off(chat);
+  await say(chat, "from another tab", follow);
+  assert.equal(app.runs.auto(chat), false);
+  assert.equal(publicProject(app.store.get(chat)).auto_off, true);
+  app.access.grant("own");
+  app.access.grant("folder");
+  assert.equal(app.access.fullAuto, false);
+});
+
+test("whole computer follows the local choice in signed chats only and a chat can opt out from the start", async t => {
+  const { app, server, say, drivers, browser, off } = await working(t);
+  const chat = await newChat(server);
+  assert.equal(app.access.fullAuto, true);
+  const whole = { id: "", access: "all", follow_auto: true };
+  await say(chat, "one", { project: whole });
+  assert.equal(app.runs.auto(chat), true);
+  await off(chat);
+  await say(chat, "two", { project: whole });
+  assert.equal(app.runs.auto(chat), false);
+  assert.notEqual(drivers.claude.log.at(-1).access, "all");
+  assert.notEqual(drivers.claude.log.at(-1).commands, "free");
+  const other = await newChat(server);
+  await say(other, "off", { project: { ...whole, follow_auto: false, auto: false } });
+  await say(other, "stays off", { project: whole });
+  assert.equal(app.runs.auto(other), false);
+  const own = { id: "", access: "own", follow_auto: true };
+  const plain = await newChat(server);
+  assert.equal((await server.ask("POST", "/agent", question(plain, "no proof", { project: own }))).status, 403);
+  await server.ask("POST", "/agent", question(plain, "no proof"));
+  assert.equal((await browser.send(server, "POST /agent", question(plain, "later", { project: own }))).status, 409);
+  assert.equal(app.runs.auto(plain), false);
+  const signed = await newChat(server);
+  await say(signed, "yes", { project: own });
+  assert.equal(app.runs.auto(signed), true);
+  assert.equal((await server.ask("POST", "/agent", question(signed, "no proof"))).status, 403);
+});
+
+test("a merge requires approval even when auto is enabled while its card is open", async () => {
+  const holds = new Holds({ show() {}, offers: () => true, free: () => true });
+  const done = holds.ask({ command: "git merge topic", once: true });
+  holds.settle();
+  assert.ok(holds.hold);
+  assert.equal(holds.hold.auto, undefined);
+  holds.decide(holds.hold.id, { action: "continue" });
+  assert.equal((await done).action, "continue");
+});
+
+test("an older whole-computer record does not confirm the default for every chat", async t => {
+  const { app, server, say } = await working(t);
+  const { access } = app;
+  access.save(() => ({ wholeConfirmed: undefined }));
+  access.load();
+  assert.equal(access.most, "all");
+  assert.equal(access.fullAuto, false);
+  const chat = await newChat(server);
+  const project = { access: "own", id: "", follow_auto: true };
+  await say(chat, "hi", { project });
+  assert.equal(app.runs.auto(chat), false);
+  access.grant("all");
+  assert.equal(access.fullAuto, true);
+  await say(chat, "again", { project });
+  assert.equal(app.runs.auto(chat), true);
+  access.begin("own", null);
+  assert.equal(access.fullAuto, false);
+  access.begin("all", null);
+  assert.equal(access.fullAuto, true);
+});
+
+test("a coordinator cannot get approval for a shell outside the sandbox", () => {
+  const holds = new Holds({ coordinator: true, free: () => true });
+  assert.equal(holds.known({ command: "anything" }), "deny");
+  assert.equal(holds.known({ command: "merge", once: true }), "");
+  assert.equal(holds.known({ host: "example.com" }), "continue");
+});
+
+test("a signed page that does not know the default cannot inherit it or convert it into a standing yes", async t => {
+  const { app, server, project, say } = await working(t);
+  const chat = await newChat(server);
+  const follows = { project: { ...project, follow_auto: true } };
+  await say(chat, "first", follows);
+  assert.equal(app.runs.auto(chat), true);
+  await say(chat, "older client");
+  assert.equal(app.runs.auto(chat), false);
+  await say(chat, "again", follows);
+  assert.equal(app.runs.auto(chat), true);
+  await say(chat, "stale", { project: { ...project, auto: true } });
+  assert.equal(app.store.get(chat).allowed?.auto, undefined);
+  const plain = await newChat(server);
+  await server.ask("POST", "/agent", question(plain, "no proof"));
+  assert.equal(publicProject(app.store.get(plain)).auto_off, true);
+});
+
+test("older chats with no signature history can still send a message without requesting the default", () => {
+  assert.equal(publicProject({ turn_count: 1 }).auto_off, true);
+  assert.equal(publicProject({ turn_count: 0 }).auto_off, undefined);
+});

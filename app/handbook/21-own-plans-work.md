@@ -22,11 +22,16 @@ words: approve command, allow command, Befehl erlauben, fragt ständig, asks eve
 needs: own_plans
 With [[Your folders]] and [[Full auto]] off, the AI asks before a command or address outside the folder. ChatGPT also asks before commands inside it that do more than read, and so does Claude on Windows and Linux. {% if has.gemini_plan %}Gemini asks before every command and before opening a page, also with [[No folder]]. {% endif %}With [[No folder]] some commands are asked about too, depending on the AI and the computer.
 
-The card offers [[Allow once]] (for an address [[Allow for this chat]]), [[Don’t allow]], and either [[Always allow in this chat]] for this command or [[Don’t ask again in this chat]], which switches [[Full auto]] on. One can also write what it should do instead. A question waits {{ ask_minutes }} minutes, then it counts as no.
+The card offers [[Allow once]] (for an address [[Allow for this chat]]), [[Don’t allow]], and either [[Always allow this command in this chat]] for that exact command in the same working directory or [[Turn on Full auto for this chat]], which switches [[Full auto]] on. One can also write what it should do instead. A question waits {{ ask_minutes }} minutes, then it counts as no.
 
 Only the latest completed answer can offer [[Allow and continue]] for access to the whole computer. Sending a follow-up closes that offer. Choose [[Not now]] to keep the current access.
 
-[[Full auto]] in the folder button switches the questions off for that chat: commands then run without asking and can reach files outside the folder. If the computer allows the whole computer, it is on in new folder chats until one switches it off; the last choice counts for new chats. It needs a device that is allowed on the computer.
+## Full auto on one computer or in one chat {#plan-auto}
+words: full auto, Full Auto einschalten, am Ordnerknopf, ganzer Computer, alle Chats, fragt nach Befehlen, permissions, starts automatically, stop asking, Projektchat
+needs: own_plans
+At setup, confirming [[Whole computer]] turns on [[Full auto]] for commands and addresses. If an older installation has no record of that confirmation, confirm [[Whole computer]] in the desktop app’s access window to apply it to all chats. With [[Your folders]] it starts off. Change it in [[Settings]] → [[Connections]] under the computer, or in the desktop app’s access window. Commands can reach files outside your folders. A device approved on the computer must sign the change. Chats with unsigned messages cannot use Full auto.
+
+Use the folder button beside (+) or at the top to switch [[Full auto]] off for one chat. It stays off. Turning it off while a chat has whole-computer access stops the running answer. The computer's choice applies to new and existing chats, their helpers, project tasks and scheduled work. A project chat only reads the project and has tasks make changes. A merge and control of the screen still need separate approval. Read-only helpers and tasks with a condition keep their restrictions. Update Connect and reload the page if a switch is missing.
 
 ## See, undo and bring back file changes {#plan-undo}
 words: revert, rückgängig machen, changed files, geänderte Dateien, take back, zurücknehmen, diff, undo edit, Dateien wiederherstellen, bring back, restore file, was hat er geändert, Änderungen zurücknehmen, hat meine Datei kaputt gemacht, undo what you changed, Datei wie vorher, broke my code, put it back, was wurde geändert, which files did you touch, alles zurück, zerschossen

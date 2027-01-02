@@ -21,6 +21,7 @@ pub struct Shown {
     /// Which device or which question of an AI.
     pub about: String,
     pub why: Why,
+    pub request: String,
     /// How many decisions there had been when it opened: only a later one is about it.
     pub count: u64,
 }
@@ -28,7 +29,8 @@ pub struct Shown {
 impl Shown {
     pub fn new(kind: &'static str, about: &str, why: Why, state: &State) -> Self {
         let about = if kind == ACCESS { state.person.as_ref().map_or("", |person| person.device.as_str()) } else { about };
-        Self { kind, about: about.into(), why, count: state.count() }
+        let request = state.person.as_ref().filter(|_| kind == ACCESS && why == Why::Asked).map(|person| person.access_request.clone()).unwrap_or_default();
+        Self { kind, about: about.into(), why, request, count: state.count() }
     }
 
     /// Opened by nobody at this computer, so it must not take the keyboard from what they are typing.
@@ -37,7 +39,7 @@ impl Shown {
     }
 
     pub fn same(&self, other: &Self) -> bool {
-        (self.kind, &self.about, self.count) == (other.kind, &other.about, other.count)
+        (self.kind, &self.about, &self.request, self.count) == (other.kind, &other.about, &other.request, other.count)
     }
 
     /// Why the last decision made in it did not count.
@@ -65,6 +67,7 @@ impl Shown {
             PAIR => state.asks() && state.pairing.as_ref().is_some_and(|pair| pair.id == self.about),
             LEAVE => !state.account.is_empty(),
             ACCESS if person.device != self.about => false,
+            ACCESS if self.why == Why::Asked && self.request != person.access_request => false,
             ACCESS => {
                 problem
                     || match self.why {
@@ -87,6 +90,7 @@ impl Shown {
         match (self.kind, self.why) {
             (PAIR, _) => self.stays(state).then(|| format!("decline {}", self.about)),
             (ACCESS, _) if !self.stays(state) => None,
+            (ACCESS, Why::Asked) if !self.request.is_empty() => Some(person(json!({ "do": "decline", "access_request": self.request }))),
             (FOLDER | COMMANDS, _) | (ACCESS, Why::Asked) => Some(person(json!({ "do": "decline" }))),
             // As it was before anybody asked, and nobody asks again.
             (ACCESS, Why::First) => Some(person(json!({ "do": "grant", "level": "own", "device": self.about, "first": true }))),
@@ -203,6 +207,19 @@ mod tests {
         let shown = due(&first, true).unwrap();
         assert_eq!(shown.closed(&first).as_deref(), Some("decline a"));
         assert!(!shown.stays(&next) && shown.closed(&next).is_none());
+    }
+
+    #[test]
+    fn only_a_current_access_request_can_be_answered_or_declined() {
+        let first = state(r#"{"person":{"device":"d1","most":"own","question":"access","access_request":"one"}}"#);
+        let next = state(r#"{"person":{"device":"d1","most":"own","question":"access","access_request":"two"}}"#);
+        let over = state(r#"{"person":{"device":"d1","most":"own"}}"#);
+        let shown = due(&first, false).unwrap();
+        assert_eq!(shown.closed(&first).as_deref(), Some(r#"person {"access_request":"one","do":"decline"}"#));
+        assert!(!shown.stays(&over) && shown.closed(&over).is_none());
+        assert!(!shown.stays(&next) && shown.closed(&next).is_none());
+        assert!(!shown.same(&due(&next, false).unwrap()));
+        assert!(Shown::new(ACCESS, "", Why::Chosen, &first).stays(&over));
     }
 
     #[test]

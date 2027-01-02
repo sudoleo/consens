@@ -446,7 +446,7 @@ function installed(t, base, pinnedKey) {
   fs.mkdirSync(path.join(paths.home, "node", "bin"), { recursive: true });
   const pinned = /node_version=(\S+)/.exec(fs.readFileSync("connect/install.sh", "utf8"))[1];
   fs.writeFileSync(path.join(paths.home, "node", "bin", "node"), `#!/bin/sh\n[ "$1" = --version ] && { echo v${pinned}; exit; }\nexec "${process.execPath}" "$@"\n`, { mode: 0o755 });
-  const env = { PATH: "/usr/bin:/bin:/usr/sbin:/sbin", HOME: dir, CONSENS_HOME: paths.home, CONSENS_FILES: paths.files, LANG: "de_DE.UTF-8", CONSENS_BASE: base };
+  const env = { SSH_CONNECTION: "test", PATH: "/usr/bin:/bin:/usr/sbin:/sbin", HOME: dir, CONSENS_HOME: paths.home, CONSENS_FILES: paths.files, LANG: "de_DE.UTF-8", CONSENS_BASE: base };
   const install = (...args) => new Promise((resolve) => {
     const child = spawn("/bin/sh", [installer, ...args], { env, stdio: ["ignore", "pipe", "pipe"], detached: true });
     let text = "";
@@ -464,7 +464,7 @@ test("the install script checks the program and changes nothing when it is damag
   const { paths, install } = installed(t, server.base, own.key);
   // Without a terminal nobody can say yes, so it ends at the question.
   const first = await install("K7QXM-3PRTA");
-  assert.match(first.text, /consens connect wird installiert/);
+  assert.match(first.text, /consens wird eingerichtet/);
   assert.equal(first.code, 1);
   assert.ok(fs.readFileSync(path.join(paths.app, "consens-connect.mjs")).equals(bytes));
   assert.ok(!fs.existsSync(paths.device));

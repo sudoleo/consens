@@ -95,8 +95,8 @@ main() {
   trap 'rm -rf "$work"' EXIT
   trap 'exit 130' INT TERM HUP
   printf '%s %s\n' "${work##*/}" "$$" > "$work/.consens-install" || storage
+  say "consens wird eingerichtet." "Setting up consens."
   if [ -z "$runtime" ]; then
-    say "Node wird geladen, etwa 50 MB." "Downloading Node, about 50 MB."
     fetch "$mirror/v$node_version/$name.tar.gz" "$work/node.tar.gz"
     check "$work/node.tar.gz" "$node_sum"
     tar -xzf "$work/node.tar.gz" -C "$work" || storage
@@ -113,7 +113,6 @@ main() {
     mv -f "$work/named" "$runtime/bin/consens" || storage
   fi
 
-  say "consens connect wird installiert." "Installing consens connect."
   fetch "$base/static/connect/manifest.json" "$work/manifest.json"
   file=$(value file)
   sum=$(value sha256)

@@ -168,12 +168,11 @@ schließen; die Texte der öffentlichen Seiten richten sich danach
 
    Der Installer übergibt bei einer bestehenden Verbindung den Code an
    `repair <code>`. Beim selben Konto bleibt die Verbindung erhalten.
-   Für ein anderes Konto nennt das Terminal beide Adressen und weist vor der
+   Für ein anderes Konto nennt Connect beide Adressen und weist vor der
    Bestätigung darauf hin, dass der Wechsel laufende Antworten und Aufgaben
-   unterbricht. Enter oder ein fehlendes Terminal lassen alles beim alten
-   Konto. Erst nach Zustimmung, Kopplung und gespeicherter Zugriffsstufe
+   unterbricht. Abbrechen oder Schließen lässt die bestehende Verbindung unberührt. Erst nach Zustimmung, Kopplung und gespeicherter Zugriffsstufe
    ersetzt das Programm die Verbindung. Der Installer merkt sich vor dem Wechsel
-   die Prozessnummer. „Verbunden“ setzt die neue Kopplung und die Bestätigung
+   die Prozessnummer. „Fertig“ setzt die neue Kopplung und die Bestätigung
    des Servers voraus. Meldet sich noch das alte Programm, wartet der Installer
    auf die Freigabe des Kontrollsockets. Startet der Dienst nach dem Wechsel
    nicht, übernimmt das Terminal. Erst nach der Bestätigung geht es im Browser
@@ -189,20 +188,37 @@ schließen; die Texte der öffentlichen Seiten richten sich danach
    soll: Mit dem Namen gelten die Freigaben nicht mehr, und danach soll macOS nur fragen, wenn jemand davor sitzt. Den geltenden Namen erfährt das Modell mit
    „Ganzer Computer“ und Full Auto, damit es den richtigen Schalter nennt. Windows kennt solche Schalter für
    Programme nicht.
-3. `POST /connect/pair/inspect {code, verifier?, guided: true}` liefert
+3. `POST /connect/pair/inspect {code, verifier?, guided: true, steps?}` liefert
    `{account, key?, pairing_id, order}`. Vor der Entscheidung zeigt das Programm
    die **volle** Adresse des consens-Kontos. Wer das falsche Konto sieht, bricht ab,
    meldet sich auf consens.io mit dem richtigen Konto an und beginnt erneut.
    Bei Ablehnung löscht `POST /connect/pair/decline {code, verifier?, pairing_id}`
    genau diesen offenen Code. Eine bestehende Verbindung und die Chats bleiben.
+   Bei `steps: true` in Anfrage und Antwort liefert der Server auch die Restzeit in
+   Sekunden (`seconds`) und `account_key` zum Anzeigen der früher erlaubten Ordner. Dann zeigt der Computer alle Fragen **vor** Schritt 4.
+   `POST /connect/pair/step {code, verifier?, pairing_id, step}` gibt der Seite
+   nur einen Hinweis. `window` steht für Konto und ggf. Zahl, `terminal` für die
+   Kontofrage im Terminal, `number` für den Vergleich dort. Bei `access_window`,
+   `access_terminal`, `all_window` und `all_terminal` nennt die Seite den Ort für
+   Zugriff oder Vollzugriff. Kein Schritt erteilt Rechte oder verlängert den Code.
+   Die Meldung braucht denselben Code und ggf. Nachweis wie beim Einlösen.
 4. `POST /connect/pair {code, verifier?, name, platform, arch, version, guided: true, awaiting?}`
    liefert `{device_id, token, account_key, pending: true}`. Unter `account_key`
    liegen die Chats eines Kontos auch nach einer Änderung der Adresse.
    Token `cns_dev_` + `token_urlsafe(32)`, gespeichert als SHA-256, nur einmal gezeigt.
    Höchstens fünf Rechner je Konto, auch während der Auswahl.
 5. `GET /agent/connect/pairings/{pairing_id}` meldet der Seite
-   `waiting | connected | expired` samt `device_id` bei `connected`. Das Terminal
-   schickt bei Schritt 4 `awaiting: "access"` mit. Solange die Frage offen ist,
+   `waiting | connected | expired` samt `device_id` bei `connected`. `waiting` kann
+   `step` mitgeben, `expired` den Grund aus `decline` (`cancelled`, `mismatch`, `timeout`,
+   aus der App auch `window`, `network` oder ein Fehlercode der Kopplung wie
+   `disk_full`). Beim selben Konto steht `checking` für die Prüfung des Dienstes.
+   `unavailable` bietet einen neuen Versuch an. Erst nach der Online-Meldung des
+   zugehörigen Geräts beendet `kept` den
+   Code ohne weitere Freigabe und führt zur Rechnerwahl. Alte Seiten können
+   beides ignorieren. Bei einem älteren Programm
+   ohne `steps` meldet die Prüfung ohne App-Nachweis `terminal`.
+   Ohne Unterstützung für `steps` schickt das Terminal bei Schritt 4
+   `awaiting: "access"` mit. Solange die Frage offen ist,
    steht dieses Feld am Rechner in `GET /agent/connect`. Das Programm erneuert
    die vorläufige Anmeldung alle 20 s über `POST /connect/device/pairing` mit
    Geräte-Token und `{awaiting: "access"}`. Nach 75 s ohne Nachricht verfällt sie.
@@ -224,7 +240,7 @@ Läuft die App, fragt ihr Fenster nach der Stufe. Das Terminal wartet auf diese 
 
 Wer eine Zeile fürs Terminal ausführt, soll damit nicht den Browser eines anderen
 freigeben. Hat die Seite beim Holen des Codes `key` mitgeschickt, zeigt sie deshalb neben
-der Zeile acht Ziffern (`1234 5678`), und das Terminal zeigt sie auch:
+der Zeile acht Ziffern (`1234 5678`), und der Computer berechnet sie unabhängig davon:
 
 ```
 key  = Kennung des Browsers wie bei „Unterschrift“ (32 Hex-Zeichen)
@@ -239,12 +255,15 @@ Probe: Code `K7QXM-3PRTA`, `key` `00112233445566778899aabbccddeeff` → `9470 90
 - Die Seite rechnet selbst und zeigt dazu den Satz: „Am Computer steht dieselbe Zahl.
   Gib diesen Browser dort nur frei, wenn sie übereinstimmt.“ Ohne `key` (kein WebCrypto) zeigt
   sie keine.
-- Das Terminal fragt zweimal: erst nach dem Konto, dann nach dem Browser mit Name und
+- Das Fenster „consens“ zeigt Adresse, Browser und Zahl gemeinsam. Erst
+  „Zahl stimmt – Konto verbinden“ (beim Wechsel „Zahl stimmt – Konto wechseln“)
+  führt zur Zugriffswahl. Bei einer Abweichung abbrechen und eine neue Zeile holen.
+- Im Rückfall fragt das Terminal zweimal: erst nach dem Konto, dann nach dem Browser mit Name und
   Zahl. Nur ein ausdrückliches Ja setzt die Kopplung fort. Nein, Enter oder eine
   ungültige Antwort brechen ab. Der Browser erhält keine Freigabe. Mit einer neuen
   Zeile auf consens.io lässt sich der Vergleich wiederholen.
-- Das Fenster der App braucht die Zahl nicht: Sie hat den Browser auf diesem Computer
-  selbst geöffnet und nimmt den Code nur mit ihrem eigenen `state` und `verifier`.
+- Bei der [Übergabe an die App](#einrichten-ohne-terminal-mac-und-windows) stehen die Zahl und
+  die Auswahl im selben Fenster. Der Knopf bestätigt beides gemeinsam.
 
 Mit `guided` unterscheidet der Server `expired_code`, `used_code` und `replaced_code`
 (404), solange er den Grund noch kennt. Sonst und für ältere Programme gilt
@@ -292,7 +311,7 @@ lesbar, 503: Er arbeitet mit dem weiter, was er weiß.
 `Device` = `{id, name, platform, version, online, last_seen_at, update_required, access, awaiting?: "access",
 providers: {claude: Provider, chatgpt: Provider, gemini: Provider}}`
 
-`Provider` = `{state, detail, account, subscription?, sign_in?, plan, models, usage, usage_at, path?, target?, resets_at?, download_mb?, busy?, attempt?, models_stale?, host?}`
+`Provider` = `{state, detail, account, subscription?, sign_in?, plan, models, usage, usage_at, path?, target?, resets_at?, download_mb?, busy?, pending?, attempt?, models_stale?, host?}`
 - `state`: `absent` (Programm fehlt) | `installing` | `signed_out` |
   `signing_in` | `ready` | `limited` | `error`
 - `detail` enthält nur bekannte Kennungen. Für die Einrichtung gibt es zusätzlich
@@ -301,6 +320,10 @@ providers: {claude: Provider, chatgpt: Provider, gemini: Provider}}`
   `claude_api`, `update_manual` und `update_failed` dazu, bei ChatGPT `plan_permission`, bei Gemini
   im Zustand `signed_out` auch `account_unnamed` und die Bestätigungscodes unter [Gemini einrichten](#gemini-einrichten).
 - `host` unterscheidet den Dienst im Terminal von der Desktop-App (`terminal` oder `desktop`).
+  Bei ChatGPT bezeichnet `pending` nur den offenen Versuch (32 kleine Hex-Zeichen, nur auf der
+  offenen Leitung, unabhängig von OpenAIs Anmeldung). Bei einem Wechsel bleiben Zustand, gekürzte
+  Adresse, Modelle, Freigaben und Verbrauch des aktiven Kontos gültig. Bei der ersten Anmeldung
+  steht die Kennung neben `installing` oder `signing_in`.
   ChatGPT meldet mit `busy: true`, dass der Kontowechsel warten muss. Der letzte erfolglose Versuch
   steht bis zum nächsten Versuch in `attempt: {result, detail, at}`. `result` ist `canceled`, `failed`
   oder `rejected`, `at` die Unix-Zeit in Millisekunden. `state` gilt weiter für das aktive Konto.
@@ -381,34 +404,66 @@ Der einmalige Downloadvermerk trägt die Abo-Auswahl zum Rückweg von der App.
 
 **Übergabe an die App**
 
-Beim Öffnen würfelt die App ein Geheimnis (`verifier`), dessen SHA-256
-(hex) `state` ist, lauscht auf
-`127.0.0.1:<port>` und öffnet `<Basis>/app?connect=desktop&port=<port>&state=<state>`
-im Browser. Die Seite holt mit dem angemeldeten Konto einen Code
-(`POST /agent/connect/pairings` mit `state` als `challenge`) und leitet das Fenster auf
-`http://127.0.0.1:<port>/pair?code=<code>&state=<state>`. Die App nimmt nur ihren
-eigenen `state`, einmal, höchstens 10 Minuten lang, zeigt die **volle**
-Kontoadresse und die drei Zugriffsstufen. „Neuer Ordner“ ist gewählt. „Ganzer Computer“
-verlangt nach „Verbinden“ eine eigene Bestätigung. Das Fenster nennt auch den Browser,
-der bei erfolgreicher Kopplung freigegeben wird. Das Fenster zu
-schließen heißt nein. Danach leitet sie den Browser auf `<Basis>/app?connect=done`. `port` ist
-eine Zahl von 1024 bis 65535, `state` 32 bis 64 Zeichen aus `A-Za-z0-9_-`. Die
-Seite baut die Adresse selbst und leitet nirgendwo anders hin. Den alten Namen
-`connect=mac` nimmt sie weiter an, ebenso einen anders geformten `state` älterer
-Apps. Deren Code ist nicht gebunden.
+Die App erzeugt pro Versuch ein lokales Geheimnis (`verifier`) und bildet
+`state = SHA-256(verifier)` als Hexwert. Sie lauscht auf `127.0.0.1:<port>` und öffnet
+`<Basis>/app?connect=desktop&port=<port>&state=<state>&opened=<Millisekunden>`.
+Die Seite entfernt die Angaben aus der Adresse. Zehn Minuten ab dem Öffnen
+bleibt der Vorgang gültig. Die App prüft die Frist selbst.
 
-So eine Adresse kann jeder verlinken. Ohne Klick holt die Seite deshalb nur dann
-einen Code, wenn dieses Konto in diesem Browser in den letzten 15 Minuten die App
-geladen hat (`consensio.connectStart.v1`, gilt einmal). Sonst fragt sie „Diesen Mac
-mit consens verbinden?“, und erst der Knopf holt ihn. „Abbrechen“ vergisst den Aufruf.
-Der Code steht nur in der Weiterleitung auf den eigenen Computer. Die App antwortet
-dort immer mit einer Umleitung auf eine Adresse ohne ihn und mit
-`Referrer-Policy: no-referrer`, und die Seite ersetzt ihren Eintrag im Verlauf.
-Der Rückweg setzt die Einrichtung am gekoppelten Computer fort.
+„Mit der consens-App fortfahren?“ zeigt Computer und Kontoadresse. Der Fokus
+liegt auf der Frage. „Konto wechseln“ führt zur Anmeldung. Nach „Konto
+bestätigen“ prüft die Seite den Stand der Webseite und fordert mit `state` als
+`challenge` und ihrem Browserschlüssel einen Einmalcode bei consens an.
 
-Am Mac lädt der Hauptknopf die App für Apple-Chips (`apps.mac`), ein kleiner Link
-darunter die für Intel (`apps.mac_intel`): Der Browser verrät den Chip nicht. Unter
-Windows führt der Knopf in den Store. `/app?connect=desktop-update` zeigt dasselbe
+Dann geht der Tab selbst zu
+`http://127.0.0.1:<port>/pair?code=…&state=…&check=…`, und die App schickt ihn mit 303
+nach `<Basis>/app?connect=done&state=<state>` zurück. Im Hintergrund ginge es nicht: Safari
+verbietet einer https-Seite Anfragen an den eigenen Rechner, Chrome und Firefox fragen erst
+nach. `check` ist der Prüfwert für Code, E-Mail und Vergleichszahl. Die App nimmt nur GET am
+genauen Host, jede Angabe einmal und den ersten Code. Wer später kommt, kehrt mit
+`reason=used` zurück, nach dem Ende mit `reason=over`. Der Code steht nur in der
+Weiterleitung (`no-store`, `no-referrer`), nicht in der Seite davor oder danach. Er gilt einmal
+und nur mit dem Geheimnis, das die App allein consens zeigt. Ohne `check` kommt der Aufruf von
+einer Seite aus der Zeit vor einem Update: Die App bittet dann, sie zu aktualisieren.
+
+Wie es ausgeht, erfährt die Seite vom Server (Schritt 5 oben), alle zwei Sekunden. Die App
+meldet `window`, sobald sie fragt, und danach alle fünf Sekunden. So merkt sie auch, dass die Seite den
+Code zurückgenommen hat, und schließt ihre Frage.
+
+Der Tab behält Kopplungskennung, Konto, State und Zahl, nie den Code. Nach der Rückkehr und
+nach dem Neuladen prüft er die Kopplung im angemeldeten Konto und zeigt dieselbe Zahl bis zur
+ursprünglichen Frist. Wer weitergeht oder abbricht, bekommt einen nächsten Schritt:
+
+| Was geschieht | Was die Seite tut |
+| --- | --- |
+| Die App ist beendet, der Browser zeigt seine Fehlerseite, dann Zurück | Nach 12 s ohne Meldung der App nimmt sie den Code zurück und nennt den Weg in der App |
+| Dialog geschlossen, Abbruch | Nimmt den Code zurück, die App schließt ihre Frage |
+| Tab geschlossen | Die App fragt weiter. Ohne Antwort endet sie nach zehn Minuten |
+| Kontowechsel | Nimmt den Code mit dem bisherigen Konto zurück und weist auf den Neustart in der App hin |
+| Zweiter Tab oder Browser | „Dieser Link wurde schon verwendet“, der eigene Code verfällt |
+| App während des Vergleichs beendet | Unter der Zahl steht, dass man die App öffnen soll |
+
+Die App berechnet aus dem Code und dem von consens bestätigten Browserschlüssel
+dieselbe [Vergleichszahl](#die-zahl-beim-verbinden) wie der Browser. Sie prüft
+den Prüfwert mit der von consens gemeldeten Kontoadresse. Das Fenster zeigt
+Konto, Browser und Zahl rechts neben dem Vergleich im Browser. Nach Wahl von „Neuer Ordner“, „Deine Ordner“ oder
+„Ganzer Computer“ wird „Zahl stimmt – Konto verbinden“ aktiv. Vollzugriff
+erfordert eine weitere Bestätigung. „Zurück zur Auswahl“ lässt die Frage offen.
+Die Antwort gehört zur Vorgangskennung, Zahl und Stufe.
+
+Bei Erfolg geht es im wartenden Tab ohne Neuladen weiter. Er prüft die gespeicherte Kopplung im angemeldeten Konto und die Gerätekennung
+in der Computerliste. Auch bei einer Anmeldung oder einem Versionswechsel
+bleibt der Vorgang im Tab. Eine ältere Rückkehr mit Kopplungs-ID kann die
+Statusprüfung fortsetzen. Ohne eindeutige Bestätigung führt „Verbindungen
+öffnen“ direkt zur Liste. Ein Aufruf von `connect=done` aus dem Menü dient
+der Anmeldung. Eine neue Einrichtung setzt die App mit Vergleichszahl voraus.
+
+Auf dem Mac ist `apps.mac` das gemeinsame DMG. `apps.mac_intel` bleibt dafür leer.
+Eine zweite Adresse dient nur noch getrennten Downloads. Der Dateiname muss `consens-<Version>-<Commit>.dmg` bleiben, wie `scripts/sign_mac.mjs` ihn
+vergibt: `/app?connect=desktop-update&have=<Version>` kommt von einem Download, der älter ist als
+das laufende Connect, und bietet nur eine Datei an, die nicht wieder älter ist. Sonst sagt die
+Seite, dass es noch keine neuere App gibt und consens weiterläuft. Ohne Windows-Adresse
+bleibt der Einstieg unter Windows die Terminalzeile. `/app?connect=desktop-update` zeigt dasselbe
 Fenster für eine neue Fassung; meldet sich der Computer damit, geht es von selbst
 weiter. Auch bei einem freiwilligen Update merkt sich das Fenster den Computer
 und wartet, bis er online ist und keine neuere Version mehr angeboten wird.
@@ -436,8 +491,9 @@ Sie besteht aus zwei Prozessen und enthält keine zweite Logik:
 - Das Programm aus `connect/` läuft in mitgeliefertem Node als `consens-connect
   desktop`. Über seine Ausgabe schreibt es bei jeder Änderung den ganzen Zustand als
   eine Zeile JSON (`connect/desktop.mjs`, `desktop/src/state.rs`), über die Eingabe
-  liest es einen Befehl je Zeile: `connect`, `confirm <level> <id> [confirmed]`,
-  `decline <id>`, `pause`, `resume`,
+  liest es einen Befehl je Zeile: `connect`, `confirm <level> <id> [Bestätigung]`
+  (im Browserweg die acht Ziffern, bei Vollzugriff mit Präfix `confirmed-2:`),
+  `decline <id> [window]`, `pause`, `resume`,
   `disconnect`, `signin`, `seen`, `folder`, `web`, `download`, `adopted`,
   `person <JSON>` ([Am Computer entscheiden](#am-computer-entscheiden)),
   `stop_run <chat> <request>` (ohne `request` von älteren Hüllen: der erste Lauf des Chats),
@@ -455,9 +511,8 @@ prüft die Hülle vor der Übernahme eines eigenen LaunchAgent die Zuordnung zu
 `CONSENS_HOME` und den tatsächlichen Status des Anmeldeobjekts. Ohne Freigabe
 bleibt der alte Dienst in Betrieb, das Menü bietet einen neuen Versuch an.
 Die Hülle übergibt den bestätigten Pfad als `CONSENS_ADOPT`. Bei laufender
-Arbeit oder einer Fassung ohne Auskunft darüber fragt die App ausdrücklich,
-ob sie laufende Antworten und Projekte beenden darf. Abbrechen behält den
-Dienst. Ein zunächst freier Prozess prüft beim Stopp noch einmal, ob eine
+Arbeit oder einer Fassung ohne Auskunft darüber verschiebt der Mac den Wechsel,
+unter Windows ist die ausdrückliche Bestätigung einer Unterbrechung nötig. Ein zunächst freier Prozess prüft beim Stopp noch einmal, ob eine
 Antwort oder ein Projekt begonnen hat. Ein belegter Socket ohne Antwort
 verhindert die Übernahme. Das Programm merkt sich die Übergabe über `adopt`
 in `settings.json`. Eine ältere Hülle darf ohne Kennung keinen neuen
@@ -472,17 +527,22 @@ oder nach der Übernahme einer solchen Installation (macOS `SMAppService`, Windo
 abschalten. Nach dem Hochfahren wartet sie 30 s, ihre Prozesse haben niedrigere
 Priorität. Wach hält sie den Computer nur, während eine Antwort läuft.
 
+Die Desktop-Prüfung auf GitHub hält die Kopplung und die Zugriffsauswahl
+in deutscher Sprache in beiden Erscheinungsbildern fest. Der Browser der
+Prüfung zeigt die Vergleichszahl mit Beispieldaten, die gebaute App daneben
+berechnet sie selbst. Die Bilder liegen in `mac-pictures` und `windows-pictures`.
+
 **Budget.** Die App muss auf einem schwachen Rechner unbemerkt bleiben. Wird eine
 Grenze gerissen, wird die CI rot (`scripts/build_desktop.mjs`,
 `desktop/tests/rehearse.mjs budget`):
 
-| | Grenze | Mac mit Apple-Chip, Paketgrößen und Windows vom 22.12.2026 |
+| | Grenze | Messwerte für Mac und Windows |
 |---|---|---|
 | Speicher in Ruhe, beide Prozesse | Mac 50 MB, Windows 60 MB (Private Working Set) | 40 bis 42 MB (Hülle 16, der Rest Node); Windows in der CI 13 MB |
 | Rechenzeit in Ruhe | 1 s je Stunde (auf den geteilten Maschinen der CI 2 s) | 0,2 bis 0,6 s, hochgerechnet aus dem mittleren von sieben Abschnitten zu 30 s: Auf den geteilten Macs der CI braucht zeitweise auch ein Node, das nur auf die Uhr sieht, ein Vielfaches. Die Grenze wächst dort in diesem Verhältnis mit, höchstens auf das Vierfache (`processorLimit`) |
 | Schreiben in Ruhe | nichts | nichts |
-| Download | 50 MB | DMG 29 MB, Zip 38 MB (Intel 32 und 41) |
-| Installiert, ohne Codex | 200 MB | 106 MB (Intel 110) |
+| Download | Universal-DMG 68 MiB, sonst 50 MiB | Gemeinsam 58,2 MiB, getrennt 29,4 MiB für Apple-Chips und 32,3 MiB für Intel |
+| Installiert, ohne Codex | Universal-App 230 MiB, sonst 200 MiB | Gemeinsam 217,4 MiB, getrennt 107,0 und 111,4 MiB |
 
 Beim Start auf dem Mac gibt Node vorübergehend belegten Speicher mit `MallocSpaceEfficient=1` frühzeitig
 zurück. Vorgaben aus der Umgebung bleiben erhalten. Die Hülle begrenzt ihre Einstellung auf Connect,
@@ -493,36 +553,109 @@ höchstens 50 MB, Codex 33 MB (kurze Antworten ohne Befehle und Werkzeuge; Codex
 einen nachgestellten Server).
 
 **Verteilung.** `node scripts/build_desktop.mjs --pack` baut für das System, auf dem es
-läuft. Ohne die Umgebungsvariablen, die dort unter SIGNING stehen, taugen die Pakete
-nur zum Probieren.
-- Mac: DMG und Zip, je eines für Apple-Chip und Intel (beide in einem wären über dem
-  Budget). Der Browser verrät den Chip nicht verlässlich, die Seite muss also fragen.
-  Verteilt wird nur signiert und von Apple beglaubigt, weil macOS sonst davor warnt;
-  das braucht ein bezahltes Apple-Entwicklerkonto (Team `LGQH8TJ4BQ`). Eine Fassung zum
-  Verteilen entsteht mit
+läuft. Diese Pakete dienen nur zum Testen.
+- Mac: ein DMG für Apple-Chips und Intel. Beide brauchen ihre eigene Hülle und
+  Laufzeit. Den Chip muss niemand kennen. Die Grenzen für das gemeinsame Paket
+  lassen gegenüber der Summe der beiden Downloads und Apps etwas Platz für die
+  Signaturen und das Finder-Fenster. Beim lokalen Packen in einer eigenen
+  Python-Umgebung zuerst `python3 -m pip install --only-binary=:all: --require-hashes -r desktop/mac/requirements.txt`.
+  `desktop/mac/window.swift` und `window.py` gestalten das Finder-Fenster. Darin
+  gibt es nur die App und den Hinweis zum Doppelklick in beiden Sprachen.
 
-  ```
-  export CONSENS_SIGN_IDENTITY="Developer ID Application" CONSENS_NOTARY_PROFILE=consens
-  node scripts/build_desktop.mjs --arch arm64 --pack && node scripts/build_desktop.mjs --arch x64 --pack
-  ```
+  GitHub stellt nur das Testpaket `mac-test-only` und sein Bauprotokoll bereit.
+  Diese Laufartefakte sind für angemeldete Leser des öffentlichen Repositorys abrufbar.
+  Der private Schlüssel bleibt im Schlüsselbund des Macs, der die Freigabe erstellt.
+  Für den lokalen Schlüssel „Developer ID Application“ im Schlüsselbund „Anmeldung“
+  unter „Zugriff“ die Rückfrage mit Passwort einstellen und keine dauerhaft erlaubten
+  Programme eintragen. Nur eigene Signieranforderungen einmal erlauben. Bei der
+  Ausstellung **G2 Sub-CA (Xcode 11.4.1 or later)** wählen. Die
+  [Apple-Anleitung](https://developer.apple.com/help/account/certificates/replace-developer-id-certificates/)
+  nennt eine jährliche Erneuerung. Einmal selbst im Terminal mit
+  `xcrun notarytool store-credentials consens-mac` das Profil anlegen.
+  Die Angaben einschließlich des anwendungsspezifischen Passworts nur auf die
+  interaktiven Fragen von Apple eingeben.
 
-  Das Skript unterschreibt Hülle und Node mit Hardened Runtime und Zeitstempel, reicht Zip
-  und DMG bei Apple ein, heftet die Bestätigung an und packt beides wieder aus, um zu
-  prüfen, was die Leute bekommen: jedes Programm darin samt Rechten, Unterschrift,
-  Gatekeeper und Bestätigung. Nur wenn am Ende „to be handed out“ steht, darf es hinaus.
-  Mehr Rechte als `allow-jit` bekommt nur Node für Intel (`allow-unsigned-executable-memory`);
-  ohne das startet es nicht. Aus Downloads oder dem DMG gestartet
-  kopiert sich die App nach Programme und startet dort neu; so ersetzt auch eine neue
-  Fassung die alte (`desktop/src/system/mac_move.rs`). Das Ziel heißt immer
-  `consens.app`, gleich wie der Download heißt; ersetzt wird nur eine App mit unserer
-  Bundle-ID, sonst nimmt sie den Programme-Ordner des Benutzers. Die alte Fassung bleibt
-  als `.consens-old.app` daneben, bis das Programm der neuen geantwortet hat. Geschieht
-  das 60 s lang nicht, kommt sie zurück; ein abgebrochener Umzug wird beim nächsten
-  nachgeholt.
-- Windows: MSIX für den Microsoft Store, der es signiert und aktualisiert. Name und
-  Herausgeber kommen aus dem Partner Center. Ein eigenes Installationsprogramm gibt es
-  nicht: Unsigniert würde Windows davor warnen. Der Ordner aus
-  `desktop/target/app` läuft zum Probieren auch ohne Installation, dann ohne Autostart.
+  Auf einem Mac mit Xcode, Node ab 24 und angemeldetem GitHub CLI in einem
+  geprüften, sauberen Checkout der Spitze von `main`:
+  `node scripts/sign_mac.mjs <vollständiger Commit>`. Das startet für diesen
+  Stand einen frischen GitHub-Bau ohne wiederverwendete Build-Caches.
+  Beide Macs prüfen dieselbe Datei, der zweite erzeugt die eingebettete Fassung
+  von Connect zum Vergleich erneut. Vor der Signatur müssen eine freigegebene
+  Connect-Fassung über 1.17.20 und `node scripts/build_connect.mjs --check --release`
+  vorliegen. Das Skript vergleicht Herkunft, beide Prüfungen, Archiv, DMG und
+  alle App-Dateien mit dem Bauprotokoll. Es übernimmt die Finder-Anordnung.
+  Nach persönlicher Bestätigung übermittelt es die signierte App in einem ZIP und
+  das DMG an Apple, heftet beide Nachweise an und prüft das fertige Paket
+  einschließlich G2, Gatekeeper und der Rechte je Prozessor. Die fertige Datei
+  bleibt lokal unter `desktop/target/pack`. Eine Veröffentlichung ist ein eigener Schritt.
+  Pro Benutzer läuft eine lokale Signierung. Nach Abbruch im selben Checkout
+  denselben Befehl für denselben Stand wiederholen. Laufkennung, Prüfsummen,
+  Zwischenstände und Apple-Kennungen liegen im persönlichen Ordner
+  `~/Library/Application Support/consens/MacSigning`. Die Prüfung der Herkunft
+  und die persönliche Bestätigung gelten auch beim Fortsetzen. Eine begonnene
+  Signierung darf nach einem Fortschritt auf `main` nur für den ursprünglichen
+  Commit mit dem ursprünglichen GitHub-Nachweis weiterlaufen. Der Commit muss
+  weiterhin in `main` enthalten und das Testpaket noch verfügbar sein.
+  Fehlt die Apple-Kennung, wird der Verlauf geprüft. Bei genau einem Treffer
+  wird die Prüfung fortgesetzt. Ohne Treffer erst bei Apple klären, ob die
+  Datei eingegangen ist. Nur wenn sie fehlt, mit `ERNEUT` dieselben Bytes nach
+  erneuter Prüfung senden. Ein unklarer Verlauf stoppt die Freigabe.
+  Eine private Kopie des fertigen DMG bleibt im Arbeitsordner. Bei gelöschter
+  Ausgabedatei stellt derselbe Befehl sie nach Prüfung lokal wieder her.
+  Nur die eingebettete Node-Laufzeit erhält `allow-jit` auf beiden Mac-Typen.
+  Die Hülle hat keine zusätzlichen Signaturberechtigungen.
+  Beim Doppelklick prüft `desktop/src/system/mac_move.rs` die Signatur und
+  Versionsnummer. Eine vorhandene App darf nur eine neuere Developer-ID-Fassung
+  desselben Teams ersetzen. Provisorisch signierte Testkopien dürfen nur gleichartige
+  Testkopien mit bytegleicher Node-Laufzeit ersetzen. Bei der Erstinstallation dient
+  der persönliche Programme-Ordner als Alternative zum gemeinsamen Ordner.
+  Die Kopie wird vor dem Tausch geprüft. Trägt sie denselben Code wie die laufende App, die
+  der Nutzer gerade in macOS zugelassen hat, verliert sie die Downloadmarkierung: Mit ihr startet
+  macOS eine App aus einem Schattenordner, und sie hielte sich dort auf Dauer für den Download.
+  Der Download selbst behält seine Markierung.
+  Erst dann darf die laufende App nach eigener letzter Leerlaufprüfung enden.
+  Bei älteren Terminaldiensten ohne Leerlaufmeldung bleibt Connect in Betrieb. Erst eine Fassung
+  über 1.17.20 meldet sie, vorher kann die App kein Terminal-Connect übernehmen.
+  Das Fenster „consens wird noch vorbereitet“ zeigt Version und Wartegrund. Es prüft
+  selbstständig und auf „Erneut prüfen“. Details stehen unter Einstellungen →
+  Verbindungen im Menü neben dem Mac. „Später“ schließt das Fenster ohne
+  Übernahme. Meldet der aktualisierte Dienst eine aktive Verbindung und Leerlauf,
+  geht es mit derselben Ordnerwahl wie beim ersten Versuch weiter.
+  Beide Verzeichnisse tauschen atomar ihre Plätze. Die alte Fassung bleibt
+  bis zur Startmeldung in `.consens-install`. Falls die neue nicht startet und
+  kein Prozess mehr läuft, tauscht der Download nach einer Minute zurück.
+  Das gesperrte `plan.json` in diesem Ordner beschreibt beide geprüften Kopien.
+  Ein erneuter Start aus dem Download oder aus Programme vergleicht die Kopien
+  mit dem Plan. Er kann den Wechsel fortsetzen, nach Bestätigung zurücktauschen
+  oder einen abgeschlossenen Start aufräumen. Eine bestätigte oder bereits
+  wiederhergestellte App startet auch dann, wenn das Aufräumen warten muss.
+  Vor dem Löschen werden Ordnerinhalt und Signaturen erneut geprüft.
+  Unklare Reste bleiben erhalten.
+  Vom Doppelklick bis zur Übergabe an die neue App sagt ein Fenster in einem Satz, was
+  gerade geschieht (`mac_progress.rs`): vorbereiten, installieren oder aktualisieren, prüfen,
+  öffnen, wiederherstellen. Es ist ein eigener Prozess (`--progress`), denn die Arbeit belegt
+  den einzigen Faden des Installers. Der schreibt je Schritt eine Zeile; endet seine Ausgabe,
+  geht das Fenster. Der Balken läuft ohne Prozent, weil sich nur das Kopieren messen ließe. Bei
+  „Bewegung reduzieren“ steht dort die vergangene Zeit. Abbrechen gibt es nicht: Zwischen Tausch
+  und Startmeldung stünde danach eine unbestätigte App in Programme.
+  Ist in der laufenden App noch ein Verbinden offen (`connecting` in `status`), sagt der Installer das
+  und führt dorthin. Läuft schon eine neuere Fassung, bleibt sie in Betrieb, auch während sie arbeitet.
+  Lehnt das Terminal-Connect die Übernahme ab, startet die App nicht weiter mit dem Computer.
+  Bei einem Hindernis nennt ein Fenster an seiner Stelle
+  den nächsten Schritt. Aus dem Download selbst arbeitet die App nicht.
+  Die Testpakete haben keine Unterschrift von Apple. Diese Punkte zeigt erst das erste echt
+  signierte Paket, vor seiner Veröffentlichung auf einem Mac je Prozessor durchgehen:
+  - Schlüsselbund-Frage und ihre Ablehnung, Developer ID mit Team und Zeitstempel in beiden Teilen.
+  - Die Einreichung bei Apple samt Wiederaufnahme. Kein Geheimnis in Ausgabe und Zwischenständen.
+  - Erster und zweiter Start nach dem Laden mit einem echten Browser, auch ohne Internet:
+    Schattenordner, und ob Apple ein zweites Mal fragt.
+  - Update zwischen zwei freigegebenen Fassungen mit Downloadmarkierung.
+  - Die Frage von macOS, ob consens eine App in „Programme“ ersetzen darf.
+  - Start mit dem Computer.
+  - Node allein mit `allow-jit`: eine Antwort, ein Werkzeug und ein Projekt je Prozessor.
+- Windows: Das MSIX mit Testidentität dient der Installationsprobe auf GitHub.
+  Die Website bietet keinen Windows-Download an. Der Ordner aus `desktop/target/app`
+  läuft zum Probieren auch ohne Installation, dann ohne Autostart.
 - Eine eigene Aktualisierung hat die App nicht. Meldet der Server eine neuere Fassung,
   steht „Neue Version laden“ im Menü und öffnet `<Basis>/app?connect=desktop-update`.
 
@@ -545,7 +678,7 @@ Rechner → Server
   `guides`: [Projekte von consens](#projekte-von-consens),
   `coordinates`: [Koordinierender Chat](#koordinierender-chat),
   `installs`: [Claude Code einrichten](#claude-code-einrichten) (1), dazu [Gemini einrichten](#gemini-einrichten) (2),
-  signierte Aktionswahl, Anbieterupdate und sicherer Kontowechsel (3), `auto`: [Full Auto](#full-auto),
+  signierte Aktionswahl, Anbieterupdate und sicherer Kontowechsel (3), Abbruch und Claude-Prüfung (4), `auto`: [Full Auto](#full-auto),
   `browser`: [Der Browser neben dem Chat](#der-browser-neben-dem-chat),
   `simulator`: [Der Simulator](#der-simulator), nur von einem Mac mit Xcode, `load`: [Auslastung](#auslastung) (1), dazu
   [Rechner schonen](#rechner-schonen) (2), `balance`: [Abos von selbst ausgleichen](#abos-von-selbst-ausgleichen),
@@ -714,6 +847,10 @@ Oberfläche sie zeichnet. Ein Chat hat genau einen Listeneintrag; `{chat}` und
 - `POST /agent/chats/{chat}/shorten {client_request_id, model_id}` → SSE: siehe [Lange Chats](#lange-chats).
   `model_id` ist das Modell der letzten Antwort: Der Server prüft daran, ob dieses Abo freigegeben ist
 - `POST /providers/claude/install` → 202: [Claude Code einrichten](#claude-code-einrichten)
+- Ab `installs: 4` gibt `POST /providers/claude/check` nach einer lokalen Prüfung `{state}` zurück.
+  `POST /providers/chatgpt/login` → 202 nimmt `{action, id}` an. `start` startet einen Versuch mit
+  einer zufälligen Kennung. `reopen` und `cancel` gelten nur für diesen Versuch. Der Stand kommt
+  wie bei der Anmeldung älterer Seiten über `providers`. Beide Wege prüfen Eigentümer und freigeschalteten Anbieter.
 - `POST /providers/gemini/install`, `POST /providers/gemini/login` → 202: [Gemini einrichten](#gemini-einrichten)
 - `POST /schedules` → `{now, zone, sources, tasks, more}`: siehe
   [Geplante Aufgaben lesen](#geplante-aufgaben-lesen)
@@ -1252,7 +1389,7 @@ und der Zugriff bleiben. Ein Programm, das das kann, meldet `coordinates: 2`; be
 |---|---|
 | `start_chat` `{title, task, model?, effort?, reason?, own_copy?}` | beginnt einen Chat im selben Projekt mit dieser Aufgabe und kehrt sofort zurück. Er arbeitet in eigener Kopie; `own_copy: false` nur, wenn die Aufgabe im Ordner selbst laufen muss. Ohne `model` mit dem Modell des Projektchats; jedes Modell der erlaubten Abos geht, also auch Claude und ChatGPT in einem Projekt |
 | `message_chat`, `read_chat`, `list_chats` | wie in [jedem anderen Chat](#chats-schreiben-sich). Schreibt der Projektchat, kommt auch das Ergebnis dieser Antwort von selbst |
-| `merge_chat` `{chat_id}` | holt den Branch einer Aufgabe in den Branch, auf dem das Projekt steht, nur wenn der Nutzer es will. Ohne Full auto fragt eine Karte vorher; was sich seitdem geändert hat, verlangt eine neue. Gepusht wird nichts ([Mergen](#mergen)) |
+| `merge_chat` `{chat_id}` | holt den Branch einer Aufgabe in den Branch, auf dem das Projekt steht, nur wenn der Nutzer es will. Eine Karte fragt auch mit Full Auto vor dem Merge. Ändert sich der Stand, ist eine neue Zustimmung nötig. Gepusht wird nichts ([Mergen](#mergen)) |
 | `post_update` `{text, pictures?}` | nur für die begonnenen Chats: ein Satz und bis zu vier Bilder für die Seite des Projekts, siehe „Updates“ |
 
 **Ein begonnener Chat ist ein gewöhnlicher Chat des Nutzers.** Er steht in derselben Liste, hat dieselbe Warteschlange für den
@@ -1260,7 +1397,7 @@ Ordner, dieselben Rückfragen, denselben Prüfer (`check` des Projektchats) und 
 Nutzer liest mit, schreibt dort, stoppt ihn. Er selbst beginnt keine weiteren.
 
 **Der Projektchat ändert im Ordner nichts.** Er liest das Projekt und arbeitet in seinem eigenen Ordner (`projectOf`, `placeOf`,
-`reads`), ohne Browser, laufende Projekte, Simulator oder Full Auto für die eigene Arbeit. Deshalb belegt er den Ordner nicht und kann antworten, während andere
+`reads`), ohne Browser, laufende Projekte oder Simulator. [Full Auto](#full-auto) hebt den Schreibschutz nicht auf. Deshalb belegt er den Ordner nicht und kann antworten, während andere
 arbeiten.
 
 **Jede Aufgabe arbeitet sofort, in ihrer [eigenen Kopie](#ein-chat-in-eigener-kopie).** Niemand wartet auf den Ordner.
@@ -4075,9 +4212,9 @@ Servers. Wer ein consens-Konto übernimmt, soll nicht den Computer bekommen.
   Sitzung, Ordner und Ausgabe löst; es bleibt in der Sandbox gefangen.
 - Lesen im Heimatordner nur dort; insbesondere nie Zugänge, Schlüssel, Browser-
   und Mailprofile, `~/.consens`.
-- Kein Weg, die Absperrung durch eine Nachricht zu öffnen. Ob vor einem Befehl außerhalb gefragt wird, entscheidet der
-  Nutzer je Chat, mit der Unterschrift eines freigegebenen Browsers ([Full Auto](#full-auto)). Fehlt die Absperrung auf dem
-  System, fragt jeder Befehl vorher. Lässt sich nicht prüfen, ob das Anbieterprogramm
+- Im Projektchat bleiben Befehle in der Absperrung. Fehlt sie, gibt es dort keine Befehle.
+  Für andere Chats gilt die Wahl am Computer und im einzelnen Chat ([Full Auto](#full-auto)).
+  Ohne Full Auto braucht ein Befehl außerhalb der Absperrung eine Freigabe. Lässt sich nicht prüfen, ob das Anbieterprogramm
   fragt, beginnt die Antwort nicht (`sandbox_unavailable`).
 - Eigene Einstellungen, Hooks, MCP-Server und Plugins des Nutzers in Claude Code
   und Codex werden weder geladen noch verändert. Von selbst gibt es nur den MCP-Server des
@@ -4460,6 +4597,8 @@ weder Seite noch Server. Solange `asking` etwas enthält, fragt die Seite alle 2
 - `PATCH /chats/{chat}/access {access}` → 200 `{project}`. Nur nach unten (`own` <
   `folder` < `all`), ohne Unterschrift und sofort: Eine Antwort mit mehr Rechten endet
   (`cancelled`). Nach oben: 409 `access_denied`.
+- `POST /access/auto {on, proof?}` → 200 `{full_auto}` beim Ausschalten für „Deine Ordner“.
+  Beim Einschalten öffnet die unterschriebene Anfrage nur die lokale Auswahl (202).
 - `PATCH /chats/{chat}/auto {on, proof?}` → 200 `{project}`: [Full Auto](#full-auto). An nur mit Unterschrift,
   aus immer und sofort.
 
@@ -4545,9 +4684,9 @@ sein Name. Bei `own` und bei `all` ohne Ordner arbeitet der Chat in seinem eigen
 `copy: true`, wenn der Chat in [eigener Kopie](#ein-chat-in-eigener-kopie) arbeitet oder arbeiten soll. Dazu `keyed: true`, wenn die nächste Nachricht in diesem Chat eine Unterschrift braucht,
 auf jeder Stufe (sonst fehlt das Feld), auch in der Antwort von `PATCH …/access` und bei
 409 `access_changed` und `project_fixed`. Es kommt vom Programm und gehört nicht in das `project` einer Anfrage.
-`auto: true`, solange [Full Auto](#full-auto) an ist, überall außer in `agent_settings`.
+[Full Auto](#full-auto) im Chat wird als `auto: true` gemeldet, die Bindung an die Vorgabe als `follow_auto: true`, die ausdrückliche Ablehnung als `auto_off: true`.
 
-`POST /agent` nimmt `project: {id, access, auto?}`:
+`POST /agent` nimmt `project: {id, access, auto?, follow_auto?}`:
 - Fehlt es, gilt `own`, solange der Chat auf `own` steht. Sonst 409
   `access_changed` mit dem Stand in `project`: Die Stufe steht in jeder unterschriebenen
   Nachricht, nie nur im Chat.
@@ -4624,7 +4763,7 @@ sie zeichnet. Immer eine zur Zeit, die übrigen warten dahinter.
   erreichen. Mit `loads: true` lädt ein Projekt des Chats, das die KI [ausprobiert](#der-browser-der-ki), etwas von dort;
   `whole: true` heißt, `always` gilt für alles, was die Projekte dieses Chats laden.
 - `auto: true`: Hier lässt sich [Full Auto](#full-auto) einschalten, und das beantwortet auch diese Frage. Die Karte zeigt es
-  als dritte, ruhige Wahl („In diesem Chat nicht mehr fragen“) an der Stelle von „Immer erlauben“.
+  als dritte, ruhige Wahl („Full Auto für diesen Chat einschalten“) an der Stelle von „Immer erlauben“.
 - `proof: true` heißt, jede Antwort außer `deny` braucht eine Unterschrift.
 - Hält ein Prüfer die Arbeit an, ist `kind` der Grund und `ask`/`access` fehlen („Anhalten
   und Hinweise während der Arbeit“).
@@ -4700,48 +4839,42 @@ auf das Modell).
 
 ### Full Auto
 
-Ein Schalter je Chat: Solange er an ist, fragt in diesem Chat niemand mehr nach einem Befehl oder einer Adresse. Er
-steht im Menü des Ordner-Knopfs, für einen neuen Chat und für einen, der schon läuft, und als dritte Wahl an jeder
-Rückfrage nach Zugriff. Dort beantwortet er sie gleich mit. Am Knopf selbst steht davon nichts, der nennt nur den Ordner.
-Angeboten wird er nur, wo es etwas zu fragen gibt: auf `folder`, und auf `own`, wenn Befehle dort fragen
-(`commands` = `asks`, eine fehlende Sandbox). Auf „Ganzer Computer“ fragt ohnehin nichts.
+**Am Computer entscheiden.** Die Zugriffsfrage gilt für diese Verbindung und dieses Konto. Eine bestätigte Wahl
+„Ganzer Computer“ (`most: "all"`, `wholeConfirmed`) umfasst Befehle und Internetadressen in allen Chats.
+Bei „Deine Ordner“ (`folder`) ist `folderAuto` zunächst aus. Die Person kann es im Zugriffsfenster oder unter
+Einstellungen → Verbindungen einschalten. „Neuer Ordner“ (`own`) setzt keine gemeinsame Freigabe.
+Erneutes Verbinden setzt die Wahl neu. Eine ältere gespeicherte Stufe ohne Bestätigungsmerkmal genügt
+für die gemeinsame Freigabe nicht. Die Person kann „Ganzer Computer“ im Zugriffsfenster bestätigen.
 
-**Vorgabe:** In einem Ordner beginnt ein neuer Chat mit Full Auto, wenn der Nutzer der KI am Computer den ganzen Computer
-erlaubt hat (`most` = `all`). Ein Befehl ohne Rückfrage reicht so weit, wie er es dort schon zugelassen hat. Wer weniger
-erlaubt hat, schaltet selbst ein, ebenso auf `own` (`startsAuto` in `connect-access.js`). Einmal ausgeschaltet bleibt aus.
+**Je Chat.** Der Ordnerknopf zeigt den Schalter auch im Projektchat und bei „Ganzer Computer“.
+`GET /access` liefert die Vorgabe `full_auto`. Fehlt sie, spricht die Seite nur das Protokoll des älteren Programms.
+Die Seite übernimmt die Vorgabe beim nächsten Senden auch in bestehenden Chats (`project.follow_auto: true`).
+Connect prüft selbst `Access.fullAuto`, Verbindung, freigegebenes Gerät, Unterschrift und die Unterschriften des
+bisherigen Gesprächs. Eine fehlende Unterschrift lässt sich durch den Schalter nicht ersetzen (`chat_unsigned`).
+Ein begonnenes Gespräch nimmt nach der Freigabe nur noch unterschriebene Nachrichten an (`keyed`).
 
-**Was er ändert und was nicht.** Das Anbieterprogramm fragt weiter wie immer, unser Programm antwortet selbst mit Ja
-(`Holds.known` in `connect/holds.mjs`): Befehle außerhalb der Sandbox, Adressen für Befehle und Seiten, was ein Projekt
-lädt, und ein Projekt mit `unrestricted`. Welche Dateien zum Chat gehören, sagt weiter die Stufe; ein Befehl außerhalb
-der Sandbox hatte nach einem Ja schon immer die Rechte des Nutzers, und dieses Ja gibt Full Auto im Voraus. Es bleiben:
-Fragen der KI an den Nutzer, das Anhalten durch einen Prüfer, die gesperrten Dateien für das Schreiben ohne Befehl,
-nur öffentliche Adressen, keine Passwörter im Browser der KI und alle Grenzen von Plan und Computer.
+- `allowed.follow` bindet die Vorgabe an Verbindung und Gerät. Sie wird bei jeder Nachfrage erneut geprüft.
+  Eine einzelne Freigabe (`allowed.auto`) ist davon unabhängig. Die Seite setzt sie mit
+  `PATCH /chats/{chat}/auto` oder gibt `project.auto: true` beim ersten Senden mit.
+- Ausschalten (`autoOff`, vor dem ersten Senden `project.auto: false`) bleibt über einen Wechsel der Vorgabe
+  hinweg bestehen. Eine wartende Nachricht darf die Entscheidung nicht umkehren. Ein unbeschränkt gestartetes
+  Anbieterprogramm auf `all` wird beim Ausschalten beendet. Bereits ausgeführte Schritte bleiben bestehen.
+- Bei Entzug des Ordners, der Stufe, des Geräts oder der Verbindung prüft `Runs.endAuto` die Freigaben erneut.
+  Das Gerät muss weiterhin erlaubt sein. Die Seite kann die Rechte mit einer unsignierten Nachricht nur verringern.
 
-**Wer ihn einschaltet.** Nur ein am Computer freigegebener Browser, mit Unterschrift (`Access.admit` mit `always`), auf jeder
-Stufe und mit derselben Regel wie beim Hochstufen: Jede Nachricht im Chat muss unterschrieben sein, sonst 409
-`chat_unsigned`. Die KI liest sie alle, und eine untergeschobene könnte jetzt ohne Rückfrage etwas ausführen. Ab dann ist der
-Chat `keyed` und bleibt es, auch wenn der Schalter wieder aus ist. Server und übernommenes Konto können ihn also nicht
-einschalten und einem Chat, in dem er an ist, nichts sagen. Zwei Wege:
-- `PATCH /chats/{chat}/auto {on: true}` für einen Chat, den es gibt. Eine wartende Rückfrage nach Zugriff bekommt ihr Ja.
-- `project.auto: true` mit der ersten Nachricht eines neuen Chats. In einem begonnenen schaltet das Feld nichts ein, es
-  behält Full Auto nur über einen Wechsel der Stufe nach oben: Eine lange offene Seite kennt den Stand von damals.
+**Reichweite.** `Holds.known` beantwortet Befehls- und Adressfragen im normalen Chat und für seine Helfer.
+Ein erlaubter Befehl außerhalb der Absperrung läuft mit den Rechten der Person und kann auch andere Dateien erreichen.
+Die Dateiregeln für direkte Bearbeitung und die Grenzen der Absperrung gelten weiter. Ein Projektchat arbeitet immer
+neben dem Projekt. Nur Claude mit verfügbarer Absperrung erhält dort Befehle (`confined`, keine Ausnahme,
+Projekt unter `denyWrite`). Fehlt sie, bleiben Dateiwerkzeuge. ChatGPT liest über `read_file` im Projekt.
+Eine Änderung erledigt ein mit `start_chat` begonnener Chat mit höchstens den Rechten seines Auftraggebers.
+`merge_chat` braucht eine eigene Zustimmung (`once`). Auch Bildschirmbedienung, Prüferstopps und Fragen der KI
+entscheidet der Schalter nicht.
 
-**Aus** geht von jeder Seite und ohne Unterschrift. Es gilt für den nächsten Schritt, auch mitten in einer Antwort, denn
-gefragt wird jedes Mal neu. Was schon läuft, läuft zu Ende. Eine Adresse, die Claude Code selbst schon freigegeben hat, kann für
-Befehle bis zum Ende dieser Antwort erreichbar bleiben.
-
-**Wo er steht.** Im Chat auf dem Computer (`allowed.auto` = `{device, at}` in `chat.json`), mit den übrigen Freigaben des
-Chats: an die Verbindung gebunden und weg, wenn die Stufe sinkt. Fällt der Ordner, die Stufe, die Verbindung oder der
-Browser weg, der ihn eingeschaltet hat, löscht ihn das Programm (`Runs.endAuto`), und er kommt mit dem Ordner nicht
-wieder. Alle Seiten sehen ihn als `project.auto`.
-
-**Für wen er gilt.** Für den Chat und was für ihn arbeitet: Helfer und mehrere Modelle nebeneinander fragen über ihn
-(`Runs.owner`). Bei Helfern mit `read_only` lehnt `Holds.known` Befehle, Adressen und Cloud-Aufträge
-auch bei Full Auto ab. „Immer erlauben“ gilt nur im Chat des fragenden Helfers.
-Eine geplante Aufgabe hat ihre eigene Abmachung. Läuft sie auf derselben Stufe in diesem Chat, gelten dessen
-Freigaben wie bisher auch bei `always`. Ein abgezweigter Chat erbt nichts. Für neue Chats merkt sich der Browser je
-Computer die letzte Wahl, die vor einem neuen Chat getroffen wurde, an oder aus, wie bei der Stufe. Ein Klick an einer Rückfrage oder in
-einem laufenden Chat ändert daran nichts.
+**Aufträge.** Ein geplanter Lauf mit unterschriebenem Auftrag kann der Vorgabe folgen.
+Aufträge mit Bedingung (`fixedPermissions`), reine Leser und eine Antwort auf eine Nachricht mit geringeren Rechten
+(`tamed`) erhalten daraus keine Freigabe. „Immer erlauben“ gilt im Chat des fragenden Helfers nur für
+denselben Befehl am selben Arbeitsort.
 
 **Eine Ausnahme:** Eine Antwort auf `own`, der das Gedächtnis über die Leitung mitgegeben wurde, fragt bis zu ihrem Ende
 weiter (`Runs.heardMemory`), und ihre Karte bietet den Schalter nicht an. Sonst könnte ein übernommenes Konto dort einen
@@ -4763,6 +4896,11 @@ Netz führt dorthin. Fremder Text ist darin schon gesäubert: Steuer- und Richtu
 fehlen in Namen, in Befehlen stehen sie als `\u{202e}`. Ein Fenster zeigt ihn trotzdem
 nur als Text, den Befehl ganz und in fester Schrift.
 
+Die App zeigt vor der Wahl beim Verbinden und unter „Zugriff …“ die schon für
+„Deine Ordner“ freigegebenen Pfade dieses Kontos. Entfernte Ordner fehlen.
+Die Pfade bleiben am Computer. Ändert sich die Liste während des Verbindens,
+beginnt die Person mit der aktuellen Liste von vorn.
+
 **Terminal:** `access [all|folder|own]`, `folder [Pfad]`, `folder remove <Nummer>`,
 `tools`, `tools on|off <Nummer>`, `asks`, `devices`, `devices remove <Nummer>`. Läuft das Programm, entscheidet es selbst;
 sonst schreibt der Befehl die Datei.
@@ -4771,30 +4909,70 @@ sonst schreibt der Befehl die Datei.
 liegt), kommen ein Ja und alles, was mehr erlaubt, nur aus ihrem Fenster, auch wenn sie gerade
 nicht läuft. Das Terminal zeigt dann, nimmt weg, stuft herunter und sagt Nein; für alles andere
 verweist es auf das Fenster (`window`). Drei Befehle stellen dort eine Frage: `pair <Code>`, das
-auf die Antwort wartet, `commands on` und `tools on`. Ohne die App entscheidet das Terminal.
+auf die Antwort wartet, `commands on` und `tools on`. Ohne die App entscheidet bei der Kopplung das lokale Fenster oder das Terminal.
 
 Das schützt davor, dass die KI oder eine Webseite sich selbst Rechte gibt. Ein Programm, das
 ohnehin mit den vollen Rechten des Nutzers läuft, kann eine lokale App nie aufhalten, und
 nichts hier verspricht das.
 
-`pair` fragt nach dem Konto und gegebenenfalls dem Zahlenvergleich nach der Stufe.
-Enter wählt „Neuer Ordner“ (3). Auch eine ungültige Auswahl bleibt bei dieser Stufe.
-Ohne Terminal zum Antworten bricht die Kopplung ab. „Ganzer Computer“ (1) braucht
+**Kopplung nach der eingefügten Zeile.** `cli.mjs` gibt die Entscheidungen
+an `pair_questions.mjs`. `pair_window.mjs` öffnet vom Terminal aus unter macOS
+AppKit über das mitgelieferte osascript, unter Windows WPF über Windows PowerShell.
+Die vollständige Adresse und der einzeilige Browsername kommen als Daten über
+die Standardeingabe. Es gibt keine vorausgewählte Antwort. Die Knöpfe sind
+anfangs für 650 ms gesperrt. Tab steuert sie an, Escape und Schließen brechen ab.
+Das Fenster liegt über den anderen und lässt auf breiten Bildschirmen die Mitte
+für die Zahl im Browser frei. Der Zugriff hat drei gleichwertige Knöpfe mit
+Erklärungen. Nur „Ganzen Computer freigeben …“ öffnet eine weitere Frage.
+Jede Wahl nennt die vollständige Adresse und kündigt die Fortsetzung im
+geöffneten Tab an. „Deine Ordner“ zeigt auch frühere Freigaben dieses Kontos.
+Nach einer Unterbrechung der aktiven Sitzung gilt die Wartezeit erneut.
+Ein neuerer Versuch löst die offene Frage ab. Die in `access.json` gespeicherte Obergrenze
+`most` ist `own`, `folder` oder nach der zusätzlichen Bestätigung `all`.
+
+AppKit nutzt Systemfarben und die AppKit-Knöpfe. Windows PowerShell nutzt
+die vorhandenen WPF-Knöpfe mit einem festen Erscheinungsbild für hell und
+dunkel, bei hohem Kontrast die Systemdarstellung. Ins Markup gelangen keine
+Nutzdaten. Das Zeichen von consens ist im Programm enthalten. Die
+Installationstests prüfen die echten Bedienelemente ohne Anmeldung am
+Desktop in beiden Sprachen und Farbschemata. Vordergrund, Bildschirmleser
+und die Position vor dem Browser prüft man zusätzlich am Bildschirm.
+
+Der offene Browser-Tab fragt den Stand selbst ab und geht nach erfolgreicher
+Verbindung zur Anmeldung oder zur Modellauswahl weiter. Bei der Rückkehr in
+den Tab prüft er sofort. Das Programm öffnet dafür keine URL und steuert weder
+Browser noch Terminal. Aus dem gestarteten Prozess lässt sich nicht zuverlässig
+erkennen, welcher Tab offen ist oder ob die Shell zuvor benutzt wurde. Auch
+bei Erfolg schließt nur der Nutzer das Terminal. Die letzte Zeile verweist
+auf den Browser.
+
+Ohne lokalen Bildschirm, bei SSH, unter Linux und in der CI fragt das Terminal.
+Sendet die Fensterhilfe binnen acht Sekunden kein `ready`, wartet Connect auf
+ihr Ende, bevor es das Terminal fragt. Nach `ready` ist ein Abbruch endgültig.
+Der Ablauf der Zeile beendet die Fragen. Im Terminal wählt Enter bei der
+Zugriffsstufe „Neuer Ordner“ (3). Auch eine ungültige Auswahl bleibt bei dieser
+Stufe. Ohne Fenster und Terminal bricht die Kopplung ab. „Ganzer Computer“ (1) braucht
 eine zweite, ausdrücklich bestätigte Frage, auch bei `access all`. Enter heißt dort Nein.
 Bei `access` behält Enter die bestehende Auswahl. `repair` ohne Code versucht für eine bestehende
 Terminalinstallation den Hintergrundstart wiederherzustellen. Es koppelt keinen Rechner.
 
-**Kleine Fenster ohne die App** (`connect/window.mjs`). Am Mac zeigt das im Terminal eingerichtete
-Programm, was die Seite fragt, selbst: Zugriff, Ordner und ein wartendes Gerät, über `osascript` und die
-Dialoge des Systems. Das gilt nur für den Dienst von launchd (`hasScreen`), ein von Hand gestartetes
-Programm hat sein Terminal.
-- Das Fenster nimmt die Tastatur nicht weg, wählt nichts vor, und ein Ja zählt erst nach 0,6 s. Es
-  schließt sich, wenn sich die Frage erledigt hat oder das Programm endet.
-- „Ganzer Computer“ öffnet eine zweite Frage. Erst „Vollzugriff erlauben“ gibt ihn frei.
-- Beim Zugriff führt „Ordner auswählen …“ gleich in die Ordnerauswahl. Der gewählte Ordner erteilt die
-  Stufe `folder` mit, die Seite nimmt ihn aus `chosen` und fragt nicht noch einmal.
-- Rückfragen zu Befehlen und Werkzeugen bleiben auf der Seite und im Terminal.
-- Geht einmal kein Fenster auf, nennt die Seite ab da wieder die Zeile fürs Terminal.
+**Zugriff ändern.** Einstellungen → Verbindungen zeigt die aktuelle Stufe und
+„Zugriff ändern“, wenn `GET /access` das Feld `access_window` enthält.
+`POST /access/ask {what: "access"}` stellt die Frage, die Person entscheidet am
+Computer. Ohne App nutzt `window.mjs` auf Mac und Windows die Systemfenster
+der Einrichtung. Der Dienst meldet `opening` und `open`, nach der Antwort
+`ready`, `cancelled`, `timeout`, `away` oder `failed`. Nach zwei Minuten
+schließt die unbeantwortete Auswahl. Dabei bleiben die Rechte erhalten.
+Die Desktop-App meldet denselben Ablauf über `access_window: "timeout"`.
+Die Kennung `access_request` gehört zu einer einzelnen Frage am Computer.
+Die direkt im Menü geöffnete Auswahl hat keine Frist.
+Die Seite wartet anhand von `asking`. Bei einem älteren Programm fehlen
+die Angaben zum Fenster, dann gilt der bisherige Weg.
+Alle drei Stufen sind wählbar, auch „Neuer Ordner“. Die Stufe „Deine Ordner“
+und die Auswahl eines konkreten Ordners im Chat sind zwei Schritte.
+Bei „Deine Ordner“ lässt sich Full Auto nach einer eigenen Bestätigung einschalten.
+Das Mac-Programm öffnet für einzelne Ordner und wartende Geräte zusätzlich
+Systemdialoge. Für diese Fragen bleibt unter Windows der Terminalweg.
 
 **Die App** bekommt im Zustand (eine Zeile JSON je Änderung):
 
@@ -4809,14 +4987,16 @@ person: null | {device, most, question: "" | "access" | "folder" | "commands" | 
 decided: null | {do, error, count}                    // wie die letzte Entscheidung ausging
 ```
 
-Die App antwortet mit `confirm <level> <id>` oder `decline <id>` für genau diesen Versuch.
-Nur `confirm all <id> confirmed` nach einer zweiten Frage erlaubt Vollzugriff. Dabei
-steht der Fokus auf Abbrechen und Enter erteilt keine Erlaubnis. Für spätere
+Die App antwortet mit `confirm <level> <id> [Bestätigung]` oder `decline <id>` für genau diesen Versuch.
+Bei der Übergabe vom Browser enthält die Bestätigung die acht Ziffern.
+Vollzugriff braucht die zweite Frage und `confirmed-2:<Ziffern>` bzw. `confirmed-2`
+bei manueller Codeeingabe. Der Fokus liegt auf „Zurück zur Auswahl“.
+Enter erteilt keine Erlaubnis. Für spätere
 Entscheidungen schreibt sie `person <JSON>` in einer Zeile:
 
 | `do` | dazu | Wirkung |
 |---|---|---|
-| `grant` | `level`, `device`, für `all` auch `confirmed: true` | Höchststufe der angegebenen Verbindung, niedriger gilt sofort |
+| `grant` | `level`, `device`, für `all` bzw. `folder_auto: true` auch `confirmed: true, consent: 2` | Höchststufe der angegebenen Verbindung, niedriger gilt sofort |
 | `folder` | `path` | Ordner aus dem Dialog des Systems freigeben |
 | `remove`, `forget` | `id` | Ordner bzw. Gerät wegnehmen |
 | `commands` | `ids` | Ja zu `question: "commands"`: Befehle genau der Anbieter erlauben, die das Fenster nannte (`commands`); fragt die Frage inzwischen nach anderen, `over` |
@@ -6171,7 +6351,12 @@ neue gilt, sobald OpenAI geantwortet hat, auch wenn er noch nicht an seinem Plat
 hat, nach genauem Namen, und den Dienst nur, wenn er zu dieser Installation gehört.
 Alles andere in `~/.consens` bleibt. Sicherungen bleiben immer, auch wenn die Chats gehen: Es löscht dann je Konto
 alles außer `recovery/` und, solange anderswo Sicherungen liegen, `backups/`. Am Ende nennt es jeden Ort. Installer,
-Update, Trennen und Kontowechsel rühren `accounts/` nicht an. Entfernen und Trennen auf dem Computer
+Update, Trennen und Kontowechsel rühren `accounts/` nicht an.
+Windows kann die Laufzeit noch kurz nach
+dem Dienstende sperren. Bei einer solchen Sperre wiederholt Connect das
+Entfernen unter `node/` begrenzt. Läuft Connect selbst aus diesem Ordner,
+räumt PowerShell nach dem Ende des Prozesses auf.
+Entfernen und Trennen auf dem Computer
 nehmen ihn mit `DELETE /connect/device` (Geräte-Token) auch auf consens.io von der Liste.
 Das versucht das Programm einmal und höchstens 3 s lang; lokal ist er in jedem Fall
 getrennt. Klappt es nicht, sagt es in einem Satz, dass er noch in den Einstellungen steht.
@@ -6217,6 +6402,10 @@ Fehlt es, holt „Installieren“ es auf den Rechner (`connect/vendor.mjs`):
   auch die Links und [Paketordner von WinGet](https://learn.microsoft.com/en-us/windows/package-manager/winget/settings).
   Die erste geeignete Fassung liefert `path` für die Zeile mit
   [`auth login`](https://code.claude.com/docs/en/cli-reference). Nur der Nutzer führt sie aus.
+  Kehrt die Seite in den Vordergrund zurück oder wählt jemand „Erneut prüfen“, fragt sie ab
+  `installs: 4` unmittelbar nach dem Stand von Claude Code. Auch bei unveränderten Dateien prüft
+  Connect den Anmeldestatus und bei Erfolg die Modelle. Ältere Programme liefern den letzten
+  gemeldeten Stand. Ob das Terminal geschlossen oder der Schlüsselbund gesperrt wurde, weiß die Seite nicht.
 - **Aktualisieren** unterschreibt `{action: "update", target}`, Installieren `{action: "install"}`.
   Der leere Auftrag älterer Seiten gilt nur für die Erstinstallation. Bei einer fehlenden
   oder abgelaufenen Kennung und bei einer Änderung von Ziel, Version oder Installationsweg
@@ -6548,8 +6737,13 @@ jeden Abruf Pflicht.
    `node scripts/build_connect.mjs --check --release` und die Installationsprobe
    mit dem Freigabestand ausführen. Ohne Desktop-Angebot bleiben
    `CONNECT_APP_MAC_URL`, `CONNECT_APP_MAC_INTEL_URL` und `CONNECT_APP_WINDOWS_URL`
-   leer. Beim Anbieten der App Desktop-Hülle und Programm gemeinsam prüfen
-   und nur geprüfte, signierte Downloads verlinken.
+   leer. **Reihenfolge für das Desktop-Angebot** – zuerst die Webseite mit
+   allen nachgeladenen Dateien einschließlich `connect-setup` ausliefern.
+   Aufruf in einem bereits offenen Tab, Aktualisierung, Vergleichszahl und
+   Rückkehr in einem frischen Tab prüfen. Bei einem Versionswechsel die
+   offene Seite mit „Seite aktualisieren“ fortsetzen. Dann die gemeinsame
+   Fassung von Desktop-Hülle und Programm prüfen. Erst danach geprüfte,
+   signierte Downloads verlinken.
 4. Server, Oberfläche, Anleitung, beide Installer, Manifest und das dazugehörige
    signierte Programm gemeinsam freigeben. Der manuelle Workflow
    `deploy-render.yml` prüft den gewählten Commit vor jedem Render-Aufruf
@@ -7448,8 +7642,7 @@ Handy. Es steht in `static/js/plan-offer.js` (`App.planOffer`) und `plan-hint.js
   und entfernt die lokale Freigabe. Ein noch gültiger Desktop-Aufruf behält
   seine ursprüngliche Frist.
 - **Hilfe.** `/help/connect#setup` und das Handbuch richten den Einstieg
-  nach `connect_access.app_downloads()` je System aus. Ohne Intel-Download
-  gilt für einen Intel-Mac die Terminalzeile. Zur Messung der einzelnen
+  nach `connect_access.app_downloads()` je System aus. Vor einem reinen Mac-Start auch die Hinweise zu Intel und PC auf der Webseite prüfen. Zur Messung der einzelnen
   Schritte siehe [Analytics](analytics.md#ein-eigenes-abo-einrichten).
 
 **Vom Handy zum Computer.** Am Handy lässt sich nichts installieren. „Link per Mail
@@ -7467,8 +7660,11 @@ mehreren bereiten Abos ohne ausdrückliche Wahl fragt der Dialog nach. Ist das
 Abo leer, zählt das späteste erschöpfte Zeitfenster, sonst `resets_at` des
 Anbieters in Millisekunden. Ein anderes Abo braucht einen Klick. Eine leere
 Modellliste lässt sich neu laden. Beim ChatGPT-Kontowechsel startet die Seite
-nur die Anmeldung und blendet die bisherigen Kontohinweise sofort aus.
-Laufende ChatGPT-Arbeit sperrt den Wechsel. Nach einem erfolglosen Wechsel
+nur die Anmeldung. Ab `installs: 4` zeigt sie das bisherige Konto im Dialog und beim Schreiben.
+„Wechsel abbrechen“, Schließen und Neuladen beenden den eigenen Versuch. Beim Neuladen hilft die
+in diesem Tab gemerkte Kennung, falls die Anfrage beim Verlassen verloren ging. Das Schließen des
+OpenAI-Tabs kann der Rechner nicht erkennen. Das bisherige Konto bleibt ohne Wartezeit nutzbar.
+Laufende ChatGPT-Arbeit sperrt den Wechsel beim Start und nochmals unmittelbar vor dem Speichern. Nach einem erfolglosen Wechsel
 zeigen Einstellungen und Einrichtung das bisherige Konto. Der Dialog bietet
 einen neuen Versuch oder das bewusste Weiternutzen an. Ab `installs: 3`
 werden Installieren und Aktualisieren als `{action: "install" | "update"}`
@@ -7564,7 +7760,7 @@ auf einem Computer ohne Anmeldung nicht zu finden ist. Sprungadressen sind die F
 (`tests/test_connect_guide.py`) und öffnet beim Sprung seine Aufklappzeile, auch ohne
 JavaScript. Die ersten zwei Schritte gibt es je System in zwei Fassungen, je nachdem ob
 `app_downloads()` dafür eine Adresse nennt: App laden und öffnen, oder Zeile kopieren, im
-Terminal oder in PowerShell einfügen und dort die Fragen nach Konto, Browser und Stufe beantworten. Symbol, Menü und
+Terminal oder in PowerShell einfügen und am Computer Konto, Browser und Stufe bestätigen. Symbol, Menü und
 Deinstallation der App kommen in der Hilfe nur vor, wenn es sie für ein System gibt; der Weg
 für im Terminal Verbundene steht immer da. Die Zeilen sind die Worte der App: die wahrscheinlichen Fälle offen, die
 seltenen unter „Weitere Meldungen“.
@@ -7572,7 +7768,7 @@ Alle Bilder (Deutsch/Englisch, hell/dunkel, Mac/Windows) macht
 `scripts/render_connect_guide.py` in einem Lauf neu, aus der gebauten App, den Helfern
 in `tests/e2e/test_connect_frontend.py` und dem Fenster aus `desktop/ui`. Die Terminals sind
 gezeichnet, ihre Worte kommen aus `connect/install.*` und `connect/text.mjs`: Wer dort
-etwas ändert, was beim Verbinden erscheint, macht `terminal-…` neu (`--only terminal-`). Was ein Abo
+etwas ändert, was beim Verbinden erscheint, macht `terminal-…` und die Zeile neu (`--only terminal-,line-`). Was ein Abo
 zeigt, gibt es je Fassung (`…-both-…`, `…-claude-…`, ohne Zusatz für ChatGPT allein).
 
 **Fakten für Datenschutzerklärung und Hilfeseite.**

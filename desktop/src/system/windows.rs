@@ -131,6 +131,8 @@ pub fn place<T>(window: &Window, _: &EventLoopWindowTarget<T>, _: LogicalSize<f6
     window.set_outer_position(PhysicalPosition::new((free.right - size.width as i32 - gap).max(free.left), (free.bottom - size.height as i32 - gap).max(free.top)));
 }
 
+pub use self::place as beside;
+
 pub fn prepare_quiet_window<T>(_: &mut EventLoop<T>) {}
 
 /// In front of the others and without the keyboard.

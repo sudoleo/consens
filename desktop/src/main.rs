@@ -22,7 +22,11 @@ fn main() {
         #[cfg(all(feature = "picture", target_os = "macos"))]
         Some("--picture") if args.get(1).is_some_and(|kind| kind == "menu") => system::picture_of_menu(&args[2..]),
         #[cfg(all(feature = "picture", target_os = "macos"))]
+        Some("--picture") if args.get(1).is_some_and(|kind| kind == "progress") => system::picture_of_progress(&args[2..]),
+        #[cfg(all(feature = "picture", target_os = "macos"))]
         Some("--picture") => window::run(args.get(1).map_or("", String::as_str), false, Some(system::Picture::new(&args[2..]))),
+        #[cfg(target_os = "macos")]
+        Some(system::PROGRESS) => system::show_progress(args.get(1).map_or("", String::as_str)),
         Some("--window") => window::run(args.get(1).map_or("", String::as_str), args.get(2).is_some_and(|how| how == "quiet"), None),
         _ => stay::run(),
     }

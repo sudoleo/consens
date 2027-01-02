@@ -145,7 +145,7 @@ class FirestoreConnectDevices:
             waiting = sorted((key for key in live if pairings[key].get("code_hash")),
                              key=lambda key: (pairings[key].get("order", 0), _as_utc(pairings[key]["expires_at"])))
             # A code already used stays only as the answer to its page.
-            keep = [key for key in live if key not in waiting] + waiting[-(MAX_OPEN_PAIRINGS - 1):]
+            keep = [key for key in live if key not in waiting and not pairings[key].get("reason")] + waiting[-(MAX_OPEN_PAIRINGS - 1):]
             for key in set(pairings) - set(keep):
                 if pairings[key].get("code_hash"):
                     self._retire(transaction, uid, pairings[key], "replaced_code" if key in live else "expired_code", now)
@@ -173,6 +173,24 @@ class FirestoreConnectDevices:
 
     def details(self, code, *, verifier=None, now=None, guided=False):
         return self._pairing(self._pairing_ref(hash_code(code)).get(), now or _utcnow(), verifier, guided)
+
+    def question(self, uid, pairing_id, code, step, *, now=None):
+        """A hint for the page only. No token, renewal or approval."""
+        now = now or _utcnow()
+        code_hash = hash_code(code)
+
+        def operation(transaction):
+            devices, entries = _slots(self._slots_ref(uid).get(transaction=transaction))
+            entry = entries.get(pairing_id, {})
+            if entry.get("code_hash") != code_hash or not _live(entry, now):
+                raise ConnectDeviceError("invalid_code")
+            # The app asks this way again and again whether its question is still wanted.
+            if entry.get("step") == step:
+                return
+            entry["step"] = step
+            self._write_slots(transaction, uid, devices, entries, now)
+
+        self._transaction(operation)
 
     def _retire(self, transaction, uid, item, reason, now):
         # Keep a short-lived explanation, never the browser name or key.
@@ -293,11 +311,13 @@ class FirestoreConnectDevices:
                 return {"status": "expired"}
             return {"status": "connected", "device_id": item["device_id"]}
         if _live(item, now or _utcnow()):
-            return {"status": "waiting"}
+            if item.get("reason"):
+                return {"status": "expired", "reason": item["reason"]}
+            return {"status": "waiting", **({"step": item["step"]} if item.get("step") else {})}
         self.cancel_pairing(uid, pairing_id, now=now)
         return {"status": "expired"}
 
-    def cancel_pairing(self, uid: str, pairing_id: str, *, now: datetime | None = None) -> None:
+    def cancel_pairing(self, uid: str, pairing_id: str, *, reason=None, now: datetime | None = None) -> None:
         """Nobody waits for this code any more: it goes, and the browser's name
         and key with it. One already used stays as the answer to its page."""
         uid = _validate_uid(uid)
@@ -311,6 +331,8 @@ class FirestoreConnectDevices:
             item = pairings.pop(str(pairing_id))
             if _live(item, now):
                 transaction.delete(self._pairing_ref(code_hash))
+                if reason:
+                    pairings[pairing_id] = {"reason": reason, "expires_at": item["expires_at"]}
             else:
                 self._retire(transaction, uid, item, "expired_code", now)
             self._write_slots(transaction, uid, devices, pairings, now)

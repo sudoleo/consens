@@ -248,9 +248,11 @@ test("scrolling delivers the due frames and ends with a sharp picture", real, as
   // Only film frames count here. A late sharp capture cannot prove motion.
   const frames = watcher.pictures.slice(before).filter(picture => picture.s === undefined);
   const moving = frames.length;
-  for (const { bytes } of frames) {
+  for (const { bytes, w, h } of frames) {
     const { width, height } = pictureOf(bytes);
-    assert.deepEqual([width, height], [700, 500]);
+    // Chrome sends a frame as sharp as the screen now and then. The page draws it into `w` and `h`, so only the section counts.
+    assert.deepEqual([w, h], [700, 500]);
+    assert.ok([1, 2].some(points => width === 700 * points && height === 500 * points), `${width} × ${height}`);
   }
   delete one.camera.frame;
   t.diagnostic(`${moving} pictures while it scrolls for 0.65 s, the browser drew ${drawn}, ${owed} when one was due`);

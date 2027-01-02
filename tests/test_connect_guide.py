@@ -107,6 +107,7 @@ def test_nothing_tells_of_an_app_nobody_can_download(client, switches, downloads
     # What only the app has: its icon and menu, its place on the computer, its window.
     of_the_app = r"small app|consens icon|menu bar|taskbar|Resume|Quit|Trash|Settings › Apps|Microsoft Store|Click “Cancel”"
     assert bool(re.search(of_the_app, page)) is bool(systems)
+    assert ('id="desktop_window"' in page) is bool(systems)
     assert ("Trash" in page) is ("mac" in systems) and ("Settings › Apps" in page) is ("windows" in systems)
     # Whoever connected in the terminal finds the way out of it in every case.
     remove = page.split('<div id="remove">')[1]
@@ -398,3 +399,15 @@ def test_guide_shows_the_four_steps_and_privacy_explains_exits(client, switches,
                  ["Continue with ChatGPT", "Get started", "This device", "Allow"]):
         assert word in page
     assert furthest in client.get(prefix + "/privacy").text
+
+
+@pytest.mark.parametrize("prefix, action, update", [
+    ("", "Numbers match – connect account", "latest version"),
+    ("/de", "Zahl stimmt – Konto verbinden", "aktuelle Version"),
+])
+def test_desktop_window_help_names_the_confirmation_and_the_next_step(client, switches, downloads, prefix, action, update):
+    switches("all", "all", "all")
+    downloads("mac", "windows")
+    page = client.get(prefix + "/help/connect").text
+    assert action in between(page, '<div id="confirm"', '</details>')
+    assert update in between(page, '<p id="desktop_window">', '</p>')

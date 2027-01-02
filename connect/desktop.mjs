@@ -4,7 +4,7 @@
  * what was clicked, one word per line. Everything that decides is here.
  *
  *   program to app   one JSON object per line, the whole state, on every change
- *   app to program   COMMANDS below, "confirm <level> <id> [confirmed]", "stop_run <chat> <request>",
+ *   app to program   COMMANDS below, "confirm <level> <id> [confirmation]", "stop_run <chat> <request>",
  *                    "power mains|battery" and "person <JSON>" (person.mjs)
  *
  * These lines run over the pipes between the two, not over the socket in
@@ -38,6 +38,9 @@ import { ALREADY, openPage, realDrivers, widenPath } from "./work.mjs";
 const COMMANDS = ["connect", "confirm", "decline", "pause", "resume", "disconnect", "folder", "web", "signin", "download", "seen", "adopted", "quit"];
 /** Shorter than this a missing line is not worth a word: the server restarts, the computer woke up. */
 const PATIENCE = 10_000;
+/** How often an open question looks whether the page still waits for it, and what says that it does not. */
+const ASK_MS = 5000;
+const GONE = ["invalid_code", "expired_code", "used_code", "replaced_code"];
 const CHAT = /^[0-9a-f]{32}$/;
 
 /** Older services cannot say whether it is safe to stop. Closing the prompt always keeps them. */
@@ -47,13 +50,64 @@ async function confirmHandover() {
   const text = de ? "Die Übernahme beendet laufende Antworten und Projekte. Trotzdem jetzt übernehmen?"
     : "Moving now will stop any running replies and projects. Continue?";
   if (process.platform === "darwin") {
-    const { said } = show({ title, text, buttons: de ? ["Abbrechen", "Jetzt übernehmen"] : ["Cancel", "Move now"] });
-    return (await said)?.button === 1;
+    const { said } = show({
+      title: de ? "Später zu consens wechseln?" : "Switch to consens later?",
+      text: de ? "Connect läuft weiter. Öffne consens erneut, wenn alle Antworten und Projekte fertig sind."
+        : "Connect will keep running. Open consens again when all replies and projects have finished.",
+      buttons: [de ? "Fenster schließen" : "Close window"],
+    });
+    await said;
+    return false;
   }
   if (process.platform !== "win32") return false;
   const script = `Add-Type -AssemblyName PresentationFramework; [Windows.MessageBox]::Show('${text}', '${title}', 'YesNo', 'Warning', 'No')`;
   const result = await run(POWERSHELL, ["-NoProfile", "-NonInteractive", "-Command", script], { timeout: 120_000 });
   return result.code === 0 && result.stdout.trim() === "Yes";
+}
+
+/** Only the choice requested by the page has a deadline. The menu can stay open. */
+const ACCESS_WAIT = 120_000;
+
+class AccessWindow {
+  constructor(access) {
+    this.access = access;
+    this.result = "ready";
+    this.pending = null;
+    this.id = "";
+  }
+
+  look() {
+    const next = this.access.question?.what === "access" ? this.access.question : null;
+    if (this.closed || next === this.pending) return;
+    clearTimeout(this.timer);
+    this.pending = next;
+    this.id = next ? randomUUID() : "";
+    if (!next) {
+      if (this.result === "open") this.result = "ready";
+      return;
+    }
+    this.result = "open";
+    this.timer = setTimeout(() => this.expire(next), ACCESS_WAIT).unref();
+  }
+
+  expire(pending) {
+    if (this.closed || this.access.question !== pending) return;
+    this.result = "timeout";
+    this.access.unanswered(pending);
+  }
+
+  // A sleeping computer may get the next message before the timer runs.
+  check() {
+    if (this.pending && this.access.clock() - this.pending.at >= ACCESS_WAIT) this.expire(this.pending);
+  }
+
+  get status() { this.check(); return this.result; }
+  set status(value) { this.result = value; }
+
+  close() {
+    this.closed = true;
+    clearTimeout(this.timer);
+  }
 }
 
 export class Desktop {
@@ -78,6 +132,19 @@ export class Desktop {
     this.typed = { attempt: "", state: "" };
   }
 
+  get working() {
+    return Boolean(this.app && (!this.app.idle || this.app.running.active.length));
+  }
+
+  get busy() {
+    return Boolean(this.attempt || this.working);
+  }
+
+  /** The step of an open connecting when nothing else holds an installer up: that one the person can settle right away. */
+  get connecting() {
+    return this.working ? undefined : this.attempt?.step;
+  }
+
   /** Resolves to false when another desktop app is at work here already. */
   async start() {
     const other = await tell(this.paths, "status", { timeout: 3000 });
@@ -94,6 +161,7 @@ export class Desktop {
       const idle = other.busy === false && !other.update?.holding?.answers;
       if (!idle && !await this.confirmInterruption()) return false;
       const reply = await tell(this.paths, `stop ${JSON.stringify({ pid: other.pid, idle })}`, { timeout: 5000 });
+      if (reply?.error === "busy" && process.platform === "darwin" && this.confirmInterruption === confirmHandover) await this.confirmInterruption();
       if (!reply || reply.error) return false;
     }
     if (served) {
@@ -110,7 +178,13 @@ export class Desktop {
     // One that ends lets go of its place last, and one that hangs keeps it.
     for (let i = 0; (other || served) && i < 100 && await taken(this.paths); i += 1) await new Promise((resolve) => { setTimeout(resolve, 100); });
     this.door = await listen(this.paths, {
-      status: () => ({ host: "desktop", autostart: this.autostart, update: { available: this.newest }, pid: process.pid, version: VERSION, online: Boolean(this.app?.link.up), stopping: Boolean(this.app?.runs.consens.stopping), keptOther: this.app?.runs.projects.made?.keptOther, allowed: this.app?.providers.allowed || [], providers: this.app?.providers.shown() || {}, pairing: this.typed }),
+      // A late answer may have started while Finder was copying the app.
+      replace: request => {
+        if (request?.pid !== process.pid || this.busy) return { error: "busy", connecting: this.connecting };
+        this.finish(0);
+        return { replacing: true };
+      },
+      status: () => ({ host: "desktop", busy: this.busy, connecting: this.connecting, parent: process.ppid, autostart: this.autostart, update: { available: this.newest }, pid: process.pid, version: VERSION, online: Boolean(this.app?.link.up), stopping: Boolean(this.app?.runs.consens.stopping), keptOther: this.app?.runs.projects.made?.keptOther, allowed: this.app?.providers.allowed || [], providers: this.app?.providers.shown() || {}, pairing: this.typed }),
       login: () => { this.app?.providers.login(); return { started: Boolean(this.app) }; },
       logout: async () => ({ revoked: this.app ? await this.app.logout() : false }),
       refresh: async () => { await this.app?.providers.seen(); return {}; },
@@ -163,7 +237,7 @@ export class Desktop {
         paths: this.paths, device: this.device, drivers: this.drivers, log: this.log, openPage: (url) => this.open(url),
         // The app holds the computer awake itself, which costs no further program.
         awake: { hold: () => () => {} },
-        terminal: false,
+        terminal: false, windows: access => new AccessWindow(access),
         onChange: () => this.tell(), onWelcome: ({ version }) => this.welcome(version), onBye: (reason) => this.bye(reason), ...this.options,
       });
       this.app.start();
@@ -255,6 +329,7 @@ export class Desktop {
 
   state() {
     const { app, attempt } = this;
+    app?.windows.check();
     const connection = this.connection();
     return {
       version: VERSION, language: language(), connection, account: this.device?.account || "", revoked: !this.device && this.revoked,
@@ -273,9 +348,9 @@ export class Desktop {
         return { chat, request, provider, since: startedAt, title: temporary ? "" : title || "", waiting: waits(run) };
       }),
       // What the person can decide here (app.mjs `local`), and how the last thing they decided went.
-      person: app ? { ...app.local(), device: app.device.id } : null, decided: this.decided,
+      person: app ? { ...app.local(), device: app.device.id, access_request: app.windows.id } : null, decided: this.decided,
       limited: connection !== "limited" ? null : this.limit(),
-      pairing: attempt && { id: attempt.id, step: attempt.step, account: attempt.account, browser: attempt.browser, error: attempt.error },
+      pairing: attempt && { id: attempt.id, step: attempt.step, account: attempt.account, browser: attempt.browser, number: attempt.number, folders: attempt.folders, error: attempt.error },
       newest: this.newest, shown: this.shown,
     };
   }
@@ -317,7 +392,7 @@ export class Desktop {
     const [command, value, request, confirmation] = String(line).trim().split(" ");
     if (command === "person") return this.person(JSON.parse(String(line).trim().slice(7)));
     if (command === "confirm") return this.confirm(value, request, confirmation);
-    if (command === "decline") return this.attempt?.id === value && this.decline();
+    if (command === "decline") return this.attempt?.id === value && this.decline(request === "window" ? "window" : "");
     if (command === "autostart") {
       this.autostart = value === "on" ? true : value === "off" ? false : null;
       return;
@@ -345,6 +420,9 @@ export class Desktop {
   async person(request) {
     const { app, device } = this;
     if (!device) return { error: "over" };
+    app?.windows.check();
+    if (request?.access_request && request.access_request !== app?.windows.id) return { error: "over" };
+    if (app?.windows.id && request?.do === "decline" && !request.id) app.windows.status = "cancelled";
     const access = app ? null : accessOf(this.paths, device);
     const now = app ? await app.person(request) : { error: await decideHere({ access, paths: this.paths }, request), ...access.local(), ...besides({ access, paths: this.paths }, request), holds: [] };
     this.decided = { do: String(request?.do || ""), error: now.error, count: (this.decided?.count || 0) + 1 };
@@ -360,7 +438,10 @@ export class Desktop {
     }
     if (this.attempt?.step === "browser") return this.open(this.attempt.url);
     if (this.attempt && this.attempt.step !== "failed") return undefined;
-    const arrival = new Arrival({ base: this.base, ...(this.options.lifetime ? { lifetime: this.options.lifetime } : {}) });
+    const arrival = new Arrival({
+      base: this.base, lifetime: this.options.lifetime,
+      onExpire: () => { if (this.attempt?.arrival === arrival) this.cancelPairing(false, "timeout"); },
+    });
     return this.pairing({ arrival, step: "browser" }, async (now) => {
       const url = await arrival.start();
       now({ url });
@@ -402,7 +483,22 @@ export class Desktop {
       const pending = pair({
         paths: this.paths, code: code || "-", verifier, base: this.base, ask: async () => null,
         current: () => this.attempt === attempt,
-        confirm: (account, browser) => (this.attempt === attempt ? new Promise((resolve) => { now({ step: "confirm", account, browser: typed ? "" : browser, decide: resolve }); }) : false),
+        superseded: () => { if (this.attempt === attempt) attempt.decide(false); },
+        showFolders: true, reason: () => attempt.reason,
+        confirm: async (account, browser, { number, folders, report }) => {
+          if (this.attempt !== attempt) return false;
+          if (arrival && !arrival.matches(code, account, number)) {
+            attempt.reason = "mismatch";
+            return false;
+          }
+          // Whoever gives up on the page must not be asked here any longer.
+          const wanted = setInterval(() => report("window").catch(error => {
+            if (GONE.includes(error.code) && attempt.step === "confirm" && this.attempt === attempt) this.cancelPairing();
+          }), this.options.ask || ASK_MS);
+          try {
+            return await new Promise(resolve => now({ step: "confirm", account, folders, browser: typed ? "" : browser, number: typed ? "" : number, decide: resolve }));
+          } finally { clearInterval(wanted); }
+        },
       });
       attempt.pending = pending;
       const device = await pending;
@@ -411,7 +507,7 @@ export class Desktop {
       if (this.attempt !== attempt) return;
       if (!device) {
         this.attempt = null;
-        arrival?.settle({ over: true });
+        arrival?.settle();
       } else {
         const paired = await this.next(async () => {
           if (this.attempt !== attempt || this.device?.token !== previous?.token || !connectedAs(this.paths, device)) {
@@ -429,7 +525,7 @@ export class Desktop {
           }
           try {
             // Connected anew somewhere else meanwhile: that one goes on, and what was chosen here is over.
-            if (!beginAccess(this.paths, device, attempt.level, typed ? null : device.browser)) throw Object.assign(new Error("replaced"), { code: "network" });
+            if (!beginAccess(this.paths, device, attempt.level, typed ? null : device.browser, attempt.consent)) throw Object.assign(new Error("replaced"), { code: "network" });
             this.set("paused", false);
           } catch (error) {
             // Without what was chosen there is no connection either: nobody would know what holds.
@@ -448,10 +544,10 @@ export class Desktop {
         });
         if (!paired) return;
         over("done");
-        arrival?.settle({ to: `${this.base}/app?connect=done` });
+        arrival?.settle();
       }
     } catch (error) {
-      arrival?.settle({ over: true });
+      arrival?.settle();
       if (this.attempt !== attempt) return;
       over(PAIR_ERRORS.includes(error.code) ? error.code : "network");
       if (error.code === "over") this.attempt = null;
@@ -463,26 +559,32 @@ export class Desktop {
 
   confirm(level, id, confirmation) {
     if (this.attempt?.step !== "confirm" || this.attempt.id !== id) return;
-    if (!["own", "folder", "all"].includes(level) || (level === "all" && confirmation !== "confirmed")) return;
+    if (!["own", "folder", "all"].includes(level)) return;
+    const digits = this.attempt.number?.replace(" ", "") || "";
+    const expected = level === "all" ? (digits ? "confirmed-2:" + digits : "confirmed-2") : digits;
+    if ((confirmation || "") !== expected) return;
+    if (this.attempt.arrival && !this.attempt.arrival.live()) return this.decline();
     this.attempt.step = "connecting";
     this.attempt.level = level;
+    this.attempt.consent = level === "all" ? 2 : 0;
     this.tell();
     this.attempt.decide(true);
   }
 
   /** Also closes the window after an error, and takes back an attempt that still waits for the browser. */
-  decline() {
-    this.cancelPairing(true);
+  decline(reason) {
+    this.cancelPairing(true, reason);
   }
 
   // A disconnect also ends a yes whose answer is still on its way.
-  cancelPairing(dismissError = false) {
+  cancelPairing(dismissError = false, reason = "cancelled") {
     const { attempt } = this;
     if (!attempt || (!dismissError && attempt.step === "failed")) return;
     this.attempt = null;
+    attempt.reason = reason || "cancelled";
     if (attempt.typed?.state === "open") attempt.typed.state = "declined";
     attempt.decide(false);
-    attempt.arrival?.settle({ over: true });
+    attempt.arrival?.settle();
     this.tell();
   }
 

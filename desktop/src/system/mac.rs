@@ -57,12 +57,17 @@ pub fn prepare_quiet_window<T>(events: &mut EventLoop<T>) {
     prepare_stay(events);
 }
 
-/// Under the menu bar on the right, where the system puts what it has to say. It stays above other windows, because nothing in the Dock would bring it back.
-pub fn show_quietly<T>(window: &Window, target: &EventLoopWindowTarget<T>, size: LogicalSize<f64>) {
+/// Keep the number in the browser visible on the left.
+pub fn beside<T>(window: &Window, target: &EventLoopWindowTarget<T>, size: LogicalSize<f64>) {
     if let Some(screen) = target.primary_monitor() {
         let (at, wide) = (screen.position().to_logical::<f64>(screen.scale_factor()), screen.size().to_logical::<f64>(screen.scale_factor()));
         window.set_outer_position(LogicalPosition::new(at.x + wide.width - size.width - 16.0, at.y + 48.0));
     }
+}
+
+/// It stays above other windows, because nothing in the Dock would bring it back.
+pub fn show_quietly<T>(window: &Window, target: &EventLoopWindowTarget<T>, size: LogicalSize<f64>) {
+    beside(window, target, size);
     if let Some(window) = native(window) {
         window.setLevel(NSFloatingWindowLevel);
         window.orderFrontRegardless();

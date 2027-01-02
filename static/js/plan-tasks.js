@@ -384,14 +384,15 @@
     // Under a Git condition a run takes nothing over from its chat, so Full auto would not help there.
     function asksText() {
       const { project, conditional } = state;
-      if (project.access === "all") return "";
+      const current = item?.chat && App.connect.project(App.connect.chatId(target()?.device, item.chat));
+      if (!conditional && !current?.auto_off && lane()?.fullAuto) return t("Full auto is on for this computer. Commands and addresses won’t need your approval.");
+      if (project.access === "all" && !current?.auto_off) return "";
       const waits = t("If a step needs your yes, the task waits for you for 40 minutes.");
       if (project.access !== "folder") return waits;
       const early = t("What it runs can give up sooner and fail.");
       const { device } = target() || {};
       if (conditional || !App.connectAccess.wouldAsk(device, project.access)) return `${waits} ${early}`;
-      const now = item?.chat && App.connect.project(App.connect.chatId(device, item.chat));
-      if (now?.auto && now.id === project.id && now.access === project.access) return t("Full auto is on in its chat, so nobody is asked.");
+      if (current?.auto && current.id === project.id && current.access === project.access) return t("Full auto is on in its chat, so nobody is asked.");
       return `${waits} ${early} ${t("If it should run without you, switch on “Full auto” at the folder button in its chat.")}`;
     }
 
@@ -409,7 +410,7 @@
           chosen: is("folder", one.id), run: pick("folder", one.id, one.name) }));
       }
       if (own.most === "all") {
-        list.append(choice({ key: "all", mark: icon(COMPUTER, "wc-choice-mark"), name: t("Whole computer"), note: t("Works everywhere and doesn’t ask first."), chosen: is("all"), disabled: state.conditional, run: pick("all") }));
+        list.append(choice({ key: "all", mark: icon(COMPUTER, "wc-choice-mark"), name: t("Whole computer"), note: t("Full auto is on by default. You can turn it off for this chat."), chosen: is("all"), disabled: state.conditional, run: pick("all") }));
       }
       const what = reaches ? "folder" : "access";
       const more = button("wc-choice is-more", "", () => App.connectAccess.askThere(device, what, "folder"));
@@ -603,7 +604,8 @@
     view.where.hidden = Boolean(item?.over);
     // Said before somebody relies on it, and gone as soon as the switch is on.
     const { access } = proposal.project;
-    const asks = !item?.over && !item?.if_changed && !App.connect.project(view.chatId)?.auto && App.connectAccess.wouldAsk(proposal.device, access, plan);
+    const current = App.connect.project(view.chatId);
+    const asks = !item?.over && !item?.if_changed && !current?.auto && (current?.auto_off || !App.connectAccess.of(proposal.device)?.fullAuto) && App.connectAccess.wouldAsk(proposal.device, access, plan);
     view.asks.textContent = asks ? t("Full auto is off in this chat. If a step needs your yes, the run waits for you and can fail meanwhile. If it should run without you, switch on “Full auto” at the folder button.") : "";
     view.asks.hidden = !asks;
     const schedule = item ? App.planSchedules.rhythmText(item) : scheduleText(scheduleOf(proposal.when), proposal.zone);

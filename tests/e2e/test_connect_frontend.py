@@ -8,6 +8,7 @@ provider or Firestore.
 import json
 import os
 import re
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
@@ -131,6 +132,7 @@ class Computer:
     def __init__(self, *devices, chats=(), turns=None, access=("claude", "chatgpt"), saved=(), consent=True, apps=None, mail=False):
         self.saved, self.consent, self.apps = list(saved), consent, apps or {}
         self.devices, self.chats, self.turns, self.access = list(devices), list(chats), dict(turns or {}), access
+        self.step = self.reason = ""
         self.pairing, self.calls, self.uploads, self.notes, self.help, self.mail = "waiting", [], [], [], False, mail
 
     def routes(self):
@@ -159,7 +161,10 @@ class Computer:
         if path.endswith("/setup-mail"):
             return _json(route, {"status": "sent"})
         if "/pairings/" in path:
-            return _json(route, {"status": self.pairing, "device_id": self.devices[-1]["id"] if self.pairing == "connected" else None})
+            if method == "DELETE" or self.reason:
+                self.pairing = "expired"
+            return _json(route, {"status": self.pairing, "device_id": self.devices[-1]["id"] if self.pairing == "connected" else None,
+                                 **({"step": self.step} if self.step else {}), **({"reason": self.reason} if self.reason else {})})
         found = next((item for item in self.devices if item["id"] == path.split("/")[4]), None)
         if path.endswith("/login"):
             found["providers"]["chatgpt"] = provider("chatgpt", "signing_in")
@@ -1288,7 +1293,19 @@ def test_a_line_that_ran_out_is_replaced_with_one_press(browser, phase4_server):
         context.close()
 
 
-CALL = "x" * 20 + "Ab9_-" * 5
+CALL = "a1" * 32
+
+
+def opened():
+    return f"&opened={int(time.time() * 1000)}"
+
+
+def desktop_reply(route, asked, server):
+    """The app itself: it takes the code and sends the browser back to consens."""
+    got = parse_qs(urlsplit(route.request.url).query)
+    asked.append([got["state"][0], got["code"][0]])
+    assert route.request.method == "GET" and re.fullmatch("[0-9a-f]{64}", got["check"][0])
+    route.fulfill(status=303, headers={"Location": f"{server}/app?connect=done&state={CALL}"})
 
 
 @pytest.mark.parametrize("query, port", [
@@ -1306,12 +1323,11 @@ def test_the_program_gets_its_code_and_nobody_else(browser, phase4_server, query
     asked = []
 
     def program(route):
-        asked.append(route.request.url)
-        route.fulfill(status=302, headers={"Location": f"{phase4_server}/app?connect=done"})
+        desktop_reply(route, asked, phase4_server)
 
     # The program itself: the one address outside of consens this may reach.
     started = "sessionStorage.setItem('seen', (sessionStorage.getItem('seen') || '') + location.search);"
-    context, page = open_app(browser, phase4_server, computer, path=f"/app?{query}", before=started,
+    context, page = open_app(browser, phase4_server, computer, path=f"/app?{query}" + opened(), before=started,
                              extra=lambda page: page.route(re.compile(r"^http://127\.0\.0\.1:52431/"), program),
                              ready="() => App.connect?.status() === 'ready'")
     dialog = page.locator("#connectDialog")
@@ -1319,26 +1335,28 @@ def test_the_program_gets_its_code_and_nobody_else(browser, phase4_server, query
         assert page.evaluate("location.search") == ""
         if not port:
             page.wait_for_timeout(800)
+            expect(dialog).to_contain_text("Verbindungsanfrage")
             assert not asked and not [path for _, path in computer.calls if path.endswith("/pairings")]
-            expect(dialog).to_have_count(0)
+            expect(dialog).to_have_attribute("data-view", "expired")
             return
-        # The address came from nowhere this browser knows of: nothing leaves before the click.
-        expect(dialog.get_by_role("heading")).to_have_text("Diesen Mac mit consens verbinden?")
+        expect(dialog.locator("#connectTitle")).to_be_focused()
+        page.keyboard.press("Enter")
+        expect(dialog.get_by_role("heading")).to_have_text("Mit der consens-App fortfahren?")
         page.wait_for_timeout(300)
         assert not asked and not [path for _, path in computer.calls if path.endswith("/pairings")]
         shot(page, "einrichtung-nachfrage-desktop-hell")
         computer.devices.append(device())
         computer.pairing = "connected"
-        dialog.get_by_role("button", name="Diesen Mac verbinden").click()
+        dialog.get_by_role("button", name="Konto bestätigen").click()
         expect(dialog.get_by_role("heading")).to_have_text("Alles bereit", timeout=9000)
-        assert asked == [f"http://127.0.0.1:52431/pair?code=K7RQM-4WXTH&state={CALL}"]
+        assert asked == [[CALL, "K7RQM-4WXTH"]]
         assert page.evaluate("location.pathname + location.search") == "/app"
     finally:
         context.close()
 
 
 @pytest.mark.parametrize("change", ["", "at: Date.now() - 16 * 60000", "uid: 'account-b'"], ids=["just-loaded", "long-ago", "other-account"])
-def test_whoever_has_just_loaded_the_program_is_not_asked_again(browser, phase4_server, change):
+def test_confirm_the_app_and_account_after_opening_the_download(browser, phase4_server, change):
     computer = Computer(apps=APPS)
     asked = []
 
@@ -1347,7 +1365,7 @@ def test_whoever_has_just_loaded_the_program_is_not_asked_again(browser, phase4_
         route.fulfill(status=200, content_type="text/html", body="<title>consens</title>")
 
     def call():
-        page.goto(f"{phase4_server}/app?connect=desktop&port=52431&state={CALL}", wait_until="commit")
+        page.goto(f"{phase4_server}/app?connect=desktop&port=52431&state={CALL}{opened()}", wait_until="commit")
 
     context, page = open_app(browser, phase4_server, computer, extra=lambda page: page.route(re.compile(r"^http://127\.0\.0\.1:52431/"), program))
     serve_download(page)
@@ -1361,18 +1379,14 @@ def test_whoever_has_just_loaded_the_program_is_not_asked_again(browser, phase4_
             page.evaluate(f"""() => {{ const key = 'consensio.connectStart.v1';
               localStorage.setItem(key, JSON.stringify({{ ...JSON.parse(localStorage.getItem(key)), {change} }})); }}""")
         call()
-        if not change:
-            page.wait_for_url(re.compile(r"^http://127\.0\.0\.1:52431/"))
-            # Once: the next address may be somebody else's.
-            call()
-        expect(dialog.get_by_role("heading")).to_have_text("Diesen Mac mit consens verbinden?")
+        expect(dialog.get_by_role("heading")).to_have_text("Mit der consens-App fortfahren?")
         dialog.get_by_role("button", name="Abbrechen").click()
         expect(dialog).to_be_hidden()
         page.reload()
         page.wait_for_function("() => App.connect?.fresh() === true")
         page.wait_for_timeout(300)
         expect(page.locator("#connectDialog[open]")).to_have_count(0)
-        assert len(asked) == (0 if change else 1)
+        assert not asked
         assert len([path for _, path in computer.calls if path.endswith("/pairings")]) == len(asked)
     finally:
         context.close()
@@ -1384,11 +1398,11 @@ def test_a_guest_logs_in_first_and_the_program_goes_on(browser, phase4_server):
     asked = []
 
     def program(route):
-        asked.append(route.request.url)
-        route.fulfill(status=200, content_type="text/html", body="<title>consens</title>")
+        desktop_reply(route, asked, phase4_server)
+        computer.reason = "cancelled"
 
     signed_in = "if (sessionStorage.getItem('in')) window.__E2E_INITIAL_UID = 'account-a';"
-    context, page = open_app(browser, phase4_server, computer, path=f"/app?connect=desktop&port=52431&state={CALL}", uid=None, before=signed_in,
+    context, page = open_app(browser, phase4_server, computer, path=f"/app?connect=desktop&port=52431&state={CALL}{opened()}", uid=None, before=signed_in,
                              extra=lambda page: page.route(re.compile(r"^http://127\.0\.0\.1:52431/"), program), ready="() => true")
     try:
         expect(page.get_by_text("Melde dich an, um deinen Computer zu verbinden.")).to_be_visible()
@@ -1396,9 +1410,9 @@ def test_a_guest_logs_in_first_and_the_program_goes_on(browser, phase4_server):
         shot(page, "einrichtung-erst-anmelden-desktop-hell")
         page.evaluate("sessionStorage.setItem('in', '1')")
         page.reload(wait_until="commit")
-        page.locator("#connectDialog").get_by_role("button", name="Diesen Mac verbinden").click()
-        page.wait_for_url(re.compile(r"^http://127\.0\.0\.1:52431/"))
-        assert asked == [f"http://127.0.0.1:52431/pair?code=K7RQM-4WXTH&state={CALL}"]
+        page.locator("#connectDialog").get_by_role("button", name="Konto bestätigen").click()
+        expect(page.locator("#connectDialog")).to_contain_text("Verbindung nicht abgeschlossen")
+        assert asked == [[CALL, "K7RQM-4WXTH"]]
     finally:
         context.close()
 
@@ -1414,8 +1428,11 @@ def test_desktop_return_reports_an_unavailable_status_instead_of_opening_another
     context, page = open_app(browser, phase4_server, Computer(device()), path="/app?connect=done", before=stored,
                              extra=lambda page: page.route("**/agent/connect/pairings/p1", unavailable))
     try:
-        expect(page.locator("#appToasts")).to_contain_text("Wir konnten die Verbindung nicht bestätigen.", timeout=9000)
-        expect(page.locator("#connectDialog[open]")).to_have_count(0)
+        dialog = page.locator("#connectDialog[open]")
+        expect(dialog).to_contain_text("Wir konnten die Verbindung nicht bestätigen.", timeout=9000)
+        shot(page, "desktop-uncertain")
+        dialog.get_by_role("button", name="Verbindungen öffnen").click()
+        expect(page.locator("#ownPlansSettings")).to_be_visible()
         assert len(checked) == 3
     finally:
         context.close()
@@ -2195,6 +2212,7 @@ def test_limits_say_from_when_they_are(browser, phase4_server, view):
             open_limits(page)
         else:
             page.evaluate("() => App.sidebarQuota.setOpen(true, { trigger: document.querySelector('.agent-model-picker .model-picker-display') })")
+        expect(page.locator("#sidebarQuota .limits-source")).to_have_count(3)
         _own, chatgpt, claude = limits(page)
         assert all(re.search(r"Stand ", words) for words in about(page)[1:])
         assert chatgpt[-1] == claude[-1] == "MacBook Pro ist nicht erreichbar."

@@ -14,6 +14,7 @@ import path from "node:path";
 
 import { MAC, WINDOWS } from "./computer_source.mjs";
 import { privateDir, writePrivate } from "./paths.mjs";
+import { prompting, promptFile } from "./local_prompt.mjs";
 import { childEnv } from "./policy.mjs";
 import { POWERSHELL, run as execute } from "./process.mjs";
 
@@ -98,8 +99,8 @@ const boot = (file) => [
 
 export class Computer {
   /** `closed`: hosts of pages the AI never presses anything on, as those of consens itself are. */
-  constructor({ dir, closed = [], platform = process.platform, log = () => {}, command = null, run = execute, times = {} }) {
-    Object.assign(this, { dir, closed, platform, log, command, run, times: { idle: IDLE, up: COMES_UP, answers: ANSWERS, ...times } });
+  constructor({ dir, desktop = 0, closed = [], platform = process.platform, log = () => {}, command = null, run = execute, times = {} }) {
+    Object.assign(this, { dir, desktop, closed, platform, log, command, run, times: { idle: IDLE, up: COMES_UP, answers: ANSWERS, ...times } });
     this.count = 0;
     /** The chat that has mouse and keyboard now, for there is one of each. */
     this.holder = null;
@@ -134,7 +135,7 @@ export class Computer {
     if (!this.there) throw new NoHands("not_here");
     if (this.hands) return this.hands.ready;
     const { program, args, first } = this.begins();
-    const child = spawn(program, args, { cwd: os.homedir(), env: childEnv(), stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
+    const child = spawn(program, args, { cwd: os.homedir(), env: { ...childEnv(), CONSENS_PROMPT: promptFile(this.dir), CONSENS_DESKTOP_PID: String(this.desktop) }, stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
     const hands = { child, waiting: new Map(), rest: "", said: "" };
     this.hands = hands;
     const over = (code) => {
@@ -207,7 +208,9 @@ export class Computer {
     clearTimeout(this.timer);
     const cut = () => { this.unsure = true; this.quit("SIGKILL"); };
     try {
+      if (prompting(this.dir)) throw new NoHands("persons", "consens");
       await this.start();
+      if (prompting(this.dir)) throw new NoHands("persons", "consens");
       if (gone?.aborted) throw new NoHands("ended");
       gone?.addEventListener("abort", cut, { once: true });
       return await this.send(what, more);

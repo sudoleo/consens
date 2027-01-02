@@ -252,3 +252,80 @@ test("the replacement worker only announces the failed version and time", async 
   const { server } = await computer(t, { link: { update: () => ({ ...update, pending: true, extra: "private" }) } });
   assert.deepEqual(server.hellos[0].update, update);
 });
+
+test("the dialog can recheck Claude despite unchanged files and a recent signed-out status", async t => {
+  const { app, server, drivers } = await computer(t);
+  const claude = drivers.claude;
+  const ready = await claude.look();
+  claude.look = async () => ({ state: "signed_out", detail: "signed_out" });
+  await app.providers.refresh("claude");
+  assert.equal(server.hellos[0].installs, 4);
+  const check = () => server.ask("POST", "/providers/claude/check", {});
+  assert.equal((await check()).json.state, "signed_out");
+  // The keychain can change before an older status command finishes.
+  const stale = Promise.withResolvers();
+  claude.look = () => stale.promise;
+  const earlier = app.providers.refresh("claude");
+  claude.look = async () => ready;
+  const result = app.api.checkClaude();
+  stale.resolve({ state: "signed_out", detail: "signed_out" });
+  await earlier;
+  await result;
+  assert.equal(app.providers.shown().claude.state, "ready");
+  assert.equal((await check()).json.state, "ready");
+  assert.equal(app.providers.shown().claude.models[0].id, ready.models[0].id);
+  app.providers.restrict(["chatgpt"]);
+  assert.equal((await check()).status, 403);
+});
+
+test("an older dialog can start and reopen a switch without replacing the active account", async t => {
+  const { app, server, drivers } = await computer(t);
+  const old = app.providers.shown().chatgpt;
+  const waiting = Promise.withResolvers();
+  let reopened = 0;
+  drivers.chatgpt.login = async tell => { tell("signing_in"); await waiting.promise; };
+  drivers.chatgpt.reopen = async () => { reopened++; };
+  try {
+    server.tell({ t: "login", provider: "chatgpt" });
+    await until(() => app.providers.shown().chatgpt.pending);
+    const { pending, ...visible } = app.providers.shown().chatgpt;
+    assert.deepEqual(visible, old);
+    server.tell({ t: "login", provider: "chatgpt" });
+    await until(() => reopened === 1);
+    app.providers.cancelLogin(pending);
+    assert.equal(app.providers.shown().chatgpt.state, "ready");
+    assert.equal(app.providers.shown().chatgpt.account, old.account);
+  } finally {
+    waiting.resolve();
+  }
+});
+
+test("cancel the exact sign-in, reopen it or start again without a previous account", async t => {
+  const { app, server, drivers } = await computer(t);
+  await app.providers.logout();
+  let reopened = 0;
+  const driver = drivers.chatgpt;
+  const waiting = Promise.withResolvers();
+  driver.login = async tell => { tell("signing_in"); await waiting.promise; };
+  driver.reopen = async () => { reopened++; };
+  const id = "a".repeat(32), other = "b".repeat(32);
+  const act = (action, attempt = id) => server.ask("POST", "/providers/chatgpt/login", { action, id: attempt });
+  assert.equal((await act("start", "bad")).status, 422);
+  await act("cancel", "c".repeat(32));
+  assert.equal((await act("start", "c".repeat(32))).status, 409);
+  assert.equal(app.providers.shown().chatgpt.state, "signed_out");
+  assert.equal((await act("start")).status, 202);
+  assert.equal(app.providers.shown().chatgpt.pending, id);
+  await act("reopen");
+  assert.equal(reopened, 1);
+  await act("cancel");
+  assert.equal(app.providers.shown().chatgpt.state, "signed_out");
+  await act("start", other);
+  await act("cancel");
+  assert.equal(app.providers.shown().chatgpt.pending, other);
+  await act("cancel", other);
+  waiting.resolve();
+  await act("reopen");
+  assert.equal(app.providers.shown().chatgpt.state, "signed_out");
+  assert.equal(reopened, 1);
+});

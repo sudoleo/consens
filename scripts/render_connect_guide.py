@@ -55,7 +55,7 @@ WINDOWS = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML,
 IPHONE = ("Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 "
           "(KHTML, like Gecko) Version/19.0 Mobile/15E148 Safari/604.1")
 CHAT = "1" * 32
-# Beside the line and in the terminal: the page makes a new one in every browser.
+# Beside the line: the page makes a new one in every browser.
 NUMBER = "2419 3953"
 TALK = {
     "de": ("Was packe ich für drei Tage Lissabon im März ein?",
@@ -323,6 +323,9 @@ class Shots:
             save(rounded(page.screenshot(clip=around), 26), name, self.keep)
 
     def window(self, name, system, language, theme):
+        save(self.window_picture(system, language, theme), name, self.keep)
+
+    def window_picture(self, system, language, theme):
         words = dict((key, (de, en)) for key, de, en in re.findall(
             r'^\s*(\w+): "((?:[^"\\]|\\.)*)", "((?:[^"\\]|\\.)*)";', (self.desktop / "src/words.rs").read_text("utf-8"), re.M))
         own = "Mac" if system == "mac" else "PC"
@@ -330,11 +333,12 @@ class Shots:
         def say(key):
             return json.loads(f'"{words[key][0 if language == "de" else 1]}"').replace("{}", own)
 
-        view = {"title": say("connect_title"), "text": "", "name": "name@example.com", "code": "", "quote": "", "to_the_end": "",
-                "choices": [{"title": say(f"level_{level}"), "text": say(f"level_{level}_text"), "command": level} for level in ("all", "folder", "own")],
-                "facts": [], "button": {"text": say("connect"), "command": "all"}, "more": None, "busy": False, "careful": False,
-                "cancel": {"text": say("cancel"), "command": "x"}}
-        context = self.browser.new_context(viewport={"width": 420, "height": 700}, device_scale_factor=SCALE, color_scheme=theme)
+        view = {"title": say("connect_title"), "text": say("compare"), "name": "name@example.com", "code": "9470 9092",
+                "choices": [{"title": say(f"level_{level}"), "text": say("pair_all_text" if level == "all" else f"level_{level}_text"), "command": level} for level in ("own", "folder", "all")],
+                "full_access": [say("pair_full"), say("access_all")],
+                "facts": [{"icon": "browser", "text": ("Mac, Safari" if system == "mac" else "Windows, Edge") + "\n" + say("also_allowed")}],
+                "button": {"text": say("match_account"), "command": ""}, "cancel": {"text": say("cancel"), "command": "x"}}
+        context = self.browser.new_context(viewport={"width": 420, "height": 940}, device_scale_factor=SCALE, color_scheme=theme)
         try:
             page = context.new_page()
             platform = "MacIntel" if system == "mac" else "Win32"
@@ -344,24 +348,24 @@ class Shots:
             page.add_style_tag(content=FRAME)
             page.evaluate("mac => document.body.insertAdjacentHTML('afterbegin', mac)", LIGHTS if system == "mac" else BAR)
             page.wait_for_timeout(200)
-            save(page.locator("body").screenshot(omit_background=True), name, self.keep)
+            page.locator(".go:disabled").wait_for()
+            assert not page.locator(".choice[aria-checked=true]").count()
+            return page.locator("body").screenshot(omit_background=True)
         finally:
             context.close()
 
     def terminal(self, name, system, language, theme):
         german, mac = language == "de", system == "mac"
         script = (self.root / f"connect/install.{'sh' if mac else 'ps1'}").read_text("utf-8")
-        said = re.findall(r"""^ +say (['"])(.+?)\1 (['"])(.+?)\3$""", script, re.M | re.I)[:2]
+        said = re.findall(r"""^ +say (['"])(.+?)\1 (['"])(.+?)\3$""", script, re.M | re.I)[:1]
         words = (self.root / "connect/text.mjs").read_text("utf-8")
-        asked = [re.search(rf'"pair\.{key}": \[\s*("(?:[^"\\]|\\.)*"),\s*("(?:[^"\\]|\\.)*")', words) for key in ("confirm", "browser")]
-        if len(said) != 2 or not all(asked):
+        asked = [re.search(rf'"pair\.{key}": \[\s*("(?:[^"\\]|\\.)*"),\s*("(?:[^"\\]|\\.)*")', words) for key in ("next", "done")]
+        if len(said) != 1 or not all(asked):
             raise SystemExit("The installer or the program words its questions differently now.")
         typed = self.t.setup_lines("K7RQM-4WXTH")[system]
         prompt = "name@MacBook-Pro ~ % " if mac else r"PS C:\Users\name> "
         shown = [prompt + typed, *(line[1 if german else 3] for line in said),
-                 # What the AI may work with comes last and is a list of its own: the step names it.
-                 *(json.loads(question[1 if german else 2]).replace("{account}", "name@example.com").replace("{number}", NUMBER)
-                   .replace("{name}", "Mac, Safari" if mac else "Windows, Edge") + ("j" if german else "y") for question in asked)]
+                 *(json.loads(question[1 if german else 2]) for question in asked)]
         text = html.escape("\n".join(shown))
         context = self.browser.new_context(viewport={"width": 420, "height": 700}, device_scale_factor=SCALE, color_scheme=theme)
         try:
@@ -389,7 +393,7 @@ BAR = ('<div class="bar">consens<svg viewBox="0 0 10 10" fill="none" stroke="cur
 # Terminal follows the look of the Mac, PowerShell is dark in either.
 TERMINAL = """
 body { margin: 0; }
-main { position: relative; box-sizing: border-box; width: 420px; min-height: 540px; overflow: hidden; border-radius: 8px; background: #0c0c0c; color: #e6e6e6; }
+main { position: relative; box-sizing: border-box; width: 420px; min-height: 280px; overflow: hidden; border-radius: 8px; background: #0c0c0c; color: #e6e6e6; }
 .mac main { border-radius: 26px; background: light-dark(#fff, #1e1e1e); color: light-dark(#1c1c1e, #ececec); }
 header { display: flex; align-items: center; height: 36px; background: #2b2b2b; font: 12px "Segoe UI", system-ui; }
 header b { display: flex; align-items: center; align-self: end; height: 29px; margin-left: 8px; padding: 0 14px; border-radius: 7px 7px 0 0; background: #0c0c0c; font-weight: 400; }

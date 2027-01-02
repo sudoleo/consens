@@ -11,7 +11,13 @@ mod mac_menu;
 #[cfg(target_os = "macos")]
 mod mac_move;
 #[cfg(target_os = "macos")]
+mod mac_progress;
+#[cfg(target_os = "macos")]
 pub use mac::*;
+#[cfg(target_os = "macos")]
+pub use mac_move::service_unavailable;
+#[cfg(target_os = "macos")]
+pub use mac_progress::{PROGRESS, run as show_progress};
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]
@@ -54,4 +60,4 @@ impl Picture {
 #[cfg(all(feature = "picture", target_os = "macos"))]
 mod picture;
 #[cfg(all(feature = "picture", target_os = "macos"))]
-pub use picture::{Picture, picture_of_menu};
+pub use picture::{Picture, picture_of_menu, picture_of_progress};

@@ -8,6 +8,7 @@
  * `commands` says how commands run:
  *   ""           not at all
  *   "contained"  in the provider's own sandbox, without a question
+ *   "confined"   only in the sandbox, with no way to request an exception
  *   "asks"       with the user's rights, each after a yes (asking.mjs)
  *   "free"       with the user's rights, on "all" only
  *
@@ -313,7 +314,7 @@ export function claudeSettings({ workspace, tmp, home = os.homedir(), commands: 
       enabled: commands,
       failIfUnavailable: commands,
       autoAllowBashIfSandboxed: true,
-      allowUnsandboxedCommands: project,
+      allowUnsandboxedCommands: project && given !== "confined",
       excludedCommands: [],
       filesystem: {
         denyRead: [home, "/tmp", "/private/tmp", "/private/var/folders", "/var/tmp", "/private/var/tmp"],

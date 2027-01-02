@@ -13,6 +13,9 @@
 * { box-sizing: border-box; }
 /* The command must wrap the same way before and after the native window grows to fit it. */
 html { overflow-y: auto; scrollbar-gutter: stable both-edges; background: var(--win); }
+/* With a mouse attached, macOS fills that space with a colour of its own on both sides. A bar without width wraps nothing anew either. */
+.mac { scrollbar-gutter: auto; }
+.mac::-webkit-scrollbar { display: none; }
 body { margin: 0; overflow: hidden; color: var(--ink); font-family: "Segoe UI Variable Text", "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; -webkit-user-select: none; user-select: none; cursor: default; }
 .mac body { font-family: -apple-system, BlinkMacSystemFont, sans-serif; }
 button { all: unset; box-sizing: border-box; cursor: default; }
@@ -44,6 +47,10 @@ html:not(.mac) h1 { font-family: "Segoe UI Variable Display", "Segoe UI", sans-s
 [data-long] .to-the-end { display: block; }
 /* Keep the actions under the same point when the command becomes actionable. */
 [data-long="read"] .to-the-end { visibility: hidden; }
+.folders { margin-top: 14px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; text-align: left; font-size: 13px; line-height: 1.4; }
+.folders strong { font-weight: 600; }
+.folders ul { margin: 4px 0 0; padding: 0; list-style: none; max-height: 5.6em; overflow-y: auto; }
+.folders li { overflow-wrap: anywhere; white-space: pre-wrap; direction: ltr; unicode-bidi: isolate; -webkit-user-select: text; user-select: text; }
 .choices { margin-top: 22px; display: grid; text-align: left; }
 .choice { display: flex; align-items: center; gap: 12px; padding: 11px 2px; border-top: 1px solid var(--line); border-radius: 0; }
 .choice:first-child { border-top: 0; }
@@ -53,14 +60,17 @@ html:not(.mac) h1 { font-family: "Segoe UI Variable Display", "Segoe UI", sans-s
 .choice small { display: block; margin-top: 2px; font-size: 13px; line-height: 1.35; color: var(--dim); }
 .choice svg { width: 21px; height: 21px; visibility: hidden; }
 .choice[aria-checked="true"] svg { visibility: visible; }
+.name ~ .choices .choice[aria-checked="false"] svg { display: none; }
+.name ~ .choices .choice[aria-checked="false"]::after { content: ""; flex: none; width: 17px; height: 17px; margin: 0 1px; border: 1px solid var(--dim); border-radius: 50%; }
 .facts { margin: 20px 4px 0; display: grid; gap: 12px; text-align: left; }
 .fact { display: flex; align-items: center; gap: 12px; font-size: 13.5px; color: var(--dim); }
 .fact span { min-width: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
-.fact.browser span { display: block; white-space: nowrap; text-overflow: ellipsis; }
+.fact.browser span { display: block; }
 .fact svg { width: 21px; height: 21px; color: var(--ink); }
 .go { position: relative; margin-top: 26px; width: 100%; height: 46px; border-radius: 23px; display: grid; place-items: center; font-size: 15px; font-weight: 600; color: var(--btn-text); background: var(--btn); transition: background .12s; }
 .go:hover { background: var(--btn-hover); }
 .go:active { background: var(--btn-press); transition: none; }
+.go:disabled { background: var(--line); color: var(--dim); }
 .go[aria-disabled] { background: var(--btn); }
 .go[aria-busy] span { visibility: hidden; }
 .spin { position: absolute; inset: 0; margin: auto; width: 18px; height: 18px; animation: turn .8s linear infinite; }
@@ -69,7 +79,66 @@ html:not(.mac) h1 { font-family: "Segoe UI Variable Display", "Segoe UI", sans-s
 .cancel:hover { color: var(--ink); }
 .cancel:active { opacity: .6; }
 .go[aria-busy] ~ .cancel { visibility: hidden; }
+[data-access] :is(.go, .cancel) {
+  display: grid; place-items: center; width: 100%; height: 36px; padding: 0 12px; border-radius: 18px;
+  color: var(--ink); background: var(--win); border: 1px solid var(--line); font-size: 14px; font-weight: 500;
+}
+[data-access] :is(.go, .cancel):hover { background: color-mix(in srgb, var(--ink) 5%, var(--win)); }
+[data-access] .go:disabled, [data-access] [aria-disabled] { color: var(--dim); background: var(--win); }
 [data-long="unread"] [aria-disabled] { opacity: .35; }
 
 @media (prefers-reduced-motion: reduce) { .spin { animation-duration: 3s; } * { transition: none !important; } }
 @media (forced-colors: active) { .go { border: 1px solid; } }
+
+[data-pair] .app { width: 42px; height: 42px; border-radius: 12px; }
+[data-pair] .app svg { width: 25px; }
+[data-pair] .brand { display: block; margin-top: 6px; font-size: 15px; letter-spacing: -.035em; }
+[data-pair] h1 { margin-top: 14px; font-size: 22px; text-wrap: balance; }
+[data-pair] .name { font-weight: 600; }
+[data-pair] .facts { margin-top: 6px; }
+[data-pair] .browser { justify-content: center; gap: 0; text-align: center; text-wrap: balance; white-space: pre-line; font-size: 13px; line-height: 1.35; }
+[data-pair] .browser svg { display: none; }
+[data-pair] .code { font-size: 31px; margin-top: 12px; }
+[data-pair] .text, [data-pair] .choices { margin-top: 8px; }
+[data-pair] .change { margin: 12px auto 0; font-size: 13px; line-height: 1.4; text-wrap: balance; }
+[data-pair] .choice { padding-block: 9px; }
+[data-pair] .go { margin-top: 16px; height: auto; min-height: 46px; padding: 8px 12px; text-wrap: balance; }
+[data-pair] .cancel { color: var(--ink); font-size: 14px; font-weight: 600; }
+[data-pair] .cancel:hover { background: var(--line); }
+[data-pair][data-compact] .app { display: none; }
+[data-pair][data-compact] h1 { margin-top: 8px; }
+
+[data-pair] .next { color: var(--dim); }
+[data-compact] .folders { margin-top: 8px; padding-block: 6px; }
+[data-compact] .folders ul { max-height: 2.8em; }
+[data-compact] .choices { overflow-y: auto; }
+[data-compact] .choices::-webkit-scrollbar { width: 10px; }
+[data-compact] .choices::-webkit-scrollbar-thumb { border: 3px solid transparent; border-radius: 6px; background: var(--dim) content-box; }
+[data-compact] .choices .choice { padding-block: 6px; }
+[data-compact][data-access] .choices { margin-top: 10px; }
+[data-compact][data-pair] .next { margin-top: 6px; }
+[data-compact][data-pair] .go { margin-top: 10px; }
+
+/* Beside the browser on a small screen: every level stays in sight, and only the small text becomes smaller. */
+[data-tight] { max-width: none; padding-inline: 20px; }
+.mac .question[data-tight] { padding-top: 18px; padding-bottom: 12px; }
+[data-tight] .brand { margin-top: 0; }
+[data-tight][data-compact] h1 { margin-top: 12px; }
+[data-tight] .name { margin-top: 6px; }
+[data-tight] .facts { margin-top: 2px; }
+[data-tight] .browser { font-size: 12px; line-height: 1.3; }
+[data-tight] .code { margin-top: 6px; font-size: 29px; }
+[data-tight] .text { margin-top: 4px; font-size: 13px; line-height: 1.35; }
+[data-tight] .folders { padding: 0; border: 0; max-height: 32px; overflow-y: auto; font-size: 12px; line-height: 16px; text-align: center; }
+[data-tight] .folders::-webkit-scrollbar { width: 10px; }
+[data-tight] .folders::-webkit-scrollbar-thumb { border: 3px solid transparent; border-radius: 6px; background: var(--dim) content-box; }
+[data-tight] .folders :is(ul, li) { display: inline; }
+[data-tight] .folders li + li::before { content: " · "; }
+[data-tight] .choices { margin-top: 4px; }
+[data-tight] .choice { padding-block: 5px; }
+[data-tight] .choice b { font-size: 14px; line-height: 1.2; }
+[data-tight] .choice small { margin-top: 1px; font-size: 12px; line-height: 1.3; }
+[data-tight] .next { margin-top: 4px; }
+[data-tight] .go { margin-top: 8px; min-height: 40px; }
+[data-tight] .cancel { margin-top: 4px; }
+[data-tight][data-access] .cancel { margin-top: 8px; }

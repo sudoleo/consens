@@ -178,7 +178,7 @@
   // Whether two messages go the same way. What was chosen for the first holds for its words:
   // they never reach a model, a computer or files that only the second one is for.
   function alike(one, two) {
-    const level = ({ project }) => (project ? `${project.access}/${project.id}/${project.auto === true}` : "");
+    const level = ({ project }) => (project ? `${project.access}/${project.id}/${project.auto === true}/${project.follow_auto === true}` : "");
     // A joined message has one request body. The second choice would also
     // change who checks the first message and which tools it may use.
     const options = ({ body = {}, check, servers = body?.new_chat?.mcp_servers }) => JSON.stringify([
@@ -321,11 +321,11 @@
     const has = first ? written : connect.project(id);
     if (!first && (!has || (!written && has.access !== "own"))) return null;
     if (!has) return undefined;
-    if (has.auto && written?.auto !== true) return null;
+    if (has.auto && written?.auto !== true || has.follow_auto && !written?.follow_auto) return null;
     const lower = written && RANK.indexOf(written.access) < RANK.indexOf(has.access);
     // Explicit false also binds the computer if another page switches it on
     // between reading this list and beginning the answer.
-    return { id: has.id, access: lower ? written.access : has.access, ...(!first || has.auto ? { auto: has.auto === true } : {}) };
+    return { id: has.id, access: lower ? written.access : has.access, ...(written?.follow_auto && !has.auto_off ? { follow_auto: true } : !first || has.auto !== undefined ? { auto: has.auto === true } : {}) };
   }
 
   const words = (code, item, device) => App.connectAccess?.unproven(device, code)

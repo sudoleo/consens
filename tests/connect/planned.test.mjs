@@ -284,9 +284,18 @@ test("a used-up plan and a lost sign-in stand in the chat with their reason, onc
   assert.deepEqual(turns.map(({ error_code: code }) => code), ["limit_reached", "signed_out"]);
 });
 
+test("a signed scheduled task follows the computer default for commands and addresses", async t => {
+  const { app, plan, go, settled, folder } = await planner(t, { most: "all" });
+  await plan({ text: "allow host", project: { id: folder, access: "folder" } });
+  go(MORNING);
+  const task = await settled("done");
+  assert.equal(app.runs.auto(task.chat), true);
+  assert.match(app.store.turn(task.chat, 1).assistant_response, /allow=.*continue.*host=.*continue/);
+});
+
 test("a question nobody answers stands as waiting, and the person hears of it and of the end", async (t) => {
   const server = await FakeServer.open(t, { greeting: { news: true } });
-  const { app, plan, go, settled, folder } = await planner(t, { server });
+  const { app, plan, go, settled, folder } = await planner(t, { server, most: "folder" });
   await plan({ text: "allow", project: { id: folder, access: "folder" } });
   go(MORNING);
   const waiting = await settled("needs");
