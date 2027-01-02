@@ -64,7 +64,7 @@ export async function picture(child, name, words, click) {
   const [, x, y, width, height] = window().split(" ").map(Number);
   hand("click", x + width * u, y + height * v);
   console.log("clicked " + button);
-  if (/erneut prüfen|check again/i.test(button)) return;
+  if (/erneut prüfen|check again|fortsetzen|continue/i.test(button)) return;
   // Also while the app goes on working. A second click would hide a window that hangs.
   await until(() => child.exitCode !== null || !window(), 2000).catch(() => assert.fail(name + " stays after the click"));
 }

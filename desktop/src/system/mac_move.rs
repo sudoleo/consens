@@ -33,6 +33,7 @@ enum Issue {
     Busy,
     Unknown,
     Service,
+    Pairing,
     Restore,
     Older,
     Permission,
@@ -60,6 +61,8 @@ impl Issue {
             (Self::Busy, false) => ("consens is still working", "Your replies and projects will keep running. Open the download again when they finish.", "Close window"),
             (Self::Service, true) => ("Auf Connect warten", "Sobald Connect bereit ist, geht es hier weiter. Details findest du unter „Einstellungen“ → „Verbindungen“ im Menü neben deinem Mac.", "Erneut prüfen"),
             (Self::Service, false) => ("Waiting for Connect", "Setup continues when Connect is ready. For details, open Settings → Connections and use the menu next to your Mac.", "Check again"),
+            (Self::Pairing, true) => ("Erst das Verbinden abschließen", "Verbinde dein Konto oder brich das Verbinden ab. Danach geht die Installation hier von selbst weiter.", "Verbinden fortsetzen"),
+            (Self::Pairing, false) => ("Finish connecting first", "Connect your account or cancel connecting. Installation then continues here by itself.", "Continue connecting"),
             (Self::Restore, true) => ("Vorherige Version wiederherstellen?", "Die Aktualisierung von consens wurde unterbrochen. Deine bisherige Version kann wieder geöffnet werden.", "Version wiederherstellen"),
             (Self::Restore, false) => ("Restore the previous version?", "The consens update was interrupted. You can reopen your previous version.", "Restore version"),
             (Self::Unknown, true) => ("Status von consens nicht verfügbar", "Prüfe unter „Einstellungen“ → „Verbindungen“ das Menü neben deinem Mac. Öffne danach den Download erneut.", "Fenster schließen"),
@@ -105,8 +108,8 @@ impl Issue {
             let _: () = msg_send![&*alert, setMessageText: &*NSString::from_str(question)];
             let _: () = msg_send![&*alert, setInformativeText: &*NSString::from_str(text)];
             let cancel = match (self, de) {
-                (Self::Service, true) => "Später",
-                (Self::Service, false) => "Later",
+                (Self::Service | Self::Pairing, true) => "Später",
+                (Self::Service | Self::Pairing, false) => "Later",
                 (_, true) => "Abbrechen",
                 (_, false) => "Cancel",
             };
@@ -247,12 +250,16 @@ fn request(socket: &Path, line: &str) -> Result<Option<Value>> {
     serde_json::from_str(&reply).map(Some).map_err(|_| Issue::Unknown)
 }
 
+fn busy(answer: &Value) -> Issue {
+    if answer["connecting"].is_string() { Issue::Pairing } else { Issue::Busy }
+}
+
 fn status(socket: &Path) -> Result<Option<Value>> {
     let Some(answer) = request(socket, "status")? else {
         return if others() { Err(Issue::Unknown) } else { Ok(None) };
     };
     match answer["busy"].as_bool() {
-        Some(true) => Err(Issue::Busy),
+        Some(true) => Err(busy(&answer)),
         None if answer["host"].is_null() && answer["version"].is_string() && answer["pid"].is_u64() => Err(Issue::Service),
         Some(false) if answer["update"]["holding"]["answers"].as_u64().unwrap_or_default() == 0 => Ok(Some(answer)),
         _ => Err(Issue::Unknown),
@@ -273,7 +280,7 @@ fn release(socket: &Path, update: bool) -> Result<bool> {
     let command = format!("replace {}", json!({ "pid": pid }));
     let response = request(socket, &command)?.ok_or(Issue::Unknown)?;
     if response["replacing"] != true {
-        return Err(Issue::Busy);
+        return Err(busy(&response));
     }
     if !until(Duration::from_secs(15), || unsafe { libc::kill(parent as i32, 0) } != 0 && matches!(request(socket, "status"), Ok(None))) {
         return Err(Issue::Unknown);
@@ -730,8 +737,19 @@ fn progress(reply: Option<&Value>, de: bool) -> Option<String> {
     Some(format!("Connect {number}\n{reason}"))
 }
 
+/// Where the connecting stands. None once it is settled.
+fn connecting(reply: Option<&Value>, de: bool) -> Option<String> {
+    let text = match (reply?["connecting"].as_str()?, de) {
+        ("browser" | "checking", true) => "Die Seite zum Verbinden ist noch in deinem Browser offen.",
+        ("browser" | "checking", false) => "The page for connecting is still open in your browser.",
+        (_, true) => "Das Fenster zum Verbinden ist noch offen.",
+        (_, false) => "The window for connecting is still open.",
+    };
+    Some(text.into())
+}
+
 // Keep the modal run loop responsive even if a service takes the full socket timeout.
-fn wait_for_service(socket: &Path) -> bool {
+fn wait_for(issue: &Issue, socket: &Path) -> bool {
     use block2::RcBlock;
     use objc2::MainThreadMarker;
     use objc2_app_kit::{NSApplication, NSTextAlignment, NSTextField};
@@ -739,16 +757,23 @@ fn wait_for_service(socket: &Path) -> bool {
 
     let Some(main) = MainThreadMarker::new() else { return false };
     let de = super::mac::language().starts_with("de");
-    let Some(alert) = Issue::Service.alert(de) else { return false };
+    let Some(alert) = issue.alert(de) else { return false };
     let (wake, requests) = mpsc::sync_channel(1);
     let (send, states) = mpsc::channel();
     let socket = socket.to_owned();
+    let pairing = *issue == Issue::Pairing;
     std::thread::spawn(move || {
         loop {
             let reply = request(&socket, "status").ok().flatten();
-            let text = progress(reply.as_ref(), de);
-            if send.send(text).is_err() || matches!(requests.recv_timeout(Duration::from_secs(2)), Err(mpsc::RecvTimeoutError::Disconnected)) {
+            let text = if pairing { connecting(reply.as_ref(), de) } else { progress(reply.as_ref(), de) };
+            if send.send(text).is_err() {
                 break;
+            }
+            match requests.recv_timeout(Duration::from_secs(if pairing { 1 } else { 2 })) {
+                // The app brings its window to the front, or the page in the browser.
+                Ok(()) if pairing => drop(request(&socket, "show")),
+                Err(mpsc::RecvTimeoutError::Disconnected) => break,
+                _ => {}
             }
         }
     });
@@ -829,8 +854,8 @@ pub fn settle() -> bool {
     let result = loop {
         match install(&app, target, &socket) {
             Err(Issue::Permission) if passing && target == system && !occupied(system) && !occupied(&personal) => target = &personal,
-            Err(Issue::Service) => {
-                if !wait_for_service(&socket) {
+            Err(issue @ (Issue::Service | Issue::Pairing)) => {
+                if !wait_for(&issue, &socket) {
                     return true;
                 }
             }
@@ -1098,7 +1123,14 @@ mod tests {
         let socket = place.0.join("connect.sock");
         let listener = UnixListener::bind(&socket).unwrap();
         let other = std::thread::spawn(move || {
-            for response in [json!({"busy":true}), json!({}), json!({"version":"1.17.19","pid":77}), json!({"host":"desktop","pid":88,"parent":3,"busy":false}), json!({"error":"busy"})] {
+            for response in [
+                json!({"busy":true}),
+                json!({"busy":true,"connecting":"confirm"}),
+                json!({}),
+                json!({"version":"1.17.19","pid":77}),
+                json!({"host":"desktop","pid":88,"parent":3,"busy":false}),
+                json!({"error":"busy","connecting":"confirm"}),
+            ] {
                 let (mut client, _) = listener.accept().unwrap();
                 let mut line = String::new();
                 BufReader::new(&client).read_line(&mut line).unwrap();
@@ -1111,9 +1143,10 @@ mod tests {
             }
         });
         assert_eq!(status(&socket), Err(Issue::Busy));
+        assert_eq!(status(&socket), Err(Issue::Pairing));
         assert_eq!(status(&socket), Err(Issue::Unknown));
         assert_eq!(status(&socket), Err(Issue::Service));
-        assert_eq!(release(&socket, true), Err(Issue::Busy));
+        assert_eq!(release(&socket, true), Err(Issue::Pairing));
         other.join().unwrap();
     }
 
@@ -1129,6 +1162,18 @@ mod tests {
         assert!(progress(Some(&next), false).is_none());
         next["busy"] = json!(true);
         assert!(progress(Some(&next), false).is_some());
+    }
+
+    #[test]
+    fn what_is_open_is_named_until_it_is_settled() {
+        let open = |step: &str| json!({"pid":42,"host":"desktop","busy":true,"connecting":step});
+        assert!(connecting(Some(&open("browser")), true).unwrap().contains("Browser"));
+        assert!(connecting(Some(&open("confirm")), true).unwrap().contains("Fenster"));
+        assert!(connecting(Some(&open("failed")), false).unwrap().contains("window"));
+        // Whatever comes then, the installation itself finds out.
+        for next in [Some(json!({"host":"desktop","busy":false})), Some(json!({"host":"desktop","busy":true})), None] {
+            assert_eq!(connecting(next.as_ref(), true), None);
+        }
     }
 
     #[test]
@@ -1199,10 +1244,10 @@ mod tests {
     fn installation_errors_offer_one_action_in_both_languages() {
         assert_eq!(Issue::from(std::io::Error::from_raw_os_error(libc::ENOSPC)), Issue::Space);
         assert_eq!(Issue::from(std::io::Error::from_raw_os_error(libc::EACCES)), Issue::Permission);
-        for issue in [Issue::Permission, Issue::Space, Issue::Backup, Issue::Busy, Issue::Older, Issue::Different, Issue::Start, Issue::Unknown, Issue::Service, Issue::Restore] {
+        for issue in [Issue::Permission, Issue::Space, Issue::Backup, Issue::Busy, Issue::Older, Issue::Different, Issue::Start, Issue::Unknown, Issue::Service, Issue::Pairing, Issue::Restore] {
             for de in [true, false] {
                 let (title, text, action) = issue.message(de);
-                assert_eq!(title.ends_with('?'), !matches!(issue, Issue::Busy | Issue::Unknown | Issue::Service));
+                assert_eq!(title.ends_with('?'), !matches!(issue, Issue::Busy | Issue::Unknown | Issue::Service | Issue::Pairing));
                 assert!(!text.contains('?') && action.contains(' '));
             }
         }

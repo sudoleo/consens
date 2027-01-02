@@ -107,6 +107,7 @@ pub fn run(kind: &str, quiet: bool, picture: Option<system::Picture>) {
 
     let builder = WindowBuilder::new().with_title("consens").with_inner_size(LogicalSize::new(WIDTH, 500.0)).with_resizable(false).with_visible(false).with_focused(!quiet);
     let mut current = view::question(kind, &state);
+    let mut wanted = state.shown;
     let Ok(window) = system::window(builder).build(&events) else {
         if picture.is_none() && kind == view::PAIR && current.button.command.is_empty() {
             say(&format!("{} window", current.cancel.command));
@@ -160,6 +161,12 @@ pub fn run(kind: &str, quiet: bool, picture: Option<system::Picture>) {
         match event {
             Event::NewEvents(StartCause::Init) => *flow = ControlFlow::Wait,
             Event::UserEvent(News::State(state)) => {
+                // Somebody started the app again, or an installer sends them here to finish this first.
+                if state.shown > wanted && visible {
+                    window.set_focus();
+                    system::to_front();
+                }
+                wanted = state.shown;
                 let next = view::question(kind, &state);
                 if next != current {
                     if let Ok(text) = serde_json::to_string(&next) {

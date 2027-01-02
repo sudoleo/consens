@@ -209,6 +209,10 @@ async function fromTerminal({ server, paths, root, pictures }) {
     check(`${name}: the keyboard stays where it was`, hand("front", 0) !== String(window.pid));
     hand("picture", window.id, path.join(pictures, `${name}.png`));
     if (name === "terminal-pair") {
+      if (!WINDOWS) {
+        await tell(paths, "show", { timeout: 5000 });
+        check("terminal-pair: whoever asks for the app again gets this window in front", await until(() => hand("front", 0) === String(window.pid), 5000).catch(() => false));
+      }
       press(window, "Neuer Ordner", 304);
       // The first click also focuses a quiet window. Its confirmation waits 650 ms.
       await sleep(800);
@@ -514,13 +518,13 @@ async function move(app, dmg) {
         const followed = ui.follow(child);
         try {
           const expected = {
-            busy: /arbeitet noch|still working/i, backup: /Hilfe|help/i, older: /installiert|already on your Mac/i,
+            pairing: /Fenster zum Verbinden|window for connecting/i, busy: /arbeitet noch|still working/i, backup: /Hilfe|help/i, older: /installiert|already on your Mac/i,
             service: /1\.17\.19/, unknown: /nicht verfügbar|unavailable/i, restore: /Version wiederherstellen|Restore version/i,
           };
           const file = "move-" + name + (language === "de" ? "" : "-en");
           const close = /schließen|schliessen|close window/i;
           const cancel = /abbrechen|cancel/i;
-          const action = { busy: close, backup: cancel, older: cancel, unknown: close, service: /erneut prüfen|check again/i,
+          const action = { pairing: /fortsetzen|continue connecting/i, busy: close, backup: cancel, older: cancel, unknown: close, service: /erneut prüfen|check again/i,
             restore: confirm ? /version wiederherstellen|restore version/i : cancel };
           await ui.picture(child, file, expected[name], action[name]);
           if (name === "service") {
@@ -530,6 +534,14 @@ async function move(app, dmg) {
             await ui.picture(child, file + "-restart", /nicht verfügbar|unavailable/i);
             legacy = "offline";
             await ui.picture(child, file + "-offline", /offline/i, /später|later/i);
+          }
+          if (name === "pairing") {
+            await until(() => shows === (language === "de" ? 1 : 2), 5000);
+            legacy = "browser";
+            await ui.picture(child, file + "-browser", /in deinem Browser|in your browser/i);
+            // Settled there, but an answer has begun: the installer goes on by itself and says so.
+            legacy = "";
+            await ui.picture(child, file + "-then-busy", expected.busy, close);
           }
           await ui.closed(child);
           await followed(file);
@@ -551,13 +563,16 @@ async function move(app, dmg) {
       let legacy = "";
       let stops = 0;
       let queries = 0;
+      let shows = 0;
       const service = await listen(paths, {
         status: () => {
           queries++;
           if (legacy === "unknown") return {};
+          if (["confirm", "browser"].includes(legacy)) return { host: "desktop", pid: process.pid, busy: true, connecting: legacy };
           return legacy ? { pid: process.pid, version: "1.17.19", online: legacy !== "offline", update: { available: "90.0.0", holding: { answers: legacy === "answer" ? 1 : 0, projects: ["demo"] } } } : { pid: process.pid, busy: true };
         },
         stop: () => { stops++; },
+        show: () => { shows++; return {}; },
       });
       try {
         await defer("busy");
@@ -565,6 +580,8 @@ async function move(app, dmg) {
         check("busy terminal service stays untouched", queries > 0 && stops === 0 && (await tell(paths, "status"))?.busy && !fs.existsSync(there),
           JSON.stringify({ queries, stops }));
         for (const language of ["de", "en"]) {
+          legacy = "confirm";
+          await defer("pairing", language);
           legacy = "unknown";
           await defer("unknown", language);
           legacy = "online";

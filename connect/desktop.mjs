@@ -129,8 +129,17 @@ export class Desktop {
     this.typed = { attempt: "", state: "" };
   }
 
+  get working() {
+    return Boolean(this.app && (!this.app.idle || this.app.running.active.length));
+  }
+
   get busy() {
-    return Boolean(this.attempt || (this.app && (!this.app.idle || this.app.running.active.length)));
+    return Boolean(this.attempt || this.working);
+  }
+
+  /** The step of an open connecting when nothing else holds an installer up: that one the person can settle right away. */
+  get connecting() {
+    return this.working ? undefined : this.attempt?.step;
   }
 
   /** Resolves to false when another desktop app is at work here already. */
@@ -168,11 +177,11 @@ export class Desktop {
     this.door = await listen(this.paths, {
       // A late answer may have started while Finder was copying the app.
       replace: request => {
-        if (request?.pid !== process.pid || this.busy) return { error: "busy" };
+        if (request?.pid !== process.pid || this.busy) return { error: "busy", connecting: this.connecting };
         this.finish(0);
         return { replacing: true };
       },
-      status: () => ({ host: "desktop", busy: this.busy, parent: process.ppid, autostart: this.autostart, update: { available: this.newest }, pid: process.pid, version: VERSION, online: Boolean(this.app?.link.up), stopping: Boolean(this.app?.runs.consens.stopping), keptOther: this.app?.runs.projects.made?.keptOther, allowed: this.app?.providers.allowed || [], providers: this.app?.providers.shown() || {}, pairing: this.typed }),
+      status: () => ({ host: "desktop", busy: this.busy, connecting: this.connecting, parent: process.ppid, autostart: this.autostart, update: { available: this.newest }, pid: process.pid, version: VERSION, online: Boolean(this.app?.link.up), stopping: Boolean(this.app?.runs.consens.stopping), keptOther: this.app?.runs.projects.made?.keptOther, allowed: this.app?.providers.allowed || [], providers: this.app?.providers.shown() || {}, pairing: this.typed }),
       login: () => { this.app?.providers.login(); return { started: Boolean(this.app) }; },
       logout: async () => ({ revoked: this.app ? await this.app.logout() : false }),
       refresh: async () => { await this.app?.providers.seen(); return {}; },

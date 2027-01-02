@@ -392,6 +392,25 @@ test("status shows a pending Stop until consens confirms that request", async (t
   assert.doesNotMatch(await status("en"), /awaiting confirmation/);
 });
 
+test("an installer hears that only the connecting is open, and work comes first", async t => {
+  const one = await app(t, { paired: true });
+  await one.is("ready");
+  const status = () => tell(one.paths, "status");
+  const { pid, connecting } = await status();
+  assert.equal(connecting, undefined);
+  await tell(one.paths, "connect " + JSON.stringify({ code: "AAAAA-AAAAA" }));
+  await one.at("failed");
+  assert.deepEqual([(await status()).busy, (await status()).connecting], [true, "failed"]);
+  assert.deepEqual(await tell(one.paths, "replace " + JSON.stringify({ pid })), { error: "busy", connecting: "failed" });
+  const chat = await newChat(one.server);
+  one.server.request("POST", "/agent", question(chat, "slow"));
+  await until(() => one.last().running.length === 1);
+  assert.deepEqual([(await status()).busy, (await status()).connecting], [true, undefined]);
+  one.program.receive(`stop_run ${chat}`);
+  one.program.receive(`decline ${one.program.attempt.id}`);
+  await until(async () => !(await status()).busy);
+});
+
 test("a desktop update lets a reply that began during the copy finish", async t => {
   const one = await app(t, { paired: true });
   await one.is("ready");
