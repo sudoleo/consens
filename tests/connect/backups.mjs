@@ -1,4 +1,5 @@
 /** The backups in a private folder, by what they say of themselves. */
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -11,6 +12,13 @@ export function backups(root, kind) {
   });
 }
 export const backup = (root, kind) => backups(root, kind)[0];
+
+/** A file of this size that takes no room. Windows has to be told that it may not. */
+export function hole(file, size) {
+  fs.writeFileSync(file, "");
+  if (process.platform === "win32") spawnSync("fsutil", ["sparse", "setflag", file], { windowsHide: true });
+  fs.truncateSync(file, size);
+}
 
 /** What is written down of a merge that is not over: `{file, record}`. */
 export function halted(root) {

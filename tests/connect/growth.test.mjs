@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
+import { hole } from "./backups.mjs";
 import { Growth, MUCH } from "../../connect/growth.mjs";
 import { Copies } from "../../connect/project.mjs";
 import { look } from "../../connect/recovery.mjs";
@@ -18,11 +19,9 @@ function setup(t, free = 500 * GB) {
   const disk = { free }, said = [];
   const copies = new Copies({ dir: path.join(dir, "copies"), files: path.join(dir, "files"), free: () => disk.free });
   const made = () => new Growth({ copies: () => copies, tell: (saved) => said.push(saved) });
-  /** A file of this size that takes no room. */
   const add = (size) => {
-    const slot = backupSlot(copies.recovery(), { project: "P", title: "Chat" }), file = path.join(slot, "big");
-    fs.closeSync(fs.openSync(file, "w"));
-    fs.truncateSync(file, size);
+    const slot = backupSlot(copies.recovery(), { project: "P", title: "Chat" });
+    hole(path.join(slot, "big"), size);
     return slot;
   };
   return { copies, disk, said, made, add };

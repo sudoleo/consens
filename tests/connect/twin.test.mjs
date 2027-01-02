@@ -9,7 +9,7 @@ import test from "node:test";
 import { besides } from "../../connect/exchange.mjs";
 import { MOST_TWINS } from "../../connect/projects.mjs";
 import { ChatStore } from "../../connect/store.mjs";
-import { backup, backups } from "./backups.mjs";
+import { backup, backups, hole } from "./backups.mjs";
 import { computer, fullDisk, granted, held, newChat, question, until } from "./helpers.mjs";
 import { editor } from "./open_editor.mjs";
 import { Browser } from "./browser.mjs";
@@ -1860,9 +1860,7 @@ test("backups: an approved browser learns how much there is, and where on a clic
 test("backups: every page hears that they have grown, and any page may put that away", async t => {
   const { server, plain, app, post } = await twin(t, {}, save({ "a.txt": "my draft" }));
   await discard(post);
-  const { copies } = app.runs.projects, big = path.join(backup(copies.recovery(), "copy").files, "big");
-  fs.writeFileSync(big, "");
-  fs.truncateSync(big, 11 * 1024 ** 3);
+  hole(path.join(backup(app.runs.projects.copies.recovery(), "copy").files, "big"), 11 * 1024 ** 3);
   const stream = app.runs.tasks.follow(), next = async () => JSON.parse(/^data: (.*)$/m.exec((await stream.next()).value)[1]);
   assert.equal((await next()).saved, undefined);
   // A look the person asked for says it at once.
