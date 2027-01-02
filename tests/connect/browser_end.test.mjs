@@ -6,6 +6,7 @@ import test from "node:test";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 
+import { groundNow } from "../../connect/gate.mjs";
 import { Browser, memoryOf } from "../../connect/browser.mjs";
 import { Page } from "../../connect/page.mjs";
 import { lives, strays } from "../../connect/process.mjs";
@@ -99,7 +100,10 @@ async function shop(t, options = {}) {
   await server.ask("POST", "/agent", question(chat, "hello"));
   const { folder } = app.store.get(chat);
   fs.writeFileSync(path.join(folder, "shop.cjs"), SHOP);
-  const { id } = app.running.start({ chat, command: `${JSON.stringify(process.execPath)} shop.cjs`, folder, title: "Shop" });
+  const { place } = app.runs.groundOf(chat);
+  const { id } = app.running.start({ ...groundNow({ chat, place, folder }), command: `${JSON.stringify(process.execPath)} shop.cjs`, title: "Shop" });
+  // The periodic check can happen even before the first port lookup finishes.
+  app.hosting.enforce();
   // On Windows a single process lookup can take 20 s before the port
   // check even begins. Use the project's normal readiness deadline.
   const { state, code, exit } = await app.running.ready(id);

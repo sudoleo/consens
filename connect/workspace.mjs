@@ -9,11 +9,12 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 
 import { copier } from "./clone.mjs";
 import { made } from "./engines.mjs";
 import { identityOf, sameFolder } from "./identity.mjs";
+import { writeJson } from "./paths.mjs";
 
 /** What the line carries in either direction. A larger result stays in the folder. */
 export const MAX_FILE = 5 * 1024 * 1024;
@@ -141,13 +142,13 @@ async function copyEntry(source, target, name, entry, still, copy) {
 }
 
 /**
- * Removes a folder this program made, with everything in it. `made`: which one
+ * Sets a nonempty workspace aside and removes an empty one. `made`: which one
  * that was (identity.mjs). Another one can come to its place at any moment, so
  * it first gets a name nobody works with and is looked at once more under that.
  * Called again it goes on where this program died. False means a different
  * folder was left alone. A failed rename or removal keeps the deletion pending.
  */
-export async function removeWorkspace(root, folder, made) {
+export async function removeWorkspace(root, folder, made, recovery) {
   const aside = path.join(path.dirname(folder), `.${path.basename(folder)}.leaving`);
   const ours = (place) => openWorkspace(root, place) && sameFolder(made, identityOf(place));
   if (ours(folder)) {
@@ -159,8 +160,49 @@ export async function removeWorkspace(root, folder, made) {
       return false;
     }
   }
-  if (ours(aside)) await fs.promises.rm(aside, { recursive: true, force: true, maxRetries: 3 });
+  if (ours(aside)) {
+    try { fs.rmdirSync(aside); }
+    catch (error) {
+      if (!recovery || !["ENOTEMPTY", "EEXIST"].includes(error.code)) throw error;
+      const slot = backupSlot(recovery, { kind: "unfinished", title: path.basename(folder).replace(/-[0-9a-f]{8}$/, "") });
+      if (!ours(aside)) return false;
+      fs.renameSync(aside, path.join(slot, "files"));
+    }
+  }
   return missing(folder) && missing(aside);
+}
+
+export function recoveryDir(dir) {
+  const root = path.join(path.dirname(dir), "recovery");
+  fs.mkdirSync(root, { recursive: true, mode: 0o700 });
+  if (fs.realpathSync(root) !== root) throw new Error("folder");
+  return root;
+}
+
+/** What a backup is called, so that a file manager says what it is of: the project, when, and the chat. */
+export function backupName({ project = "", title = "", saved = Date.now() }) {
+  const now = new Date(saved), two = (number) => String(number).padStart(2, "0");
+  const when = `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())} ${two(now.getHours())}.${two(now.getMinutes())}`;
+  // Windows still has programs that end at 260 characters, and the files have paths of their own.
+  return [safeName(path.basename(project), "consens", 24), when, safeName(title, "", 32), randomBytes(4).toString("hex")].filter(Boolean).join(" - ");
+}
+
+/** A folder for one backup. What the person had lies in `files`. */
+export function backupSlot(root, { project = "", title = "", ...more }) {
+  const saved = Date.now(), slot = path.join(root, backupName({ project, title, saved }));
+  fs.mkdirSync(slot, { mode: 0o700 });
+  writeJson(path.join(slot, "record.json"), { ...more, project, title, saved });
+  return slot;
+}
+
+/** Where `name` can go in the folder `files` of a backup, numbered where another version of it lies there already. */
+export function freeName(files, name) {
+  const { dir, name: stem, ext } = path.parse(path.join(files, name));
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  for (let at = 1; ; at += 1) {
+    const file = path.join(dir, `${stem}${at > 1 ? ` (${at})` : ""}${ext}`);
+    if (missing(file)) return file;
+  }
 }
 
 /** The folder must still be the one made here, not a link to somewhere else and with `at` (identity.mjs) no other one at its place. */
@@ -272,7 +314,35 @@ const plain = (stat) => stat.isFile() && stat.nlink === 1;
 /** `name` as it stands below the folder it belongs to, or null for one that leads anywhere else. */
 const within = (name) => (typeof name === "string" && name && !path.isAbsolute(name) && path.normalize(name) === name && !name.endsWith(path.sep) && ![".", ".."].includes(name.split(path.sep)[0]) ? name : null);
 
-/** Tells one version of a file from the next. The last part, which nobody can set back, also changes when the file gets another name. */
+// A size and timestamp can be restored by a copy or by an editor.
+export function contentOf(folder, name) {
+  const reading = contentBlocks(folder, name);
+  let step = reading.next();
+  while (!step.done) step = reading.next();
+  return step.value;
+}
+
+// Inventory scans can yield even while hashing one large file.
+export function* contentBlocks(folder, name) {
+  const file = openNoLinks(folder, name, fs.constants.O_RDONLY);
+  try {
+    const stat = fs.fstatSync(file);
+    if (!stat.isFile() || !(stat.mode & 0o444)) throw new Error("unreadable");
+    const hash = createHash("sha256"), buffer = Buffer.allocUnsafe(Math.min(stat.size || 1, 128 * 1024));
+    let total = 0;
+    for (let got; (got = fs.readSync(file, buffer)) > 0;) {
+      hash.update(buffer.subarray(0, got));
+      total += got;
+      if (total > stat.size) throw new Error("changed");
+      if (total < stat.size && total % (1024 * 1024) === 0) yield;
+    }
+    if (total !== stat.size || markOf(stat) !== markOf(fs.fstatSync(file))) throw new Error("changed");
+    return hash.digest("hex");
+  } finally {
+    fs.closeSync(file);
+  }
+}
+
 export const markOf = ({ size, mtimeMs, ino, mode, ctimeMs }) => `${size} ${mtimeMs} ${ino} ${mode} ${ctimeMs}`;
 
 /**

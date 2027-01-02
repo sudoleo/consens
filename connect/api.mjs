@@ -15,6 +15,7 @@ import { branchOf, folderIcon, showFolder } from "./folder.mjs";
 import { FAILURES, bookmarkMeta, chatMeta, finalFrame, publicReview, publicTurn, turnId } from "./frames.mjs";
 import { pageOf, said } from "./guide.mjs";
 import { isKept } from "./kept.mjs";
+import { look as backups, open as openBackups } from "./recovery.mjs";
 import { noSpace } from "./paths.mjs";
 import { namedFile } from "./named.mjs";
 import { Opened } from "./opened.mjs";
@@ -81,11 +82,15 @@ const page = (query, standard, most) => {
 
 export class Api {
   /** `terminal`: nobody sees a window here, so a question names the command that answers it. */
-  constructor({ store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, repository, pulls, hosting, load, gauges, easy, fast, goEasy, holding, balancer, spent, later, fixer, letters, coordination, search, install = () => {}, signIn = () => {}, terminal = false, windows = null, show = showFolder, forgetSessions = () => {}, log = () => {} }) {
-    Object.assign(this, { store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, repository, pulls, hosting, load, gauges, easy, fast, goEasy, holding, balancer, spent, later, fixer, letters, coordination, search, install, signIn, terminal, windows, show, forgetSessions, log });
+  constructor({ store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, repository, pulls, hosting, load, gauges, easy, fast, goEasy, holding, balancer, growth, spent, later, fixer, letters, coordination, search, install = () => {}, signIn = () => {}, terminal = false, windows = null, show = showFolder, forgetSessions = () => {}, log = () => {} }) {
+    Object.assign(this, { store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, repository, pulls, hosting, load, gauges, easy, fast, goEasy, holding, balancer, growth, spent, later, fixer, letters, coordination, search, install, signIn, terminal, windows, show, forgetSessions, log });
     this.copySession = randomBytes(32).toString("hex");
     this.shortening = new Shortening(runs);
     this.arriving = new Map();
+    this.receipts = new Map();
+    this.merging = new Map();
+    this.oldPageMs = 12_000;
+    this.listings = new Map();
     this.objections = new Objections({ store, place: (id) => runs.placeOf(id) });
     this.whole = new Whole(runs, reviews.mender, { repository, objections: this.objections });
     this.carried = new Carried(runs);
@@ -126,6 +131,7 @@ export class Api {
       ["GET", "/doctor", this.diagnose],
       ["POST", "/doctor/repair", this.repair],
       ["POST", "/load", this.shownLoad],
+      ["POST", "/recovery", this.backups],
       ["POST", "/load/free", this.freeLoad],
       ["POST", "/load/easy", this.spare],
       ["POST", "/computer", this.letUse],
@@ -839,18 +845,82 @@ export class Api {
     return this.written(asked, () => projects.take(id, { undo, names: paths && new Set(paths) }), id);
   }
 
+  /**
+   * A page from before the receipts waits about 15 seconds and can only ask
+   * again. Shortly before that it hears, in words it has, that this still goes
+   * on, and the same request then gets the outcome of the first one.
+   */
+  async oldPage({ json: { shown, sure, copy: seenCopy, seen } }, device, id, action, work) {
+    const copy = this.store.get(id)?.twin?.id;
+    const key = sumOf(JSON.stringify([device, id, action, copy, shown, sure, seenCopy, seen]));
+    let entry = this.merging.get(key);
+    if (entry?.commit) {
+      // A completed retry can confirm the exact branch update only.
+      const { projects } = this.runs;
+      const place = projects.reached(id) && projects.copies.trees.place(projects.copies.get(copy).project);
+      return place?.commit === entry.commit && place.branch === shown.into ? entry.result : refuse(409, "merge_moved");
+    }
+    if (!entry) {
+      entry = {};
+      entry.result = work(device, entry).finally(() => {
+        // Nobody waited for the end of it, so the next click learns of it.
+        if (entry.commit || entry.late) setTimeout(() => this.merging.delete(key), 60_000).unref();
+        else this.merging.delete(key);
+      });
+      entry.result.catch(() => {});
+      this.merging.set(key, entry);
+    }
+    let timer;
+    const late = new Promise(resolve => { timer = setTimeout(resolve, this.oldPageMs); });
+    try {
+      const done = await Promise.race([entry.result, late]);
+      if (done && !entry.commit) this.merging.delete(key);
+      if (!done) entry.late = true;
+      return done || (action === "merge" ? refuse(409, "merge_pending") : refuse(409, "folder_busy", "An answer is at work in this folder.", { chat: id, title: "" }));
+    } finally { clearTimeout(timer); }
+  }
+
+  // A relay deadline ends the request, not the disk operation. A receipt
+  // can only read this browser's result and never repeats a write.
+  async copyAction(asked, id, action, work) {
+    const device = this.access.admit(asked, { always: true });
+    const { check, wait } = asked.json;
+    if (check === undefined && wait !== true && action !== "recovery") return this.oldPage(asked, device, id, action, work);
+    const key = check === undefined ? randomBytes(16).toString("hex") : check;
+    let item = this.receipts.get(key);
+    if (check !== undefined) {
+      if (!item || item.device !== device || item.id !== id || item.action !== action) return refuse(409, "copy_unknown_result");
+    } else {
+      if (this.receipts.size >= 64) return refuse(409, "folder_busy");
+      const result = work(device).catch(error => refuse(500, noSpace(error) ? "disk_full" : "program_error"));
+      item = { device, id, action, result };
+      this.receipts.set(key, item);
+      result.then(() => setTimeout(() => this.receipts.delete(key), 60_000).unref());
+    }
+    let timer;
+    try {
+      const response = await Promise.race([item.result, new Promise(resolve => { timer = setTimeout(resolve, 2000); })]);
+      if (!response) return json(202, { status: "working", check: key });
+      this.receipts.delete(key);
+      return response;
+    } finally { clearTimeout(timer); }
+  }
+
   /** Merges the branch of a chat's worktree into the one the project is on (projects.mjs). The click covers what the page has shown, and nothing that came since. */
-  async merge(asked, id) {
-    const { json: { shown } } = asked;
+  merge(asked, id) {
+    return this.copyAction(asked, id, "merge", (_device, receipt) => this.mergeNow(asked.json.shown, id, receipt));
+  }
+
+  async mergeNow(shown, id, receipt) {
     const word = (value) => typeof value === "string" && value.length > 0 && value.length <= 500;
     if (!shown || ![shown.branch, shown.into].every(word) || ![shown.commit, shown.head].every((one) => COMMIT.test(one || "")) || !Number.isSafeInteger(shown.open) || !/^[0-9a-f]{64}$/.test(shown.seen || "")) return refuse(422, "invalid_request");
-    this.access.admit(asked, { always: true });
     try {
-      const { branch, into, files } = await this.runs.projects.merge(id, shown, { undo: this.runs.undo, idle: () => !this.runs.shut && !this.runs.going.has(id) && !this.runs.of(id).length });
+      const { branch, into, files, commit } = await this.runs.projects.merge(id, shown, { undo: this.runs.undo, idle: () => !this.runs.shut && !this.runs.going.has(id) && !this.runs.of(id).length });
       this.runs.tasks.changed(id);
+      if (receipt) receipt.commit = commit;
       return success({ branch: plainText(branch, 200), into: plainText(into, 200), files });
     } catch (error) {
-      if (/^merge_/.test(error.code || "")) return refuse(409, error.code, "The branch was not merged.", { files: (error.files || []).map((name) => plainText(name, 500)), ...(error.said ? { said: plainText(withoutSecrets(error.said), 400) } : {}) });
+      if (/^merge_/.test(error.code || "")) return refuse(409, error.code, "The branch was not merged.", { files: (error.files || []).map((name) => plainText(name, 500)), ...(error.linked ? { linked: true } : {}), ...(error.lock ? { lock: plainText(error.lock, 500) } : {}), ...(error.said ? { said: plainText(withoutSecrets(error.said), 400) } : {}) });
       if (error.code === "folder_busy") return refuse(409, "folder_busy", "An answer is at work in this folder.", error.more);
       if (["access_denied", "folder_gone", "copy_unknown", "use_git"].includes(error.code)) return refuse(409, "folder_gone", "This folder cannot be used any more.", { project: publicProject(this.store.get(id)) });
       if (error.code === "git") return refuse(409, "merge_unable", "The branch was not merged.", { files: [], said: plainText(withoutSecrets(error.said || ""), 400) });
@@ -938,9 +1008,11 @@ export class Api {
   }
 
   /** The signed yes must name the copy and the state from this particular warning. */
-  async rejoin(asked, id) {
-    const { json: { sure, copy, seen } } = asked;
-    this.access.admit(asked, { always: true });
+  rejoin(asked, id) {
+    return this.copyAction(asked, id, "drop", () => this.rejoinNow(asked.json, id));
+  }
+
+  async rejoinNow({ sure, copy, seen, wait }, id) {
     const { twin, apart } = this.store.get(id);
     if (!twin && !apart) return success({ project: publicProject(this.store.get(id)) });
     await this.runs.projects.settled(id);
@@ -949,28 +1021,54 @@ export class Api {
     if (run) return refuse(409, "folder_busy", "An answer is at work in this folder.", this.runs.atWork(run.folder) || { chat: id, title: "" });
     this.runs.going.add(id);
     try {
-      const lost = await this.runs.projects.rejoin(id, sure === true ? { copy, seen } : null, async () => {
+      const lost = await this.runs.projects.rejoin(id, sure === true ? { copy, seen } : wait === true && twin ? { sizes: true } : null, async () => {
         this.runs.closeWarm(id);
         await this.hosting.running.forget(id);
         await Promise.all([...this.runs.leaving]);
       });
-      if (lost?.unavailable) return refuse(409, "folder_gone");
+      if (lost?.unavailable) return refuse(409, lost.reason || "folder_gone");
       if (lost) return refuse(409, "copy_unsaved", "Confirm discarding this copy.", lost);
     } finally {
       this.runs.going.delete(id);
     }
-    return success({ project: publicProject(this.store.get(id)) });
+    return success({ project: publicProject(this.store.get(id)), ...(wait && twin ? { saved: true } : {}) });
   }
 
   /** What a chat changed in its copy of the project and the project does not have (projects.mjs). */
-  async lacking(_request, id) {
+  async lacking({ query }, id) {
     // While an automatic transfer waits, a full tree comparison would race
     // the transfer and could offer a second, manual write of the same files.
     const chat = this.store.get(id);
     if ((chat?.apart === "automatic" || chat?.started_by) && !this.runs.projects.planted(chat.twin?.id) && this.runs.coordination?.fresh(id) && this.runs.projects.there(id)) {
       return json(200, { own: true, files: [], left: 0, delivery: chat.brought?.state === "waits" ? "waits" : "pending" });
     }
-    return json(200, await this.runs.projects.changes(id));
+    const projects = this.runs.projects, copy = chat?.twin?.id;
+    // Only a page that asks for the names first knows that they are not all of it.
+    if (query?.get("preview") !== "1" || !copy || !projects.planted(copy) || !projects.there(id)) return json(200, await projects.changes(id));
+    // Coalesce refreshes while the complete comparison is running. A
+    // provisional result has no approval token.
+    let item = this.listings.get(copy);
+    if (!item) {
+      item = { result: projects.changes(id) };
+      this.listings.set(copy, item);
+      const expire = () => { if (this.listings.get(copy) === item) this.listings.delete(copy); };
+      item.result.then(() => setTimeout(expire, 30_000).unref(), expire);
+    }
+    let timer;
+    try {
+      const full = await Promise.race([item.result, new Promise(resolve => { timer = setTimeout(resolve, 850); })]);
+      if (this.store.get(id)?.twin?.id !== copy || !projects.there(id)) return refuse(409, "folder_gone");
+      if (full) {
+        this.listings.delete(copy);
+        return json(200, full);
+      }
+      item.quick ??= projects.copies.changes(copy, projects.permission(id), false, { preview: true }).catch(() => ({ files: [], left: 0 }));
+      const preview = await Promise.race([item.quick, new Promise(resolve => {
+        timer = setTimeout(() => resolve({ files: [], left: 0 }), 800);
+      })]);
+      if (this.store.get(id)?.twin?.id !== copy || !projects.there(id)) return refuse(409, "folder_gone");
+      return json(200, { files: [], previewFiles: preview.files.map(({ seen, ...file }) => file), own: true, checking: true });
+    } finally { clearTimeout(timer); }
   }
 
   /** The file is named in the body, for an address ends up in logs. */
@@ -1133,6 +1231,19 @@ export class Api {
   /** A question that waits for memory begins now, on the person's click. It was asked already, so this grants nothing. */
   startAnyway(_request, id, request) {
     return this.runs.beginAnyway(id, request) ? json(200, { status: "started" }) : refuse(404, "not_running", "Request not found");
+  }
+
+  /** What consens put aside instead of deleting it. With `open`, one of the places `backups` named, it shows that folder here, or with `here` false only says where it is. With `later` the person put the word about their size away: that moves nothing, so any page of theirs may. */
+  backups(asked) {
+    const { open, here, later } = asked.json;
+    if (later === true) { this.growth.putAway(); return success(); }
+    if (open !== undefined && !/^[0-9a-f]{32}$/.test(open)) return refuse(422, "invalid_request");
+    return this.copyAction(asked, "", "recovery", async () => {
+      const { copies } = this.runs.projects;
+      const result = open === undefined ? await backups(copies) : await openBackups(copies, open, this.show, here === true);
+      if (open === undefined) this.growth.took(result);
+      return result ? success(result) : refuse(404, "folder_gone", "This folder is not there any more.");
+    });
   }
 
   /** How much of the computer is free: three numbers, for whoever may read the list of tasks. */

@@ -48,11 +48,12 @@ import { gitOf } from "./folder.mjs";
 import { identityOf } from "./identity.mjs";
 import { nameOf } from "./names.mjs";
 import { noSpace } from "./paths.mjs";
-import { MOST_KEPT } from "./project.mjs";
+import { keepWhole, MOST_KEPT } from "./project.mjs";
 import { lies, realFolder, within } from "./places.mjs";
 import { sessionsOf } from "./store.mjs";
+import { say } from "./text.mjs";
 import { begin, entry } from "./undo.mjs";
-import { folded, removeWorkspace, written } from "./workspace.mjs";
+import { folded, removeWorkspace, safeName, written } from "./workspace.mjs";
 
 /** What a model gets of a copy with a question: files by name, and characters of their lines for all together. The rest can be read in the copy. */
 const MOST = { most: 200, room: 40_000 };
@@ -83,6 +84,8 @@ const standsAs = (root, dir) => {
 const modeOf = (base, before, mine) => (runs(before) === runs(mine) || (base?.mode !== undefined && runs(base) !== runs(before)) ? before.mode : mine.mode);
 /** Where a chat goes on, for its model: the branch it stood on, and the other one it is on `now` where that could not be had again. */
 const placed = (moved, { branch }, tree) => (tree.lost ? { ...moved, resumed: false, again: true, stands: undefined, unfound: branch } : { ...moved, stands: branch, ...(tree.branch === branch ? {} : { now: tree.branch }) });
+/** The folder for files that were only in a copy, by a name that says so. */
+const keptName = (title) => `${safeName(title, "Chat", 24)} ${say("folder.kept")}`;
 const EMPTY = { files: [], left: 0 };
 const KINDS = { added: "new", changed: "changed", deleted: "deleted" };
 const WHY = {
@@ -146,7 +149,13 @@ export class Projects {
   brings(chat) { return brings(chat) && !this.gitted(this.copies.projectOf(chat.twin.id)); }
 
   get copies() {
-    this.made = typeof this.made === "function" ? this.made(this.repository) : this.made;
+    if (typeof this.made === "function") {
+      this.made = this.made(this.repository);
+      this.made.titled = (id) => {
+        const chat = [...this.store.chats.values()].find((one) => copyOf(one) === id);
+        return this.store.get(chat?.parent?.chat)?.title || chat?.title || "";
+      };
+    }
     return this.made;
   }
 
@@ -272,7 +281,7 @@ export class Projects {
       });
       if (!made) return "folder_gone";
       if (!valid() || !this.copies.ours(made)) return "folder_gone";
-      this.rememberDiscard(this.store.get(id));
+      await this.rememberDiscard(this.store.get(id));
       pause();
       if (!valid() || !this.copies.ours(made)) return "folder_gone";
       const { takes: _takes, replaces: _replaces, ...now } = this.store.get(id);
@@ -341,11 +350,16 @@ export class Projects {
       // lacks different files. Keep the names and both digests local.
       const state = [copy, lost.snapshot, lost.comparison, lost.files, lost.git, lost.pushed, [...lost.names].sort(), lost.grown];
       const seen = createHash("sha256").update(JSON.stringify(state)).digest("hex");
-      if (!final || consent?.copy !== copy || consent.seen !== seen) return { files: lost.files, git: lost.git, copy, seen };
+      if (!final || consent?.copy !== copy || consent.seen !== seen) return { files: lost.files, git: lost.git, copy, seen, savesFiles: true, ...(lost.dependencies ? { dependencies: true } : {}), ...(consent?.sizes ? { bytes: lost.bytes, ...(lost.git || lost.files !== lost.rest?.length || keepWhole(lost.rest || []) ? { whole: true } : {}) } : {}) };
     }
     if (consent?.spare && (!consent.idle() || (lost.files && !consent.keep) || lost.git || lost.pushed)) return { unavailable: true };
-    const kept = consent?.spare && lost.files ? await this.putAside(id, lost, consent) : null;
-    if (consent?.spare && lost.files && !kept) return { unavailable: true };
+    // A linked worktree's index lives outside the folder. Moving the
+    // folder would leave that index to Git's worktree cleanup.
+    if (lost?.git && !lost.contained) return { unavailable: true, reason: "copy_uncertain" };
+    const whole = lost && (lost.git || lost.files !== lost.rest?.length || (!consent?.spare && lost.files && keepWhole(lost.rest)));
+    const save = lost?.files && !whole;
+    const kept = save ? await this.putAside(id, lost, { idle: () => true, ...consent }) : null;
+    if (save && !kept) return { unavailable: true, reason: "copy_uncertain" };
     const files = kept ? lost.rest.map(({ name }) => name) : lost?.names || [];
     const { twin, apart, takes: _takes, taking: _taking, by_hand: _byHand, resume: waits, ...chat } = this.store.get(id);
     const pinned = twin && this.copies.pinned(twin.id);
@@ -353,13 +367,21 @@ export class Projects {
     const { open: _open, ...found } = lost?.grown || {}, grown = found.commit ? found : null, stands = grown?.branch || waits?.branch || pinned || lost?.stands;
     const resume = consent?.spare ? grown || (apart === true && this.planted(twin?.id) ? { from: this.copies.get(twin.id).tree.from } : null) : null;
     try {
-      this.rememberDiscard(chat);
-      if (twin) this.copies.prepareDiscard(twin.id, lost.snapshot, grown?.branch);
+      await this.rememberDiscard(chat);
+      if (twin) {
+        this.copies.prepareDiscard(twin.id, lost.snapshot, grown?.branch, kept);
+        this.copies.park(twin.id, lost);
+      }
       // The intent and the end of the chat's claim must survive a crash together.
       this.store.save({ ...chat, ...(resume ? { apart, resume } : {}), moved: { after: chat.turn_count, ...(twin ? { discarded: twin.id } : {}), ...(consent?.spare ? { spare: true } : {}), ...(kept?.folder ? { kept: kept.folder } : {}), lost: files.slice(0, MOST.most), more: Math.max(0, files.length - MOST.most), ...(lost?.pushed ? { pushed: lost.pushed } : {}), ...(stands ? { stands } : {}), ...(pinned && pinned !== stands ? { pinned } : {}), ...(resume ? grown ? { resumed: true } : { again: true } : {}) } });
     } catch (error) {
-      // The chat keeps its copy, so nothing was put aside.
-      if (kept?.folder && this.store.get(id)?.twin) await removeWorkspace(this.copies.files, kept.folder, kept.made).catch(() => {});
+      if (twin && this.store.get(id)?.twin?.id === twin.id) {
+        this.copies.unpark(twin.id);
+        if (kept?.folder) await removeWorkspace(this.copies.files, kept.folder, kept.made, this.copies.recovery());
+        if (["EACCES", "EBUSY", "EPERM"].includes(error.code)) return { unavailable: true, reason: "copy_busy" };
+        if (error.code === "EXDEV") return { unavailable: true, reason: "copy_volume" };
+        if (error.code === "changed") return { unavailable: true, reason: "copy_uncertain" };
+      }
       throw error;
     }
     if (kept?.folder) this.keeps(id, kept.folder);
@@ -370,16 +392,17 @@ export class Projects {
   /** The files only this copy has, in a folder of their own, while nothing began in the chat. Resolves to that folder, or to null, and then the copy stays. */
   async putAside(id, lost, { idle }) {
     const chat = this.store.get(id), copy = chat.twin.id;
-    const kept = await this.copies.setAside(copy, lost.rest, `${chat.title} Rest`);
-    if (!kept || (idle() && this.reached(id) && this.store.get(id)?.twin?.id === copy)) return kept;
-    if (kept.folder) await removeWorkspace(this.copies.files, kept.folder, kept.made);
+    const kept = await this.copies.setAside(copy, lost.rest, keptName(chat.title));
+    if (!kept || !this.copies.secured(kept, this.copies.get(copy).folder)) return null;
+    if (idle() && this.reached(id) && this.store.get(id)?.twin?.id === copy) return kept;
+    if (kept.folder) await removeWorkspace(this.copies.files, kept.folder, kept.made, this.copies.recovery());
     return null;
   }
 
   // A previous discard may have stopped before its own copy.json was marked.
-  rememberDiscard(chat) {
+  async rememberDiscard(chat) {
     const previous = chat.moved?.discarded;
-    if (previous && /^[0-9a-f]{16}$/.test(previous)) this.copies.leaving(previous);
+    if (previous && /^[0-9a-f]{16}$/.test(previous)) await this.copies.leaving(previous);
   }
 
   /** What would go with the copy of a chat. What was committed there and pushed is not lost, whatever the project has. */
@@ -441,14 +464,15 @@ export class Projects {
     const look = (final) => this.copies.unsaved(copy, may, final, true).catch(() => null);
     const first = await look(false);
     if (!first || first.git || (first.names.length && !open)) return null;
-    const kept = await this.copies.setAside(copy, first.rest, `${title} Rest`);
+    const kept = await this.copies.setAside(copy, first.rest, keptName(title));
     if (!kept) return null;
     const last = await look(true);
-    if (last && !last.git && last.comparison === first.comparison && may()) {
-      this.copies.prepareDiscard(copy, last.snapshot, last.grown?.branch);
+    if (!this.copies.secured(kept, this.copies.get(copy).folder)) return null;
+    if (last && !last.git && last.snapshot === first.snapshot && last.comparison === first.comparison && may()) {
+      this.copies.prepareDiscard(copy, last.snapshot, last.grown?.branch, kept, last.matches);
       return kept.folder;
     }
-    if (kept.folder) await removeWorkspace(this.copies.files, kept.folder, kept.made);
+    if (kept.folder) await removeWorkspace(this.copies.files, kept.folder, kept.made, this.copies.recovery());
     return null;
   }
 
@@ -522,11 +546,11 @@ export class Projects {
   }
 
   /** The other answers can still be writing until `free` resolves. A restart repeats the same checks. */
-  async drop(id, free = null) {
+  async drop(id, free = null, chosen = "") {
     const chat = this.store.get(id);
     if (!chat?.copy) return;
     const { copy, ...rest } = chat;
-    this.copies.leaving(copy);
+    await this.copies.leaving(copy, chosen);
     this.store.keep({ ...rest, folder: "", folder_at: "", sessions: {}, past: sessionsOf(chat) });
     await free;
     await this.setups?.end(copy);
@@ -560,9 +584,11 @@ export class Projects {
       await this.copies.drop(copy);
       return false;
     }
-    const needless = this.there(id) && await this.copies.needless(copy, this.permission(id)).catch(() => false);
-    await this.copies.drop(copy, { folder: Boolean(needless), checked: true });
-    return !needless && fs.existsSync(folder);
+    const lost = this.there(id) && await this.copies.unsaved(copy, this.permission(id), true, true).catch(() => null);
+    const needless = lost && !lost.git && !lost.files;
+    if (needless) this.copies.prepareDiscard(copy, lost.snapshot, "", null, lost.matches);
+    await this.copies.drop(copy, { folder: Boolean(needless) });
+    return fs.existsSync(folder);
   }
 
   /** Written down before anything of a chat goes, so that the next start deletes what is left of it (api.mjs `deleteChat`). */
@@ -795,7 +821,7 @@ export class Projects {
         if (!this.reached(id)) no("access_denied");
         const commit = now.open ? await this.copies.trees.commit(folder, chat.title || now.branch, { seen: now.seen, at: now.commit, on: now.branch }) : now.commit;
         if (commit === now.commit && !now.commits) no("merge_unable");
-        const { commit: head, files } = await this.copies.trees.merge(project, { ...now, commit }).catch(async (error) => {
+        const { commit: head, files } = await this.copies.trees.merge(project, { ...now, commit, title: chat.title }).catch(async (error) => {
           // What was open is committed by now, and whoever asks how it stands is told that.
           const chat = this.store.get(id), stands = commit !== now.commit && chat.brought?.state === "branch" && await this.copies.stood(copy).catch(() => null);
           if (stands) this.store.keep({ ...this.store.get(id), brought: { ...chat.brought, commits: stands.commits, open: stands.open } });

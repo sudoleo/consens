@@ -14,6 +14,7 @@
   // Every list on the page, for one action changes what all of a chat say.
   const lists = new Set();
   const replacing = new Set();
+  const discarding = new Set();
 
   const element = (tag, className, parts = []) => {
     const node = Object.assign(document.createElement(tag), { className });
@@ -35,10 +36,23 @@
   async function post(chat, step, body) {
     const { device, chat: id } = partsOf(chat);
     if (!await App.connectAccess.ready(device)) return null;
+    const tracked = step === "merge" || step === "drop";
+    const uid = App.connect.user();
     try {
-      return await App.connect.ask(device, "POST", `/agent/chats/${id}/copy/${step}`, body, { sign: true });
+      let next = tracked ? { ...body, wait: true } : body;
+      for (;;) {
+        const result = await App.connect.ask(device, "POST", `/agent/chats/${id}/copy/${step}`, next, { sign: true });
+        if (uid !== App.connect.user()) return null;
+        if (!tracked || result?.status !== "working") return result;
+        if (!/^[0-9a-f]{32}$/.test(result.check || "")) throw new Error();
+        // Only a signed status read may follow a pending write.
+        next = { check: result.check };
+      }
     } catch (error) {
       if (error?.name === "AbortError") return null;
+      if (tracked && (error?.name === "TimeoutError" || !error?.code || ["device_offline", "copy_unknown_result", "program_error"].includes(error.code))) {
+        return { said: t("Connect may still be working. Open Chat details to check the result before trying again."), code: "uncertain" };
+      }
       return { said: App.connectUndo.refused(device, error), code: error?.code, data: error?.data };
     }
   }
@@ -76,6 +90,7 @@
     // A conflict can follow a successful commit in the chat. The next click
     // needs that new snapshot even if the person declines help.
     if (["merge_conflict", "merge_open"].includes(done.code)) await settle(list, []);
+    const apart = done.code === "merge_open" && some;
     // The person can be in another chat by now, and a question about "this chat" would be about that one.
     const here = list.host.isConnected;
     if (done.code === "merge_checks" && here && spec.order) {
@@ -91,13 +106,34 @@
       if (combine && list.host.isConnected) spec.order(t("Combine the latest project changes with mine in this chat only. Keep both versions where possible and ask me if a choice is needed. Leave the project itself unchanged."));
       return;
     }
+    if (done.code === "merge_full" && here) {
+      if (await App.confirm({ title: t("Your computer is low on space."), body: t("There isn’t enough free space on your computer to apply the changes. Nothing was lost. Free up some space and try again."), confirmLabel: t("Show backups") })) App.connectStrain.saved();
+      return;
+    }
+    if (["merge_structure", "merge_volume"].includes(done.code) && here && spec.order) {
+      const look = await App.confirm({ title: t("Connect can’t apply these changes itself"), confirmLabel: t("Have the chat check the files"),
+        body: t(done.code === "merge_volume" ? "Connect can’t safely replace files on this drive. Your project is unchanged. The chat can check the files and explain the next steps." : "These changes affect links, submodules or folder names. Your project is unchanged. The chat can check the files and explain the next steps.") });
+      if (look && list.host.isConnected) spec.order(t("Connect can’t bring this chat’s branch into the project by itself. Check which files are the reason and explain the safest way step by step. Do not change any files or publish anything."));
+      return;
+    }
+    // No help with the overlap: nobody edited anything there.
+    if (apart && done.data?.linked === true) {
+      await settle(list, [t("Your project is unchanged. {files} also exists under a second name on your computer (a hard link). Connect would part the two and doesn’t replace such a file. Remove the second name, or merge the branch in your Git app.", { files: some })]);
+      return;
+    }
     const taken = listOf(list.found?.taken).length > 0;
     const said = { merge_conflict: conflict, merge_checks: t("Your project requires extra checks"),
+      merge_structure: t("Connect can’t safely apply this change to names, links or folders. Keep the copy and merge its branch in your Git app."),
+      merge_volume: t("Connect can’t safely replace files on this drive. Keep the copy and merge its branch in your Git app."),
       merge_moved: t("The changes have moved on. Review them again before applying."),
-      merge_pending: t("Another update is in progress in your project. Finish it first, then try again."),
-      merge_open: t("You have changes of your own in {files}. Nothing was overwritten. Save them in the project history or move them aside, then try again.", { files: some }) + (taken ? ` ${t("Some came from this worktree before: open the list and choose “Take the files out of the project again”.")}` : ""),
-      merge_unable: t("consens couldn’t apply these changes. Open the changes and check the Git details.") }[done.code === "merge_open" && !some ? "merge_unable" : done.code] || done.said;
-    if (done.code === "merge_open" && some && here && spec.order && !taken) {
+      merge_staged: t("A file has a different version staged in Git. Both versions are still in the chat’s folder. Check the file and save the version you want in Git before trying again."),
+      merge_recover: t("Connect couldn’t finish applying the changes. What it replaced is under Settings → Connections → Show backups. Close programs using this project and try again."),
+      merge_full: t("There isn’t enough free space on your computer to apply the changes. Nothing was lost. Free up some space and try again."),
+      merge_pending: done.data?.lock ? t("Git is busy in your project. Try again in a moment. If nothing is running there any more, a program was stopped halfway: then delete the file {lock}.", done.data)
+        : t("Another update is in progress in your project. Finish it first, then try again."),
+      merge_open: t("Connect couldn’t safely replace {files}. Nothing was overwritten. Check those files in your project before trying again.", { files: some }) + (taken ? ` ${t("Some came from this worktree before: open the list and choose “Take the files out of the project again”.")}` : ""),
+      merge_unable: t("consens couldn’t apply these changes. Open the changes and check the Git details.") }[done.code === "merge_open" && !apart ? "merge_unable" : done.code] || done.said;
+    if (apart && here && spec.order && !taken) {
       const help = await App.confirm({ title: t("Your edits are safe"), body: said, confirmLabel: t("Show me how to keep both") });
       if (help && list.host.isConnected) spec.order(t("Explain how I can keep my edits and safely apply this chat’s changes. Check the overlap first. Do not change any files or publish anything."));
       return;
@@ -151,7 +187,7 @@
     const { device, chat } = partsOf(spec.answer);
     let found;
     try {
-      found = await App.connect.ask(device, "GET", `/agent/chats/${chat}/changes`);
+      found = await App.connect.ask(device, "GET", `/agent/chats/${chat}/changes${App.connect.devices().find(one => one.id === device)?.recovery ? "?preview=1" : ""}`);
     } catch (error) {
       if (list.turn !== turn || uid !== App.connect.user() || !lists.has(list)) return;
       if (spec.inline && !spec.apart) {
@@ -163,10 +199,11 @@
     if (list.turn !== turn || uid !== App.connect.user()) return;
     // A list whose chat left the page would keep all of that chat in memory.
     for (const one of lists) if (one !== list && one.found && !one.host.isConnected) lists.delete(one);
+    if (found.checking && Array.isArray(found.previewFiles)) found = { ...found, files: found.previewFiles };
     list.found = found;
     render(list);
     clearTimeout(list.refresh);
-    if (["pending", "waits"].includes(found.delivery)) {
+    if (found.checking || ["pending", "waits"].includes(found.delivery)) {
       list.delay = Math.min(30000, (list.delay || 500) * 2);
       list.refresh = setTimeout(() => {
         if (list.turn !== turn || !host.isConnected || uid !== App.connect.user() || !lists.has(list)) return;
@@ -193,6 +230,12 @@
       return;
     }
     const { files: all, total } = App.projectChanges.preview(found.files), tree = spec.own && found.own === true ? treeOf(found) : null;
+    if (found.checking === true) {
+      if (summary) { list.summary = { files: total }; return; }
+      list.foot.replaceChildren(given(element("p", "agent-changes-why", [t("Checking file contents… You can keep using the chat.")])));
+      App.projectChanges.draw(host, { files: all, total, title: t("Checking changes…"), foot: list.foot });
+      return;
+    }
     if (tree && summary) {
       if (tree.waits) list.summary = { files: total, branch: tree.branch };
       return;
@@ -273,7 +316,12 @@
     if (list.busy) return;
     list.busy = true;
     node?.setAttribute("aria-busy", "true");
+    const progress = given(element("p", "agent-changes-why", [t("Checking files… You can keep working in other chats.")]));
+    progress.setAttribute("role", "status");
+    const timer = setTimeout(() => list.foot.append(progress), 700);
     try { await run(); } finally {
+      clearTimeout(timer);
+      progress.remove();
       list.busy = false;
       node?.removeAttribute("aria-busy");
     }
@@ -317,7 +365,7 @@
 
   // The computer says what there is now, here and in every other list of the chat.
   async function settle(list, said, stays = {}) {
-    Object.assign(list, { said, stays });
+    tell(list, said, stays);
     const { chat } = list.spec;
     await Promise.allSettled([...lists].filter(one => one.host.isConnected && one.spec.chat === chat).map(one => follow(one.host, one.spec)));
     App.connectPanel?.refresh();
@@ -374,8 +422,21 @@
 
   // Also from the panel, where nothing was changed and no list stands.
   async function drop(chat, list = null) {
+    if (discarding.has(chat)) return;
+    discarding.add(chat);
+    App.connectPanel?.refresh();
+    try { await discard(chat, list); }
+    finally { discarding.delete(chat); App.connectPanel?.refresh(); }
+  }
+
+  async function discard(chat, list) {
     const tree = App.connect.project(chat)?.tree === true || Boolean(treeOf(list?.found));
-    let done = await post(chat, "drop", {});
+    const request = async body => {
+      const timer = setTimeout(() => App.toast?.({ message: t("Checking changes…") }), 1500);
+      try { return await post(chat, "drop", body); }
+      finally { clearTimeout(timer); }
+    };
+    let done = await request({});
     let previous;
     while (done?.code === "copy_unsaved") {
       const { copy, seen, files, git } = done.data || {};
@@ -388,33 +449,47 @@
       if (previous) lines.push(previous === copy ? t("The copy or project has changed. Check again before discarding.") : t("This chat now has a different copy."));
       if (files) lines.push(tree ? counted(files, "1 file is only in this worktree and not committed.", "{count} files are only in this worktree and not committed.") : counted(files, "1 file is only in this copy.", "{count} files are only in this copy."));
       if (git) lines.push(t("Commits or unfinished Git operations may exist only in this copy."));
-      lines.push(files || git ? t("They would be gone for good.") : tree ? t("The folder of the worktree goes. The chat will continue in the project.") : t("This will delete the copy. The chat will continue in the project."));
+      if (done.data.whole) lines.push(t("Connect will keep the whole folder, including its Git data if present."));
+      else if (!Number.isSafeInteger(done.data.bytes) || files || git) lines.push(done.data.savesFiles === true && (files || git) ? t("Connect saves files that exist only here in a separate folder. If it cannot verify or save everything, it keeps the copy.") : files || git ? t("They would be gone for good.") : tree ? t("The folder of the worktree goes. The chat will continue in the project.") : t("This will delete the copy. The chat will continue in the project."));
+      if (Number.isSafeInteger(done.data.bytes)) {
+        lines.push(t("Connect sets this folder aside (file size about {size} MB). You can find it under Settings → Connections → Show backups.", { size: Math.max(1, Math.ceil(done.data.bytes / 1048576)) }));
+        if (done.data.dependencies) lines.push(t("This may include installed packages."));
+      }
       if (tree) lines.push(t("What is committed stays on its branch."));
       if (!await App.confirm({ title: t(tree ? "Discard the worktree?" : "Discard the copy?"), body: lines.join(" "), danger: true, confirmLabel: t("Discard") })) return;
       previous = copy;
-      done = await post(chat, "drop", { sure: true, copy, seen });
+      done = await request({ sure: true, copy, seen });
     }
     if (!done) return;
     if (done.said) {
-      const message = done.code === "folder_gone" ? t("Connect can’t compare the folders. Check that the project and its copy are available, then try again.") : done.said;
+      const message = done.code === "copy_busy" ? t("Connect couldn’t move the folder. Close programs using the copy, then discard it again.")
+        : done.code === "copy_volume" ? t("The copy and its backup folder are on different drives. Keep the copy and move your files to the project manually.")
+        : done.code === "copy_uncertain" ? t("The copy is still here. Open the chat folder, save any staged and unstaged versions separately and finish any Git operation. Check nested projects too, then try again.") : done.code === "folder_gone" ? t("Connect can’t compare the folders. Check that the project and its copy are available, then try again.") : done.said;
       if (list) tell(list, [message]);
       else App.toast?.({ message });
       return;
     }
-    gone(chat, done.project, tree);
+    gone(chat, done.project, tree, done.saved);
   }
 
-  function gone(chat, project, tree = false) {
+  function gone(chat, project, tree = false, saved = false) {
     App.connect.learn(chat, project);
     App.connectAccess.dropped(chat);
     for (const one of lists) if (one.spec.own && one.spec.chat === chat) { one.turn += 1; one.summary = null; App.projectChanges.clear(one.host); lists.delete(one); }
     App.connect.changed();
-    App.toast?.({ message: t(tree ? "The worktree is gone. This chat works in the project now." : "The copy is gone. This chat works in the project now.") });
+    App.toast?.({ message: saved ? t("The folder is set aside. This chat now works in the project.") : t(tree ? "The worktree is gone. This chat works in the project now." : "The copy is gone. This chat works in the project now.") });
   }
 
   window.addEventListener("consensio:auth-state", () => {
     for (const list of lists) { list.turn += 1; App.projectChanges.clear(list.host); }
     lists.clear();
   });
-  App.connectCopy = Object.freeze({ follow, drop, replace });
+  // What to say while a copy is being looked through, "" where none is. `sending`: the person is told at once.
+  function dropping(chat, sending = false) {
+    if (!discarding.has(chat)) return "";
+    if (sending) App.showPopup?.("Connect is checking the copy. Send your message when it finishes.");
+    return t("Checking files… You can keep working in other chats.");
+  }
+
+  App.connectCopy = Object.freeze({ follow, drop, replace, discarding: dropping });
 })();

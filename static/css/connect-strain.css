@@ -10,6 +10,14 @@
 .agent-composer-notice > .computer-strain-dot { margin-top: 0; }
 /* Starting it is the one thing to decide there. The rest stands on Tasks and under Limits. */
 @media (max-width: 640px) { .agent-composer-notice[data-waits] .computer-strain-act ~ .computer-strain-act { display: none; } }
+/* What to do about many backups is a whole sentence, and has time. */
+.agent-composer-notice.computer-strain[data-saved] { align-items: flex-start; }
+.agent-composer-notice[data-saved] > .computer-strain-words { padding: var(--strain-air) 0; overflow: visible; white-space: normal; }
+.agent-composer-notice[data-saved] > .computer-strain-dot { margin-top: calc(var(--strain-air) + 0.725em - 3.5px); }
+@media (max-width: 640px) {
+  .agent-composer-notice.computer-strain[data-saved]:not([hidden]) { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 8px; row-gap: 0; }
+  .agent-composer-notice[data-saved] > .computer-strain-acts { grid-row: 2; grid-column: 2 / -1; margin: calc(var(--strain-air) * -1) 0 0 -8px; }
+}
 @keyframes computer-strain-in { from { opacity: 0; } }
 /* Beside the first line, however many there are. */
 .computer-strain-dot { width: 7px; height: 7px; flex: none; margin-top: calc(var(--strain-air) + 0.725em - 3.5px); border-radius: 50%; background: var(--ink); }

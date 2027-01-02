@@ -2007,6 +2007,7 @@
     else if (action === 'not-later') App.planLater.drop(openChat());
     else if (action === 'status-retry') App.retryAccountStatus?.();
     else if (action === 'ask-consens') askConsens();
+    else if (action === 'backups') App.connectStrain?.saved();
     else if (action?.startsWith('ask-plan:')) askPlan(action.slice('ask-plan:'.length));
     else if (action === 'plans-reload') App.connect?.load?.({ force: true });
     else if (action === 'new-chat') anotherChat();
@@ -6087,6 +6088,7 @@
 
   async function sendMessage(recovery, retry, paused) {
     if (recovery) return recoverAnswer(recovery);
+    if (App.connectCopy?.discarding?.(openChat(), true)) return;
     if (!canUse()) {
       // A guest is asked in the login dialog; an account
       // without Agent hears why.

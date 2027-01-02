@@ -72,6 +72,7 @@ import { TellTool } from "./tell_tool.mjs";
 import { Schedules } from "./schedules.mjs";
 import { ChatStore } from "./store.mjs";
 import { Spent, forgetHistory } from "./spent.mjs";
+import { Growth } from "./growth.mjs";
 import { Strain } from "./strain.mjs";
 import { waits } from "./tasks.mjs";
 import { VERSION } from "./version.mjs";
@@ -125,6 +126,7 @@ export class App {
     Object.assign(this, { paths, device, log, onWelcome, onBye, onChange, unlinkedLimit, copies: path.join(device.dir, "copies") });
     sweepUnfinished(paths.home, [paths.status, paths.usage, paths.spent, paths.spentOwn].map((file) => path.basename(file)));
     sweepUnfinished(device.dir);
+    sweepUnfinished(path.join(device.dir, "backups"));
     let tmp;
     this.store = new ChatStore(privateDir(device.dir), { log });
     this.live = new LiveRuns();
@@ -170,6 +172,7 @@ export class App {
     this.fast = new Fast({ file: path.join(device.dir, "fast.json") });
     if (drivers.chatgpt) drivers.chatgpt.fast = () => this.fast.on;
     this.strain = new Strain({ busy: () => this.occupied, log, onLook: () => this.relief.look(), always: () => this.easy.on, ...strain });
+    this.growth = new Growth({ copies: () => this.runs.projects.copies, tell: (saved) => this.runs.tasks.strained(this.runs.tasks.strain, saved), log });
     this.runs.onBegin = () => this.strain.wake();
     this.running.on("change", () => this.strain.wake());
     this.runs.mayWarm = async () => (!this.strain.level || this.strain.calm) && mayStayWarm();
@@ -244,7 +247,7 @@ export class App {
     this.runs.standing.goesOn = (id) => this.coordination.goesOn(id);
     this.windows = windows ? new Windows({ access: this.access, decide: (request) => this.person(request), log, ...windows }) : null;
     this.api = new Api({
-      store: this.store, live: this.live, runs: this.runs, reviews, checks: this.checks, providers: this.providers, access: this.access, extras: this.extras, schedules, planned: this.planned, changes: this.changes, lookup: this.lookup, repository, pulls, hosting: this.hosting, load: this.load, gauges: new Gauges({ strain: this.strain }), fast: this.fast, easy: this.easy, goEasy: (on) => this.goEasy(on), holding: () => this.holding, balancer: this.balancer, spent: this.spent, later: this.later, fixer: this.fixer, letters: this.letters, coordination: this.coordination, search, install: (plan, action, accepted, target) => this.installProgram(plan, awake, action, accepted, target), signIn: (verify) => this.providers.drivers.gemini?.signIn?.serve(this.providers, verify), terminal, windows: this.windows, log,
+      store: this.store, live: this.live, runs: this.runs, reviews, checks: this.checks, providers: this.providers, access: this.access, extras: this.extras, schedules, planned: this.planned, changes: this.changes, lookup: this.lookup, repository, pulls, hosting: this.hosting, load: this.load, gauges: new Gauges({ strain: this.strain }), growth: this.growth, fast: this.fast, easy: this.easy, goEasy: (on) => this.goEasy(on), holding: () => this.holding, balancer: this.balancer, spent: this.spent, later: this.later, fixer: this.fixer, letters: this.letters, coordination: this.coordination, search, install: (plan, action, accepted, target) => this.installProgram(plan, awake, action, accepted, target), signIn: (verify) => this.providers.drivers.gemini?.signIn?.serve(this.providers, verify), terminal, windows: this.windows, log,
       forgetSessions: (folder, sessions) => Object.values(drivers).forEach((driver) => driver.forget?.(folder, sessions)),
     });
     this.api.doctor = new Doctor(this, { terminal, service: ownName?.service });
@@ -331,6 +334,7 @@ export class App {
     this.guard = setInterval(() => { this.checkLink(); this.enforce(); this.store.flush(); this.runs.recover(); this.names.all(); }, this.guarded);
     this.link.start();
     this.strain.start();
+    this.growth.start();
     await this.providers.start();
     // What rings needs the providers.
     if (this.runs.shut) return;
@@ -511,6 +515,7 @@ export class App {
     clearInterval(this.guard);
     this.clock.stop();
     this.strain.stop();
+    this.growth.stop();
     this.windows?.close();
     this.spent.stop();
     this.providers.stop();

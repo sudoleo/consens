@@ -27,6 +27,7 @@ import { ignoredIn } from "./ignored.mjs";
 import { readJson } from "./paths.mjs";
 import { plainName } from "./places.mjs";
 import { guarded } from "./project.mjs";
+import { isHouse } from "./backups.mjs";
 import { begin, entry } from "./undo.mjs";
 import { headOf, nestedHead, ranOver } from "./whose.mjs";
 import { folded, markOf, openNoLinks, readPlain } from "./workspace.mjs";
@@ -101,6 +102,7 @@ export function list(folder, { limits = LIMITS, before = null, over = () => fals
       const full = base + entry.name;
       const name = prefix + entry.name;
       if (entry.isDirectory()) {
+        if (isHouse(full)) continue;
         const made = before?.aside.has(name) || (!before?.dirs.has(name) && ((builds && BUILT.has(entry.name)) || engine.any(entry.name) || left(name.split(path.sep).join("/"), true)));
         if (made) aside.add(name);
         if (made || before?.unseen.has(name)) unseen.add(name);

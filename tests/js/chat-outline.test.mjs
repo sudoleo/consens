@@ -112,3 +112,16 @@ it("waits for a deliberate hover, cancels passing over it and closes without mot
   leave();
   expect(open()).toBe(false);
 });
+
+it("stands at the page's own width, which a dialog over it leaves as it is", async () => {
+  // Chrome counts the room of a scrollbar into 100vw while a dialog locks the page.
+  let measure;
+  const { window, nav } = await boot({ observe: callback => { measure = callback; } });
+  let width = 1553;
+  Object.defineProperty(window.document.body, "clientWidth", { get: () => width });
+  measure();
+  expect(nav().style.getPropertyValue("--outline-page")).toBe("1553px");
+  width = 1200;
+  measure();
+  expect(nav().style.getPropertyValue("--outline-page")).toBe("1200px");
+});

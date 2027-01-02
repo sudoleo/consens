@@ -244,3 +244,21 @@ test("no redirection through a revoked, missing or protected path or after editi
   assert.equal(run.place.id, "");
   await finish();
 });
+
+test("contents: choosing a busy Git project explains a folder copy in the chat details", async t => {
+  const { chat, app, project, original, ask, server } = await start(t);
+  app.runs.known.value.language = "de";
+  execFileSync("git", ["init", "-q", "-b", "main"], { cwd: project });
+  const other = await newChat(server), working = ask("hush", { ...ALL, id: original }, other);
+  const writer = await until(() => { const r = app.runs.running.get(other); return r?.begun && r; });
+  try {
+    await ask(select(project));
+    assert.ok(app.store.get(chat).twin?.folder);
+    const notes = app.store.turn(chat, 1).agent_activity.filter(item => item.told);
+    assert.equal(notes.length, 1);
+    assert.match(notes[0].text, /Details zum Chat.*Ins Projekt übernehmen/s);
+  } finally {
+    app.runs.stop(other, writer.request);
+    await working;
+  }
+});
