@@ -1872,7 +1872,7 @@
   "Full Auto is on by default. You can turn it off for this chat.": "Full Auto ist standardmäßig an. Du kannst es für diesen Chat ausschalten.",
   "Apply these changes to the project?": "Diese Änderungen ins Projekt übernehmen?",
   "This changes the shared project and needs your approval each time.": "Das ändert das gemeinsame Projekt und braucht jedes Mal deine Zustimmung.",
-  "This command can run with your permissions and reach files outside the folder.": "Dieser Befehl kann mit deinen Rechten auch auf Dateien außerhalb des Ordners zugreifen.",
+  "This command can run with your permissions and reach files outside the folder.": "Der Befehl kann mit deinen Rechten auf Dateien außerhalb des Ordners zugreifen.",
   "A request to this address can send data from your computer.": "Eine Anfrage an diese Adresse kann Daten von deinem Computer senden.",
   "All chats can open web addresses and run commands even outside your folders without asking. You can turn this off in each chat.": "Alle Chats dürfen ohne Rückfrage Internetadressen aufrufen und Befehle auch außerhalb deiner Ordner ausführen. Du kannst Full Auto in jedem Chat ausschalten.",
   "Full Auto is on for this computer. Commands and addresses won’t need your approval.": "Für diesen Computer ist Full Auto an. Bei Befehlen und Adressen fragt die Aufgabe nicht nach.",

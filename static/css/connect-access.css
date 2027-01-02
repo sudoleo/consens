@@ -166,9 +166,15 @@ body.is-watch-view :is(.app-top-actions, .app-mobile-header) > .composer-access 
 }
 @media (max-width: 640px) {
   .is-plain .agent-hold-actions:has(> .agent-hold-continue) { flex-direction: column; align-items: stretch; gap: 2px; margin-left: -32px; padding-bottom: 8px; }
-  .is-plain .agent-hold-actions > .text-link { justify-content: center; text-align: center; }
+  .is-plain .agent-hold-actions > .text-link { justify-content: center; text-align: center; line-height: 1.2; white-space: normal; }
   .is-plain .agent-hold-actions:has(> .agent-ask-choice.agent-hold-continue) { flex-flow: row wrap; gap: 8px; padding-bottom: 16px; }
   .is-plain .agent-hold-actions > .agent-ask-choice:is(.agent-hold-deny, .agent-hold-continue) { flex: 1 1 auto; justify-content: center; }
+}
+/* The narrowest phones: the words take the sign's column, so the command stands in sight above the buttons. */
+@media (max-width: 360px) {
+  .agent-hold .agent-hold-card.is-permission { grid-template-columns: minmax(0, 1fr); padding-top: 14px; }
+  .is-permission .agent-hold-glyph { display: none; }
+  .is-permission .agent-hold-actions:has(> .agent-hold-continue) { margin-left: 0; }
 }
 .agent-hold-step-reason.is-command { font-family: var(--font-mono); font-size: var(--font-size-xs); white-space: pre-wrap; }
 
