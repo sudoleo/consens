@@ -85,8 +85,8 @@ export async function runClaudeTerminal(dir) {
     const title = german ? "Bei Claude anmelden" : "Sign in to Claude";
     if (process.platform === "win32") process.title = title;
     else process.stdout.write("\x1b[2J\x1b[H\x1b]0;" + title + "\x07");
-    console.log(german ? "consens · Die Anmeldeseite öffnet sich von selbst im Browser."
-      : "consens · The sign-in page opens automatically in the browser.");
+    console.log(german ? "consens · Melde dich im Browser bei Claude an. Falls kein Tab erscheint, öffne den Link hier im Fenster."
+      : "consens · Sign in to Claude in your browser. If no tab opens, use the link in this window.");
     const child = spawn(...claudeLaunch(command, ["auth", "login"]), {
       stdio: "inherit", cwd: os.tmpdir(), env: childEnv(),
     });
@@ -224,12 +224,13 @@ export async function openClaudeWindow(command, { signal, beforeLaunch, platform
 }
 
 export class ClaudeSignIn {
+  /** `attempt`: what became of the last click, {at, window}, the same for every page that waits for it. `window` is "opening", "open", "closed" or why there is none. */
   constructor({ dir, seat = () => canShowClaude() && activeConsole(), available = canShowClaude(), unsigned = claudeSignedOut, open = openClaudeWindow } = {}) {
-    Object.assign(this, { dir, seat, available, unsigned, open });
+    Object.assign(this, { dir, seat, available, unsigned, open, attempt: null });
   }
 
   async serve(providers) {
-    if (this.ending) return "busy";
+    if (this.ending) return this.attempt?.window || "opening";
     const { claude } = providers.drivers;
     const { state, detail } = providers.states.claude;
     const command = claude.program?.command;
@@ -237,8 +238,16 @@ export class ClaudeSignIn {
         || !["signed_out", "login_expired", ""].includes(detail)) return "unavailable";
     const ending = this.ending = new AbortController();
     const active = () => !ending.signal.aborted && providers.allowed.includes("claude");
+    // Later than any before, also where the clock was set back: a page tells by it whether this is news.
+    const at = this.at = Math.max(Date.now(), (this.at || 0) + 1);
+    const say = (window) => {
+      this.attempt = { at, window };
+      // The provider's state carries it (providers/index.mjs set).
+      providers.set("claude", {});
+      return window;
+    };
     let window, release;
-    try {
+    const begin = async () => {
       // The terminal or another tab can have finished since the dialog was drawn.
       const current = await claude.find({ hint: command });
       if (!active() || current?.command !== command || current.outdated || !await this.unsigned(command)
@@ -254,29 +263,29 @@ export class ClaudeSignIn {
           && ["signed_out", "login_expired", ""].includes(status.detail);
       };
       window = await this.open(command, { signal: ending.signal, beforeLaunch });
-      if (!awake) return "locked";
-      if (window) this.ended = 0;
-      return window ? "opened" : "unavailable";
-    } catch {
-      return "unavailable";
-    } finally {
-      const finish = async () => {
-        try {
-          release?.();
-          if (window) this.ended = Date.now();
-          // A status request already in flight can predate the final keychain write.
-          if (providers.looking?.claude) await providers.looking.claude;
-          if (!providers.stopped && providers.allowed.includes("claude")) await providers.refresh("claude", { afterSetup: true });
-        } finally {
-          if (this.ending === ending) this.ending = null;
-        }
-      };
-      if (window) {
-        const timer = setTimeout(() => ending.abort(), 10 * 60_000);
-        timer.unref();
-        window.finished.finally(() => clearTimeout(timer)).then(finish, finish).catch(() => {});
-      } else await finish();
-    }
+      return window ? "open" : awake ? "unavailable" : "locked";
+    };
+    // Said only after the last look: a sign-in that worked never passes for one that was broken off.
+    const finish = async (became) => {
+      try {
+        release?.();
+        // A status request already in flight can predate the final keychain write.
+        if (window && providers.looking?.claude) await providers.looking.claude;
+        if (!providers.stopped && providers.allowed.includes("claude")) await providers.refresh("claude", { afterSetup: true });
+      } catch { /* the next look says it */ } finally {
+        say(became);
+        this.ending = null;
+      }
+      return became;
+    };
+    say("opening");
+    const result = await begin().catch(() => "unavailable");
+    if (!window) return finish(result);
+    const timer = setTimeout(() => ending.abort(), 10 * 60_000);
+    timer.unref();
+    const closed = () => { clearTimeout(timer); return finish("closed"); };
+    window.finished.then(closed, closed);
+    return say(result);
   }
 
   stop() { this.ending?.abort(); }

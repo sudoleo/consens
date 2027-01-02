@@ -766,10 +766,13 @@ Oberfläche sie zeichnet. Ein Chat hat genau einen Listeneintrag; `{chat}` und
   `model_id` ist das Modell der letzten Antwort: Der Server prüft daran, ob dieses Abo freigegeben ist
 - `POST /providers/claude/install` → 202: [Claude Code einrichten](#claude-code-einrichten)
 - Ab `installs: 5` nimmt `POST /providers/claude/login` nur einen signierten leeren Auftrag
-  an. Antwort ist `{window: "opened" | "busy" | "locked" | "computer_busy" | "unavailable"}`. Der Server prüft Eigentümer und
+  an. Antwort ist `{window: "opening" | "open" | "locked" | "computer_busy" | "unavailable", at?}`. Der Server prüft Eigentümer und
   Freigabe und lässt zehn Versuche pro Minute zu. Der Rechner prüft zusätzlich die Signatur.
-  Bei einer beendeten Anmeldung ohne Bestätigung kann Claude auf der Leitung `attempt: {at}`
-  melden. Ein geöffnetes Fenster ist kein Nachweis einer Anmeldung.
+  Läuft schon ein Versuch, nennt die Antwort dessen Stand. Abgemeldet trägt Claude auf der Leitung
+  `attempt: {at, window}`, zusätzlich mit `"closed"`, sobald das Fenster zu ist und die letzte Prüfung keine
+  Anmeldung ergab. `at` bleibt für einen Versuch gleich und steigt mit jedem weiteren. Danach richtet sich
+  jeder Tab, auch nach dem Neuladen: Ein gescheiterter Start erreicht alle, die auf ihn warten. Wechselt
+  `instance`, gilt ein offenes Fenster als beendet. Ein geöffnetes Fenster ist kein Nachweis einer Anmeldung.
 - Ab `installs: 4` gibt `POST /providers/claude/check` nach einer lokalen Prüfung `{state}` zurück.
   `POST /providers/chatgpt/login` → 202 nimmt `{action, id, instance?}` an. `start` nennt den gemeldeten Programmlauf und startet einen Versuch mit
   einer zufälligen Kennung. `reopen` und `cancel` gelten nur für diesen Versuch. Der Stand kommt
@@ -6174,7 +6177,7 @@ Fehlt es, holt „Installieren“ es auf den Rechner (`connect/vendor.mjs`):
   Beide Wege rufen das installierte Connect mit `--claude-terminal` auf. Die temporären
   Daten enthalten den örtlichen Pfad, die Prozessnummer und die Sprachwahl. Nur der
   interaktive Prozess startet Claude Code und überlässt ihm alle drei Terminalkanäle.
-  Er meldet lokal Start und Ende. Ist Connect beendet, der Zugriff entzogen oder sind
+  Er meldet lokal Start und Ende, `ClaudeSignIn.attempt` daraus jedem Tab den Stand des Fensters. Ist Connect beendet, der Zugriff entzogen oder sind
   zehn Minuten um, beendet er den Anmeldeprozess. Danach folgt eine frische Statusprüfung.
   Die Seite nennt den Browser auf dem verbundenen Computer und bietet „Erneut prüfen“ an.
   Ein Prozessstart belegt weder die Sichtbarkeit eines Fensters noch eine Anmeldung.

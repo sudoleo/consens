@@ -8,7 +8,7 @@ from test_phase4_frontend import _json, phase4_server  # noqa: F401
 
 
 class ClaudeWindow(Station):
-    result = "opened"
+    result = "open"
 
     def reach(self, route):
         if route.request.url.endswith("/providers/claude/login"):
@@ -44,7 +44,7 @@ def test_windows_consent_and_retry(browser, phase4_server):
         expect(dialog).to_contain_text("Claude ist auf diesem Computer noch nicht angemeldet")
         expect(dialog).not_to_contain_text("Schlüsselbund")
         shot(page, "windows-hilfe")
-        pc.devices[0]["providers"]["claude"]["attempt"] = {"at": 1800000000000}
+        pc.devices[0]["providers"]["claude"]["attempt"] = {"at": 1800000000000, "window": "closed"}
         page.evaluate("App.connect.load({force:true})")
         pc.result = "unavailable"
         dialog.get_by_role("button", name="Erneut öffnen").click()
@@ -91,14 +91,14 @@ def test_open_claude_window(browser, phase4_server, view, language):
         expect(dialog).to_contain_text("Schlüsselbund" if de else "keychain")
         expect(dialog.locator("code")).to_have_count(0)
         state("hilfe", "Erneut prüfen", "Check again")
-        for i, status in enumerate(["busy", "locked"]):
-            pc.devices[0]["providers"]["claude"]["attempt"] = {"at": 1800000000000 + i}
+        for i, status in enumerate(["open", "locked"]):
+            pc.devices[0]["providers"]["claude"]["attempt"] = {"at": 1800000000000 + i, "window": "closed"}
             page.evaluate("App.connect.load({force:true})")
             expect(dialog).to_contain_text("Die Anmeldung wurde nicht bestätigt" if de else "Sign-in wasn’t confirmed")
             state("beendet", "Erneut öffnen", "Open again")
             pc.result = status
             primary.click()
-            if status == "busy":
+            if status == "open":
                 expect(primary).to_have_text("Erneut prüfen" if de else "Check again")
         expect(dialog).to_contain_text("Entsperre" if de else "Unlock")
         state("gesperrt", "Erneut versuchen", "Retry")
@@ -124,5 +124,47 @@ def test_open_claude_window(browser, phase4_server, view, language):
         expect(current.locator("code")).to_be_visible()
         pc.devices[0]["providers"]["claude"] = provider("claude")
         expect(dialog).to_have_attribute("data-step", "4", timeout=8000)
+    finally:
+        context.close()
+
+
+@VIEWS
+def test_a_second_tab_and_a_reload_go_on_with_the_same_window(browser, phase4_server, view):
+    pc = window()
+    claude, name = pc.devices[0]["providers"]["claude"], suffix(view)
+    pc.devices[0]["instance"] = "a" * 24
+    claude["attempt"] = {"at": 1800000000000, "window": "opening"}
+    context, page, pc = start(browser, phase4_server, view, pc, model=SOL)
+    try:
+        def there():
+            dialog = open_setup(page, "{device:App.connect.devices()[0].id,plan:'claude'}")
+            return dialog, dialog.locator(".connect-view:not([inert])").locator("button[data-main]")
+
+        def tells(**change):
+            claude["attempt"] = {**claude["attempt"], **change}
+            page.evaluate("App.connect.load({force:true})")
+
+        dialog, primary = there()
+        expect(dialog).to_contain_text("Wird geöffnet")
+        shot(page, f"zweiter-oeffnet-{name}")
+        tells(window="locked")
+        expect(dialog).to_contain_text("Entsperre MacBook Pro")
+        expect(primary).to_have_text("Erneut versuchen")
+        shot(page, f"zweiter-gesperrt-{name}")
+        tells(at=1800000000001, window="open")
+        expect(primary).to_have_text("Erneut prüfen")
+        page.reload()
+        page.wait_for_function("() => window.App?.connect?.devices?.().length")
+        dialog, primary = there()
+        expect(dialog).to_contain_text("Browser auf MacBook Pro")
+        expect(primary).to_have_text("Erneut prüfen")
+        shot(page, f"neu-geladen-{name}")
+        # The program restarted, and its window with it.
+        pc.devices[0]["instance"] = "b" * 24
+        claude.pop("attempt")
+        page.evaluate("App.connect.load({force:true})")
+        expect(primary).to_have_text("Erneut öffnen")
+        shot(page, f"neustart-{name}")
+        assert "POST /providers/claude/login" not in pc.signed
     finally:
         context.close()

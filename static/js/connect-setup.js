@@ -819,7 +819,7 @@
       },
     },
     claude: {
-      key: () => [flow.device, system(), computer().name, computer().installs, planState("claude").path, planState("claude").detail, planState("claude").attempt, flow.claudeWindow, flow.claudeCheck, usable("chatgpt")],
+      key: () => [flow.device, system(), computer().name, computer().installs, planState("claude").path, planState("claude").detail, claudeWindow(), flow.claudeCheck, usable("chatgpt")],
       draw: drawClaude,
     },
     google: {
@@ -1013,10 +1013,27 @@
       && planState("claude").state === "signed_out" && ["", "signed_out", "login_expired"].includes(planState("claude").detail);
   }
 
+  // The computer says what became of its sign-in window, the same to every tab. A click here
+  // goes by its own answer until that is there.
+  function claudeWindow() {
+    const said = planState("claude").attempt, { instance } = computer();
+    let asked = flow.claudeWindow?.device === flow.device ? flow.claudeWindow : null;
+    if (asked?.status === "asking" || asked?.status === "other" && !canOpenClaude()) return asked;
+    if (!asked || asked.status === "other") {
+      // Begun in another tab, or in this one before a reload: from here on it waits for that one.
+      if (["opening", "open"].includes(said?.window)) asked = flow.claudeWindow = { device: flow.device, instance, at: said.at };
+      else return said?.window === "closed" ? { status: "closed" } : null;
+    }
+    if (said?.at >= asked.at) asked.status = said.window;
+    // The window does not outlive the program that opened it.
+    else if (asked.instance !== instance && ["opening", "open"].includes(asked.status)) asked.status = "closed";
+    return asked;
+  }
+
   async function openClaude() {
-    if (!canOpenClaude() || flow.claudeWindow?.status === "opening") return;
+    if (!canOpenClaude() || flow.claudeWindow?.status === "asking") return;
     const run = setupRun, device = flow.device;
-    const request = flow.claudeWindow = { device, status: "opening", previous: planState("claude").attempt?.at };
+    const request = flow.claudeWindow = { device, status: "asking", instance: computer().instance, at: (planState("claude").attempt?.at || 0) + 1 };
     const here = () => run === setupRun && device === flow.device && ui.dialog.open && ui.name === "claude" && flow.claudeWindow === request;
     flow.claudeCheck = null;
     draw();
@@ -1024,14 +1041,14 @@
       if (!await App.connectAccess?.ready(device) || !here() || !canOpenClaude()) return;
       const reply = await connect.ask(device, "POST", "/providers/claude/login", {}, { sign: true });
       if (!here()) return;
-      request.status = reply?.window || "unknown";
+      Object.assign(request, { status: reply?.window || "unknown", at: reply?.at || request.at });
     } catch (error) {
       if (!here()) return;
       request.status = "unknown";
       request.error = App.connectAccess?.unproven?.(device, error?.code);
     } finally {
       // Losing the connection can replace the view while approval is pending.
-      if (request.status === "opening" && flow.claudeWindow === request) {
+      if (request.status === "asking" && flow.claudeWindow === request) {
         const visible = here();
         flow.claudeWindow = null;
         if (visible) draw();
@@ -1046,10 +1063,10 @@
     const provider = planState("claude");
     const detail = detailText(provider.detail);
     const direct = canOpenClaude();
-    const asked = flow.claudeWindow?.device === flow.device && flow.claudeWindow;
+    const asked = claudeWindow();
     const stage = scene.stage({ platform: system(), low: true });
     const status = flow.claudeCheck?.device === flow.device && flow.claudeCheck.status;
-    const ended = direct && provider.attempt?.at && provider.attempt.at !== asked?.previous;
+    const ended = direct && asked?.status === "closed";
     const checking = status === "checking";
     const other = flow.scope === "both" && usable("chatgpt") && usePlan("chatgpt");
     const check = (main = false) => {
@@ -1073,11 +1090,11 @@
       if (said) said.setAttribute("role", "status");
       return view(detail, account, check(), said);
     }
-    const running = direct && !ended && ["opened", "busy"].includes(asked?.status);
+    const running = direct && asked?.status === "open";
     if (direct && !ended && !running) {
       if (!asked) return view(t("consens opens a terminal window on {computer} so Claude Code can open the browser there for you to sign in directly with Anthropic.", where),
         big("Sign in to Claude", openClaude, { focus: "login-claude" }));
-      if (asked.status === "opening") return [stage, body(headline("Sign in to Claude"), waiting("Opening…"))];
+      if (["asking", "opening"].includes(asked.status)) return [stage, body(headline("Sign in to Claude"), waiting("Opening…"))];
       if (asked.status === "locked") return view(t("Unlock {computer}, then try again here.", where), retry);
       if (asked.status === "computer_busy") return view(t("consens is already using {computer}. Wait for that action to finish, then try again.", where), retry);
       if (asked.status === "unavailable") {
@@ -1975,7 +1992,7 @@
   }
 
   function closed() {
-    if (flow.claudeWindow?.status === "opening") flow.claudeWindow = null;
+    if (flow.claudeWindow?.status === "asking") flow.claudeWindow = null;
     if (!flow.minimized) abandonLogin();
     else {
       delete flow.asked.chatgpt;

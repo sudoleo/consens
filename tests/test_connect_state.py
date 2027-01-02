@@ -50,3 +50,16 @@ def test_only_opaque_claude_update_targets_reach_the_setup_screen():
     assert not same_states(state("1" * 32), state("2" * 32))
     for other in ("/private/folder", "1" * 31, 123, None):
         assert "target" not in state(other)["claude"]
+
+
+def test_every_tab_hears_what_became_of_the_claude_window():
+    out = {"state": "signed_out", "detail": "signed_out"}
+    def shown(attempt, **more):
+        return providers_of({"claude": {**out, **more, "attempt": attempt}})["claude"].get("attempt")
+    for window in ("opening", "open", "closed", "locked", "computer_busy", "unavailable"):
+        assert shown({"at": 1800000000000, "window": window, "path": "private"}) == {"at": 1800000000000, "window": window}
+    for wrong in ({"at": 1800000000000}, {"at": 1800000000000, "window": "private"}, {"at": 5, "window": "open"}, {"at": 1800000000000, "window": ["open"]}):
+        assert shown(wrong) is None
+    assert shown({"at": 1800000000000, "window": "open"}, state="ready") is None
+    opening, opened = ({"claude": {**out, "attempt": {"at": 1800000000000, "window": window}}} for window in ("opening", "open"))
+    assert not same_states(providers_of(opening), providers_of(opened))

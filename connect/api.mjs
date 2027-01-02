@@ -1705,8 +1705,9 @@ export class Api {
     this.access.admit(asked, { always: true });
     if (Object.keys(asked.json).some(key => key !== "proof")) return refuse(422, "invalid_request");
     if (!this.providers.allowed.includes("claude")) return refuse(403, "not_eligible");
-    const window = await this.providers.drivers.claude?.signIn?.serve(this.providers);
-    return json(200, { window: window || "unavailable" });
+    const { signIn } = this.providers.drivers.claude || {};
+    const window = await signIn?.serve(this.providers);
+    return json(200, { window: window || "unavailable", ...(signIn?.attempt?.window === window && { at: signIn.attempt.at }) });
   }
 
   async checkClaude() {

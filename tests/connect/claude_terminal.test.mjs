@@ -21,7 +21,7 @@ test("no terminal launch over SSH, on a server or in a different desktop session
 
 function computer(t, seat = async () => true) {
   const dir = tempDir();
-  const started = [], finished = Promise.withResolvers(), check = Promise.withResolvers();
+  const started = [], said = [], finished = Promise.withResolvers(), check = Promise.withResolvers();
   let refreshed = 0;
   const signIn = new ClaudeSignIn({
     dir, seat, available: true, unsigned: () => check.promise,
@@ -35,23 +35,39 @@ function computer(t, seat = async () => true) {
   const program = { command: "/path chosen locally/claude" };
   const claude = { program, signIn, find: async () => program };
   const plans = { allowed: ["claude"], drivers: { claude }, states: { claude: { state: "signed_out", detail: "signed_out" } },
-    refresh: async () => { refreshed++; } };
+    refresh: async () => { refreshed++; }, set: () => { if (signIn.attempt) said.push(signIn.attempt.window); } };
   t.after(() => signIn.stop());
-  return { dir, started, finished, check, signIn, plans, refreshes: () => refreshed, press: () => signIn.serve(plans) };
+  return { dir, started, said, finished, check, signIn, plans, refreshes: () => refreshed, press: () => signIn.serve(plans) };
 }
 
 test("a second tab cannot start another login, even during the fresh status check", async t => {
-  const { started, finished, check, signIn, press, refreshes } = computer(t);
+  const { started, said, finished, check, signIn, press, refreshes } = computer(t);
   const first = press();
-  assert.equal(await press(), "busy");
+  assert.equal(await press(), "opening");
   assert.deepEqual(started, []);
   check.resolve(true);
-  assert.equal(await first, "opened");
-  assert.equal(await press(), "busy");
+  assert.equal(await first, "open");
+  assert.equal(await press(), "open");
   assert.deepEqual(started, ["/path chosen locally/claude"]);
   finished.resolve();
   await until(() => !signIn.ending && refreshes() === 1);
-  assert.equal(await press(), "opened");
+  assert.deepEqual(said, ["opening", "open", "closed"]);
+  assert.equal(await press(), "open");
+});
+
+test("a start that fails is told to everybody who waits for it, and each has a later time than the one before", async t => {
+  let here = false;
+  const { said, check, signIn, press } = computer(t, async () => here);
+  const first = press();
+  assert.equal(await press(), "opening");
+  const { at } = signIn.attempt;
+  check.resolve(true);
+  assert.equal(await first, "locked");
+  assert.deepEqual(said, ["opening", "locked"]);
+  assert.equal(signIn.attempt.at, at);
+  here = true;
+  assert.equal(await press(), "open");
+  assert.ok(signIn.attempt.at > at);
 });
 
 for (const why of ["signed in", "free", "unknown", "different installation", "revoked", "stopped"]) test("no login if " + why, async t => {
@@ -120,7 +136,8 @@ test("the visible terminal has its own title, an automatic browser hint and no r
       }
       const code = runClaudeTerminal.toString();
       assert.match(code, /Bei Claude anmelden/);
-      assert.match(code, /öffnet sich von selbst/);
+      assert.ok(code.includes("consens · Melde dich im Browser bei Claude an. Falls kein Tab erscheint, öffne den Link hier im Fenster."));
+      assert.ok(code.includes("consens · Sign in to Claude in your browser. If no tab opens, use the link in this window."));
       assert.ok(code.includes("Du kannst dieses Fenster schließen. In consens siehst du, ob die Anmeldung geklappt hat."));
       assert.ok(code.includes("You can close this window. Check consens to see if you’re signed in."));
       assert.match(code, /stdio: "inherit"/);
@@ -136,7 +153,7 @@ test("after a window ends the status is checked, even if a stale check was in fl
   const old = Promise.withResolvers();
   plans.looking = { claude: old.promise };
   check.resolve(true);
-  assert.equal(await press(), "opened");
+  assert.equal(await press(), "open");
   finished.resolve();
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(refreshes(), 0);
@@ -155,7 +172,7 @@ for (const how of ["finish", "abort", "crash"]) test("a Claude terminal excludes
   const { dir, check, finished, press, signIn } = computer(t);
   const pc = desktop(dir);
   check.resolve(true);
-  assert.equal(await press(), "opened");
+  assert.equal(await press(), "open");
   await assert.rejects(pc.ask("screen", {}), { code: "persons" });
   await assert.rejects(pc.open({ app: "Calculator" }), { code: "persons" });
   if (how === "abort") signIn.stop();
@@ -176,7 +193,7 @@ test("a computer action already underway keeps the terminal closed", async t => 
   assert.deepEqual(started, []);
   active.resolve();
   await using;
-  assert.equal(await press(), "opened");
+  assert.equal(await press(), "open");
 });
 
 test("the session is checked again after the account lookup on every click", async t => {
@@ -186,7 +203,7 @@ test("the session is checked again after the account lookup on every click", asy
   assert.equal(await press(), "locked");
   assert.deepEqual(started, []);
   here = true;
-  assert.equal(await press(), "opened");
+  assert.equal(await press(), "open");
 });
 
 for (const platform of ["darwin", "win32"]) test("only a private launch request, no temporary Node program on " + platform, async () => {
@@ -264,7 +281,7 @@ test("the prompt owner also protects a whole turn between native calls", async t
   check.resolve(true);
   assert.equal(await press(), "computer_busy");
   release();
-  assert.equal(await press(), "opened");
+  assert.equal(await press(), "open");
   assert.throws(() => desktop(dir).reserve(), { code: "persons" });
   finished.resolve();
   await until(() => !signIn.ending);
@@ -280,7 +297,7 @@ test("a previous owner that stopped without releasing cannot occupy the desktop"
   assert.equal(await desktop(dir).ask("screen", {}), "sent");
   fs.writeFileSync(marker, String(-child.pid));
   check.resolve(true);
-  assert.equal(await press(), "opened");
+  assert.equal(await press(), "open");
 });
 
 test("a session that changes while preparing the launch creates no window", async () => {

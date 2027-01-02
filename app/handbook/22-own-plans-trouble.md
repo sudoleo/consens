@@ -40,7 +40,7 @@ words: Claude Anmeldung hängt, Claude öffnet sich nicht, kein Tab, Authentifiz
 needs: own_plans
 On the computer named in consens, use the browser tab Claude Code opens. Choose [[No tab or just a code?]] if the tab did not open. Only then use the link in the terminal. If Anthropic shows a code, copy it in that browser, paste it only in the open Claude Code terminal and press Enter. Never send it in chat.
 
-Choose [[Check again]] in consens. If Claude is still signed out, check the terminal for an error. Unlock a locked Mac keychain in Keychain Access. If sign-in ended without confirmation, choose [[Open again]]. You can close the window when Claude Code finishes. Check consens for the result. For a plan without access, choose [[Use another account]] and follow the instructions in Claude Code.
+Choose [[Check again]] in consens. If Claude is still signed out, check the terminal for an error. Unlock a locked Mac keychain in Keychain Access. If sign-in ended without confirmation, choose [[Open again]]. You can close the window when Claude Code finishes. Every open tab shows how this sign-in stands, also after a reload. For a plan without access, choose [[Use another account]] and follow the instructions in Claude Code.
 
 If the computer is locked, unlock it. If consens is using it, wait until that action ends. Choose [[Retry]]. If the window won’t open, expand [[Sign in with a command]]. On older versions or over SSH the command is already shown. Paste it in Terminal or PowerShell on the named computer and press Enter.
 

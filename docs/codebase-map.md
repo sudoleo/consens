@@ -15626,8 +15626,10 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   `connect/cli.mjs --claude-terminal` liest aus dem privaten Startordner nur Programmpfad,
   Sprache und Elternprozess. Das unveränderte `claude auth login` läuft mit eigenen Terminalkanälen. Kein Fensterinhalt
   wird an Connect geleitet. Der Helfer überwacht das Programmende. Der Dienst fragt danach
-  den Anmeldestatus frisch ab. Bei ausbleibender Bestätigung trägt der Claude-Status auf der
-  offenen Leitung nur den Endzeitpunkt `attempt.at`. Ältere Programme behalten die Terminalzeile.
+  den Anmeldestatus frisch ab. Bis zur Bestätigung trägt der abgemeldete Claude-Status `attempt: {at, window}`
+  (`ClaudeSignIn.attempt`, gesetzt in `Providers.set`, geprüft in `connect_state.py`): was aus dem letzten Start
+  wurde. Danach richtet sich `claudeWindow()` in `connect-setup.js`, in jedem Tab und nach dem Neuladen.
+  Ältere Programme behalten die Terminalzeile.
   `siwc.mjs` prüft Berechtigung und
   Modellzugriff vor dem atomaren Wechsel der Registrierung. Tokenhilfe und Websuche bleiben an die
   Registrierung der Sitzung gebunden. `refresh.lock` nennt Prozessnummer,

@@ -106,11 +106,7 @@ export class RealClaude {
     }
     this.missed = "";
     const status = { ...EMPTY, path: command, ...await this.accounts.status(command, { anew: true }) };
-    if (status.state !== "ready") {
-      if (this.signIn.ended && status.state === "signed_out") status.attempt = { at: this.signIn.ended };
-      return status;
-    }
-    this.signIn.ended = 0;
+    if (status.state !== "ready") return status;
     try {
       const models = await readClaudeModels({ command });
       if (!models) return { ...status, models: [], detail: UNCONFIRMED };
@@ -832,7 +828,13 @@ export class Providers {
 
   set(id, change) {
     const next = { ...this.states[id], ...change };
-    if (!next.attempt || id === "claude" && change.state && !change.attempt) delete next.attempt;
+    // Claude's belongs to the window of its sign-in, and is over with the sign-in itself.
+    if (id === "claude") {
+      const { signIn } = this.drivers.claude || {};
+      if (["ready", "limited"].includes(next.state) && signIn) signIn.attempt = null;
+      next.attempt = next.state === "signed_out" ? signIn?.attempt : null;
+    }
+    if (!next.attempt) delete next.attempt;
     if (id === "chatgpt" && !this.signing) delete next.pending;
     if (!next.pending || !next.downloading) delete next.downloading;
     if (!next.sign_in || !["ready", "limited"].includes(next.state)) delete next.sign_in;

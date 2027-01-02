@@ -1342,7 +1342,7 @@ it("only a click in the current dialog can start Claude Code, with no path or ar
   const sent = [];
   App.connectKey = { sent: async ({ body, sign, line }) => {
     sent.push({ body, sign, line });
-    return Response.json({ window: "opened" });
+    return Response.json({ window: "open" });
   }};
   open({ plan: "claude" });
   expect(dialog().textContent).toContain("directly with Anthropic");
@@ -1506,12 +1506,12 @@ it("keeps the confirmed Claude account and offers one model check in a consens w
   expect(dialog.querySelector("code")).toBeNull();
 });
 
-async function claudeDesktop(result = "opened", ready = async () => true) {
-  const mac = machine({ installs: 5 });
-  mac.providers.claude = { state: "signed_out", detail: "signed_out" };
+async function claudeDesktop(result = "open", ready = async () => true, said = {}) {
+  const mac = machine({ installs: 5, instance: "a".repeat(24) });
+  mac.providers.claude = { state: "signed_out", detail: "signed_out", ...said };
   const page = await wizard([mac]);
   page.App.connectAccess = { ready, of: () => null, refresh: async () => {} };
-  const sent = vi.fn(async () => Response.json({ window: result }));
+  const sent = vi.fn(async () => Response.json(typeof result === "string" ? { window: result } : result));
   page.App.connectKey = { sent };
   const dialog = page.open({ plan: "claude", device: "mac" });
   const primary = () => [...dialog.querySelectorAll("button[data-main]")].map(b => b.textContent);
@@ -1520,7 +1520,7 @@ async function claudeDesktop(result = "opened", ready = async () => true) {
 
 it("lets the person retry after leaving the computer during browser approval", async () => {
   const wait = Promise.withResolvers();
-  const a = await claudeDesktop("opened", () => wait.promise);
+  const a = await claudeDesktop("open", () => wait.promise);
   a.button("Sign in to Claude").click();
   a.mac.online = false;
   await a.refresh();
@@ -1541,11 +1541,11 @@ it("only offers terminal help after asking to start Claude", async () => {
   expect(a.dialog.textContent).toContain("Kitchen Mac");
 });
 
-it.each(["opened", "busy", "unavailable", "locked", "computer_busy", "unknown"])("one next step for a Claude launch reporting %s", async result => {
+it.each(["open", "unavailable", "locked", "computer_busy", "unknown"])("one next step for a Claude launch reporting %s", async result => {
   const a = await claudeDesktop(result);
   a.button("Sign in to Claude").click();
   await vi.waitFor(() => expect(a.sent).toHaveBeenCalledOnce());
-  const running = ["opened", "busy"].includes(result);
+  const running = result === "open";
   expect(a.primary()).toEqual([running ? "Check again" : "Retry"]);
   expect(a.dialog.textContent).toContain("Kitchen Mac");
   expect(a.dialog.textContent).not.toContain("is open on");
@@ -1558,10 +1558,56 @@ it.each(["opened", "busy", "unavailable", "locked", "computer_busy", "unknown"])
   }
   if (running) {
     expect(a.button("Open again")).toBeUndefined();
-    a.mac.providers.claude.attempt = { at: Date.now() };
+    a.mac.providers.claude.attempt = { at: Date.now(), window: "closed" };
     await a.refresh();
     expect(a.primary()).toEqual(["Open again"]);
   }
+});
+
+// Another tab, another device or this one before a reload began it: the computer says how it stands.
+it.each([["locked", "Unlock", "Retry"], ["computer_busy", "using", "Retry"], ["unavailable", "couldn’t open", "Retry"], ["open", "No tab or just a code?", "Check again"], ["closed", "wasn’t confirmed", "Open again"]])(
+  "a tab that waits for a start elsewhere goes on with it once it is %s", async (window, words, next) => {
+  const at = Date.now();
+  const a = await claudeDesktop({ window: "opening", at });
+  a.button("Sign in to Claude").click();
+  await vi.waitFor(() => expect(a.dialog.textContent).toContain("Opening…"));
+  // What was before is no news.
+  a.mac.providers.claude.attempt = { at: at - 1, window: "closed" };
+  await a.refresh();
+  expect(a.dialog.textContent).toContain("Opening…");
+  a.mac.providers.claude.attempt = { at, window };
+  await a.refresh();
+  expect(a.dialog.textContent).toContain(words);
+  expect(a.primary()).toEqual([next]);
+});
+
+it("is in the running sign-in at once after a reload, and has a next step when that start fails or the program restarts", async () => {
+  const at = Date.now();
+  const a = await claudeDesktop("open", async () => true, { attempt: { at, window: "open" } });
+  expect(a.primary()).toEqual(["Check again"]);
+  expect(a.dialog.textContent).toContain("No tab or just a code?");
+  a.mac.instance = "b".repeat(24);
+  delete a.mac.providers.claude.attempt;
+  await a.refresh();
+  expect(a.primary()).toEqual(["Open again"]);
+  const b = await claudeDesktop("open", async () => true, { attempt: { at, window: "opening" } });
+  expect(b.dialog.textContent).toContain("Opening…");
+  b.mac.providers.claude.attempt.window = "locked";
+  await b.refresh();
+  expect(b.dialog.textContent).toContain("Unlock");
+  expect([...a.sent.mock.calls, ...b.sent.mock.calls]).toEqual([]);
+  // Whoever opens the dialog later begins at the beginning.
+  const c = await claudeDesktop("open", async () => true, { attempt: { at, window: "locked" } });
+  expect(c.primary()).toEqual(["Sign in to Claude"]);
+});
+
+it("ends the wait for a window of a program that is no longer there", async () => {
+  const a = await claudeDesktop("open");
+  a.button("Sign in to Claude").click();
+  await vi.waitFor(() => expect(a.primary()).toEqual(["Check again"]));
+  a.mac.instance = "b".repeat(24);
+  await a.refresh();
+  expect(a.primary()).toEqual(["Open again"]);
 });
 
 it("offers the model check in Settings too, where the texts about a task send people", async () => {
