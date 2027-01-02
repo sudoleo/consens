@@ -9,10 +9,10 @@ import { HERE, hand, run } from "./measure.mjs";
 export const pictures = path.join(HERE, "../target/pictures");
 export const executable = app => path.join(app, "Contents/MacOS/consens");
 export const start = (app, language, options = {}) => {
-  const { limited, dark, ...other } = options;
+  const { limited, ...other } = options;
   // Only this test process sees a read-only system Applications folder.
   const limit = ["-p", '(version 1)(allow default)(deny file-write* (subpath "/Applications"))', executable(app)];
-  return spawn(limited ? "/usr/bin/sandbox-exec" : executable(app), [...(limited ? limit : []), "-AppleLanguages", "(" + language + ")", ...(dark ? ["-AppleInterfaceStyle", "Dark"] : [])], {
+  return spawn(limited ? "/usr/bin/sandbox-exec" : executable(app), [...(limited ? limit : []), "-AppleLanguages", "(" + language + ")"], {
     stdio: ["ignore", "ignore", "inherit"], ...other,
   });
 };

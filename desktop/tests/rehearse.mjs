@@ -390,7 +390,8 @@ async function pairProgram(program, pictures) {
   if (!WINDOWS && process.env.RUNNER_ENVIRONMENT === "github-hosted") {
     const size = hand("display", 1280, 800);
     console.log(`The screen has ${size} points`);
-    check("the screen is a small one", Number(size.split(" ")[0]) <= 1280);
+    // The hosted Intel Mac offers no smaller one.
+    check("the screen is a small one", Number(size.split(" ")[0]) <= 1280 || process.arch === "x64");
   }
   // Builds the helper now: later it would stand still while the browser waits for its page.
   hand("windows", process.pid);
@@ -499,8 +500,10 @@ async function move(app, dmg) {
       // An active terminal installation must never see a stop or lose its connection.
       const ui = await import("./mac-alert.mjs");
       const defer = async (name, language = "de", confirm = false) => {
-        // One look at each appearance without a second round.
-        const child = ui.start(downloaded, language, { dark: language === "en" });
+        // English in the dark: one look at each appearance without a second round.
+        appearance(language === "en");
+        await until(() => mode() === String(language === "en"), 10_000);
+        const child = ui.start(downloaded, language);
         try {
           const expected = {
             busy: /arbeitet noch|still working/i, backup: /Hilfe|help/i, older: /installiert|already on your Mac/i,
@@ -523,6 +526,7 @@ async function move(app, dmg) {
           await ui.closed(child);
         } finally {
           if (child.exitCode === null && !child.signalCode && child.kill()) await once(child, "exit");
+          appearance(original);
         }
       };
       older = () => defer("older");

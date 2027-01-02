@@ -96,7 +96,7 @@ html:not(.mac) h1 { font-family: "Segoe UI Variable Display", "Segoe UI", sans-s
 [data-pair] h1 { margin-top: 14px; font-size: 22px; text-wrap: balance; }
 [data-pair] .name { font-weight: 600; }
 [data-pair] .facts { margin-top: 6px; }
-[data-pair] .browser { justify-content: center; gap: 0; text-align: center; white-space: pre-line; font-size: 13px; line-height: 1.35; }
+[data-pair] .browser { justify-content: center; gap: 0; text-align: center; text-wrap: balance; white-space: pre-line; font-size: 13px; line-height: 1.35; }
 [data-pair] .browser svg { display: none; }
 [data-pair] .code { font-size: 31px; margin-top: 12px; }
 [data-pair] .text, [data-pair] .choices { margin-top: 8px; }

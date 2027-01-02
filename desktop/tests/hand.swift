@@ -4,7 +4,7 @@
 //   hand click <x> <y>
 //   hand picture <id> <file>
 //   hand edges <file>        whether the window in that picture has one colour up to both sides: even, striped
-//   hand display <w> <h>     switches the main screen to the largest size that fits there, until the session ends, and says which
+//   hand display <w> <h>     switches the main screen to the largest size that fits there, until the session ends, and says which it has then
 //   hand screen <file>
 //   hand usage <pid>         memory in bytes as Activity Monitor counts it, processor time in seconds
 import AppKit
@@ -75,12 +75,16 @@ case "display":
   let wish = (width: Int(args[2])!, height: Int(args[3])!)
   let all = CGDisplayCopyAllDisplayModes(screen, [kCGDisplayShowDuplicateLowResolutionModes: true] as CFDictionary) as! [CGDisplayMode]
   let fits = all.filter { $0.width <= wish.width && $0.height <= wish.height && $0.isUsableForDesktopGUI() }
-  guard let mode = fits.max(by: { $0.width * $0.height < $1.width * $1.height }) else { exit(1) }
-  var change: CGDisplayConfigRef?
-  CGBeginDisplayConfiguration(&change)
-  CGConfigureDisplayWithDisplayMode(change, screen, mode, nil)
-  if CGCompleteDisplayConfiguration(change, .forSession) != .success { exit(1) }
-  print(mode.width, mode.height)
+  if let mode = fits.max(by: { $0.width * $0.height < $1.width * $1.height }) {
+    var change: CGDisplayConfigRef?
+    CGBeginDisplayConfiguration(&change)
+    CGConfigureDisplayWithDisplayMode(change, screen, mode, nil)
+    if CGCompleteDisplayConfiguration(change, .forSession) != .success { exit(1) }
+  }
+  let sizes = Set(all.map { "\($0.width)x\($0.height)" }).sorted().joined(separator: " ")
+  FileHandle.standardError.write("This screen can have \(sizes)\n".data(using: .utf8)!)
+  let now = CGDisplayBounds(screen)
+  print(Int(now.width), Int(now.height))
 case "edges":
   let bitmap = NSBitmapImageRep(data: try Data(contentsOf: URL(fileURLWithPath: args[2])))!
   let y = bitmap.pixelsHigh * 3 / 10
