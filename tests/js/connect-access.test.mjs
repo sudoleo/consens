@@ -1445,6 +1445,17 @@ describe('a computer that finds the folder by itself', () => {
     expect(d.querySelector('#attachPlaceOption').textContent).toContain('Full Auto');
   });
 
+  it.each([true, false])('names the menu before the first message of a project, and the folder once the chat is there (Full Auto %s)', async auto => {
+    const fresh = await open({ auto: 1, access: { most: 'folder', consent: 2, full_auto: auto, access_window: true } });
+    const { App, d, look } = await open({ auto: 1, chat: OWN, has: { id: FOLDER.id, name: 'website', access: 'folder', auto }, access: { most: 'folder', consent: 2, full_auto: auto, access_window: true } });
+    // Another new chat can still be prepared for the same project.
+    for (const page of [fresh.App, App]) page.chatProjects = { fixes: () => true };
+    expect(fresh.look().button).toBe('Full Auto');
+    expect(look().button).toBe('website');
+    expect(d.getElementById('composerAccess').getAttribute('aria-label')).toBe('Chat works in: website');
+    expect(App.connectAccess.here().auto).toBe(auto);
+  });
+
   const IN_MENU = words => ({ button: null, row: words }), ON_PAGE = words => ({ button: words, row: null });
 
   it('shows no choice on the page and one row in the (+) menu, in a new chat and in one with a folder', async () => {

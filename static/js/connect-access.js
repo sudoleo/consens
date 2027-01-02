@@ -877,7 +877,7 @@
     if (button.parentElement !== stand) { if (stand.matches(".app-top-actions")) stand.prepend(button); else stand.append(button); }
     App.connectFolders?.decorate?.(mark, device, folder);
     button.classList.toggle("is-open-choice", open);
-    const title = modern && App.chatProjects?.fixes?.() ? "Full Auto" : words;
+    const title = modern && !chat && App.chatProjects?.fixes?.() ? "Full Auto" : words;
     if (name.textContent !== title) name.textContent = title;
     const said = title !== words ? title : open ? words : `${t("Chat works in")}: ${words}`;
     if (button.getAttribute("aria-label") !== said) { button.setAttribute("aria-label", said); button.title = said; }
