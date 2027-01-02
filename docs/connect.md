@@ -5263,6 +5263,11 @@ vom Nutzer fehlt (`replaced`) oder deren Zuordnung unklar ist (`unsure`), ist si
 Eine Antwort wartet an ihrem Ende höchstens eine halbe Sekunde auf sie. Braucht ein ausgelasteter Rechner länger,
 steht die Antwort schon ohne sie da, und die Liste kommt bis zu 30 Sekunden später dazu (`Changes.finish`, `late`). Eine offene Seite
 zeigt sie nach dem nächsten Laden des Chats.
+In der Zwischenzeit kann jemand anderes im Ordner gearbeitet haben. Was nur ein Befehl genannt hat, steht in einer erst danach
+aufgenommenen Liste deshalb immer als „Zuordnung unklar“ (`unsure`) und lässt sich nicht zurücknehmen: Keine Zeit einer Datei
+oder eines Ordners trennt sicher, was der Befehl und was später jemand geändert, umbenannt oder gelöscht hat. Zurück geht
+daraus nur, was die Antwort selbst bearbeitet hat und seitdem nachweislich unverändert ist (`marks`). Zählt das Laufwerk nur
+in ganzen Sekunden (FAT, manche Netzlaufwerke), fehlt dieser Nachweis, und auch das bleibt unklar.
 
 **Wem eine Änderung gehört** (`connect/whose.mjs`): Während eine Antwort arbeitet, arbeiten im selben Ordner oft
 auch andere: der Nutzer, sein Editor, eine andere KI, ein `git pull`. Der Antwort gehört nur, was sie oder ein Helfer nach ihren

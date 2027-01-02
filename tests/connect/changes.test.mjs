@@ -528,6 +528,34 @@ test("a list that comes too late for its answer is put to it afterwards, and the
   }
 });
 
+test("in a late list the work of the edit tool stays its own only where the clock of the disk tells a later save from it", async () => {
+  const { at, write, changes, folder } = place({ "fine.txt": "1", "coarse.txt": "1", "command.txt": "1", "gone.txt": "1" });
+  const { start } = changes, waiting = [];
+  changes.start = (data) => { const worker = start(data); const { postMessage } = worker; worker.postMessage = (message) => waiting.push(() => postMessage.call(worker, message)); return worker; };
+  const edited = ["fine.txt", "coarse.txt", "gone.txt"], run = async (late) => {
+    const job = changes.begin({ chat: CHAT, turn: TURN, folder });
+    await job.ready;
+    const from = Date.now();
+    for (const name of ["fine.txt", "coarse.txt", "command.txt"]) write(name, late ? "late" : "soon");
+    // Never a whole second by chance.
+    fs.utimesSync(at("fine.txt"), 1_700_000_000.5, 1_700_000_000.5);
+    fs.utimesSync(at("coarse.txt"), 1_700_000_000, 1_700_000_000);
+    fs.rmSync(at("gone.txt"), { force: true });
+    changes.written(job, edited);
+    changes.limits.after = late ? 20 : PATIENT.after;
+    const list = new Promise((resolve) => {
+      const given = changes.finish(job, edited, { shared: new Set(), commands: [{ text: "./make command.txt", from, to: Date.now(), folder }] }, new Map(), resolve);
+      if (!late) given.then(resolve);
+      else given.then(() => { for (const go of waiting.splice(0)) go(); });
+    });
+    if (!late) for (const go of waiting.splice(0)) go();
+    return Object.fromEntries((await list).files.map(({ path: name, unsure }) => [name, unsure ? "unsure" : "own"]));
+  };
+  assert.deepEqual(await run(false), { "coarse.txt": "own", "command.txt": "own", "fine.txt": "own", "gone.txt": "own" });
+  write("gone.txt", "1");
+  assert.deepEqual(await run(true), { "coarse.txt": "unsure", "command.txt": "unsure", "fine.txt": "own", "gone.txt": "own" });
+});
+
 test("a question goes out while its folder is still being looked at, where the program asks before each step", async (t) => {
   for (const asks of [true, false]) {
     const { server, app, drivers } = await computer(t);

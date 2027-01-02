@@ -6,6 +6,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { TOOL_FIELD_LIMIT, clip } from "../../connect/answer.mjs";
+import { LIMITS } from "../../connect/changes.mjs";
 import { sumOf } from "../../connect/exchange.mjs";
 import { ChatGPTTurn } from "../../connect/providers/chatgpt.mjs";
 import { Writer } from "../../connect/frames.mjs";
@@ -535,6 +536,110 @@ test("a command takes back what it names and changed while it ran, and nothing b
   const turn = await ask(`run ${JSON.stringify({ "a.txt": "2" })}`);
   assert.deepEqual(how(await back(null, turn)), { "a.txt": "back", "b.txt": "shared" });
   assert.deepEqual([read("a.txt"), read("b.txt")], ["1", "person"]);
+});
+
+/** A busy computer: until `over` the thread hears of the end of an answer only when `go` says so, and by then that one is long over. */
+function belated(app) {
+  const { changes } = app.runs, { start } = changes, waiting = [];
+  let held = true;
+  changes.start = (data) => {
+    const worker = start(data), { postMessage } = worker;
+    worker.postMessage = (message) => (held ? waiting.push(() => postMessage.call(worker, message)) : postMessage.call(worker, message));
+    return worker;
+  };
+  changes.limits.after = LIMITS.after;
+  const go = () => { for (const one of waiting.splice(0)) one(); };
+  return { go, over: () => { held = false; changes.limits.after = 30_000; } };
+}
+const listed = async (saved, id, turn) => until(async () => (await saved(id)).find((one) => one.id === turn.id && one.changes));
+const claims = ({ changes }) => Object.fromEntries(changes.files.map(({ path: name, other, unsure, undo }) => [name, undo ? "undo" : unsure ? "unsure" : other ? "other" : "own"]));
+
+const LATER = {
+  "saves it at once": ({ write }) => write("a.txt", "person"),
+  "saves it a second later": async ({ write }) => { await sleep(1000); write("a.txt", "person"); },
+  "puts an older file in its place": ({ write, at }) => {
+    write("old.txt", "person");
+    fs.utimesSync(at("old.txt"), new Date(2020, 1, 1), new Date(2020, 1, 1));
+    fs.renameSync(at("old.txt"), at("a.txt"));
+  },
+  "saves it, and the clock of the disk says it was before": ({ write, at }) => { write("a.txt", "person"); fs.utimesSync(at("a.txt"), new Date(2020, 1, 1), new Date(2020, 1, 1)); },
+  "gives it another name": ({ at }) => fs.renameSync(at("a.txt"), at("mine.txt")),
+  "deletes it, and the folder changes again": async ({ at, write }) => { fs.rmSync(at("a.txt")); await sleep(50); write("mine.txt", "person"); },
+  "deletes its folder": ({ at }) => fs.rmSync(at("deep"), { recursive: true }),
+};
+for (const [what, act] of Object.entries(LATER)) for (const stopped of [false, true]) {
+  test(`a command's file stays the person's who ${what} after the ${stopped ? "stop" : "answer"}, before its late list is there`, async (t) => {
+    const setup = await answered(t, { "a.txt": "1", "deep/b.txt": "1" }, null), { app, server, chat, ask, back, saved, all, read } = setup;
+    const late = belated(app), words = `run ${JSON.stringify({ "a.txt": "2", "deep/b.txt": "2" })}`;
+    let turn;
+    if (stopped) {
+      const body = question(chat, `${words}\n\nhush`);
+      const answer = server.request("POST", "/agent", body);
+      await until(() => read("deep/b.txt") === "2");
+      await server.ask("POST", `/agent/chats/${chat}/requests/${body.client_request_id}/stop`, {});
+      const { data } = (await answer.finish()).frames.at(-1);
+      assert.equal(data.code, "cancelled");
+      turn = data.saved_answer.turn;
+    } else turn = await ask(words);
+    assert.equal(turn.changes, undefined);
+    await act(setup);
+    const stands = () => all().map((name) => [name, fs.statSync(setup.at(name)).isFile() ? read(name) : null]), before = stands();
+    late.go();
+    const found = claims(await listed(saved, chat, turn));
+    assert.deepEqual([found["a.txt"], found["deep/b.txt"]], ["unsure", "unsure"]);
+    assert.deepEqual([...new Set(Object.values(how(await back(null, turn))))], ["shared"]);
+    assert.deepEqual(stands(), before);
+  });
+}
+
+test("a file another chat still writes stays its own when the list of a command comes too late", async (t) => {
+  const { app, plain, server, chat, ask, back, saved, read } = await answered(t, { "a.txt": "1" }, null);
+  simultaneous(app);
+  const late = belated(app), turn = await ask(`run ${JSON.stringify({ "a.txt": "2" })}`);
+  const other = await newChat(plain), body = question(other, `${edit({ "a.txt": "theirs" })}\n\nhush`);
+  const slow = server.request("POST", "/agent", body);
+  await until(() => read("a.txt") === "theirs");
+  late.go();
+  assert.deepEqual(claims(await listed(saved, chat, turn)), { "a.txt": "unsure" });
+  await back(null, turn);
+  assert.equal(read("a.txt"), "theirs", "while it works");
+  late.over();
+  await server.ask("POST", `/agent/chats/${other}/requests/${body.client_request_id}/stop`, {});
+  await slow.finish();
+  assert.deepEqual(how(await back(null, turn)), { "a.txt": "shared" });
+  assert.equal(read("a.txt"), "theirs");
+});
+
+test("what an agent edited itself goes back from a late list as well, and what the person did to it since stays", async (t) => {
+  const { app, chat, ask, back, again, saved, read, write, at } = await answered(t, { "a.txt": "1", "b.txt": "1", "c.txt": "1", "gone.txt": "1" }, null);
+  const late = belated(app), turn = await ask(edit({ "a.txt": "2", "b.txt": "2", "c.txt": "2", "gone.txt": null, "new.txt": "2" }));
+  write("b.txt", "person");
+  fs.rmSync(at("c.txt"));
+  late.go();
+  assert.deepEqual(claims(await listed(saved, chat, turn)), { "a.txt": "undo", "b.txt": "unsure", "c.txt": "unsure", "gone.txt": "undo", "new.txt": "undo" });
+  assert.deepEqual(how(await back(null, turn)), { "a.txt": "back", "b.txt": "shared", "c.txt": "shared", "gone.txt": "back", "new.txt": "back" });
+  assert.deepEqual(["a.txt", "b.txt", "c.txt", "gone.txt", "new.txt"].map(read), ["1", "person", null, "1", null]);
+  await again(null, turn);
+  assert.deepEqual(["a.txt", "b.txt", "c.txt", "gone.txt", "new.txt"].map(read), ["2", "person", null, null, "2"]);
+});
+
+test("a late list takes nothing away from the next answer in its folder", async (t) => {
+  const { app, chat, ask, back, saved, read, write, server } = await answered(t, { "a.txt": "1", "b.txt": "1" }, null);
+  const late = belated(app), turn = await ask(edit({ "a.txt": "2" }));
+  late.over();
+  // Neither before nor after the first answer, so its thread knows of no use for the copy.
+  write("b.txt", "person");
+  const body = question(chat, `${edit({ "b.txt": "2" })}\n\nhush`), next = server.request("POST", "/agent", body);
+  await until(() => read("b.txt") === "2");
+  late.go();
+  assert.equal(claims(await listed(saved, chat, turn))["a.txt"], "undo");
+  // Its thread tidies up right behind its list.
+  await sleep(200);
+  await server.ask("POST", `/agent/chats/${chat}/requests/${body.client_request_id}/stop`, {});
+  const second = (await next.finish()).frames.at(-1).data.saved_answer.turn;
+  assert.deepEqual(second.changes.files.map(({ path: name, lines, undo }) => [name, lines, undo]), [["b.txt", true, true]]);
+  assert.deepEqual(how(await back(null, second)), { "b.txt": "back" });
+  assert.equal(read("b.txt"), "person");
 });
 
 test("after hundreds of steps an answer still takes back what it edited and what its commands changed", async (t) => {
