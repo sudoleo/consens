@@ -154,7 +154,7 @@
       // Whether a chat can work in a copy of its own of a project (connect-copy.js).
       copies: raw.copies >= 1, autoWorkspace: raw.copies >= 2,
       // Whether that copy is a worktree in a project with Git: with a branch to begin with, and merged by a click.
-      worktrees: raw.copies >= 3,
+      worktrees: raw.copies >= 3, recovery: raw.copies >= 4,
       // Whether it can read what Claude and ChatGPT do there on a schedule (plan-schedules.js).
       schedules: raw.schedules >= 1,
       // Whether a chat that stopped at a limit goes on there once the plan is free again (plan-later.js).
@@ -972,7 +972,7 @@
       helper_unavailable: ["A model you named with @ isn’t available right now", again],
       image_unavailable: ["Pictures can’t be made right now", again],
       cloud_unavailable: ["Your cloud computer isn’t available right now", again],
-      disk_full: [diskFull(device), again],
+      disk_full: [diskFull(device), [...again, ...(deviceById(device)?.recovery ? [["backups", "Show backups"]] : [])]],
       program_error: ["The consens app on your computer couldn’t do that", again],
       chat_damaged: ["A file of this chat is damaged", []],
       copy_incomplete: ["The project copy wasn’t finished", [["own-copy", "Create a copy and send"]], t("Nothing was sent. You can discard the copy in the project panel.")],
@@ -1799,8 +1799,11 @@
   const agent = navigator.userAgent || "";
   const handheld = () => /iPhone|iPad|iPod|Android/i.test(agent) || (/Macintosh/.test(agent) && navigator.maxTouchPoints > 1);
 
+  // Whether the person sits at this computer: a window it opens is of no use to anybody else.
+  const sits = device => Boolean(device?.online) && !handheld() && systemOf(device.platform) === systemOf(navigator.userAgentData?.platform || navigator.platform || "");
+
   App.connect = {
-    automatic, handheld, PROVIDERS, FILE_LIMIT, app, guide, systemOf, setAccess, side, leftOf, room, readContext, menuRows, title, author: id => authors.get(id) || "", gist: id => gists.get(id) || "", setAuthor: (id, plan) => { if (PROVIDERS[plan]) authors.set(id, plan); },
+    automatic, handheld, sits, PROVIDERS, FILE_LIMIT, app, guide, systemOf, setAccess, side, leftOf, room, readContext, menuRows, title, author: id => authors.get(id) || "", gist: id => gists.get(id) || "", setAuthor: (id, plan) => { if (PROVIDERS[plan]) authors.set(id, plan); },
     isDamaged: id => damaged.has(id),
     isTemporary: id => temporaryChats.has(id), isAside: id => asides.has(id),
     reset() { setAccess("", null); App.connectChats?.clear(); },

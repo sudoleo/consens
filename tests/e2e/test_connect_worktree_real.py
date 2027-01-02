@@ -31,6 +31,10 @@ def shop(tmp_path, monkeypatch):
     folder, far = tmp_path / "shop", tmp_path / "far.git"
     git(tmp_path, "init", "-q", "--bare", "-b", "main", str(far))
     git(tmp_path, "init", "-q", "-b", "main", str(folder))
+    # Connect runs Git with a restricted environment. The test repository
+    # supplies the identity for the commit made by the application itself.
+    git(folder, "config", "user.name", "Test")
+    git(folder, "config", "user.email", "t@example.invalid")
     (folder / "preis.txt").write_text("alt\n", encoding="utf-8")
     (folder / "consens.json").write_text(json.dumps({"scripts": [{"id": "setup", "name": "Setup", "command": "echo bereit > .setup-lief", "runOnWorktreeCreate": True}]}), encoding="utf-8")
     (folder / ".gitignore").write_text(".setup-lief\n", encoding="utf-8")
@@ -144,7 +148,7 @@ def test_from_the_choice_of_a_branch_to_the_merge(browser, server, shop, tmp_pat
         (shop / "preis.txt").write_text("von mir\n", encoding="utf-8")
         apply.click()
         dialog = page.locator("#appConfirmDialog")
-        expect(dialog).to_contain_text("in preis.txt. Nichts wurde überschrieben.", timeout=20_000)
+        expect(dialog).to_contain_text("preis.txt. Nichts wurde überschrieben.", timeout=20_000)
         dialog.locator(".confirm-cancel").click()
         assert (shop / "preis.txt").read_text() == "von mir\n"
         git(shop, "checkout", "--", "preis.txt")

@@ -15,7 +15,7 @@ const chat = (number, device = MAC) => `pc_${device}_${HEX(number)}`;
 const GB = 1024 ** 3;
 
 function boot({ devices = [{ id: MAC, platform: "macos" }], front = chat(1), key = "allowed", shown = { items: [], others: [] } } = {}) {
-  const state = { devices, front, key, shown, strain: {}, tasks: {}, listeners: [], connect: null, begin: vi.fn(), stop: vi.fn(async () => {}), goEasy: vi.fn(async () => ""), toast: vi.fn(), ready: vi.fn(async () => { state.key = "allowed"; }), refresh: vi.fn(async () => {}) };
+  const state = { devices, front, key, shown, strain: {}, tasks: {}, listeners: [], connect: null, begin: vi.fn(), stop: vi.fn(async () => {}), saved: {}, settings: vi.fn(async () => false), goEasy: vi.fn(async () => ""), toast: vi.fn(), ready: vi.fn(async () => { state.key = "allowed"; }), refresh: vi.fn(async () => {}) };
   state.ask = vi.fn(async (_device, _method, path) => (path === "/load" ? (typeof state.shown === "function" ? state.shown() : state.shown) : {}));
   const { window, document } = loadScripts(["static/js/connect-strain.js"], {
     body: `<div class="input-section"><div class="chat-input-container"></div></div>
@@ -26,7 +26,8 @@ function boot({ devices = [{ id: MAC, platform: "macos" }], front = chat(1), key
         connect: { devices: () => state.devices, systemOf: (platform) => ({ macos: "mac" })[platform] || platform, deviceName: (id) => (id === MAC ? "MacBook Pro" : "Office PC"),
           chat: (id) => { const [, device, own] = /^pc_([^_]+)_(.+)$/.exec(id) || []; return own ? { device, chat: own } : null; },
           chatId: (device, id) => `pc_${device}_${id}`, ask: state.ask, subscribe: (listener) => { state.connect = listener; } },
-        connectTasks: { strain: (device) => state.strain[device] || null, get: (id) => state.tasks[id] || null, front: () => state.front, begin: state.begin, subscribe: (listener) => { state.listeners.push(listener); } },
+        openSettings: state.settings,
+        connectTasks: { strain: (device) => state.strain[device] || null, saved: (device) => state.saved[device] || null, get: (id) => state.tasks[id] || null, front: () => state.front, begin: state.begin, subscribe: (listener) => { state.listeners.push(listener); } },
         connectAccess: { of: () => ({ key: { state: state.key } }), ready: state.ready, refresh: state.refresh },
         connectProjects: { stop: state.stop },
         computerLoad: { goEasy: state.goEasy }, toast: state.toast,
@@ -129,6 +130,45 @@ describe("App.connectStrain, above the field", () => {
     expect(bar()).toBeNull();
     say({ [MAC]: tight({ ended: [command({ bytes: GB })] }) });
     expect(bar()).not.toBeNull();
+  });
+});
+
+describe("App.connectStrain, backups that have grown", () => {
+  const grow = (env, bytes, device = MAC) => { env.state.saved = bytes ? { [device]: { bytes } } : {}; env.say(); };
+
+  it("says it in every chat on that computer, with the size, the way there and the trash", () => {
+    const env = boot();
+    grow(env, 12.4 * GB);
+    expect(env.words()).toBe("Your backups have grown to about 12.4 GB. Delete what you no longer need, then empty the trash.");
+    expect([...env.bar().querySelectorAll("button")].filter((one) => !one.hidden).map((one) => one.getAttribute("aria-label") || one.textContent)).toEqual(["Show backups", "Hide"]);
+    env.button("Show backups").click();
+    expect(env.state.settings).toHaveBeenCalledWith("connectionsSettingsSection");
+    env.state.front = "cloud";
+    env.say();
+    expect(env.bar()).toBeNull();
+  });
+
+  it("is put away on the computer, for every page, and comes back only when that says so again", () => {
+    const env = boot();
+    env.document.getElementById("tasksPage").hidden = false;
+    grow(env, 12 * GB);
+    expect(env.document.querySelectorAll("#tasksPage .computer-strain:not([hidden])")).toHaveLength(1);
+    env.button("Hide").click();
+    expect(env.state.ask.mock.calls).toEqual([[MAC, "POST", "/recovery", { later: true }]]);
+    expect(env.bar()).toBeNull();
+    expect(env.document.querySelectorAll("#tasksPage .computer-strain:not([hidden])")).toHaveLength(0);
+    grow(env, 0);
+    grow(env, 23 * GB);
+    expect(env.words()).toContain("23 GB");
+  });
+
+  it("gives way to what is urgent in this chat, and names the computer where there are several", () => {
+    const env = boot({ devices: [{ id: MAC, platform: "macos" }, { id: PC, platform: "windows" }], front: chat(1, PC) });
+    grow(env, 12 * GB, PC);
+    expect(env.words()).toContain("The backups on Office PC have grown to about 12 GB.");
+    env.say({}, { [chat(1, PC)]: { state: "queued", short: "memory" } });
+    expect(env.words()).toBe("Low on memory");
+    expect(env.button("Show backups")).toBeUndefined();
   });
 });
 

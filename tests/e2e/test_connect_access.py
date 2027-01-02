@@ -1778,3 +1778,64 @@ def test_access_settings_request_a_local_choice(browser, phase4_server, view):
         assert [path for method, path in station.calls if method == "POST" and path.startswith("/access/")] == ["/access/ask"] * 3
     finally:
         context.close()
+
+
+@pytest.mark.parametrize("view", [DESKTOP, PHONE], ids=["desktop", "phone"])
+def test_the_backups_of_the_approved_computer_open_there_or_say_where(browser, phase4_server, view):
+    """Nothing here deletes. At the computer its folder opens, from a phone the row says where it is."""
+    here, other = "a" * 32, "b" * 32
+    place = "/Users/max/.consens/accounts/3f2a/recovery"
+
+    class Saved(Station):
+        asked, cleared = [], False
+
+        def reach(self, route):
+            if not route.request.url.endswith("/recovery"):
+                return super().reach(route)
+            body = route.request.post_data_json
+            assert not self.check("POST /recovery", body)
+            assert set(body) <= {"wait", "check", "open", "here", "proof"}
+            if "open" in body:
+                self.asked.append((body["open"], body["here"]))
+                return _json(route, {"status": "success", "open": body["here"], "path": place if body["open"] == here else "/Volumes/Platte/Shop/.git/consens-backups"})
+            return _json(route, {"status": "success", "count": 28, "bytes": 3 * 2**29, "partial": False, "low": True,
+                                 "first": 1798675200000, "last": 1798761600000, "places": [{"id": here, "project": ""}, {"id": other, "project": "Shop"}]})
+
+    context, page, station = start(browser, phase4_server, view, Saved({**device(), "copies": 4}))
+    try:
+        # The browser of the test runs on any system, and sits at this computer only on the wide page.
+        page.evaluate("own => { App.connect.sits = device => own && device.online; }", view[0] > 700)
+        if view[0] < 700:
+            page.locator("#toggleSidebarButton").click()
+        page.locator("#editSystemPromptBtn").click()
+        page.locator("#settingsTabConnections").click()
+        if view[0] < 700:
+            page.locator('[data-settings-open-page="ownPlansSettings"]').click()
+        settings = page.locator("#ownPlansSettings .connect-settings")
+        settings.locator(".connect-plan-item").last.evaluate("item => item.scrollIntoView({block: 'center'})")
+        row = settings.locator(f'[data-focus^="recovery-{here}"]')
+        expect(row).to_have_text("Sicherungen anzeigen")
+        expect(settings).to_contain_text("28 Sicherungen")
+        expect(settings).to_contain_text("Dateigröße insgesamt ca. 1,5 GiB")
+        expect(settings).to_contain_text("nur noch wenig Platz")
+        expect(settings.locator(f'[data-focus^="recovery-{other}"]')).to_have_text("Sicherungen von Shop anzeigen")
+        row.click()
+        shown = settings.locator(".connect-backups-place")
+        expect(shown).to_contain_text("Der Ordner ist auf MacBook" if view[0] > 700 else "wähle dort „Sicherungen anzeigen“")
+        expect(shown).to_contain_text("Leere danach den Papierkorb")
+        expect(shown.locator("code")).to_have_text(place)
+        assert station.asked == [(here, view[0] > 700)]
+        shown.evaluate("node => node.scrollIntoView({block: 'center'})")
+        settled(page.locator("#ownPlansSettings"))
+        expect(shown.get_by_role("button", name="Pfad kopieren")).to_be_in_viewport()
+        assert fits(page)
+        # The dialog cuts what runs over its edge, so the page's own width says nothing about it.
+        assert row.evaluate("""button => {
+            const all = button.closest('.connect-backups'), edge = all.getBoundingClientRect(), words = all.querySelector('.connect-plan-words');
+            const inside = [...all.querySelectorAll('*')].every(node => node.getBoundingClientRect().right <= edge.right + .5);
+            return inside && Math.abs(all.querySelector('.connect-backups-place').getBoundingClientRect().left - words.getBoundingClientRect().left) < 1;
+        }""")
+        page.screenshot(path=f"storage-{suffix(view)}.png", animations="disabled")
+        expect(settings.get_by_role("button", name="löschen")).to_have_count(0)
+    finally:
+        context.close()

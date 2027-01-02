@@ -351,6 +351,7 @@ test("the worktree of a chosen answer goes once the project has it and the chat 
   const made = await place(t, { "b.txt": lines() });
   for (const args of [["init", "-q", "-b", "main"], ["add", "."], ["commit", "-qm", "start"]]) git(...args);
   const { app, server, read } = made, { ids: [id, other], pick } = await answered(made, { "a.txt": lines({ 2: "the AI" }) });
+  const spare = app.store.get(other).folder, saved = fs.readFileSync(path.join(spare, "a.txt"));
   assert.equal((await pick(id)).status, 200);
   await until(() => !app.store.get(other)?.copy);
   const { folder } = app.store.get(id), after = (days) => app.runs.projects.outdated(() => true, async () => {}, Date.now() + days * 86_400_000);
@@ -372,7 +373,10 @@ test("the worktree of a chosen answer goes once the project has it and the chat 
   assert.equal(await back, "undo_gone");
   const { kept } = (await server.ask("GET", `/agent/chats/${made.chat}/folder`)).json;
   assert.equal(fs.readFileSync(path.join(path.dirname(app.store.get(made.chat).rests.at(-1)), kept, "local.txt"), "utf8"), "only here");
-  assert.deepEqual([fs.existsSync(folder), app.store.get(id).copy, git("for-each-ref", "--format=%(refname:short)", "refs/heads"), read("a.txt")], [false, undefined, "main", lines({ 2: "the AI" })]);
+  assert.deepEqual([fs.existsSync(folder), app.store.get(id).copy, read("a.txt")], [false, undefined, lines({ 2: "the AI" })]);
+  assert.deepEqual(fs.readFileSync(path.join(spare, "a.txt")), saved);
+  const keptBranch = execFileSync("git", ["branch", "--show-current"], { cwd: spare }).toString().trim();
+  assert.equal(git("for-each-ref", "--format=%(refname:short)", "refs/heads"), keptBranch + "\nmain");
 });
 
 test("whose lines in the project are gone after the AI brought a change over is told, and the whole file as it was can be had", async (t) => {
@@ -501,7 +505,7 @@ test("a copy this program died over while it was made or went is gone with its n
   const { ids } = await answered(made, { "a.txt": "new\n" });
   const own = ids.map((id) => path.basename(app.store.get(id).folder)).sort();
   const { copies } = app.runs.projects;
-  copies.leaving((await copies.make(project, "Nobody")).id);
+  await copies.leaving((await copies.make(project, "Nobody")).id);
   const { id } = await copies.make(project, "Half");
   const { ready: _ready, ...half } = JSON.parse(fs.readFileSync(copies.path(id, "copy.json"), "utf8"));
   copies.save(half);
@@ -548,7 +552,8 @@ test("an answer without a change, and one brought over another way, are not look
   await server.ask("POST", "/agent", question(chat, "Hello"));
   assert.deepEqual([looked, folders().length], [0, 2]);
   assert.equal((await server.ask("DELETE", `/chats/${chat}`)).json.folder_kept, true, "its version is nowhere else");
-  assert.equal(folders().length, 1);
+  // The unedited first answer now has the only copy of the original text.
+  assert.deepEqual(folders().map(name => fs.readFileSync(path.join(made.paths.files, name, "a.txt"), "utf8")).sort(), [lines(), "copy\n"].sort());
 });
 
 test("this program dies while several answer: the one that was done can be taken, and is still known as a copy", async (t) => {
@@ -612,4 +617,17 @@ test("selecting a different answer spares a copy whose project disappeared or wh
     await until(() => app.runs.projects.copies.get(copy).pending);
     assert.equal(fs.readFileSync(path.join(folder, "a.txt"), "utf8"), "only here\n");
   }
+});
+
+test("Connect warns once for several answers in Git copies and stays quiet without Git", async (t) => {
+  const made = await place(t);
+  const notices = async () => (await answered(made, { "a.txt": "new" })).turn.agent_activity.filter(item => item.told).map(item => item.text);
+  assert.deepEqual(await notices(), []);
+  const git = (...args) => execFileSync("git", args, { cwd: made.project, stdio: "pipe" });
+  git("init", "-q", "-b", "main");
+  made.app.runs.known.value.language = "en";
+  const { turn } = last(await made.server.ask("POST", "/agent", question(await newChat(made.server), "hello", both)));
+  const notes = turn.agent_activity.filter(item => item.told);
+  assert.equal(notes.length, 1);
+  assert.match(notes[0].text, /folder copy.*Chat details.*Bring into the project/);
 });

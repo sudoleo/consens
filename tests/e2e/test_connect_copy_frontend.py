@@ -323,7 +323,7 @@ def test_a_copy_goes_when_nobody_needs_it(browser, phase4_server, view):  # noqa
         dialog.get_by_role("button", name="Verwerfen").click()
         expect(panel).not_to_contain_text("eigenen Kopie")
         expect(box.locator(".agent-changes")).to_have_count(0)
-        assert station.asked_for == [("drop", {}), ("drop", {"sure": True, **CONSENT})]
+        assert station.asked_for == [("drop", {"wait": True}), ("drop", {"sure": True, "wait": True, **CONSENT})]
     finally:
         context.close()
 
@@ -341,7 +341,7 @@ def test_a_replacement_copy_needs_a_new_confirmation_even_with_the_same_count(br
         expect(dialog).to_contain_text("Dieser Chat hat jetzt eine andere Kopie.")
         dialog.get_by_role("button", name="Abbrechen").click()
         expect(box).to_contain_text("Kopie verwerfen")
-        assert station.asked_for == [("drop", {}), ("drop", {"sure": True, **CONSENT})]
+        assert station.asked_for == [("drop", {"wait": True}), ("drop", {"sure": True, "wait": True, **CONSENT})]
     finally:
         context.close()
 

@@ -577,7 +577,7 @@ class Cli {
     const count = countChats(this.paths);
     const chats = !count || yes(await this.ask(say("uninstall.chats", this.lang, { count })));
     const stays = await this.signInsStay();
-    const { signedIn, revoked, listed, serviceFailed } = await uninstall({
+    const { signedIn, revoked, listed, serviceFailed, kept } = await uninstall({
       paths: this.paths, service: this.service, account: new ChatGPTAccount(this.paths.chatgpt), claude: new RealClaude({ paths: this.paths }), chats,
     });
     if (serviceFailed) {
@@ -588,6 +588,7 @@ class Cli {
     if (signedIn) this.say(revoked ? "logout.done" : "logout.local");
     stays();
     if (!chats) this.say("uninstall.kept", { folder: this.paths.accounts });
+    if (kept.length) this.say("uninstall.backups", { folders: kept.map((dir) => `  ${dir}`).join("\n") });
     if (fs.existsSync(this.paths.files)) this.say("uninstall.files", { folder: this.paths.files });
     if (listed) this.say("uninstall.listed");
     return 0;

@@ -1554,7 +1554,7 @@
       "name": "connect-strain",
       "note": "What the user reads of a computer of theirs that runs short of memory. connect-tasks.js loads it quietly with the first word of it.",
       "provides": {
-        "connectStrain": { "waits": ["open"], "until": { "draw": null } }
+        "connectStrain": { "waits": ["open", "saved"], "until": { "draw": null } }
       },
       "files": [
         {
@@ -1682,7 +1682,7 @@
         "changedFileRows": { "until": { "draw": null } },
         "connectUndo": { "waits": ["step", "lines"] },
         "projectChanges": { "waits": ["draw", "drawTurns", "follow"], "until": { "clear": null } },
-        "connectCopy": { "waits": ["follow", "drop", "replace"] }
+        "connectCopy": { "waits": ["follow", "drop", "replace"], "until": { "discarding": false } }
       },
       "files": [
         {

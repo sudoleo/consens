@@ -12,7 +12,7 @@ import { gistOf } from "./tasks.mjs";
 import { identityOf, sameFolder } from "./identity.mjs";
 import { noSpace } from "./paths.mjs";
 import { sessionsOf } from "./store.mjs";
-import { copyWorkspace, createWorkspace, removeWorkspace } from "./workspace.mjs";
+import { copyWorkspace, createWorkspace, recoveryDir, removeWorkspace } from "./workspace.mjs";
 
 /** Which folder a chat works in, to be handed on. The questions of whoever gets it say nothing of whose it is (`proves`, runs.mjs). */
 const lying = ({ folder, folder_at }) => ({ folder, folder_at, proves: folder && !folder_at ? 0 : undefined });
@@ -70,6 +70,7 @@ export class Several {
     if (project) {
       // Before any of them begins: whoever takes an answer after a crash has to know that it worked in a copy.
       for (const { helper } of ours) if (runs.projects.there(helper.id)) helper.copy = true;
+      if (!over() && ours.some(({ helper }) => helper.copy && !runs.projects.planted(store.get(helper.id)?.copy))) runs.copyNotice(run, project, true);
       helpers.write(call);
       kept = runs.saveNow(run) && kept;
     }
@@ -112,14 +113,14 @@ export class Several {
     }
   }
 
-  /** Nobody has worked in there, so what is in it is a copy and nothing else. */
+  /** A helper can have written something even before the copy completed. */
   async empty({ helper, made, which }) {
     const { store, projects, files } = this.runs;
     const chat = store.get(helper.id);
     if (chat?.copy) await projects.drop(helper.id);
     if (!made || chat?.folder !== made) return;
     try {
-      await removeWorkspace(files, made, which);
+      await removeWorkspace(files, made, which, recoveryDir(store.dir));
     } catch { /* it stays, as every folder with something in it */ }
   }
 
@@ -299,7 +300,7 @@ export class Several {
     const { store, projects, running, leaving } = this.runs;
     for (const { id, parent, copy } of store.children(chatId)) {
       if (!copy || id === chosen || parent.turn !== turnId) continue;
-      projects.drop(id, Promise.resolve(running.get(id)?.finished).then(() => Promise.all([...leaving])));
+      projects.drop(id, Promise.resolve(running.get(id)?.finished).then(() => Promise.all([...leaving])), store.get(chosen)?.copy);
     }
   }
 

@@ -8,6 +8,7 @@ import test from "node:test";
 import { lockFor } from "../../connect/contained.mjs";
 import { gitOf } from "../../connect/folder.mjs";
 import { Holds } from "../../connect/holds.mjs";
+import { checkoutText } from "./git_text.mjs";
 import { granted, newChat, question, tempDir, until } from "./helpers.mjs";
 
 const git = (folder, ...args) => execFileSync("git", ["-c", "user.name=T", "-c", "user.email=t@example.org", ...args], { cwd: folder, stdio: "pipe" }).toString().trim();
@@ -28,7 +29,7 @@ async function planted(t, options = {}) {
   await say(chat, "hello", { own_copy: true });
   const { twin } = app.store.get(chat);
   assert.ok(app.runs.projects.planted(twin.id));
-  const rests = () => fs.readdirSync(app.runs.projects.copies.files).filter((name) => name.includes("Rest")).map((name) => path.join(app.runs.projects.copies.files, name));
+  const rests = () => fs.readdirSync(app.runs.projects.copies.files).filter((name) => /saved files|gesicherte Dateien/.test(name)).map((name) => path.join(app.runs.projects.copies.files, name));
   return { ...made, say, chat, twin, rests, remove: () => server.ask("DELETE", `/chats/${chat}`), branches: () => git(project, "for-each-ref", "--format=%(refname:short)", "refs/heads") };
 }
 
@@ -142,7 +143,7 @@ test("the coordinating chat merges the branch of a task only with the person's y
   const yes = await merge("continue");
   assert.match(yes.hold.access.why, /1 offene Datei/);
   assert.match(yes.text, new RegExp(`${branch} is merged into main now`));
-  assert.equal(fs.readFileSync(path.join(project, "a.txt"), "utf8"), "two\n");
+  assert.equal(fs.readFileSync(path.join(project, "a.txt"), "utf8"), checkoutText(project, "two\n"));
 });
 
 test("what was allowed for good in the worktree is asked for again in the project, and the other way round", () => {
@@ -191,5 +192,25 @@ test("a worktree the person chose is cleared away as well once it rested, and th
   assert.deepEqual([fs.existsSync(next.folder), (await place()).resumes, (await place()).stands, branches()], [false, true, branch, `${branch}\nmain`]);
   await say(chat, "and again");
   const last = app.store.get(chat).twin;
-  assert.deepEqual([git(last.folder, "branch", "--show-current"), fs.readFileSync(path.join(last.folder, "a.txt"), "utf8"), fs.readFileSync(path.join(project, "a.txt"), "utf8")], [branch, "two\n", "one\n"]);
+  assert.deepEqual([git(last.folder, "branch", "--show-current"), fs.readFileSync(path.join(last.folder, "a.txt"), "utf8"), fs.readFileSync(path.join(project, "a.txt"), "utf8")], [branch, checkoutText(project, "two\n"), "one\n"]);
+});
+
+test("Connect explains a Git copy once and keeps the edits there", async (t) => {
+  const { app, project, say, server } = await planted(t);
+  app.runs.known.value.language = "de";
+  app.runs.projects.copies.trees.add = async () => { throw new Error("unavailable"); };
+  const chat = await newChat(server);
+  const notes = async (text, more) => {
+    const reply = await say(chat, text, more);
+    return reply.frames.filter(({ type, data }) => type === "activity" && data.told).map(({ data }) => data.text);
+  };
+  const first = await notes('save {"a.txt":"new"}', { own_copy: true });
+  assert.equal(first.length, 1);
+  assert.deepEqual(app.store.turn(chat, 1).agent_activity.filter(item => item.told).map(item => item.text), first);
+  assert.match(first[0], /eigenen Kopie.*„Details zum Chat“.*„Ins Projekt übernehmen“.*Git-Commits/s);
+  const { twin } = app.store.get(chat);
+  assert.equal(twin.tree, undefined);
+  assert.deepEqual(await notes("next"), []);
+  assert.equal(fs.readFileSync(path.join(twin.folder, "a.txt"), "utf8"), "new");
+  assert.equal(fs.readFileSync(path.join(project, "a.txt"), "utf8"), "one\n");
 });

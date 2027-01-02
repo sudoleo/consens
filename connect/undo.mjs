@@ -25,7 +25,7 @@ import { identityOf, sameFolder } from "./identity.mjs";
 import { nameOf } from "./names.mjs";
 import { noSpace, readJson, writeJson, writePrivate } from "./paths.mjs";
 import { lies, realFolder } from "./places.mjs";
-import { folded } from "./workspace.mjs";
+import { folded, recoveryDir } from "./workspace.mjs";
 
 /** For the versions of all answers of a chat together; the oldest go first. */
 export const ROOM = 100 * 1024 * 1024;
@@ -119,11 +119,18 @@ export class Undo {
    * `place(chat, folder)`: whether a chat may write in this folder right now. `busy(folder)`:
    * the chat whose answer is at work there, or null. `edited(chat, turn, own)`: the files an answer
    * says it edited, or null where nobody else can have written. For records without `own`: there everything changed meanwhile stands as the answer's.
+   * `git(folder)`: the repository it belongs to, for backups on its disk (backups.mjs).
    */
-  constructor({ store, place, busy, edited = null, log = () => {}, room = ROOM }) {
-    Object.assign(this, { store, place, busy, edited, log, room });
+  constructor({ store, place, busy, edited = null, git = () => "", log = () => {}, room = ROOM }) {
+    Object.assign(this, { store, place, busy, edited, git, log, room });
     /** What is being written right now: {chat, folder, done}. */
     this.steps = new Set();
+  }
+
+  /** Where the versions go that one step replaces. */
+  recovery(chat, turn) {
+    const { project, title } = this.store.get(chat) || {};
+    return { root: recoveryDir(this.store.dir), project: project?.name || "", title: title || "", chat, turn, git: this.git };
   }
 
   dir(chat) { return this.store.path(chat, "undo"); }
@@ -276,6 +283,7 @@ export class Undo {
       return false;
     }).sort((a, b) => Number(Boolean(back ? a.before : a.after)) - Number(Boolean(back ? b.before : b.after)));
     let full = false;
+    const recovery = this.recovery(chat, turn);
     const edited = back && this.edited?.(chat, turn, record.own);
     const known = edited && new Set([...edited].map(folded));
     for (const file of wanted) {
@@ -286,7 +294,7 @@ export class Undo {
         if (!sameFolder(record.at, identityOf(folder)) || !this.place(chat, folder)) why = "access";
         else if (unchanged && !unchanged(file.path)) why = "changed";
         else if (known && !file.why && !known.has(folded(file.path))) why = "shared";
-        else why = full ? "full" : !workable(folder) ? "disk" : this.one(chat, turn, record, file, back, after);
+        else why = full ? "full" : !workable(folder) ? "disk" : this.one(chat, turn, record, file, back, after, recovery);
       } catch (error) {
         full ||= noSpace(error);
         why = noSpace(error) ? "full" : ["EACCES", "EPERM", "EBUSY", "EROFS"].includes(error.code) ? "denied" : "failed";
@@ -302,7 +310,7 @@ export class Undo {
   }
 
   /** Returns why it stays, or "". */
-  one(chat, turn, record, file, back, after) {
+  one(chat, turn, record, file, back, after, recovery) {
     const { folder } = record;
     const { why, now, next } = this.plan(chat, turn, folder, file, back);
     if (why) return why;
@@ -315,7 +323,7 @@ export class Undo {
       this.store.write(this.file(chat, turn), record);
       let changed;
       try {
-        changed = exchange(folder, file.path, now, next, names);
+        changed = exchange(folder, file.path, now, next, { ...names, recovery });
       } catch (error) {
         this.finish(chat, turn, record);
         throw error;
@@ -358,7 +366,7 @@ export class Undo {
     // Recovery can also be requested by another click, outside its own reservation.
     if ([...this.steps].some(step => step.copying && !separate(step.folder, record.folder))) no("folder_busy");
     const file = record.files.find((one) => one.path === name);
-    if (mend(record.folder, name, from, to, { fresh, aside }) && file && Boolean(file.back) !== back) this.became(record, file, back, from, to, after);
+    if (mend(record.folder, name, from, to, { fresh, aside, recovery: this.recovery(chat, turn) }) && file && Boolean(file.back) !== back) this.became(record, file, back, from, to, after);
     this.over(chat, turn, record);
     return true;
   }

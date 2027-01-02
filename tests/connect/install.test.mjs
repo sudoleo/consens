@@ -7,16 +7,17 @@ import path from "node:path";
 import test from "node:test";
 import { spawn, spawnSync } from "node:child_process";
 
-import { startPaired } from "../../connect/cli.mjs";
+import { main, startPaired } from "../../connect/cli.mjs";
 import { address, listen, tell } from "../../connect/control.mjs";
 import { describe, examine, sleepMinutes } from "../../connect/doctor.mjs";
 import { checkBase, cleanCode, pair, plainAddress, readDevice } from "../../connect/pair.mjs";
 import { identityOf } from "../../connect/identity.mjs";
-import { changeSettings, locate, readJson, writeJson } from "../../connect/paths.mjs";
+import { changeSettings, locate, privateDir, readJson, writeJson } from "../../connect/paths.mjs";
 import { Service, launchAgent, systemdUnit, windowsTask } from "../../connect/service.mjs";
 import { say } from "../../connect/text.mjs";
 import { PROVIDERS } from "../../connect/providers/catalog.mjs";
 import { countChats, uninstall } from "../../connect/uninstall.mjs";
+import { backupSlot } from "../../connect/workspace.mjs";
 import { accessOf } from "../../connect/app.mjs";
 import { pairingNumber } from "../../connect/proof.mjs";
 import { Browser } from "./browser.mjs";
@@ -339,7 +340,7 @@ test("removing asks about the chats and leaves the user's own files", async (t) 
   };
   seed();
   assert.equal(countChats(paths), 4);
-  assert.deepEqual(await uninstall({ ...parts, chats: false }), { signedIn: true, revoked: true, listed: false });
+  assert.deepEqual(await uninstall({ ...parts, chats: false }), { signedIn: true, revoked: true, listed: false, kept: [] });
   assert.deepEqual(told, [["DELETE", "https://consens.example/connect/device", `Bearer ${TOKEN}`]]);
   assert.deepEqual(fs.readdirSync(paths.home), ["accounts"]);
   assert.deepEqual(gone, []);
@@ -349,6 +350,63 @@ test("removing asks about the chats and leaves the user's own files", async (t) 
   assert.ok(!fs.existsSync(paths.home) && !fs.existsSync(empty) && !fs.existsSync(older) && fs.existsSync(unknown));
   assert.deepEqual(gone, ["s1 /u/shop", `s2 ${folder}`]);
   assert.ok(fs.existsSync(path.join(folder, "mine.txt")));
+});
+
+for (const platform of ["darwin", "win32"]) test("removing it never takes the backups along, whatever becomes of the chats, " + platform, async (t) => {
+  const paths = place(t), started = [];
+  const parts = {
+    paths, platform, start: (_program, args) => { started.push(args.at(-1)); return { unref() {} }; }, request: async () => new Response(null, { status: 204 }),
+    service: { ours: () => false }, claude: { forget() {} }, account: { record: () => null },
+  };
+  // One account with a backup, one with an emptied one, and one whose backups all lie with a project elsewhere.
+  const [full, bare, far] = ["a", "b", "c"].map((name) => path.join(paths.accounts, name));
+  const project = tempDir(t), area = path.join(project, ".git", "consens-saved-0123456789abcdef"), house = path.join(project, ".consens-backups-01234567");
+  const seed = () => {
+    for (const dir of [full, bare, far]) {
+      writeJson(path.join(dir, "chats", "c1", "chat.json"), {});
+      fs.mkdirSync(path.join(dir, "recovery"), { recursive: true });
+      fs.writeFileSync(path.join(dir, "recovery", "Lies mich.txt"), "");
+    }
+    fs.writeFileSync(path.join(backupSlot(path.join(full, "recovery"), { project: "P", title: "Chat" }), "mine.txt"), "only here");
+    for (const dir of [area, path.join(house, "P")]) fs.mkdirSync(dir, { recursive: true });
+    writeJson(path.join(far, "backups", "places.json"), [{ dir: house, project }]);
+    writeJson(path.join(far, "backups", `${path.basename(area)}.json`), { kind: "merge", folder: area, project });
+    writeJson(paths.settings, {});
+  };
+  const places = [path.join(full, "recovery"), house, area];
+  const all = () => fs.readdirSync(paths.accounts, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => entry.name);
+  seed();
+  assert.deepEqual((await uninstall({ ...parts, chats: false })).kept.sort(), places.toSorted());
+  // A file another program holds, as on Windows.
+  const { rmSync } = fs, mock = t.mock.method(fs, "rmSync", (file, ...more) => {
+    if (platform === "win32" && path.basename(file) === "chats") throw Object.assign(new Error("busy"), { code: "EBUSY" });
+    return rmSync(file, ...more);
+  });
+  const { kept } = await uninstall({ ...parts, chats: true });
+  mock.mock.restore();
+  assert.deepEqual(kept.sort(), places.toSorted());
+  assert.ok(all().includes("mine.txt") && fs.existsSync(area) && fs.existsSync(path.join(house, "P")));
+  if (platform === "darwin") {
+    assert.deepEqual(all().sort(), ["Lies mich.txt", "consens-saved-0123456789abcdef.json", "mine.txt", "places.json", "record.json"]);
+    assert.deepEqual(started, []);
+  } else {
+    // What is left for the program that runs after this one names the chats and nothing above them.
+    assert.equal(started.length, 1);
+    for (const dir of [full, far]) assert.ok(started[0].includes(`'${path.join(dir, "chats")}'`));
+    assert.ok(!["accounts", "a", "c", "recovery", "backups"].some((name) => started[0].includes(`${path.sep}${name}'`)), started[0]);
+  }
+});
+
+test("removing it says where the backups are and who may delete them", async (t) => {
+  const paths = place(t), slot = backupSlot(privateDir(path.join(paths.accounts, KEY, "recovery")), { project: "P" });
+  fs.writeFileSync(path.join(slot, "mine.txt"), "only here");
+  for (const [lang, text] of [["de", /Sicherungen sind noch da.*selbst löschen/s], ["en", /backups are still there.*delete them yourself/s]]) {
+    const said = [];
+    await main(["uninstall"], { env: { ...process.env, CONSENS_HOME: paths.home, CONSENS_FILES: paths.files, LANG: lang, LC_ALL: lang }, ask: async () => (lang === "de" ? "j" : "y"), print: (line) => said.push(line) });
+    assert.match(said.join("\n"), text);
+    assert.ok(said.join("\n").includes(path.join(paths.accounts, KEY, "recovery")));
+    assert.equal(fs.readFileSync(path.join(slot, "mine.txt"), "utf8"), "only here");
+  }
 });
 
 test("the sleep setting is read as each system prints it", async () => {
@@ -363,13 +421,19 @@ test("the sleep setting is read as each system prints it", async () => {
 test("doctor explains why a different folder was spared", async (t) => {
   const paths = place(t);
   connected(paths);
+  const folder = path.join(readDevice(paths).dir, "recovery");
+  fs.mkdirSync(folder, { recursive: true });
+  fs.writeFileSync(path.join(folder, "saved"), "only here");
   const door = await listen(paths, { status: () => ({ online: true, keptOther: true }) });
   t.after(() => door.close());
   const driver = { look: async () => ({ state: "ready" }) };
   const lines = await examine({ paths, service: { installed: () => true }, drivers: { claude: driver, chatgpt: driver }, minutes: async () => null, sandbox: async () => true });
   const [, key] = lines.find(([, name]) => name === "doctor.copy_kept");
-  assert.match(say(key, "de"), /anderer Ordner.*nicht gelöscht/);
-  assert.match(say(key, "en"), /different folder.*left untouched/);
+  const saved = lines.find(([, name]) => name === "doctor.recovery");
+  assert.deepEqual(saved[2], { size: 1, folder: fs.realpathSync.native(folder) });
+  for (const lang of ["de", "en"]) assert.ok(say(saved[1], lang, saved[2]).includes(fs.realpathSync.native(folder)));
+  assert.match(say(key, "de"), /nicht sicher entfernen.*Prüfe die Kopie/);
+  assert.match(say(key, "en"), /could not safely remove.*Check the copy/);
 });
 
 test("status names the installed Claude binary even before a new PATH takes effect", t => {

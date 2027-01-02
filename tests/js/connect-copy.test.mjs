@@ -15,7 +15,7 @@ async function boot({ found = {}, answer = () => ({ files: [] }), ready = true, 
   const state = { found: { files: [], left: 0, ...(own ? { own: true, commits: 0 } : {}), ...found } };
   ctx = loadScripts(['static/js/changed-files-gate.js', 'static/js/file-diff.js', 'static/js/connect-undo.js', 'static/js/project-changes.js', 'static/js/connect-copy.js'], { body: '<div id="host"></div>', before(w) {
     w.App = { t: (text, vars = {}) => text.replace(/\{(\w+)\}/g, (_, name) => vars[name]), toast: vi.fn(), confirm: vi.fn(async () => confirm),
-      connect: { user: () => 'u1', chat: id => ({ device: 'mac', chat: id.replace('pc_mac_', '') }), project: () => project, learn: vi.fn(), changed: vi.fn(),
+      connect: { user: () => 'u1', devices: () => [{ id: 'mac', recovery: true }], chat: id => ({ device: 'mac', chat: id.replace('pc_mac_', '') }), project: () => project, learn: vi.fn(), changed: vi.fn(),
         ask: async (...args) => {
           if (args[1] === 'GET') { if (!state.found) throw new Error('away'); return state.found; }
           asked.push(args);
@@ -230,6 +230,19 @@ describe('a worktree', () => {
   const tree = (more = {}) => ({ branch: 'consens/prices', commit: MINE, commits: 2, open: 1, seen: SEEN, into: 'main', to: 'main', head: HEAD, remote: true, ...more });
   const panel = (more = {}, options = {}) => { const order = vi.fn(); return boot({ found: { files: [file('a.js')], tree: tree(more) }, more: { apart: true, order }, ...options }).then(env => ({ ...env, order })); };
 
+  it('leaves the result open after a timeout and never asks for a blind retry', async () => {
+    const env = await panel({}, { answer: () => { throw Object.assign(new Error(), { name: 'TimeoutError' }); } });
+    env.link('Bring into the project').click();
+    await vi.waitFor(() => expect(env.host.textContent).toContain('may still be working'));
+    expect(env.asked).toHaveLength(1);
+  });
+
+  it('allows only one pending discard from the panel', async () => {
+    const env = await panel({}, { answer: refuse('copy_uncertain') });
+    await Promise.all([env.App.connectCopy.drop(CHAT), env.App.connectCopy.drop(CHAT)]);
+    expect(env.asked).toHaveLength(1);
+  });
+
   it('keeps all details out of the answer even if applying is unavailable', async () => {
     for (const extra of [{}, { remote: false }, { into: '' }, { branch: '' }, { head: 'bad' }, { commits: 0, open: 0 }]) {
       const { host } = await boot({ found: { files: [file('a.js')], tree: tree(extra) }, more: { inline: true } });
@@ -257,7 +270,7 @@ describe('a worktree', () => {
     await vi.waitFor(() => expect(env.App.toast).toHaveBeenCalled());
     expect(env.App.confirm).not.toHaveBeenCalled();
     expect(env.asked[0][2]).toBe('/agent/chats/c1/copy/merge');
-    expect(env.asked[0][3]).toEqual({ shown: { branch: 'consens/prices', commit: MINE, open: 1, seen: SEEN, into: 'main', head: HEAD } });
+    expect(env.asked[0][3]).toEqual({ wait: true, shown: { branch: 'consens/prices', commit: MINE, open: 1, seen: SEEN, into: 'main', head: HEAD } });
     expect(env.App.toast.mock.calls[0][0].message).toBe('Changes applied to your project on this computer.');
     await vi.waitFor(() => expect(env.link('Bring into the project')).toBeUndefined());
   });
@@ -276,6 +289,22 @@ describe('a worktree', () => {
     await vi.waitFor(() => expect(env.App.confirm).toHaveBeenCalledTimes(1));
     expect(env.App.confirm.mock.calls[0][0].body).toContain('a.js. Nothing was overwritten.');
     expect(env.order.mock.calls[0][0]).toContain('Do not change any files or publish anything.');
+  });
+
+  it('explains a file with a second name instead of speaking of an overlap', async () => {
+    const env = await panel({}, { answer: refuse('merge_open', { files: ['a.js'], linked: true }) });
+    env.link('Bring into the project').click();
+    await vi.waitFor(() => expect(env.host.textContent).toContain('a.js also exists under a second name on your computer (a hard link).'));
+    expect(env.host.textContent).toContain('Your project is unchanged.');
+    expect(env.App.confirm).not.toHaveBeenCalled();
+    expect(env.order).not.toHaveBeenCalled();
+  });
+
+  it('names the file that says Git is busy, for a program that was stopped can have left it', async () => {
+    const env = await panel({}, { answer: refuse('merge_pending', { lock: '.git/index.lock' }) });
+    env.link('Bring into the project').click();
+    await vi.waitFor(() => expect(env.host.textContent).toContain('then delete the file .git/index.lock.'));
+    expect(env.host.textContent).not.toContain('Finish it first');
   });
 
   it('refreshes the saved chat version before offering help, even when help is declined', async () => {
@@ -335,6 +364,36 @@ describe('a worktree', () => {
     expect(order.mock.calls).toEqual([['Commit the open changes, push the branch consens/prices and open a pull request into main.']]);
   });
 
+  it.each([['merge_staged', 'different version staged'], ['merge_recover', 'Show backups']])('explains why %s stopped the merge', async (code, message) => {
+    const env = await panel({}, { answer: refuse(code, { files: ['a.js'] }) });
+    env.link('Bring into the project').click();
+    await vi.waitFor(() => expect(env.host.textContent).toContain(message));
+    expect(env.order).not.toHaveBeenCalled();
+  });
+
+  it.each([['merge_volume', 'on this drive'], ['merge_structure', 'links, submodules or folder names']])('lets the chat look at the files where %s stopped the merge', async (code, message) => {
+    const env = await panel({}, { answer: refuse(code, { files: ['a.js'] }) });
+    env.link('Bring into the project').click();
+    await vi.waitFor(() => expect(env.order).toHaveBeenCalled());
+    expect(env.App.confirm.mock.calls.at(-1)[0].body).toContain(message);
+    expect(env.order.mock.calls[0][0]).toContain('Do not change any files');
+  });
+
+  it('leads to the backups where the disk is full', async () => {
+    const env = await panel({}, { answer: refuse('merge_full') });
+    env.App.connectStrain = { saved: vi.fn() };
+    env.link('Bring into the project').click();
+    await vi.waitFor(() => expect(env.App.connectStrain.saved).toHaveBeenCalledTimes(1));
+    expect(env.order).not.toHaveBeenCalled();
+  });
+
+  it('only promises a backup when the computer will make one', async () => {
+    const env = await panel({}, { answer: refuse('copy_unsaved', { copy: 'k', seen: 's', files: 1, git: false, savesFiles: true }), confirm: false });
+    env.link('Discard the worktree').click();
+    await vi.waitFor(() => expect(env.App.confirm).toHaveBeenCalled());
+    expect(env.App.confirm.mock.calls[0][0].body).toContain('saves files that exist only here in a separate folder');
+  });
+
   it('is discarded with a word on what is lost and what stays', async () => {
     const env = await boot({ found: { files: [], tree: tree() }, answer: (path, body) => { if (!body.sure) throw Object.assign(new Error('no'), { code: 'copy_unsaved', data: { copy: 'k', seen: 's', files: 1, git: false, tree: true } }); return { project: { access: 'folder', id: 'f' } }; } });
     env.link('Discard the worktree').click();
@@ -347,10 +406,25 @@ describe('a worktree', () => {
 describe('without the copy', () => {
   const shown = { copy: 'a'.repeat(16), seen: 'b'.repeat(64) };
 
+  it('only reads status after a slow discard and explains how long the folder stays', async () => {
+    const check = 'b'.repeat(32);
+    const { App, asked } = await boot({ follow: false, answer: (_, body) => {
+      if (body.check) return { status: 'success', saved: true, project: {} };
+      if (!body.sure) refuse('copy_unsaved', { ...shown, files: 0, git: false, savesFiles: true, bytes: 42 })();
+      return { status: 'working', check };
+    } });
+    await App.connectCopy.drop(CHAT);
+    expect(asked.map(call => call[3])).toEqual([{ wait: true }, { sure: true, ...shown, wait: true }, { check }]);
+    const message = App.confirm.mock.calls[0][0].body;
+    expect(message).toContain('Settings → Connections');
+    expect(message).not.toContain('delete');
+    expect(App.toast.mock.calls[0][0].message).toContain('set aside');
+  });
+
   it('updates the panel without confirmation if the copy is already gone', async () => {
     const { App, asked } = await boot({ follow: false, answer: () => ({ status: 'success', project: { id: 'p', access: 'folder' } }) });
     await App.connectCopy.drop(CHAT);
-    expect(asked).toEqual([['mac', 'POST', '/agent/chats/c1/copy/drop', {}, { sign: true }]]);
+    expect(asked).toEqual([['mac', 'POST', '/agent/chats/c1/copy/drop', { wait: true }, { sign: true }]]);
     expect(App.confirm).not.toHaveBeenCalled();
     expect(App.connect.learn).toHaveBeenCalledWith(CHAT, { id: 'p', access: 'folder' });
     expect(App.connectAccess.dropped).toHaveBeenCalledWith(CHAT);
@@ -362,7 +436,7 @@ describe('without the copy', () => {
     link('Discard the copy').click();
     await settle();
     expect(App.confirm.mock.calls[0][0]).toMatchObject({ danger: true, body: '3 files are only in this copy. Commits or unfinished Git operations may exist only in this copy. They would be gone for good.' });
-    expect(asked.map(([, , , body]) => body)).toEqual([{}, { sure: true, ...shown }]);
+    expect(asked.map(([, , , body]) => body)).toEqual([{ wait: true }, { sure: true, ...shown, wait: true }]);
     expect(host.childElementCount).toBe(0);
   });
 
@@ -375,7 +449,7 @@ describe('without the copy', () => {
       return { status: 'success', project: {} };
     } });
     await App.connectCopy.drop(CHAT);
-    expect(asked.map(([, , , body]) => body)).toEqual([{}, ...[shown, next, other].map(state => ({ sure: true, ...state }))]);
+    expect(asked.map(([, , , body]) => body)).toEqual([{ wait: true }, ...[shown, next, other].map(state => ({ sure: true, ...state, wait: true }))]);
     const messages = App.confirm.mock.calls.map(([dialog]) => dialog.body);
     expect(messages[0]).toBe('This will delete the copy. The chat will continue in the project.');
     expect(messages[1]).toContain('The copy or project has changed.');
@@ -488,5 +562,34 @@ describe('a missing working copy', () => {
     await App.connectCopy.replace(CHAT);
     expect(App.confirm).toHaveBeenCalledTimes(1);
     expect(asked.map(call => call[3])).toEqual([{}, {}]);
+  });
+});
+
+describe('the pending project operation', () => {
+  it('keeps the result visible on a timeout even when the next list fails', async () => {
+    const tree = { branch: 'mine', commit: 'a'.repeat(40), commits: 1, seen: 'b'.repeat(64), into: 'main', head: 'c'.repeat(40) };
+    const env = await boot({ found: { tree }, answer: (path, body, state) => {
+      state.found = null;
+      throw Object.assign(new Error(), { name: 'TimeoutError' });
+    } });
+    env.link('Bring into the project').click();
+    await vi.waitFor(() => expect(env.host.textContent).toContain('may still be working'));
+  });
+
+  it('reports the full waiting period in Chat details and releases only this chat', async () => {
+    const gate = Promise.withResolvers();
+    const env = await boot({ answer: () => gate.promise });
+    const waiting = env.App.connectCopy.drop(CHAT);
+    await settle();
+    try {
+      expect(env.App.connectCopy.discarding(CHAT)).toBe('Checking files… You can keep working in other chats.');
+      // Whoever sends there is told.
+      env.App.showPopup = vi.fn();
+      expect(env.App.connectCopy.discarding(CHAT, true)).toBeTruthy();
+      expect(env.App.showPopup.mock.calls).toEqual([['Connect is checking the copy. Send your message when it finishes.']]);
+      expect(env.App.connectCopy.discarding('elsewhere', true)).toBe('');
+      expect(env.App.connectPanel.refresh).toHaveBeenCalled();
+    } finally { gate.resolve({ status: 'success', saved: true }); await waiting; }
+    expect(env.App.connectCopy.discarding(CHAT)).toBe('');
   });
 });

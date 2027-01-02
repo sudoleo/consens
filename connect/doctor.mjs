@@ -65,6 +65,26 @@ function pendingCopies(device) {
   return pending;
 }
 
+// Inspect the private recovery folder only on an explicit diagnostic.
+async function savedSpace(device) {
+  let size = 0;
+  try {
+    // Resolve the account first, including its Windows short name. The
+    // recovery folder itself and its children must not be links.
+    const root = path.join(await fs.promises.realpath(device.dir), "recovery"), todo = [root];
+    while (todo.length) {
+      const dir = todo.pop();
+      if (await fs.promises.realpath(dir) !== dir) return null;
+      for (const entry of await fs.promises.readdir(dir, { withFileTypes: true })) {
+        const file = path.join(dir, entry.name);
+        if (entry.isDirectory()) todo.push(file);
+        else if (entry.isFile()) size += (await fs.promises.lstat(file)).size;
+      }
+    }
+    return size ? { folder: root, size: Math.ceil(size / 1048576) } : null;
+  } catch { return null; }
+}
+
 /** An absent folder would be created on its nearest ancestor's drive. A broken link must never fall back to that drive. */
 async function storageFolder(target) {
   let dir = target;
@@ -286,6 +306,8 @@ export async function diagnose({ paths, service, base, drivers, request = global
     if (live?.keptOther) local.push([null, "doctor.copy_kept"]);
     if (live) local.push([live.online, live.online ? "status.online" : "status.offline", { account: device.account }]);
     for (const folder of pendingCopies(device)) local.push([null, "doctor.copy_pending", { folder }]);
+    const saved = await savedSpace(device);
+    if (saved) local.push([null, "doctor.recovery", saved]);
   }
   const settingsErrors = [];
   const config = wants("settings") ? settings(paths, settingsErrors) : null;

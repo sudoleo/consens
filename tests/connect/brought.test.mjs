@@ -7,6 +7,8 @@ import test from "node:test";
 
 import { Coordination } from "../../connect/coordinate.mjs";
 import { MOST_TWINS } from "../../connect/projects.mjs";
+import { backup } from "./backups.mjs";
+import { checkoutText } from "./git_text.mjs";
 import { granted, newChat, png, question, tempDir, until } from "./helpers.mjs";
 
 const lines = (changed = {}) => Array.from({ length: 20 }, (_, i) => `${changed[i + 1] || `line ${i + 1}`}\n`).join("");
@@ -159,7 +161,9 @@ test("what was put aside goes again where the copy could not be given up", async
   t.mock.method(app.runs.projects.copies, "prepareDiscard", () => { throw Object.assign(new Error("full"), { code: "ENOSPC" }); });
   await after(4);
   assert.equal(twin().folder, folder);
-  assert.deepEqual(fs.readdirSync(app.runs.projects.copies.files).filter((name) => name.includes("Rest")), []);
+  const { copies } = app.runs.projects;
+  assert.deepEqual(fs.readdirSync(copies.files).filter((name) => /saved files|gesicherte Dateien/.test(name)), []);
+  assert.equal(fs.readFileSync(path.join(backup(copies.recovery(), "unfinished").files, "small.txt"), "utf8"), "only here");
 });
 
 test("a small rest only the copy has is put aside after three days, and only then the copy goes", async (t) => {
@@ -182,7 +186,7 @@ test("a small rest only the copy has is put aside after three days, and only the
 
 test("a copy stays whole where its rest is too much, cannot be copied, or changes while it is put aside", async (t) => {
   const { app, after, twin, folder } = await rested(t);
-  const kept = () => fs.readdirSync(app.runs.projects.copies.files).filter((name) => name.includes("Rest"));
+  const kept = () => fs.readdirSync(app.runs.projects.copies.files).filter((name) => /saved files|gesicherte Dateien/.test(name));
   for (let i = 0; i < 301; i += 1) fs.writeFileSync(path.join(folder, `many-${i}.txt`), String(i));
   await after(4);
   assert.deepEqual([twin().folder, kept()], [folder, []]);
@@ -212,13 +216,27 @@ test("a copy stays whole where its rest is too much, cannot be copied, or change
   assert.deepEqual(later, ["written later"]);
 });
 
+test("a folder copy keeps worktree records no longer in the project", async t => {
+  const prepare = project => {
+    inGit(project);
+    for (const name of ["older", "used"]) git(project, "worktree", "add", "-q", "-b", name, project + "-" + name);
+  };
+  const { project, after, twin, folder } = await rested(t, { copied: true, prepare });
+  const dir = path.join(folder, ".git", "worktrees");
+  const index = name => fs.readFileSync(path.join(dir, name, "index"));
+  const names = fs.readdirSync(dir).sort(), before = names.map(index);
+  git(project, "worktree", "remove", "--force", project + "-older");
+  git(project, "branch", "-D", "older");
+  git(project + "-used", "checkout", "-q", "--detach");
+  await after(4);
+  assert.equal(twin()?.folder, folder);
+  assert.deepEqual(names.map(index), before);
+});
+
 test("Git in a copy keeps it only for what the project's own Git does not have", async (t) => {
   const prepare = (project) => { fs.mkdirSync(path.join(project, "Pods")); fs.writeFileSync(path.join(project, "Pods", "lib.txt"), "lib\n"); git(project, "init", "-q", "-b", "main"); git(project, "add", "."); git(project, "commit", "-qm", "start"); for (const name of ["older", "used"]) git(project, "worktree", "add", "-q", "-b", name, `${project}-${name}`); };
   const { project, after, twin, folder } = await rested(t, { copied: true, prepare });
-  // What the project does with its own worktrees later is no work of the copy, which still has their records.
-  git(project, "worktree", "remove", "--force", `${project}-older`);
-  git(project, "branch", "-D", "older");
-  git(`${project}-used`, "checkout", "-q", "--detach");
+  fs.writeFileSync(path.join(project, "Pods", "lib.txt"), checkoutText(project, "lib\n"));
   const stays = async (why) => { await after(4); assert.equal(twin()?.folder, folder, why); };
   const at = (...args) => git(folder, ...args);
   at("commit", "-q", "--allow-empty", "-m", "only in the copy");
@@ -298,7 +316,7 @@ test("a worktree that rested goes, and the chat goes on in it with its next mess
   assert.deepEqual([place_.stands, place_.resumes], [branch, true]);
   assert.deepEqual([fs.existsSync(place), app.store.get(other).twin, app.store.get(other).apart, app.store.get(other).resume.branch], [false, undefined, "automatic", branch]);
   await say(other, "and now?");
-  assert.deepEqual([app.store.get(other).twin.folder, app.store.get(other).resume, read("a.txt", place), git(place, "branch", "--show-current")], [place, undefined, "committed\n", branch]);
+  assert.deepEqual([app.store.get(other).twin.folder, app.store.get(other).resume, read("a.txt", place), git(place, "branch", "--show-current")], [place, undefined, checkoutText(place, "committed\n"), branch]);
   assert.match(last(), /rested for days.*made anew/);
   await say(other, "once more");
   assert.doesNotMatch(last(), /made anew/);
@@ -332,7 +350,7 @@ test("a worktree that went missing is made anew where it stood", async (t) => {
   assert.equal(json.code, "copy_missing");
   const made = await post({ sure: true, copy: json.copy, seen: json.seen });
   assert.equal(made.status, 200, JSON.stringify(made.json));
-  assert.equal(read("a.txt", twin().folder), "committed\n");
+  assert.equal(read("a.txt", twin().folder), checkoutText(twin().folder, "committed\n"));
   await say(chat, "and now?");
   assert.match(drivers.claude.log.at(-1).text, /is missing, so it has a new one/);
   assert.ok(drivers.claude.log.at(-1).text.includes(branch));
@@ -350,7 +368,7 @@ test("a task whose worktree was cleared away goes on there when it is written to
   assert.equal(await clear(), true);
   assert.equal(one.named("Task").apart, true);
   await one.say(id, "hello");
-  assert.equal(one.read("a.txt", one.named("Task").twin.folder), "committed\n");
+  assert.equal(one.read("a.txt", one.named("Task").twin.folder), checkoutText(one.project, "committed\n"));
   // Where no worktree can be made any more it gets a copy, and hears where its commits are.
   fs.rmSync(path.join(one.named("Task").twin.folder, "ergebnis.csv"), { force: true });
   git(one.named("Task").twin.folder, "commit", "-q", "--allow-empty", "-m", "three");
@@ -563,7 +581,31 @@ test("what a task made in a worktree stays on its branch: the project gets it by
   const { state, files, commits, open, branch } = one.named("Pushed").brought;
   assert.deepEqual([state, files, commits, open, branch], ["branch", 0, 0, 1, "consens/pushed"]);
   assert.match(Coordination.placeTold(one.named("Committed")), /on the branch consens\/committed \(1 commit\) and not in the project folder/);
-  const { id } = one.named("Committed"), look = async () => (await one.server.ask("GET", `/agent/chats/${id}/changes`)).json;
+  const { id } = one.named("Committed");
+  const get = async () => {
+    const { json, status } = await one.server.ask("GET", `/agent/chats/${id}/changes?preview=1`);
+    assert.equal(status, 200);
+    return json;
+  };
+  // Slow comparisons can show names first. A preview must not authorize
+  // a merge or provide an approval for a particular file.
+  const projects = one.app.runs.projects, changes = projects.changes.bind(projects);
+  const gate = Promise.withResolvers();
+  const hold = t.mock.method(projects, "changes", async (...args) => {
+    await gate.promise;
+    return changes(...args);
+  });
+  const preview = await get();
+  assert.equal(preview.checking, true);
+  assert.equal(preview.tree, undefined);
+  assert.deepEqual(preview.files, []);
+  assert.ok(preview.previewFiles.every(file => !file.seen));
+  hold.mock.restore();
+  gate.resolve();
+  const look = () => until(async () => {
+    const listed = await get();
+    return !listed.checking && listed;
+  });
   const { files: shown, tree: { seen, ...tree } } = await look();
   assert.match(seen, /^[0-9a-f]{64}$/);
   assert.deepEqual([shown.map((file) => file.path), tree], [["b.txt"], { branch: "consens/committed", commit: git(only, "rev-parse", "HEAD"), commits: 1, open: 0, into: "main", to: "main", head: git(one.project, "rev-parse", "HEAD"), remote: true }]);
@@ -580,12 +622,12 @@ test("what a task made in a worktree stays on its branch: the project gets it by
   assert.deepEqual([(await post("merge", { shown: before })).json.code, one.read("b.txt")], ["merge_moved", "b\n"]);
   fs.writeFileSync(path.join(only, "b.txt"), "and more\n");
   const { status, json } = await post("merge", { shown: (await look()).tree });
-  assert.deepEqual([status, json.branch, json.into, json.files, one.read("b.txt")], [200, "consens/committed", "main", 1, "and more\n"]);
+  assert.deepEqual([status, json.branch, json.into, json.files, one.read("b.txt")], [200, "consens/committed", "main", 1, checkoutText(one.project, "and more\n")]);
   const after = await look();
   assert.deepEqual([after.files, after.tree.commits, after.tree.open, one.named("Committed").brought.state], [[], 0, 0, "merged"]);
   assert.equal(git(only, "log", "-1", "--format=%s"), "Committed");
   git(one.project, "pull", "-q", "--no-rebase", "--no-edit", "origin", "main");
-  assert.equal(one.read("a.txt"), lines({ 2: "pushed" }));
+  assert.equal(one.read("a.txt"), checkoutText(one.project, lines({ 2: "pushed" })));
 });
 
 test("a file Git never knew does not count as pushed when it is gone from the copy, and a name counts however the disk writes it", async (t) => {

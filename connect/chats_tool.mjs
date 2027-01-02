@@ -46,7 +46,12 @@ const APART = 6;
 /** Why a branch did not go into the project (tree.mjs `merge`). */
 const UNMERGED = {
   merge_conflict: "both sides changed the same places. Ask that chat to merge the project's branch into its own and to put both together, then try again.",
-  merge_open: "the project has changes in the same files that nobody has committed.", merge_pending: "a merge or a rebase is under way there and has to end first.",
+  merge_staged: "the file and the version staged in Git differ. Keep both and ask the person which to use.",
+  merge_recover: "Connect could not finish the last merge. What it replaced is in its backups (Settings, Connections, Show backups). Ask the person to close programs using the project, then try again.",
+  merge_full: "there is too little free space on this computer. Nothing was lost. Ask the person to free up some space, then try again.",
+  merge_volume: "this drive cannot safely replace files. Keep the copy and merge its branch in a Git app.",
+  merge_structure: "Connect cannot safely apply this change to names, links or folders. Keep the copy and merge its branch in a Git app.",
+  merge_open: "Connect could not safely replace the listed files. Check them in the project before trying again.", merge_pending: "a merge or a rebase is under way there and has to end first.",
   merge_checks: "the project has checks of its own for each commit, which the app does not run. Ask that chat with `message_chat` (kind=request) to commit what is open, then try again.",
   merge_moved: "something was changed there meanwhile. Look at it again.", merge_unable: "the app cannot merge in this repository. The person can do it themselves or use a pull request.",
   folder_busy: "somebody is at work in the project folder.", access_denied: "the folder cannot be used any more.", use_git: "this chat has no branch of its own.",
@@ -205,7 +210,7 @@ export class ChatTools {
     } catch (error) {
       const why = UNMERGED[error.code === "git" ? "merge_unable" : error.code];
       if (!why) throw error;
-      return not(`${why}${error.files?.length ? ` These files: ${error.files.join(", ")}.` : ""}${error.said ? ` Git says: ${error.said}` : ""}`);
+      return not(`${why}${error.linked ? " On this computer there is a second name for the same file (a hard link), and replacing it would part the two." : ""}${error.lock ? ` What says so is the file ${error.lock}. A program that was stopped can have left it: once no Git runs there any more, the person can delete it.` : ""}${error.files?.length ? ` These files: ${error.files.join(", ")}.` : ""}${error.said ? ` Git says: ${error.said}` : ""}`);
     }
   }
 

@@ -73,6 +73,7 @@ export class FolderTool {
           if (!run.stopping && !run.over) runs.stop(run.chat, run.request, failed || "cancelled");
           return refused("Could not prepare an isolated copy. Do not edit the original.");
         }
+        if (!runs.projects.planted(runs.store.get(run.chat).twin?.id)) runs.copyNotice(run, real);
       }
       const folder = runs.folder(run.chat);
       run.target = run.folder = folder;
