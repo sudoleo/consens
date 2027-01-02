@@ -230,6 +230,8 @@ export class Api {
 
   /** null, or the refusal where the accounts are no longer those the page showed at the click. */
   otherAccount({ sign_in, model_id }) {
+    // The pages of a server of before name none. One that is named still has to be the one that is here.
+    if (this.runs.rests && sign_in === undefined) return null;
     const code = this.providers.unlike(sign_in, planModel(model_id).provider);
     return code ? refuse(409, code, "Check the account before sending again.", { recoverable: false }) : null;
   }
@@ -376,7 +378,7 @@ export class Api {
     const before = publicProject(chat);
     // Another level or folder is for the message to say.
     if (!begins && (place.id !== before.id || place.access !== before.access)) return success({ chat_id: chat.id });
-    const auto = place.access !== "own" && begins && body.project?.consent === 2 && body.project?.auto === true;
+    const auto = !runs.rests && place.access !== "own" && begins && body.project?.consent === 2 && body.project?.auto === true;
     const { device, signed } = this.access.enter(asked, { access: place.access, folder: place.id, always: auto || keyed(chat) });
     if (begins) {
       chat ||= this.store.create({});
@@ -635,7 +637,8 @@ export class Api {
     if (chat.twin && chat.twin.id !== current.twin?.id) return refuse(409, "cancelled", "", { recoverable: false });
     const place = side ? { ...OWN, path: "" } : this.access.place(current, body.project);
     // A queued message can outlive the access level its browser last saw.
-    if (!right && (body.project?.auto === true || body.project?.follow_auto === true) && body.project.consent !== 2) {
+    // With a server of before it just goes without (runs.mjs `rest`).
+    if (!right && !this.runs.rests && (body.project?.auto === true || body.project?.follow_auto === true) && body.project.consent !== 2) {
       return refuse(409, "access_changed", "", { project: publicProject(current), recoverable: false });
     }
     if (!right && body.project?.auto === false && body.project.follow_auto === true) return refuse(409, "access_changed", "", { project: publicProject(current), recoverable: false });
@@ -687,7 +690,7 @@ export class Api {
   /** A page that was open for long says what was so back then. In a chat that has begun it switches nothing on, only keeps it over another folder or level. */
   wantsAuto(id, body) {
     const { turn_count: begun, fresh, autoOff, allowed } = this.store.get(id);
-    if (autoOff || body.project?.consent !== 2 || body.project?.auto === false) return false;
+    if (this.runs.rests || autoOff || body.project?.consent !== 2 || body.project?.auto === false) return false;
     if (body.project?.follow_auto === true) return this.access.fullAuto;
     return body.project?.auto === true && (!begun || Boolean(fresh) || Boolean(allowed?.auto && this.runs.auto(id)));
   }
@@ -1543,7 +1546,7 @@ export class Api {
       this.access.place(this.store.get(id), { id: folder, access });
       this.allSigned(id);
       device = this.access.admit(asked, { access, folder, always: true });
-      if (access === "own" || asked.json.consent !== 2) return refuse(409, "access_changed", "", { project: publicProject(this.store.get(id)) });
+      if (access === "own" || asked.json.consent !== 2 || this.runs.rests) return refuse(409, "access_changed", "", { project: publicProject(this.store.get(id)) });
     }
     this.runs.setAuto(id, on, device);
     return json(200, { project: publicProject(this.store.get(id)) });

@@ -364,10 +364,10 @@ export class Runs {
     else if (tamed && chat.allowed) chat = { ...chat, allowed: { ...chat.allowed, auto: undefined, follow: undefined } };
     // A message from a page that did not sign for the computer default cannot use it.
     if (!unprompted && !parent && !follow && chat.allowed?.follow) chat = { ...chat, allowed: { ...chat.allowed, follow: undefined } };
-    if (autoOff) chat = { ...chat, autoOff: true, allowed: { ...chat.allowed, auto: undefined, follow: undefined } };
+    if (autoOff) chat = { ...chat, autoOff: true, allowed: { ...chat.allowed, auto: undefined, follow: undefined, rests: undefined } };
     if (chat.allowed?.auto && chat.allowed.auto.consent !== 2) chat = { ...chat, allowed: { ...chat.allowed, auto: undefined } };
     // A scheduled run has its own signed order. A condition never authorizes extra access.
-    if (place.access !== "own" && planned && !planned.order?.source && !tamed && signed && device && (!chat.turn_count || chat.signed) && this.access.fullAuto) {
+    if (place.access !== "own" && planned && !planned.order?.source && !tamed && signed && device && (!chat.turn_count || chat.signed) && this.access.fullAuto && !this.rests) {
       auto = device;
       follow = true;
     }
@@ -1050,7 +1050,7 @@ export class Runs {
 
   /** `allowed` of a chat with Full auto on, switched on by the browser `device`. */
   withAuto(allowed, device, follow = false) {
-    const { follow: _follow, auto: _auto, ...rest } = allowed?.connection === this.access.device ? allowed : {};
+    const { follow: _follow, auto: _auto, rests: _rests, ...rest } = allowed?.connection === this.access.device ? allowed : {};
     // Older programs only understand an explicit grant. A default is never one.
     return { ...rest, [follow ? "follow" : "auto"]: { device, consent: 2, at: Date.now() }, connection: this.access.device };
   }
@@ -1060,12 +1060,13 @@ export class Runs {
    * helps: nobody is asked for a command or an address then. The provider
    * program goes on asking and gets its yes from here (holds.mjs `known`), so
    * switched off it holds for the very next step. It ends with the right to the
-   * folder and with the browser that switched it on.
+   * folder and with the browser that switched it on. `resting`: what only rests
+   * counts as well (`rest`).
    */
-  auto(chatId) {
+  auto(chatId, resting = false) {
     const chat = this.owner(chatId);
-    if (!chat || chat.autoOff || publicProject(chat).access === "own") return false;
-    const { auto, follow } = this.allowed(chat.id);
+    if (!chat || chat.autoOff || (this.rests && !resting) || publicProject(chat).access === "own") return false;
+    const allowed = this.allowed(chat.id), { auto, follow } = (resting && allowed.rests) || allowed;
     const grant = auto || (this.access.fullAuto && follow);
     return grant?.consent === 2 && Boolean(grant.device) && this.access.still({ ...publicProject(chat), device: grant.device });
   }
@@ -1081,11 +1082,16 @@ export class Runs {
   /** `device` is the browser whose signature it was. Everything said in this chat so far had one, or api.mjs would have refused. */
   setAuto(chatId, on, device = "", explicit = true) {
     const chat = this.store.get(chatId);
-    const changed = ({ auto, follow, ...rest } = {}) => (on ? this.withAuto(rest, device) : rest);
+    const changed = ({ auto, follow, rests, ...rest } = {}) => (on ? this.withAuto(rest, device) : rest);
     if (explicit || chat.allowed || chat.lent?.allowed) {
       // An answer that began by itself with less gives back what the chat had before (`ended`).
       this.store.save({ ...chat, ...(explicit ? { autoOff: !on } : {}), ...(on ? { keyed: true } : {}), allowed: changed(chat.allowed), ...(chat.lent ? { lent: { ...chat.lent, allowed: changed(chat.lent.allowed) } } : {}) });
     }
+    this.switched(chatId, on);
+  }
+
+  /** What works in this chat hears of it with its next step. */
+  switched(chatId, on) {
     for (const run of this.running.values()) {
       if (!run.holds || this.owner(run.chat)?.id !== chatId) continue;
       // A provider opened with whole-computer access bypasses the callback. End it before the next step.
@@ -1098,14 +1104,41 @@ export class Runs {
     if (!on) { this.closeWarm(chatId); this.tasks.hosting?.stopFree(chatId); this.within(chatId); }
   }
 
+  /**
+   * A server of before (app.mjs `welcome`) brings pages that neither show Full Auto as it holds here nor can ask for
+   * it. Nobody has it while it is there. What the person confirmed is kept in its chat and holds again with the next
+   * server that knows it.
+   */
+  rest(rests) {
+    this.rests = rests;
+    const laid = (allowed) => {
+      const { auto, follow, rests: kept, ...rest } = allowed || {};
+      if (rests ? !auto && !follow : !kept) return allowed;
+      return { ...rest, ...(rests ? { rests: { auto, follow } } : kept) };
+    };
+    const changed = [...this.store.chats.values()].filter(({ allowed, lent }) => laid(allowed) !== allowed || laid(lent?.allowed) !== lent?.allowed);
+    // First all of them, or a task would lose for good what only rests in the chat it is from (`within`).
+    for (const chat of changed) {
+      try {
+        this.store.save({ ...chat, allowed: laid(chat.allowed), ...(chat.lent ? { lent: { ...chat.lent, allowed: laid(chat.lent.allowed) } } : {}) });
+      } catch (error) {
+        // `auto` says no all the same, and the next server tries again.
+        this.log("rest_failed", { chat: chat.id, error: error.code || error.name });
+      }
+    }
+    for (const { id } of changed) rests ? this.switched(id, false) : this.tasks.listed(id);
+    if (rests) this.closeWarm();
+    else this.endAuto();
+  }
+
   /** What this chat began (coordinate.mjs) never may do more than the person gave this one, neither now nor once an answer gives back what it had only borrowed less of. */
   within(chatId) {
     const given = (id) => { const chat = this.store.get(id); return { ...chat, ...chat.lent }; };
-    const main = given(chatId);
+    const main = given(chatId), has = ({ allowed }) => Boolean(allowed?.auto || allowed?.follow || allowed?.rests);
     this.coordination?.follow(chatId, (id) => {
       const { access } = publicProject(main), levels = [this.store.get(id), given(id)].map((chat) => publicProject(chat).access);
       if (levels.some((level) => above(level, access))) this.lower(id, access);
-      else if (!main.allowed?.auto && !main.allowed?.follow && (given(id).allowed?.auto || given(id).allowed?.follow)) this.setAuto(id, false, "", Boolean(main.autoOff));
+      else if (!has(main) && has(given(id))) this.setAuto(id, false, "", Boolean(main.autoOff));
     });
   }
 
@@ -1132,15 +1165,15 @@ export class Runs {
   lockOf({ chat }, auto) {
     const { coordinates, lent } = this.owner(chat);
     if (coordinates) return "project";
-    return auto ? "" : lent?.allowed?.auto || lent?.allowed?.follow || this.auto(chat) ? "order" : "task";
+    return auto ? "" : this.rests ? "rest" : lent?.allowed?.auto || lent?.allowed?.follow || this.auto(chat) ? "order" : "task";
   }
 
   /** Taken away for good where it no longer holds, so that no page goes on showing it and it does not come back with the folder. */
   endAuto() {
     for (const chat of [...this.store.chats.values()]) {
-      if (!chat.allowed?.auto && !chat.allowed?.follow) continue;
+      if (!chat.allowed?.auto && !chat.allowed?.follow && !chat.allowed?.rests) continue;
       try {
-        if (!this.access.connected || this.auto(chat.id)) continue;
+        if (!this.access.connected || this.auto(chat.id, true)) continue;
       } catch {
         continue;
       }

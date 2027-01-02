@@ -1119,6 +1119,8 @@ def test_a_task_brings_its_channels_along_and_may_speak_without_a_chat(server, m
     monkeypatch.setattr(router_module.planned_news, "write", lambda *news: written.append(news))
     computer = server.connected()
     assert computer.welcome["planned_news"] is True
+    # Without it the program keeps Full Auto off (connect/runs.mjs rest).
+    assert computer.welcome["accounts"] is True
     task = {"run": "b" * 32, "mail": True, "telegram": False}
     # An answer without its task, and a task's own words without one, say nothing.
     computer.send(t="news", chat="", kind="off")

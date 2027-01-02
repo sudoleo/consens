@@ -149,7 +149,7 @@ export class FakeServer {
   tell(message) { this.socket.send(JSON.stringify(message)); }
 
   welcome(more = {}) {
-    this.tell({ t: "welcome", protocol: 2, heartbeat: 20, version: "1.0.0", minimum_version: "1.0.0", providers: this.providers, checks: this.checks, check_depths: this.depths, ...this.greeting, ...more });
+    this.tell({ t: "welcome", protocol: 2, heartbeat: 20, version: "1.0.0", minimum_version: "1.0.0", providers: this.providers, checks: this.checks, check_depths: this.depths, accounts: true, ...this.greeting, ...more });
   }
 
   receive(socket, message) {

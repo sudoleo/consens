@@ -719,9 +719,11 @@ Rechner → Server
 
 Server → Rechner
 - `welcome {protocol, heartbeat: 20, version, minimum_version, providers: [erlaubte],
-  checks, check_depths, consens_helpers: true, consens_images?: true, consens_memory?: true, consens_chats?: true, consens_handbook?: true, consens_cloud?: true, news?: true, planned_news?: true, live?: true, browser?: true, beside?: true}` (`checks`: was von selbst geprüft werden darf, siehe [Prüfer](#prüfer);
+  checks, check_depths, consens_helpers: true, consens_images?: true, consens_memory?: true, consens_chats?: true, consens_handbook?: true, consens_cloud?: true, news?: true, planned_news?: true, accounts?: true, live?: true, browser?: true, beside?: true}` (`checks`: was von selbst geprüft werden darf, siehe [Prüfer](#prüfer);
   `news`: Der Server will `news` hören; `planned_news`: auch, wen eine Aufgabe erreichen soll;
   `live`: Der Server will `live` hören;
+  `accounts`: Seine Seiten nennen beim Senden die Konten und bestätigen Full Auto wie heute. Fehlt es, ruht
+  Full Auto („Rückweg“ bei „Eine Fassung veröffentlichen“);
   `browser`: Er trägt den [Browser neben dem Chat](#der-browser-neben-dem-chat) zur Seite;
   `beside`: Er ordnet einen Chat neben dem ein, der ihn [begonnen hat](#koordinierender-chat))
   Immer die erste Nachricht: Kommt etwas davor, beendet das Programm die Leitung (`protocol`)
@@ -6920,12 +6922,21 @@ jeden Abruf Pflicht.
 
 **Rückweg.** Scheitert der Probelauf, den automatischen Rückfall auf die
 geprüfte vorige Fassung kontrollieren. Nach einer abgeschlossenen Installation
-bleibt das Programm auch bei einem Server-Rollback auf dem Rechner. Der Updater
-lehnt ältere Manifeste ab. Den letzten funktionierenden, für die Freigabe
-geeigneten Quellstand mit einer nochmals höheren Versionsnummer bauen und
-signieren. Freigabeprüfung und Installationsprobe wiederholen und Paket,
-Manifest und Versionsmeldung gemeinsam ausliefern. Auf dem bereits umgestellten
-Rechner die neue Nummer und eine Antwort im bestehenden Chat prüfen.
+bleibt das Programm auf dem Rechner: Der Updater lehnt ältere Manifeste ab, und
+ein altes Programm würde gespeicherte Rechte weiter auslegen als bestätigt.
+Deshalb kein altes Programm mit höherer Nummer bauen. Zurück gehen nur Seite
+und Server. Nennt `welcome` kein `accounts: true`, arbeitet das Programm mit
+ihnen so zusammen:
+
+- Nachrichten und Aufgaben der früheren Seite brauchen kein Kontomerkmal. Nennt
+  eine Seite Konten, müssen es weiter die angemeldeten sein.
+- Full Auto ruht in jedem Chat, auch in geplanten Aufgaben und in Aufgaben eines
+  Projektchats (`runs.mjs rest`). Die Seite zeigt es als aus, und niemand kann es
+  einschalten. Eine laufende Antwort mit Zugriff auf den ganzen Computer endet,
+  eine im Ordner fragt ab dem nächsten Schritt.
+- Die Bestätigung bleibt als `allowed.rests` im Chat. Mit dem nächsten Server,
+  der `accounts: true` nennt, gilt sie wieder, außer sie wurde inzwischen am
+  Computer, am Chat oder mit dem Gerät zurückgenommen.
 
 **Installationsprobe** in `.github/workflows/desktop.yml`: nachts oder mit
 dem Eingabefeld `installation` auf Windows x64 und ARM64 sowie Intel-Mac

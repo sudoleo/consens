@@ -103,6 +103,10 @@ const MESSAGES = {
     "Ohne Full Auto sind in dieser Aufgabe Befehle gesperrt, die deine Rechte brauchen. Schalte es unter + ein und schick danach eine Nachricht. Es gilt ab der nächsten Antwort.",
     "Without Full Auto, commands that need your permissions are blocked in this task. Turn it on under + and send a message afterwards. It applies from the next reply.",
   ],
+  "block.rest": [
+    "Full Auto ruht gerade, weil consens vorübergehend auf einem früheren Stand läuft. Befehle, die deine Rechte brauchen, sind in dieser Aufgabe solange gesperrt. Danach gilt wieder, was du bestätigt hast.",
+    "Full Auto is paused because consens is temporarily running an earlier version. Until then, commands that need your permissions are blocked in this task. Afterwards, what you confirmed applies again.",
+  ],
   "block.order": [
     "Diese Antwort hast du nicht selbst gestartet, deshalb läuft sie ohne Full Auto. Befehle, die deine Rechte brauchen, sind gesperrt. Schick selbst eine Nachricht, damit es weitergeht.",
     "You didn’t start this reply yourself, so it runs without Full Auto. Commands that need your permissions are blocked. Send a message yourself to continue.",

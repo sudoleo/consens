@@ -16264,6 +16264,7 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   `App.connectAccess` über `App.connectApprove` die Gruppe `connect-setup`.
   Beide prüfen nach dem Laden, ob das Konto noch mit diesem Computer verbunden ist.
   [Full Auto](connect.md#full-auto) gilt nach lokaler Bestätigung (`consent: 2`) für diese Verbindung. Bei `own` bleibt Full Auto aus.
+  An einem Server, dessen `welcome` kein `accounts: true` nennt, ruht es (`runs.mjs rest`, Tests `way_back.test.mjs`).
   `GET /access` meldet `full_auto`, `needs_consent`, `access_window` und `originals`. Einstellungen → Verbindungen
   und (+) → Full Auto in `connect-place.js` öffnen die Wahl am Computer mit `POST /access/ask`.
   Die native Menüzeile `connectPlace.nativeRow` und die Zweigauswahl laden mit dem Menü. Bis dahin liefern
