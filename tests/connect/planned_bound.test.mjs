@@ -307,6 +307,21 @@ test("a second tab that still shows the button confirms nothing, so it begins no
   assert.equal((await only()).runs.length, 1);
 });
 
+for (const when of [{ every: "once", at: new Date(MORNING).toISOString() }, { every: "daily", time: "08:00" }]) {
+  test("a helper's account changed in a terminal before anybody looked is told with that run: " + when.every, async (t) => {
+    const server = await FakeServer.open(t, { greeting: { news: true, planned_news: true } });
+    const setup = await planner(t, { server });
+    const person = await signing(setup, "chatgpt");
+    const { json: { task: { id } } } = await setup.plan({ text: uses(["delegate", COLOUR]), when });
+    person.id = "b";
+    setup.go(MORNING);
+    const ran = await setup.settled("done");
+    assert.deepEqual([ran.helper, ran.runs[0].helper, setup.drivers.chatgpt.log.length], ["chatgpt", "chatgpt", 0]);
+    await until(() => server.said.some(({ t: about, kind }) => about === "news" && kind === "helper"));
+    assert.equal((await setup.change(id, { confirm: true })).json.task.helper, "");
+  });
+}
+
 test("the click confirms the helper alone, and only somebody who can be named", async (t) => {
   const setup = await before(t, { text: uses(["delegate", COLOUR]) });
   const { id, go, ran, change, only, app } = setup;
