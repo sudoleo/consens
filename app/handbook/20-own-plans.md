@@ -15,12 +15,12 @@ words: install, set up, einrichten, verbinden, installieren, download app, Termi
 needs: own_plans
 Open /app#connect, the model menu or [[Settings]] → [[Connections]]. From a phone send or copy the link. Check the email and [[Switch account]] if needed. Choose a plan or [[Both plans]], then a computer. If another computer appears, select it or choose [[Connect this PC]] or [[Connect this Mac]] to stay here.
 {% set apps = downloads() %}
-{% if apps.mac is defined %}- Open the Mac download (macOS 13.5+). For Intel use {% if apps.mac_intel is defined %}the link below the button{% else %}the Terminal line{% endif %}.
+{% if apps.mac is defined %}- Open the Mac download (.dmg, macOS 13.5+) and double-click consens. Setup waits for Connect. For progress see the menu next to your Mac in [[Connections]]. Later closes setup.
 {% endif %}{% if apps.windows is defined %}- On Windows open consens from the Microsoft Store.
 {% endif %}{% if apps %}- Or choose [[Rather in the terminal]].
 {% endif %}- For terminal setup (including Linux), paste the line in Terminal or PowerShell and press Enter. Avoid root and sudo. It works once for {{ pairing_minutes }} minutes. [[Code already used?]] replaces it.
 
-Check the full email and any number against the browser. Confirm only a match (y or German j). Enter cancels or keeps the connection if two addresses appear. After an interruption choose [[Get a new line]].{% if apps %} When the app asks to stop running answers or projects, cancel to keep the terminal installation.{% endif %}
+Check the full email and any number against the browser. Confirm only a match (y or German j). Enter cancels or keeps the connection if two addresses appear. After an interruption choose [[Get a new line]].{% if apps.windows is defined %} On Windows, cancel the switch to keep the terminal installation running.{% endif %}
 
 Type 3 for [[New folder]] and confirm. [[Whole computer]] needs separate confirmation. If Connect starts in Terminal or PowerShell, keep it open. Wait for the connection before signing in to your plan. See /help/connect#setup.
 
@@ -48,7 +48,7 @@ words: Alles bereit, Loslegen, Modell fehlt, erstes Modell, beide Abos, welches 
 needs: own_plans
 Setup links start fresh. After reload, use [[Continue setup]] in the same tab’s model menu. The desktop app opens its own tab. If the request expires, choose [[Set up the connection again]].
 
-At {{ computers }} computers, choose one to [[Disconnect]] and confirm before adding another. {% set apps = downloads() %}{% if apps.mac is defined %}For the right Mac download, look under Apple menu → About This Mac for Chip (Apple) or Processor (Intel).{% endif %}{% if apps.windows is defined %} Windows Settings → System → About shows the system type. The Microsoft Store chooses the build.{% endif %}
+At {{ computers }} computers, choose one to [[Disconnect]] and confirm before adding another. {% set apps = downloads() %}{% if apps.mac is defined %}{% if apps.mac_intel is defined %}For the right Mac download, check Apple menu → About This Mac. Intel uses the link below the button.{% else %}The Mac download works on Apple silicon and Intel.{% endif %}{% endif %}{% if apps.windows is defined %} Windows Settings → System → About shows the system type. The Microsoft Store chooses the build.{% endif %}
 
 If copying fails, press Command+C or Ctrl+C on the selected line. Find Terminal with Command+Space. Use PowerShell on Windows. See [[What does this line do?]] for removal.
 

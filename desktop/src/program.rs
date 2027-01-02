@@ -85,8 +85,10 @@ impl Program {
     pub fn ended(&mut self, code: Option<i32>) -> Next {
         self.input = None;
         #[cfg(target_os = "macos")]
-        if let Some(adoption) = self.adoption.take() {
-            adoption.restore();
+        if let Some(adoption) = self.adoption.take()
+            && !adoption.restore()
+        {
+            system::service_unavailable();
         }
         if matches!(code, Some(0 | ALREADY)) {
             return Next::Quit;

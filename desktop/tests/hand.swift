@@ -8,6 +8,7 @@
 import AppKit
 import CoreGraphics
 import Foundation
+import Vision
 
 let args = CommandLine.arguments
 func photograph(_ how: [String]) throws -> Never {
@@ -33,6 +34,40 @@ case "click":
     usleep(80_000)
   }
 case "picture": try photograph(["-l\(args[2])", args[3]])
+case "icon":
+  // Alert screenshots include the window shadow. In the center of the
+  // icon, the white mark and the dark tile must both be visible.
+  let bitmap = NSBitmapImageRep(data: try Data(contentsOf: URL(fileURLWithPath: args[2])))!
+  let width = bitmap.pixelsWide
+  var dark = 0, light = 0, samples = 0
+  for y in (width * 18 / 100)...(width * 26 / 100) {
+    for x in (width * 45 / 100)...(width * 55 / 100) {
+      let shade = bitmap.colorAt(x: x, y: y)!.usingColorSpace(.sRGB)!.brightnessComponent
+      if shade < 0.3 { dark += 1 }
+      if shade > 0.97 { light += 1 }
+      samples += 1
+    }
+  }
+  print(dark > samples / 4 && light > samples / 25 ? "consens" : "missing")
+case "finder":
+  // Sample the title bar away from the title, buttons and transparent window shadow.
+  let bitmap = NSBitmapImageRep(data: try Data(contentsOf: URL(fileURLWithPath: args[2])))!
+  let title = bitmap.colorAt(x: bitmap.pixelsWide / 3, y: bitmap.pixelsHigh * 52 / 480)!.usingColorSpace(.sRGB)!
+  print(title.brightnessComponent < 0.55 ? "dark" : "light")
+case "text", "targets":
+  // A valid image and a saved Finder window do not prove that Finder drew the instructions.
+  let words = VNRecognizeTextRequest()
+  words.recognitionLanguages = ["de-DE", "en-US"]
+  try VNImageRequestHandler(url: URL(fileURLWithPath: args[2]), options: [:]).perform([words])
+  for line in words.results ?? [] {
+    if let text = line.topCandidates(1).first?.string {
+      if args[1] == "targets" {
+        print("\(line.boundingBox.midX) \(1 - line.boundingBox.midY):\(text)")
+      } else {
+        print(text)
+      }
+    }
+  }
 case "usage":
   var used = rusage_info_v2()
   let read = withUnsafeMutablePointer(to: &used) { $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(Int32(args[2])!, RUSAGE_INFO_V2, $0) } }

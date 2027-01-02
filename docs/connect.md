@@ -406,9 +406,9 @@ dort immer mit einer Umleitung auf eine Adresse ohne ihn und mit
 `Referrer-Policy: no-referrer`, und die Seite ersetzt ihren Eintrag im Verlauf.
 Der Rückweg setzt die Einrichtung am gekoppelten Computer fort.
 
-Am Mac lädt der Hauptknopf die App für Apple-Chips (`apps.mac`), ein kleiner Link
-darunter die für Intel (`apps.mac_intel`): Der Browser verrät den Chip nicht. Unter
-Windows führt der Knopf in den Store. `/app?connect=desktop-update` zeigt dasselbe
+Auf dem Mac ist `apps.mac` das gemeinsame DMG. `apps.mac_intel` bleibt dafür leer.
+Eine zweite Adresse dient nur noch getrennten Downloads. Ohne Windows-Adresse
+bleibt der Einstieg unter Windows die Terminalzeile. `/app?connect=desktop-update` zeigt dasselbe
 Fenster für eine neue Fassung; meldet sich der Computer damit, geht es von selbst
 weiter. Auch bei einem freiwilligen Update merkt sich das Fenster den Computer
 und wartet, bis er online ist und keine neuere Version mehr angeboten wird.
@@ -455,9 +455,8 @@ prüft die Hülle vor der Übernahme eines eigenen LaunchAgent die Zuordnung zu
 `CONSENS_HOME` und den tatsächlichen Status des Anmeldeobjekts. Ohne Freigabe
 bleibt der alte Dienst in Betrieb, das Menü bietet einen neuen Versuch an.
 Die Hülle übergibt den bestätigten Pfad als `CONSENS_ADOPT`. Bei laufender
-Arbeit oder einer Fassung ohne Auskunft darüber fragt die App ausdrücklich,
-ob sie laufende Antworten und Projekte beenden darf. Abbrechen behält den
-Dienst. Ein zunächst freier Prozess prüft beim Stopp noch einmal, ob eine
+Arbeit oder einer Fassung ohne Auskunft darüber verschiebt der Mac den Wechsel,
+unter Windows ist die ausdrückliche Bestätigung einer Unterbrechung nötig. Ein zunächst freier Prozess prüft beim Stopp noch einmal, ob eine
 Antwort oder ein Projekt begonnen hat. Ein belegter Socket ohne Antwort
 verhindert die Übernahme. Das Programm merkt sich die Übergabe über `adopt`
 in `settings.json`. Eine ältere Hülle darf ohne Kennung keinen neuen
@@ -476,13 +475,13 @@ Priorität. Wach hält sie den Computer nur, während eine Antwort läuft.
 Grenze gerissen, wird die CI rot (`scripts/build_desktop.mjs`,
 `desktop/tests/rehearse.mjs budget`):
 
-| | Grenze | Mac mit Apple-Chip, Paketgrößen und Windows vom 22.12.2026 |
+| | Grenze | Messwerte für Mac und Windows |
 |---|---|---|
 | Speicher in Ruhe, beide Prozesse | Mac 50 MB, Windows 60 MB (Private Working Set) | 40 bis 42 MB (Hülle 16, der Rest Node); Windows in der CI 13 MB |
 | Rechenzeit in Ruhe | 1 s je Stunde (auf den geteilten Maschinen der CI 2 s) | 0,2 bis 0,6 s, hochgerechnet aus dem mittleren von sieben Abschnitten zu 30 s: Auf den geteilten Macs der CI braucht zeitweise auch ein Node, das nur auf die Uhr sieht, ein Vielfaches. Die Grenze wächst dort in diesem Verhältnis mit, höchstens auf das Vierfache (`processorLimit`) |
 | Schreiben in Ruhe | nichts | nichts |
-| Download | 50 MB | DMG 29 MB, Zip 38 MB (Intel 32 und 41) |
-| Installiert, ohne Codex | 200 MB | 106 MB (Intel 110) |
+| Download | Universal-DMG 68 MiB, sonst 50 MiB | Gemeinsam 58,2 MiB, getrennt 29,4 MiB für Apple-Chips und 32,3 MiB für Intel |
+| Installiert, ohne Codex | Universal-App 230 MiB, sonst 200 MiB | Gemeinsam 217,4 MiB, getrennt 107,0 und 111,4 MiB |
 
 Beim Start auf dem Mac gibt Node vorübergehend belegten Speicher mit `MallocSpaceEfficient=1` frühzeitig
 zurück. Vorgaben aus der Umgebung bleiben erhalten. Die Hülle begrenzt ihre Einstellung auf Connect,
@@ -493,36 +492,85 @@ höchstens 50 MB, Codex 33 MB (kurze Antworten ohne Befehle und Werkzeuge; Codex
 einen nachgestellten Server).
 
 **Verteilung.** `node scripts/build_desktop.mjs --pack` baut für das System, auf dem es
-läuft. Ohne die Umgebungsvariablen, die dort unter SIGNING stehen, taugen die Pakete
-nur zum Probieren.
-- Mac: DMG und Zip, je eines für Apple-Chip und Intel (beide in einem wären über dem
-  Budget). Der Browser verrät den Chip nicht verlässlich, die Seite muss also fragen.
-  Verteilt wird nur signiert und von Apple beglaubigt, weil macOS sonst davor warnt;
-  das braucht ein bezahltes Apple-Entwicklerkonto (Team `LGQH8TJ4BQ`). Eine Fassung zum
-  Verteilen entsteht mit
+läuft. Diese Pakete dienen nur zum Testen.
+- Mac: ein DMG für Apple-Chips und Intel. Beide brauchen ihre eigene Hülle und
+  Laufzeit. Den Chip muss niemand kennen. Die Grenzen für das gemeinsame Paket
+  lassen gegenüber der Summe der beiden Downloads und Apps etwas Platz für die
+  Signaturen und das Finder-Fenster. Beim lokalen Packen in einer eigenen
+  Python-Umgebung zuerst `python3 -m pip install --only-binary=:all: --require-hashes -r desktop/mac/requirements.txt`.
+  `desktop/mac/window.swift` und `window.py` gestalten das Finder-Fenster. Darin
+  gibt es nur die App und den Hinweis zum Doppelklick in beiden Sprachen.
 
-  ```
-  export CONSENS_SIGN_IDENTITY="Developer ID Application" CONSENS_NOTARY_PROFILE=consens
-  node scripts/build_desktop.mjs --arch arm64 --pack && node scripts/build_desktop.mjs --arch x64 --pack
-  ```
+  GitHub stellt nur das Testpaket `mac-test-only` und sein Bauprotokoll bereit.
+  Diese Laufartefakte sind für angemeldete Leser des öffentlichen Repositorys abrufbar.
+  Der private Schlüssel bleibt im Schlüsselbund des Macs, der die Freigabe erstellt.
+  Für den lokalen Schlüssel „Developer ID Application“ im Schlüsselbund „Anmeldung“
+  unter „Zugriff“ die Rückfrage mit Passwort einstellen und keine dauerhaft erlaubten
+  Programme eintragen. Nur eigene Signieranforderungen einmal erlauben. Bei der
+  Ausstellung **G2 Sub-CA (Xcode 11.4.1 or later)** wählen. Die
+  [Apple-Anleitung](https://developer.apple.com/help/account/certificates/replace-developer-id-certificates/)
+  nennt eine jährliche Erneuerung. Einmal selbst im Terminal mit
+  `xcrun notarytool store-credentials consens-mac` das Profil anlegen.
+  Die Angaben einschließlich des anwendungsspezifischen Passworts nur auf die
+  interaktiven Fragen von Apple eingeben.
 
-  Das Skript unterschreibt Hülle und Node mit Hardened Runtime und Zeitstempel, reicht Zip
-  und DMG bei Apple ein, heftet die Bestätigung an und packt beides wieder aus, um zu
-  prüfen, was die Leute bekommen: jedes Programm darin samt Rechten, Unterschrift,
-  Gatekeeper und Bestätigung. Nur wenn am Ende „to be handed out“ steht, darf es hinaus.
-  Mehr Rechte als `allow-jit` bekommt nur Node für Intel (`allow-unsigned-executable-memory`);
-  ohne das startet es nicht. Aus Downloads oder dem DMG gestartet
-  kopiert sich die App nach Programme und startet dort neu; so ersetzt auch eine neue
-  Fassung die alte (`desktop/src/system/mac_move.rs`). Das Ziel heißt immer
-  `consens.app`, gleich wie der Download heißt; ersetzt wird nur eine App mit unserer
-  Bundle-ID, sonst nimmt sie den Programme-Ordner des Benutzers. Die alte Fassung bleibt
-  als `.consens-old.app` daneben, bis das Programm der neuen geantwortet hat. Geschieht
-  das 60 s lang nicht, kommt sie zurück; ein abgebrochener Umzug wird beim nächsten
-  nachgeholt.
-- Windows: MSIX für den Microsoft Store, der es signiert und aktualisiert. Name und
-  Herausgeber kommen aus dem Partner Center. Ein eigenes Installationsprogramm gibt es
-  nicht: Unsigniert würde Windows davor warnen. Der Ordner aus
-  `desktop/target/app` läuft zum Probieren auch ohne Installation, dann ohne Autostart.
+  Auf einem Mac mit Xcode, Node ab 24 und angemeldetem GitHub CLI in einem
+  geprüften, sauberen Checkout der Spitze von `main`:
+  `node scripts/sign_mac.mjs <vollständiger Commit>`. Das startet für diesen
+  Stand einen frischen GitHub-Bau ohne wiederverwendete Build-Caches.
+  Beide Macs prüfen dieselbe Datei, der zweite erzeugt die eingebettete Fassung
+  von Connect zum Vergleich erneut. Vor der Signatur müssen eine freigegebene
+  Connect-Fassung über 1.17.19 und `node scripts/build_connect.mjs --check --release`
+  vorliegen. Das Skript vergleicht Herkunft, beide Prüfungen, Archiv, DMG und
+  alle App-Dateien mit dem Bauprotokoll. Es übernimmt die Finder-Anordnung.
+  Nach persönlicher Bestätigung übermittelt es die signierte App in einem ZIP und
+  das DMG an Apple, heftet beide Nachweise an und prüft das fertige Paket
+  einschließlich G2, Gatekeeper und der Rechte je Prozessor. Die fertige Datei
+  bleibt lokal unter `desktop/target/pack`. Eine Veröffentlichung ist ein eigener Schritt.
+  Pro Benutzer läuft eine lokale Signierung. Nach Abbruch im selben Checkout
+  denselben Befehl für denselben Stand wiederholen. Laufkennung, Prüfsummen,
+  Zwischenstände und Apple-Kennungen liegen im persönlichen Ordner
+  `~/Library/Application Support/consens/MacSigning`. Die Prüfung der Herkunft
+  und die persönliche Bestätigung gelten auch beim Fortsetzen. Eine begonnene
+  Signierung darf nach einem Fortschritt auf `main` nur für den ursprünglichen
+  Commit mit dem ursprünglichen GitHub-Nachweis weiterlaufen. Der Commit muss
+  weiterhin in `main` enthalten und das Testpaket noch verfügbar sein.
+  Fehlt die Apple-Kennung, wird der Verlauf geprüft. Bei genau einem Treffer
+  wird die Prüfung fortgesetzt. Ohne Treffer erst bei Apple klären, ob die
+  Datei eingegangen ist. Nur wenn sie fehlt, mit `ERNEUT` dieselben Bytes nach
+  erneuter Prüfung senden. Ein unklarer Verlauf stoppt die Freigabe.
+  Eine private Kopie des fertigen DMG bleibt im Arbeitsordner. Bei gelöschter
+  Ausgabedatei stellt derselbe Befehl sie nach Prüfung lokal wieder her.
+  Nur die eingebettete Node-Laufzeit erhält `allow-jit` auf beiden Mac-Typen.
+  Die Hülle hat keine zusätzlichen Signaturberechtigungen.
+  Beim Doppelklick prüft `desktop/src/system/mac_move.rs` die Signatur und
+  Versionsnummer. Eine vorhandene App darf nur eine neuere Developer-ID-Fassung
+  desselben Teams ersetzen. Provisorisch signierte Testkopien dürfen nur gleichartige
+  Testkopien mit bytegleicher Node-Laufzeit ersetzen. Bei der Erstinstallation dient
+  der persönliche Programme-Ordner als Alternative zum gemeinsamen Ordner.
+  Die Kopie behält die Quarantänemarkierung und wird vor dem Tausch geprüft.
+  Erst dann darf die laufende App nach eigener letzter Leerlaufprüfung enden.
+  Bei älteren Terminaldiensten ohne Leerlaufmeldung bleibt Connect in Betrieb.
+  Das Fenster „Auf Connect warten“ zeigt Version und Wartegrund. Es prüft
+  selbstständig und auf „Erneut prüfen“. Details stehen unter Einstellungen →
+  Verbindungen im Menü neben dem Mac. „Später“ schließt das Fenster ohne
+  Übernahme. Meldet der aktualisierte Dienst eine aktive Verbindung und Leerlauf,
+  geht es mit derselben Ordnerwahl wie beim ersten Versuch weiter.
+  Beide Verzeichnisse tauschen atomar ihre Plätze. Die alte Fassung bleibt
+  bis zur Startmeldung in `.consens-install`. Falls die neue nicht startet und
+  kein Prozess mehr läuft, tauscht der Download nach einer Minute zurück.
+  Das gesperrte `plan.json` in diesem Ordner beschreibt beide geprüften Kopien.
+  Ein erneuter Start aus dem Download oder aus Programme vergleicht die Kopien
+  mit dem Plan. Er kann den Wechsel fortsetzen, nach Bestätigung zurücktauschen
+  oder einen abgeschlossenen Start aufräumen. Eine bestätigte oder bereits
+  wiederhergestellte App startet auch dann, wenn das Aufräumen warten muss.
+  Vor dem Löschen werden Ordnerinhalt und Signaturen erneut geprüft.
+  Unklare Reste bleiben erhalten.
+  Bei einem Hindernis nennt ein Fenster
+  den nächsten Schritt. Aus dem Download selbst arbeitet die App nicht.
+- Windows: Das MSIX mit Testidentität dient der Installationsprobe auf GitHub.
+  Die Website bietet keinen Windows-Download an. Der Ordner aus `desktop/target/app`
+  läuft zum Probieren auch ohne Installation, dann ohne Autostart.
 - Eine eigene Aktualisierung hat die App nicht. Meldet der Server eine neuere Fassung,
   steht „Neue Version laden“ im Menü und öffnet `<Basis>/app?connect=desktop-update`.
 
@@ -7366,8 +7414,7 @@ Handy. Es steht in `static/js/plan-offer.js` (`App.planOffer`) und `plan-hint.js
   und entfernt die lokale Freigabe. Ein noch gültiger Desktop-Aufruf behält
   seine ursprüngliche Frist.
 - **Hilfe.** `/help/connect#setup` und das Handbuch richten den Einstieg
-  nach `connect_access.app_downloads()` je System aus. Ohne Intel-Download
-  gilt für einen Intel-Mac die Terminalzeile. Zur Messung der einzelnen
+  nach `connect_access.app_downloads()` je System aus. Vor einem reinen Mac-Start auch die Hinweise zu Intel und PC auf der Webseite prüfen. Zur Messung der einzelnen
   Schritte siehe [Analytics](analytics.md#ein-eigenes-abo-einrichten).
 
 **Vom Handy zum Computer.** Am Handy lässt sich nichts installieren. „Link per Mail

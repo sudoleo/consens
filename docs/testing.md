@@ -226,8 +226,8 @@ prüft, dass die Tastatur bleibt, wo sie war, und antwortet mit einem Klick (der
 Benutzerordner aus dem Ordnerdialog ist dabei der, den das Programm ablehnt). Mit `look` am
 Ende klickt es nicht und zeigt nur drei Fenster für ein paar Sekunden. `rehearse.mjs move` spielt am Mac ersten Start, Update und
 ein kaputtes Update in `/Applications` durch und läuft nur in der CI. Hat GitHub keinen Mac mit Apple-Chip frei („not acquired by
-Runner“), prüft `gh workflow run desktop.yml -f mac=macos-26-intel` nur den Mac-Teil mit
-der Fassung für Intel. Als Beleg taugt dort der Umzug; der Rechner ist so langsam, dass
+Runner“), prüft `gh workflow run desktop.yml -f mac=macos-15-intel` nur den Mac-Teil mit
+dem gemeinsamen DMG auf Intel. Als Beleg taugt dort der Umzug; der Rechner ist so langsam, dass
 Rechenzeit und Ordnerdialog dort nichts aussagen. Ein Fenster zeichnet `consens --picture pair light
 <Datei>` unsichtbar (gebaut mit `--features picture`). Die Seite darin prüft
 `tests/js/connect-desktop-window.test.mjs`.
@@ -1141,6 +1141,26 @@ Prüfungen und bewusst angeforderte vollständige Regressionen:
 [`desktop.yml`](../.github/workflows/desktop.yml) („Computer app“, über 20 min) läuft
 geplant um 18:47 UTC auf `main` und auf Abruf (`gh workflow run desktop.yml --ref <branch>`), nie bei
 Push oder PR. Die Tests aus `tests/connect/` laufen auf Linux trotzdem bei jedem Push (`tests.yml`).
+
+Für das gemeinsame Mac-Paket allein dient `gh workflow run desktop.yml --ref <branch> -f mac_packages=true`.
+Der erste Mac baut die App, prüft die Rechte beider Prozessoren und startet sie aus dem
+fertigen Test-DMG. Der zweite Mac mit dem anderen Prozessor lädt dasselbe DMG. Mit zusätzlichem `-f mac=macos-15-intel` baut Intel zuerst. Beide prüfen den Umzug nach Programme,
+Update und Rückfall, einen beschäftigten Dienst, einen älteren Download und eine unvollständige Sicherung. Finder wird hell und dunkel aufgenommen. Die Texterkennung von macOS prüft in der Aufnahme, dass Finder den Doppelklick und das Ziel in beiden Sprachen anzeigt. Die Finder-Aufnahmen liegen in `mac-pictures` und `mac-other-pictures`.
+`desktop/tests/mac-package.test.mjs` prüft das Bauprotokoll, die Dateiliste, Apple-Antworten
+mit Attrappen, die Sperre und die Fortsetzung einer lokalen Freigabe. Der zweite
+Mac verpackt mit Testsignaturen erneut und nimmt diesen Vorgang wieder auf.
+Die Rust-Tests beenden einen eigenen Prozess per SIGKILL in jedem Abschnitt des
+Wechsels. Auf beiden Macs startet `desktop/tests/mac-recovery.mjs` danach die
+App aus Programme ohne Download, auch nach erneutem Abbruch, bei fehlendem
+Schreibzugriff und auf einem gefüllten Testlaufwerk. `mac-handover.mjs`
+betreibt auf dem Wegwerfrechner die archivierte 1.17.19 mit Testschlüssel,
+lokalem Server und Testanbieter. Eine Antwort und ein Vorschauprojekt
+laufen bis zum Ende. Die Probe prüft den automatischen Wechsel, die Rückkehr
+des Dienstes und die Übernahme von Verbindung und Autostart im persönlichen
+Programme-Ordner. Die Fensterprobe klickt auf die fotografierten Knöpfe. Die Bildprüfung sucht auf
+jedem Installationsfenster nach der dunklen Kachel und der weißen Marke von consens.
+Nur der lokale Befehl in `docs/connect.md` („Verteilung“) braucht persönliche
+Zugangsdaten. Sein GitHub-Lauf prüft `--check --release` und bleibt ein Testbau.
 
 Für die Ersteinrichtung unter Windows läuft in diesem Workflow jede Nacht der Job
 `windows-plans` auf Windows Server 2025 x64 und Windows 11 ARM64. Einzeln starten

@@ -8,7 +8,7 @@
  *                                                               every window that opens by itself, answered with one click. With
  *                                                               "look" nobody clicks: three windows, a few seconds each.
  *   node desktop/tests/rehearse.mjs package <id> <pictures>     the same with an installed Windows package
- *   node desktop/tests/rehearse.mjs move <consens.app>          a first start from a disk image, an update and a broken update.
+ *   node desktop/tests/rehearse.mjs move <consens.app> [DMG]    a first start from a disk image, an update and a broken update.
  *                                                               Writes to /Applications and ~/.consens, so only on a Mac that is thrown away.
  *
  * Exit code 1 when something is not as docs/connect.md promises.
@@ -19,7 +19,7 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 
-import { tell } from "../../connect/control.mjs";
+import { listen, tell } from "../../connect/control.mjs";
 import { readDevice } from "../../connect/pair.mjs";
 import { locate, readJson, writeJson } from "../../connect/paths.mjs";
 import { FakeServer, newChat, question, sleep, until } from "../../tests/connect/helpers.mjs";
@@ -319,7 +319,7 @@ async function pairPackage(id, pictures) {
 }
 
 /** Each version comes on a disk image of its own, which asks nobody for the downloads folder. */
-async function move(app) {
+async function move(app, dmg) {
   if (WINDOWS || !process.env.CI) throw new Error("Only in the CI: this replaces the app of whoever sits here.");
   const { server, home } = await stage({ ownHome: false });
   // Where the app looks by itself: what `open` starts, and what that opens in turn, gets no environment of ours.
@@ -329,37 +329,174 @@ async function move(app) {
   const there = "/Applications/consens.app";
   const word = (inside) => path.join(inside, "Contents", "Resources", "version.txt");
   const volumes = [];
+  let older, restore;
   const start = async (version, name, change = () => {}) => {
     const folder = path.join(home, version);
     const copy = path.join(folder, name);
     fs.mkdirSync(folder);
     run("/usr/bin/ditto", [app, copy]);
     fs.writeFileSync(word(copy), version);
+    const number = { one: "1.0.0", two: "90.0.0", broken: "91.0.0", interrupted: "92.0.0" }[version];
+    for (const field of ["CFBundleVersion", "CFBundleShortVersionString"])
+      run("/usr/bin/plutil", ["-replace", field, "-string", number, path.join(copy, "Contents/Info.plist")]);
     change(copy);
     run("/usr/bin/codesign", ["--force", "--options", "runtime", "--sign", "-", copy]);
     const image = path.join(home, `${version}.dmg`);
     run("/usr/bin/hdiutil", ["create", "-quiet", "-volname", `consens ${version}`, "-srcfolder", folder, "-format", "UDRO", image]);
     run("/usr/bin/hdiutil", ["attach", "-quiet", "-nobrowse", image]);
     volumes.push(`/Volumes/consens ${version}`);
+    if (version === "interrupted") return spawn(path.join(volumes.at(-1), name, "Contents/MacOS/consens"), [], { stdio: ["ignore", "ignore", "inherit"] });
     // Right after the disk image is there, macOS may still say that the app in it has no executable.
     await until(() => { try { run("/usr/bin/open", [path.join(volumes.at(-1), name)]); return true; } catch { return false; } }, 30_000);
   };
-  const running = () => run("/bin/ps", ["-axwwo", "command="]).split("\n").filter((line) => /consens[^/]*\.app\/Contents\/MacOS\/consens$/.test(line.trim()));
+  const running = () => run("/bin/ps", ["-axwwo", "command="]).split("\n").filter((line) => /consens[^/]*\.app\/Contents\/MacOS\/consens(?: --consens-trial)?$/.test(line.trim()));
   const rest = () => fs.readdirSync("/Applications").filter((name) => name.startsWith(".consens-"));
   const settled = async (step, version, lines) => {
-    await until(() => server.hellos.length >= lines && !rest().length && running().length === 1, 150_000).catch(() => {});
+    await until(async () => {
+      await sleep(350);
+      return server.hellos.length >= lines && !rest().length && running().length === 1;
+    }, 210_000).catch(() => {});
     const now = { version: fs.existsSync(word(there)) ? fs.readFileSync(word(there), "utf8") : "", lines: server.hellos.length, rest: rest(), running: running() };
     check(step, now.version === version && now.lines >= lines && !now.rest.length && now.running.length === 1 && now.running[0].trim().startsWith(there), JSON.stringify(now));
   };
   try {
-    await start("one", "consens.app");
-    await settled("it moves to the applications and begins there", "one", 1);
+    if (dmg) {
+      // Only a hosted runner has an empty desktop on which Finder can show the actual download.
+      if (process.env.RUNNER_ENVIRONMENT !== "github-hosted") throw new Error("The DMG rehearsal requires a hosted Mac.");
+      const volume = "/Volumes/consens";
+      run("/usr/bin/hdiutil", ["attach", "-readonly", "-nobrowse", dmg]);
+      volumes.push(volume);
+      const pictures = path.join(HERE, "..", "target", "pictures");
+      fs.mkdirSync(pictures, { recursive: true });
+      const mode = () => run("/usr/bin/osascript", ["-e", 'tell application "System Events" to tell appearance preferences to get dark mode']);
+      const original = mode();
+      const appearance = dark => run("/usr/bin/osascript", ["-e", 'tell application "System Events" to tell appearance preferences to set dark mode to ' + dark]);
+      for (const dark of [false, true]) {
+        appearance(dark);
+        await until(() => mode() === String(dark), 10000);
+        run("/usr/bin/open", [volume]);
+        const window = () => {
+          const finder = run("/usr/bin/pgrep", ["-x", "Finder"]).split("\n")[0];
+          return hand("windows", finder).split("\n").find(line => Number(line.split(" ")[3]) >= 500);
+        };
+        await until(window, 30_000);
+        await sleep(2500);
+        const picture = path.join(pictures, "download-" + process.arch + (dark ? "-dark" : "") + ".png");
+        hand("picture", window().split(" ")[0], picture);
+        const words = hand("text", picture);
+        const expected = dark ? "dark" : "light";
+        check("Finder title bar is " + expected, hand("finder", picture) === expected);
+        check("Finder draws the icon label in " + expected, /Double[\s‑–-]*click consens\s+consens\s+/i.test(words), words);
+        check("Finder shows the double-click and the destination in both languages",
+          /Doppelklick/i.test(words) && /Double[\s‑–-]*click/i.test(words) && /Programme/i.test(words) && /Applications/i.test(words), words);
+      }
+      appearance(original);
+      await sleep(1800);
+      const downloaded = path.join(volume, "consens.app");
+      const runtime = run(path.join(downloaded, "Contents", "MacOS", "consens-connect"), ["-p", "process.arch"]);
+      check("the downloaded runtime runs natively", runtime === process.arch, runtime);
+      // An active terminal installation must never see a stop or lose its connection.
+      const ui = await import("./mac-alert.mjs");
+      const defer = async (name, language = "de", confirm = false) => {
+        const child = ui.start(downloaded, language);
+        try {
+          const expected = {
+            busy: /arbeitet noch|still working/i, backup: /Hilfe|help/i, older: /installiert|already on your Mac/i,
+            service: /1\.17\.19/, unknown: /nicht verfügbar|unavailable/i, restore: /Version wiederherstellen|Restore version/i,
+          };
+          const file = "move-" + name + (language === "de" ? "" : "-en");
+          const close = /schließen|schliessen|close window/i;
+          const cancel = /abbrechen|cancel/i;
+          const action = { busy: close, backup: cancel, older: cancel, unknown: close, service: /erneut prüfen|check again/i,
+            restore: confirm ? /version wiederherstellen|restore version/i : cancel };
+          await ui.picture(child, file, expected[name], action[name]);
+          if (name === "service") {
+            legacy = "answer";
+            await ui.picture(child, file + "-answer", /Antworten|replies/i);
+            legacy = "unknown";
+            await ui.picture(child, file + "-restart", /nicht verfügbar|unavailable/i);
+            legacy = "offline";
+            await ui.picture(child, file + "-offline", /offline/i, /später|later/i);
+          }
+          await ui.closed(child);
+        } finally {
+          if (child.exitCode === null && !child.signalCode && child.kill()) await once(child, "exit");
+        }
+      };
+      older = () => defer("older");
+      restore = language => defer("restore", language, language === "de");
+      let legacy = "";
+      let stops = 0;
+      let queries = 0;
+      const service = await listen(paths, {
+        status: () => {
+          queries++;
+          if (legacy === "unknown") return {};
+          return legacy ? { pid: process.pid, version: "1.17.19", online: legacy !== "offline", update: { available: "90.0.0", holding: { answers: legacy === "answer" ? 1 : 0, projects: ["demo"] } } } : { pid: process.pid, busy: true };
+        },
+        stop: () => { stops++; },
+      });
+      try {
+        await defer("busy");
+        await defer("busy", "en");
+        check("busy terminal service stays untouched", queries > 0 && stops === 0 && (await tell(paths, "status"))?.busy && !fs.existsSync(there),
+          JSON.stringify({ queries, stops }));
+        for (const language of ["de", "en"]) {
+          legacy = "unknown";
+          await defer("unknown", language);
+          legacy = "online";
+          await defer("service", language);
+        }
+        check("the older service receives no stop command", stops === 0 && !fs.existsSync(there));
+      } finally {
+        await new Promise(resolve => service.close(resolve));
+      }
+      if (fs.existsSync(there)) throw new Error("Unexpected installation while busy");
+      const backup = "/Applications/.consens-old.app";
+      fs.mkdirSync(backup);
+      try {
+        await defer("backup");
+        check("an unreadable backup stays in place", fs.existsSync(backup) && !fs.existsSync(there));
+      } finally {
+        fs.rmdirSync(backup);
+      }
+      run("/usr/bin/open", [downloaded]);
+    } else {
+      await start("one", "consens.app");
+    }
+    await settled("it moves to the applications and begins there", dmg ? "" : "one", 1);
     await start("two", "consens 2.app");
     await settled("an update takes the place of the old copy", "two", 2);
+    if (older) {
+      await older();
+      await settled("the older download leaves the installed version running", "two", 2);
+    }
     await start("broken", "consens 3.app", (copy) => fs.writeFileSync(path.join(copy, "Contents", "Resources", "connect.mjs"), "process.exit(1);\n"));
-    await sleep(20_000);
-    check("the old copy waits for the new one to begin", rest().includes(".consens-old.app"), rest().join(", "));
+    const backupWord = word("/Applications/.consens-install/consens.app");
+    const waiting = await until(async () => {
+      await sleep(300);
+      return fs.existsSync(backupWord) && fs.readFileSync(backupWord, "utf8") === "two" &&
+        fs.existsSync(word(there)) && fs.readFileSync(word(there), "utf8") === "broken";
+    }, 120_000).catch(() => false);
+    check("the old copy waits for the new one to begin", waiting, rest().join(", "));
     await settled("a copy that does not begin makes room for the old one", "two", 3);
+    if (restore) {
+      const installer = await start("interrupted", "consens 4.app", copy => fs.writeFileSync(path.join(copy, "Contents/Resources/connect.mjs"), "process.exit(1);\n"));
+      try {
+        await until(async () => {
+          await sleep(100);
+          return fs.existsSync(backupWord) && fs.readFileSync(backupWord, "utf8") === "two" && fs.readFileSync(word(there), "utf8") === "interrupted";
+        }, 120_000);
+      } finally {
+        if (installer.exitCode === null && !installer.signalCode && installer.kill("SIGKILL")) await once(installer, "exit");
+      }
+      check("the installer itself was interrupted", installer.signalCode === "SIGKILL");
+      await until(async () => { await sleep(500); return !running().length; }, 30_000);
+      await restore("en");
+      check("both copies remain until confirmation", fs.readFileSync(backupWord, "utf8") === "two" && fs.readFileSync(word(there), "utf8") === "interrupted");
+      await restore("de");
+      await settled("the confirmed restore starts the previous app", "two", 4);
+    }
     if (fs.existsSync(paths.log)) console.log(fs.readFileSync(paths.log, "utf8").slice(-2000));
   } finally {
     try { run("/usr/bin/pkill", ["-x", "consens"]); } catch { /* none was left */ }
@@ -376,9 +513,9 @@ if (what === "budget" && target) await budget(path.resolve(target));
 else if (what === "pair" && pictures) await pairProgram(path.resolve(target), path.resolve(pictures));
 else if (what === "ask" && pictures) await asks(path.resolve(target), path.resolve(pictures), how === "look");
 else if (what === "package" && pictures) await pairPackage(target, path.resolve(pictures));
-else if (what === "move" && target) await move(path.resolve(target));
+else if (what === "move" && target) await move(path.resolve(target), pictures);
 else {
-  console.error("budget <program> | pair <program> <pictures> | ask <program> <pictures> [look] | package <id> <pictures> | move <consens.app>");
+  console.error("budget <program> | pair <program> <pictures> | ask <program> <pictures> [look] | package <id> <pictures> | move <consens.app> [DMG]");
   process.exit(2);
 }
 finish();

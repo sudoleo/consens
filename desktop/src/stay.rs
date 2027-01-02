@@ -54,6 +54,15 @@ struct Stay {
     leaving: bool,
 }
 
+pub(crate) fn after_exit(program: &mut Program, code: Option<i32>, begun: bool, trial: bool) -> Next {
+    let result = program.ended(code.filter(|code| *code != program::ALREADY || begun || !trial));
+    #[cfg(target_os = "macos")]
+    if !begun && trial && code != Some(program::ALREADY) {
+        return Next::Quit;
+    }
+    result
+}
+
 impl Stay {
     fn start(&mut self) {
         self.again = None;
@@ -77,9 +86,7 @@ impl Stay {
     }
 
     fn ended(&mut self, code: Option<i32>) {
-        // The program of the copy that this one replaces can take a moment to end.
-        let code = code.filter(|code| *code != program::ALREADY || self.begun || !system::on_trial());
-        match self.program.ended(code) {
+        match after_exit(&mut self.program, code, self.begun, system::on_trial()) {
             Next::Quit => self.leaving = true,
             Next::Again(wait) => {
                 self.again = Some(Instant::now() + wait);
