@@ -267,7 +267,7 @@ test("a disk macOS takes off its place but keeps open is ejected a moment later"
   const attached = () => hdiutil(["info"]).includes(file);
   fs.mkdirSync(volume);
   hdiutil(["create", "-quiet", "-size", "5m", "-fs", "APFS", "-volname", "consens-test", file]);
-  hdiutil(["attach", "-quiet", "-nobrowse", "-noautoopen", "-mountpoint", volume, file]);
+  const [disk] = hdiutil(["attach", "-nobrowse", "-noautoopen", "-mountpoint", volume, file]).match(/^\/dev\/disk\d+/);
   let calls = 0;
   try {
     eject(volume, args => {
@@ -279,7 +279,7 @@ test("a disk macOS takes off its place but keeps open is ejected a moment later"
     assert.equal(calls, 2);
     assert(!attached());
   } finally {
-    if (attached()) hdiutil(["detach", "-quiet", "-force", volume]);
+    if (attached()) hdiutil(["detach", "-quiet", "-force", disk]);
   }
 });
 
