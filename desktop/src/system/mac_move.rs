@@ -84,6 +84,7 @@ impl Issue {
         }
         let Some(alert) = self.alert(super::mac::language().starts_with("de")) else { return false };
         let choice: isize = unsafe { msg_send![&*alert, runModal] };
+        take_away(&alert);
         choice == 1000 && !matches!(self, Self::Busy | Self::Unknown)
     }
 
@@ -132,6 +133,17 @@ impl Issue {
             _ => open.arg(folder),
         };
         let _ = open.status();
+    }
+}
+
+/// AppKit would do it with the next turn of the run loop. Installing or restoring holds that up for seconds, with an answered window in front of the person.
+fn take_away(alert: &AnyObject) {
+    unsafe {
+        let window: Retained<AnyObject> = msg_send![alert, window];
+        let _: () = msg_send![&*window, orderOut: None::<&AnyObject>];
+        if let Some(drawing) = AnyClass::get(c"CATransaction") {
+            let _: () = msg_send![drawing, flush];
+        }
     }
 }
 
@@ -757,6 +769,7 @@ fn wait_for_service(socket: &Path) -> bool {
             let _ = wake.try_send(());
         };
         let _: () = msg_send![&*timer, invalidate];
+        take_away(&alert);
         ready
     }
 }

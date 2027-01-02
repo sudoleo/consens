@@ -51,24 +51,21 @@ export async function picture(child, name, words, click) {
   if (!click) return;
   const target = labels => labels.split("\n").reverse().find(line => click.test(line.slice(line.indexOf(":") + 1)));
   const plain = image + ".plain.png";
-  for (let attempt = 0; attempt < 2; attempt++) {
-    // Re-read the position after the opening animation. An activation click
-    // can bring the app forward without pressing the button.
-    const window = () => hand("windows", child.pid).split("\n").find(line => line.startsWith(id + " "));
-    if (attempt && (child.exitCode !== null || !window())) return;
-    run("/usr/sbin/screencapture", ["-x", "-o", "-l" + id, plain]);
-    const labels = read(plain, "targets", target);
-    fs.unlinkSync(plain);
-    const button = target(labels);
-    assert(button, "Missing " + click + " in " + labels);
-    const [u, v] = button.split(":")[0].split(" ").map(Number);
-    assert(u > 0 && u < 1 && v > 0.6 && v < 1);
-    const [, x, y, width, height] = window().split(" ").map(Number);
-    hand("click", x + width * u, y + height * v);
-    console.log("clicked " + button);
-    if (/erneut prüfen|check again/i.test(button)) return;
-    await sleep(1600);
-  }
+  // Re-read the position after the opening animation.
+  const window = () => hand("windows", child.pid).split("\n").find(line => line.startsWith(id + " "));
+  run("/usr/sbin/screencapture", ["-x", "-o", "-l" + id, plain]);
+  const labels = read(plain, "targets", target);
+  fs.unlinkSync(plain);
+  const button = target(labels);
+  assert(button, "Missing " + click + " in " + labels);
+  const [u, v] = button.split(":")[0].split(" ").map(Number);
+  assert(u > 0 && u < 1 && v > 0.6 && v < 1);
+  const [, x, y, width, height] = window().split(" ").map(Number);
+  hand("click", x + width * u, y + height * v);
+  console.log("clicked " + button);
+  if (/erneut prüfen|check again/i.test(button)) return;
+  // Also while the app goes on working. A second click would hide a window that hangs.
+  await until(() => child.exitCode !== null || !window(), 2000).catch(() => assert.fail(name + " stays after the click"));
 }
 
 export async function closed(child) {
