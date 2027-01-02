@@ -279,9 +279,9 @@ function whose(job, changed, late) {
     const key = folded(name);
     if (!edited.has(key) && !ran.has(name)) return "other";
     if (shared.has(key) || disputed.has(name)) return "unsure";
-    if (!edited.has(key)) return !job.late && !job.parallel && unchanged(name) ? "own" : "unsure";
-    // On a disk that counts in whole seconds a save of the same size right after the tool's leaves no mark.
+    // On a disk that counts in whole seconds a save of the same size right after the answer's leaves no mark.
     if (late() && job.after.files.get(name)?.mtimeMs % 1000 === 0) return "unsure";
+    if (!edited.has(key)) return !job.late && !job.parallel && unchanged(name) ? "own" : "unsure";
     return job.marks && job.marks.get(key) !== (job.after.files.get(name)?.stamp ?? null) ? "unsure" : "own";
   };
 }

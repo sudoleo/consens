@@ -556,6 +556,18 @@ test("in a late list the work of the edit tool stays its own only where the cloc
   assert.deepEqual(await run(true), { "coarse.txt": "unsure", "command.txt": "unsure", "fine.txt": "own", "gone.txt": "own" });
 });
 
+test("once the answer is out, a file with a time in whole seconds is unclear, also when only a command named it", () => {
+  const setup = place({ "coarse.txt": "1", "fine.txt": "1", "tool.txt": "1" }), { job } = byHand(setup), { at, write } = setup;
+  const from = Date.now(), second = Math.floor(from / 1000) + 1;
+  for (const name of ["coarse.txt", "fine.txt", "tool.txt"]) write(name, "2");
+  for (const [name, time] of [["coarse.txt", second], ["fine.txt", second + 0.5], ["tool.txt", second]]) fs.utimesSync(at(name), time, time);
+  Object.assign(job, { head: "", edited: ["tool.txt"], shared: new Set(), commands: [{ text: "./make coarse.txt fine.txt", from, to: from + 5000, folder: setup.folder }] });
+  // The files were listed in time. The answer goes out before they are read.
+  const own = (after) => { let asked = 0; return Object.fromEntries(compare(job, { late: () => after && ++asked > 1 }).files.map(({ path: name, unsure }) => [name, !unsure])); };
+  assert.deepEqual(own(false), { "coarse.txt": true, "fine.txt": true, "tool.txt": true });
+  assert.deepEqual(own(true), { "coarse.txt": false, "fine.txt": true, "tool.txt": false });
+});
+
 test("a question goes out while its folder is still being looked at, where the program asks before each step", async (t) => {
   for (const asks of [true, false]) {
     const { server, app, drivers } = await computer(t);
