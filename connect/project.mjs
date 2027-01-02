@@ -1656,6 +1656,7 @@ export class Copies {
    * stays: somebody's work may be in it.
    */
   async tidy(known, discarded = new Set(), now = Date.now()) {
+    await this.trees?.freed().catch((error) => this.log("sweep_failed", { error: error.code || error.name }));
     let ids;
     try { ids = fs.readdirSync(this.dir); }
     catch (error) {

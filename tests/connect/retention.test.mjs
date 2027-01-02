@@ -263,14 +263,11 @@ for (const action of ["commit", "rollback"]) test("retention: a process exit at 
     // Its Git lets go of the branch as soon as it sees that nobody is there any more.
     for (let i = 0; i < 200 && ["HEAD.lock", "refs/heads/main.lock"].some(name => fs.existsSync(path.join(common, name))); i++) await new Promise(done => setTimeout(done, 25));
     assert.ok(has(place, "base"), step);
-    const marked = fs.existsSync(path.join(common, "consens-merge"));
     const trees = new Trees(new Repository({ tmp: () => place }), () => recovery);
     await trees.mended(common);
     assert.ok(!fs.existsSync(path.join(common, "consens-merge")), step);
     assert.ok(has(place, "base"), step);
-    // Before the marker nothing was moved, and only the lock of Git can be left.
-    if (!marked) fs.rmSync(path.join(common, "index.lock"), { force: true });
-    assert.ok(!fs.existsSync(path.join(common, "index.lock")), step);
+    assert.deepEqual(fs.readdirSync(common).filter(name => /^consens-(?:index|merge)|^index\./.test(name)), [], String(step));
     const there = git(root, "rev-parse", "main") === commit;
     assert.equal(git(root, "status", "--porcelain"), "", step);
     assert.equal(read(path.join(root, "a")), there ? "incoming" : "base", step);

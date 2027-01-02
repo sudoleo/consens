@@ -158,7 +158,8 @@ export function selfContained(common) {
 // they have resolved but have yet to continue or abort. REBASE_HEAD and
 // AUTO_MERGE are no sign of one: Git leaves both behind when it is over.
 const PENDING = /^(?:CHERRY_PICK_HEAD|REVERT_HEAD|MERGE_HEAD|BISECT_LOG|BISECT_START|rebase-apply|rebase-merge|sequencer|.*\.lock)$/i;
-export const pending = (git) => fs.readdirSync(git).some(name => PENDING.test(name));
+/** The name of what says so, or undefined. */
+export const pending = (git) => fs.readdirSync(git).find(name => PENDING.test(name));
 // Removing a worktree also removes its private Git directory. A merge into
 // that worktree can have left the sole copy of a converted file there.
 export const hasRecovery = git => fs.readdirSync(git).some(name => /^consens-(?:merge$|saved-)/i.test(name));

@@ -16592,6 +16592,8 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Unter Windows vergleicht `gitOf` (`folder.mjs`) native, aufgelöste Git-Verzeichnisse. Auf allen Systemen
   prüft `recheck` (`repository.mjs`) den Inhalt im privaten Index in einem Sammelaufruf. Das gilt für Status,
   Übernahme offener Dateien, Commit und Merge. `Trees.merge` bereitet nur den Index mit Git vor.
+  `holdIndex` (`index_lock.mjs`) hält dabei Gits `index.lock` mit einem Wort aus einer privaten Notiz; nur eine solche
+  Sperre räumt Connect nach einem Abbruch selbst weg (`Trees.freed` beim Start, `Trees.mended`, `Trees.settled`).
   `MergeFiles` (`merge_files.mjs`) führt den Austausch über offene Ordner, einen Wiederherstellungsplan im
   privaten Konto und exklusive Dateinamen aus. `settle` bringt eine unterbrochene Übernahme zu Ende oder nimmt sie zurück,
   vor jedem Merge, Commit und Verwerfen (`Trees.settled`, `Trees.mended`). `merge_staged`, `merge_full` und `merge_recover` halten die Übernahme an.

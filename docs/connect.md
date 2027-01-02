@@ -2861,6 +2861,15 @@ Der Plan steht im privaten Ordner `backups/` neben den Sicherungen, nie im Repos
 unterschieben. Unter den Sicherungen könnte ihn der Nutzer mit wegräumen. Den Verweis veröffentlicht Connect erst, wenn der Plan vollständig auf der Platte ist, und die
 Sicherung ist eingetragen, bevor große Daten entstehen. Scheitert etwas davor, geht das Vorbereitete wieder weg.
 
+**Die Sperre am Index** (`index_lock.mjs holdIndex`) hält wie bei Git die Datei `index.lock`, solange ein Merge
+oder Commit läuft. Darin steht ein zufälliges Wort, das vorher schon in einer privaten Notiz unter `backups/` steht.
+Git fragt nur, ob es die Datei gibt, und arbeitet solange an einer Abschrift `consens-index-…` daneben. Wurde
+Connect mittendrin beendet, räumt es die Sperre beim nächsten Start (`Trees.freed`) oder vor der nächsten Anzeige
+und Übernahme weg, sobald der Prozess aus der Notiz nicht mehr läuft und das Wort passt. Dateinummern reichen
+als Beweis nicht, weil Linux sie neu vergibt. Jede andere Sperre bleibt liegen: `merge_pending` nennt dann in `lock`
+die Datei, und die Oberfläche sagt, wann man sie löschen kann. Kann eine Platte keine Hardlinks, ist die Datei
+einen Augenblick lang leer; ein Abbruch genau dann hinterlässt eine Sperre, die Connect nicht zuordnen kann.
+
 **Eine unterbrochene Übernahme löst sich selbst** (`merge_files.mjs settle`, gerufen von `Trees.settled` vor
 jedem Merge und Commit und von `Trees.mended` vor Anzeige und Verwerfen). Maßgeblich ist, was auf der Platte liegt:
 Enthält der Branch das Ergebnis, fehlt nur das Aufräumen. Steht er noch auf dem alten Stand, kommen die Originale an freie

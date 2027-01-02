@@ -912,7 +912,7 @@ export class Api {
       if (receipt) receipt.commit = commit;
       return success({ branch: plainText(branch, 200), into: plainText(into, 200), files });
     } catch (error) {
-      if (/^merge_/.test(error.code || "")) return refuse(409, error.code, "The branch was not merged.", { files: (error.files || []).map((name) => plainText(name, 500)), ...(error.linked ? { linked: true } : {}), ...(error.said ? { said: plainText(withoutSecrets(error.said), 400) } : {}) });
+      if (/^merge_/.test(error.code || "")) return refuse(409, error.code, "The branch was not merged.", { files: (error.files || []).map((name) => plainText(name, 500)), ...(error.linked ? { linked: true } : {}), ...(error.lock ? { lock: plainText(error.lock, 500) } : {}), ...(error.said ? { said: plainText(withoutSecrets(error.said), 400) } : {}) });
       if (error.code === "folder_busy") return refuse(409, "folder_busy", "An answer is at work in this folder.", error.more);
       if (["access_denied", "folder_gone", "copy_unknown", "use_git"].includes(error.code)) return refuse(409, "folder_gone", "This folder cannot be used any more.", { project: publicProject(this.store.get(id)) });
       if (error.code === "git") return refuse(409, "merge_unable", "The branch was not merged.", { files: [], said: plainText(withoutSecrets(error.said || ""), 400) });

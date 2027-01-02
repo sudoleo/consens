@@ -81,7 +81,7 @@ export function records(raw, project) {
 }
 
 /** Whether the program that wrote this is at work with it right now. In this process the turn of the repository says so. */
-function working({ pid, started }) {
+export function working({ pid, started }) {
   if (!Number.isInteger(pid) || pid <= 0 || pid === process.pid || Math.abs(Date.now() - started) > AT_WORK) return false;
   try { process.kill(pid, 0); return true; }
   catch (error) { return error.code === "EPERM"; }
@@ -116,7 +116,8 @@ export class MergeFiles {
     }
   }
 
-  async prepare(ask, head, next) {
+  /** `draft`: the index that `ask` writes to. */
+  async prepare(ask, head, next, draft) {
     if (fs.statSync(this.project).dev !== fs.statSync(this.common).dev) throw problem("merge_volume");
     const began = { pid: process.pid, started: Date.now() };
     const record = { kind: "merge", folder: this.dir, project: this.project, title: this.title, saved: began.started, ...began };
@@ -144,7 +145,7 @@ export class MergeFiles {
       const prefix = this.stage.split(path.sep).join("/") + "/";
       await ask("checkout-index", "--prefix=" + prefix, "-z", "--stdin", Buffer.from(names.join("\0") + "\0"));
     }
-    this.after = contentOf(this.git, "index.lock");
+    this.after = contentOf(path.dirname(draft), path.basename(draft));
     // A Git blob can differ from its checkout. Make those bytes durable
     // before renaming anything, even if the directory update never lands.
     fs.mkdirSync(this.original, { mode: 0o700 });
@@ -160,7 +161,7 @@ export class MergeFiles {
       if (row.put) row.after = version(this.stage, native(row.name)).sum;
       if (i % 64 === 63) await setImmediate();
     }
-    writeJson(this.note, { ...record, plan: { made: identityOf(this.dir), project: this.project, at: identityOf(this.project), git: this.git, into: this.into, head, next, before: this.before, after: this.after, lock: numberOf(this.index + ".lock"), files: this.rows } });
+    writeJson(this.note, { ...record, plan: { made: identityOf(this.dir), project: this.project, at: identityOf(this.project), git: this.git, into: this.into, head, next, before: this.before, after: this.after, files: this.rows } });
     sync(this.note);
     syncDir(path.dirname(this.note));
     syncDir(this.original);
@@ -263,10 +264,10 @@ async function restoreIndex(plan, git) {
   fs.unlinkSync(before);
 }
 
-/** A lock of Git that this merge took and could not give back. Any other one is somebody's who is at work. */
+/** The lock `restoreIndex` took and could not give back: a second name of the index of before. With that still there, nobody else can have its number. */
 function unlock(plan) {
   const lock = path.join(plan.git, "index.lock"), number = numberOf(lock);
-  if (number && [plan.lock, numberOf(path.join(plan.dir, "index.before")), numberOf(path.join(plan.git, "index"))].includes(number)) fs.renameSync(lock, path.join(plan.dir, "index.left"));
+  if (number && number === numberOf(path.join(plan.dir, "index.before"))) fs.unlinkSync(lock);
 }
 
 const gone = file => { try { fs.unlinkSync(file); } catch (error) { if (error.code !== "ENOENT") throw error; } };

@@ -15,6 +15,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { BRANCH, gitOf } from "./folder.mjs";
+import { freeIndex, holdIndex, leftLocks } from "./index_lock.mjs";
 import { MergeFiles, records, settle } from "./merge_files.mjs";
 import { noSpace } from "./paths.mjs";
 import { childEnv } from "./policy.mjs";
@@ -155,6 +156,7 @@ export class Trees {
    */
   async settled(common) {
     try {
+      freeIndex(this.recovery(), common);
       return await settle(common, this.recovery(), (...args) => this.git(...args));
     } catch (error) {
       if (error.code === "merge_pending") throw error;
@@ -165,7 +167,12 @@ export class Trees {
 
   /** The same for somebody who only looks at the repository. What is not over yet stays for the next one. */
   async mended(common) {
-    if (fs.lstatSync(path.join(common, "consens-merge"), { throwIfNoEntry: false })) await this.alone(common, () => this.settled(common)).catch(() => {});
+    if (fs.lstatSync(path.join(common, "consens-merge"), { throwIfNoEntry: false }) || leftLocks(this.recovery(), common).length) await this.alone(common, () => this.settled(common)).catch(() => {});
+  }
+
+  /** The same for every repository this program was stopped in, with its next start. */
+  async freed() {
+    for (const common of new Set(leftLocks(this.recovery()).map(({ record }) => record.common))) if (fs.existsSync(common)) await this.mended(common);
   }
 
   /** What a worktree of this project would begin with, `{git, common, commit}`, or null where it cannot have one. */
@@ -664,30 +671,19 @@ export class Trees {
     return { ...found, checks, ask: at({}), at, within, silent };
   }
 
-  /**
-   * Holds the index of a folder as Git itself does while it writes there, so
-   * that nobody can switch the branch or commit meanwhile. `work(ask)` has a
-   * copy of it to write to, which takes its place once that is over, and only
-   * then: whatever goes wrong before, it is as it was.
-   */
+  /** Holds the index of a folder (index_lock.mjs) while `work(ask)` writes to a copy of it, `to.draft`, which then takes its place. Whatever goes wrong before, it is as it was. */
   async holding(to, work) {
-    const index = path.join(to.git, "index"), lock = `${index}.lock`;
     try {
-      fs.copyFileSync(index, lock, fs.constants.COPYFILE_EXCL);
+      return await holdIndex(to, this.recovery(), (draft) => { to.draft = draft; return work(to.at({ GIT_INDEX_FILE: draft })); });
     } catch (error) {
-      throw error.code === "EEXIST" ? problem("merge_pending") : error;
+      throw error.taken ? this.underway(to) : error;
     }
-    try {
-      // Git looks into a file once more that is not older than its index.
-      const { atime, mtime } = fs.statSync(index);
-      fs.utimesSync(lock, atime, mtime);
-      const done = await work(to.at({ GIT_INDEX_FILE: lock }));
-      fs.renameSync(lock, index);
-      return done;
-    } finally {
-      // Git's own lock beside it stays where it was ended for taking too long.
-      for (const file of [lock, `${lock}.lock`]) fs.rmSync(file, { force: true });
-    }
+  }
+
+  /** That somebody is at work in the repository. `lock`: the file that says so, for a program that was stopped can have left it. */
+  underway({ git }, name = "index.lock") {
+    const said = fs.existsSync(path.join(git, "index.lock")) ? "index.lock" : name;
+    return Object.assign(problem("merge_pending"), said.endsWith(".lock") ? { lock: path.join(path.basename(git) === ".git" ? ".git" : git, said) } : {});
   }
 
   /** Moves a branch once `work` is done, and takes hold of it before that: one that cannot be moved is known before anything was written. */
@@ -733,7 +729,7 @@ export class Trees {
     if (!to) throw problem("merge_unable");
     return this.alone(to.common, async () => {
       await this.settled(to.common);
-      if (pending(to.git)) throw problem("merge_pending");
+      if (pending(to.git)) throw this.underway(to, pending(to.git));
       const { commit, branch } = new Names(to).head;
       if (!commit || !branch) throw problem("merge_unable");
       if ((at && at !== commit) || (on && on !== branch)) throw problem("merge_moved");
@@ -833,7 +829,7 @@ export class Trees {
       const stands = () => { const names = new Names(to); return names.head.branch === into && names.head.commit === head && names.commit(`refs/heads/${branch}`) === commit; };
       await this.settled(to.common);
       if (!stands()) throw problem("merge_moved");
-      if (pending(to.git)) throw problem("merge_pending");
+      if (pending(to.git)) throw this.underway(to, pending(to.git));
       const is = (one, two) => to.ask("merge-base", "--is-ancestor", one, two).then(() => true, () => false);
       if (await is(commit, head)) return { commit: head, files: 0 };
       const straight = await is(head, commit);
@@ -858,7 +854,7 @@ export class Trees {
           const dirty = new Set(parts(await ask("diff-files", "--no-ext-diff", "--no-renames", "--name-only", "-z")));
           refuse(files.filter(name => dirty.has(name)));
           refuse(await this.covered(project, ask, rows.filter(row => !row.blob).map(row => row.name)));
-          await batch.prepare(ask, head, next);
+          await batch.prepare(ask, head, next, to.draft);
           if (!stands()) throw problem("merge_moved");
           await batch.install();
         }));

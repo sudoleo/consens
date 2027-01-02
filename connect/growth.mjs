@@ -46,10 +46,10 @@ export class Growth {
   }
 
   /** What a look found, also one the person asked for. */
-  took({ bytes, tight }) {
+  took({ bytes, tight, partial }) {
     let said = readJson(this.file, null, { damaged: null })?.bytes ?? null;
-    // Cleared up since: what comes then counts from there.
-    if (said !== null && bytes < said) writeJson(this.file, { bytes: said = bytes });
+    // Cleared up since: what comes then counts from there. A look that did not see all of it says nothing about that.
+    if (said !== null && bytes < said && !partial) writeJson(this.file, { bytes: said = bytes });
     const shown = (bytes >= MUCH || tight) && (said === null || bytes >= said + MUCH) ? { bytes } : null;
     if (JSON.stringify(shown) === JSON.stringify(this.shown)) return;
     this.shown = shown;

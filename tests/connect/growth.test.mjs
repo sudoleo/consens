@@ -54,6 +54,19 @@ test("growth: from ten gigabytes the person hears of it, and after a click only 
   growth.stop();
 });
 
+test("growth: a look that ended before it had seen all brings nothing back that was put away", (t) => {
+  const { said, made } = setup(t), growth = made(), all = { bytes: 20 * GB, tight: false, partial: false };
+  growth.took(all);
+  growth.putAway();
+  said.length = 0;
+  growth.took({ bytes: 2 * GB, tight: false, partial: true });
+  growth.took(all);
+  assert.deepEqual(said, []);
+  growth.took({ bytes: 2 * GB, tight: false, partial: false });
+  growth.took(all);
+  assert.deepEqual(said, [{ bytes: 20 * GB }]);
+});
+
 test("growth: a disk with little room is worth a word where the backups are a good part of it", async (t) => {
   const { copies, disk, said, made, add } = setup(t, 5 * GB), growth = made();
   add(200 * 1024 ** 2);

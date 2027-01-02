@@ -90,6 +90,7 @@
     // A conflict can follow a successful commit in the chat. The next click
     // needs that new snapshot even if the person declines help.
     if (["merge_conflict", "merge_open"].includes(done.code)) await settle(list, []);
+    const apart = done.code === "merge_open" && some;
     // The person can be in another chat by now, and a question about "this chat" would be about that one.
     const here = list.host.isConnected;
     if (done.code === "merge_checks" && here && spec.order) {
@@ -116,7 +117,7 @@
       return;
     }
     // No help with the overlap: nobody edited anything there.
-    if (done.code === "merge_open" && some && done.data?.linked === true) {
+    if (apart && done.data?.linked === true) {
       await settle(list, [t("Your project is unchanged. {files} also exists under a second name on your computer (a hard link). Connect would part the two and doesn’t replace such a file. Remove the second name, or merge the branch in your Git app.", { files: some })]);
       return;
     }
@@ -128,10 +129,11 @@
       merge_staged: t("A file has a different version staged in Git. Both versions are still in the chat’s folder. Check the file and save the version you want in Git before trying again."),
       merge_recover: t("Connect couldn’t finish applying the changes. What it replaced is under Settings → Connections → Show backups. Close programs using this project and try again."),
       merge_full: t("There isn’t enough free space on your computer to apply the changes. Nothing was lost. Free up some space and try again."),
-      merge_pending: t("Another update is in progress in your project. Finish it first, then try again."),
+      merge_pending: done.data?.lock ? t("Git is busy in your project. Try again in a moment. If nothing is running there any more, a program was stopped halfway: then delete the file {lock}.", done.data)
+        : t("Another update is in progress in your project. Finish it first, then try again."),
       merge_open: t("Connect couldn’t safely replace {files}. Nothing was overwritten. Check those files in your project before trying again.", { files: some }) + (taken ? ` ${t("Some came from this worktree before: open the list and choose “Take the files out of the project again”.")}` : ""),
-      merge_unable: t("consens couldn’t apply these changes. Open the changes and check the Git details.") }[done.code === "merge_open" && !some ? "merge_unable" : done.code] || done.said;
-    if (done.code === "merge_open" && some && here && spec.order && !taken) {
+      merge_unable: t("consens couldn’t apply these changes. Open the changes and check the Git details.") }[done.code === "merge_open" && !apart ? "merge_unable" : done.code] || done.said;
+    if (apart && here && spec.order && !taken) {
       const help = await App.confirm({ title: t("Your edits are safe"), body: said, confirmLabel: t("Show me how to keep both") });
       if (help && list.host.isConnected) spec.order(t("Explain how I can keep my edits and safely apply this chat’s changes. Check the overlap first. Do not change any files or publish anything."));
       return;

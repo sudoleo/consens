@@ -300,6 +300,13 @@ describe('a worktree', () => {
     expect(env.order).not.toHaveBeenCalled();
   });
 
+  it('names the file that says Git is busy, for a program that was stopped can have left it', async () => {
+    const env = await panel({}, { answer: refuse('merge_pending', { lock: '.git/index.lock' }) });
+    env.link('Bring into the project').click();
+    await vi.waitFor(() => expect(env.host.textContent).toContain('then delete the file .git/index.lock.'));
+    expect(env.host.textContent).not.toContain('Finish it first');
+  });
+
   it('refreshes the saved chat version before offering help, even when help is declined', async () => {
     const saved = 'd'.repeat(40);
     const env = await panel({}, { answer: (path, body, state) => {

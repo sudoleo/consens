@@ -4126,6 +4126,7 @@
    "Discard the worktree?",
    "Explain how I can keep my edits and safely apply this chat’s changes. Check the overlap first. Do not change any files or publish anything.",
    "Git details",
+   "Git is busy in your project. Try again in a moment. If nothing is running there any more, a program was stopped halfway: then delete the file {lock}.",
    "Have the AI combine them",
    "Have the AI prepare the changes",
    "In a copy of its own",
