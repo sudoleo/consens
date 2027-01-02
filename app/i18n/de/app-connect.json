@@ -134,6 +134,7 @@
   "PC already on?": "PC läuft schon?",
   "Open the consens app on your PC. If you set it up in PowerShell, run this line there and leave the window open.": "Öffne das consens-Programm auf deinem PC. Wenn du ihn über PowerShell verbunden hast, führe dort diese Zeile aus und lass das Fenster offen.",
   "Sign in to Claude": "Bei Claude anmelden",
+  "Sign in to ChatGPT": "Bei ChatGPT anmelden",
   "Paste this line into PowerShell on {computer}. Press Enter and sign in with your Claude plan in the browser.": "Öffne auf {computer} ein neues PowerShell-Fenster. Füge die Zeile ein, drück Enter und melde dich im Browser mit deinem Claude-Abo an.",
   "Paste this line into Terminal on {computer}. Press Enter and sign in with your Claude plan in the browser.": "Füge diese Zeile auf {computer} im Terminal ein. Drück Enter und melde dich im Browser mit deinem Claude-Abo an.",
   "Signed in, but nothing’s happening?": "Angemeldet, aber hier passiert nichts?",

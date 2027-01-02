@@ -608,18 +608,25 @@ def test_no_script_composes_a_sentence_without_an_entry():
     assert not gaps, "composed from parts, write whole sentences or App.t each part (docs/i18n.md):\n" + "\n".join(gaps)
 
 
-def test_words_a_script_writes_reach_the_browser():
-    """page-*.json and mail.json stay on the server; a script's words must be in another file."""
-    client = {}
-    for path in _dictionary_files():
-        if not i18n.server_only(path):
-            client.update({i18n.normalize(key): value for key, value in json.loads(path.read_text(encoding="utf-8")).items()})
-    current = i18n.Catalog(client)
+def test_words_a_script_writes_reach_the_browser(monkeypatch):
+    """page-*.json and mail.json stay on the server; a script's words must be in another file, and in
+    an entry of their own: "Sign in to ChatGPT" stood in page-help.json alone, and the app read
+    "Anmelden bis ChatGPT", from "{from} to {to}"."""
+    browser = i18n_tool.browser_catalog()
     missing = sorted({
         item.key for relative in i18n_tool.script_files() for item in i18n_tool.script_keys(relative)
-        if not i18n_tool.covered(current, item.key)
+        if not i18n_tool.covered(browser, item.key)
     })
-    assert not missing, "in server-only files, the browser never sees them:\n" + "\n".join(missing[:40])
+    assert not missing, "the browser has no German of their own for:\n" + "\n".join(missing[:40])
+
+    # The list of gaps says it as well: the check before a commit reads that one.
+    key = "Sign in to ChatGPT"
+    found = [i18n_tool.Found(key, "static/js/connect-setup.js", 1)]
+    monkeypatch.setattr(i18n_tool, "all_keys", lambda: found)
+    assert not i18n_tool.missing()
+    entries = {name: value for name, value in browser.exact.items() if name != key} | {"{from} to {to}": "{from} bis {to}"}
+    monkeypatch.setattr(i18n_tool, "browser_catalog", lambda _language="de": i18n.Catalog(entries))
+    assert i18n_tool.missing() == {"static/js/connect-setup.js": found}
 
 
 def test_a_script_sentence_with_a_context_names_its_entry():
