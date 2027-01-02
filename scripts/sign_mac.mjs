@@ -16,7 +16,7 @@ const limit = 68 * 1024 * 1024;
 export function versionForRelease(record) {
   const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(record.version);
   assert(match && (Number(match[1]) > 1 || (Number(match[1]) === 1 && (Number(match[2]) > 17 ||
-    (Number(match[2]) === 17 && Number(match[3]) > 19)))), "Zuerst eine neuere Connect-Fassung freigeben.");
+    (Number(match[2]) === 17 && Number(match[3]) > 20)))), "Zuerst eine neuere Connect-Fassung freigeben.");
   assert.equal(record.file, "consens-connect-" + record.version + ".mjs");
   return record.version;
 }

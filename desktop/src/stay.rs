@@ -57,9 +57,16 @@ struct Stay {
 pub(crate) fn after_exit(program: &mut Program, code: Option<i32>, begun: bool, trial: bool) -> Next {
     let result = program.ended(code.filter(|code| *code != program::ALREADY || begun || !trial));
     #[cfg(target_os = "macos")]
-    if !begun && trial && code != Some(program::ALREADY) {
-        return Next::Quit;
+    {
+        let result = if !begun && trial && code != Some(program::ALREADY) { Next::Quit } else { result };
+        // The terminal service goes on and begins with the computer itself.
+        if result == Next::Quit && std::mem::take(&mut program.registered) {
+            #[cfg(not(test))]
+            system::set_autostart(false);
+        }
+        result
     }
+    #[cfg(not(target_os = "macos"))]
     result
 }
 
@@ -68,7 +75,7 @@ impl Stay {
         self.again = None;
         self.reported = None;
         #[cfg(target_os = "macos")]
-        match system::Adoption::prepare() {
+        match system::Adoption::prepare(&mut self.program.registered) {
             Ok(adoption) => self.program.adoption = adoption,
             Err(()) => {
                 self.state.connection = "handover".into();
@@ -229,6 +236,7 @@ impl Stay {
             #[cfg(target_os = "macos")]
             if let Some(adoption) = self.program.adoption.take() {
                 adoption.finish();
+                self.program.registered = false;
             }
             self.program.send("adopted");
         }

@@ -459,7 +459,10 @@ Statusprüfung fortsetzen. Ohne eindeutige Bestätigung führt „Verbindungen
 der Anmeldung. Eine neue Einrichtung setzt die App mit Vergleichszahl voraus.
 
 Auf dem Mac ist `apps.mac` das gemeinsame DMG. `apps.mac_intel` bleibt dafür leer.
-Eine zweite Adresse dient nur noch getrennten Downloads. Ohne Windows-Adresse
+Eine zweite Adresse dient nur noch getrennten Downloads. Der Dateiname muss `consens-<Version>-<Commit>.dmg` bleiben, wie `scripts/sign_mac.mjs` ihn
+vergibt: `/app?connect=desktop-update&have=<Version>` kommt von einem Download, der älter ist als
+das laufende Connect, und bietet nur eine Datei an, die nicht wieder älter ist. Sonst sagt die
+Seite, dass es noch keine neuere App gibt und consens weiterläuft. Ohne Windows-Adresse
 bleibt der Einstieg unter Windows die Terminalzeile. `/app?connect=desktop-update` zeigt dasselbe
 Fenster für eine neue Fassung; meldet sich der Computer damit, geht es von selbst
 weiter. Auch bei einem freiwilligen Update merkt sich das Fenster den Computer
@@ -578,7 +581,7 @@ läuft. Diese Pakete dienen nur zum Testen.
   Stand einen frischen GitHub-Bau ohne wiederverwendete Build-Caches.
   Beide Macs prüfen dieselbe Datei, der zweite erzeugt die eingebettete Fassung
   von Connect zum Vergleich erneut. Vor der Signatur müssen eine freigegebene
-  Connect-Fassung über 1.17.19 und `node scripts/build_connect.mjs --check --release`
+  Connect-Fassung über 1.17.20 und `node scripts/build_connect.mjs --check --release`
   vorliegen. Das Skript vergleicht Herkunft, beide Prüfungen, Archiv, DMG und
   alle App-Dateien mit dem Bauprotokoll. Es übernimmt die Finder-Anordnung.
   Nach persönlicher Bestätigung übermittelt es die signierte App in einem ZIP und
@@ -611,8 +614,9 @@ läuft. Diese Pakete dienen nur zum Testen.
   macOS eine App aus einem Schattenordner, und sie hielte sich dort auf Dauer für den Download.
   Der Download selbst behält seine Markierung.
   Erst dann darf die laufende App nach eigener letzter Leerlaufprüfung enden.
-  Bei älteren Terminaldiensten ohne Leerlaufmeldung bleibt Connect in Betrieb.
-  Das Fenster „Auf Connect warten“ zeigt Version und Wartegrund. Es prüft
+  Bei älteren Terminaldiensten ohne Leerlaufmeldung bleibt Connect in Betrieb. Erst eine Fassung
+  über 1.17.20 meldet sie, vorher kann die App kein Terminal-Connect übernehmen.
+  Das Fenster „consens wird noch vorbereitet“ zeigt Version und Wartegrund. Es prüft
   selbstständig und auf „Erneut prüfen“. Details stehen unter Einstellungen →
   Verbindungen im Menü neben dem Mac. „Später“ schließt das Fenster ohne
   Übernahme. Meldet der aktualisierte Dienst eine aktive Verbindung und Leerlauf,
@@ -634,8 +638,21 @@ läuft. Diese Pakete dienen nur zum Testen.
   geht das Fenster. Der Balken läuft ohne Prozent, weil sich nur das Kopieren messen ließe. Bei
   „Bewegung reduzieren“ steht dort die vergangene Zeit. Abbrechen gibt es nicht: Zwischen Tausch
   und Startmeldung stünde danach eine unbestätigte App in Programme.
+  Ist in der laufenden App noch ein Verbinden offen (`connecting` in `status`), sagt der Installer das
+  und führt dorthin. Läuft schon eine neuere Fassung, bleibt sie in Betrieb, auch während sie arbeitet.
+  Lehnt das Terminal-Connect die Übernahme ab, startet die App nicht weiter mit dem Computer.
   Bei einem Hindernis nennt ein Fenster an seiner Stelle
   den nächsten Schritt. Aus dem Download selbst arbeitet die App nicht.
+  Die Testpakete haben keine Unterschrift von Apple. Diese Punkte zeigt erst das erste echt
+  signierte Paket, vor seiner Veröffentlichung auf einem Mac je Prozessor durchgehen:
+  - Schlüsselbund-Frage und ihre Ablehnung, Developer ID mit Team und Zeitstempel in beiden Teilen.
+  - Die Einreichung bei Apple samt Wiederaufnahme. Kein Geheimnis in Ausgabe und Zwischenständen.
+  - Erster und zweiter Start nach dem Laden mit einem echten Browser, auch ohne Internet:
+    Schattenordner, und ob Apple ein zweites Mal fragt.
+  - Update zwischen zwei freigegebenen Fassungen mit Downloadmarkierung.
+  - Die Frage von macOS, ob consens eine App in „Programme“ ersetzen darf.
+  - Start mit dem Computer.
+  - Node allein mit `allow-jit`: eine Antwort, ein Werkzeug und ein Projekt je Prozessor.
 - Windows: Das MSIX mit Testidentität dient der Installationsprobe auf GitHub.
   Die Website bietet keinen Windows-Download an. Der Ordner aus `desktop/target/app`
   läuft zum Probieren auch ohne Installation, dann ohne Autostart.

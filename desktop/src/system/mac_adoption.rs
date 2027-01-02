@@ -10,12 +10,14 @@ pub struct Adoption {
 }
 
 impl Adoption {
-    pub fn prepare() -> Result<Option<Self>, ()> {
+    /// `registered` becomes true when this is what made the app begin with the computer.
+    pub fn prepare(registered: &mut bool) -> Result<Option<Self>, ()> {
         let home = std::env::var_os("HOME").map(PathBuf::from).ok_or(())?;
         let root = std::env::var_os("CONSENS_HOME").map(PathBuf::from).unwrap_or_else(|| home.join(".consens"));
         Self::at(&home.join("Library/LaunchAgents/io.consens.connect.plist"), &root, || {
             if autostart() == Some(false) {
                 set_autostart(true);
+                *registered = true;
             }
             autostart()
         })
@@ -91,10 +93,17 @@ mod tests {
         let root = Path::new("/home/test");
         std::fs::write(&file, "<plist version=\"1.0\"><dict><key>EnvironmentVariables</key><dict><key>CONSENS_HOME</key><string>/home/test</string></dict></dict></plist>").unwrap();
         let mut program = crate::program::Program::new();
-        program.adoption = Adoption::at(&file, root, || Some(true)).unwrap();
-        assert!(program.adoption.is_some());
-        assert_eq!(crate::stay::after_exit(&mut program, Some(1), false, true), crate::program::Next::Quit);
-        assert!(program.adoption.is_none() && file.is_file() && file.with_extension("restored").is_file());
+        for (code, trial) in [(crate::program::ALREADY, false), (1, true)] {
+            program.adoption = Adoption::at(&file, root, || Some(true)).unwrap();
+            program.registered = true;
+            assert!(program.adoption.is_some());
+            assert_eq!(crate::stay::after_exit(&mut program, Some(code), false, trial), crate::program::Next::Quit);
+            assert!(program.adoption.is_none() && file.is_file() && file.with_extension("restored").is_file());
+            assert!(!program.registered, "an app that does not take over must not come back at every login");
+        }
+        program.registered = true;
+        assert!(matches!(crate::stay::after_exit(&mut program, Some(1), false, false), crate::program::Next::Again(_)));
+        assert!(program.registered, "it tries again, and only then is it clear who begins with the computer");
         std::fs::remove_file(file.with_extension("restored")).unwrap();
         std::fs::remove_file(file).unwrap();
     }
