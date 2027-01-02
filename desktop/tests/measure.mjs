@@ -12,6 +12,18 @@ export const WINDOWS = process.platform === "win32";
 const MB = 1024 * 1024;
 
 export const run = (program, args) => execFileSync(program, args, { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] }).trim();
+/** macOS may still read a disk right after its last program ended, and then refuses even -force. */
+export function eject(volume) {
+  for (let left = 30; ; left--) {
+    try {
+      return run("/usr/bin/hdiutil", ["detach", "-quiet", "-force", volume]);
+    } catch (error) {
+      if (!left) throw error;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1000);
+    }
+  }
+}
+
 let swift;
 export function prepareHand() {
   if (WINDOWS || swift) return;
