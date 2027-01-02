@@ -184,7 +184,7 @@
       account_changed: "Another account may be signed in on {computer} now. Resume the task if it is to run with that one.", account_unsure: "It is unclear right now which account is signed in on {computer}. Try again in a moment.",
       claude_models_unconfirmed: "Claude on {computer} couldn’t confirm your models. If that stays so, open Claude in Settings under Connections.",
       signed_out: "Your plan is signed out on {computer}. Sign in there first.", folder_changed: "Another folder is in its place now. Choose the folder again.",
-      not_saved: "{computer} couldn’t save that yet. The task doesn’t run for now, and consens keeps trying to save it.", task_changed: "The task was changed just now. Try again.",
+      not_saved: "{computer} couldn’t save that yet. The task doesn’t run for now, and consens keeps trying to save it.", task_changed: "The task was changed just now. Take another look at it.",
       source_unreadable: "Choose a project with a readable Git commit and its own .git folder.",
       run_unknown: "This run is no longer on {computer}.", run_unreadable: "consens can’t read this run on {computer}.",
     };
