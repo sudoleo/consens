@@ -55,37 +55,41 @@
       picked = index;
       all.forEach((one, at) => {
         one.setAttribute("aria-checked", String(at === index));
-        one.tabIndex = at === index ? 0 : -1;
+        one.tabIndex = at === Math.max(index, 0) ? 0 : -1;
       });
       if (!view.busy) {
         const choice = view.choices[index];
-        if (choice.confirm) delete go.dataset.command;
+        go.disabled = !choice;
+        if (!choice || choice.confirm) delete go.dataset.command;
         else go.dataset.command = choice.command;
       }
       if (focus) all[index].focus();
     };
     // Only the second button can send the command. Keep the keyboard on
     // Cancel so a held key cannot approve both steps.
-    go.addEventListener("click", () => {
+    const confirmChoice = () => {
       const choice = view.choices[picked];
-      if (!choice.confirm || view.busy) return;
+      if (!choice?.confirm || view.busy) return;
       window.show({
         ...view, title: choice.title, text: choice.text, careful: true, choices: [], more: null,
         button: { text: choice.confirm, command: choice.command }, confirming: true,
       });
       document.querySelector(".cancel")?.focus();
-    });
+    };
+    go.addEventListener("click", confirmChoice);
     group.setAttribute("role", "radiogroup");
     if (view.busy) group.inert = true;
     group.addEventListener("click", (event) => {
       const index = all.indexOf(event.target.closest(".choice"));
-      if (index >= 0) pick(index, false);
+      if (index < 0 || view.busy) return;
+      pick(index, false);
+      if (view.access && view.choices[index].confirm) confirmChoice();
     });
     group.addEventListener("keydown", (event) => {
       const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[event.key];
       if (!step) return;
       event.preventDefault();
-      pick((picked + step + all.length) % all.length, true);
+      pick(picked < 0 ? (step > 0 ? 0 : all.length - 1) : (picked + step + all.length) % all.length, true);
     });
     pick(picked, false);
     return group;
@@ -100,9 +104,11 @@
 
   function question(view) {
     const go = button("go", view.button.command, view.busy, make("span", "", view.button.text));
+    const title = view.access && view.confirming && !view.title.endsWith("?") ? view.button.text + "?" : view.title;
     const parts = [
       make("div", "app", drawing("0 0 279 200", { fill: "currentColor" }, MARK)),
-      make("h1", "", view.title),
+      ...(view.confirming || (view.access && view.quote) ? [make("p", "sender", "consens")] : []),
+      make("h1", "", title),
     ];
     if (view.name) parts.push(make("p", "name", view.name));
     if (view.code) parts.push(make("p", "code", view.code));
@@ -126,7 +132,9 @@
     if (view.cancel.text) parts.push(button("cancel", view.cancel.command, view.busy, view.cancel.text));
     const main = make("main", "question", ...parts);
     main.setAttribute("role", "dialog");
-    main.setAttribute("aria-label", view.title.replace("\n", " "));
+    main.setAttribute("aria-label", title.replace("\n", " "));
+    if (view.access) main.dataset.access = "";
+    if (view.confirming || view.choices.length) main.dataset.choice = "";
     if (view.careful) main.dataset.careful = "";
     if (view.confirming) main.dataset.confirming = "";
     return main;
@@ -139,6 +147,8 @@
     const excess = main.getBoundingClientRect().height - limit;
     // Keep at least three lines readable. For even smaller screens the page
     // itself can still scroll, including the button to refuse.
+    const options = main.querySelector(".choices");
+    if (options && excess > 0) options.style.maxHeight = `${Math.max(88, options.getBoundingClientRect().height - excess)}px`;
     if (quote && excess > 0) quote.style.maxHeight = `${Math.max(88, quote.getBoundingClientRect().height - excess)}px`;
   }
 
@@ -164,6 +174,10 @@
     });
   }
 
+  let guardedUntil = 0;
+  const guard = () => { guardedUntil = performance.now() + 650; };
+  window.addEventListener("blur", guard);
+  window.addEventListener("focus", guard);
   let last = "";
   window.show = (view) => {
     const text = JSON.stringify(view);
@@ -172,6 +186,7 @@
     // What had the keyboard keeps it.
     const held = document.activeElement?.dataset?.command;
     const choosing = document.activeElement?.matches(".choice");
+    if (view.confirming || view.choices.length && !view.busy) guard();
     const main = question(view);
     document.body.replaceChildren(main);
     // Leave room for the native title bar and the gap around a floating window.
@@ -185,6 +200,10 @@
     send(`height ${Math.min(height, limit)}`);
   };
 
+  // A single question that opened behind the person's own window takes their first click, which is also the one that brings it forward.
+  document.addEventListener("click", event => {
+    if (event.isTrusted && event.target.closest("[data-choice] .go") && performance.now() < guardedUntil) event.stopImmediatePropagation();
+  }, true);
   document.addEventListener("click", (event) => {
     // A real click only: nothing in the page may press "Connect" by itself.
     if (event.detail > 1 && event.target.closest("[data-confirming]")) return;

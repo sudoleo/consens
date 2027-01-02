@@ -90,9 +90,9 @@ export class ComputerTools {
 
   get mac() { return this.computer.platform === "darwin"; }
 
-  /** "free", "asks", or "" for a chat that cannot use the computer: one without commands, and one whose commands are locked in and who is never asked. */
+  /** "free", "asks", or "" for a chat that cannot use the computer: one without commands, one whose commands are locked in and who is never asked, and the project chat with its tasks in copies. */
   way(entry) {
-    const way = this.computer.there ? this.rights.way(entry) : "";
+    const way = this.computer.there && !entry.confined ? this.rights.way(entry) : "";
     return way === "locked" ? (this.rights.leaves(entry) ? "asks" : "") : way;
   }
 
@@ -174,8 +174,10 @@ export class ComputerTools {
     show("running");
     const waits = setInterval(() => { run.heard = Date.now(); }, 60_000);
     const said = [];
+    let release;
     try {
       await this.leave(run, seat, gone);
+      release = this.computer.reserve?.();
       this.take(run);
       const blind = seat.sees === false;
       // macOS tells a program that runs already nothing of a leave to see the screen. Before steps it has to stay: the marks are its.
@@ -204,6 +206,7 @@ export class ComputerTools {
       if (!known && !(error instanceof Wrong)) this.runs.log("computer_failed", { error: error.code || error.name });
       return refused(text);
     } finally {
+      release?.();
       clearInterval(waits);
       if (this.computer.holder?.run === run) this.computer.holder.last = Date.now();
     }

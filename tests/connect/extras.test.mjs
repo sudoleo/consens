@@ -52,7 +52,7 @@ async function ready(t, options) {
   const all = await granted(t, options);
   setUp(all.user, all.project);
   const ask = async (chat, text, { folder = "", access = "all", ...more } = {}) => {
-    const body = await all.browser.sign("POST /agent", question(chat, text, { project: { id: folder, access }, ...more }));
+    const body = await all.browser.sign("POST /agent", question(chat, text, { project: { id: folder, access, ...(access === "all" ? { follow_auto: true, consent: 2 } : {}) }, ...more }));
     return all.server.request("POST", "/agent", body);
   };
   return { ...all, ask, says: async (...given) => (await ask(...given)).finish() };

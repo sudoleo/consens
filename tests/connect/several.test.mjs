@@ -5,6 +5,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { identityOf, sameFolder } from "../../connect/identity.mjs";
+import { ChatTools } from "../../connect/chats_tool.mjs";
 import { createWorkspace } from "../../connect/workspace.mjs";
 import { computer, frames, newChat, question, tempDir, until } from "./helpers.mjs";
 
@@ -509,4 +510,33 @@ test("rolling back a pick leaves a file that already belonged to the chat untouc
   assert.equal(app.store.file(chat, file.id).name, "original.txt");
   assert.equal(app.store.bytes(chat, file.id).toString(), "original");
   assert.equal(app.store.get(chat).picking, undefined);
+});
+
+test("version evidence: side by side the heading and saved column follow the answer", async t => {
+  const { server, app, drivers } = await computer(t);
+  const chat = await newChat(server);
+  const open = drivers.claude.open.bind(drivers.claude);
+  drivers.claude.open = async options => {
+    const session = await open(options);
+    const ask = session.ask.bind(session);
+    session.ask = (text, emit, more) => {
+      emit({ k: "model", model: "claude-opus-5-7" });
+      return ask(text, emit, more);
+    };
+    return session;
+  };
+  const { data: { turn } } = last(await server.ask("POST", "/agent", question(chat, "Which?", all(OPUS, GPT))));
+  const [answer] = answersOf(turn);
+  assert.deepEqual([answer.label, answer.title], ["Claude Opus 5.7", "Claude Opus 5.7"]);
+  assert.equal(app.store.turn(answer.id, 1).agent_settings.label, "Claude Opus 5.7");
+  assert.match(turn.assistant_response, /^## Claude Opus 5\.7\n/);
+  assert.equal(turn.agent_settings.several[0].label, "Claude Opus 5.7");
+  const tools = new ChatTools(app.runs);
+  const saved = app.store.turn(chat, 1);
+  assert.match(tools.told(saved, 1), /Answer \(Claude Opus 5\.7, GPT Test/);
+  assert.match(tools.about(app.store.get(chat)), /Claude Opus 5\.7, GPT Test/);
+  assert.equal(app.store.get(chat).model_label, "Claude Opus 5.7, GPT Test");
+  delete saved.agent_settings.several[0].answered_model;
+  assert.doesNotMatch(tools.told(saved, 1), /Opus 5\.7/);
+  assert.equal(turn.assistant_response.slice(...turn.agent_settings.several[0].at), "Hello from the fake plan.");
 });

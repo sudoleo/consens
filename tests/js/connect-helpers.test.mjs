@@ -154,6 +154,13 @@ describe("App.connectHelpers", () => {
     expect(helpers.read([helper(3, "running", { title: { html: "<b>" } })])[0].title).toBe("");
   });
 
+  it("identifies each reply separately, even if the same helper continues", () => {
+    const { helpers } = boot();
+    const [known] = helpers.read([helper(1, "done", { answered_model: "claude-opus-5-6" })]);
+    const [again] = helpers.read([helper(1)]);
+    expect([known.label, again.label]).toEqual(["Claude Opus 5.6", "Claude Opus"]);
+  });
+
   it("shows a read-only helper in its row and window only for an explicit flag", () => {
     const { helpers, document } = boot();
     const rows = helpers.create();
@@ -162,7 +169,7 @@ describe("App.connectHelpers", () => {
     expect(rows.children[0].querySelector(".helper-words").textContent).toBe("Read-only · thinking");
     expect(rows.children[1].textContent).not.toContain("Read-only");
     rows.children[0].click();
-    expect(document.querySelector(".helper-label").textContent).toBe("Claude Opus 5.6 · Read-only");
+    expect(document.querySelector(".helper-label").textContent).toBe("Claude Opus · Read-only");
   });
 
   it("keeps its rows and writes only what changed, and the clock counts by itself", async () => {
@@ -718,6 +725,17 @@ describe("App.connectHelpers", () => {
     expect(unread()).toContain("And in euros.");
   });
 
+  it("says of a helper whose account nobody confirmed where that is done, in its row and when it is opened", async () => {
+    const turn = { client_request_id: "req-1", consensus: "", status: "failed", agent_failure: { code: "helper_account" }, agent_activity: [] };
+    const { tell, dialog, rows } = working({ conversation: { turns: [turn], running: null } });
+    await settled();
+    tell(helper(1, "failed", { code: "helper_account" }));
+    await settled();
+    const words = "Account not confirmed. Open the task under Scheduled.";
+    expect(rows.querySelector(".helper-words").textContent).toContain(words);
+    expect(dialog.querySelector(".helper-note").textContent).toBe(words);
+  });
+
   it("knows a message by its id when the helper read it and ended before the computer's answer came", async () => {
     let answer;
     const { window, state, write, dialog, drawn } = working({ notes: () => new Promise((resolve) => { answer = resolve; }) });
@@ -1102,7 +1120,7 @@ describe("App.connectHelpers", () => {
     const { host, state, press, window, document } = await asking({ answers: { conversation: running(HOLD), hold: { status: "decided" } } });
     expect(host.hidden).toBe(false);
     const section = host.querySelector("section");
-    expect(document.getElementById(section.getAttribute("aria-labelledby")).textContent).toBe("May Claude Opus 5.6 run git push?");
+    expect(document.getElementById(section.getAttribute("aria-labelledby")).textContent).toBe("May Claude Opus run git push?");
     expect(document.getElementById("agentHoldTitle")).toBeNull();
     await press("Always");
     expect(window.App.connectAccess.ready).toHaveBeenCalledWith(MAC);
@@ -1149,7 +1167,7 @@ describe("App.connectHelpers", () => {
     const { host, state, window, document } = await asking({ answers: { conversation: running(HOLD), hold: { status: "decided" } } });
     const old = [...host.querySelectorAll("button")].find((one) => one.textContent === "Allow once");
     state.watch.deliver("hold", { hold: OTHER }, 5);
-    expect(host.querySelector("h2").textContent, "drawn with the event, not some time after it").toBe("May Claude Opus 5.6 run rm -rf build?");
+    expect(host.querySelector("h2").textContent, "drawn with the event, not some time after it").toBe("May Claude Opus run rm -rf build?");
     old.click();
     await read();
     const reader = { ...state, hold: OTHER, helper: { request: "r" }, redraw: vi.fn() };

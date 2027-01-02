@@ -25,7 +25,7 @@ NEWS = "Repariere die Anmeldung zum Newsletter."
 PHOTOS = "Verkleinere die Produktfotos auf der Startseite."
 STARTED = "Ich habe vier Chats gestartet. Ich melde mich, sobald etwas fertig ist."
 SUMMARY = "Die Versandkosten stehen jetzt im Warenkorb, ab 50 € ist der Versand frei."
-DONE = "Damit sind alle vier Aufgaben fertig. Alles ist schon im Projekt."
+DONE = "Damit sind alle vier Aufgaben fertig. Die Versandkosten warten noch auf deine Übernahme."
 
 ROAST = "Schreib einen Text über unsere neue Röstung."
 READ = "Lies den Text zur neuen Röstung gegen."
@@ -111,16 +111,22 @@ def begin_project(page, words):
     to_projects(page)
     page.locator("#projectsPageNew").click()
     expect(page.locator("#projectPageNewTitle")).to_be_visible()
-    # With whole-computer access the folder choice lives in the plus menu.
+    # The folder choice stands on the page and, with whole-computer access, in the plus menu as well.
     page.wait_for_function("() => !document.body.classList.contains('is-paging')")
     page.locator("#attachTrigger").click()
     option = page.locator("#attachPlaceOption")
     expect(option).to_contain_text("Ganzer Computer")
-    expect(page.locator("#composerAccess")).to_have_count(0)
+    expect(page.locator("#composerAccess")).to_contain_text("Ganzer Computer")
     option.click()
     page.locator("#connectPlaceMenu").get_by_text("roesterei-shop", exact=True).click()
     expect(page.locator("#composerAccess")).to_have_text("roesterei-shop")
     page.locator("#questionInput").fill(words)
+
+
+def handed_out(page):
+    """The order was given to four chats. What the first of them brings can have begun the next answer already, so this one may stand further up."""
+    expect(page.locator("#agentAnswerBody, .thread-history-answer-body").filter(has_text="Ich habe vier Chats gestartet").first).to_be_attached(timeout=20_000)
+    page.wait_for_function("() => !App.runRegistry.isExecuting(App.runRegistry.visible()?.runId)")
 
 
 # The page of a project from top to bottom: what is asked, what is at work, and the results with the chat each is from.
@@ -160,6 +166,16 @@ def letters(page):
     return [line.strip() for line in page.locator(".chat-letter:visible > summary").all_text_contents()]
 
 
+def waiting(page):
+    """The chats at which the page on view says that changes wait for the person's click."""
+    return [name.removeprefix("Änderungen warten: ") for name in page.locator(".task-changes:visible").evaluate_all("all => all.map(one => one.getAttribute('aria-label'))")]
+
+
+def shut_panel(page):
+    """Each Escape goes back one level of it, and then closes it where it lies over the chat."""
+    until(lambda: page.evaluate("() => { const over = [...document.querySelectorAll('.agent-sidebar-scrim')].some(one => one.checkVisibility() && getComputedStyle(one).pointerEvents !== 'none'); return !over; }") or page.keyboard.press("Escape"))
+
+
 def kept(page):
     """What the next new chat begins with, as the account and this browser keep it."""
     return page.evaluate("() => [App.userSettings.get('agent_model'), App.userSettings.get('run_mode'), Object.entries(localStorage).filter(([key]) => /access/i.test(key))]")
@@ -186,18 +202,24 @@ def test_the_project_chat_gives_tasks_to_chats_of_their_own(browser, served, vie
     snap(page, f"projekt-1-anfang-{tag}")
     page.locator("#sendButton").click()
     expect(page.locator("#projectPage")).to_be_hidden()
-    ended(page, "Ich habe vier Chats gestartet")
+    handed_out(page)
     # What came of the message is one line under the answer to it, which opens to the tasks.
-    comes(lambda: under(page), ["Arbeitet an einer Sache"])
-    page.locator(".order-tasks .tasks-count").click()
+    comes(lambda: under(page)[:1], ["Arbeitet an einer Sache"])
     at_work = ["Arbeitet an einer Sache", "Versandkosten im Warenkorb: Fertig", "Newsletter-Anmeldung reparieren: Arbeitet", "Datenschutzseite prüfen: Braucht dich", "Produktfotos verkleinern: Fertig"]
+    # It stands open by itself, because what one of them changed waits for a click. The line that says it is done says so, too.
     comes(lambda: under(page), at_work)
+    cost_chat = "Versandkosten im Warenkorb"
+    until(lambda: len(letters(page)) == 2)
+    comes(lambda: waiting(page), [cost_chat, cost_chat])
+    for rows in ([at_work[0]], at_work):
+        page.locator(".order-tasks .tasks-count").click()
+        comes(lambda: under(page), rows)
     # A result is one line. In a bubble stands what the person wrote.
     until(lambda: len(letters(page)) == 2)
     assert all("ist fertig" in line for line in letters(page))
     assert page.locator(".thread-ask-bubble:visible").all_inner_texts() == [WISH]
-    # Nobody has to take over what a task made in its own copy.
-    until(lambda: "Versand: 4,90 €" in computer.shop.read_text(encoding="utf-8"))
+    # What a task made in its own copy stays there: nobody has allowed direct changes of this project.
+    assert "Versand" not in computer.shop.read_text(encoding="utf-8")
     until(lambda: len([turn for turn in computer.turns() if turn.get("status") == "pending"]) == 2)
     page.wait_for_timeout(600)
     snap(page, f"projekt-2-verteilt-{tag}")
@@ -213,6 +235,7 @@ def test_the_project_chat_gives_tasks_to_chats_of_their_own(browser, served, vie
     snap(page, f"projekt-3-uebersicht-{tag}")
     tile = to_projects(page).first
     expect(tile).to_have_accessible_name(re.compile("Braucht dich$"))
+    assert waiting(page) == [cost_chat]
     snap(page, f"projekt-3-kachel-{tag}")
     tile.click()
 
@@ -229,13 +252,20 @@ def test_the_project_chat_gives_tasks_to_chats_of_their_own(browser, served, vie
     comes(lambda: reads(page)[0], done)
     assert len(reads(page)) == 5
     until(lambda: not [turn for turn in computer.turns() if turn.get("status") == "pending"])
+    expect(page.locator("#projectPageStanding")).to_have_text("Alles fertig, Änderungen warten")
+    assert waiting(page) == [cost_chat]
     snap(page, f"projekt-4-fertig-{tag}")
+    tile = to_projects(page).first
+    expect(tile).to_have_accessible_name(re.compile("Änderungen warten$"))
+    page.wait_for_timeout(600)
+    snap(page, f"projekt-4-kachel-{tag}")
+    tile.click()
 
     page.locator(".project-results .project-entry-open").first.click()
     expect(page.locator("#projectPage")).to_be_hidden()
     expect(page.locator("#agentAnswerBody")).to_contain_text("Damit sind alle vier Aufgaben fertig")
     # The line is still open from before.
-    all_done = ["4 Dinge fertig", "Versandkosten im Warenkorb: Fertig", "Newsletter-Anmeldung reparieren: Fertig", "Datenschutzseite prüfen: Fertig", "Produktfotos verkleinern: Fertig"]
+    all_done = ["4 Dinge fertig, Änderungen warten", "Versandkosten im Warenkorb: Fertig", "Newsletter-Anmeldung reparieren: Fertig", "Datenschutzseite prüfen: Fertig", "Produktfotos verkleinern: Fertig"]
     comes(lambda: under(page), all_done)
     page.wait_for_timeout(500)
     assert len(letters(page)) == 4 and all("ist fertig" in line for line in letters(page))
@@ -271,6 +301,45 @@ def test_the_project_chat_gives_tasks_to_chats_of_their_own(browser, served, vie
     expect(page.locator("#projectPage")).to_be_hidden()
     ended(page, "Was stört dich daran?")
     snap(page, f"projekt-6-reagiert-{tag}")
+    page.go_back()
+    # The same in English, as the page begins anew with it.
+    for lang, standing, one in [("en", "All done, changes waiting", "Changes waiting"), ("de", "Alles fertig, Änderungen warten", "Änderungen warten")]:
+        page.context.add_cookies([{"name": "consens_lang", "value": lang, "url": base}])
+        page.reload()
+        expect(page.locator("#projectPageStanding")).to_have_text(standing, timeout=20_000)
+        expect(page.locator(".project-results .task-changes")).to_have_text([one])
+        page.wait_for_timeout(600)
+        if lang == "en":
+            snap(page, f"projekt-7-englisch-{tag}")
+    # One click leads from "done" to what is not in the project yet, a second one brings it there.
+    page.locator(".project-results .project-entry", has_text=cost_chat).locator(".task-changes").click()
+    expect(page.locator("#projectPage")).to_be_hidden()
+    take = page.locator("#connectPanel").get_by_role("button", name="Ins Projekt übernehmen")
+    expect(take).to_be_visible(timeout=20_000)
+    page.wait_for_timeout(600)
+    snap(page, f"projekt-7-uebernehmen-{tag}")
+    # Without the panel the chat of the task says so itself, also after a reload, and leads there.
+    shut_panel(page)
+    page.reload()
+    comes(lambda: waiting(page), [cost_chat], 30)
+    page.wait_for_timeout(600)
+    snap(page, f"projekt-7-aufgabenchat-{tag}")
+    page.locator("#agentAnswerBody ~ .task-changes").click()
+    expect(take).to_be_visible(timeout=20_000)
+    shop = lambda: computer.shop.read_text(encoding="utf-8") if computer.shop.exists() else ""  # exchanged this moment
+    assert "Versand" not in shop()
+    take.click()
+    until(lambda: "Versand: 4,90 €" in shop())
+    # After that nothing says so any more, wherever it was done.
+    shut_panel(page)
+    comes(lambda: waiting(page), [])
+    tile = to_projects(page).first
+    comes(lambda: waiting(page), [])
+    expect(tile).not_to_have_accessible_name(re.compile("Änderungen warten"))
+    tile.click()
+    expect(page.locator("#projectPageStanding")).to_have_text(re.compile("^Alles fertig seit"))
+    assert waiting(page) == []
+    snap(page, f"projekt-8-uebernommen-{tag}")
     assert page.failures == []
     page.context.close()
 
@@ -301,7 +370,7 @@ def test_a_new_project_stands_in_its_form_from_the_first_moment(browser, served,
     expect(page.locator("#connectPanel [data-close]:visible")).to_have_count(0)
     # The way back to all projects stands there while the first answer is still written.
     expect(page.locator("#chatProjectBack")).to_have_text("Projekte")
-    ended(page, "Ich habe vier Chats gestartet")
+    handed_out(page)
     # Who works is seen at it: what it did before stands below what it does now.
     expect(page.locator('#projectRuns [data-group="running"] .project-runs-steps')).to_be_visible(timeout=20_000)
     page.wait_for_timeout(1500)
@@ -333,12 +402,12 @@ def test_a_project_stops_as_a_whole_and_can_be_begun_twice_in_one_folder(browser
     page, tag = begin(browser, base, view, None), suffix(view)
     begin_project(page, WISH)
     page.locator("#sendButton").click()
-    ended(page, "Ich habe vier Chats gestartet")
+    handed_out(page)
     page.go_back()
     expect(page.locator("#projectPage")).to_be_visible()
     comes(lambda: [line for line in reads(page) if line[0] in "?~"], ["? Auf der Seite steht noch Google Analytics. Nutzt ihr das noch?", "~ Newsletter-Anmeldung reparieren"])
     page.locator("#projectPageMenu").click()
-    expect(menu(page).locator(".bookmark-menu-item")).to_have_text(["In Seitenleiste anheften", "Neuer Chat", "Umbenennen", "Anweisungen", "Alles stoppen", "Projekt löschen"])
+    expect(menu(page).locator(".bookmark-menu-item")).to_have_text(["In Seitenleiste anheften", "Neuer Chat", "Umbenennen", "Anweisungen", "Alles stoppen", "Einrichtungsbefehle", "Projekt löschen"])
     snap(page, f"neues-2-menue-{tag}")
     menu(page).locator('[data-action="stop"]').click()
     comes(lambda: [line for line in reads(page) if line[0] in "?~"], [])
@@ -349,7 +418,8 @@ def test_a_project_stops_as_a_whole_and_can_be_begun_twice_in_one_folder(browser
     expect(page.locator(".project-results .project-entry").first).to_be_visible(timeout=30_000)
     # How it stands would follow the name. The name itself changes once the wait for a title is over.
     tile = to_projects(page).first
-    comes(lambda: tile.evaluate("tile => tile.getAttribute('aria-label') === tile.querySelector('.project-tile-name').textContent"), True)
+    # One of them was done before, and its changes wait all the same.
+    comes(lambda: tile.evaluate("tile => tile.getAttribute('aria-label').replace(tile.querySelector('.project-tile-name').textContent, '')"), ", Änderungen warten")
     # The folder is only the place: another project can be begun in it.
     begin_project(page, ROAST)
     page.locator("#sendButton").click()
@@ -415,7 +485,7 @@ def test_what_a_result_brings_about_stands_with_the_order_it_came_of(browser, se
     ended(page, "Der Text ist fertig")
     # A second order has its own tasks, and the first keeps its.
     ask(page, WISH)
-    ended(page, "Ich habe vier Chats gestartet")
+    handed_out(page)
     until(lambda: page.locator(".order-tasks").count() == 2)
     assert under(page) == ["2 Dinge fertig"]
     assert page.failures == []

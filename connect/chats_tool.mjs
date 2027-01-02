@@ -12,7 +12,7 @@
 import { publicProject } from "./access.mjs";
 import { REASON } from "./balance.mjs";
 import { Coordination, leads, MOST_STARTED, PAUSED, UPDATE_CHARS } from "./coordinate.mjs";
-import { FAILURES } from "./frames.mjs";
+import { FAILURES, answerLabel, answerText } from "./frames.mjs";
 import { titled } from "./letters.mjs";
 import { reviewAhead, reviewState, reviewTold } from "./reviewed.mjs";
 import { withoutSecrets } from "./secrets.mjs";
@@ -149,7 +149,7 @@ export class ChatTools {
       tool("start_chat", "Start a chat", [
         "Starts a chat of its own in this project for a task that the person gave or agreed to. An agent works on it there with the access this chat has, never with more. It sees the project and the person's instructions for it, but nothing of this conversation. The person sees the chat in the project, can write in it and stop it, and answers there what it asks them.",
         "The call returns at once. Once the answer there is over, the result comes here by itself as a message, also after your answer has ended. Until then `read_chat` shows how far it is, and `message_chat` writes to it.",
-        "By default each chat works in its own copy of the project. If it cannot start yet, `list_chats` tells you why it is waiting. In a project with Git that copy is a worktree on a branch of its own: the result stays on that branch until it is merged, by the person's click or with `merge_chat`, or goes through a pull request. Without Git the app brings the changes into the project folder when it finishes and reports any it could not apply. Use `own_copy: false` only for work that requires the project folder itself, such as running a program there. Chats that work there take turns.",
+        "By default each chat works in its own copy of the project. If it cannot start yet, `list_chats` tells you why it is waiting. In a project with Git that copy is a worktree on a branch of its own: the result stays on that branch until it is merged, by the person's click or with `merge_chat`, or goes through a pull request. Without Git changes wait for the person, unless they allowed direct changes for this project before the task began. In that case compatible changes are applied automatically. Only request `own_copy: false` if the person has allowed work in the original for this project. Chats that work there take turns.",
         "The person follows all tasks on the project's page. What they want to see there while the work goes on (pictures of it, for example, or a word at each step) belongs into `task`: the agent there can post it with `post_update`. The person needs no such wish for the result, it stands there by itself.",
         this.runs.balancer?.on
           ? "The person wants you to balance their plans: look at `plan_limits` first, then choose `model` for each task and say why in `reason`. A model they named themselves holds."
@@ -197,8 +197,11 @@ export class ChatTools {
     const shown = await projects.copies.stood(chat.twin.id);
     if (!shown.branch || !shown.into) return not(`${shown.branch ? "the project" : "that worktree"} is on no branch right now.`);
     if (!shown.commits && !shown.open) return { parts: [`${shown.into} has everything of ${shown.branch} already.`] };
-    const brings = shown.brings || shown.commits, why = [`${titled(chat.title)}: ${brings} ${brings === 1 ? "commit" : "commits"} into ${shown.into}`, ...(shown.open ? [`${shown.open} open ${shown.open === 1 ? "file is" : "files are"} committed first`] : [])].join(", ");
-    const said = await questioned(run, { command: `git merge ${shown.branch}`, why, folder: "", once: true }, new Promise((resolve) => { gone.addEventListener("abort", resolve, { once: true }); }));
+    const brings = shown.brings || shown.commits;
+    const why = this.runs.known.value.language?.startsWith("de")
+      ? [`${titled(chat.title)} · ${brings} ${brings === 1 ? "Commit" : "Commits"} nach ${shown.into}`, ...(shown.open ? [`${shown.open} offene ${shown.open === 1 ? "Datei wird" : "Dateien werden"} vorher gespeichert`] : [])].join(", ")
+      : [`${titled(chat.title)}: ${brings} ${brings === 1 ? "commit" : "commits"} into ${shown.into}`, ...(shown.open ? [`${shown.open} open ${shown.open === 1 ? "file is" : "files are"} committed first`] : [])].join(", ");
+    const said = await questioned(run, { command: `git merge ${shown.branch}`, why, folder: "", once: true, target: shown.into }, new Promise((resolve) => { gone.addEventListener("abort", resolve, { once: true }); }));
     if (said.action !== "continue") return not(said.text ? `the person says: ${said.text}` : said.action === "deny" ? "the person did not allow it." : "the person did not answer.");
     if (!this.runs.may(run) || run.over || gone.aborted) return not("this answer is over or its access has changed.");
     try {
@@ -306,7 +309,7 @@ export class ChatTools {
     const turn = live?.turn || this.last(chat);
     const place = hit && this.store.shown(() => this.store.findTurn(chat.id, hit.turn_id));
     return [
-      `${titled(chat.title)} (chat_id ${chat.id}, ${chat.model_label || "unknown model"})`,
+      `${titled(chat.title)} (chat_id ${chat.id}, ${answerLabel(turn?.agent_settings) || chat.model_label || "unknown model"})`,
       `${live ? `State: ${this.state(chat, live, turn)}` : `Begun ${day(chat.created_at)}. Last used ${stamp(chat.updated_at)}.`} ${this.where(run, chat)}${chat.archived_at ? " The person put it away." : ""} Messages: ${chat.turn_count}.${live ? "" : this.reviewed(turn)}`,
       turn && heldBack(turn) ? `Last message: ${HELD}` : `Last message: ${line(chat.query, 200)}`,
       ...(place && !heldBack(place) ? [`Found in ${hit.place === "question" ? "message" : "the answer to message"} ${place.position}: ${line(`${hit.before}${hit.match}${hit.after}`, 300)}`] : []),
@@ -352,7 +355,7 @@ export class ChatTools {
     const turn = run?.turn || this.last(chat);
     const files = this.files(turn);
     return [
-      `${titled(chat.title)} (chat_id ${chat.id}, ${chat.model_label || "unknown model"})`,
+      `${titled(chat.title)} (chat_id ${chat.id}, ${answerLabel(turn?.agent_settings) || chat.model_label || "unknown model"})`,
       `State: ${this.state(chat, run, turn)}`,
       ...(chat.twin ? [run ? "Works in its own copy of the project." : Coordination.placeTold(chat)] : []),
       turn && heldBack(turn) ? `Last message: ${HELD}` : `Last message (${asker(turn)}): ${line(chat.query, 300)}`,
@@ -493,7 +496,7 @@ export class ChatTools {
       const text = work ? withoutSecrets(noteText(item)) : noteText(item);
       return [`${who}${chat?.info || chat?.state ? " (information only)" : ""}${reportSource(chat)}: ${heardWords(text, item.dictated)}${namedPictures(item.pictures)}`];
     }).join("\n\n");
-    const answer = turn.assistant_response || (turn.status === "pending" ? "(still being written)" : "(none)");
+    const answer = answerText(turn) || (turn.status === "pending" ? "(still being written)" : "(none)");
     const files = this.files(turn);
     const room = Math.max(500, most - asked.length - 400);
     // Of a long piece of work the last words matter most, and of the answer the first.
@@ -508,7 +511,7 @@ export class ChatTools {
     return [
       `Message ${position}, ${stamp(turn.created_at)}, ${asker(turn)}:\n${heardWords(full ? question : asked, turn.agent_settings?.dictated)}`,
       ...[source, timing, work, words && `While it was being answered:\n${words}`].filter(Boolean),
-      `Answer (${turn.agent_settings?.label || "unknown model"}${turn.status === "failed" ? ", ended early" : ""}):\n${shown}`,
+      `Answer (${answerLabel(turn.agent_settings) || "unknown model"}${turn.status === "failed" ? ", ended early" : ""}):\n${shown}`,
       ...(review ? [`Review of this answer: ${review}`] : []),
       ...(files.length ? [`Changed files: ${files.slice(0, full ? files.length : FILES * 2).join(", ")}`] : []),
     ].join("\n\n");
@@ -533,6 +536,7 @@ export class ChatTools {
       this.runs.log("letters_failed", { chat: chat.id, error: error.code || error.name });
       return refused("Your message could not be written down on this computer. Nothing was sent.");
     }
+    if (way === "original") return refused("This chat works in the original. Use a task in a copy unless the person has allowed direct changes for this project. Nothing was sent.");
     if (way === "paused") return refused(`${PAUSED} Nothing was sent.`);
     if (way === "gone" || way === "archived") return refused("The person has just put that chat away. Nothing was sent.");
     const target = this.runs.running.get(chat.id);

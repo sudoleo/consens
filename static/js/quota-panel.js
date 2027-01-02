@@ -151,10 +151,10 @@
     say(cell.querySelector(".limit-name"), t(row.name));
     var number = cell.querySelector(".limit-value"), word = cell.querySelector(".limit-word"), bar = cell.querySelector(".limit-bar");
     var known = typeof row.share === "number";
-    hide(number, Boolean(row.over));
+    hide(number, Boolean(row.over || row.lapsed));
     if (known) glide(cell, row);
     else { cell.__share = undefined; writeShare(number, "–"); }
-    say(word, row.over ? t("Full again") : known ? t("left") : "");
+    say(word, row.over ? t("Full again") : row.lapsed ? t("Usage unknown") : known ? t("left") : "");
     length(bar.firstChild, "--p", (row.over ? 100 : known ? row.share * 100 : 0).toFixed(1) + "%");
     // Without a number there is nothing to measure: the card says why.
     var said = known || row.over ? { role: "meter", "aria-label": t(row.name), "aria-valuemin": "0", "aria-valuemax": "100",

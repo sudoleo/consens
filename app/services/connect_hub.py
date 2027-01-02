@@ -55,7 +55,7 @@ TURN_SECONDS = 0.005
 MOST_LINES = 300
 
 ERROR_CODES = frozenset({
-    "device_offline", "signed_out", "limit_reached", "not_eligible", "model_unavailable", "provider_busy",
+    "device_offline", "signed_out", "limit_reached", "not_eligible", "model_unavailable", "claude_models_unconfirmed", "provider_busy",
     "provider_error", "sandbox_unavailable", "busy", "cancelled", "interrupted", "session_uncertain", "update_required", "too_large",
     "disk_full", "folder_gone", "copy_large", "copy_incomplete", "base_gone", "base_unfit", "setup_failed", "program_outdated", "program_error", "declined", "cut_short",
 })
@@ -229,6 +229,13 @@ class Line:
         self.version = ""
         self.rollback: dict | None = None
         self.providers: dict = {}
+        # A legacy program cannot check the browser's registration itself.
+        self.placing = 0
+        self.changing = False
+        self.sign_in_check = False
+        self.signed_anew = False
+        self.instance = ""
+        self.previous_login = None
         # Whether its program knows consens' models as helpers (connect_helpers.py).
         self.helpers = False
         # Whether it can have consens make pictures (connect_images.py).

@@ -221,6 +221,8 @@ def test_a_computer_is_connected_with_the_owners_full_address_and_they_get_a_mai
     assert windows.index("LanguageMode") < windows.index("[scriptblock]")
     asked = server.client.post("/connect/pair/inspect", json={"code": made["code"]})
     assert asked.json() == {"account": f"{UID}@example.com"} and asked.headers["cache-control"] == "private, no-store"
+    assert server.client.get(f"/agent/connect/pairings/{made['pairing_id']}", headers=headers()).json() == {
+        "status": "waiting", "step": "terminal"}
     paired = server.client.post("/connect/pair", json={"code": made["code"], "name": "Max' <b>Mac</b>", "platform": "darwin",
                                                        "arch": "arm64", "version": "1.0.0"})
     assert paired.status_code == 201 and set(paired.json()) == {"device_id", "token", "account_key"}
@@ -493,6 +495,20 @@ def test_a_computer_that_repeats_its_goodbye_also_ends_a_line_left_open(server, 
     assert leave().status_code == 401
     limiter.reset()
     assert [leave().status_code for _ in range(21)][-1] == 429
+
+
+@pytest.mark.parametrize("path,data", [
+    ("providers/chatgpt/login", {"action": "cancel", "id": "a" * 32}), ("providers/claude/check", {}),
+    ("providers/claude/login", {"proof": {"sign": "test"}}),
+])
+def test_sign_in_controls_reach_only_the_owners_computer(server, path, data):
+    computer = server.connected()
+    assert server.ask(computer, "POST", path, who=OTHER, json=data).result(5).status_code == 404
+    call = server.ask(computer, "POST", path, json=data)
+    request, body = computer.request()
+    assert request["path"] == f"/{path}" and json.loads(body) == data
+    computer.answer(request, {"state": "ready"})
+    assert call.result(5).json() == {"state": "ready"}
 
 
 def test_only_chatgpt_can_be_signed_in_to_from_the_page(server):
@@ -1006,6 +1022,12 @@ def test_news_goes_to_the_devices_with_the_chats_address_and_stays_nowhere(serve
     computer.send(t="news", chat=CHAT, kind="over")
     until(lambda: len(told) == 2)
     assert told.pop() == (UID, f"pc_{computer.id}_{CHAT}", "over")
+    # Whether its changes wait is said of one that is done, and of nothing else.
+    for more in ({"kind": "done", "left": True}, {"kind": "done", "left": "yes"}, {"kind": "failed", "left": True}):
+        computer.send(t="news", chat=CHAT, **more)
+    until(lambda: len(told) == 4)
+    assert [news[2] for news in told[1:]] == ["left", "done", "failed"]
+    del told[1:]
     assert CHAT not in caplog.text and MARKER not in caplog.text
     kept = repr(server.db.documents)
     assert computer.id in kept and CHAT not in kept and MARKER not in kept
@@ -1097,6 +1119,8 @@ def test_a_task_brings_its_channels_along_and_may_speak_without_a_chat(server, m
     monkeypatch.setattr(router_module.planned_news, "write", lambda *news: written.append(news))
     computer = server.connected()
     assert computer.welcome["planned_news"] is True
+    # Without it the program keeps Full Auto off (connect/runs.mjs rest).
+    assert computer.welcome["accounts"] is True
     task = {"run": "b" * 32, "mail": True, "telegram": False}
     # An answer without its task, and a task's own words without one, say nothing.
     computer.send(t="news", chat="", kind="off")
@@ -1108,6 +1132,19 @@ def test_a_task_brings_its_channels_along_and_may_speak_without_a_chat(server, m
     name = f"pc_{computer.id}_{CHAT}"
     assert told == [(UID, name, "done"), (UID, "", "off")]
     assert [news[2:] for news in written] == [(name, "done", {"run": "b" * 32, "channels": ["email"]}), ("", "off", {"run": "b" * 32, "channels": ["email"]})]
+
+
+@pytest.mark.parametrize("reason", ["model_unavailable", "signed_out"])
+def test_a_failed_planned_run_gives_one_next_step(server, monkeypatch, reason):
+    told, written = [], []
+    monkeypatch.setattr(push, "tell", lambda *news: told.append(news))
+    monkeypatch.setattr(router_module.planned_news, "write", lambda *news: written.append(news))
+    computer = server.connected()
+    task = {"run": "b" * 32, "mail": True, "reason": reason}
+    computer.send(t="news", chat=CHAT, kind="failed", task=task)
+    until(lambda: written)
+    assert told == [(UID, "", reason)]
+    assert written[0][2:] == ("", reason, {"run": task["run"], "channels": ["email"]})
 
 
 def test_without_keys_the_computer_is_not_asked_for_news(server, monkeypatch):
@@ -1181,6 +1218,8 @@ def test_the_switch_closes_a_line_while_every_check_hangs(server, monkeypatch):
     ("POST", f"agent/chats/{CHAT}/copy/take", {"paths": ["a.txt"]}), ("POST", f"agent/chats/{CHAT}/copy/back", {"take": FILE}),
     ("POST", f"agent/chats/{CHAT}/copy/drop", {"sure": True}),
     ("POST", f"agent/chats/{CHAT}/copy/replace", {"sure": True}), ("POST", f"agent/chats/{CHAT}/copy/merge", {"shown": {"branch": "x"}, "proof": {}}),
+    ("POST", "access/folders/0123456789ab/original", {"proof": {}}),
+    ("POST", "access/folders/0123456789ab/setups", {"proof": {}}),
     ("POST", "access/folders/0123456789ab/branches", {"proof": {}}),
     ("POST", f"agent/chats/{CHAT}/git", {"proof": {}}), ("POST", f"agent/chats/{CHAT}/git/lines", {"repository": "", "path": "a.js"}),
     ("POST", f"agent/chats/{CHAT}/git/pull", {"repository": ""}), ("POST", f"agent/chats/{CHAT}/file", {"path": "src/a.js:12"}),
@@ -1799,6 +1838,9 @@ def test_decline_checks_the_desktop_proof_and_ends_only_the_named_code(server):
     another = client.post("/agent/connect/pairings", headers=headers()).json()
     address = "/connect/pair/decline"
     body = {"code": made["code"], "pairing_id": made["pairing_id"]}
+    step = {**body, "step": "window"}
+    assert client.post("/connect/pair/step", json=step).status_code == 404
+    assert client.post("/connect/pair/step", json={**step, "verifier": verifier}).status_code == 204
     assert client.post(address, json=body).status_code == 404
     assert client.post(address, json={**body, "verifier": verifier, "pairing_id": another["pairing_id"]}).status_code == 404
     assert client.post(address, json={**body, "verifier": verifier}).status_code == 204
@@ -1812,15 +1854,18 @@ def test_provider_path_only_reaches_the_owner_while_online(server, caplog):
     target = "ac" * 16
     status = {"state": "error", "detail": "update_required", "path": path, "target": target}
     sign_in = "ad" * 12
-    computer = server.connected(hello={"providers": {"claude": status, "chatgpt": {"state": "ready", "sign_in": sign_in}}})
+    pending = "ab" * 16
+    computer = server.connected(hello={"providers": {"claude": status, "chatgpt": {"state": "ready", "sign_in": sign_in, "pending": pending}}})
     own = server.client.get("/agent/connect", headers=headers()).json()
     assert own["devices"][0]["providers"]["claude"]["path"] == path
     assert own["devices"][0]["providers"]["claude"]["target"] == target
     assert own["devices"][0]["providers"]["chatgpt"]["sign_in"] == sign_in
+    assert own["devices"][0]["providers"]["chatgpt"]["pending"] == pending
     assert MARKER not in server.client.get("/agent/connect", headers=headers(OTHER)).text
     until(lambda: server.repo.list(UID)[0]["providers"].get("claude"))
     assert target not in str(server.repo.list(UID))
     assert sign_in not in str(server.repo.list(UID))
+    assert pending not in str(server.repo.list(UID))
     assert MARKER not in str(server.repo.list(UID))
     assert MARKER not in caplog.text
     computer.send(t="providers", providers={"claude": {"state": "limited", "path": path, "resets_at": 1800000000000}})
@@ -1858,3 +1903,336 @@ def test_installation_line_explains_missing_tools_before_trying_to_download(serv
         result = subprocess.run([powershell, "-NoProfile", "-NonInteractive", "-Command", script],
                                 capture_output=True, text=True, timeout=15)
         assert "PowerShell is restricted" in result.stderr and "InvalidOperation" not in result.stderr
+
+
+def test_pairing_questions_only_report_progress_and_never_approve_a_browser(server):
+    client = server.client
+    made = client.post("/agent/connect/pairings", headers=headers()).json()
+    path = "/agent/connect/pairings/" + made["pairing_id"]
+    proof = {"code": made["code"], "pairing_id": made["pairing_id"]}
+    info = client.post("/connect/pair/inspect", json={**proof, "guided": True, "steps": True}).json()
+    assert info["steps"] and info["service_steps"] and info["seconds"] > 0
+    assert len(info["account_key"]) == 24
+    for step in ("busy", "answers", "updating", "checking", "window", "access_window", "all_terminal"):
+        assert client.post("/connect/pair/step", json={**proof, "step": step}).status_code == 204
+        assert client.get(path, headers=headers()).json() == {"status": "waiting", "step": step}
+    assert client.post("/connect/pair/step", json={**proof, "step": "allow"}).status_code == 422
+    assert client.post("/connect/pair/step", json={**proof, "pairing_id": "a" * 32, "step": "window"}).status_code == 404
+    assert client.post("/connect/pair/decline", json=proof).status_code == 204
+    assert client.get(path, headers=headers()).json() == {"status": "expired", "reason": "cancelled"}
+    assert client.post("/connect/pair/step", json={**proof, "step": "window"}).status_code == 404
+    assert client.get("/agent/connect", headers=headers()).json()["devices"] == []
+    assert not server.mails
+
+
+@pytest.mark.parametrize("reason", ["deferred", "stopped"])
+def test_postponed_update_ends_the_pairing_without_connecting_a_browser(server, reason):
+    client = server.client
+    made = client.post("/agent/connect/pairings", headers=headers()).json()
+    proof = {"code": made["code"], "pairing_id": made["pairing_id"]}
+    info = client.post("/connect/pair/inspect", json={**proof, "guided": True, "steps": True}).json()
+    assert info["deferred"] is True
+    assert client.post("/connect/pair/decline", json={**proof, "reason": reason}).status_code == 204
+    path = "/agent/connect/pairings/" + made["pairing_id"]
+    assert client.get(path, headers=headers()).json() == {"status": "expired", "reason": reason}
+    assert client.get("/agent/connect", headers=headers()).json()["devices"] == []
+
+
+@pytest.mark.parametrize("version,installs", [("1.17.17", 2), ("1.17.19", 2), ("1.17.19", 3), ("1.17.19", 4)])
+def test_computer_sign_in_is_bound_before_relay_even_with_legacy_programs(server, version, installs):
+    status = {"state": "ready", "subscription": "1" * 24}
+    if installs >= 3:
+        status["sign_in"] = "2" * 24
+    computer = server.connected(hello={"version": version, "installs": installs, "providers": {"chatgpt": status}})
+    live = server.client.get("/agent/connect", headers=headers()).json()["devices"][0]["providers"]["chatgpt"]
+    tag = live["sign_in"]
+    assert re.fullmatch("[0-9a-f]{24}", tag)
+    if installs >= 4:
+        old = server.client.post(f"/agent/connect/devices/{computer.id}/providers/chatgpt/login", headers=headers())
+        assert old.status_code == 409 and "reload" in old.text.lower()
+    question = {"model_id": "plan:chatgpt:gpt", "question": "test"}
+    for sent, code in ((".", "chatgpt_account_new"), ("0" * 24 + ".", "chatgpt_account_changed")):
+        rejected = server.ask(computer, "POST", "agent", json={**question, "sign_in": sent}).result(5)
+        assert rejected.status_code == 409 and rejected.json()["code"] == code
+    accepted = server.ask(computer, "POST", "agent", json={**question, "sign_in": tag})
+    request, body = computer.request()
+    assert json.loads(body)["sign_in"] == tag
+    computer.answer(request, {"status": "ok"})
+    assert accepted.result(5).status_code == 200
+
+
+def test_claudes_account_is_bound_before_relay_and_a_plan_without_one_is_no_switch(server):
+    """A program that does not compare by itself: what it reported last decides."""
+    known = {"chatgpt": {"state": "ready", "sign_in": "1" * 24, "subscription": "3" * 24},
+             "claude": {"state": "ready", "subscription": "2" * 24}}
+    computer = server.connected(hello={"installs": 2, "providers": known})
+    line = server.hub.get(UID, computer.id)
+    shown = f"{line.providers['chatgpt']['sign_in']}.{'2' * 24}"
+
+    def sent(model="plan:claude:opus", sign_in=shown, path="agent"):
+        return server.ask(computer, "POST", path, json={"model_id": model, "question": "test", "sign_in": sign_in})
+
+    def passes(**how):
+        accepted = sent(**how)
+        request, _ = computer.request()
+        computer.answer(request, {"status": "ok"})
+        return accepted.result(5).status_code == 200
+
+    assert passes()
+    computer.send(t="providers", providers={**known, "claude": {"state": "ready", "subscription": "4" * 24}})
+    until(lambda: line.providers["claude"]["subscription"] == "4" * 24)
+    for model, path in (("plan:claude:opus", "agent"), ("plan:chatgpt:gpt", "agent"), ("plan:claude:opus", "planned")):
+        refused = sent(model=model, path=path).result(5)
+        assert (refused.status_code, refused.json()["code"]) == (409, "claude_account_changed")
+    assert sent(sign_in=shown.split(".")[0] + ".").result(5).json()["code"] == "claude_account_new"
+
+    # Refused or signed out is no other account: the plan gives its own reason where it is used.
+    computer.send(t="providers", providers={**known, "chatgpt": {"state": "error", "detail": "not_eligible"}})
+    until(lambda: line.providers["chatgpt"]["state"] == "error")
+    assert passes()
+    computer.send(t="providers", providers={**known, "chatgpt": {"state": "error", "detail": "not_eligible"}, "claude": {"state": "signed_out"}})
+    until(lambda: line.providers["claude"]["state"] == "signed_out")
+    assert passes()
+
+
+@pytest.mark.parametrize("installs,check", [(2, 0), (5, 1)])
+def test_a_page_of_before_gets_a_hint_it_can_show(server, installs, check):
+    """It names no accounts and has no words for a refusal of this kind. Its chat shows the text of an answer."""
+    known = {"chatgpt": {"state": "signed_out"}, "claude": {"state": "ready", "subscription": "2" * 24}}
+    computer = server.connected(hello={"installs": installs, **({"sign_in_check": 1} if check else {}), "providers": known})
+    message = {"model_id": "plan:claude:opus", "question": "test", "client_request_id": "one"}
+    path = f"/connect/d/{computer.id}/agent"
+    for language, words in (("de", "lade diese Seite neu"), ("en", "reload this page")):
+        hint = server.client.post(path, json={**message, "recover_only": False}, headers={**headers(), "Accept-Language": language})
+        assert hint.status_code == 200 and hint.headers["content-type"].startswith("text/event-stream")
+        frames = [part.split("\n") for part in hint.text.strip().split("\n\n")]
+        assert [name for name, _ in frames] == ["event: delta", "event: error"], "nothing says that an answer began"
+        assert words in frames[0][1] and json.loads(frames[1][1].removeprefix("data: ")) == {"code": "cancelled"}
+    # What waited for the computer takes any event stream for a message that arrived.
+    for where, body in (("agent", message), ("planned", {"text": "test"}), ("chats/warm", {"chat": "1" * 32})):
+        refused = server.ask(computer, "POST", where, json=body).result(5)
+        assert (refused.status_code, refused.json()["code"]) == (409, "page_outdated"), where
+        assert refused.json()["error"] == "consens.io was updated. Reload the page to go on."
+    # A page of now that knows no account is no page of before. A program that compares by itself says so itself.
+    asked = server.ask(computer, "POST", "agent", json={**message, "sign_in": "."})
+    if check:
+        request, _ = computer.request()
+        computer.answer(request, {"code": "claude_account_new"}, status=409)
+    assert asked.result(5).json()["code"] == "claude_account_new"
+
+
+def test_legacy_switch_cannot_pass_a_message_already_on_its_way(server):
+    status = {"state": "ready", "subscription": "1" * 24}
+    computer = server.connected(hello={"installs": 2, "providers": {"chatgpt": status}})
+    line = server.hub.get(UID, computer.id)
+    previous = line.providers["chatgpt"]["sign_in"]
+    message = {"model_id": "plan:chatgpt:gpt", "question": "test", "sign_in": previous}
+    login = f"/agent/connect/devices/{computer.id}/providers/chatgpt/login"
+    accepted = server.ask(computer, "POST", "agent", json=message)
+    request, _ = computer.request()
+    assert server.client.post(login, headers=headers()).status_code == 429
+    computer.answer(request, {"status": "ok"})
+    assert accepted.result(5).status_code == 200
+    assert server.client.post(login, headers=headers()).status_code == 200
+    assert computer.next("login")["provider"] == "chatgpt"
+    assert server.ask(computer, "POST", "agent", json=message).result(5).status_code == 409
+    computer.send(t="providers", providers={"chatgpt": {"state": "signing_in"}})
+    until(lambda: line.providers["chatgpt"]["state"] == "signing_in")
+    # No current label while an old computer is changing account. Even an
+    # unlabelled old tab cannot place a request for the next arrival.
+    assert line.changing
+    assert server.ask(computer, "POST", "agent", json={**message, "sign_in": None}).result(5).status_code == 409
+    computer.send(t="providers", providers={"chatgpt": status})
+    until(lambda: line.providers["chatgpt"]["state"] == "ready")
+    assert not line.changing
+    assert line.providers["chatgpt"]["sign_in"] != previous
+    assert server.ask(computer, "POST", "agent", json=message).result(5).status_code == 409
+
+
+def test_device_keeps_only_the_confirmed_registration_for_offline_delivery(server):
+    tag = "1" * 24
+    status = {"state": "ready", "sign_in": tag, "pending": "2" * 32}
+    computer = server.connected(hello={"installs": 4, "sign_in_check": 1, "instance": "f" * 24,
+                                       "providers": {"chatgpt": status}})
+
+    def shown():
+        return server.client.get("/agent/connect", headers=headers()).json()["devices"][0]
+
+    computer.close()
+    # What it last said is stored just after the line is gone.
+    saved = until(lambda: next((now for now in [shown()] if not now["online"] and now["providers"]), None))
+    assert saved["providers"]["chatgpt"].get("sign_in") == tag
+    assert "pending" not in saved["providers"]["chatgpt"]
+    assert "instance" not in saved and "sign_in_check" not in saved
+    assert "f" * 24 not in str(server.repo.list(UID))
+
+
+LEGACY, LOCAL = {"installs": 2}, {"installs": 5, "sign_in_check": 1}
+
+
+@pytest.mark.parametrize("program", [LEGACY, LOCAL])
+def test_a_short_wake_keeps_whose_plans_they_are_and_writes_no_more_than_that(server, monkeypatch, program):
+    """A message written while the computer sleeps again names these accounts."""
+    monkeypatch.setattr(router_module, "_saved", TTLCache(maxsize=100, ttl=60))
+    writes, seen = [], server.repo.seen
+    monkeypatch.setattr(server.repo, "seen", lambda *args, **fields: (writes.append(fields), seen(*args, **fields)))
+    computer = server.connected(hello={**program, "providers": {}})
+    line = server.hub.get(UID, computer.id)
+    # The first one is written in the background, just after it was decided.
+    until(lambda: writes)
+    known = {"chatgpt": {"state": "ready", "subscription": "3" * 24, **({"sign_in": "1" * 24} if program is LOCAL else {})},
+             "claude": {"state": "ready", "subscription": "2" * 24}}
+
+    def says(**more):
+        computer.send(t="providers", providers={**known, **more})
+
+    def saved():
+        return {plan: said.get("subscription") for plan, said in server.repo.list(UID)[0]["providers"].items()}
+
+    begun = len(writes)
+    for used in range(5):
+        says(claude={**known["claude"], "usage": [{"window": "five_hour", "used": used / 10, "resets_at": "2027-01-02T10:00:00Z"}]})
+    until(lambda: (line.providers.get("claude", {}).get("usage") or [{}])[0].get("used") == 0.4)
+    assert len(writes) == begun, "not with every report"
+    computer.close()
+    until(lambda: saved() == {"chatgpt": "3" * 24, "claude": "2" * 24}, seconds=2)
+    assert len(writes) == begun + 1
+
+    # The same accounts, signed out for a moment or not: awake and asleep again writes nothing.
+    for more in ({}, {"claude": {"state": "signed_out"}}):
+        again = Computer(server, computer.token, hello={**program, "providers": {**known, **more}})
+        again.next("welcome")
+        again.close()
+        until(lambda: server.hub.get(UID, computer.id) is None)
+        time.sleep(0.1)
+    assert len(writes) == begun + 1 and saved()["claude"] == "2" * 24
+
+
+@pytest.mark.parametrize("installs", [2, 3])
+def test_a_message_outlasts_the_sleep_of_a_program_that_does_not_compare(server, installs):
+    """1.17.19 and 1.17.20 (`installs: 2`) name whose plan it is, and nothing of the sign-in to ChatGPT."""
+    signed = {} if installs == 2 else {"sign_in": "1" * 24}
+    known = {"chatgpt": {"state": "ready", "subscription": "3" * 24, **signed}, "claude": {"state": "ready", "subscription": "2" * 24}}
+    computer = server.connected(hello={"installs": installs, "providers": known})
+
+    def row():
+        return server.client.get("/agent/connect", headers=headers()).json()["devices"][0]
+
+    def wakes(**more):
+        woken = Computer(server, computer.token, hello={"installs": installs, "providers": {**known, **more}})
+        woken.id = computer.id
+        woken.next("welcome")
+        return woken
+
+    def sent(to, sign_in):
+        return server.ask(to, "POST", "agent", json={"model_id": "plan:claude:opus", "question": "test", "sign_in": sign_in})
+
+    while_awake = f"{row()['providers']['chatgpt']['sign_in']}.{'2' * 24}"
+    computer.close()
+    asleep = until(lambda: next((now for now in [row()] if not now["online"] and now["providers"]), None))["providers"]
+    assert "sign_in" not in asleep["chatgpt"]
+    while_asleep = f"{asleep['chatgpt']['subscription']}.{asleep['claude']['subscription']}"
+
+    woken = wakes()
+    for sign_in in (while_awake, while_asleep):
+        answer = sent(woken, sign_in)
+        request, _ = woken.request()
+        woken.answer(request, {"status": "ok"})
+        assert answer.result(5).status_code == 200
+    woken.close()
+    until(lambda: not row()["online"])
+
+    for plan in ("chatgpt", "claude"):
+        other = wakes(**{plan: {"state": "ready", "subscription": "7" * 24, **(signed and {"sign_in": "8" * 24})}})
+        for sign_in in (while_awake, while_asleep):
+            refused = sent(other, sign_in).result(5)
+            assert (refused.status_code, refused.json()["code"]) == (409, f"{plan}_account_changed")
+        other.close()
+        until(lambda: not row()["online"])
+
+
+def test_a_program_that_compares_by_itself_decides_alone(server):
+    """After its update it still knows what the program before it reported. This line does not."""
+    known = {"chatgpt": {"state": "ready", "sign_in": "1" * 24, "subscription": "3" * 24}, "claude": {"state": "ready", "subscription": "2" * 24}}
+    computer = server.connected(hello={"installs": 5, "sign_in_check": 1, "providers": known})
+    asked = server.ask(computer, "POST", "agent", json={"model_id": "plan:claude:opus", "question": "test", "sign_in": f"{'4' * 24}.{'2' * 24}"})
+    request, _ = computer.request()
+    computer.answer(request, {"code": "chatgpt_account_changed"}, status=409)
+    assert asked.result(5).json()["code"] == "chatgpt_account_changed"
+
+
+@pytest.mark.parametrize("program", [LEGACY, LOCAL])
+def test_automatic_fixes_are_switched_on_for_the_account_the_page_shows(server, program):
+    known = {"claude": {"state": "ready", "subscription": "2" * 24}}
+    computer = server.connected(hello={**program, "providers": known})
+    path, body = f"agent/chats/{'1' * 32}/git/checks", {"repository": "", "on": True, "number": 7}
+
+    def passes(sent):
+        asked = server.ask(computer, "POST", path, json=sent)
+        request, _ = computer.request()
+        computer.answer(request, {"fixing": None})
+        return asked.result(5).status_code == 200
+
+    assert server.ask(computer, "POST", path, json=body).result(5).json()["code"] == "page_outdated"
+    assert passes({**body, "sign_in": f".{'2' * 24}"})
+    # Off is off, whatever the page knows.
+    assert passes({**body, "on": False})
+    if program is LEGACY:
+        assert server.ask(computer, "POST", path, json={**body, "sign_in": f".{'5' * 24}"}).result(5).json()["code"] == "claude_account_changed"
+
+
+def test_where_both_accounts_are_new_the_one_of_the_chosen_model_is_named(server):
+    known = {plan: {"state": "ready", "subscription": "2" * 24} for plan in ("chatgpt", "claude")}
+    computer = server.connected(hello={"installs": 2, "providers": known})
+    for model, plan in (("plan:claude:opus", "claude"), ("plan:chatgpt:gpt", "chatgpt"), (7, "chatgpt")):
+        refused = server.ask(computer, "POST", "chats/warm", json={"model_id": model, "sign_in": "."}).result(5)
+        assert refused.json()["code"] == f"{plan}_account_new"
+
+
+def test_program_reports_its_local_registration_check_independently_of_installation(server):
+    computer = server.connected(hello={"installs": 4, "sign_in_check": 1, "instance": "e" * 24})
+    live = server.client.get("/agent/connect", headers=headers()).json()["devices"][0]
+    assert (live.get("sign_in_check"), live.get("instance")) == (1, "e" * 24)
+    assert live["id"] == computer.id
+
+
+def test_switch_requires_local_registration_check(server):
+    computer = server.connected(hello={"installs": 4, "providers": {"chatgpt": {"state": "ready", "sign_in": "e" * 24}}})
+    reply = server.ask(computer, "POST", "providers/chatgpt/login", json={"action": "start", "id": "a" * 32})
+    assert reply.result(2).status_code == 409
+
+
+def test_cancelled_legacy_attempt_keeps_the_same_confirmed_workspace(server):
+    status = {"state": "ready", "subscription": "1" * 24}
+    computer = server.connected(hello={"installs": 2, "providers": {"chatgpt": status}})
+    line = server.hub.get(UID, computer.id)
+    previous = line.providers["chatgpt"]["sign_in"]
+    for state in [{"state": "signing_in"}, {"state": "signed_out", "detail": "cancelled"}, status]:
+        computer.send(t="providers", providers={"chatgpt": state})
+        until(lambda: line.providers["chatgpt"]["state"] == state["state"])
+    assert line.providers["chatgpt"]["sign_in"] == previous
+
+
+def test_diagnostics_respect_local_account_check(server):
+    computer = server.connected(hello={"installs": 4, "providers": {"chatgpt": {"state": "ready", "sign_in": "e" * 24}}})
+    reply = server.ask(computer, "POST", "doctor/repair", json={"id": "chatgpt.switch"})
+    assert reply.result(2).status_code == 409
+
+
+def test_delayed_start_belongs_to_the_same_program_instance(server):
+    computer = server.connected(hello={"installs": 4, "sign_in_check": 1, "instance": "f" * 24})
+    start = {"action": "start", "id": "a" * 32, "instance": "e" * 24}
+    reply = server.ask(computer, "POST", "providers/chatgpt/login", json=start)
+    assert reply.result(2).status_code == 409
+
+
+def test_registration_arriving_after_hello_survives_an_early_disconnect(server, monkeypatch):
+    monkeypatch.setattr(router_module, "_saved", TTLCache(maxsize=100, ttl=60))
+    computer = server.connected(hello={"installs": 4, "sign_in_check": 1, "providers": {}})
+    line = server.hub.get(UID, computer.id)
+    until(lambda: computer.id in router_module._saved)
+    tag = "d" * 24
+    computer.send(t="providers", providers={"chatgpt": {"state": "ready", "sign_in": tag}})
+    until(lambda: line.providers.get("chatgpt", {}).get("sign_in") == tag)
+    computer.close()
+    until(lambda: server.repo.list(UID)[0]["providers"].get("chatgpt", {}).get("sign_in") == tag, seconds=2)

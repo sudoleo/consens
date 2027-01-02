@@ -34,7 +34,8 @@
     const found = [];
     for (const item of (Array.isArray(raw) ? raw : []).slice(0, MOST)) {
       if (!/^[0-9a-f]{32}$/.test(item?.id || "") || !STATES.has(item.state)) continue;
-      found.push({ id: item.id, state: item.state, title: words(item.title, 300), plan: words(item.provider, 20), family: words(item.family, 40), label: item.family === "cloud" ? App.t("Cloud computer") : words(item.label, 80), on: item.family === "cloud" ? words(item.on, 80) : "",
+      const label = item.provider === "claude" ? App.answerModel({ model_id: "plan:claude:", label: words(item.label, 80), answered_model: item.answered_model }).label : item.label;
+      found.push({ id: item.id, state: item.state, title: words(item.title === item.label ? label : item.title, 300), answered_model: words(item.answered_model, 80), plan: words(item.provider, 20), family: words(item.family, 40), label: item.family === "cloud" ? App.t("Cloud computer") : words(label, 80), on: item.family === "cloud" ? words(item.on, 80) : "",
         questionKey: typeof item.question_key === "string" && /^[a-f0-9]{32}$/.test(item.question_key) ? item.question_key : "",
         request: words(item.request, 128), since: Date.parse(item.since || "") || 0, ended: Date.parse(item.ended_at || "") || 0,
         readOnly: item.read_only === true, waiting: item.waiting === true && item.state === "running", step: item.step && typeof item.step === "object" ? item.step : null, gist: words(item.gist, 200), code: words(item.code, 40),
@@ -47,6 +48,7 @@
   const once = helpers => [...new Map(helpers.map(helper => [helper.id, helper])).values()];
 
   function doing(helper, device) {
+    if (helper.code === "helper_account") return App.t("Account not confirmed. Open the task under Scheduled.");
     if (helper.code === "cancelled") return App.t("Stopped");
     if (helper.away) return App.t("No connection right now");
     if (helper.waiting) return App.t("Waiting for you");

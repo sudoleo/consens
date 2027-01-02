@@ -452,10 +452,6 @@
     }, { eventType: TERMINAL.has(status) ? "finished" : "updated" });
   }
 
-  function setPhase(runId, phase) {
-    return update(runId, context => { context.phase = String(phase || context.phase); });
-  }
-
   function isExecuting(runId) {
     return EXECUTING.has(get(runId)?.status);
   }
@@ -841,12 +837,10 @@
 
   window.App.runRegistry = Object.freeze({
     MAX_ACTIVE_RUNS,
-    RunRegistryError,
     create,
     get,
     update,
     setStatus,
-    setPhase,
     isExecuting,
     isVisible,
     onScreen,

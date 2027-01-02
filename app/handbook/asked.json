@@ -1213,6 +1213,8 @@
   "Why is there no review report in the project chat?",
   "Arbeiten mehrere Aufgaben gleichzeitig am selben Projekt?",
   "Wie kommen die Änderungen einer Aufgabe ins Projekt?",
+  "Was heißt „Änderungen warten“ an einer Aufgabe?",
+  "what does Changes waiting mean",
   "Wo steht der Prüfbericht vom Projektchat?",
   "do the tasks overwrite each other's work"
  ],
@@ -2201,6 +2203,7 @@
   "Kachel für den Home-Bildschirm",
   "Letzte Gespräche direkt auf dem Startbildschirm anzeigen",
   "Ich finde kein Widget in der Auswahl",
+  "Kann ich vom Homescreen aus sofort eine Nachricht schreiben?",
   "Kleines Fenster mit meinen Chats neben der Uhr",
   "Widgets hinzufügen, consens ist nicht dabei",
   "Kann ich mir die App als Minianzeige hinlegen?",
@@ -2631,6 +2634,14 @@
   "How do I choose which plan to start with?",
   "I cannot paste the line into PowerShell"
  ],
+ "claude-version": [
+  "Welche Claude-Version hat mir geantwortet?",
+  "Warum steht bei Claude Opus keine Versionsnummer?",
+  "Was heißt Version unbekannt beim Claude-Modell?",
+  "which Claude version wrote this answer",
+  "why does it say Opus version unknown",
+  "Claude Modellversion wird nicht angezeigt"
+ ],
  "plan-access": [
   "Kann die KI alle meine Dateien auf dem PC lesen?",
   "Zugriff auf bestimmte Verzeichnisse beschränken",
@@ -2649,6 +2660,8 @@
  ],
  "plan-folder": [
   "In welchem Verzeichnis arbeitet der Chat?",
+  "Wie wähle ich auf meinem Laptop zwischen mehreren Projektordnern?",
+  "In welchem Verzeichnis darf die KI auf meinem Rechner arbeiten?",
   "Projektordner auswählen, bevor ich losschreibe",
   "Mein Repo taucht in der Auswahl nicht auf",
   "Mitten im Gespräch auf ein anderes Projekt wechseln",
@@ -2784,6 +2797,22 @@
   "does usage in other apps count",
   "remaining usage of my subscription"
  ],
+ "plan-auto": [
+  "Wie schalte ich Full Auto für alle Chats ein?",
+  "Wie ändere ich Full Auto für nur einen Chat?",
+  "Warum fragt der Projektchat nach einer Erlaubnis?",
+  "Gilt Ganzer Computer auch für geplante Aufgaben?",
+  "Which chats use my computer's Full Auto setting?",
+  "Where is the Full Auto switch on this computer?"
+ ],
+ "plan-task-commands": [
+  "Warum führt die Aufgabe im Projekt keine Befehle aus?",
+  "Was darf eine Aufgabe in ihrer Kopie mit Full Auto?",
+  "In der Aufgabe steht, Befehle sind gesperrt. Was nun?",
+  "Why are commands blocked in this task?",
+  "Can the project chat itself run tests or push?",
+  "Can a task in a copy run commands without asking me?"
+ ],
  "plan-approvals": [
   "Er fragt ständig um Erlaubnis, das nervt",
   "Einmal erlauben oder immer, was ist der Unterschied?",
@@ -2809,12 +2838,14 @@
   "Nur eine einzelne Datei auf den alten Stand bringen",
   "Eine bestimmte Codezeile kommentieren und zurückschicken",
   "Warum lässt sich eine Datei nicht zurückdrehen?",
+  "Was heißt Zuordnung unklar an einer Datei?",
   "revert what it did to my files",
   "show me the changed lines",
   "roll back the last edit",
   "redo after undoing",
   "restore an earlier version of a document",
-  "how long are old file versions kept"
+  "how long are old file versions kept",
+  "what does authorship unclear mean at a file"
  ],
  "plan-copies": [
   "Zwei Chats am selben Repo, kommen die sich in die Quere?",
@@ -3134,6 +3165,15 @@
   "message is stuck until the computer returns",
   "it worked at home, now it says offline",
   "wake up my PC remotely"
+ ],
+ "claude-window": [
+  "Claude zeigt einen Code, wo füge ich ihn ein?",
+  "Bei der Anmeldung bei Claude passiert nichts",
+  "Claude hat keinen Tab geöffnet",
+  "Was mache ich mit Paste code here?",
+  "Schlüsselbund gesperrt bei Claude",
+  "Can I close the Claude sign-in window?",
+  "Claude Code could not save my login"
  ],
  "plan-signed-out": [
   "Plötzlich bei ChatGPT ausgeloggt",

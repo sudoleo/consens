@@ -78,7 +78,21 @@ export async function uninstall({ paths, service, account, claude, chats, platfo
   if (chats) forgetChats(paths, claude);
   dropTmp(paths);
   const left = [], kept = [];
-  const remove = (file) => { try { fs.rmSync(file, { recursive: true, force: true }); } catch { left.push(file); } };
+  const runtime = path.join(paths.home, "node");
+  const remove = (file) => {
+    try {
+      fs.rmSync(file, { recursive: true, force: true });
+    } catch (error) {
+      // Windows can still hold node.exe after the last service connection closed.
+      // Our own executable must wait for this process to exit.
+      if (platform === "win32" && file === runtime && !process.execPath.toLowerCase().startsWith(file.toLowerCase() + path.sep)
+          && ["EBUSY", "EPERM", "EACCES", "ENOTEMPTY"].includes(error.code)) {
+        sweep(file);
+        if (!fs.existsSync(file)) return;
+      }
+      left.push(file);
+    }
+  };
   for (const name of fs.existsSync(paths.home) ? ownNames(paths) : []) if (name !== path.basename(paths.accounts)) remove(path.join(paths.home, name));
   for (const name of folders(paths.accounts)) {
     const dir = path.join(paths.accounts, name), { stay, places } = backups(dir);

@@ -16,7 +16,7 @@ const cut = (id) => index.slice(index.indexOf(`<main id="${id}"`), index.indexOf
 function boot(list, { phone = false, reduced = false, heard = true, reaches = -Infinity, placed = {} } = {}) {
   const calls = { open: vi.fn(), back: vi.fn(), gone: vi.fn() };
   const state = { list, phone, reaches };
-  const { window, document } = loadScripts(["static/js/app-core.js", "static/js/projects-page.js"], {
+  const { window, document } = loadScripts(["static/js/app-core.js", "static/js/task-rows.js", "static/js/projects-page.js"], {
     body: `${cut("projectsPage")}${cut("projectPage")}<div class="input-section"></div>`,
     before(win) {
       // Calendar labels use new Date() as well as Date.now(), even across midnight.
@@ -26,8 +26,9 @@ function boot(list, { phone = false, reduced = false, heard = true, reaches = -I
       };
       win.requestAnimationFrame = (run) => win.setTimeout(run, 0);
       win.matchMedia = () => ({ matches: state.phone, addEventListener() {} });
+      win.bookmarksData = list.flatMap((one) => one.chats || []);
       win.App = {
-        chatProjects: { all: () => state.list, stateOf: (id) => state.list.find((one) => one.id === id).state || "", usedAt: (id) => state.list.find((one) => one.id === id).used || 0, heard: () => heard,
+        chatProjects: { all: () => state.list, standsAt: (id) => state.list.find((one) => one.id === id).state || "", usedAt: (id) => state.list.find((one) => one.id === id).used || 0, heard: () => heard,
           chatsOf: (id) => state.list.find((one) => one.id === id).chats || [], standing: (id) => state.standing?.[id] || { state: "" }, nowOf: (id, one) => one, hasChats: () => false, placed: () => placed },
         chatList: { toTime: (value) => Date.parse(value) || 0 }, bookmarkUi: { reaches: () => state.reaches },
         connect: { status: () => "ready", chat: (id) => (id.startsWith("pc_") ? { device: "mac", chat: id.slice(3) } : null) }, connectChats: { reaches: () => state.reaches },
@@ -76,6 +77,25 @@ describe("the page Projects", () => {
     expect(tile.getAttribute("aria-label")).toBe("Shop, Needs you");
     expect(one.document.getElementById(tile.getAttribute("aria-describedby")).textContent).toContain("Asks, Needs you. Work, Working.");
     expect(tile.querySelectorAll("button, a, [tabindex]")).toHaveLength(0);
+  });
+
+  it("says of a project that is done that changes wait, with one click to the newest of them", async () => {
+    const waits = (title, hours) => given(title, "done", hours, { task: { by: "lead", state: "done", left: true } });
+    const chats = [lead(), given("New", "done", 1), waits("Cart", 3), waits("Roof", 2)];
+    const one = boot([project("Flat", { state: "works", since: NOW - 60 * HOUR, chats: [lead(), given("Work", "running", 1)] }), project("Shop", { state: "left", since: NOW - 60 * HOUR, chats })]);
+    one.state.tasks = { pc_Work: { state: "running", since: NOW - HOUR } };
+    one.window.App.connectPanel = { openChanges: vi.fn() };
+    one.page.anew(); one.page.render();
+    expect(tiles(one.document)).toEqual(["Shop | Roof, Changes waiting. | Cart, Changes waiting. | New, Done.", "Flat | Work, Working."]);
+    const [item] = one.document.querySelectorAll("#projectsPageBody > li"), button = item.querySelector(":scope > .task-changes");
+    expect([item.dataset.state, item.firstElementChild.getAttribute("aria-label"), button.getAttribute("aria-label")]).toEqual(["left", "Shop, Changes waiting", "Changes waiting: Roof"]);
+    button.click();
+    expect(one.window.App.connectPanel.openChanges).toHaveBeenCalledWith("pc_Roof");
+    expect(one.calls.open).not.toHaveBeenCalled();
+    for (const chat of chats) delete chat.task?.left;
+    one.state.list[1].state = "done";
+    await one.changed();
+    expect([item.dataset.state, item.querySelector(".task-changes")]).toEqual(["done", null]);
   });
 
   it("says a number only where every chat of the project is known", () => {

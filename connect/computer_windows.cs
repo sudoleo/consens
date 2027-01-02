@@ -175,7 +175,16 @@ public static class ConsensHands {
   }
   /** Questions of Windows and of consens. Only the person answers those. */
   static readonly HashSet<string> Theirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "consens", "consent", "CredentialUIBroker", "LogonUI", "LockApp", "SecurityHealthHost" };
-  static bool Persons(Window one) { return Theirs.Contains(ProgramOf(one.Process)); }
+  static readonly string PromptFile = Environment.GetEnvironmentVariable("CONSENS_PROMPT");
+  static uint LocalPrompt() {
+    if (!File.Exists(PromptFile)) return 0;
+    int pid;
+    try { if (int.TryParse(File.ReadAllText(PromptFile), out pid)) return pid < 0 ? 0 : (uint)pid; }
+    catch (IOException) { }
+    return uint.MaxValue;
+  }
+  static readonly uint DesktopPid = Convert.ToUInt32(Environment.GetEnvironmentVariable("CONSENS_DESKTOP_PID"));
+  static bool Persons(Window one) { return DesktopPid == one.Process || LocalPrompt() == one.Process || Theirs.Contains(ProgramOf(one.Process)); }
 
   static bool? higher;
   static bool Higher(uint process) {
@@ -423,6 +432,8 @@ public static class ConsensHands {
     if (own == 0 || unchecked((int)(last - own)) > 32) persons = last;
   }
   static void Send(params Input[] inputs) {
+    if (LocalPrompt() != 0 && inputs.Any(i => i.type == 1 ? (i.either.key.dwFlags & 2) == 0 :
+        (i.either.mouse.dwFlags & (4 | 16 | 64)) == 0)) throw Fail("persons", "consens");
     Notice();
     var sent = SendInput((uint)inputs.Length, inputs, Marshal.SizeOf(typeof(Input)));
     own = Tick();

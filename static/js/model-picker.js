@@ -1431,7 +1431,7 @@
   const canChooseDepth = checker => checker?.state === 'on' && checker.depths?.length > 1;
 
   function drawCheckerSources(select, state, checker) {
-    const { planChecker } = window.App;
+    const { planChecker, t } = window.App;
     state.view = 'checker';
     const back = renderBackRow(select, state, 'Reviewer', 'overview', select, 'level:checker');
     if (checker.known) {
@@ -1459,8 +1459,8 @@
     }
     const running = select.dataset.running === 'true' && RUNNING_NOTE;
     // The other plan turns with the one that answers: said once that is so.
-    const turns = checker.turns && window.App.t('When {provider} answers, {writer} checks.', { provider: checker.name, writer: checker.writer });
-    const note = running || (checker.known ? turns : 'It’s best when a different AI checks than the one that answers.');
+    const turns = checker.turns && t('When {provider} answers, {writer} checks.', { provider: checker.name, writer: checker.writer });
+    const note = running || checker.waiting || checker.apart || (checker.known ? turns : 'It’s best when a different AI checks than the one that answers.');
     if (note) state.menu.append(el('p', 'model-picker-plan-note model-picker-checker-note', note));
     for (const source of checker.all) {
       const chosen = checker.id === source.id;
@@ -1503,20 +1503,20 @@
         : t('{provider} reads the chat once more and checks the answer.', { provider }), t('This uses the same limit as the answer.')];
     }
     const consens = source.id === 'consens';
-    const reads = consens ? t('consens reads the chat, not your files, and checks the answer.') : t('{provider} reads the chat and checks the answer.', { provider });
+    const reads = consens ? t('consens receives the chat up to each answer and checks it without your files.') : t('{provider} reads the chat and checks the answer.', { provider });
     if (!refines) return [reads, consens ? t('It uses your daily allowance.') : t('This uses your {provider} limit.', { provider })];
     return [reads, t('{provider} then improves it once.', { provider: writer }),
       consens ? t('Uses your daily allowance and {provider} limit.', { provider: writer }) : t('Each uses its own limit.')];
   }
 
   function drawCheckerSource(select, state, checker, source) {
-    const { planChecker } = window.App;
-    given(renderBackRow(select, state, window.App.t('{provider} checks', { provider: source.name }), 'checker', select, `checker:${source.id}`));
+    const { planChecker, connect, t } = window.App;
+    given(renderBackRow(select, state, t('{provider} checks', { provider: source.name }), 'checker', select, `checker:${source.id}`));
     const agreed = planChecker.agreed(source.id);
     const place = el('div', 'model-picker-plan-head model-picker-checker-words');
     state.menu.append(place);
-    const side = source.plan && window.App.connect.side(source.plan);
-    const part = side && side.parts.find(item => item.device.id === window.App.connect.composer().device);
+    const side = source.plan && connect.side(source.plan);
+    const part = side && side.parts.find(item => item.device.id === connect.composer().device);
     if (source.why && source.why.kind !== 'offline' && (source.models.length || part?.help || !source.plan)) place.append(statusLine('off', source.why.kind === 'limited' ? source.hint : source.why.words.replace(/\.$/, '')));
     if (part?.help) place.append(sideAction(select, state, 'Show how', part.help, 'checker-help'));
     if (source.plan && !source.models.length) {
@@ -1565,7 +1565,7 @@
     // An own set is put together elsewhere: coming back, it still has to start.
     if (source.model && (!agreed || (preset === 'custom' && source.id === 'consens' && !current))) {
       const foot = el('div', 'model-picker-checker-start');
-      const button = el('button', 'connect-btn', window.App.t('Check with {model}', { model: source.model.label }));
+      const button = el('button', 'connect-btn', t('Check with {model}', { model: source.model.label }));
       button.type = 'button';
       button.dataset.focusKey = 'checker-start';
       button.addEventListener('click', event => {
@@ -2133,7 +2133,7 @@
       run: () => (planChecker.agreed(source.id) && !["away", "gone"].includes(source.state) ? planChecker.start(source.id) : sheet(source)),
     }));
     const children = [
-      ...(checker.known ? [{ title: t("Check answers"), checked: checker.on, run: () => planChecker.turn(!checker.on) }] : []),
+      ...(checker.known ? [{ title: t("Check answers"), detail: checker.apart || "", checked: checker.on, run: () => planChecker.turn(!checker.on) }] : []),
       { section: true, children: rows },
     ];
     const source = checker.all.find(item => item.id === checker.id);

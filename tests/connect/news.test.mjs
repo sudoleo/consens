@@ -27,6 +27,22 @@ test("the end of an answer and a failure are told with the chat's id and one wor
   assert.deepEqual(news(server), [{ chat, kind: "done" }, { chat, kind: "failed" }]);
 });
 
+test("of one that is done it is told as well that its changes wait for the person", async (t) => {
+  const { server, app } = await setup(t);
+  const chat = await newChat(server);
+  let leaves = true;
+  app.runs.news.leaves = (id) => id === chat && leaves;
+  await server.ask("POST", "/agent", question(chat, "hi"));
+  await until(() => news(server).length === 1);
+  leaves = false;
+  await server.ask("POST", "/agent", question(chat, "hi"));
+  await until(() => news(server).length === 2);
+  leaves = true;
+  await server.ask("POST", "/agent", question(chat, "crash"));
+  await until(() => news(server).length === 3);
+  assert.deepEqual(news(server), [{ chat, kind: "done", left: true }, { chat, kind: "done" }, { chat, kind: "failed" }]);
+});
+
 test("a question is told once, and that it is answered; a Stop is no news", async (t) => {
   const { server } = await setup(t);
   const chat = await newChat(server);

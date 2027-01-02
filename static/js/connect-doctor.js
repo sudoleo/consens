@@ -225,7 +225,7 @@
     const switching = row.repair === "chatgpt.switch";
     const working = switching && current.device?.providers?.chatgpt?.busy;
     if (working && row.key !== "doctor.provider_busy") words.append(el("p", "", App.connectDetail("chatgpt", "provider_busy")));
-    const label = switching && current.device?.installs < 3 ? "" : actionLabel(row);
+    const label = switching && (current.device?.installs < 3 || current.device?.installs >= 4 && !current.device.localCheck) ? "" : actionLabel(row);
     if (label) {
       const act = button(t(label), () => repair(current, row, node));
       act.disabled = current.busy || Boolean(working);
@@ -412,7 +412,7 @@
     if (action === "manual" || row.key === "doctor.update_manual") return guide(run, row, node, "Use the original installer or package manager on the computer, then check again.", plan);
     if (plan === "claude" && ["login", "switch"].includes(action)) return guide(run, row, node, "Open Claude Code on this computer and sign in with a paid plan. To change accounts, use /login there.", plan);
     if (plan === "gemini" && action === "switch") return guide(run, row, node, "On this computer, sign out in Antigravity CLI, then sign in with the other account.", plan);
-    if (plan === "chatgpt" && action === "switch" && !await App.confirmConnectSwitch(run.device.name)) return;
+    if (plan === "chatgpt" && action === "switch" && !await App.connectSetup.confirmSwitch(run.device.name)) return;
     await post(run, row.repair, action ? plan : row.id, row.target);
   }
 

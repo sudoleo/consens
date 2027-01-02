@@ -191,7 +191,7 @@
     const base = projects.about(id)?.folder?.device || App.connect.chat(main?.id || "")?.device;
     const gone = App.connect.devices().filter(device => device.online === false), blind = lacks() && gone.length > 0;
     const off = gone.find(device => device.id === base) || (away.length ? computerOf(away[0]) : null) || (blind && gone.length === 1 ? gone[0] : null);
-    return { main, asks, halted, broken, news, quiet: quiet || (blind ? "long" : ""), off, blind, since: finished.length ? Math.max(...over.map(item => item.time)) : 0, working: running.map(task => at.get(task.id)), waiting: [...queued.map(task => at.get(task.id)), ...away], finished, others,
+    return { main, left: rest.some(item => App.taskRows.left(item.id)), asks, halted, broken, news, quiet: quiet || (blind ? "long" : ""), off, blind, since: finished.length ? Math.max(...over.map(item => item.time)) : 0, working: running.map(task => at.get(task.id)), waiting: [...queued.map(task => at.get(task.id)), ...away], finished, others,
       busy: items.some(item => works(item) || (item.state === "asking" && !App.connectTasks.rests(item.id)) || item.state === "away"),
       latest: [...rest.filter(item => tells(item) || item.updates.length).map(ended), ...items.filter(item => stands.has(item.id) && item.updates.length).map(posted)].sort((one, other) => other.time - one.time) };
   }
@@ -213,7 +213,7 @@
 
   const some = (count, one, many) => App.t(count === 1 ? one : many, { count: App.format.number(count) });
   // Null: nobody knows yet, and it will be said in a moment.
-  function sentence({ asks, working, waiting, finished, others, halted, broken, quiet, off, blind, since }) {
+  function sentence({ asks, working, waiting, finished, others, halted, broken, quiet, off, blind, since, left }) {
     // While something needs the person, the project chat at work is not worth a word.
     const needs = asks.length, busy = quiet === "soon" ? 0 : needs ? working.filter(item => !item.lead).length : working.length, count = App.format.number(busy);
     if (needs === 1 && asks[0].lead) return App.t("The project chat needs you");
@@ -233,6 +233,7 @@
       if (quiet) return App.t("Your computer isn’t reachable");
       return open ? App.t("Nothing is working right now") : "";
     }
+    if (left) return App.t("All done, changes waiting");
     // Rounded, because a day is an hour shorter or longer when the clocks change.
     const start = value => new Date(value).setHours(0, 0, 0, 0), days = Math.round((start(Date.now()) - start(since)) / 86400000);
     if (days <= 0) return App.t("All done since {time}", { time: App.format.time(since) });
@@ -360,7 +361,7 @@
     start.addEventListener("click", () => { chosen = openGroup() || chosen; App.connectTasks.begin(item.id); });
     const ways = element("div", "project-entry-ways");
     row.append(open, start, ways);
-    const made = { node: row, sign, name, time, line, words, start, ways, settle: null, react: null, state: null, pictures: "" };
+    const made = { changes: null, node: row, sign, name, time, line, words, start, ways, settle: null, react: null, state: null, pictures: "" };
     entries.set(keyFor(item), made);
     return made;
   }
@@ -388,7 +389,7 @@
     say(made.name, nameOf(item));
     dressLine(made, item, made.state === item.state);
     // The sentence above says the same moment.
-    const told = large && !found.asks.length && !found.busy && !found.others.length && item.time === found.since;
+    const told = large && !found.left && !found.asks.length && !found.busy && !found.others.length && item.time === found.since;
     say(made.time, works(item) || item.state === "away" || told ? "" : App.projectsPage.timeOf(item.time));
     row.classList.toggle("is-large", large);
     row.classList.toggle("is-long", large && made.words.textContent.length > LONG_WORDS);
@@ -404,6 +405,8 @@
       sign.classList.toggle("visually-hidden", fresh);
       sign.setAttribute("aria-label", App.t(running ? "Working" : "Done, not opened yet"));
     }
+    made.changes = App.taskRows.changes(made.changes, item.id, nameOf(item), !item.key?.startsWith("news ") && App.taskRows.left(item.id));
+    if (made.changes && made.changes.parentNode !== row) row.append(made.changes);
     dressWays(made, item, large);
     row.classList.toggle("is-plain", made.line.hidden);
     const pictures = works(item) ? [] : large ? item.shown : (item.shown || []).slice(-1), key = pictures.map(picture => picture.id).join(), kept = row.querySelector(".project-entry-pictures");

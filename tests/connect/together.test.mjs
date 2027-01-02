@@ -20,7 +20,7 @@ const live = (exchange) => frames(exchange.text()).findLast((frame) => frame.typ
 /** `page` signs whatever it sends, `server` is somebody who only has the account. */
 async function setup(t, options = {}) {
   const made = await granted(t, options);
-  const at = (access) => made.browser.at(made.server, { id: made.folder, access });
+  const at = (access) => made.browser.at(made.server, { id: made.folder, access, ...(access === "all" ? { consent: 2, follow_auto: true } : {}) });
   const read = (name) => (fs.existsSync(path.join(made.project, name)) ? fs.readFileSync(path.join(made.project, name), "utf8") : null);
   return { ...made, at, page: at("folder"), read, chat: await newChat(made.server) };
 }
@@ -76,7 +76,7 @@ test("a read-only helper shares the folder, never the editor's tools, also when 
 test("Full auto permits the editor's requests but cannot grant a reader a command or a host", async (t) => {
   const { browser, server, chat, folder } = await setup(t);
   const tasks = [true, false].map(read_only => ({ title: read_only ? "Check" : "Change", task: "allow host page", read_only }));
-  const project = { id: folder, access: "folder", auto: true };
+  const project = { id: folder, access: "folder", auto: true, consent: 2 };
   const { response } = last(await browser.send(server, "POST /agent", question(chat, `delegate ${JSON.stringify(tasks)}`, { project })));
   assert.match(response, /Check .*?allow=\{"action":"deny"\} host=\{"action":"deny"\} page=\{"action":"deny"\}/s);
   assert.match(response, /Change .*?allow=\{"action":"continue"\} host=\{"action":"continue"\} page=\{"action":"continue"\}/s);

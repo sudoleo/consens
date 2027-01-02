@@ -10,6 +10,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
+import { holdsKeys } from "./secrets.mjs";
 import { lies } from "./places.mjs";
 
 const SHELLS = /^(\/usr)?\/bin\/(ba|z|da)?sh$/;
@@ -104,6 +105,7 @@ function reads(command, folders, cwd) {
 function inside(folders, file, whole = true) {
   try {
     const real = fs.realpathSync.native(file);
+    if (holdsKeys(file) || holdsKeys(real)) return false;
     const stat = fs.statSync(real);
     return (whole || stat.isFile()) && !(stat.isFile() && stat.nlink > 1) && folders.some((folder) => lies(folder, real));
   } catch {

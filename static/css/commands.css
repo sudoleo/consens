@@ -1,6 +1,6 @@
 /* The command palette (command-palette.js), the "/" menu of the message
    field (composer-slash.js), the saved prompts' dialog (saved-prompts.js)
-   and the overview of the shortcuts (commands.js). One row in all of them:
+   and the overview of the shortcuts (shortcuts.js). One row in all of them:
    a name, and what belongs to it quiet beside it. */
 
 /* --- Palette ------------------------------------------------------------- */

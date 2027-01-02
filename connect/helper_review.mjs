@@ -148,15 +148,15 @@ export class HelperReviews {
     reading.finished.then(() => {
       run.helperReviews.delete(reading);
       const { agent_review: review } = store.findTurn(turn.chat_id, turn.id) || {};
-      if (!run.over) run.writer.reviewed(step, ["succeeded", "partial"].includes(review?.status) ? "succeeded" : "failed", { helper, label: check.label });
+      if (!run.over) run.writer.reviewed(step, ["succeeded", "partial"].includes(review?.status) ? "succeeded" : "failed", { helper, label: review?.audit?.reviewers?.[0]?.model.label || check.label });
     });
     return store.findTurn(turn.chat_id, turn.id);
   }
 
-  show(one, status) {
+  show(one, status, review) {
     const { call: { run }, helper, wanted: { check } } = one;
     if (!check || run.over) return;
-    run.writer.reviewed("review-" + helper.request, status, { helper, label: this.helpers.label(check.provider, check.model) });
+    run.writer.reviewed("review-" + helper.request, status, { helper, label: review?.audit?.reviewers?.[0]?.model.label || this.helpers.label(check.provider, check.model) });
   }
 
   async collect(child) {

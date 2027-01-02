@@ -67,8 +67,8 @@
     return App.connect.usage(device, plan).map(item => {
       const length = LENGTH[item.window];
       const row = { id: item.window, name: NAME[item.window], full: item.full };
-      // Refilled since the last state: the old number no longer holds.
-      if (item.over) return { ...row, over: true, full: "" };
+      // Refilled since the last state: the old number no longer holds. ChatGPT only says what there is with its next answer.
+      if (item.over) return { ...row, full: "", ...(plan === "chatgpt" ? { state: "none", lapsed: true } : { over: true }) };
       const resetsAt = Date.parse(item.resetsAt);
       const window = { left: item.share, at: at || now, resetsAt, length };
       const empty = old ? 0 : pace(window);
@@ -113,7 +113,7 @@
       const tariff = provider.plan.replace(/^\w/, letter => letter.toUpperCase());
       const rows = rowsOf(device, plan, at, old, now);
       // ChatGPT supplies a new reading only after another answer.
-      if (plan === "chatgpt" && rows.every(item => item.over)) rows.length = 0;
+      if (plan === "chatgpt" && rows.every(item => item.lapsed)) rows.length = 0;
       return { id: `${plan}:${device.id}`, plan, device: device.id, name: App.connect.PROVIDERS[plan].name,
         about: [tariff, list.length > 1 ? device.name : "", dated(rows) ? asOf(at, now) : ""].filter(Boolean).join(" · "),
         where: list.length > 1 ? device.name : "", old: old && rows.length ? asOf(at, now) : "", stale: old, at: rows.length ? at : 0, dated: Boolean(dated(rows)),
@@ -137,7 +137,7 @@
   }
 
   // The limit that ends first; one that is full again says nothing.
-  const tightest = rows => rows.filter(row => !row.over).sort((a, b) => a.share - b.share)[0] || null;
+  const tightest = rows => rows.filter(row => row.share >= 0).sort((a, b) => a.share - b.share)[0] || null;
 
   // What stands for a plan that answers the next message: its window that
   // ends first. `share` is null as long as nobody knows.

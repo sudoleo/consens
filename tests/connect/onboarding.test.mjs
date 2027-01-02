@@ -5,7 +5,7 @@ import { test } from "node:test";
 
 import { locate, writeJson } from "../../connect/paths.mjs";
 import { Providers, RealChatGPT, RealClaude } from "../../connect/providers/index.mjs";
-import { claudePrograms, claudeStatus } from "../../connect/providers/claude.mjs";
+import { claudePrograms, claudeSignedOut, claudeStatus } from "../../connect/providers/claude.mjs";
 import { PLAN_SCOPE } from "../../connect/providers/siwc.mjs";
 import { ClaudeInstaller, GeminiSignIn } from "../../connect/vendor.mjs";
 import { program, tempDir } from "./helpers.mjs";
@@ -43,7 +43,7 @@ test("Claude search includes both Homebrews, npm and both WinGet links without t
   assert.ok(paths.includes(path.join("/opt/homebrew/bin", "claude")) && paths.includes(path.join("/usr/local/bin", "claude")));
 });
 
-test("Claude is checked and signed into at the path saved by the terminal", posix, async t => {
+test("Claude is checked at the path saved by the terminal", posix, async t => {
   const fake = program(t, "claude", { auth: { loggedIn: false } });
   const command = path.join(fake.dir, "Büro O'Neil $HOME", "claude");
   fs.mkdirSync(path.dirname(command));
@@ -65,10 +65,12 @@ test("missing Claude Code, Free, API billing and a signed-out user have distinct
     [{ loggedIn: false, loginExpiresAt: "2001-02-03T00:00:00Z" }, "login_expired"],
     [{ loggedIn: true, authMethod: "api_key" }, "claude_api"],
     [{ loggedIn: true, authMethod: "console" }, "claude_api"],
-    [{ loggedIn: true, authMethod: "unknown" }, "signed_out"],
+    [{ loggedIn: true, authMethod: "unknown" }, "claude_plan_unknown"],
+    [{ loggedIn: true, authMethod: "claude.ai" }, "claude_plan_unknown"],
   ]) {
     fake.set({ auth });
     assert.equal((await claudeStatus(fake.command)).detail, detail);
+    assert.equal(await claudeSignedOut(fake.command), auth.loggedIn === false);
   }
   const driver = new RealClaude({ paths: temporary(t), find: async () => null });
   assert.equal((await driver.look()).detail, "claude_missing");
@@ -94,7 +96,10 @@ for (const refused of [true, false]) test("Other account starts clean and cancel
   states.length = 0;
   await plans.login();
   assert.deepEqual([query.client_id, query.login_hint, query.id_token_hint], ["dynamic_agent_client", undefined, undefined]);
-  assert.deepEqual([states[0].state, states[0].detail, states[0].account, states[0].models], ["signing_in", "", "", []]);
+  const { pending, ...visible } = states[0];
+  assert.ok(pending);
+  if (refused) assert.deepEqual([visible.state, visible.detail, visible.account, visible.models], ["signing_in", "", "", []]);
+  else assert.deepEqual(visible, before);
   if (!refused) {
     const { attempt, ...kept } = plans.states.chatgpt;
     assert.equal(attempt.result, "canceled");
@@ -145,7 +150,7 @@ test("an empty model list replaces a stale one and is checked again on the next 
   }
 });
 
-test("the end or limit of a previous answer cannot redisplay the old account during a switch", async t => {
+test("a previous answer can still change the limit on the active account during a switch", async t => {
   const driver = { marks: () => "", login: async tell => {
     tell("signing_in");
     plans.outcome("chatgpt", { k: "done" });
@@ -155,7 +160,7 @@ test("the end or limit of a previous answer cannot redisplay the old account dur
   const { plans, states } = watch(t, "chatgpt", driver);
   plans.set("chatgpt", { state: "ready", account: "old", models: [{ id: "gpt-test" }] });
   await plans.login();
-  assert.deepEqual(states.map(s => [s.state, s.account]), [["ready", "old"], ["signing_in", ""], ["limited", "old"]]);
+  assert.deepEqual(states.map(s => [s.state, s.account]), [["ready", "old"], ["ready", "old"], ["limited", "old"], ["limited", "old"]]);
   assert.ok(states.at(-1).resets_at > Date.now());
 });
 
@@ -384,4 +389,12 @@ test("a broken Claude link stays untouched with an actionable explanation", posi
   fs.symlinkSync(path.join(home, "missing"), installer.target);
   await assert.rejects(installer.install(), { code: "claude_broken" });
   assert.ok(fs.lstatSync(installer.target).isSymbolicLink());
+});
+
+test("Claude status remains signed in when the models cannot confirm the account", posix, async t => {
+  const fake = program(t, "claude", { auth: { loggedIn: true, authMethod: "claude.ai", subscriptionType: "pro" }, account: {} });
+  const driver = new RealClaude({ paths: temporary(t), find: async () => ({ command: fake.command }) });
+  driver.accounts.seal = async () => "";
+  const result = await driver.look();
+  assert.deepEqual([result.state, result.detail, result.models], ["ready", "claude_models_unconfirmed", []]);
 });

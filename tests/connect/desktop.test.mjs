@@ -62,7 +62,7 @@ async function app(t, { paired = false, server, pages = account, home = tempDir(
   return { program, paths, server: line, told, opened, removed, is, at, started, last: () => told.at(-1) };
 }
 
-const confirm = (program, level) => program.receive(`confirm ${level} ${program.attempt.id}${level === "all" ? " confirmed" : ""}`);
+const confirm = (program, level) => program.receive(`confirm ${level} ${program.attempt.id}${level === "all" ? " confirmed-2" : ""}`);
 const where = (address) => Object.fromEntries(new URL(address).searchParams);
 const local = (address, target, headers = {}) => new Promise((resolve, reject) => {
   http.get({ host: "127.0.0.1", port: where(address).port, path: target, headers }, (response) => {
@@ -132,6 +132,9 @@ test("connecting grants what the person chose there, to the browser they came fr
   const one = await app(t, { pages });
   assert.equal((await connect(one, "all")).browser, "Safari, Mac");
   assert.deepEqual([access(one).most, access(one).devices.map(({ id }) => id)], ["all", [browser.id]]);
+  assert.equal(access(one).consent, 2);
+  one.program.access.load();
+  assert.equal(one.program.access.fullAuto, true);
   assert.ok(!fs.readFileSync(one.paths.device, "utf8").includes(key.spki));
   await one.program.receive("disconnect");
   await one.is("disconnected");
@@ -787,6 +790,7 @@ test("the window declines the named code and cannot answer the next attempt", as
   assert.notEqual(old, next);
   one.program.receive(`confirm all ${old} confirmed`);
   one.program.receive(`decline ${old}`);
+  one.program.receive(`confirm all ${next} confirmed`);
   one.program.receive(`confirm all ${next}`);
   one.program.receive("confirm all");
   assert.equal(one.program.attempt?.step, "confirm");
@@ -862,6 +866,22 @@ test("the app does not take a running reply or an unknown legacy status without 
     assert.equal(await one.program.start(), false);
     assert.deepEqual([one.removed.length, stopped, one.program.is("adopt")], [0, 0, false]);
   }
+});
+
+test("closing the requested desktop access window reports cancellation to the page", async t => {
+  const one = await app(t, { paired: true });
+  await one.is("ready");
+  const { access, api } = one.program.app;
+  const status = () => JSON.parse(api.shownAccess({ query: new URLSearchParams() }).body).access_window;
+  access.ask("access");
+  await one.program.person({ do: "decline" });
+  assert.equal(status(), "cancelled");
+  assert.equal(access.fullAuto, false);
+  access.ask("access");
+  await one.program.person({ do: "grant", level: "all", consent: 2, confirmed: true, device: access.device });
+  access.load();
+  assert.equal(access.fullAuto, true);
+  assert.equal(status(), "ready");
 });
 
 test("old shell commands cannot confirm a new pairing or increase its access", async t => {

@@ -53,13 +53,14 @@ const WORDS = {
   login_unavailable: "Nobody can log in there from here.",
   busy: "A question is already open at the computer.",
   declined: "This was declined at the computer.",
+  paused: "Please wait before asking again.",
   task_unknown: "This task does not exist any more.",
   run_unknown: "This run is not on the computer any more.",
   run_unreadable: "Nothing of this run can be read.",
   too_many: "There are as many tasks as this computer keeps.",
   tasks_full: "All the tasks together are too long.",
   time_over: "This time is over.",
-  task_changed: "This task was changed meanwhile.",
+  task_changed: "Reopen the task and try again.",
   not_saved: "This could not be written down on the computer yet.",
   chat_gone: "The chat of this task was deleted.",
   chat_damaged: "A file of this task’s chat is damaged.",
@@ -90,7 +91,9 @@ export const keyed = (chat) => chat?.keyed === true || (chat?.project || OWN).ac
 /** A chat's project as the page gets it: never with its path, with whether the next message has to be signed, whether Full auto is on (runs.mjs `auto`) and whether the person allowed the cloud computer in it (cloud.mjs). */
 export const publicProject = (chat) => {
   const { id, name, access } = chat?.project || OWN;
-  return { id, name, access, ...(keyed(chat) ? { keyed: true } : {}), ...(chat?.allowed?.auto ? { auto: true } : {}), ...(chat?.allowed?.cloud ? { cloud: true } : {}), ...(access !== "own" && (chat?.twin || chat?.apart) ? { copy: true, ...(chat.twin?.tree ? { tree: true } : {}) } : {}) };
+  // A chat that includes unsigned messages cannot follow the default.
+  const off = chat?.autoOff || (chat?.turn_count && chat.signed !== true && !chat.allowed?.auto);
+  return { id, name, access, ...(keyed(chat) ? { keyed: true } : {}), ...(off ? { auto_off: true } : access === "own" ? {} : chat?.allowed?.auto?.consent === 2 ? { auto: true } : chat?.allowed?.follow?.consent === 2 ? { follow_auto: true } : {}), ...(chat?.allowed?.cloud ? { cloud: true } : {}), ...(access !== "own" && (chat?.twin || chat?.apart) ? { copy: true, ...(chat.twin?.tree ? { tree: true } : {}) } : {}) };
 };
 
 export class Access {
@@ -138,6 +141,11 @@ export class Access {
     const list = (value, good) => (Array.isArray(value) ? value.filter((entry) => entry && typeof entry === "object" && good(entry)) : []);
     this.known = {
       ...EMPTY, connection: typeof found?.connection === "string" ? found.connection : "", most: LEVELS.includes(found?.most) ? found.most : "",
+      // Only a choice made with an explicit confirmation covers every chat.
+      consent: found?.consent === 2 ? 2 : 0,
+      originals: list(found?.originals, entry => FOLDER_ID.test(entry.id) && typeof entry.at === "string"),
+      wholeConfirmed: found?.most === "all" && found.wholeConfirmed === true,
+      folderAuto: found?.most === "folder" && found.folderAuto === true,
       // A withdrawal followed by the same grant invalidates open confirmations.
       grantsVersion: typeof found?.grantsVersion === "string" ? found.grantsVersion : "",
       folders: list(found?.folders, ({ id, path: place }) => FOLDER_ID.test(id) && typeof place === "string" && path.isAbsolute(place)),
@@ -192,6 +200,43 @@ export class Access {
 
   get most() { return this.state.most; }
 
+  get fullAuto() {
+    const { most, wholeConfirmed, folderAuto, consent } = this.state;
+    if (consent !== 2) return false;
+    return (most === "all" && wholeConfirmed === true) || (most === "folder" && folderAuto === true);
+  }
+
+  turnOff() {
+    this.save(() => ({ folderAuto: false, wholeConfirmed: false, consent: 2 }));
+    this.onLess();
+  }
+
+  /** The original may change only on the same connection, with the same folder and signing device. */
+  original(id) {
+    const { originals = [], grantsVersion, devices } = this.state;
+    const grant = originals.find(one => one.id === id);
+    if (!grant || grant.version !== grantsVersion || !devices.some(one => one.id === grant.device)) return false;
+    const folder = this.folder(id, "all");
+    return Boolean(folder && this.usable(folder) && sameFolder(grant.at, identityOf(folder.path)));
+  }
+
+  originalToken(id) {
+    return this.original(id) ? this.state.originals.find(one => one.id === id)?.token || "" : "";
+  }
+
+  setOriginal(id, device) {
+    this.save(({ originals = [], grantsVersion, devices }) => {
+      const kept = originals.filter(one => one.id !== id);
+      if (device) {
+        const folder = this.folder(id, "all");
+        if (!this.grants("folder") || !folder || !this.usable(folder) || !devices.some(one => one.id === device)) no(409, "access_denied");
+        kept.push({ id, device, token: randomBytes(16).toString("hex"), at: identityOf(folder.path), version: grantsVersion });
+      }
+      return { originals: kept };
+    });
+    if (!device) this.onLess();
+  }
+
   /** What is switched on of the person's own skills and servers, each with the print it had then (extras.mjs). */
   get tools() { return this.state.tools; }
 
@@ -206,7 +251,8 @@ export class Access {
     const known = devices.find(({ id }) => id === key);
     const waiting = this.asked().find(({ id }) => id === key);
     return {
-      most, asking: this.asking, now: this.now(), folders: listed.map((folder) => this.publicFolder(folder, listed)),
+      most, setup_commands: true, consent: 2, full_auto: this.fullAuto, ...((most === "all" || this.state.folderAuto) && !this.state.consent ? { needs_consent: true } : {}),
+      originals: (this.state.originals || []).filter(({ id }) => this.original(id)).map(({ id }) => id), asking: this.asking, now: this.now(), folders: listed.map((folder) => this.publicFolder(folder, listed)),
       chosen: chosen && folders.some(({ id, removed }) => id === chosen.id && !removed) ? chosen : null, commands,
       key: { id: key, state: known ? "allowed" : waiting ? "waiting" : "unknown", code: waiting?.code || "" },
       devices: [
@@ -254,14 +300,46 @@ export class Access {
   asked() {
     const now = this.clock();
     for (const [id, { at }] of this.waiting) if (now - at > AWAY || now < at - WINDOW) this.waiting.delete(id);
-    if (this.question && now - this.question.at > WAIT) this.question = null;
+    if (this.question && now - this.question.at > WAIT) {
+      if (this.question.what === "access") this.windowStatus = "timeout";
+      this.question = null;
+    }
     return [...this.waiting.values()];
   }
 
   /** Twice no is an answer. After that, nobody makes windows pop up here for an hour. */
+  get retry() {
+    const now = this.clock();
+    const lately = this.state.declined.filter(at => now - at < QUIET && at <= now);
+    if (lately.length >= 2) return Math.min(...lately) + QUIET;
+    return this.pauseUntil > now ? this.pauseUntil : 0;
+  }
+
   mayAsk() {
-    const lately = this.state.declined.filter((at) => this.clock() - at < QUIET && at <= this.clock());
-    if (lately.length >= 2) no(409, "declined");
+    const retry = this.retry;
+    if (retry) no(409, retry === this.pauseUntil ? "paused" : "declined", { retry, now: this.clock() });
+  }
+
+  unanswered(question) {
+    if (this.question !== question) return;
+    this.question = null;
+    const now = this.clock();
+    this.missed = [...(this.missed || []).filter(at => now - at < 10 * 60_000), now];
+    if (this.missed.length >= 3) {
+      this.pauseUntil = now + 60_000;
+      this.missed = [];
+    }
+    this.onChange();
+  }
+
+  restrict() {
+    this.save(({ most }) => {
+      if (!above(most, "own")) no(409, "access_denied");
+      return { most: "own", wholeConfirmed: false, folderAuto: false, grantsVersion: randomBytes(16).toString("hex") };
+    });
+    if (["access", "folder"].includes(this.question?.what)) this.question = null;
+    this.onLess();
+    this.onChange();
   }
 
   ask(what) {
@@ -269,6 +347,7 @@ export class Access {
     this.asked();
     if (this.question) no(409, "busy");
     this.mayAsk();
+    if (what === "access") this.windowStatus = "open";
     this.question = { what, at: this.clock() };
     this.onChange();
     return what;
@@ -480,14 +559,19 @@ export class Access {
 
   // At the computer ---------------------------------------------------------
 
-  grant(level) {
+  grant(level, folderAuto, consent) {
     if (!LEVELS.includes(level)) return false;
     let less = false;
-    if (this.question?.what === "access") this.question = null;
-    this.save(({ most }) => {
+    this.save(({ most, folderAuto: before, wholeConfirmed }) => {
+      if (folderAuto !== undefined && (most !== "folder" || level !== "folder")) no(409, "access_denied");
       less = Boolean(most) && above(most, level);
-      return { most: level, declined: [], ...(less ? { grantsVersion: randomBytes(16).toString("hex") } : {}) };
+      const next = level === "folder" && folderAuto === true && consent === 2;
+      const whole = level === "all" && consent === 2;
+      less ||= (before && !next) || (wholeConfirmed && !whole);
+      return { most: level, consent: consent === 2 ? 2 : 0, wholeConfirmed: whole, folderAuto: next, declined: [], ...(less ? { grantsVersion: randomBytes(16).toString("hex") } : {}) };
     });
+    if (this.question?.what === "access") this.question = null;
+    this.windowStatus = "ready";
     if (less) this.onLess();
     return true;
   }
@@ -501,10 +585,10 @@ export class Access {
   }
 
   /** Only pairing calls this: from now on the file belongs to this connection. Whoever was approved under the old one has to ask again. */
-  begin(level, browser) {
+  begin(level, browser, consent) {
     const given = readBrowser(browser);
     const now = this.clock();
-    this.save(() => ({ most: LEVELS.includes(level) ? level : "", devices: given ? [{ ...given, added_at: now, used_at: now }] : [], tools: [], declined: [] }), { anew: true });
+    this.save(() => ({ originals: [], consent: consent === 2 ? 2 : 0, wholeConfirmed: level === "all" && consent === 2, folderAuto: false, most: LEVELS.includes(level) ? level : "", devices: given ? [{ ...given, added_at: now, used_at: now }] : [], tools: [], declined: [] }), { anew: true });
   }
 
   /** Resolves to "" when the folder was taken, or why not: "missing", "blocked", "remote". */
@@ -512,7 +596,9 @@ export class Access {
     const real = realFolder(given);
     if (!real) return "missing";
     if (blocked(real, { home: this.home, own: this.own })) return "blocked";
+    const pending = this.question;
     if (await remote(real)) return "remote";
+    if (pending?.what === "folder" && this.question !== pending) return "over";
     const now = this.clock();
     if (this.question?.what === "folder") this.question = null;
     this.save(({ folders, located }) => {
@@ -541,6 +627,7 @@ export class Access {
   /** No to the question for access or a folder, or to a browser by its id. */
   decline(id = "") {
     if (id ? !this.waiting.delete(id) : !this.question) return false;
+    if (!id && this.question.what === "access") this.windowStatus = "cancelled";
     if (!id) this.question = null;
     this.save(({ declined }) => ({ declined: [...declined, this.clock()].slice(-2) }));
     return true;
@@ -549,7 +636,7 @@ export class Access {
   /** Everything a window or a terminal shows, with the full paths that never leave this computer. */
   local() {
     return {
-      most: this.most, question: this.asked() && this.question ? this.question.what : "", commands: this.commands, tool: this.question?.tool || null,
+      most: this.most, full_auto: this.fullAuto, question: this.asked() && this.question ? this.question.what : "", commands: this.commands, tool: this.question?.tool || null,
       folders: this.state.folders.filter((folder) => !folder.removed).map(({ id, path: place }) => ({ id, path: plainText(place, 500) })),
       devices: this.state.devices.map(({ id, name }) => ({ id, name: plainText(name) })),
       waiting: this.asked().map(({ id, name, code }) => ({ id, name, code })),

@@ -57,8 +57,8 @@ export function stepOf(item) {
   return step;
 }
 
-/** What the model said last between its steps, for the page to pick its sentence from; "" for anything else. */
-export const saidIn = (item) => (item?.kind === "progress" && String(item.id).endsWith("/note") ? String(item.text || "").slice(0, SAID).toWellFormed() : "");
+/** What the model said last between its steps, for the page to pick its sentence from; "" for anything else, such as why something was refused (runs.mjs `blocked`). */
+export const saidIn = (item) => (item?.kind === "progress" && /^(?!blocked-).*\/note$/s.test(item.id) ? String(item.text || "").slice(0, SAID).toWellFormed() : "");
 
 /** The helpers of a turn, each once and as it is now: one that went on stands in several entries. */
 export const helpersOf = (turn) => [...new Map(turn.agent_activity.flatMap((item) => item.helpers || []).map((helper) => [helper.id || helper.request, helper])).values()];

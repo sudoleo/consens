@@ -6,6 +6,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { Coordination } from "../../connect/coordinate.mjs";
+import { taskMeta } from "../../connect/frames.mjs";
 import { MOST_TWINS } from "../../connect/projects.mjs";
 import { backup } from "./backups.mjs";
 import { checkoutText } from "./git_text.mjs";
@@ -17,11 +18,12 @@ const save = (files) => `save ${JSON.stringify(files)}`;
 const work = (steps, files, ...more) => `use ${JSON.stringify([["work", { steps, files }], ...more])}`;
 const git = (folder, ...args) => execFileSync("git", ["-c", "user.name=T", "-c", "user.email=t@example.org", ...args], { cwd: folder, stdio: "pipe" }).toString().trim();
 
-async function setup(t, { files = {}, prepare = () => {}, copied = false, ...options } = {}) {
+async function setup(t, { files = {}, prepare = () => {}, copied = false, direct = true, ...options } = {}) {
   const made = await granted(t, { letters: { settles: 0, again: 30 }, ...options });
   const { app, server, browser, folder, project, drivers } = made;
   for (const [name, text] of Object.entries({ "a.txt": lines(), ...files })) fs.writeFileSync(path.join(project, name), text);
   prepare(project);
+  if (direct) app.access.setOriginal(folder, browser.id);
   // As a copy from before there were worktrees, or of a project that can have none.
   if (copied) {
     app.runs.projects.copies.worktrees = false;
@@ -396,6 +398,71 @@ test("an interrupted automatic copy is retried in isolation on the next message"
   assert.equal(read("retried.txt"), "ok");
 });
 
+test("only tasks begun and finished with the same project approval may deliver automatically", async t => {
+  const one = await setup(t, { direct: false });
+  const { app, folder, browser } = one;
+  await one.give([{ title: "First", task: save({ "first.txt": "copy" }) }]);
+  await one.quiet();
+  app.access.setOriginal(folder, browser.id);
+  assert.equal(app.runs.projects.brings(one.named("First")), false);
+  await one.give([{ title: "Second", task: save({ "second.txt": "project" }) }]);
+  await one.quiet();
+  assert.deepEqual([one.read("first.txt"), one.read("second.txt")], [null, "project"]);
+  app.access.setOriginal(folder, "");
+  app.access.setOriginal(folder, browser.id);
+  assert.equal(app.runs.projects.brings(one.named("Second")), false);
+});
+
+test("a task whose changes stay in its copy says so wherever it is done, until they are taken over or discarded", async (t) => {
+  const one = await setup(t, { direct: false });
+  const { app, browser, server, folder } = one;
+  await one.give([{ title: "Mine", task: save({ "a.txt": lines({ 2: "two" }), "new.txt": "n\n" }) }, { title: "Looks", task: "hello" }]);
+  await one.quiet();
+  const { id } = one.named("Mine"), entry = (title) => taskMeta(one.named(title)), said = [];
+  app.runs.tasks.listed = (chat) => said.push(chat);
+  assert.deepEqual([one.read("new.txt"), entry("Mine").state, entry("Mine").left, one.named("Mine").left.files], [null, "done", true, 2]);
+  // Nothing waits where nothing was changed.
+  assert.deepEqual([entry("Looks").state, entry("Looks").left], ["done", undefined]);
+  assert.match(one.reports().find((text) => text.includes('"Mine"')), /2 files it changed there are not in the project until the person takes them over in that chat\./);
+  assert.match(one.reports().find((text) => text.includes('"Looks"')), /changed nothing|no file/i);
+  assert.deepEqual([app.coordination.leaves(id), app.coordination.leaves(one.main), app.coordination.leaves(one.named("Looks").id)], [true, true, false]);
+
+  const at = browser.at(server, { access: "all", id: folder }), post = (way, body) => at.ask("POST", `/agent/chats/${id}/copy/${way}`, body);
+  await post("take", { paths: ["new.txt"] });
+  assert.deepEqual([one.read("new.txt"), entry("Mine").left], ["n\n", true]);
+  const { json } = await post("take", {});
+  assert.deepEqual([one.read("a.txt"), entry("Mine").left, app.coordination.leaves(one.main)], [lines({ 2: "two" }), undefined, false]);
+  assert.ok(said.includes(id), "the pages hear of it");
+  // Taken back it waits again, and with the copy it is gone for good.
+  await post("back", { take: json.taken?.id || one.named("Mine").takes.at(-1).id });
+  assert.deepEqual([one.read("a.txt"), entry("Mine").left], [lines(), true]);
+  said.length = 0;
+  const { json: { copy, seen } } = await post("drop", {});
+  assert.equal((await post("drop", { sure: true, copy, seen })).status, 200);
+  await until(() => !one.named("Mine").twin);
+  assert.deepEqual([entry("Mine").left, said.includes(id)], [undefined, true]);
+});
+
+test("what waits for the person is not put aside after three days, and goes nowhere by itself", async (t) => {
+  const one = await setup(t, { direct: false });
+  const { app } = one;
+  await one.give([{ title: "Mine", task: save({ "new.txt": "n\n" }) }, { title: "Looks", task: "hello" }]);
+  await one.quiet();
+  const copies = ["Mine", "Looks"].map((title) => one.named(title).twin.folder);
+  let round = Date.parse(one.named("Mine").updated_at);
+  for (const days of [1.5, 0.1, 2, 0.1, 2, 0.1]) await app.runs.projects.outdated((id) => app.coordination.rests(id), async () => {}, round += days * 24 * 60 * 60_000);
+  assert.deepEqual(copies.map((folder) => fs.existsSync(folder)), [true, false]);
+  assert.deepEqual([taskMeta(one.named("Mine")).left, one.read("new.txt")], [true, null]);
+});
+
+test("where a copy cannot be compared nobody hears that its changes are in the project", async (t) => {
+  const one = await setup(t, { direct: false });
+  t.mock.method(one.app.runs.projects.copies, "changes", async () => { throw Object.assign(new Error("gone"), { code: "EIO" }); });
+  await one.give([{ title: "Mine", task: save({ "new.txt": "n\n" }) }]);
+  await one.quiet();
+  assert.deepEqual([one.named("Mine").left.files, taskMeta(one.named("Mine")).left], [null, true]);
+});
+
 test("what tasks made is in the project once their answers are over, also in the same file, and can be taken back", async (t) => {
   const one = await setup(t);
   const { app, drivers } = one;
@@ -478,6 +545,27 @@ test("a copy from a version that left it to the person's click stays theirs to t
   await one.say(old.id, "and now?");
   await one.quiet();
   assert.equal(one.read("old.txt"), null);
+});
+
+test("the copy of a task whose result waits for the person rests for as long as they like, and goes once it was taken over or is none", async (t) => {
+  const one = await setup(t, { direct: false }), { app, browser, server } = one, day = 24 * 60 * 60_000;
+  await one.give(["Taken", "Undone", "Waits"].map((title) => ({ title, task: save({ [`${title}.txt`]: title }) })));
+  await one.quiet();
+  const chats = ["Taken", "Undone", "Waits"].map((title) => one.named(title)), folders = chats.map(({ twin }) => twin.folder);
+  const there = () => folders.map((folder) => fs.existsSync(folder));
+  let round = Date.now();
+  // One copy is looked at each time, and the next ones soon after it.
+  const rests = async (days) => { for (let i = 0; i < chats.length + 1; i += 1) await app.runs.projects.outdated((id) => app.coordination.rests(id), async () => {}, round += (i ? 0.01 : days) * day); };
+  await rests(4);
+  assert.deepEqual([there(), chats.map(({ title }) => one.read(`${title}.txt`))], [[true, true, true], [null, null, null]]);
+  const ask = (chat, step, body) => browser.send(server, `POST /agent/chats/${chat.id}/${step}`, body);
+  const list = (await server.ask("GET", `/agent/chats/${chats[0].id}/changes`)).json;
+  const taken = await ask(chats[0], "copy/take", { names: list.files.map((file) => file.path) });
+  assert.equal(taken.status, 200, JSON.stringify(taken.json));
+  // The task itself took back what it had made.
+  fs.unlinkSync(path.join(folders[1], "Undone.txt"));
+  await rests(4);
+  assert.deepEqual([there(), one.read("Taken.txt")], [[false, false, true], "Taken"]);
 });
 
 test("somebody at work in the project folder holds up neither the task nor its result, and the changes follow by themselves", async (t) => {
@@ -667,7 +755,7 @@ test("work of the person that no Git has does not go because the copy was cleane
   assert.deepEqual(all(), [lines({ 3: "not committed", 9: "nine" }), "mine\n", null, "a plan\n", null]);
 });
 
-test("an old copy the project has all of makes room for the next one, and without room the task works in the project folder", async (t) => {
+test("an old copy the project has all of makes room for the next one, and without room the task waits", async (t) => {
   const one = await setup(t);
   await one.give([{ title: "Old", task: save({ "b.txt": "b\n" }) }]);
   await one.quiet();
@@ -677,13 +765,16 @@ test("an old copy the project has all of makes room for the next one, and withou
   await one.give([{ title: "New", task: "work" }]);
   await one.quiet();
   assert.deepEqual([one.app.store.get(id).twin, fs.existsSync(twin.folder), Boolean(one.named("New").twin)], [undefined, false, true]);
-  await one.say(id, "and now?");
+  assert.equal((await one.say(id, "and now?")).status, 409);
+  one.app.store.delete("0".padStart(32, "f"));
+  assert.equal((await one.say(id, "and now?")).status, 200);
+  assert.ok(one.app.store.get(id).twin);
   assert.match(one.drivers.claude.log.at(-1).text, /copy of the project was cleared away/);
   await fill(MOST_TWINS);
   const said = await one.give([{ title: "Third", task: "work" }]);
-  assert.match(said.frames.at(-1).data.response, /"Third"/);
+  assert.match(said.frames.at(-1).data.response, /no room for another copy/);
   await one.quiet();
-  assert.equal(one.named("Third").twin, undefined);
+  assert.equal(one.named("Third"), undefined);
 });
 
 test("room below the threshold is recovered even after several simultaneous admissions", async t => {
@@ -828,7 +919,7 @@ test("in a project with Git nothing is written by itself, not even where it can 
   for (let i = 0; i < MOST_TWINS; i += 1) one.app.store.save({ ...one.app.store.get(one.main), coordinates: undefined, orders: undefined, spree: undefined, id: i.toString(16).padStart(32, "f"), twin: { id: "0".repeat(16), folder: "/none" } });
   const said = await one.give([{ title: "Crowded", task: save({ "other.txt": "x" }) }]);
   await one.quiet();
-  assert.match(JSON.stringify(said.frames), /as many worktrees as it can/);
+  assert.match(JSON.stringify(said.frames), /no room for another copy/);
   assert.deepEqual([one.named("Crowded"), one.read("other.txt")], [undefined, null]);
   // Git's own folder lies elsewhere, which this program does not follow.
   const far = `${one.project}-git`;

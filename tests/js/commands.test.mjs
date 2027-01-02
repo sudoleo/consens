@@ -1,6 +1,6 @@
 /**
  * Commands by name: the palette (command-palette.js), the shortcuts
- * (commands.js), the "/" menu and arrow up (composer-slash.js), and the
+ * (commands.js, shortcuts.js), the "/" menu and arrow up (composer-slash.js), and the
  * saved prompts behind them (saved-prompts.js).
  */
 import { afterEach, expect, it, vi } from "vitest";
@@ -9,7 +9,7 @@ import { loadScripts } from "./helpers/appWindow.mjs";
 const contexts = [];
 afterEach(() => contexts.splice(0).forEach(ctx => ctx.window.close()));
 
-const FILES = ["static/js/app-core.js", "static/js/composer-keys.js", "static/js/chat-search.js", "static/js/commands.js", "static/js/saved-prompts.js", "static/js/command-palette.js", "static/js/composer-slash.js"];
+const FILES = ["static/js/app-core.js", "static/js/composer-keys.js", "static/js/chat-search.js", "static/js/commands.js", "static/js/shortcuts.js", "static/js/saved-prompts.js", "static/js/command-palette.js", "static/js/composer-slash.js"];
 const BODY = `<button id="newRunButton"></button><button id="bookmarkSearchTrigger"></button><button id="sideChatButton" hidden></button><button class="sidebar-toggle"></button>
   <div id="threadHistory"><p data-question="First?"></p><p data-question="Second?"></p></div><p id="threadAskText" data-question="Third?"></p>
   <div class="chat-input-container"><textarea id="questionInput"></textarea><button id="attachPromptsOption" hidden></button></div>`;

@@ -147,13 +147,12 @@ def test_an_answer_works_in_a_real_folder(browser, server, tmp_path):
         settled(menu)
         menu.locator('[data-key="all"]').click()
         assert person.sees(lambda now: now["question"]) == "access"
-        person.does("grant", level="all", confirmed=True)
-        expect(chip).to_have_count(0, timeout=10000)
-        page.locator("#attachTrigger").click()
-        option = page.locator("#attachPlaceOption")
-        expect(option).to_contain_text("Ganzer Computer")
-        option.click()
+        person.does("grant", level="all", confirmed=True, device=person.device, consent=2)
+        expect(chip).to_contain_text("Ganzer Computer", timeout=10000)
+        # With the button still there, the open menu follows the grant.
+        expect(chip).to_have_attribute("aria-expanded", "true")
         settled(menu)
+        expect(menu.locator('[data-key="auto"]')).to_have_attribute("aria-checked", "true")
         menu.locator('[data-key="choose"]').click()
         assert person.sees(lambda now: now["question"]) == "folder"
         person.does("folder", path=str(project))
@@ -210,7 +209,7 @@ def test_an_answer_works_in_a_real_folder(browser, server, tmp_path):
         expect(current.locator(".agent-hold-evidence-text")).to_have_text("git push", timeout=20000)
         read_as_seen(current)
         desk.shot("letzte-frage")
-        current.get_by_role("button", name="In diesem Chat nicht mehr fragen").click()
+        current.get_by_role("button", name="Full Auto für diesen Chat einschalten").click()
         expect(answer).to_contain_text('allow={"action":"continue"}', timeout=20000)
         expect(answer).to_contain_text("from the fake plan.", timeout=20000)
         sends(page, "allow host page")
@@ -230,7 +229,7 @@ def test_an_answer_works_in_a_real_folder(browser, server, tmp_path):
 
         # Turned down, the chat still takes nothing unsigned.
         page.evaluate("() => App.connectAccess.choose('own')")
-        expect(chip).to_have_text("Ohne Ordner")
+        expect(chip).to_have_text("Neuer Ordner")
 
         # Another device of the account: the same number here and there, then it may.
         phone = Device(browser, server, PHONE, pictures, "echt-handy")
@@ -278,10 +277,16 @@ def test_a_change_of_the_persons_own_in_the_way_is_named_before_and_kept_after(b
     desk = Device(browser, server, DESKTOP, pictures, "echt-eigenes")
     page, person = desk.page, None
 
-    def shots(name, at):
+    opener, panel = page.locator("#connectPanelButton"), page.locator("#connectPanel")
+
+    def shots(name, at, *, details=False):
         for width, height in ((1440, 900), (390, 844), (320, 568)):
             page.set_viewport_size({"width": width, "height": height})
             page.wait_for_timeout(350)
+            if details and opener.get_attribute("aria-expanded") == "false":
+                opener.click()
+            if details:
+                expect(at.locator(".agent-changes-kind").first).to_be_visible()
             at().evaluate("node => node.scrollIntoView({ block: 'start' })")
             page.wait_for_timeout(250)
             assert page.evaluate("() => document.documentElement.scrollWidth <= document.documentElement.clientWidth"), "nothing stands out at the side"
@@ -290,7 +295,7 @@ def test_a_change_of_the_persons_own_in_the_way_is_named_before_and_kept_after(b
 
     try:
         person = Person(server, tmp_path / "home", page.evaluate("() => App.connectSetup.newPairing()")["code"])
-        person.does("grant", level="all", confirmed=True)
+        person.does("grant", level="all", confirmed=True, device=person.device, consent=2)
         person.does("folder", path=str(project))
         for _ in range(100):
             page.evaluate("() => App.connect.load({ force: true })")

@@ -280,7 +280,7 @@ test("the chat's Full auto and standing network rights never widen a conditional
   const { project, app, id, change, at, server, browser, go } = await setup(t);
   head(project, B);
   const { chat } = await at(0, "done");
-  const auto = () => browser.send(server, `PATCH /chats/${chat}/auto`, { on: true });
+  const auto = () => browser.send(server, `PATCH /chats/${chat}/auto`, { on: true, consent: 2 });
   assert.equal((await auto()).status, 200);
   const current = app.store.get(chat);
   app.store.keep({ ...current, allowed: { ...current.allowed, hosts: ["example.org"] } });

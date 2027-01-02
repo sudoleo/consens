@@ -27,6 +27,8 @@ VIEWS = pytest.mark.parametrize("view", [DESKTOP, PHONE_DARK], ids=suffix)
 def chosen(source="other", **models):
     """The account's choice as an earlier visit left it."""
     lines = {"planChecker.v2": source, "planCheckerKnown.v1": source, **{f"planChecker{plan.capitalize()}.v1": model for plan, model in models.items()}}
+    if source == "consens":
+        lines["planCheckConfirmed.v1"] = "true"
     return "".join(f"localStorage.setItem('consensio.{key}', '{value}');" for key, value in lines.items())
 
 
@@ -155,11 +157,11 @@ def menu_level(page, *levels):
 TERMS = {
     "de": {"other": "Claude liest den Chat und prüft die Antwort. ChatGPT verbessert sie danach einmal. Beides zählt auf dein jeweiliges Limit.",
            "same": "ChatGPT liest den Chat noch einmal, prüft die Antwort und verbessert sie einmal. Das zählt auf dasselbe Limit wie die Antwort.",
-           "consens": "consens liest den Chat, nicht deine Dateien, und prüft die Antwort. ChatGPT verbessert sie danach einmal. "
+           "consens": "consens erhält den Chat bis zur jeweiligen Antwort und prüft sie ohne deine Dateien. ChatGPT verbessert sie danach einmal. "
                       "Zählt auf Tageskontingent und ChatGPT-Limit."},
     "en": {"other": "Claude reads the chat and checks the answer. ChatGPT then improves it once. Each uses its own limit.",
            "same": "ChatGPT reads the chat once more, checks the answer and improves it once. This uses the same limit as the answer.",
-           "consens": "consens reads the chat, not your files, and checks the answer. ChatGPT then improves it once. "
+           "consens": "consens receives the chat up to each answer and checks it without your files. ChatGPT then improves it once. "
                       "Uses your daily allowance and ChatGPT limit."},
 }
 
@@ -323,8 +325,11 @@ def test_native_plan_depth_and_reviewer(browser, phase4_server):
         page.wait_for_function("() => App.nativeNavigation.chatInFront() && snapshots.at(-1).surface === 'start'")
         key, rows = native_menu(page, "reviewers")
         assert rows[0]["title"] == "Antworten prüfen" and rows[0]["checked"]
+        assert not rows[0].get("detail")
         assert command(page, "choice", key=key, index=rows[0]["run"])
         assert not any(row.get("title") == "Modell und Stufe" for row in menu_items(native_menu(page, "model")[1]))
+        row = native_menu(page, "reviewers")[1][0]
+        assert (row["checked"], row["detail"]) == (False, "Geplante Aufgaben behalten ihren eigenen Prüfer.")
     finally:
         context.close()
 
@@ -362,6 +367,7 @@ def test_the_switch_shows_what_it_did(browser, phase4_server, view, own_models):
             snap(page, f"15-schalter-{'an' if on else 'aus'}-{own_models}-{place_of(view)}")
             page.evaluate("window.syncCustomModelPickers()")
             expect(switch).to_have_attribute("aria-checked", str(on).lower())
+            expect(menu.get_by_text("Scheduled tasks keep their own reviewer.", exact=True)).to_have_count(0 if on else 1)
             switch.click()
             expect(switch).to_be_focused()
             assert not switch.evaluate("el => el.matches(':focus-visible')"), "the ring is the keyboard's"
@@ -481,9 +487,12 @@ def test_a_computer_that_is_off_keeps_the_choice(browser, phase4_server, view): 
     try:
         computer.devices[0]["online"] = False
         page.evaluate("() => App.connect.load({ force: true })")
-        page.wait_for_timeout(800)
-        expect(page.locator(CHIP)).to_have_accessible_name("Opus 5.6 prüft die Antwort")
+        expect(page.locator(CHIP)).to_have_accessible_name("Claude prüft gerade nicht")
+        assert page.evaluate("App.planChecker.source()") == "other"
         snap(page, f"34-computer-aus-{suffix(view)}")
+        computer.devices[0]["online"] = True
+        page.evaluate("() => App.connect.load({ force: true })")
+        expect(page.locator(CHIP)).to_have_accessible_name("Opus 5.6 prüft die Antwort")
     finally:
         context.close()
 
@@ -597,6 +606,68 @@ def test_consens_checks_by_itself_once(browser, phase4_server, view):  # noqa: F
         assert len(computer.asked) == 1
         page.wait_for_timeout(900)
         snap(page, f"35-uneinig-{suffix(view)}")
+    finally:
+        context.close()
+
+
+@VIEWS
+def test_an_automatic_check_waits_for_its_confirmation(browser, phase4_server, view):  # noqa: F811
+    """The account chose consens before there was a confirmation. Nothing goes out, and the answer says why."""
+    computer = Along(mac())
+    context, page = open_app(browser, phase4_server, computer, view, language="de", before="".join(
+        f"localStorage.setItem('consensio.{key}', '{value}');" for key, value in
+        {"planChecker.v2": "consens", "planCheckerKnown.v1": "consens", "planCheckExplained.v1": "true"}.items()))
+    try:
+        pick(page, ASTRA)
+        open_models(page)
+        expect(page.locator(MENU).locator('[data-picker-level="checker"]')).to_contain_text("Nicht bestätigt")
+        menu_level(page, "checker")
+        expect(page.locator(MENU).locator(".model-picker-checker-note")).to_have_text("Die automatische Prüfung wartet auf deine Bestätigung.")
+        snap(page, f"41-bestaetigung-menue-{suffix(view)}")
+        close(page)
+        look(page)
+        chat = begin(page)
+        assert carried(page) is None
+        finish(page, computer, chat)
+        enable = page.locator("#agentAnswer").get_by_role("button", name="Automatische Prüfung einschalten", exact=True)
+        expect(enable).to_be_visible()
+        hint = page.locator("#agentAnswer .plan-check-hint")
+        expect(hint).to_have_text("Die automatische Prüfung wartet auf deine Bestätigung. consens erhält den Chat bis hierher und nutzt dein "
+                                  "Tageskontingent. Künftige Antworten gehen dann von selbst an consens.")
+        # A phone's innerWidth grows with content that is too wide: the view itself does not.
+        assert page.evaluate("document.documentElement.scrollWidth") <= view[0]
+        page.wait_for_timeout(900)
+        assert not computer.asked and not computer.marked
+        snap(page, f"42-bestaetigung-antwort-{suffix(view)}")
+        with page.expect_response(lambda response: response.url.endswith("/agent/connect/reviews")):
+            enable.click()
+        assert len(computer.asked) == 1
+        assert page.evaluate("[App.userSettings.get('plan_check_confirmed'), App.planChecker.source()]") == [True, "consens"]
+    finally:
+        context.close()
+
+
+@VIEWS
+def test_a_confirmed_check_says_why_it_did_not_begin(browser, phase4_server, view):  # noqa: F811
+    computer = Along(mac())
+    state, status = computer.state, {"chatgpt": "busy"}
+    computer.state = lambda: {**state(), "review_status": status}
+    context, page, _ = scene(browser, phase4_server, view, computer, choice="consens")
+    try:
+        finish(page, computer, begin(page))
+        reason = page.locator("#agentAnswer .plan-check-words")
+        expect(reason).to_contain_text("ausgelastet")
+        page.wait_for_timeout(900)
+        snap(page, f"43-ausgelastet-{suffix(view)}")
+        assert not computer.asked
+        status["chatgpt"] = "ready"
+        page.evaluate("App.connect.load({force:true})")
+        again = page.locator("#agentAnswer").get_by_role("button", name="Von consens prüfen lassen", exact=True)
+        expect(again).to_be_visible()
+        assert not computer.asked
+        with page.expect_response(lambda response: response.url.endswith("/agent/connect/reviews")):
+            again.click()
+        assert len(computer.asked) == 1
     finally:
         context.close()
 

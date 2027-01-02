@@ -15,6 +15,7 @@
  * The turns keep the ids they had. So when the person goes back to a chat the
  * conversation was carried from, only what is new there is added to it.
  */
+import { answerLabel, claudeName } from "./frames.mjs";
 import { keyed } from "./access.mjs";
 import { validModel } from "./policy.mjs";
 import { plainText, sumOf } from "./proof.mjs";
@@ -62,7 +63,10 @@ function readTurn(raw, now) {
   if (!record(raw) || !ID.test(raw.id) || !["completed", "failed"].includes(raw.status)) return null;
   const question = words(raw.question);
   if (!question.trim()) return null;
-  const model = validModel(raw.model_id) ? raw.model_id : "";
+  const model = typeof raw.model_id === "string" && validModel(planModel(raw.model_id).model || raw.model_id) ? raw.model_id : "";
+  const settings = { model_id: model, label: short(raw.label, 80) };
+  if ((!model || model.startsWith("plan:claude:")) && claudeName(raw.answered_model)) settings.answered_model = raw.answered_model;
+  settings.label = answerLabel(settings);
   const attachments = (Array.isArray(raw.attachments) ? raw.attachments : []).slice(0, FILES).map(readFile).filter(Boolean);
   const sources = (Array.isArray(raw.sources) ? raw.sources : []).slice(0, SOURCES).map(readSource).filter(Boolean);
   const at = moment(raw.created_at, now), names = readNames(raw.place_names);
@@ -70,7 +74,7 @@ function readTurn(raw, now) {
     schema_version: 1, id: raw.id, provider: planModel(model).provider || "consens", status: raw.status, brings: true, question, mode: "Agent", execution_mode: "agent",
     deep_search: false, selected_models: [model], consensus_model: model, created_at: at, updated_at: at, ...(raw.status === "completed" ? { completed_at: moment(raw.completed_at, at) } : { failed_at: at }),
     client_request_id: raw.id, assistant_response: words(raw.answer), agent_activity: [], agent_reasoning_truncated: false,
-    agent_settings: { model_id: model, label: short(raw.label, 80), reasoning_effort: "default", file_ids: attachments.map(({ id }) => id), selection: { model_id: model, reasoning_effort: "default" } },
+    agent_settings: { ...settings, reasoning_effort: "default", file_ids: attachments.map(({ id }) => id), selection: { model_id: model, reasoning_effort: "default" } },
     ...(attachments.length ? { attachments } : {}), ...(sources.length ? { sources } : {}),
     ...(Number.isInteger(raw.made_images) && raw.made_images > 0 && raw.made_images < 100 ? { made_images: raw.made_images } : {}), ...(names ? { place_names: names } : {}),
   };
@@ -88,7 +92,7 @@ export function readCarried(body) {
   // Where the conversation went on: the page says so there, with the way back.
   // `more`: not all of it fitted, the beginning stands only there.
   Object.assign(read.at(-1), { carried: { chat: from.chat, entry: from.entry, ...(from.more === true ? { more: true } : {}) } });
-  return { request, chat, after, turns: read, title: deriveTitle(typeof body.title === "string" ? body.title : ""), temporary: body.temporary === true };
+  return { request, chat, after, coordinates: body.coordinates === true, isolated: body.isolated === true, turns: read, title: deriveTitle(typeof body.title === "string" ? body.title : ""), temporary: body.temporary === true };
 }
 
 /** Whether this file of a carried message stays a name: this chat takes only what the person's browser has vouched for (`vouch`). */
@@ -105,14 +109,14 @@ export class Carried {
   }
 
   /** `signed`: the person's own browser vouches for it, as for a message (access.mjs `enter`). `more`: what else the chat is from its beginning (opened.mjs). */
-  begin({ request, title, temporary, turns }, signed, more = {}) {
+  begin({ request, title, temporary, turns, coordinates, isolated }, signed, more = {}) {
     const { store } = this.runs;
     const known = this.made(request);
     if (known) return known;
     const chat = store.create({ title, temporary });
     try {
       // `fresh`: nothing was asked here yet, so the first message still chooses the folder.
-      return this.add(chat, turns, { ...more, carried_by: request, fresh: true, signed });
+      return this.add(chat, turns, { ...more, autoOff: true, ...(coordinates ? { coordinates: true } : {}), ...(isolated ? { isolated: true } : {}), carried_by: request, fresh: true, signed });
     } catch (error) {
       store.delete(chat.id);
       throw error;
@@ -120,7 +124,7 @@ export class Carried {
   }
 
   /** Back in a chat it was carried from. Only where nothing has happened there since. */
-  goOn(id, { after, turns }, signed) {
+  goOn(id, { after, turns, coordinates, isolated }, signed) {
     const { store, running } = this.runs;
     const chat = store.get(id);
     if (chat.turns.at(-1) === turns.at(-1).id) return chat;
@@ -128,7 +132,8 @@ export class Carried {
     // It was to go on by itself with a question that has been answered since.
     this.runs.later?.drop(id);
     this.runs.fixer?.spoken(id, "moved");
-    return this.add(chat, turns, { signed: signed && chat.signed === true });
+    if (!chat.autoOff) this.runs.setAuto(id, false);
+    return this.add(store.get(id), turns, { signed: signed && chat.signed === true, ...(coordinates ? { coordinates: true } : {}), ...(isolated ? { isolated: true } : {}) });
   }
 
   add(chat, turns, more) {

@@ -42,7 +42,7 @@ const codex = (total, last, at = NOW - HOUR) => ({ type: "event_msg", timestamp:
 const opened = (model = "gpt-6.3-astra", more = {}) => [{ type: "session_meta", payload: { cwd: SECRET, ...more } }, { type: "turn_context", payload: { model, cwd: SECRET } }];
 const project = (home, name) => path.join(home, ".claude", "projects", "-Users-someone-Geheimprojekt", name);
 const rollout = (home, name = "rollout-1.jsonl", dir = "sessions/2026/12/26") => path.join(home, ".codex", dir, name);
-/** [plan, model, consens, long, fast, …parts, requests] */
+/** [plan, model, consens, long, fast, …parts, requests, 1M?] */
 const day = (answer) => answer.days.map(([, ...rest]) => rest);
 
 test("a request of Claude Code counts once, however many lines, files and looks it stands in", async (t) => {
@@ -54,6 +54,19 @@ test("a request of Claude Code counts once, however many lines, files and looks 
   assert.deepEqual(day(answer), [[0, "claude-opus-5-6", 0, 0, 0, 30, 300, 60, 30, 15, 3]]);
   assert.deepEqual(day(await counted(spent)), day(answer));
   assert.deepEqual(answer.sessions.filter(([days]) => days === 30), [[30, 0, 0, 2]]);
+});
+
+test("usage keeps explicitly reported 1M requests separate at the same model price, even for a review", async t => {
+  const { home, spent } = computer(t, ["claude"]);
+  const model = "claude-sonnet-5-6";
+  write(project(home, "a.jsonl"), [claude("m1", {}, { model }), claude("m2", {}, { model: model + "-20261101[1m]" })]);
+  spent.note("claude", model + "[1m]", [2, 0, 0, 0, 0]);
+  const answer = await counted(spent);
+  assert.deepEqual(day(answer).sort((a, b) => a[2] - b[2] || a.length - b.length), [
+    [0, model, 0, 0, 0, 10, 100, 20, 10, 5, 1], [0, model, 0, 0, 0, 10, 100, 20, 10, 5, 1, 1],
+    [0, model, 1, 0, 0, 2, 0, 0, 0, 0, 1, 1],
+  ]);
+  assert.deepEqual(answer.hours.map(row => [row[2], row[11], row[12]]), [[model, 1, undefined], [model, 1, 1], [model, 1, 1]]);
 });
 
 test("Codex says a state again without a new request, and an archived session is the same one", async (t) => {

@@ -7,6 +7,8 @@ import { realFolder, remote, within } from "./places.mjs";
 import { changedFiles } from "./workspace.mjs";
 
 const rulesOf = (folder) => projectRules(folder).map(({ name, text }) => "Project instructions from " + name + " (the person's instructions come first):\n" + text);
+// Only the auto decision follows the chat when it first binds to its folder.
+const retained = ({ allowed }) => allowed?.auto || allowed?.follow || allowed?.rests ? { connection: allowed.connection, auto: allowed.auto, follow: allowed.follow, rests: allowed.rests } : undefined;
 const refused = (reason) => ({ parts: [reason], failed: true });
 const TOOL = {
   name: "work_in_folder",
@@ -58,7 +60,7 @@ export class FolderTool {
       }
       const project = runs.access.locate(real, at, run.device);
       const chat = runs.store.get(run.chat);
-      const next = { ...chat, project, allowed: undefined, ...(busy ? { apart: "automatic" } : {}) };
+      const next = { ...chat, project, allowed: retained(chat), ...(busy ? { apart: "automatic" } : {}) };
       runs.store.save(next);
       run.place = { ...project, path: real };
       run.at = at;
@@ -111,14 +113,14 @@ export class FolderTool {
   /** Its own folder stays the one it works in. What it begins from now on works in the project. */
   lead(run, real, at) {
     const { runs } = this, project = runs.access.locate(real, at, run.device), chat = runs.store.get(run.chat);
-    const next = { ...chat, project, allowed: chat.allowed?.auto ? { auto: chat.allowed.auto } : undefined };
+    const next = { ...chat, project, allowed: retained(chat) };
     runs.store.save(next);
     run.place = { ...project, path: real };
     run.at = at;
     run.turn.agent_settings.project = publicProject(next);
     runs.tasks.listed(run.chat);
     return { parts: [
-      `The project folder is ${JSON.stringify(real)}. Chats you start from now on work in this project, each in a worktree or copy of its own. Read there what you need, and change nothing in it yourself: your own working folder stays the one you have. \`start_chat\` works at once, \`list_chats\` and \`merge_chat\` come with your next answer.`,
+      `The project folder is ${JSON.stringify(real)}. Chats you start from now on work in this project, each in a worktree or copy of its own. You can read it from your next answer. For changes use start_chat: your own working folder stays the one you have. \`start_chat\` works at once, \`list_chats\` and \`merge_chat\` come with your next answer.`,
       ...rulesOf(real),
     ] };
   }

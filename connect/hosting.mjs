@@ -84,6 +84,12 @@ export class Hosting {
     if (NAME.test(view)) this.views.close(view);
   }
 
+  stopFree(chat) {
+    for (const entry of this.running.active) {
+      if (entry.chat === chat && !entry.locked) void this.running.stop(entry.id, "access");
+    }
+  }
+
   async stop(chat, id) {
     this.find(chat, id);
     await this.running.stop(id, "stopped");
@@ -101,12 +107,15 @@ export class Hosting {
     const ground = this.runs.groundOf(chat);
     const { place, at } = ground;
     const { provider } = this.runs.store.get(chat);
-    if (!this.runs.commands(provider || "claude", place.access)) no(409, "not_allowed");
+    const rights = this.runs.rights({ place, chat });
+    const access = rights.access === "all" && entry.access !== "all" ? entry.access : rights.access;
+    if (rights.locked || !this.runs.commands(provider || "claude", access)) no(409, "not_allowed");
     const lies = identityOf(entry.folder);
     if (this.runs.lost({ chat, place, at, folder: entry.folder, lies })) no(409, "folder_gone");
-    const locked = place.access !== "all" && lockable(this.platform) && (entry.locked || entry.access === "all");
+    const locked = entry.locked || (access !== "all" && lockable(this.platform));
+    if (locked && !lockable(this.platform)) no(409, "not_allowed");
     try {
-      return this.running.again(id, { locked, access: place.access, folder: entry.folder, place, device: "", at, lies, apart: Boolean(place.path) && entry.folder !== place.path }).id;
+      return this.running.again(id, { locked, access, beside: entry.beside, folder: entry.folder, place, device: "", at, lies, apart: Boolean(place.path) && entry.folder !== place.path }).id;
     } catch (error) {
       return WORDS[error.code] ? no(409, error.code) : Promise.reject(error);
     }

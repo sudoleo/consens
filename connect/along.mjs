@@ -4,7 +4,7 @@
  * which of its notes the AI hears of while it works. Those are the rules of
  * consens' own agent (app/services/agent_review_feedback.py).
  */
-import { TOOLS } from "./frames.mjs";
+import { TOOLS, claudeAnswer } from "./frames.mjs";
 import { groundOf } from "./gate.mjs";
 import { UNKNOWN } from "./providers/index.mjs";
 import { alongInstructions, reviewMaterial } from "./review.mjs";
@@ -132,8 +132,9 @@ export function alongside(run, { runs, reviews, providers, room, wish, whose }) 
         run.session?.offerHints?.();
       }
     },
-    halt: ({ kind, entry, reason, quote }) => {
-      if (halted.has(entry) || !run.pause({ kind, reason, reviewer: name, ...shownStep(log, { entry, quote }) })) return;
+    halt: ({ kind, entry, reason, quote }, model) => {
+      const reviewer = check.provider === "claude" ? claudeAnswer(model, check.model, name) : name;
+      if (halted.has(entry) || !run.pause({ kind, reason, reviewer, ...shownStep(log, { entry, quote }) })) return;
       halted.add(entry);
       log.app(`You paused the work at step ${entry} (${kind}). The user decides whether it goes on.`);
     },

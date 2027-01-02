@@ -1,9 +1,7 @@
 // App.planCheckMenu: who checks this one answer (docs/connect.md
 // "Prüfer am Knopf"). One press on a row starts that check; the account's
-// choice for new answers stays as it is. plan-review.js has the button, knows
-// who can check now and starts it; plan-checker.js has the names and reasons.
-// Which AIs read it at consens is chosen one level down. That is the account's
-// one lineup, the same as beside the model.
+// choice for new answers stays as it is. plan-checker.js decides who can
+// check now. The answer keeps its own choice of model or lineup.
 (function () {
   "use strict";
   const App = window.App;
@@ -43,10 +41,11 @@
       : App.t("{count} independent AIs from different providers", { count: families.length });
   }
 
-  function whyNot(item, device) {
-    if (item.id === "consens" && item.state === "limited") return App.t("Used up until {time}", { time: App.tokenBudget.resetInfo().clock });
-    if (item.state !== "on") return item.state === "gone" ? item.title : item.hint;
-    return item.why?.words || App.t("The consens app on {computer} is out of date.", { computer: device.name });
+  function disclosure(parent, control) {
+    const hint = given(el("p", "reviewer-out", App.t(App.planReview.notice)));
+    hint.id = `reviewTerms-${crypto.randomUUID()}`;
+    control.setAttribute("aria-describedby", hint.id);
+    parent.append(hint);
   }
 
   function disclosure(parent, control) {
@@ -68,8 +67,8 @@
     return marks;
   }
 
-  function row(item, { can, run, device }) {
-    const able = can(item.id), consens = item.id === "consens";
+  function row(item, { run, device }) {
+    const able = item.state === "on", consens = item.id === "consens";
     const node = el("button", "bookmark-menu-item reviewer-row");
     node.type = "button";
     node.tabIndex = -1;
@@ -77,7 +76,8 @@
     const mark = el("span", "reviewer-mark");
     mark.setAttribute("aria-hidden", "true");
     mark.append(item.plan ? App.createModelMark(item.family) : el("span", "model-picker-consens-mark"));
-    const why = able ? "" : whyNot(item, device);
+    const why = able ? "" : item.id === "consens" && item.state === "limited" ? App.t("Used up until {time}", { time: App.tokenBudget.resetInfo().clock })
+      : item.state === "gone" ? item.title : item.hint;
     // A time is short enough for the column of the values.
     const brief = item.state === "limited";
     const value = brief ? why : able ? (consens ? allowance() : leftOf(item, device)) : "";
@@ -102,8 +102,8 @@
   function apart(item, asked) {
     const part = el("div", "reviewer-apart"), press = row(item, asked);
     part.append(press);
-    if (!press.hasAttribute("aria-disabled")) disclosure(part, press);
-    if (item.families?.length || item.state === "gone") {
+    if (item.state === "on") disclosure(part, press);
+    if (item.state === "on" || item.state === "gone") {
       const more = el("button", "reviewer-set");
       more.type = "button";
       more.tabIndex = -1;
@@ -124,6 +124,25 @@
   }
 
   // --- Who reads at consens ------------------------------------------------------
+
+  function lineup(asked) {
+    const { plan, check } = asked, wrote = App.connect.PROVIDERS[plan].family;
+    const picked = check.pick?.lineup?.comparison_models;
+    const on = picked ? Object.keys(picked) : App.planChecker.consensFamilies(null, plan);
+    return (App.modelPrefs || []).map(pref => {
+      const select = document.getElementById(pref.selectId), mine = pref.provider === wrote, chosen = !mine && on.includes(pref.provider);
+      const model = picked?.[pref.provider] || select?.value;
+      const option = Array.from(select?.options || []).find(item => item.value === model);
+      return { family: pref.provider, label: pref.label, model: App.getModelOptionLabel?.(option) || "", id: model, on: chosen,
+        why: mine ? App.t("Wrote this answer") : !model ? App.t("The model you chose is no longer there.")
+          : !chosen && on.length >= (App.runFamilyCap?.() ?? Infinity) ? App.t("No more than {count} at once", { count: on.length }) : "" };
+    });
+  }
+
+  function chooseFamily(asked, family) {
+    const models = lineup(asked).filter(item => item.id && (item.family === family ? !item.on : item.on));
+    asked.check.pick = { id: "consens", lineup: { comparison_models: Object.fromEntries(models.map(item => [item.family, item.id])) } };
+  }
 
   function familyRow(item, asked) {
     const node = el("button", "bookmark-menu-item reviewer-row reviewer-family");
@@ -146,7 +165,7 @@
     if (item.why) node.setAttribute("aria-disabled", "true");
     else {
       node.addEventListener("click", () => {
-        App.planChecker.chooseFamily(asked.plan, item.family, !item.on);
+        chooseFamily(asked, item.family);
         drawLineup(asked);
         menu.querySelector(`[data-family="${item.family}"]`)?.focus({ preventScroll: true });
       });
@@ -165,29 +184,40 @@
       turn(() => drawChoice(asked), { back: true });
       menu.querySelector(".reviewer-set")?.focus({ preventScroll: true });
     });
-    const families = App.planChecker.lineup(asked.plan), count = families.filter(item => item.on).length;
-    const foot = el("div", "reviewer-foot"), able = asked.can("consens") && count > 0;
+    const families = lineup(asked), count = families.filter(item => item.on).length;
+    const foot = el("div", "reviewer-foot"), able = asked.current("consens") && count > 0;
     if (!count) foot.append(el("p", "reviewer-out", "Choose at least one AI to check the answer."));
+    else if (!able) foot.append(el("p", "reviewer-out", "Choose another reviewer for this answer."));
     else {
       const go = given(el("button", "connect-btn is-small reviewer-go",
         App.t("Check with {model}", { model: count === 1 ? App.t("1 AI") : App.t("{count} AIs", { count }) })));
       go.type = "button";
       go.tabIndex = -1;
       go.setAttribute("role", "menuitem");
-      go.disabled = !able;
-      if (able) disclosure(foot, go);
+      disclosure(foot, go);
       go.addEventListener("click", () => {
         close({ focus: true });
         asked.run("consens");
       });
       foot.append(go);
     }
+    if (asked.choose && !able) {
+      for (const item of App.planChecker.byHand(asked.check)) {
+        if (!item.plan || item.state !== "on") continue;
+        const alternative = row(item, asked);
+        alternative.classList.add("reviewer-alternative");
+        alternative.querySelector(".reviewer-name").textContent = App.t("Have {provider} check this", { provider: item.name });
+        foot.append(alternative);
+      }
+    }
     menu.removeAttribute("aria-labelledby");
     menu.setAttribute("aria-label", App.t("consens checks with"));
     const rows = el("div", "reviewer-families"), top = menu.querySelector(".reviewer-families")?.scrollTop || 0;
     rows.setAttribute("role", "none");
     rows.append(...families.map(item => familyRow(item, asked)));
-    menu.replaceChildren(back, rows, foot);
+    if (asked.choose) {
+      menu.replaceChildren(el("p", "reviewer-head", "consens checks with"), rows, foot);
+    } else menu.replaceChildren(back, rows, foot);
     place();
     rows.scrollTop = top;
   }
@@ -196,7 +226,7 @@
     const head = el("p", "reviewer-head", "This time, check with");
     head.id = "reviewerHead";
     menu.setAttribute("aria-labelledby", head.id);
-    menu.replaceChildren(head, ...App.planChecker.byHand(asked).map(item => (item.id === "consens" ? apart : row)(item, asked)));
+    menu.replaceChildren(head, ...App.planChecker.byHand(asked.check).map(item => (item.id === "consens" ? apart : row)(item, asked)));
     place();
   }
 
@@ -214,20 +244,53 @@
     const up = under < menu.offsetHeight && over > under;
     menu.style.maxHeight = `${Math.max(up ? over : under, 200)}px`;
     // Its marks stand under the button's mark, unless the window ends before.
-    const edge = button.parentElement.querySelector(".plan-check-mark").getBoundingClientRect().left;
-    const inset = menu.querySelector(".reviewer-row > .reviewer-mark").offsetLeft;
+    const edge = button.parentElement.querySelector(".plan-check-mark")?.getBoundingClientRect().left ?? from.left;
+    const inset = menu.querySelector(".reviewer-row > .reviewer-mark")?.offsetLeft || 0;
     const left = Math.round(Math.max(8, Math.min(edge - inset, window.innerWidth - menu.offsetWidth - 8)));
     menu.style.left = `${left}px`;
     menu.style.setProperty("--popover-origin-x", `${Math.round(from.left + from.width / 2 - left)}px`);
     menu.style.top = `${Math.round(up ? from.top - gap - menu.offsetHeight : from.bottom + gap)}px`;
   }
 
-  function open(from, asked) {
+  // The composer may already belong to a different computer or writer.
+  function drawModels(asked) {
+    const { check, choose } = asked;
+    const all = App.planChecker.byHand(check), source = all.find(item => item.id === choose);
+    const head = el("p", "reviewer-head", App.t("Choose a reviewer"));
+    const rows = source.models.map(model => {
+      const node = el("button", "bookmark-menu-item reviewer-row");
+      node.type = "button";
+      node.tabIndex = -1;
+      node.dataset.model = model.id;
+      node.setAttribute("role", "menuitem");
+      const mark = el("span", "reviewer-mark");
+      mark.append(App.createModelMark(source.family));
+      node.append(mark, given(el("span", "reviewer-name", model.label)));
+      if (model.rejected) node.setAttribute("aria-disabled", "true");
+      else node.addEventListener("click", () => {
+        check.pick = { id: choose, model: model.id };
+        close({ focus: true });
+      });
+      return node;
+    });
+    menu.replaceChildren(head, ...rows, ...all.filter(item => item.state === "on").map(item => item.plan ? row(item, asked) : apart(item, asked)));
+    menu.setAttribute("aria-label", head.textContent);
+  }
+
+  function open(from, { choose, check, start }) {
+    const device = App.connect.devices().find(item => item.id === check.device);
+    const current = id => App.planChecker.byHand(check).find(item => item.id === id && item.state === "on");
+    if (!device || !from.isConnected || (choose && !App.planChecker.byHand(check).some(item => item.id === choose))) return;
+    const asked = { choose, check, plan: check.writer, device, current,
+      run(id) {
+        const picked = current(id);
+        if (picked) start(picked);
+      } };
     button = from;
     menu = el("div", "bookmark-menu reviewer-menu");
     menu.setAttribute("role", "menu");
     menu.tabIndex = -1;
-    drawChoice(asked);
+    if (!choose) drawChoice(asked); else if (choose === "consens") drawLineup(asked); else drawModels(asked);
     App.popover.register(menu, { close });
     App.popover.opened(menu, { trigger: button });
     App.popover.menuKeys(menu, { close, opener: () => button });
@@ -239,11 +302,12 @@
 
   function close({ focus = false } = {}) {
     if (!menu) return;
-    const old = menu;
+    const old = menu, row = button.closest(".plan-check");
     menu = null;
     button.setAttribute("aria-expanded", "false");
+    App.planReview.refresh();
     App.popover.leave(old, () => { App.popover.unregister(old); old.remove(); });
-    if (focus && button.isConnected) button.focus({ preventScroll: true });
+    if (focus) (button.isConnected ? button : row?.querySelector(".plan-check-press, .plan-check-more"))?.focus({ preventScroll: true });
   }
 
   document.addEventListener("pointerdown", event => {

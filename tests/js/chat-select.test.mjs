@@ -16,7 +16,7 @@ async function boot({ agreed = true, places = {}, plan = "", knows = true } = {}
   const server = { answer: (body) => ({ done: body.ids, missing: [], failed: [] }), status: 200 };
   const opened = vi.fn();
   const { window, document } = loadScripts([
-    "static/js/chat-list.js", "static/js/chat-projects.js", "static/js/connect-archive.js", "static/js/chat-select.js",
+    "static/js/chat-list.js", "static/js/chat-projects.js", "static/js/connect-archive.js", "static/js/connect-archive-work.js", "static/js/chat-select.js",
   ], {
     body: `<div class="sidebar active"><div id="bookmarksContainer">${IDS.map((id) =>
       `<div class="bookmark" data-id="${id}"><p role="button" tabindex="0">${id}</p><button class="bookmark-menu-button"></button></div>`).join("")}

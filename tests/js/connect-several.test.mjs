@@ -139,3 +139,19 @@ describe("App.connectSeveral.missing", () => {
     expect([copy.mock.calls.length, follow.mock.calls.length]).toEqual([1, 0]);
   });
 });
+
+it("version evidence: a live column, tab and choice update together when its helper names the model", () => {
+  const { window, first } = boot();
+  const app = window.App;
+  Object.assign(app.connectHelpers, { mark: () => "", sign: vi.fn(), keepTime: vi.fn(), line: () => "" });
+  app.agentActivity = { newestSentence: () => "" };
+  const answer = first.parentNode;
+  const view = { key: "test", several: [{ model_id: "plan:claude:opus", label: "Claude Opus 5.6" }], helpers: [] };
+  app.connectSeveral.render(answer, view);
+  expect(answer.querySelector(".several-label").textContent).toBe("Claude Opus");
+  app.connectSeveral.render(answer, { ...view, helpers: [{ id: TAKEN, label: "Claude Opus 5.7", answered_model: "claude-opus-5-7", state: "running" }] });
+  expect([...answer.querySelectorAll(".several-label")].map(node => node.textContent)).toEqual(["Claude Opus 5.7", "Claude Opus 5.7"]);
+  expect(answer.querySelector(".several-take").getAttribute("aria-label")).toContain("Claude Opus 5.7");
+  expect(answer.querySelector(".several-answer").getAttribute("aria-label")).toBe("Claude Opus 5.7");
+  window.close();
+});

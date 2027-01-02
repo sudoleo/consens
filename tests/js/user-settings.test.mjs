@@ -537,6 +537,103 @@ describe("sync with the account", () => {
     expect(server.calls.at(-1).auth).toBe("Bearer token-uid-b");
   });
 
+  it("confirms nothing for the next account before its own settings are there", async () => {
+    const server = fakeServer({ settings: { plan_check_confirmed: true, plan_check_read: true }, revision: 1 });
+    const { window, settings } = boot({ server });
+    await settings.start({ uid: UID, getToken: async () => "t" });
+    expect(settings.get("plan_check_confirmed")).toBe(true);
+    // The sign-in changes before the settings hear of it.
+    window.auth = { currentUser: { uid: OTHER } };
+    expect([settings.get("plan_check_confirmed"), settings.get("plan_check_read")]).toEqual([undefined, undefined]);
+    server.settings = {};
+    server.hold();
+    const ready = settings.start({ uid: OTHER, getToken: async () => "t" });
+    expect(settings.get("plan_check_confirmed")).toBeUndefined();
+    server.release();
+    await ready;
+    expect(settings.get("plan_check_confirmed")).toBeUndefined();
+  });
+
+  it("keeps what the next account confirms while its settings load", async () => {
+    const server = fakeServer({ settings: { plan_check_confirmed: true }, revision: 1 });
+    const { window, settings } = boot({ server });
+    await settings.start({ uid: UID, getToken: async () => "t" });
+    window.auth = { currentUser: { uid: OTHER } };
+    server.settings = {};
+    server.hold();
+    const ready = settings.start({ uid: OTHER, getToken: async () => "t" });
+    settings.set("plan_check_confirmed", true);
+    expect(settings.get("plan_check_confirmed")).toBe(true);
+    server.release();
+    await ready;
+    await settings.flush();
+    expect([settings.get("plan_check_confirmed"), server.settings.plan_check_confirmed]).toEqual([true, true]);
+  });
+
+  it.each([false, true])("keeps the last account's confirmations out also when another setting changes first (page read again: %s)", async again => {
+    const TASK = "f".repeat(32);
+    const server = fakeServer({ settings: { plan_check_confirmed: true, plan_check_read: true, plan_check_tasks: TASK }, revision: 1 });
+    const { window, settings, local } = open({ server });
+    const all = from => ["plan_check_confirmed", "plan_check_read", "plan_check_tasks"].map(name => from.get(name));
+    await settings.start({ uid: UID, getToken: async () => "t" });
+    expect(all(settings)).toEqual([true, true, TASK]);
+    window.auth = { currentUser: { uid: OTHER } };
+    Object.assign(server, { settings: {}, revision: 0 });
+    server.hold();
+    const ready = settings.start({ uid: OTHER, getToken: async () => "t" });
+    settings.set("run_mode", "compare");
+    expect(all(settings)).toEqual([undefined, undefined, undefined]);
+    if (again) {
+      const next = open({ server: fakeServer(), storage: { ...local } });
+      next.window.auth = window.auth;
+      const loaded = next.settings.start({ uid: OTHER, getToken: async () => "t" });
+      expect(all(next.settings)).toEqual([undefined, undefined, undefined]);
+      await loaded;
+      await next.settings.flush();
+      expect(all(next.settings)).toEqual([undefined, undefined, undefined]);
+    }
+    server.release();
+    await ready;
+    await settings.flush();
+    expect(all(settings)).toEqual([undefined, undefined, undefined]);
+    expect(server.settings).not.toHaveProperty("plan_check_confirmed");
+  });
+
+  // The record says whose the browser's values are, and it changes hands with the first own change.
+  it.each([[1, 0], [2, 0], [2, 3]])("knows which values are the new account's after the page was read again (times: %i, account revision %i)", async (times, revision) => {
+    const given = { [SYNC_KEY]: JSON.stringify({ owner: OTHER, pending: ["system_prompt"], base: 4 }),
+      "consensio.settingsSeeded": "1", systemPrompt: "From before.", runMode: "compare" };
+    const first = open({ server: fakeServer(), storage: given });
+    first.settings.start({ uid: UID, getToken: () => new Promise(() => {}) });
+    first.settings.set("run_mode", "agent");
+    let last = first;
+    for (let time = 1; time <= times; time += 1) {
+      const server = fakeServer({ revision });
+      last = { ...open({ server, storage: { ...last.local } }), server };
+      if (time < times) {
+        last.settings.start({ uid: UID, getToken: () => new Promise(() => {}) });
+        last.settings.set("claim_counts", false);
+      }
+    }
+    await last.start();
+    await last.settings.flush();
+    const own = { run_mode: "agent", ...(times > 1 ? { claim_counts: false } : {}) };
+    expect(last.server.settings).toEqual(own);
+    expect([last.settings.get("run_mode"), last.settings.get("system_prompt")]).toEqual(["agent", undefined]);
+    expect(Object.keys(record(last.local)).sort()).toEqual(["base", "owner", "pending"]);
+  });
+
+  it("keeps a guest's own values for the account they sign in with, also after the page was read again", async () => {
+    const first = open({ server: fakeServer(), storage: { systemPrompt: "Mine." } });
+    first.settings.start({ uid: UID, getToken: () => new Promise(() => {}) });
+    first.settings.set("run_mode", "agent");
+    const server = fakeServer();
+    const next = open({ server, storage: { ...first.local } });
+    await next.start();
+    await next.settings.flush();
+    expect(server.settings).toEqual({ run_mode: "agent", system_prompt: "Mine." });
+  });
+
   it("removes the account's settings from this browser on sign-out", async () => {
     const server = fakeServer({ settings: { run_mode: "compare", system_prompt: "Mine." }, revision: 1 });
     const { settings, start, events, local } = open({ server });

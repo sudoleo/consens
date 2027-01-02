@@ -1008,19 +1008,24 @@ def all_keys() -> list[Found]:
 
 
 def covered(current: i18n.Catalog, key: str) -> bool:
-    if key in current.exact or key in current.templates or key in current.values:
-        return True
-    if "{" not in key:
-        return current.lookup(key) is not None
-    return False
+    """A text needs an entry of its own. A pattern made for others finds it as
+    well and says nonsense: "{from} to {to}" turned "Sign in to ChatGPT" into
+    "Anmelden bis ChatGPT"."""
+    return key in current.exact or key in current.templates or key in current.values
+
+
+def browser_catalog(language: str = "de") -> i18n.Catalog:
+    """What the browser has: the long public pages and the mails stay on the server."""
+    return i18n.Catalog(i18n._read_entries(path for path in i18n._dictionary_files(language) if not i18n.server_only(path)))
 
 
 def missing(language: str = "de") -> dict[str, list[Found]]:
-    current = i18n.catalog(language) or i18n.Catalog({})
+    current, browser = i18n.catalog(language) or i18n.Catalog({}), browser_catalog(language)
+    scripts = set(script_files())
     grouped: dict[str, list[Found]] = {}
     seen: set[str] = set()
     for item in all_keys():
-        if item.key in seen or covered(current, item.key) or TAG_IN_VALUE in item.key:
+        if item.key in seen or TAG_IN_VALUE in item.key or covered(browser if item.source in scripts else current, item.key):
             continue
         seen.add(item.key)
         grouped.setdefault(item.source, []).append(item)

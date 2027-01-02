@@ -163,7 +163,7 @@ test("connected anew: the program before ends first, and under the app nothing i
   });
   assert.match(await type(["pair", "K7QXM-3PRTA"], []), /in der consens-App[^]*Nicht verbunden[^]*bleibt mit someone@example\.com verbunden/);
   state = "done";
-  assert.match(await type(["pair"], ["k7qxm 3prta"]), /in der consens-App[^]*Verbunden\./);
+  assert.match(await type(["pair"], ["k7qxm 3prta"]), /in der consens-App[^]*Fertig\./);
   assert.deepEqual(codes, ["K7QXM-3PRTA", "K7QXM-3PRTA"]);
   app.close();
   const installed = path.join(paths.home, "the-app.mjs");
@@ -528,8 +528,11 @@ test("an installer line keeps the same account and switches only after an explic
       return answers.shift() ?? null;
     },
   });
-  assert.equal(await line(), 0);
-  assert.equal(repairs.mock.callCount(), 1);
+  const worker = await listen(paths, { status: () => ({ pid: 3, device: old.id, online: true }) });
+  try {
+    assert.equal(await line(), 0);
+    assert.equal(repairs.mock.callCount(), 1);
+  } finally { await worker.close(); }
   pages["/connect/pair/inspect"] = { account: "next@example.com" };
   for (const answer of ["", "no", null]) {
     lines.length = 0;
@@ -640,11 +643,11 @@ test("only a fresh online worker of the paired device confirms the switch", asyn
 });
 
 test("a repaired installation can start its verified previous version for the new account", {
-  skip: !fs.existsSync("static/connect/consens-connect-1.17.17.mjs"),
+  skip: !fs.existsSync("static/connect/consens-connect-1.17.20.mjs"),
 }, async t => {
   const { paths, lines, run } = await switchInstaller(t, "process.exit(1)", async function () {
     const home = path.dirname(paths.home);
-    const child = spawn(process.execPath, ["static/connect/consens-connect-1.17.17.mjs", "work"], {
+    const child = spawn(process.execPath, ["static/connect/consens-connect-1.17.20.mjs", "work"], {
       env: { HOME: home, USERPROFILE: home, CONSENS_HOME: paths.home, CONSENS_FILES: paths.files, PATH: "" },
       stdio: "ignore",
     });

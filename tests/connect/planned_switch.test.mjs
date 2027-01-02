@@ -13,7 +13,7 @@ const pathOf = ({ chat, request }) => `POST /agent/chats/${chat}/requests/${requ
 
 for (const [model, move] of [["plan:claude:sonnet", false], [GPT, false], [GPT, true]]) {
   test(`a fresh run keeps its own question and helper when the next run changes to ${model}${move ? " in another folder" : ""}`, async (t) => {
-    const { app, plan, go, settled, change, only, browser, server, drivers, folder } = await planner(t);
+    const { app, plan, go, settled, change, only, browser, server, drivers, folder } = await planner(t, { most: "folder" });
     const { json: { task: { id } } } = await plan();
     go(MORNING);
     const { chat } = await settled("done");
@@ -74,11 +74,11 @@ for (const [model, move] of [["plan:claude:sonnet", false], [GPT, false], [GPT, 
 }
 
 test("Full auto after a scheduled model switch still denies a read-only helper the editor's command", async (t) => {
-  const { app, plan, go, settled, change, only, browser, server, drivers, folder } = await planner(t);
+  const { app, plan, go, settled, change, only, browser, server, drivers, folder } = await planner(t, { most: "folder" });
   const { json: { task: { id } } } = await plan({ project: { id: folder, access: "folder" } });
   go(MORNING);
   const { chat } = await settled("done");
-  assert.equal((await browser.send(server, `PATCH /chats/${chat}/auto`, { on: true })).status, 200);
+  assert.equal((await browser.send(server, `PATCH /chats/${chat}/auto`, { on: true, consent: 2 })).status, 200);
   const tasks = [
     { title: "Check", task: "allow", model: GPT, read_only: true },
     { title: "Change", task: "allow" },

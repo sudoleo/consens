@@ -47,7 +47,7 @@ def served(tmp_path, browser):
         {"ask": HOME, "answer": "Die Röstungen stehen auf der Startseite.", "steps": [{"command": "npm run build", "prints": "Seiten…\n", "output": "ok\n"}],
          "uses": [["show_pictures", {"pictures": [{"path": "roestungen.png"}, {"path": "startseite-handy.png", "title": "Am Handy"}, {"path": "startseite.png", "title": "Am Rechner"}]}]]},
         {"ask": PRIVACY, "answer": "Die Datenschutzseite ist auf dem neuesten Stand.", "asks": {"question": QUESTION, "options": ["Ja, stehen lassen", "Nein, entfernen"]}},
-        {"ask": REST, "answer": "Zwei Chats sind an der Arbeit.", "uses": [["start_chat", {"title": "Alte Fotos löschen", "task": PHOTOS}], ["start_chat", {"title": "Links im Fuß prüfen", "task": LINKS, "own_copy": True}]]},
+        {"ask": REST, "answer": "Zwei Chats sind an der Arbeit.", "uses": [["start_chat", {"title": "Alte Fotos löschen", "task": PHOTOS, "own_copy": False}], ["start_chat", {"title": "Links im Fuß prüfen", "task": LINKS, "own_copy": True}]]},
         {"ask": PHOTOS, "answer": "Zwölf Fotos sind gelöscht.", "asks": {"command": "rm -rf fotos/alt", "why": "Auf keiner Seite werden sie noch gezeigt."}},
         {"ask": LINKS, "answer": "Alle neun Links führen ans Ziel.", "asks": {"question": "Der Link zu Facebook geht nicht mehr. Soll er weg?", "options": ["Ja, weg damit", "Nein"]}},
         {"ask": MORE, "answer": "Mache ich."},
@@ -281,8 +281,11 @@ def test_leave_for_a_task_is_given_in_the_project_chat(browser, served):
     ask(page, LOOKED)
     ended(page, "Warenkorb und den Produktseiten")
     begin_project(page, REST)
-    # Its tasks may do what the project chat may, and that one asks before each command.
-    page.evaluate("() => App.connectAccess.setAuto(false)")
+    # Its tasks may do what the project chat may, and that one asks before each command. Only a
+    # task the person lets change the project itself can ask: one in a copy stays locked in.
+    page.evaluate("""async () => { const { id } = App.connect.devices()[0], [folder] = App.connectAccess.of(id).folders;
+      await App.connectAccess.setAuto(false);
+      await App.connect.ask(id, "POST", `/access/folders/${folder.id}/original`, { on: true, consent: 2 }, { sign: true }); }""")
     page.locator("#sendButton").click()
     ended(page, "Zwei Chats sind an der Arbeit.")
     card = page.locator(CARDS)

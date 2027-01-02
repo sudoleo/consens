@@ -104,6 +104,20 @@ function sharedChannel() {
   };
 }
 
+it("says that changes wait, those of the chat and those of a task it gave away", () => {
+  const app = boot({ permission: "granted", storage: { [PREF]: "on" } });
+  const ends = (id, tasks) => {
+    app.window.bookmarksData = tasks;
+    app.run(id, "running");
+    app.hide();
+    app.run(id, "succeeded");
+    app.show();
+    return app.calls.notes.at(-1).body;
+  };
+  expect([ends("r1", [{ id: "b_r1", task: { by: "lead", left: true } }]), ends("r2", [{ id: "one", task: { by: "b_r2", left: true } }]), ends("r3", [{ id: "one", task: { by: "b_r2", left: true } }, { id: "b_r3", task: { by: "lead" } }])])
+    .toEqual(["Done. Changes are waiting for you.", "Done. Changes are waiting for you.", "Your answer is ready."]);
+});
+
 describe("where a page may notify", () => {
   it.each([
     ["no Notification at all", { notification: false }],

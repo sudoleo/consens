@@ -217,6 +217,7 @@
     const { signal } = entry.controller;
     // A different chat can be on screen by the time creation returns.
     const body = requestBody(state, entry);
+    if (deviceOf(state)) body.sign_in = App.connect.signIn?.(deviceOf(state));
     const over = () => signal.aborted || !current(state) || entry.stopped;
     const start = async () => {
       if (state.reset) await state.reset;
@@ -384,7 +385,7 @@
       (failure.code === "answer_unavailable" && failure.recovery_state === "unavailable"));
     entry.state = "failed";
     entry.error = entry.stopped || error?.name === "AbortError" ? "Stopped."
-      : App.userError(error, { fallback: "The answer couldn’t be completed. Try again." });
+      : App.connectAccess?.unproven(deviceOf(state), failure.code) || App.userError(error, { fallback: "The answer couldn’t be completed. Try again." });
     replace(entry);
     controls();
   }

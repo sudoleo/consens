@@ -780,8 +780,8 @@ def test_set_up_from_nothing_to_the_first_model(browser, phase4_server, view, sy
         # No plan was requested this time. The choice is explicit.
         dialog = open_setup(page)
         dialog.get_by_role("button", name="ChatGPT nutzen").click()
-        dialog.get_by_role("button", name="Loslegen").click()
         expect(dialog).to_be_hidden()
+        expect(page.locator("#questionInput")).to_be_focused()
     finally:
         context.close()
 
@@ -1503,7 +1503,7 @@ def test_an_answer_runs_on_the_computer_and_nowhere_else(browser, phase4_server,
         asked = page.evaluate("window.__asked[0]")
         assert asked["url"] == f"/connect/d/{MAC}/agent"
         assert asked["body"]["model_id"] == "plan:chatgpt:gpt-5.6-sol" and asked["body"]["question"] == question
-        assert set(asked["body"]) <= {"question", "client_request_id", "model_id", "reasoning_effort", "file_ids", "recover_only",
+        assert set(asked["body"]) <= {"sign_in", "question", "client_request_id", "model_id", "reasoning_effort", "file_ids", "recover_only",
                                       "stream", "timezone", "chat_id", "bookmark_id", "suggest_next"}
         chat = asked["body"]["chat_id"]
         frame(page, "accepted", chat_id=chat, turn_id="d" * 32)
@@ -1917,7 +1917,7 @@ def test_another_chatgpt_account_is_one_way(browser, phase4_server, view):
         page.wait_for_timeout(400)
         shot(page, f"anderes-konto-{suffix(view)}")
         assert not [path for _, path in computer.calls if path.endswith("/logout")]
-        confirm.get_by_role("button", name="Weiter").click()
+        confirm.get_by_role("button", name="Bei OpenAI anmelden").click()
         dialog = page.locator("#connectDialog")
         expect(dialog).to_contain_text("Anmeldung am Mac offen")
         ways = [path.rsplit("/", 1)[1] for _, path in computer.calls if "/providers/chatgpt/" in path]
@@ -2517,7 +2517,7 @@ def test_a_line_says_where_another_model_goes_on(browser, phase4_server, view):
         pick(page, SOL)
         expect(line).to_have_count(0)
         ask(page, "Bitte weitermachen")
-        expect(page.locator("#threadAsk > .thread-switch .thread-switch-models")).to_have_text("Claude Opus 5.6→GPT-5.6 Sol")
+        expect(page.locator("#threadAsk > .thread-switch .thread-switch-models")).to_have_text("Claude Opus→GPT-5.6 Sol")
         expect(line.locator("img")).to_have_count(2)
         frame(page, "accepted", chat_id=chat, turn_id="d" * 32)
         frame(page, "delta", text="Bei Eigenbedarf gelten dieselben Fristen.")

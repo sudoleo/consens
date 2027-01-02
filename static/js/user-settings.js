@@ -419,9 +419,10 @@
     // message whose work is reviewed.
     reviewer_instructions: reviewerInstructions,
 
-    // Set once a check by consens' models of an own plan's answer is through:
-    // the sentence about what it sends is known then (plan-review.js).
-    plan_check_explained: booleanSetting("consensio.planCheckExplained.v1"),
+    // To checks by consens of every answer, the terms of a single one, and the tasks it may check (plan-review.js).
+    plan_check_confirmed: booleanSetting("consensio.planCheckConfirmed.v1"),
+    plan_check_read: booleanSetting("consensio.planCheckRead.v1"),
+    plan_check_tasks: patternSetting("consensio.planCheckTasks.v1", /^[\da-f]{32}(,[\da-f]{32}){0,99}$/),
     plan_offer: jsonSetting("consensio.planOffer.v1", planOfferValue),
     plan_wish: jsonSetting("consensio.planWish.v1", planWishValue),
     // Set once the start screen's line about own plans was put away (plan-hint.js).
@@ -587,7 +588,14 @@
     owner = "";
   }
 
+  // Consent belongs to one account. Until the next one's settings are here, this browser still holds the last one's.
+  function foreignConsent(name) {
+    const { owner } = syncRecord(), uid = window.auth?.currentUser?.uid || session?.uid;
+    return /^plan_check_/.test(name) && !touched.has(name) && owner && uid && owner !== uid;
+  }
+
   function get(name) {
+    if (foreignConsent(name)) return undefined;
     if (current && reviewerKeys.includes(name)) {
       const value = current.values[name];
       // The model picker edits a copy before calling set.
@@ -621,7 +629,7 @@
       current.values[name] = next;
       keep(current);
     }
-    if (same(setting.read(), next)) {
+    if (same(setting.read(), next) && !foreignConsent(name)) {
       if (!changedHere) return false;
       window.dispatchEvent(new CustomEvent(EVENT, { detail: { names: [name], source: "local" } }));
       return true;
@@ -666,7 +674,8 @@
   // ---- Sync with the account -------------------------------------------------
   // The record: whose values this browser holds (owner), the changes not yet
   // confirmed by that account (pending) and the newest account revision this
-  // browser knows (base).
+  // browser knows (base). `foreign`: until that account answered, only the
+  // pending ones are its own.
   function syncRecord() {
     const raw = parseJson(readKey(SYNC_KEY));
     const record = isPlainObject(raw) ? raw : {};
@@ -674,17 +683,22 @@
       owner: typeof record.owner === "string" && record.owner ? record.owner : null,
       pending: Array.isArray(record.pending) ? record.pending.filter(name => NAMES.includes(name)) : [],
       base: Number.isInteger(record.base) && record.base > 0 ? record.base : 0,
+      foreign: record.foreign === true,
     };
   }
 
-  function saveSyncRecord(owner, pending, base) {
-    writeKey(SYNC_KEY, JSON.stringify({ owner, pending: Array.from(new Set(pending)), base }));
+  function saveSyncRecord(owner, pending, base, foreign) {
+    writeKey(SYNC_KEY, JSON.stringify({ owner, pending: Array.from(new Set(pending)), base, ...(foreign ? { foreign } : {}) }));
   }
 
   function addPending(owner, names) {
     const record = syncRecord();
-    if (record.owner === owner) saveSyncRecord(owner, record.pending.concat(names), record.base);
-    else saveSyncRecord(owner, names, 0);
+    if (record.owner === owner) saveSyncRecord(owner, record.pending.concat(names), record.base, record.foreign);
+    else {
+      // What the last account agreed to must not pass for this one's, on a later page either.
+      NAMES.filter(foreignConsent).forEach(name => DEFINITIONS[name].write(null));
+      saveSyncRecord(owner, names, 0, record.owner !== null);
+    }
   }
 
   function isCurrent(candidate) {
@@ -929,7 +943,7 @@
       clearReviewers();
     }
     const record = syncRecord();
-    session = { uid, getToken, loaded: false, foreign: record.owner !== null && record.owner !== uid,
+    session = { uid, getToken, loaded: false, foreign: record.foreign || (record.owner !== null && record.owner !== uid),
       loading: null, inflight: null, staleAnswer: false };
     session.ready = load(session);
     return session.ready;

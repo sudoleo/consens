@@ -104,10 +104,12 @@ def test_nothing_tells_of_an_app_nobody_can_download(client, switches, downloads
     switches("all", chatgpt, claude)
     downloads(*systems)
     page = between(client.get("/help/connect").text, '<main id="main"', "</main>")
-    # What only the app has: its icon and menu, its place on the computer, its window.
-    of_the_app = r"small app|consens icon|menu bar|taskbar|Resume|Quit|Trash|Settings › Apps|Microsoft Store|Click “Cancel”"
+    # What only the app has: its icon and menu, its place on the computer.
+    of_the_app = r"small app|consens icon|menu bar|taskbar|Resume|Quit|Trash|Settings › Apps|Microsoft Store"
     assert bool(re.search(of_the_app, page)) is bool(systems)
     assert ("Trash" in page) is ("mac" in systems) and ("Settings › Apps" in page) is ("windows" in systems)
+    account = between(page, 'id="account">', "</p>")
+    assert "Click “Cancel” in the consens window." in account and "If the terminal asks" in account
     # Whoever connected in the terminal finds the way out of it in every case.
     remove = page.split('<div id="remove">')[1]
     assert "consens-connect uninstall" in remove and "consens-connect.cmd" in remove
@@ -141,7 +143,7 @@ def test_every_page_names_the_open_plans_and_no_other(client, switches, prefix, 
                  between(guide, '<main id="main"', "</main>"), link, between(privacy, '<li id="own-plan">', "</li>"),
                  re.search(r"<li>[^<]*consens\.io (?:is independent of|ist unabhängig von)[^<]*</li>", terms).group(0)):
         assert named(text) == plans, text[:200]
-    assert all(day in between(page, 'class="site-footer"', "</footer>") for page, day in ((privacy, "26"), (terms, "24")))
+    assert all(day in between(page, 'class="site-footer"', "</footer>") for page, day in ((privacy, "2027"), (terms, "24")))
 
 
 @pytest.mark.parametrize("chatgpt, claude, plans", OPEN)

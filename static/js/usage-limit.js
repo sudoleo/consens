@@ -63,11 +63,6 @@
       || text.indexOf("exhausted") !== -1;
   }
 
-  // Ein Topf fuer alles; der Name bleibt fuer Telemetrie und data-bucket.
-  function bucketOf() {
-    return "tokens";
-  }
-
   function budget() {
     return window.App.tokenBudget || null;
   }
@@ -314,7 +309,6 @@
 
   window.App.usageLimit = {
     isLimitError: isLimitError,
-    bucketOf: bucketOf,
     show: show,
     showTemporaryStorageBusy: showTemporaryStorageBusy,
     hide: hide,

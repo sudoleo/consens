@@ -116,12 +116,16 @@ def push_worker() -> str:
     or a browser would take each language for a new version."""
     words = {language: {
         "done": _t("Your answer is ready.", language),
+        "left": _t("Done. Changes are waiting for you.", language),
         "waiting": _t("This chat is waiting for you.", language),
         "failed": _t("The answer couldn’t be completed.", language),
         "off": _t("A planned task was switched off.", language),
+        "model_unavailable": _t("A planned task could not run because its model was unavailable. Choose another model under Scheduled.", language),
+        "signed_out": _t("A planned task could not run. Sign in to Claude on your computer.", language),
         "missed": _t("A planned task did not run.", language),
         "undecided": _t("A planned task did not run. First choose one of the answers in its chat.", language),
         "goes_on": _t("A planned task did not run. An answer in its chat is still to continue after a limit.", language),
+        "helper": _t("A helper of a planned task did not start. First confirm the account it would use.", language),
     } for language in ("en", "de")}
     # A function: in a plain replacement a backslash would be an escape.
     text = json.dumps(words, ensure_ascii=False)

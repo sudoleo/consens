@@ -50,6 +50,7 @@ pub struct Choice {
 /// A window with one question.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct Question {
+    pub access: bool,
     pub title: String,
     pub text: String,
     /// Whose account or device this is, in full.
@@ -199,9 +200,9 @@ pub fn menu(state: &State, now: f64) -> Menu {
     Menu { works, groups }
 }
 
-/// Three ways, from the widest to the narrowest. `command` makes what each one says to the program.
+/// Three ways, starting with a new folder. `command` makes what each one says to the program.
 fn levels(words: &Words, command: impl Fn(&str) -> String) -> Vec<Choice> {
-    [("all", words.level_all(), words.level_all_text()), ("folder", words.level_folder(), words.level_folder_text()), ("own", words.level_own(), words.level_own_text())]
+    [("own", words.level_own(), words.level_own_text()), ("folder", words.level_folder(), words.level_folder_text()), ("all", words.level_all(), words.level_all_text())]
         .map(|(level, title, text)| Choice { title, text, command: command(level), confirm: (level == "all").then(|| words.confirm_all()) })
         .into()
 }
@@ -242,10 +243,10 @@ pub fn pair(state: &State) -> Question {
         title: words.connect_title(),
         name: pairing.account,
         text: if here { format!("{} {}", words.replaces(&state.account), words.right_account()) } else { words.right_account() },
-        careful: !state.begun_here(),
-        choices: levels(&words, |level| format!("confirm {level} {}{}", pairing.id, if level == "all" { " confirmed" } else { "" })),
+        careful: true,
+        choices: levels(&words, |level| format!("confirm {level} {}{}", pairing.id, if level == "all" { " confirmed-2" } else { "" })),
         facts: if pairing.browser.is_empty() { vec![] } else { vec![Fact { icon: "browser", text: format!("{} {}", words.also_allowed(), pairing.browser) }] },
-        button: Action { text: words.connect(), command: format!("confirm own {}", pairing.id) },
+        button: Action { text: words.connect(), command: String::new() },
         busy: pairing.step == "connecting",
         cancel,
         ..Question::default()
@@ -263,17 +264,40 @@ pub fn leave(state: &State) -> Question {
     }
 }
 
-/// How far the chats may go. A page can ask for this window but not for a level, so what stands now is chosen until the person says otherwise.
+/// The current grant is shown as text. No choice is made on behalf of the person.
 fn access(state: &State) -> Question {
     let words = Words::new(&state.language);
     let most = state.person.as_ref().map_or("", |person| &person.most);
     let device = state.person.as_ref().map_or("", |person| &person.device);
-    let command = |level: &str| person(json!({ "do": "grant", "device": device, "level": level, "confirmed": level == "all" }));
+    // Pairing keeps its three levels. Only an existing folder grant offers a default for all chats.
+    let folder_auto = state.person.as_ref().filter(|_| most == "folder").and_then(|person| person.full_auto);
+    let command = |level: &str| {
+        if folder_auto.is_some() && matches!(level, "folder" | "auto") {
+            return person(json!({ "do": "grant", "device": device, "level": "folder", "folder_auto": level == "auto", "confirmed": level == "auto", "consent": if level == "auto" { 2 } else { 0 } }));
+        }
+        person(json!({ "do": "grant", "device": device, "level": level, "confirmed": level == "all", "consent": if level == "all" { 2 } else { 0 } }))
+    };
+    let mut choices = levels(&words, command);
+    choices[2].text = words.access_all();
+    choices[1].text = if folder_auto == Some(true) { words.auto_off() } else { words.access_folder() };
+    if folder_auto == Some(false) {
+        choices.insert(2, Choice { title: words.folder_auto(), text: words.folder_auto_text(), command: command("auto"), confirm: Some(words.confirm_auto()) });
+    }
+    let current = match most {
+        "folder" if folder_auto == Some(true) => format!("{} · {}", words.level_folder(), words.auto_name()),
+        "folder" => words.level_folder(),
+        "all" => words.level_all(),
+        "own" => words.level_own(),
+        _ => String::new(),
+    };
     Question {
+        access: true,
+        careful: true,
         title: words.access_title(),
-        text: if state.problem.is_empty() { words.access_text() } else { failure(&words, &state.problem) },
-        choices: levels(&words, command),
-        button: Action { text: words.save(), command: command(if matches!(most, "all" | "folder") { most } else { "own" }) },
+        name: state.account.clone(),
+        text: if state.problem.is_empty() { words.access_text(&current) } else { failure(&words, &state.problem) },
+        choices,
+        button: Action { text: words.save(), command: String::new() },
         cancel: Action { text: words.cancel(), command: CLOSE.into() },
         ..Question::default()
     }
@@ -353,20 +377,32 @@ fn hold(state: &State) -> Question {
     let Some((asked, wanted)) = holds.into_iter().filter(|asked| asked.hold.id == state.about).find_map(|asked| Some((asked, asked.hold.access.as_ref()?))) else { return Question::default() };
     let answer = |action: &str| person(json!({ "do": "decide", "chat": asked.chat, "request": asked.request, "id": asked.hold.id, "action": action }));
     let provider = name(&asked.provider);
-    let cancel = Action { text: words.deny(), command: answer("deny") };
-    let question = Question { careful: true, cancel, facts: around(&words, provider, asked, wanted), ..Question::default() };
+    let cancel = Action { text: if wanted.once { words.cancel() } else { words.deny() }, command: answer("deny") };
+    let question = Question { access: true, careful: true, cancel, facts: around(&words, provider, asked, wanted), ..Question::default() };
     let problem = if state.problem.is_empty() { None } else { Some(failure(&words, &state.problem)) };
+    if wanted.setup {
+        return Question {
+            title: words.setup_title(),
+            text: problem.unwrap_or_else(|| words.setup_text()),
+            quote: wanted.command.clone(),
+            to_the_end: words.to_the_end(),
+            button: Action { text: words.run_once(), command: answer("continue") },
+            more: Some(Action { text: words.run_project(), command: answer("always") }),
+            cancel: Action { text: words.skip_command(), command: answer("deny") },
+            ..question
+        };
+    }
     if wanted.kind == "network" {
         let title = if wanted.page { words.may_read(provider) } else { words.may_open(provider) };
-        return Question { title, text: problem.unwrap_or_default(), quote: wanted.host.clone(), button: Action { text: words.for_chat(), command: answer("continue") }, ..question };
+        return Question { title, text: problem.unwrap_or_else(|| words.address_text()), quote: wanted.host.clone(), button: Action { text: words.for_chat(), command: answer("continue") }, ..question };
     }
     Question {
-        title: words.may_run(provider),
-        text: problem.unwrap_or_else(|| words.command_text()),
+        title: if wanted.once { words.merge_title() } else { words.may_run(provider) },
+        text: problem.unwrap_or_else(|| if wanted.once { words.merge_text() } else { words.command_text() }),
         quote: wanted.command.clone(),
         to_the_end: words.to_the_end(),
-        button: Action { text: words.once(), command: answer("continue") },
-        more: Some(Action { text: words.always(), command: answer("always") }),
+        button: Action { text: if wanted.once && !wanted.target.is_empty() { words.merge_into(&wanted.target) } else { words.once() }, command: answer("continue") },
+        more: (!wanted.once && !wanted.stays).then(|| Action { text: words.always(), command: answer("always") }),
         ..question
     }
 }
@@ -482,9 +518,9 @@ mod tests {
     fn a_window_can_only_ask_for_what_it_shows() {
         let asked = state(r#"{"language":"de","pairing":{"id":"attempt","step":"confirm","account":"max@beispiel.de","browser":"Mac, Safari"}}"#);
         let view = question("pair", &asked);
-        assert!(["confirm all attempt confirmed", "confirm folder attempt", "confirm own attempt", "decline attempt"].iter().all(|command| view.allows(command)));
-        assert_eq!((view.button.command.as_str(), view.facts[0].text.as_str()), ("confirm own attempt", "Erlaubt auch diesen Browser: Mac, Safari"));
-        assert_eq!(view.choices[0].confirm.as_deref(), Some("Vollzugriff erlauben"));
+        assert!(["confirm all attempt confirmed-2", "confirm folder attempt", "confirm own attempt", "decline attempt"].iter().all(|command| view.allows(command)));
+        assert_eq!((view.button.command.as_str(), view.facts[0].text.as_str()), ("", "Erlaubt auch diesen Browser: Mac, Safari"));
+        assert_eq!(view.choices.last().unwrap().confirm.as_deref(), Some("Vollzugriff erlauben"));
         assert!(!view.allows("confirm all attempt") && !view.allows("confirm own old"));
         assert!(!view.allows("disconnect") && !view.allows("quit") && !view.allows(""));
         let busy = state(r#"{"pairing":{"step":"connecting","account":"a@b.de"}}"#);
@@ -530,6 +566,26 @@ mod tests {
         {"chat":"c3","request":"r3","provider":"claude","title":"Frage","hold":{"id":"h3","kind":"ask","choices":["a"]}}]}}"#;
 
     #[test]
+    fn merge_approval_names_the_actual_target() {
+        let data = ASKED.replace(r#""kind":"command""#, r#""kind":"command","once":true,"target":"develop""#);
+        let view = question(HOLD, &state(&data));
+        assert_eq!(view.button.text, "Nach develop übernehmen");
+        assert_eq!(view.cancel.text, "Abbrechen");
+        assert!(view.more.is_none());
+    }
+
+    #[test]
+    fn setup_approval_applies_to_one_project() {
+        let data = ASKED.replace(r#""kind":"command""#, r#""kind":"command","setup":true"#).replace("/Users/max/seite", "Laden 42");
+        let view = question(HOLD, &state(&data));
+        assert_eq!(view.button.text, "Einmal ausführen");
+        assert!(view.facts.iter().any(|fact| fact.icon == "folder" && fact.text == "Laden 42"));
+        assert_eq!(view.more.unwrap().text, "In diesem Projekt immer ausführen");
+        assert_eq!(view.cancel.text, "Ohne diesen Befehl fortfahren");
+        assert!(view.text.contains("mit deinen Rechten"));
+    }
+
+    #[test]
     fn a_command_is_shown_whole_and_every_answer_names_exactly_this_question() {
         let view = question(HOLD, &state(ASKED));
         assert_eq!(view.quote, "rm -rf <b>x</b>\n\"y\"");
@@ -559,10 +615,23 @@ mod tests {
     }
 
     #[test]
-    fn the_access_window_begins_with_what_stands_now() {
-        let chosen = |most: &str| question(ACCESS, &state(&format!(r#"{{"person":{{"most":"{most}"}}}}"#))).button.command;
-        for (now, expected) in [("", "own"), ("other", "own"), ("own", "own"), ("folder", "folder"), ("all", "all")] {
-            assert_eq!(chosen(now), person(json!({ "do": "grant", "device": "", "level": expected, "confirmed": expected == "all" })));
+    fn only_a_second_confirmation_enables_the_folder_default() {
+        let view = question(ACCESS, &state(r#"{"person":{"most":"folder","full_auto":false}}"#));
+        let extra = view.choices.iter().find(|choice| choice.title.to_lowercase().contains("full auto")).unwrap();
+        assert!(extra.confirm.is_some() && view.button.command.is_empty());
+        let on = question(ACCESS, &state(r#"{"person":{"most":"folder","full_auto":true}}"#));
+        assert!(on.button.command.is_empty() && on.text.contains("Full"));
+        assert!(on.choices.iter().any(|choice| choice.confirm.is_none() && choice.command.contains("folder") && choice.text.contains("off")));
+        assert!(view.choices.last().unwrap().text.contains("delete"));
+        assert!(extra.command.contains("\"consent\":2"));
+    }
+
+    #[test]
+    fn the_access_window_waits_for_a_choice_even_when_a_level_was_granted() {
+        for most in ["", "other", "own", "folder", "all"] {
+            let view = question(ACCESS, &state(&format!(r#"{{"person":{{"most":"{most}"}}}}"#)));
+            assert!(view.button.command.is_empty() && !view.allows(""));
+            assert!(view.choices.iter().all(|choice| view.allows(&choice.command)));
         }
     }
 

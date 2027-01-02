@@ -17,6 +17,7 @@ import { say } from "./text.mjs";
 import { takeResult } from "./workspace.mjs";
 
 const NOT_HERE = "This is not available here. Go on without it.";
+const INSIDE = "Write only in your working folder and stay in the sandbox. If you coordinate the project, use start_chat for changes.";
 const NO_ANSWER = "The person did not answer. Do what is possible without it and say what is left.";
 
 // Only a fixed reason travels to the page. A rejection must not inject
@@ -58,8 +59,25 @@ function pageHost(address) {
   return ["http:", "https:"].includes(protocol) && host && !username && !password ? { host, page: true } : null;
 }
 
+function readable(file, roots) {
+  if (typeof file !== "string" || !path.isAbsolute(file) || file.split(path.sep).includes("..")) return false;
+  try {
+    const real = fs.realpathSync.native(file);
+    const stat = fs.lstatSync(file);
+    if (!stat.isFile() || stat.nlink !== 1) return false;
+    return roots.some(root => {
+      const base = realFolder(root);
+      if (!base || !wayUp(base, real)) return false;
+      const name = path.relative(base, real);
+      return !keptBack(name) && path.resolve(root, name) === path.resolve(file);
+    });
+  } catch {
+    return false;
+  }
+}
+
 /** Claude Code's `can_use_tool`. */
-export async function claudePermission({ tool_name: tool, input = {} }, { access, commands, folder = "", there, hold, withdrawn, emit }) {
+export async function claudePermission({ tool_name: tool, input = {} }, { access, commands, folder = "", reads = [], checkRead = true, there, hold, withdrawn, emit }) {
   const no = (message) => ({ behavior: "deny", message });
   const yes = (updatedInput = input) => (there() ? { behavior: "allow", updatedInput } : no(NOT_HERE));
   if (tool === "AskUserQuestion") {
@@ -72,11 +90,21 @@ export async function claudePermission({ tool_name: tool, input = {} }, { access
     }
     return Object.keys(answers).length ? yes({ ...input, answers }) : no(NO_ANSWER);
   }
+  if (tool === "Read" && access !== "all" && checkRead) {
+    return readable(input.file_path, access === "read" ? [folder] : [folder, ...reads]) ? yes() : no(NOT_HERE);
+  }
   if (access === "read") return no(blocked(emit, "read"));
   if (access === "all") return yes();
   if (WRITING.has(tool) && access === "folder") {
     const reason = writeBlock(folder, [input.file_path]);
+    // The project chat has its changes made by tasks, which is nothing to tell the person.
+    if (reason && commands === "confined" && (await hold({ inside: true }, withdrawn)).reason === "project") return no(INSIDE);
     return reason ? no(blocked(emit, reason)) : yes();
+  }
+  // In this mode the provider enforces the sandbox even after a permission callback.
+  if (tool === "Bash" && commands === "confined") {
+    if (access === "folder" && typeof input.command === "string" && !input.dangerouslyDisableSandbox) return yes();
+    return no(`${refusal(await hold({ command: String(input.command), inside: true }, withdrawn), emit)} ${INSIDE}`);
   }
   let request = null;
   if (tool === "Bash" && typeof input.command === "string" && (commands === "asks" || (access === "folder" && commands))) request = { command: input.command, why: input.description, folder: "" };
@@ -269,9 +297,12 @@ function placeOf(folder, cwd) {
  * before; the question itself names none. `tell` says something to the model
  * where a no has no room for words.
  */
-export async function codexRequest(method, params, { folder, reads = [], access, commands, patches, there, hold, withdrawn, tell, emit }) {
+export async function codexRequest(method, params, { folder, reads = [], project = "", access, commands, patches, there, hold, withdrawn, tell, emit }) {
   if (method === "item/tool/call") {
-    if (params.tool === READ_FILE.name && access === "read" && there()) return readFile(folder, params.arguments || {});
+    if (params.tool === READ_FILE.name && there()) {
+      if (access === "read") return readFile(folder, params.arguments || {});
+      if (project && !commands && access === "folder" && reads.includes(project)) return readFile(project, params.arguments || {});
+    }
     if (params.tool !== ASK_USER.name) return null;
     const { question, options, multiple } = params.arguments || {};
     const answer = question ? await word(hold, { question: String(question), options: optionsOf(options), multiple: multiple === true }, withdrawn) : "";

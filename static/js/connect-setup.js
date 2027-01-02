@@ -52,7 +52,7 @@
       awake: "Your Mac has to be on and online for answers.",
       keys: "Your sign-ins stay on your Mac", running: "The menu bar shows what is running.",
       signing: "Sign-in open on your Mac", line: "Connect your Mac in the terminal",
-      where: "Paste this line in Terminal, press Return and confirm your account.",
+      where: "Press Command and Space, type “Terminal”, press Return. Paste this line there, press Return and keep this page open.",
     },
     windows: {
       download: "Get it from the Microsoft Store", other: "Download for Mac", here: "Connect this PC", ask: "Connect this PC to consens?", asked: "Only do this if you have just opened consens on your PC.",
@@ -64,7 +64,7 @@
       awake: "Your PC has to be on and online for answers.",
       keys: "Your sign-ins stay on your PC", running: "The taskbar shows what is running.",
       signing: "Sign-in open on your PC", line: "Connect your PC with PowerShell",
-      where: "Paste the line in PowerShell, press Enter and confirm your account. Command Prompt (cmd) won’t work.",
+      where: "Press the Windows key, type “PowerShell”, press Enter. Paste this line there, press Enter and keep this page open.",
     },
     linux: {
       download: "", other: "", here: "Connect this computer", ask: "Connect this computer to consens?", asked: "Only do this if you have just opened consens on your computer.",
@@ -105,13 +105,6 @@
   function write(element, text) {
     if (element.textContent !== t(text)) element.textContent = text;
   }
-  function mark(plan) {
-    const holder = node("span", "connect-mark");
-    holder.setAttribute("aria-hidden", "true");
-    const logo = App.createModelMark?.(PROVIDERS[plan].family);
-    if (logo) holder.append(logo);
-    return holder;
-  }
   // A coloured dot and quiet words: the one way a state is shown here.
   function stateLine(tone, words) {
     const line = node("p", "connect-state");
@@ -142,7 +135,7 @@
   // `decide`: takes the answer to "Connect this Mac to consens?".
   // `doing`: per plan {device, what, at, seen, done}, what a computer was asked to do
   // for it ("install", "login"), and whether it has been at it. It is only ever replaced, FRESH shares it.
-  const FRESH = { view: "invite", from: "", plan: "", device: "", known: null, asked: {}, doing: {}, error: "", update: "", updateAt: 0, chooseDevice: false, scope: "", full: false,
+  const FRESH = { claudeWindow: null, claudeCheck: null, reloads: null, minimized: false, view: "invite", from: "", plan: "", device: "", known: null, asked: {}, doing: {}, error: "", update: "", updateAt: 0, chooseDevice: false, scope: "", full: false,
     recheck: false, started: false, arrived: 0, loadedAt: 0, handing: null, decide: null, mail: "", wishedAt: 0 };
   // `build`: the program that was downloaded last, a key of connect.app().
   const flow = { ...FRESH, platform: platformHere(), build: "", pairing: null, making: false };
@@ -185,7 +178,7 @@
   function issue(name) {
     if (rollback() || slowUpdate()) return "download";
     if (name === "away" || flow.recheck) return "offline";
-    if ((name === "line" && expired()) || name === "interrupted" || name === "full" || flow.error && (name === "line" || flow.handing)) return "pairing";
+    if ((name === "line" && expired() && flow.pairing?.reason !== "kept") || name === "interrupted" || name === "full" || flow.error && (name === "line" || flow.handing)) return "pairing";
     if (!computer()?.online) return "";
     if (App.connectAccess?.of(flow.device)?.status === "failed") return "access";
     if (name === "access") return "";
@@ -232,6 +225,7 @@
     if (device) {
       if (device.awaiting === "access" || (device.online && undecided())) return "access";
       if (device.online && (!accessKnown() || needsApproval() && requested().every(usable))) return "access";
+      if (device.online && requested().includes("chatgpt") && pendingLogin()) return "chatgpt";
       if (device.online && requested().includes("chatgpt") && switchResult(device)) return "switchFailed";
       if (device.online && flow.plan === "claude" && connect.allowed().includes("claude")
         && programWay(device, "claude", programState("claude"))?.[0] === "instructions") return "claude";
@@ -344,6 +338,7 @@
       go(flow.from || "invite");
     } else if (ui.name === "wait") go("invite");
     else if (flow.device && flow.chooseDevice) {
+      abandonLogin();
       Object.assign(flow, { device: "", asked: {}, doing: {} });
       go("invite");
     } else {
@@ -382,6 +377,7 @@
   function stepNumber(name) {
     if (flow.update || flow.handing || name === "unavailable" || name === "expired") return 0;
     if (name === "plans") return 1;
+    if (name === "line" && /^(access|all)_/.test(localStep())) return 3;
     if (!computer()) return 2;
     return name === "connected" && requested().every(usable) ? 4 : 3;
   }
@@ -416,6 +412,11 @@
       ui.key = key;
       ui.name = name;
       ui.dialog.dataset.view = name;
+      const close = name === "chatgpt" && owned.has(flow.device);
+      ui.close.setAttribute("aria-label", t(close ? ["ready", "limited"].includes(planState("chatgpt").state)
+        ? "Close and cancel the switch" : "Close and cancel sign-in" : "Close"));
+      const change = ui.sheet.querySelector(".connect-account button");
+      if (change) write(change, ["chatgpt", "switchFailed", "claude"].includes(name) ? "Switch consens account" : "Switch account");
       const element = node("div", "connect-view");
       ui.dialog.dataset.step = String(number);
       if (number) element.append(stepLabel(number));
@@ -450,14 +451,13 @@
     return title;
   };
   const lead = text => node("p", "connect-lead", text);
-  function big(label, run, { icon = "", logo = "", light = false, href = "", focus = "main" } = {}) {
+  function big(label, run, { icon = "", light = false, href = "", focus = "main" } = {}) {
     const press = href ? toProgram(node("a", "connect-btn"), href) : button("connect-btn");
     if (run) press.addEventListener("click", run);
     press.classList.toggle("is-light", light);
     if (!light) press.dataset.main = "";
     press.dataset.focus = focus;
     if (icon) press.append(scene.icon(icon));
-    if (logo) press.append(mark(logo));
     press.append(node("span", "", label));
     return press;
   }
@@ -702,7 +702,8 @@
         const failed = !waitingThere && App.connectAccess?.of(flow.device)?.status === "failed";
         const refresh = () => App.connectAccess?.refresh(flow.device, { force: true });
         if (!waitingThere && !failed) App.connectAccess?.refresh(flow.device);
-        const explanation = undecided() ? App.connectAccess.undecided(flow.device) : t("Choose on {computer} what the AI may work with.", { computer: computer().name });
+        const explanation = undecided() ? App.connectAccess.undecided(flow.device)
+          : t(system() === "windows" ? "Choose on {computer} in PowerShell what your chats can do." : "Choose on {computer} in Terminal what your chats can do.", { computer: computer().name });
         return [scene.stage({ platform: system(), low: true }), body(headline(waitingThere ? "Choose access on your computer" : "Checking access"),
           waitingThere && foot(data("span", "", explanation)), failed && lead("Access couldn’t be checked. Check the connection on your computer."),
           end(failed ? big("Try again", refresh) : waiting(say().waiting)))];
@@ -755,7 +756,7 @@
           end(waiting(words.waiting), foot(again, otherMac(), terminalWay())))];
       },
     },
-    line: { key: () => [flow.update], draw: drawLine, refresh: refreshLine },
+    line: { key: () => [flow.update, localStep()], draw: drawLine, refresh: () => { if (!localStep()) refreshLine(); } },
     rollback: {
       key: () => [rollback().version, rollback().rollback],
       draw: () => [body(headline("The update couldn’t start"), lead(rollbackText(rollback())),
@@ -820,13 +821,8 @@
       },
     },
     claude: {
-      key: () => [flow.device, system(), computer().name, planState("claude").path, planState("claude").detail, usable("chatgpt")],
-      draw: () => [scene.stage({ platform: system(), plans: ["claude"], low: true }),
-        body(headline("Sign in to Claude"), detailText(planState("claude").detail) &&
-          lead(detailText(planState("claude").detail)), terminalSignIn("claude"),
-          end(flow.scope === "both" && usable("chatgpt") && usePlan("chatgpt"),
-            foot(node("span", "", "After you sign in, this window updates automatically."),
-            link("connect-link", "Show how", PROVIDERS.claude.signIn))))],
+      key: () => [flow.device, system(), computer().name, computer().installs, planState("claude").path, planState("claude").detail, claudeWindow(), flow.claudeCheck, usable("chatgpt")],
+      draw: drawClaude,
     },
     google: {
       key: () => [flow.device, system(), programState("gemini").state, programState("gemini").detail, planState("gemini").path, computer().name, flow.error],
@@ -836,12 +832,16 @@
       key: () => [flow.device, computer().name, planState("gemini").detail, flow.error],
       draw: drawVerification,
     },
+    chatgpt: {
+      key: () => [flow.device, system(), pendingLogin(), planState("chatgpt").account, planState("chatgpt").state, planState("chatgpt").pending, planState("chatgpt").downloading, planState("chatgpt").busy, flow.error],
+      draw: drawChatGPT,
+    },
     switchFailed: {
       key: () => [flow.device, planState("chatgpt").account, switchResult(computer()), planState("chatgpt").busy],
       draw: drawSwitchFailure,
     },
     connected: {
-      key: () => [flow.device, flow.plan, computer().name, system(), computer().installs, computer().availableVersion, App.connectAccess?.of(flow.device)?.key?.state, undecided(), Boolean(flow.asked.chatgpt), flow.error, flow.recheck, planState(flow.plan).subscription, connect.allowed().map(plan => {
+      key: () => [flow.device, flow.plan, computer().name, system(), computer().installs, computer().availableVersion, App.connectAccess?.of(flow.device)?.key?.state, undecided(), Boolean(flow.asked.chatgpt), flow.error, flow.reloads, flow.recheck, planState(flow.plan).subscription, connect.allowed().map(plan => {
         const { state, detail, plan: tariff, account, unheard, modelsStale, busy, target } = programState(plan);
         return [plan, state, detail, tariff, account, unheard, modelsStale, busy, target, pick(plan)?.id, pick(plan)?.label, connect.leftOf?.(computer(), plan)?.words, connect.blocked?.(computer(), plan)?.words];
       })],
@@ -907,8 +907,8 @@
     }
     if (detail === "update_required") return null;
     if (state === "absent") return device.installs >= installs ? ["install", "Install"] : null;
-    // Signing in to Claude happens on the computer. No login request goes to Connect.
-    if (plan === "claude" && state === "signed_out" && (!detail || ["signed_out", "claude_api", "claude_free", "login_expired", "browser_failed", "network_unreachable"].includes(detail))) return ["instructions", "Sign in"];
+    // Opening these instructions must never launch Claude Code. Only the button inside can do that.
+    if (plan === "claude" && state === "signed_out" && (!detail || ["signed_out", "claude_api", "claude_free", "claude_plan_unknown", "login_expired", "browser_failed", "network_unreachable"].includes(detail))) return ["instructions", "Sign in"];
     if (!(device.installs >= signsIn)) return null;
     if (state === "signing_in") return ["login", "Open again"];
     if (plan === "gemini" && verifying({ state, detail })) return ["continue", "Continue"];
@@ -1010,6 +1010,159 @@
     if (!waits) doing.done = true;
     return waits ? { ...now, state: during, detail: "" } : now;
   }
+  function canOpenClaude() {
+    return computer()?.online && computer().installs >= 5 && ["mac", "windows"].includes(system())
+      && planState("claude").state === "signed_out" && ["", "signed_out", "login_expired"].includes(planState("claude").detail);
+  }
+
+  // The computer says what became of its sign-in window, the same to every tab. A click here
+  // goes by its own answer until that is there.
+  function claudeWindow() {
+    const said = planState("claude").attempt, { instance } = computer();
+    let asked = flow.claudeWindow?.device === flow.device ? flow.claudeWindow : null;
+    if (asked?.status === "asking" || asked?.status === "other" && !canOpenClaude()) return asked;
+    if (!asked || asked.status === "other") {
+      // Begun in another tab, or in this one before a reload: from here on it waits for that one.
+      if (["opening", "open"].includes(said?.window)) asked = flow.claudeWindow = { device: flow.device, instance, at: said.at };
+      else return said?.window === "closed" ? { status: "closed" } : null;
+    }
+    if (said?.at >= asked.at) asked.status = said.window;
+    // The window does not outlive the program that opened it.
+    else if (asked.instance !== instance && ["opening", "open"].includes(asked.status)) asked.status = "closed";
+    return asked;
+  }
+
+  async function openClaude() {
+    if (!canOpenClaude() || flow.claudeWindow?.status === "asking") return;
+    const run = setupRun, device = flow.device;
+    const request = flow.claudeWindow = { device, status: "asking", instance: computer().instance, at: (planState("claude").attempt?.at || 0) + 1 };
+    const here = () => run === setupRun && device === flow.device && ui.dialog.open && ui.name === "claude" && flow.claudeWindow === request;
+    flow.claudeCheck = null;
+    draw();
+    try {
+      if (!await App.connectAccess?.ready(device) || !here() || !canOpenClaude()) return;
+      const reply = await connect.ask(device, "POST", "/providers/claude/login", {}, { sign: true });
+      if (!here()) return;
+      Object.assign(request, { status: reply?.window || "unknown", at: reply?.at || request.at });
+    } catch (error) {
+      if (!here()) return;
+      request.status = "unknown";
+      request.error = App.connectAccess?.unproven?.(device, error?.code);
+    } finally {
+      // Losing the connection can replace the view while approval is pending.
+      if (request.status === "asking" && flow.claudeWindow === request) {
+        const visible = here();
+        flow.claudeWindow = null;
+        if (visible) draw();
+      }
+    }
+    draw();
+    connect.load({ force: true, afterPairing: true });
+    poll(POLL_MS);
+  }
+
+  function drawClaude() {
+    const provider = planState("claude");
+    const detail = detailText(provider.detail);
+    const direct = canOpenClaude();
+    const asked = claudeWindow();
+    const stage = scene.stage({ platform: system(), low: true });
+    const status = flow.claudeCheck?.device === flow.device && flow.claudeCheck.status;
+    const ended = direct && asked?.status === "closed";
+    const checking = status === "checking";
+    const other = flow.scope === "both" && usable("chatgpt") && usePlan("chatgpt");
+    const check = (main = false) => {
+      const label = checking ? "Checking…" : "Check again";
+      const press = main ? big(label, checkClaude, { focus: "check-claude" }) : quiet(label, checkClaude, "check-claude");
+      press.disabled = checking;
+      return press;
+    };
+    const where = { computer: computer().name };
+    const unchanged = ["direct", "legacy"].includes(status) && flow.claudeCheck.before === provider.detail
+      && t("Just checked on {computer}. Nothing has changed.", where);
+    const retry = big("Retry", openClaude, { focus: "login-claude" });
+    const view = (words, action, ...more) => [stage, body(headline("Sign in to Claude"), lead(words), end(action, ...more, other))];
+    if (!direct && ["claude_free", "claude_api", "claude_plan_unknown"].includes(provider.detail) && asked?.status !== "other") {
+      const account = big("Use another account", () => {
+        flow.claudeWindow = { device: flow.device, status: "other" };
+        flow.claudeCheck = null;
+        draw();
+      }, { focus: "account-claude" });
+      const said = (status === "error" || unchanged) && lead(unchanged || "The connection couldn’t be checked. Try again.");
+      if (said) said.setAttribute("role", "status");
+      return view(detail, account, foot(check()), said);
+    }
+    const running = direct && asked?.status === "open";
+    if (direct && !ended && !running) {
+      if (!asked) return view(t("consens opens a terminal window on {computer} so Claude Code can open the browser there for you to sign in directly with Anthropic.", where),
+        big("Sign in to Claude", openClaude, { focus: "login-claude" }));
+      if (["asking", "opening"].includes(asked.status)) return [stage, body(headline("Sign in to Claude"), end(waiting("Opening…")))];
+      if (asked.status === "locked") return view(t("Unlock {computer}, then try again here.", where), retry);
+      if (asked.status === "computer_busy") return view(t("consens is already using {computer}. Wait for that action to finish, then try again.", where), retry);
+      if (asked.status === "unavailable") {
+        const help = node("details", "connect-signin-help");
+        help.append(node("summary", "connect-link", "Sign in with a command"), terminalSignIn("claude"));
+        return view(t("The window couldn’t open on {computer}. Try again or use the command below.", where), retry, help);
+      }
+      return view(asked.error || t("Check {computer} for a terminal window before trying again.", where), retry);
+    }
+
+    const result = node("div", "connect-signin-result");
+    result.setAttribute("role", "status");
+    result.hidden = !status && !ended || checking;
+    if (status === "error") result.append(lead("The connection couldn’t be checked. Try again."));
+    else if (!result.hidden) {
+      if (!detail && !ended) result.append(lead(status === "direct" ? "Claude isn’t signed in on this computer yet." : "Connect hasn’t reported a Claude sign-in yet."));
+      else if (unchanged) result.append(lead(unchanged));
+      const help = node("ul", "connect-signin-tips");
+      const tip = words => help.append(node("li", "", words));
+      if (!direct) {
+        tip(system() === "windows" ? "Check PowerShell for an error. If you closed it, open it and paste the line again."
+          : "Check Terminal for an error. If you closed it, open it and paste the line again.");
+        if (system() === "mac") tip("If the keychain is locked, unlock it in Keychain Access and paste the line again.");
+        tip("Wrong account? Paste the line again and choose the account with your Claude plan.");
+      } else {
+        tip(t("Check the terminal window on {computer} for an error.", where));
+        if (system() === "mac") tip("If the keychain is locked, unlock it in Keychain Access and open the window again.");
+        tip("Wrong account? Choose the account with your Claude plan in Claude Code.");
+      }
+      result.append(help);
+    }
+    if (!direct) {
+      const automatic = foot(node("span", "", "After you sign in, this window updates automatically."), link("connect-link", "Show how", PROVIDERS.claude.signIn));
+      return [result.hidden && stage, body(headline("Sign in to Claude"), detail && lead(detail), terminalSignIn("claude"),
+        end(other, result.hidden && automatic, foot(node("span", "", "Signed in, but nothing’s happening?"), check()), result))].filter(Boolean);
+    }
+
+    const help = node("details", "connect-signin-help");
+    if (running) help.append(node("summary", "connect-link", "No tab or just a code?"),
+      lead(t("If no tab appears in the browser on {computer}, open the link in the terminal window there.", where)),
+      node("strong", "", "Did Claude give you a code?"),
+      lead(t("Copy the code from the browser on {computer}, paste it into the open terminal window and press Enter.", where)));
+    const words = ended ? t("Sign-in wasn’t confirmed. Open the window on {computer} again.", where)
+      : t("Sign in to Claude in the browser on {computer}. This window updates automatically after you sign in.", where);
+    const action = ended ? big("Open again", openClaude, { focus: "login-claude" }) : check(true);
+    return [result.hidden && stage, body(headline("Sign in to Claude"), lead(words),
+      end(action, running && help, ended && foot(check()), other, result))].filter(Boolean);
+  }
+
+
+  async function checkClaude() {
+    const run = setupRun, device = flow.device;
+    const checking = flow.claudeCheck = { device, status: "checking", before: planState("claude").detail };
+    draw();
+    try {
+      const direct = computer().installs >= 4;
+      const status = direct && await connect.ask(device, "POST", "/providers/claude/check", {});
+      const loaded = await connect.load({ force: true, afterPairing: true });
+      if (!loaded || !computer()?.online || direct && status?.state !== "signed_out") throw new Error();
+      checking.status = direct ? "direct" : "legacy";
+    } catch { checking.status = "error"; }
+    if (run !== setupRun || checking !== flow.claudeCheck || device !== flow.device || ui.name !== "claude") return;
+    draw();
+    ui.view.querySelector(".connect-signin-result")?.scrollIntoView?.({ block: "nearest" });
+  }
+
   // The line for the user's own terminal. A new one may not know the name yet,
   // so it says where the program lies.
   function terminalSignIn(plan) {
@@ -1053,10 +1206,23 @@
 
   const targetName = () => data("p", "connect-lead", computer().name);
 
+  const modelsUnconfirmed = () => planState("claude").detail === "claude_models_unconfirmed";
   async function reloadModels() {
-    const run = setupRun;
+    if (flow.reloads?.asking) return;
+    const run = setupRun, { device } = flow;
     flow.error = "";
-    if (!await connect.load({ force: true }) && run === setupRun) flow.error = "Couldn’t load the models. Check your connection and try again.";
+    const reloads = flow.reloads = { device, count: flow.reloads?.device === device ? flow.reloads.count : 0, asking: modelsUnconfirmed() };
+    if (reloads.asking) draw();
+    try {
+      if (reloads.asking && computer().installs >= 4) {
+        await connect.ask(device, "POST", "/providers/claude/check", {});
+      }
+      if (!await connect.load({ force: true, afterPairing: true })) throw new Error();
+      reloads.count = reloads.asking && device === flow.device && modelsUnconfirmed() ? reloads.count + 1 : 0;
+    } catch {
+      if (run === setupRun) flow.error = "Couldn’t load the models. Check your connection and try again.";
+    }
+    reloads.asking = false;
     if (run === setupRun) draw();
   }
 
@@ -1076,11 +1242,17 @@
     draw();
     return true;
   }
-  function usePlan(plan) {
-    return quiet(t("Use {provider}", { provider: PROVIDERS[plan].name }), () => choosePlan(plan), `use-${plan}`);
+  function usePlan(plan, startNow = false) {
+    return quiet(t("Use {provider}", { provider: PROVIDERS[plan].name }), () => {
+      if (!startNow) return choosePlan(plan);
+      if (checking || !usable(plan)) return;
+      flow.plan = plan;
+      return goOn(true);
+    }, `use-${plan}`);
   }
 
   const busyReason = "ChatGPT is still working. Wait for it to finish before switching accounts.";
+  const canSwitch = device => device.installs === 3 || device.localCheck;
   const legacyNotice = "To switch accounts with this version of Connect, sign out of ChatGPT first and then sign in again.";
   // A lost login request leaves no trace at the provider. Keep the unresolved
   // choice separate from the current view, even when visiting another computer.
@@ -1109,10 +1281,14 @@
 
   function switchResult(device) {
     const provider = device.providers.chatgpt;
-    if (!provider || changingAccount(device.id) || !["ready", "limited"].includes(provider.state)) return null;
+    if (!provider || provider.pending || changingAccount(device.id) || !["ready", "limited"].includes(provider.state)) return null;
     const pending = pendingSwitches().get(device.id);
     const result = provider.attempt || (["browser_failed", "login_expired", "provider_busy", "not_eligible", "cancelled"].includes(provider.detail)
       ? { detail: provider.detail, at: 0 } : null);
+    if (result?.result === "canceled" && (result.id || pending?.id) && (!pending?.id || !result.id || pending.id === result.id)) {
+      if (pending?.id) markSwitch(device.id, { kept: result.at });
+      return null;
+    }
     if (pending?.kept != null) {
       if (pending.kept === result?.at) return null;
       markSwitch(device.id, null);
@@ -1130,22 +1306,81 @@
   function retained(provider) {
     return provider.account ? t("You’re still logged in as {account}.", { account: provider.account }) : t("You’re still logged in to your previous account.");
   }
+  function usingAccount(provider) {
+    return provider.account ? t("ChatGPT is using {account}.", { account: provider.account }) : retained(provider);
+  }
   function switchReason(result) {
     if (result.detail === "provider_busy") return busyReason;
     if (result.result === "canceled" || result.detail === "cancelled") return "The account switch was canceled.";
     if (result.result === "rejected" || result.detail === "not_eligible") return "The new account couldn’t be used.";
     return App.connectDetail?.("chatgpt", result.detail) || detailText(result.detail) || "The account switch failed.";
   }
+  const pendingLogin = () => planState("chatgpt").pending || flow.asked.chatgpt?.id;
+  const control = (device, action, id, instance) => connect.ask(device, "POST", "/providers/chatgpt/login", { action, id, instance });
+
+  function drawChatGPT() {
+    const provider = planState("chatgpt");
+    const keeping = ["ready", "limited"].includes(provider.state);
+    const installing = provider.downloading || provider.state === "installing";
+    const reopen = big("Open again", () => manageLogin("reopen"), { focus: "login" });
+    reopen.disabled = Boolean(provider.busy);
+    return [scene.stage({ platform: system(), low: true }),
+      body(headline(keeping ? "Switch ChatGPT accounts" : "Sign in to ChatGPT"),
+        keeping && lead(usingAccount(provider)),
+        lead(flow.error || (installing ? "Downloading Codex (about 150 MB)…" : provider.busy ? busyReason
+          : !provider.pending ? "Waiting for your computer to open OpenAI…" : t("Sign in with OpenAI on {computer}.", { computer: computer().name }))),
+        end(installing || !provider.pending ? spinner() : reopen,
+          foot(keeping && provider.pending && quiet("Keep chatting", keepChatting, "chat"),
+            quiet(keeping ? "Cancel switch" : "Cancel sign-in", () => manageLogin("cancel"), "cancel"))))];
+  }
+
+  async function manageLogin(action) {
+    const device = flow.device, run = setupRun, id = pendingLogin();
+    if (!id) return;
+    const before = planState("chatgpt");
+    flow.error = "";
+    try {
+      await control(device, action, id);
+      if (action === "cancel") release(device, id);
+      if (run !== setupRun || device !== flow.device) return;
+      if (action === "cancel") {
+        if (flow.asked.chatgpt?.id === id) delete flow.asked.chatgpt;
+        if (pendingSwitches().get(device)?.id === id) markSwitch(device, null);
+      }
+      if (!await connect.load({ force: true, afterPairing: true })) throw new Error();
+      if (run !== setupRun || device !== flow.device) return;
+      const provider = planState("chatgpt");
+      if (action === "cancel" && !provider.pending && ["ready", "limited"].includes(provider.state)) {
+        const cancelled = provider.attempt?.result === "canceled";
+        if (cancelled || !provider.attempt) {
+          markSwitch(device, cancelled ? { kept: provider.attempt.at } : null);
+          App.modalDialog.close(ui.dialog);
+          const settingsDialog = document.getElementById("systemPromptModal");
+          if (settingsDialog?.open) App.modalDialog.close(settingsDialog);
+          App.toast?.({ message: switched(before, provider) ? usingAccount(provider) : retained(provider) });
+          document.getElementById("questionInput")?.focus({ preventScroll: true });
+        }
+      }
+    } catch (error) {
+      if (run !== setupRun || device !== flow.device) return;
+      flow.error = refusal(error);
+    }
+    draw();
+    poll(POLL_MS);
+  }
+
   function drawSwitchFailure() {
     const result = switchResult(computer()), provider = planState("chatgpt");
     const retry = big("Retry", () => login("chatgpt", flow.device), { focus: "login" });
     retry.disabled = Boolean(provider.busy);
     const keep = quiet("Keep using this account", () => {
+      const id = owned.get(flow.device);
+      if (id) return cancelLeftOpen(flow.device, id);
       markSwitch(flow.device, provider.attempt || result.at === 0 ? { kept: result.at } : null);
       renderSettings();
       draw();
     }, "keep");
-    return [scene.stage({ platform: system(), plans: ["chatgpt"], low: true }),
+    return [scene.stage({ platform: system(), low: true }),
       body(headline("ChatGPT account unchanged"), lead(retained(provider)), lead(provider.busy ? busyReason : switchReason(result)),
         end(retry, foot(keep, flow.scope === "both" && usable("claude") && usePlan("claude"))))];
   }
@@ -1162,7 +1397,7 @@
       const left = connect.leftOf?.(computer(), plan);
       const done = node("span", "connect-ready");
       done.append(scene.icon("ready"), node("span", "", "Ready to use"));
-      const item = planRowIn(plan, "", chosen ? done : usePlan(plan));
+      const item = planRowIn(plan, "", chosen ? done : usePlan(plan, true));
       const words = item.querySelector(".connect-plan-words");
       words.querySelector("small").replaceWith(data("small", "", model.label || model.id));
       words.append(data("small", "", current.account || t(tariffOf(current))));
@@ -1173,7 +1408,7 @@
     }
     const chatgpt = chosen === "chatgpt";
     const provider = planState("chatgpt");
-    const retry = plans.includes("chatgpt") && computer().installs >= 3 && !provider.busy && !provider.modelsStale
+    const retry = plans.includes("chatgpt") && canSwitch(computer()) && !provider.busy && !provider.modelsStale
       && !switchResult(computer()) && detailText(provider.detail);
     const note = chatgpt && !retry && !welcomed() ? (App.tokenBudget?.view?.()?.state === "out"
       ? t("Messages to ChatGPT count towards your plan. From {time} other AIs can check answers too.", { time: App.tokenBudget.resetInfo().clock })
@@ -1192,6 +1427,19 @@
     const words = say();
     const wanted = requested();
     if (wanted.every(usable)) return drawReady(wanted);
+    if (flow.plan === "claude" && modelsUnconfirmed()) {
+      const { device, count = 0, asking } = flow.reloads || {}, tries = device === flow.device ? count : 0;
+      const reload = big(asking ? "Checking…" : "Reload models", reloadModels, { focus: "reload-claude" });
+      // Not disabled, which would take the focus away from under the person.
+      reload.setAttribute("aria-disabled", String(Boolean(asking)));
+      const result = flow.error || (!tries || asking ? "" : tries < 2 ? "Still not confirmed. Try again in a moment." : t("Just checked on {computer}. Nothing has changed.", { computer: computer().name }));
+      const said = result && foot(lead(result));
+      if (said) said.setAttribute("role", "status");
+      // Asking again alone did not help: a new sign-in is what the person can do about it.
+      return [tries < 2 && scene.stage({ platform: system(), low: true }),
+        body(headline("Claude Code"), lead(tries < 2 ? App.connectDetails.claude_models_unconfirmed : "Claude Code still can’t confirm your models. Sign in to Claude once more, then reload the models."),
+          tries > 1 && terminalSignIn("claude"), end(reload, said, flow.scope === "both" && usable("chatgpt") && usePlan("chatgpt")))].filter(Boolean);
+    }
     const alternatives = wanted.some(plan => ["limited", "ready", "error"].includes(planState(plan).state));
     const plans = alternatives ? [...wanted, ...connect.allowed().filter(id => !wanted.includes(id) && usable(id))] : wanted;
     const ready = plans.filter(usable);
@@ -1230,7 +1478,7 @@
       else if (state === "signing_in" || flow.asked[plan]) rows.append(planRowIn(plan, words.signing, quiet("Open again", () => login(plan, flow.device), "login")));
       else if (detail === "not_eligible") rows.append(planRowIn(plan, "OpenAI hasn’t enabled this account for consens", quiet("Other account", () => login(plan, flow.device), "login")));
       else {
-        signIn = big("Continue with ChatGPT", () => login(plan, flow.device), { logo: plan, light: Boolean(chosen), focus: "login" });
+        signIn = big("Continue with ChatGPT", () => login(plan, flow.device), { light: Boolean(chosen), focus: "login" });
         if (!note) note = App.connectDetail(plan, detail, state) || (state === "error" || detail === "provider_error" ? FAILED : "");
       }
     }
@@ -1246,10 +1494,10 @@
         }) : signIn, said))];
   }
 
-  async function goOn() {
+  async function goOn(verify = false) {
     if (checking) return;
     const choice = selected(requested().filter(usable));
-    if (flow.recheck || connect.fresh && (!connect.fresh() || navigator.onLine === false)) {
+    if (verify === true || flow.recheck || connect.fresh && (!connect.fresh() || navigator.onLine === false)) {
       const run = setupRun, id = flow.device;
       const model = pick(choice)?.id, { account: address, subscription } = planState(choice);
       const legacy = choice === "chatgpt" && computer()?.installs < 3;
@@ -1284,7 +1532,17 @@
     if (attempt.device !== flow.device) { delete flow.asked.chatgpt; return; }
     const provider = planState("chatgpt");
     const { state, detail, attempt: result } = provider;
-    if (attempt.switching && result && result.at !== attempt.previous) {
+    if (provider.pending) {
+      if (!attempt.seen && attempt.id === provider.pending) flow.error = "";
+      attempt.seen = true;
+      attempt.at = Date.now();
+      return;
+    }
+    if (attempt.id && owned.get(attempt.device) === attempt.id && !switched(attempt, provider) && result?.id !== attempt.id && !(attempt.seen && result && !result.id && result.at !== attempt.previous)) {
+      if (Date.now() - attempt.at >= PLACING_MS) flow.error = "No reply yet. Cancel the sign-in and try again.";
+      return;
+    }
+    if ((attempt.switching || attempt.id) && result && result.at !== attempt.previous) {
       delete flow.asked.chatgpt;
       return;
     }
@@ -1311,17 +1569,23 @@
     const { state, detail, account, subscription, signIn, busy, attempt: previous } = planState(plan);
     if (busy && (changingAccount(device) || ["ready", "limited"].includes(state))) return;
     const attempt = { device, detail, account, subscription, signIn, previous: previous?.at, switching: ["ready", "limited"].includes(state) || changingAccount(device), at: Date.now() };
+    if (computer().installs >= 4) attempt.id = crypto.randomUUID().replaceAll("-", "");
     // Opening the browser again while signing in must keep the original account markers.
-    if (["ready", "limited"].includes(state)) markSwitch(device, { at: attempt.at, subscription, signIn });
+    if (attempt.id) own(device, attempt.id);
+    if (attempt.id || ["ready", "limited"].includes(state)) markSwitch(device, { at: attempt.at, subscription, signIn, id: attempt.id, instance: computer().instance });
     flow.asked[plan] = attempt;
     renderSettings();
     draw();
     try {
-      await connect.request("POST", `/agent/connect/devices/${encodeURIComponent(device)}/providers/${plan}/login`);
+      if (attempt.id) {
+        await control(device, "start", attempt.id, computer().instance || undefined);
+        await connect.load({ force: true, afterPairing: true });
+      } else await connect.request("POST", `/agent/connect/devices/${encodeURIComponent(device)}/providers/${plan}/login`);
     } catch (error) {
       if (error?.name === "AbortError") return;
       if (flow.asked[plan] !== attempt) return;
-      delete flow.asked[plan];
+      if (!attempt.id) delete flow.asked[plan];
+      else flow.error = "No reply yet. Cancel the sign-in and try again.";
       if (attempt.switching) {
         const pending = pendingSwitches().get(device);
         if (pending && detailText(error?.code)) pending.detail = error.code;
@@ -1358,16 +1622,17 @@
     code.parentElement.after(help);
   }
 
+  const command = verb => (system() === "windows" ? '& "$HOME/.consens/bin/consens-connect.cmd" ' : "~/.consens/bin/consens-connect ") + verb; // i18n-ignore
+
   function terminalHelp(install) {
     const windows = system() === "windows";
     const where = windows ? "Press the Windows key, search for PowerShell and open it. Command Prompt (cmd) won’t work."
       : system() === "mac" ? "Press Command and Space for Spotlight. Type Terminal and press Return." : "Open your system’s terminal.";
-    const remove = windows ? '& "$HOME/.consens/bin/consens-connect.cmd" uninstall' : "~/.consens/bin/consens-connect uninstall"; // i18n-ignore
-    return helpBox(install ? "What does this line do?" : "Where do I paste the line?", lead(where),
+    return helpBox(install ? "What does this line do?" : "Where do I paste the line?", (windows || !install) && lead(where),
       install && lead("The line installs consens and Node.js in your user folder so the AI can use your plan on this computer. You decide what it can access."),
       windows && lead("If scripts are blocked by your organization, ask your IT team."),
       install && lead("To remove it later, run this command and choose whether to keep your chats."),
-      install && data("samp", "connect-uninstall", remove));
+      install && data("samp", "connect-uninstall", command("uninstall")));
   }
 
   function freshLine() {
@@ -1379,8 +1644,103 @@
     focusTarget()?.focus();
   }
 
+  function localStep() {
+    const pair = flow.pairing;
+    return pair?.reason || (expired() ? "" : pair?.step || "");
+  }
+
+  // What the computer waits for, what ends the wait, and what to do once the time for it ran out.
+  const WAITS = {
+    answers: ["An answer is still in progress", "Wait until it’s finished, or stop it in the chat of your current account. Setup will then continue automatically.",
+      "An answer was still in progress. Wait until it’s finished, or stop it in the chat of your current account. Then get a new line."],
+    busy: ["consens is still working", "Wait for answers in progress or stop them. Stop running projects and close browser and simulator views beside chats. Setup will then continue automatically.",
+      "consens was still working. Wait for answers in progress or stop them. Stop running projects and close browser and simulator views beside chats. Then get a new line."],
+    updating: ["Updating consens", "Your current account stays connected. Setup will continue when the update is ready.",
+      "consens was still updating. Wait a moment, then get a new line."],
+  };
+
+  function localQuestion(step) {
+    const illustration = scene.stage({ platform: system(), low: true });
+    const windows = flow.platform === "windows";
+    if (WAITS[step]) return [illustration, body(headline(WAITS[step][0]), lead(WAITS[step][1]), end(waiting(say().waiting)))];
+    if (step === "stopped") {
+      return [illustration, body(headline("consens isn’t running on this computer"),
+        lead("The last update was undone. Start consens again with this command:"), data("samp", "connect-uninstall", command("repair")),
+        lead("You can then keep working in your current account. Try switching accounts again later."),
+        end(big("Close", () => App.modalDialog.close(ui.dialog))))];
+    }
+    if (step === "deferred") {
+      return [illustration, body(headline("Update postponed"),
+        lead("You can keep working in your current account. consens will retry the update automatically. Try switching accounts again later."),
+        end(big("Close", () => App.modalDialog.close(ui.dialog))))];
+    }
+    if (step === "update") {
+      return [illustration, body(headline("Update needed"),
+        lead("An older version of consens is still running on this computer. Update it first. Your current account stays connected."),
+        end(big("Show update instructions", () => {
+          flow.pairing.reason = "restart";
+          draw();
+          focusTarget()?.focus();
+        })))];
+    }
+    if (step === "restart") {
+      return [illustration, body(headline("Finish updating consens"),
+        lead("When your work is finished, restart this computer. Then return to consens and get a new line to switch accounts."),
+        end(big("Get a new line", freshLine)))];
+    }
+    if (step === "offline") {
+      return [illustration, body(headline("This computer can’t reach consens.io"), lead("Check the internet connection on this computer, then try again."),
+        end(big("Get a new line", freshLine)))];
+    }
+    if (step === "repair_failed") {
+      return [illustration, body(headline("Couldn’t repair the connection"), lead("Check whether consens is allowed to start automatically."),
+        end(link("connect-btn is-primary", "Check startup settings", connect.guide("background") || "/help/connect#background")))];
+    }
+    if (step === "checking") {
+      return [illustration, body(headline("Checking the connection"), lead("This computer already uses your account. Wait here while consens checks that it’s online."), end(waiting(say().waiting)))];
+    }
+    if (step === "unavailable") {
+      return [illustration, body(headline("Couldn’t reach this computer"), lead("Get a new line to try again."), end(big("Get a new line", freshLine)))];
+    }
+    if (step === "kept") {
+      return [illustration, body(headline("Already connected"), lead("Your chats and access settings are unchanged."),
+        end(big("Choose a connected computer", () => {
+          Object.assign(flow, { pairing: null, chooseDevice: true, update: "" });
+          go("invite");
+          connect.load({ force: true });
+        })))];
+    }
+    if (["cancelled", "timeout", "mismatch"].includes(step)) {
+      const title = step === "mismatch" ? "The numbers didn’t match" : step === "timeout" ? "Time ran out" : "Connection cancelled";
+      return [illustration, body(headline(title), lead(step === "mismatch" ? "Get a new line and compare the numbers again."
+        : step === "timeout" && WAITS[flow.pairing.step]?.[2] || "Get a new line to try again."),
+        end(big("Get a new line", freshLine)))];
+    }
+    const number = flow.pairing.number;
+    const windowHint = !number ? "Check the email address in the consens window on your computer."
+      : windows ? "Compare this number in the consens window on your PC." : "Compare this number in the consens window on your Mac.";
+    const hints = {
+      window: windowHint,
+      terminal: !number ? (windows ? "Check your email address in PowerShell." : "Check your email address in Terminal.")
+        : windows ? "Confirm your account in PowerShell. If a number appears, compare it here." : "Confirm your account in Terminal. If a number appears, compare it here.",
+      number: windows ? "Compare this number in PowerShell." : "Compare this number in Terminal.",
+      access_window: "Choose what your chats can do in the consens window on your computer.",
+      access_terminal: windows ? "Choose what your chats can do in PowerShell." : "Choose what your chats can do in Terminal.",
+      all_window: "Confirm or cancel full access in the consens window on your computer.",
+      all_terminal: windows ? "Confirm or cancel full access in PowerShell." : "Confirm or cancel full access in Terminal.",
+    };
+    const comparing = ["window", "terminal", "number"].includes(step);
+    const title = comparing ? (number ? "Check your account and number" : "Check your account")
+      : step.startsWith("all_") ? "Review full access" : "Choose access on your computer";
+    const digits = node("p", "connect-number is-comparing");
+    digits.append(data("strong", "", number), node("span", "", "Only connect if the account is yours and both numbers match."));
+    return [illustration, body(headline(title), lead(hints[step]), comparing && number && digits,
+      end(waiting(say().waiting), foot(quiet("Get a new line", freshLine, "new-line"))))];
+  }
+
   let line = null;
   function drawLine() {
+    if (localStep()) return localQuestion(localStep());
     const tabs = node("div", "memory-segmented connect-platforms");
     tabs.setAttribute("role", "radiogroup");
     tabs.setAttribute("aria-label", "Your computer’s system");
@@ -1556,7 +1916,7 @@
   function poll(wait = null) {
     clearTimeout(timer);
     timer = 0;
-    if (!ui || flow.handing || (settled() && !flow.update && !(ui.dialog.open && undecided()))) return;
+    if (!ui || flow.handing || (settled() && !pendingLogin() && !flow.update && !(ui.dialog.open && undecided()))) return;
     if (codeOut() && flow.pairing.finished && !flow.update) return;
     const open = ui.dialog.open;
     const recent = at => !flow.device && Date.now() - at < DOWNLOAD_MS;
@@ -1579,8 +1939,12 @@
         const found = await connect.request("GET", `/agent/connect/pairings/${encodeURIComponent(pairing.pairing_id)}`);
         if (pairing !== flow.pairing || viewNow() !== "line") return;
         const device = found?.status === "connected" && found.device_id;
+        if (found?.status === "waiting" && /^(checking|busy|answers|updating|window|terminal|number|(access|all)_(terminal|window))$/.test(found.step)) {
+          Object.assign(pairing, { step: found.step, taken: true });
+        }
         if (found?.status === "expired" || (device && pairing.confirmedDevice && device !== pairing.confirmedDevice)) {
-          Object.assign(pairing, { ends: 0, finished: true });
+          const reason = ["cancelled", "mismatch", "timeout", "kept", "unavailable", "repair_failed", "offline", "update", "deferred", "stopped"].includes(found.reason) ? found.reason : pairing.step ? "timeout" : "";
+          Object.assign(pairing, { ends: 0, finished: true, reason });
         } else if (device) {
           pairing.confirmedDevice = device;
           const loaded = await connect.load({ force: true, afterPairing: true });
@@ -1635,7 +1999,113 @@
     decide?.(yes);
   }
 
+  // This tab owns its attempts, including one minimized into the chat. The
+  // dialog can be rebuilt or replaced without losing a delayed request.
+  const owned = new Map(), unlock = new Map(), cancelling = new Set();
+  const lockName = id => "consens.login." + id;
+
+  function own(device, id) {
+    release(device, owned.get(device));
+    owned.set(device, id);
+    if (!navigator.locks) return;
+    const held = new Promise(resolve => unlock.set(id, resolve));
+    navigator.locks.request(lockName(id), () => held).catch(() => {});
+  }
+
+  function release(device, id) {
+    if (owned.get(device) !== id) return;
+    unlock.get(id)?.();
+    unlock.delete(id);
+    owned.delete(device);
+  }
+
+  // A duplicated tab inherits sessionStorage but not its owner's Web Lock.
+  function recover(device, id) {
+    const current = () => pendingSwitches().get(device)?.id === id && !owned.has(device);
+    if (!navigator.locks) {
+      if (performance.getEntriesByType?.("navigation")[0]?.type === "navigate") markSwitch(device, null);
+      else cancelLeftOpen(device, id);
+      return;
+    }
+    navigator.locks.request(lockName(id), { ifAvailable: true }, lock => {
+      if (!current() || cancelling.has(id)) return;
+      if (!lock) markSwitch(device, null);
+      else return cancelLeftOpen(device, id);
+    }).catch(() => {});
+  }
+
+  function abandonLogin() {
+    const device = flow.device;
+    const id = flow.asked.chatgpt?.id || owned.get(device);
+    if (!id || !sameUser(account)) return;
+    delete flow.asked.chatgpt;
+    cancelLeftOpen(device, id);
+  }
+
+  async function cancelLeftOpen(device, id) {
+    if (cancelling.has(id)) return;
+    const user = account;
+    cancelling.add(id);
+    try {
+      await control(device, "cancel", id);
+      if (!sameUser(user)) return;
+      release(device, id);
+      if (pendingSwitches().get(device)?.id === id) markSwitch(device, null);
+      await connect.load({ force: true, afterPairing: true });
+    } catch {
+      if (sameUser(user)) App.toast?.({ message: t("Couldn’t confirm the cancellation. Open the sign-in and try again.") });
+    } finally { cancelling.delete(id); }
+  }
+
+  function reconcile() {
+    if (!account || connect.status() !== "ready") return;
+    try { if (!switches && !sessionStorage.getItem(SWITCH_KEY)) return; } catch { if (!switches) return; }
+    for (const device of connect.devices()) {
+      if (!device.online) continue;
+      const provider = device.providers.chatgpt;
+      const saved = pendingSwitches().get(device.id);
+      if (!saved?.id || !provider) continue;
+      // Only a different program instance establishes that a pending
+      // request is gone. Reconnecting to the same process does not.
+      if (saved.instance && device.instance && saved.instance !== device.instance && !provider.pending) {
+        release(device.id, saved.id);
+        markSwitch(device.id, null);
+        if (flow.asked.chatgpt?.id === saved.id) {
+          delete flow.asked.chatgpt;
+          flow.error = "";
+        }
+      } else if (provider.attempt?.id === saved.id || switched(saved, provider)) {
+        release(device.id, saved.id);
+        markSwitch(device.id, provider.attempt?.result === "canceled" ? { kept: provider.attempt.at } : null);
+      } else if (owned.get(device.id) !== saved.id) {
+        // The list can arrive before the delayed start. Cancel the id even
+        // when there is no pending field in that first snapshot.
+        recover(device.id, saved.id);
+      }
+    }
+  }
+
+  window.addEventListener("pagehide", () => {
+    if (sameUser(account)) for (const [device, id] of owned) cancelLeftOpen(device, id);
+  });
+
+  function keepChatting() {
+    flow.minimized = true;
+    App.modalDialog.close(ui.dialog);
+    const settings = document.getElementById("systemPromptModal");
+    if (settings?.open) App.modalDialog.close(settings);
+    document.getElementById("questionInput")?.focus({ preventScroll: true });
+    showActiveAccount();
+  }
+
   function closed() {
+    if (flow.claudeWindow?.status === "asking") flow.claudeWindow = null;
+    if (!flow.minimized) abandonLogin();
+    else {
+      delete flow.asked.chatgpt;
+      flow.device = "";
+      flow.minimized = false;
+    }
     setupRun++;
     checking = false;
     decided(false);
@@ -1694,6 +2164,7 @@
     if (!handheld()) App.planOffer?.opened();
     const continuing = !(device || plan || scope || another || terminal || fresh || freshLink || chooseDevice);
     if (!continuing) {
+      abandonLogin();
       callOff();
       // Reopening the terminal deliberately can reuse a copied, live line in this tab.
       const pairing = terminal && !another && !flow.update && flow.view === "line" && !expired() ? flow.pairing : null;
@@ -2032,6 +2503,12 @@
   // Ready: the row opens its details. Otherwise it names what is missing and
   // the one way on. While the computer is away nobody knows what is left.
   function planItem(device, plan) {
+    const pending = device.providers[plan]?.pending;
+    if (plan === "chatgpt" && pending && device.online) {
+      const current = device.providers[plan];
+      return planRowIn(plan, current.account ? retained(current) : "Waiting for your sign-in",
+        action(device, "login-chatgpt", "Show sign-in", event => open({ opener: event.currentTarget, plan, device: device.id })));
+    }
     if (plan === "chatgpt" && flow.asked.chatgpt?.device === device.id && (changingAccount(device.id) || device.providers[plan]?.detail === "not_eligible")) {
       return planRowIn(plan, "Waiting for your sign-in", spinner());
     }
@@ -2107,7 +2584,7 @@
     value.append(node("span", "", left?.words || (provider.state === "limited" ? "Used up" : "")), scene.icon("chevron"));
     row.append(...planCells(plan, tariff, value));
     item.append(row);
-    const legacy = plan === "chatgpt" && device.installs < 3;
+    const legacy = plan === "chatgpt" && !canSwitch(device);
     const upgrade = legacy && canUpgrade(device);
     if (legacy && !provider.busy && !switchResult(device)) {
       row.querySelector(".connect-plan-words").append(node("small", "", upgrade ? "Update Connect before switching accounts." : legacyNotice));
@@ -2123,6 +2600,12 @@
       facts.append(line);
     }
     const ways = node("div", "connect-plan-ways");
+    if (provider.detail === "claude_models_unconfirmed") {
+      ways.append(action(device, "reload-claude", "Reload models", event => {
+        open({ opener: event.currentTarget, plan, device: device.id });
+        reloadModels();
+      }));
+    }
     ways.append(link("connect-link", "Manage usage", PROVIDERS[plan].usage));
     if (plan === "chatgpt") {
       if (!legacy || upgrade) {
@@ -2270,15 +2753,45 @@
     if (agreed && sameUser(user)) await change(device, "POST", "/providers/chatgpt/logout", undefined, "Signing out didn’t work. Try again.");
   }
 
+  // Also for connect-doctor.js, which only opens from here.
+  const confirmSwitch = computer => App.confirm({ title: "Use another ChatGPT account?", confirmLabel: "Sign in with OpenAI",
+    body: t("consens opens OpenAI’s sign-in page on {computer}. Your chats stay here.", { computer }) });
+
   async function switchAccount(id, opener = null) {
     const user = connect.user();
     const device = connect.devices().find(item => item.id === id);
     if (!device?.providers.chatgpt || device.providers.chatgpt.busy) return;
-    if (device.installs < 3) return canUpgrade(device) ? update(id) : undefined;
-    const agreed = await App.confirmConnectSwitch(device.name);
-    if (!agreed || user !== connect.user() || !connect.devices().some(item => item.id === id && item.online && item.installs >= 3 && !item.providers.chatgpt?.busy)) return;
+    if (!canSwitch(device)) return canUpgrade(device) ? update(id) : undefined;
+    const agreed = await confirmSwitch(device.name);
+    if (!agreed || user !== connect.user() || !connect.devices().some(item => item.id === id && item.online && canSwitch(item) && !item.providers.chatgpt?.busy)) return;
     open({ opener, plan: "chatgpt", device: id, switching: true });
     login("chatgpt", id);
+  }
+
+  // A switch can be minimized into the chat or started on another screen.
+  function showActiveAccount() {
+    const anchor = document.getElementById("agentComposerNotice");
+    if (!anchor) return;
+    const notice = document.getElementById("connectSignInNotice");
+    if (!notice && !connect.devices().some(item => item.providers.chatgpt?.pending)) return;
+    const pick = connect.composer?.();
+    const device = pick?.plan === "chatgpt" && connect.devices().find(item => item.id === pick.device);
+    const provider = device?.providers?.chatgpt;
+    if (!device?.online || !provider?.pending || !["ready", "limited"].includes(provider.state)) {
+      notice?.remove();
+      return;
+    }
+    const message = t("Switch pending. {current}", { current: usingAccount(provider) });
+    if (notice?.dataset.pending === provider.pending && notice.firstChild.textContent === message) return;
+    const line = node("div", "agent-composer-notice");
+    line.id = "connectSignInNotice";
+    line.dataset.pending = provider.pending;
+    line.setAttribute("role", "status");
+    line.append(data("span", "", message), button("text-link", "Show sign-in", event =>
+      open({ device: device.id, plan: "chatgpt", opener: event.currentTarget })),
+      button("text-link", "Cancel switch", () => cancelLeftOpen(device.id, provider.pending)));
+    notice?.remove();
+    anchor.after(line);
   }
 
   // --- Wiring ----------------------------------------------------------------------------
@@ -2289,6 +2802,7 @@
       account = connect.user?.();
       if (previous && previous !== account) {
         switches = null;
+        for (const [device, id] of owned) release(device, id);
         try { sessionStorage.removeItem(SWITCH_KEY); } catch (_) { /* no storage */ }
         if (App.planOffer?.forgetSetup) App.planOffer.forgetSetup();
         else {
@@ -2314,7 +2828,9 @@
       }
       document.querySelector("#ownPlansSettings .connect-settings")?.replaceChildren();
     }
+    reconcile();
     checkLogin();
+    showActiveAccount();
     renderSettings();
     if (ui?.dialog.open) draw();
     else waitHere();
@@ -2347,11 +2863,26 @@
     open({ freshLink: true, scope: !wish?.opened && wish?.scope || "", chooseDevice: connect.devices().length > 0 });
   }
 
+  let checkingClaude = false;
   function comeBack() {
-    if (document.visibilityState !== "hidden") poll(200);
+    if (document.visibilityState === "hidden") return;
+    if (ui?.dialog.open && ui.name === "claude" && computer()?.installs >= 4 && !checkingClaude) {
+      checkingClaude = true;
+      connect.ask(flow.device, "POST", "/providers/claude/check", {}).catch(() => {}).finally(() => {
+        checkingClaude = false;
+        poll(0);
+      });
+    }
+    poll(200);
   }
   document.addEventListener("visibilitychange", comeBack);
   window.addEventListener("focus", comeBack);
+  for (const event of ["consensio:run-registry-change", "consensio:run-mode-change", "consensio:view-changed"]) {
+    window.addEventListener(event, () => queueMicrotask(showActiveAccount));
+  }
+  document.addEventListener("change", event => {
+    if (event.target.id === "agentModelDropdown") queueMicrotask(showActiveAccount);
+  });
   // Settings read the list again when their rows come into view.
   function watch() {
     const host = document.getElementById("ownPlansSettings");
@@ -2363,9 +2894,11 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", watch, { once: true });
   else watch();
 
-  App.connectSetup = Object.freeze({ open, openFromAddress, update, switchAccount, usePlan: choosePlan, handOver, begun, resumeHandover, expiredReturn, newPairing, cancelCode });
+  App.connectSetup = Object.freeze({ open, openFromAddress, update, switchAccount, confirmSwitch, usePlan: choosePlan, handOver, begun, resumeHandover, expiredReturn, newPairing, cancelCode });
   // What the computers said before this file was here.
   if (connect.status() === "ready") {
+    showActiveAccount();
+    reconcile();
     renderSettings();
     waitHere();
     openFromAddress();

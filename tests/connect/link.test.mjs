@@ -252,3 +252,136 @@ test("the replacement worker only announces the failed version and time", async 
   const { server } = await computer(t, { link: { update: () => ({ ...update, pending: true, extra: "private" }) } });
   assert.deepEqual(server.hellos[0].update, update);
 });
+
+test("the dialog can recheck Claude despite unchanged files and a recent signed-out status", async t => {
+  const { app, server, drivers } = await computer(t);
+  const claude = drivers.claude;
+  const ready = await claude.look();
+  claude.look = async () => ({ state: "signed_out", detail: "signed_out" });
+  await app.providers.refresh("claude");
+  assert.equal(server.hellos[0].installs, 4);
+  const check = () => server.ask("POST", "/providers/claude/check", {});
+  assert.equal((await check()).json.state, "signed_out");
+  // The keychain can change before an older status command finishes.
+  const stale = Promise.withResolvers();
+  claude.look = () => stale.promise;
+  const earlier = app.providers.refresh("claude");
+  claude.look = async () => ready;
+  const result = app.api.checkClaude();
+  stale.resolve({ state: "signed_out", detail: "signed_out" });
+  await earlier;
+  await result;
+  assert.equal(app.providers.shown().claude.state, "ready");
+  assert.equal((await check()).json.state, "ready");
+  assert.equal(app.providers.shown().claude.models[0].id, ready.models[0].id);
+  app.providers.restrict(["chatgpt"]);
+  assert.equal((await check()).status, 403);
+});
+
+test("an older dialog cannot start an account switch that it cannot cancel", async t => {
+  const { app, server, drivers } = await computer(t);
+  let starts = 0;
+  drivers.chatgpt.login = async () => { starts++; };
+  server.tell({ t: "login", provider: "chatgpt" });
+  await newChat(server);
+  assert.equal(starts, 0);
+  assert.equal(app.providers.shown().chatgpt.state, "ready");
+});
+
+test("cancel the exact sign-in, reopen it or start again without a previous account", async t => {
+  const { app, server, drivers } = await computer(t);
+  await app.providers.logout();
+  let reopened = 0;
+  const driver = drivers.chatgpt;
+  const waiting = Promise.withResolvers();
+  driver.login = async tell => { tell("signing_in"); await waiting.promise; };
+  driver.reopen = async () => { reopened++; };
+  const id = "a".repeat(32), other = "b".repeat(32);
+  const act = (action, attempt = id) => server.ask("POST", "/providers/chatgpt/login", { action, id: attempt });
+  assert.equal((await act("start", "bad")).status, 422);
+  await act("cancel", "c".repeat(32));
+  assert.equal((await act("start", "c".repeat(32))).status, 409);
+  assert.equal(app.providers.shown().chatgpt.state, "signed_out");
+  assert.equal((await act("start")).status, 202);
+  assert.equal(app.providers.shown().chatgpt.pending, id);
+  await act("reopen");
+  assert.equal(reopened, 1);
+  await act("cancel");
+  assert.equal(app.providers.shown().chatgpt.state, "signed_out");
+  await act("start", other);
+  await act("cancel");
+  assert.equal(app.providers.shown().chatgpt.pending, other);
+  await act("cancel", other);
+  waiting.resolve();
+  await act("reopen");
+  assert.equal(app.providers.shown().chatgpt.state, "signed_out");
+  assert.equal(reopened, 1);
+});
+
+test("the message in flight belongs to the sign-in shown when sent, including after a new login to the same plan", async t => {
+  const { app, server, drivers } = await computer(t);
+  const driver = drivers.chatgpt;
+  const ready = await driver.look();
+  let active = "first";
+  driver.look = async () => ({ ...ready, owner: "workspace", registration: active });
+  await app.providers.refresh("chatgpt");
+  const chat = await newChat(server);
+  const grant = () => app.providers.shown().chatgpt.sign_in;
+  const message = question(chat, "delayed", { model_id: "plan:chatgpt:" + ready.models[0].id, sign_in: grant() });
+  assert.match(message.sign_in, /^[a-f0-9]{24}$/);
+  const done = Promise.withResolvers();
+  driver.login = async (tell, check) => { tell("signing_in"); await done.promise; check(); active = "second"; };
+  const id = "e".repeat(32);
+  await server.ask("POST", "/providers/chatgpt/login", { action: "start", id });
+  assert.equal(app.providers.shown().chatgpt.pending, id);
+  done.resolve();
+  await until(() => grant() && grant() !== message.sign_in);
+  for (const body of [message, { ...message, resume: true }, { ...message, sign_in: undefined },
+    { ...message, model_id: "plan:auto" }, { ...message, models: [{ model_id: message.model_id }] }]) {
+    const result = await server.ask("POST", "/agent", body);
+    assert.equal(result.status, 409);
+    assert.equal(result.json.code, body.sign_in ? "chatgpt_account_changed" : "chatgpt_account_new");
+    assert.equal(result.json.recoverable, false);
+  }
+  const base = `/agent/chats/${chat}`;
+  for (const [method, path] of [["POST", "/chats/warm"], ["POST", base + "/requests/req-1/notes"],
+    ["POST", base + "/turns/" + id + "/review"], ["POST", base + "/turns/" + id + "/pick"],
+    ["POST", base + "/git/review"], ["POST", base + "/later"], ["POST", base + "/shorten"],
+    ["POST", "/planned"], ["PATCH", "/planned/" + id], ["POST", "/planned/" + id + "/run"]]) {
+    const reply = await server.ask(method, path, message);
+    assert.equal(reply.json.code, "chatgpt_account_changed", path);
+  }
+  for (const change of [{ enabled: false, text: "new" }, { project_instructions: "guide", enabled: true }]) {
+    const reply = await server.ask("PATCH", "/planned/" + id, { ...change, sign_in: message.sign_in });
+    assert.equal(reply.json.code, "chatgpt_account_changed");
+  }
+  assert.equal(app.store.get(chat).turn_count, 0);
+  assert.equal(driver.log.length, 0);
+  assert.equal((await server.ask("POST", "/agent", { ...message, sign_in: grant() })).status, 200);
+  assert.equal(app.store.get(chat).turn_count, 1);
+});
+
+test("a switch reports the download separately and does not reopen until the page exists", async t => {
+  const { app, server, drivers } = await computer(t);
+  const download = Promise.withResolvers();
+  const id = "f".repeat(32);
+  drivers.chatgpt.login = async tell => { tell("installing"); await download.promise; tell("signing_in"); };
+  const act = action => server.ask("POST", "/providers/chatgpt/login", { action, id });
+  try {
+    await act("start");
+    assert.equal(app.providers.shown().chatgpt.state, "ready");
+    assert.equal(app.providers.shown().chatgpt.downloading, true);
+    assert.equal((await act("reopen")).status, 409);
+  } finally { await act("cancel"); download.resolve(); }
+});
+
+test("Claude can answer when OpenAI does not offer a plan", async t => {
+  const { app, server, drivers } = await computer(t);
+  const driver = drivers.chatgpt;
+  const ready = await driver.look();
+  driver.look = async () => ({ ...ready, state: "error", detail: "not_eligible", registration: "initial", models: [] });
+  await app.providers.refresh("chatgpt");
+  const reply = await server.ask("POST", "/agent", question(await newChat(server), "Claude"));
+  assert.equal(reply.status, 200, reply.json?.code);
+  assert.equal(app.providers.shown().chatgpt.sign_in, undefined);
+});

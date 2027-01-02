@@ -34,7 +34,7 @@ test("a signed message from an approved browser works in the folder that was cho
   const { bookmarks: [entry] } = (await server.ask("GET", "/bookmarks")).json;
   assert.deepEqual(entry.project, { id: folder, name: "shop", access: "folder", keyed: true });
   assert.ok(!answer.text.includes(project), "the page never learns the path");
-  const second = await browser.send(server, "POST /agent", question(chat, "again", { project: { id: folder, access: "all" } }));
+  const second = await browser.send(server, "POST /agent", question(chat, "again", { project: { id: folder, access: "all", follow_auto: true, consent: 2 } }));
   assert.equal(second.status, 200, second.text);
   assert.equal(drivers.claude.log[1].access, "all");
 });
@@ -165,7 +165,7 @@ test("a chat says itself that its messages need a signature, also on the lowest 
   const plain = await newChat(server);
   assert.ok(!("keyed" in (await server.ask("POST", "/agent", question(plain, "hi"))).frames.at(-1).data.turn.agent_settings.project));
   assert.deepEqual(await seen(plain), [undefined, undefined, undefined]);
-  assert.deepEqual((await server.ask("PATCH", `/chats/${plain}/access`, { access: "own" })).json.project, { id: "", name: "", access: "own" });
+  assert.deepEqual((await server.ask("PATCH", `/chats/${plain}/access`, { access: "own" })).json.project, { id: "", name: "", access: "own", auto_off: true });
 
   const { data } = (await browser.send(server, "POST /agent", inFolder(chat, "hi", folder))).frames.at(-1);
   assert.deepEqual([data.turn.agent_settings.project.keyed, data.bookmark_meta.project.keyed], [true, true]);
@@ -240,7 +240,7 @@ test("a program that still works for the connection before can write and grant n
   const written = fs.readFileSync(file, "utf8");
   assert.throws(() => app.access.grant("all"), { code: "access_denied" });
   assert.throws(() => app.access.removeFolder(folder), { code: "access_denied" });
-  assert.equal((await app.person({ do: "grant", level: "all", confirmed: true })).error, "over");
+  assert.equal((await app.person({ do: "grant", level: "all", confirmed: true, device: app.access.device, consent: 2 })).error, "over");
   assert.notEqual((await browser.send(server, "POST /agent", inFolder(await newChat(server), "hi", folder))).status, 200);
   assert.equal(fs.readFileSync(file, "utf8"), written);
   assert.equal((await slow.finish()).frames.at(-1).data.code, "cancelled", "what still ran with the old rights ends");
@@ -961,7 +961,9 @@ test("nothing is taken for a result out of a folder that came to the place of th
 test("what is chosen while connecting anew is written down in one go, with the computer's lock held", () => {
   const paths = locate({ CONSENS_HOME: tempDir() });
   connected(paths, { id: "a", token: `cns_dev_${"a".repeat(43)}` });
-  beginAccess(paths, readDevice(paths), "all", null);
+  assert.equal(beginAccess(paths, readDevice(paths), "all", null), false);
+  assert.equal(beginAccess(paths, readDevice(paths), "all", null, 2), true);
+  assert.equal(accessOf(paths, readDevice(paths)).fullAuto, true);
   connected(paths, { id: "b", token: `cns_dev_${"b".repeat(43)}` });
   const { begin } = Access.prototype;
   const begun = [];

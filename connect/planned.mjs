@@ -30,7 +30,7 @@ import path from "node:path";
 import { Refusal, above, publicProject } from "./access.mjs";
 import { agree, copyTarget, departs, sameTarget } from "./agreed.mjs";
 import { GRACE, zoneNow } from "./clock.mjs";
-import { turnId } from "./frames.mjs";
+import { answerLabel, claudeName, turnId } from "./frames.mjs";
 import { keeps, markOf } from "./guide.mjs";
 import { HOLD_SECONDS } from "./holds.mjs";
 import { SOURCES, ownWords } from "./checks.mjs";
@@ -38,8 +38,9 @@ import { forgetIn, noSpace, readJson, writeJson } from "./paths.mjs";
 import { SOURCE, isRevision, localRevision } from "./planned_source.mjs";
 import { plainText, sumOf } from "./proof.mjs";
 import { countPlaces } from "./counted.mjs";
+import { validModel } from "./policy.mjs";
 import { planModel } from "./providers/catalog.mjs";
-import { UNKNOWN } from "./providers/index.mjs";
+import { UNCONFIRMED, UNKNOWN } from "./providers/index.mjs";
 import { OTHER, describe, nextOf, once } from "./rhythm.mjs";
 import { gistOf, waits } from "./tasks.mjs";
 
@@ -59,7 +60,7 @@ const MOST_DAYS = 10;
 /** Of these the person has to hear and decide anew. The others may be over by the next time. */
 const RIGHTS = ["access_denied", "access_changed", "device_unknown", "folder_unknown", "folder_needed", "project_fixed", "chat_unsigned", "chat_gone", "chat_damaged", "account_changed", "account_unsure", "folder_changed"];
 /** These may pass within the time a run has. */
-const PASSING = ["offline", "busy", "undecided", "goes_on", "signing_in", "account_unsure", "disk_full", "not_saved"];
+const PASSING = ["offline", "busy", "undecided", "goes_on", "signing_in", "account_unsure", UNCONFIRMED, "disk_full", "not_saved"];
 /** What the person has open in the chat (runs.mjs `open`): no later run begins either until they have seen to it, so they hear of it also where a missed one alone is no news. */
 const OPEN = ["undecided", "goes_on"];
 /** Something newer counts: what that is, `tick` sees at once. */
@@ -355,11 +356,12 @@ export class Planned {
     }
   }
 
-  /** The one that waits did not come to begin. For as long as the person has the same thing open they hear of it once. */
+  /** The one that waits did not come to begin. For as long as the person has the same thing open they hear of it once, and as often that the models are not confirmed: that can last. */
   miss(task, code) {
     const [before] = task.runs;
     this.note(task, { due: task.waits.due, state: "missed", code });
-    if (OPEN.includes(code) && !(before?.state === "missed" && before.code === code)) this.runs.news.tell("", code, this.channels(task));
+    const kind = OPEN.includes(code) ? code : code === UNCONFIRMED && task.order.when.every !== "once" && "missed";
+    if (kind && !(before?.state === "missed" && before.code === code)) this.runs.news.tell("", kind, this.channels(task));
   }
 
   /** The one that waits comes to nothing, for a reason that does not pass. */
@@ -498,6 +500,20 @@ export class Planned {
     return "";
   }
 
+  // An exact id can be offered under an alias. Check the list again after
+  // queueing, but never substitute that alias in the request to Claude Code.
+  refusal({ provider, model }) {
+    if (provider !== "claude") return this.providers.refusal(provider, model);
+    const reason = this.providers.unready(provider);
+    if (reason) return reason;
+    const state = this.providers.states.claude;
+    if (this.providers.unconfirmed(provider)) return UNCONFIRMED;
+    if (state.detail === "models_empty") return "model_unavailable";
+    if (!claudeName(model)) return this.providers.refusal(provider, model);
+    if (state.models_stale || ["models_unavailable", "network_unreachable"].includes(state.detail)) return "provider_busy";
+    return this.providers.entry(provider, model) ? null : "model_unavailable";
+  }
+
   /** Begins a run or throws why not. `request` says which click it was. */
   async begin(task, { order = task.order, due = null, device, request = randomBytes(16).toString("hex") }) {
     const { provider, model } = order;
@@ -507,11 +523,13 @@ export class Planned {
     if (conditional && !this.compare(task)) return;
     if (!this.online()) refuse("offline");
     // Signed in a moment ago, or nobody has looked since the computer woke up.
-    if (this.providers.refusal(provider, model) === "signed_out") {
+    if (provider === "claude" && (task.taken || claudeName(model))) await this.providers.refresh(provider);
+    if (["signed_out", UNCONFIRMED].includes(this.refusal(order))) {
       await this.providers.seen(provider);
       if (["installing", "signing_in"].includes(this.providers.states[provider].state)) refuse("signing_in");
     }
     for (const plan of plansOf(order)) await this.providers.fresh(plan);
+    if (this.providers.unconfirmed(provider)) refuse(UNCONFIRMED);
     if (task.chat && !this.broken(task.chat)) await this.runs.several.settled(task.chat);
     // A retry can overtake this click while the provider checks the account, and even finish first.
     if (!due && requested(task, request)) return;
@@ -534,6 +552,7 @@ export class Planned {
     // current commit can reserve this slot, even if HEAD moved back.
     const revision = conditional ? this.compare(task) : "";
     if (conditional && !revision) return;
+    const refused = this.refusal(order);
     const run = this.claim(task, { due, request, revision });
     const reader = readerOf(order);
     // Whoever pressed "Run now" waits for it, and the first one has nothing to be compared with.
@@ -542,9 +561,9 @@ export class Planned {
     const check = order.check && !(reader && departs(this.providers, order, { plans: [reader] })) ? this.runs.after.read(order.check, provider) : null;
     try {
       this.runs.start(task.chat, {
-        request, question: order.text, files: [], provider, model, modelId: order.modelId, effort: order.effort, effortId: order.effortId, label: this.providers.label(provider, model),
+        request, question: order.text, files: [], provider, model, modelId: order.modelId, effort: order.effort, effortId: order.effortId, label: this.label(order),
         place: this.access.place(this.store.known(task.chat), order.project), device, signed: true, signedIn: this.providers.now(), timezone: zoneNow(), check,
-        agreed: { who: order.who, folder_at: order.folder_at }, planned: { task: task.id, due, order, revision, fresh: this.freshen(task), quiet },
+        agreed: { who: order.who, folder_at: order.folder_at, scheduled: true }, planned: { task: task.id, due, order, revision, fresh: this.freshen(task), quiet },
       });
     } catch (error) {
       // It has had its time all the same: how far it got nobody can say.
@@ -555,7 +574,6 @@ export class Planned {
     }
     if (quiet) this.runs.closeWarm(task.chat);
     // It stands in the chat with its reason, like any other answer that could not begin.
-    const refused = this.providers.refusal(provider, model);
     if (refused) this.runs.stop(task.chat, request, refused);
     return run;
   }
@@ -567,7 +585,7 @@ export class Planned {
     const run = this.note(task, { due, state: "running", request, turn: turnId(id, request), chat: id, ...(revision ? { revision, version: order.version, changed: true } : {}), ...(order.check ? { check: order.check.source } : {}) });
     Object.assign(task, { chat: id, ...(due ? { waits: null } : {}) });
     // What is to run once has run then, also when somebody could not wait for its time.
-    if (order.when.every === "once" && (due || !this.providers.refusal(order.provider, order.model))) Object.assign(task, { enabled: false, next: null, waits: null });
+    if (order.when.every === "once" && (due || !this.refusal(order))) Object.assign(task, { enabled: false, next: null, waits: null });
     try {
       this.save();
     } catch (error) {
@@ -607,6 +625,16 @@ export class Planned {
     const mine = task?.runs.find(({ turn }) => turn === run.turn.id);
     if (!mine) return;
     this.settle(task, mine, run.turn);
+    // Keep this beyond the ten visible runs and across restarts. A success, even a manual one, ends the outage.
+    if (mine.state === "done") delete task.notified;
+    else if (mine.due && ["model_unavailable", "signed_out"].includes(mine.code)) {
+      run.planned.repeatFailure = task.notified?.includes(mine.code);
+      run.planned.onNotice = () => {
+        (task.notified ||= []).push(mine.code);
+        this.keep();
+      };
+    }
+    if (run.unconfirmed && run.unconfirmed !== task.order.provider) mine.helper = run.unconfirmed;
     if (run.planned.early && mine.code === "clock_changed" && task.order === run.planned.order) {
       task.runs = task.runs.filter(item => item !== mine);
       task.enabled = true;
@@ -618,7 +646,9 @@ export class Planned {
     if (RIGHTS.includes(mine.code) && task.enabled && task.order === run.planned.order) this.turnOff(task, mine.code, { tell: false });
     if (mine.state === "done") {
       if (mine.check && mine.check !== "consens" && !run.turn.agent_review) mine.unchecked = true;
-      if (run.nothing) {
+      // The first time is news, whatever the answer makes of it. From then on the list says it.
+      run.planned.lacks = Boolean(mine.helper) && !task.helper;
+      if (run.nothing && !run.planned.lacks) {
         mine.quiet = true;
         // For the person nothing happened here: what was unread or put away still is.
         const chat = this.store.known(run.chat);
@@ -626,7 +656,13 @@ export class Planned {
         this.runs.tasks.listed(run.chat);
       }
     }
+    task.helper = mine.helper || this.lacking(task);
     this.keep();
+  }
+
+  /** Whose helper this task could not use and could not use now either, "" for nobody's. */
+  lacking({ helper, order }) {
+    return helper && departs(this.providers, order, { plans: [helper] }) ? helper : "";
   }
 
   /** The check of an answer is over (review.mjs). What a reviewer objects to is never "nothing new". */
@@ -667,7 +703,11 @@ export class Planned {
   /** The same for a run or a helper of one, null for an answer nobody scheduled. */
   telling(run) {
     const task = run.planned && this.tasks.get(run.planned.task);
-    return task ? this.channels(task, run.turn.id, Boolean(run.planned.due)) : null;
+    if (!task) return null;
+    const channels = this.channels(task, run.turn.id, Boolean(run.planned.due));
+    const code = run.turn.error_code;
+    if (code === "model_unavailable" || (code === "signed_out" && run.provider === "claude")) channels.reason = code;
+    return channels;
   }
 
   /** Several at once, as after the computer was connected anew, are one message. */
@@ -683,6 +723,12 @@ export class Planned {
     else if (!turn || turn.status === "pending") Object.assign(run, { state: "failed", code: "interrupted" });
     else if (turn.status === "completed") {
       Object.assign(run, { state: "done", text: plainText(gistOf(turn.assistant_response), 400) });
+      const settings = turn.agent_settings;
+      if (turn.provider === "claude" && settings?.answered_model) {
+        run.model = answerLabel(settings);
+        const requested = claudeName(settings.model);
+        if (requested && requested !== run.model) run.requested = requested;
+      }
       if (run.version === task.order.version && isRevision(run.revision)) task.baseline = run.revision;
     } else if (turn.error_code === "cancelled") Object.assign(run, { state: "stopped" });
     else Object.assign(run, { state: turn.error_code === "too_late" ? "missed" : "failed", code: turn.error_code, ...(turn.agent_failure?.resets_at ? { resets_at: turn.agent_failure.resets_at } : {}) });
@@ -770,7 +816,7 @@ export class Planned {
    * for in, where its runs go then. `taken`: the task of another app it was
    * made from (schedules.mjs).
    */
-  async create({ id, chat = "", taken = "", ...given }, key, asked) {
+  async create({ id, chat = "", taken = "", ...given }, key, asked, legacy) {
     const there = () => {
       const task = this.tasks.get(id);
       if (task?.leaving) throw new Refusal(500, "not_saved");
@@ -779,6 +825,18 @@ export class Planned {
     if (there()) return there();
     if (taken && !/^[0-9a-f]{16}$/.test(taken)) throw new Refusal(422, "invalid_request");
     const read = this.read(given, asked);
+    const { taken_model: source = legacy } = given;
+    const original = taken && validModel(source) ? source : "";
+    const fixed = claudeName(original) && "plan:claude:" + original;
+    if (fixed && read.provider === "claude" && this.providers.entry("claude", original) === read.model) {
+      read.model = original;
+      read.modelId = fixed;
+    }
+    // Only a page that sent the original can deliberately choose a different version.
+    if (taken && given.taken_model === undefined) {
+      if (!original && read.provider === "claude") refuse("task_changed");
+      if (fixed && read.modelId !== fixed) refuse("task_changed");
+    }
     const copy = chat && this.store.known(chat)?.twin?.id;
     const agreed = await this.agreed(read, chat);
     if (chat && this.store.known(chat)?.twin?.id !== copy) refuse("folder_changed");
@@ -797,7 +855,7 @@ export class Planned {
     const now = iso(confirmed);
     const { name, given: called, only_news, mail, telegram } = read;
     const task = {
-      id, order: versionOf({ ...read, ...agreed }), name, given: called, only_news, mail, telegram, enabled: true, off: "", key, connection: this.access.device, chat, created_at: now, updated_at: now, ...(taken ? { taken } : {}),
+      id, order: versionOf({ ...read, ...agreed }), name, given: called, only_news, mail, telegram, enabled: true, off: "", key, connection: this.access.device, chat, created_at: now, updated_at: now, ...(taken ? { taken, taken_model: original } : {}),
       last_due: null, next: iso(next), waits: null, runs: [],
     };
     if (read.source) task.baseline = this.revision(task.order, chat);
@@ -819,9 +877,11 @@ export class Planned {
   }
 
   /** Whose plans and which folder a click that was just made is for. */
-  async agreed(read, chat) {
+  async agreed(read, chat, helpers = true) {
     const target = copyTarget(this.store.known(chat), read.project);
-    const agreed = await agree(this.providers, { plans: plansOf(read), path: this.folderPath(read.project) });
+    // A helper can be chosen long after this click. Only creation and
+    // resuming a paused task confirm additional accounts.
+    const agreed = await agree(this.providers, { plans: plansOf(read), helpers, path: this.folderPath(read.project) });
     return { ...agreed, target };
   }
 
@@ -838,14 +898,16 @@ export class Planned {
   /**
    * `project.again`: the person chose the folder anew, also if it is the one
    * from before. Without it the task keeps to the folder it was confirmed for,
-   * and to the account until it is turned on again.
+   * and to the account until it is turned on again. `confirm`: the accounts its
+   * helpers may use are the ones signed in now, the task's own stays.
    */
   async change(id, given, key, asked) {
     const initial = this.find(id);
     const version = initial.order;
     const home = initial.chat;
     const copy = home && this.store.known(home)?.twin?.id;
-    const now = await this.agreed(this.read(given, asked, initial), home);
+    const confirm = given.confirm === true;
+    const now = await this.agreed(this.read(given, asked, initial), home, confirm || (!initial.enabled && given.enabled === true));
     if (home && this.store.known(home)?.twin?.id !== copy) refuse("folder_changed");
     const task = this.find(id);
     if (task.order !== version) refuse("task_changed");
@@ -865,6 +927,12 @@ export class Planned {
     const kept = enabled && !task.enabled ? {} : { ...was.who };
     if (read.provider !== was.provider) delete kept[read.provider];
     if (given.check !== undefined && readerOf(read) !== read.provider) delete kept[readerOf(read)];
+    // Another tab has confirmed it already: what that one goes on to do must not happen twice.
+    if (confirm && !task.helper) refuse("task_changed");
+    if (confirm) {
+      delete kept[task.helper];
+      this.named({ provider: task.helper }, now);
+    }
     const chosen = other || given.project?.again === true;
     const target = chosen ? (chat ? now.target : "") : was.target;
     const agreed = {
@@ -883,7 +951,7 @@ export class Planned {
     const { name, given: called, only_news, mail, telegram } = read;
     Object.assign(task, {
       baseline, ...revised(task, { ...read, ...agreed }, enabled !== task.enabled),
-      name, given: called, only_news, mail, telegram, chat, key, connection: this.access.device, enabled,
+      name, given: called, only_news, mail, telegram, chat, key, connection: this.access.device, enabled, helper: confirm || (enabled && !task.enabled) ? "" : task.helper,
       // Why it was turned off stands until it is resumed.
       off: given.enabled === undefined && !enabled ? task.off : "", updated_at: iso(this.now()), ...(same ? {} : { waits: null, next: enabled ? nextOpen(task, this.now(), read.when) : null }),
     });
@@ -965,6 +1033,10 @@ export class Planned {
     return task;
   }
 
+  label({ provider, model }) {
+    return (provider === "claude" && claudeName(model)) || this.providers.label(provider, model);
+  }
+
   /** As the page gets it, in the form of the other sources (schedules.mjs). */
   shown(task) {
     const { order } = task;
@@ -976,8 +1048,9 @@ export class Planned {
     const { name = "" } = order.project.id ? this.folderOf(order.project.id) : {};
     const runs = task.runs.map(({ id: _id, request: _request, revision: _revision, version: _version, ...run }, index) => ({ ...run, ...(!index && live && waits(live) ? { state: "needs" } : {}), ...(run.chat && this.store.gone(run.chat) ? { chat: "", turn: "" } : {}) }));
     return {
-      id: task.id, source: "consens", name: task.name, given: task.given, taken: task.taken || "", about: "", prompt: order.text, rhythm: rhythmOf(order.when), when: order.when, enabled: task.enabled, off: task.unsaved ? "not_saved" : task.off || "", next: task.next, last: runs.find(({ state, code }) => !["missed", "unchanged"].includes(state) && code !== "source_unreadable")?.at || null,
-      over: order.when.every === "once" && !task.enabled && !task.off && runs.length > 0, folder: name, project: order.project, provider: order.provider, model_id: order.modelId, reasoning_effort: order.effortId, model: this.providers.label(order.provider, order.model),
+      id: task.id, source: "consens", name: task.name, given: task.given, taken: task.taken || "", about: "", prompt: order.text, rhythm: rhythmOf(order.when), when: order.when, enabled: task.enabled, off: task.unsaved ? "not_saved" : task.off || "", helper: this.lacking(task), next: task.next, last: runs.find(({ state, code }) => !["missed", "unchanged"].includes(state) && code !== "source_unreadable")?.at || null,
+      over: order.when.every === "once" && !task.enabled && !task.off && runs.length > 0, folder: name, project: order.project, provider: order.provider, model_id: order.modelId, reasoning_effort: order.effortId, model: this.label(order),
+      ...(task.taken_model && { taken_model: task.taken_model }),
       if_changed: order.source, check: order.check && this.reviewer(order), only_news: task.only_news === true, ...this.wants(task),
       where: "computer", url: "", chat: chat ? task.chat : (live?.chat || ""), ...(chat ? { guide: chat.guide === null ? "unread" : markOf(chat.guide), ...(publicProject(chat).keyed ? { keyed: true } : {}) } : {}), unread: Boolean(chat?.unseen && chat.unseen.turn === task.runs[0]?.turn), runs,
     };
