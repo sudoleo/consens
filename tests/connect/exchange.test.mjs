@@ -9,7 +9,7 @@ import { tempDir } from "./helpers.mjs";
 
 const posix = { skip: process.platform === "win32" };
 const text = (words, mode = 0o644) => (words === null ? null : { bytes: Buffer.from(words), sum: sumOf(Buffer.from(words)), mode });
-const NAMES = { fresh: ".consens-1.new", aside: ".consens-1.old" };
+const NAMES = { recovery: { root: tempDir() }, fresh: ".consens-1.new", aside: ".consens-1.old" };
 
 function place(files = {}) {
   const folder = path.join(tempDir(), "project");
@@ -52,7 +52,7 @@ test("what somebody else saved stays, whenever they did", (t) => {
   assert.deepEqual([read("a.txt"), all()], ["theirs", ["a.txt"]]);
   // While it has the other name: saved as a new file, and the old one is not lost with it.
   fs.writeFileSync(path.join(folder, "a.txt"), "mine");
-  before(t, "linkSync", 1, theirs);
+  before(t, "linkSync", 2, theirs);
   assert.equal(exchange(folder, "a.txt", from, text("old"), NAMES), false);
   assert.deepEqual([read("a.txt"), all()], ["theirs", ["a.txt"]]);
   // An open handle can write the same number of bytes before the timestamp changes.
@@ -61,7 +61,7 @@ test("what somebody else saved stays, whenever they did", (t) => {
   const stamp = 1_700_000_000;
   try {
     fs.futimesSync(handle, stamp, stamp);
-    before(t, "linkSync", 1, () => {
+    before(t, "linkSync", 2, () => {
       fs.writeSync(handle, "late", 0);
       fs.futimesSync(handle, stamp, stamp);
     });
@@ -80,7 +80,7 @@ test("what somebody else saved stays, whenever they did", (t) => {
 for (const step of ["linkSync", "unlinkSync"]) {
   test(`two saves during the exchange both survive (${step})`, (t) => {
     const { folder, at, read } = place({ "a.txt": "mine" });
-    before(t, step, 1, () => {
+    before(t, step, step === "linkSync" ? 2 : 3, () => {
       fs.writeFileSync(at(NAMES.aside), "late");
       fs.writeFileSync(at("a.txt"), "another save");
     });
@@ -117,7 +117,7 @@ test("a disk that refuses leaves the file as it was", posix, (t) => {
   fs.chmodSync(folder, 0o700);
   for (const name of ["linkSync", "writeFileSync"]) {
     before(t, name, 1, () => { throw Object.assign(new Error("full"), { code: "EIO" }); });
-    // One that has no second names is no failure.
+    // A disk without hard links must keep the original in place.
     try { exchange(folder, "a.txt", look(folder, "a.txt"), text("old"), NAMES); } catch (error) { assert.equal(error.code, "EIO"); }
     if (read("a.txt") === "old") exchange(folder, "a.txt", look(folder, "a.txt"), text("mine"), NAMES);
   }
@@ -145,7 +145,7 @@ test("cut off at any step, the next start leaves one of the two versions and not
           return done;
         };
       }
-      const names = besides();
+      const names = { ...besides(), recovery: { root: tempDir() } };
       try { exchange(folder, "a.txt", now, next, names); } catch (error) { assert.equal(error.code, "DEAD"); }
       Object.assign(fs, real);
       const done = mend(folder, "a.txt", now, next, names);

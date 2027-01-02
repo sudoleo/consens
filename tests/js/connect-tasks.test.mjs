@@ -62,6 +62,22 @@ describe("App.connectTasks", () => {
     expect(now(asked("queued", "done"))).toBe("running");
   });
 
+  it("hears that the backups of a computer have grown, until they have not", async () => {
+    const { tasks, streams, window } = boot();
+    const load = vi.fn();
+    window.App.later = { ready: () => false, load };
+    await settle();
+    streams[0].say({ all: true, now: new Date().toISOString(), tasks: [] });
+    expect(tasks.saved(MAC)).toBeFalsy();
+    streams[0].say({ strain: null, saved: { bytes: 12e9 } });
+    expect([tasks.saved(MAC), tasks.strain(MAC)]).toEqual([{ bytes: 12e9 }, null]);
+    expect(load.mock.calls).toEqual([["connect-strain", { quiet: true }]]);
+    streams[0].say({ tasks: [said(1, "done")] });
+    expect(tasks.saved(MAC)).toEqual({ bytes: 12e9 });
+    streams[0].say({ strain: null, saved: null });
+    expect(tasks.saved(MAC)).toBeNull();
+  });
+
   it("hears that its computer is short of memory, and loads what shows it with the first word", async () => {
     const { tasks, streams, window } = boot();
     const load = vi.fn();

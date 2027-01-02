@@ -117,7 +117,8 @@
     // By far the most of what is said: nothing begins, ends or moves with it.
     const some = name => Array.isArray(data[name]) && data[name].length > 0;
     const strained = data.all === true || data.strain !== undefined;
-    if (strained) line.strain = readStrain(data.strain);
+    // `saved`: {bytes} of backups that have grown, for connect-strain.js as well.
+    if (strained) Object.assign(line, { strain: readStrain(data.strain), saved: data.saved });
     const only = !strained && !["gone", "deleted", "tasks", "rows"].some(some);
     if (data.all === true) {
       line.tasks.clear();
@@ -239,7 +240,7 @@
       ended: (Array.isArray(raw.ended) ? raw.ended : []).slice(-3).map(one => ({ kind: one?.kind === "project" ? "project" : "command", chat: text(one?.chat, 32), bytes: bytes(one?.bytes) })) };
   }
   // What draws it comes with the first word of it.
-  const wantsStrain = () => [...lines.values()].some(({ strain, tasks }) => strain || [...tasks.values()].some(({ short }) => short));
+  const wantsStrain = () => [...lines.values()].some(({ strain, saved, tasks }) => strain || saved || [...tasks.values()].some(({ short }) => short));
   const callStrain = () => { if (App.later && !App.later.ready("connect-strain") && wantsStrain()) App.later.load("connect-strain", { quiet: true }); };
 
   // --- The lines ----------------------------------------------------------------
@@ -692,6 +693,7 @@
     offset: device => lines.get(device)?.offset || 0,
     gist: id => inWords(gists.get(id)?.words ?? App.connect.gist(id)), endedAt: id => ends.get(id) || 0,
     // What its computer says of its memory, or null, and the chat on screen, which connect-strain.js has a line for.
+    saved: device => (lines.get(device)?.controller ? lines.get(device).saved : null),
     strain: device => (connected() && lines.get(device)?.controller ? lines.get(device).strain || null : null), front: chatInFront,
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); } });
   App.connect?.subscribe?.(refresh);

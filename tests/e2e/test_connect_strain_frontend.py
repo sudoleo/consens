@@ -9,7 +9,7 @@ import pytest
 from playwright.sync_api import expect
 from test_connect_access import Station
 from test_connect_frontend import (  # noqa: F401 - pytest finds the server here
-    DARK, DESKTOP, MAC, OPUS, PHONE, PHONE_DARK, _iso, _json, ask, frame, open_app, phase4_server, pick, shot, suffix, turn)
+    DARK, DESKTOP, MAC, OPUS, PHONE, PHONE_DARK, _iso, _json, ask, device, frame, open_app, phase4_server, pick, shot, suffix, turn)
 from test_connect_tasks_frontend import TASKS, saved_rows, task
 from test_ios_navigation import host
 
@@ -38,6 +38,12 @@ class Struggling(Station):
                 if refused:
                     return _json(route, {"error": "x", **refused}, refused["status"])
             return _json(route, {"items": self.own, **({"others": OTHERS} if body.get("others") else {})})
+        if path == "recovery" and not body.get("later"):
+            return _json(route, {"status": "success", "count": 41, "bytes": int(12.4 * GB), "partial": False, "low": False,
+                                 "first": 1798675200000, "last": 1798761600000, "places": [{"id": "a" * 32, "project": ""}]})
+        if path == "recovery":
+            self.later = getattr(self, "later", 0) + 1
+            return _json(route, {"status": "success"})
         if path == "load/easy":
             self.eased.append(body["on"])
             return _json(route, {"easy": {"on": body["on"], "times": 0, "ms": 0}})
@@ -216,6 +222,41 @@ def test_a_question_that_waits_says_for_what_and_starts_on_a_click(browser, phas
         page.evaluate("data => window.__tasks(data)", {"strain": None, "tasks": [{**waiting, "state": "running", "short": ""}]})
         expect(listed.locator(".computer-strain:visible")).to_have_count(0)
         expect(listed.get_by_role("button", name=re.compile("trotzdem starten"))).to_have_count(0)
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("view", [DESKTOP, PHONE, PHONE_DARK, (320, 568, "light")], ids=suffix)
+def test_backups_that_have_grown_are_said_quietly_where_somebody_works(browser, phase4_server, view):
+    """The size, the way to them and the trash, in whole sentences. Put away once it is gone everywhere."""
+    station = Struggling()
+    station.devices = [{**device(), "access": 1, "copies": 4}]
+    context, page = begin(browser, phase4_server, view, station)
+    try:
+        open_chat(page)
+        line = page.locator(LINE)
+        expect(line).to_have_count(0)
+        page.evaluate("data => window.__tasks(data)", {"strain": None, "saved": {"bytes": int(12.4 * GB)}})
+        expect(line.locator(".computer-strain-words")).to_have_text(
+            "Deine Sicherungen sind auf etwa 12,4 GB angewachsen. Lösche, was du nicht mehr brauchst, und leere danach den Papierkorb.")
+        show = line.get_by_role("button", name="Sicherungen anzeigen")
+        expect(show).to_be_in_viewport()
+        expect(line.get_by_role("button", name="Ausblenden")).to_be_in_viewport()
+        assert line.locator(".computer-strain-words").evaluate("node => node.scrollWidth <= node.clientWidth && node.scrollHeight <= node.clientHeight + 1"), "nothing is cut off"
+        field = page.locator(".input-section > .chat-input-container").bounding_box()
+        assert line.bounding_box()["y"] + line.bounding_box()["height"] <= field["y"] + 1
+        assert fits(page)
+        shot(page, f"sicherungen-hinweis-{suffix(view)}")
+        show.click()
+        expect(page.locator("#ownPlansSettings .connect-backups")).to_be_in_viewport()
+        page.keyboard.press("Escape")
+        if page.locator("#ownPlansSettings").is_visible():
+            page.keyboard.press("Escape")
+        expect(page.locator("#ownPlansSettings")).to_be_hidden()
+        line.get_by_role("button", name="Ausblenden").click()
+        expect(line).to_be_hidden()
+        page.wait_for_timeout(200)
+        assert station.later == 1
     finally:
         context.close()
 

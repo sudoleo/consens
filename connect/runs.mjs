@@ -148,7 +148,8 @@ export class Runs {
     this.standing = this.tasks.standing = new Standing({ store, running: this.running, later: (id) => this.tasks.later?.of(id), send });
     this.projects = new Projects({ store, files, of: (chat) => this.projectOf(chat), copies, log });
     this.kept = new Kept({ store, projects: this.projects, changes, log });
-    this.undo = new Undo({ store, place: (chat, folder) => this.mayWrite(chat, folder), busy: (folder) => this.atWork(folder), edited: (chat, id, own) => this.editedBy(chat, id, own), log });
+    this.undo = new Undo({ store, place: (chat, folder) => this.mayWrite(chat, folder), busy: (folder) => this.atWork(folder), edited: (chat, id, own) => this.editedBy(chat, id, own),
+      git: (folder) => gitOf(folder, this.projects?.repository?.home)?.common || "", log });
     this.helpers = new Helpers(this, { offers, limited, label });
     /** Others put their tools in here as well (app.mjs). */
     this.toolbox = new Toolbox([this.helpers], { log });
@@ -736,13 +737,22 @@ export class Runs {
     });
   }
 
+  /** Keep this with the answer even after the intermediate steps are folded away. */
+  copyNotice(run, project, answers = false) {
+    if (!this.projects.gitted(project)) return;
+    run.writer.activity("project-copy", "note", "progress", {
+      told: true, noted_at: new Date().toISOString(), text: say(answers ? "copy.answers" : "copy.branch", this.known.value.language),
+    });
+  }
+
   /** Makes the copy this chat is to work in, if it has none yet (projects.mjs). Resolves to why there is none, or to "". */
   async parted(run) {
-    const { apart, twin } = this.store.get(run.chat);
+    const { apart, twin, replacedThrough } = this.store.get(run.chat);
     if (run.side || !run.place.path) return "";
     // A single answer checks in folder(); several copy directly from Projects.where.
     if (twin) {
       if (run.several && !this.projects.there(run.chat)) return "folder_gone";
+      if (!twin.tree && replacedThrough === run.turn.position - 1) this.copyNotice(run, run.place.path);
       await this.checkProject(run, twin);
       return "";
     }
@@ -757,7 +767,11 @@ export class Runs {
     const made = this.projects.part(run.chat, () => Boolean(run.stopping || run.over));
     const code = await Promise.race([made, run.halted.then(() => "cancelled")]);
     run.folder = "";
-    if (!code) this.closeWarm(run.chat);
+    if (!code) {
+      this.closeWarm(run.chat);
+      const copy = this.store.get(run.chat)?.twin;
+      if (copy && !copy.tree) this.copyNotice(run, run.place.path);
+    }
     return code;
   }
 

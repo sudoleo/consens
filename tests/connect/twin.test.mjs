@@ -9,7 +9,9 @@ import test from "node:test";
 import { besides } from "../../connect/exchange.mjs";
 import { MOST_TWINS } from "../../connect/projects.mjs";
 import { ChatStore } from "../../connect/store.mjs";
+import { backup, backups, hole } from "./backups.mjs";
 import { computer, fullDisk, granted, held, newChat, question, until } from "./helpers.mjs";
+import { editor } from "./open_editor.mjs";
 import { Browser } from "./browser.mjs";
 import { Storm } from "./storm.mjs";
 
@@ -56,8 +58,11 @@ async function warning(post, body = {}) {
   assert.deepEqual([status, json.code], [409, "copy_unsaved"]);
   assert.match(json.copy, /^[0-9a-f]{16}$/);
   assert.match(json.seen, /^[0-9a-f]{64}$/);
-  assert.deepEqual(Object.keys(json).sort(), ["code", "copy", "error", "files", "git", "seen"]);
+  assert.deepEqual(Object.keys(json).sort(), ["code", "copy", "error", "files", "git", "savesFiles", "seen"]);
   return json;
+}
+function archived(app) {
+  return backup(app.runs.projects.copies.recovery(), "copy").files;
 }
 async function discard(post) {
   const shown = await warning(post);
@@ -67,7 +72,7 @@ async function discard(post) {
 test("a chat works in its copy, says so, and one click brings everything over and another takes it back", async (t) => {
   const { app, server, chat, turn, project, read, copy, changes, take, back, all, last, plain, folder } = await twin(t, { "old/x.txt": "x\n", "run.sh": "x\n", "same.txt": "same" },
     save({ "a.txt": lines({ 2: "two" }), "new/deep/n.txt": "n\n", "old/x.txt": null, "run.sh": "y\n" }), { prepare: (at) => fs.chmodSync(at("run.sh"), 0o755) });
-  assert.equal(server.hellos.at(-1).copies, 3);
+  assert.equal(server.hellos.at(-1).copies, 4);
   assert.deepEqual([last().workspace, last().reads], [copy(), []]);
   assert.match(last().instructions, /a copy of the person's project that belongs to this chat/);
   assert.notEqual(copy(), project);
@@ -205,14 +210,11 @@ test("a commit stays in the copy and is counted, and giving the copy up asks fir
   refused = await post("drop", {});
   assert.deepEqual([refused.json.files, refused.json.git, copies().length], [1, true, 1]);
   const { status, json } = await post("drop", consent(refused.json));
-  assert.deepEqual([status, json.project.copy, copies(), app.store.get(chat).twin], [200, undefined, [], undefined]);
+  assert.equal(status, 200, json.code);
+  assert.equal(app.store.get(chat).twin, undefined);
   assert.equal(read("a.txt"), lines({ 2: "two" }), "what was taken over stays");
-  await ask("and now?");
-  assert.equal(last().workspace, project);
-  assert.match(last().text, /copy_discarded_.*\n.*You work in the project itself now\.\n.*\n- b\.txt\n/);
-  await ask("once more");
-  assert.ok(!last().text.includes("copy_discarded_"));
-  assert.equal((await post("drop", {})).status, 200, "a second click finds it done");
+  assert.equal(git(archived(app), "show", "HEAD:a.txt"), lines({ 2: "two" }));
+  assert.equal(read("b.txt", archived(app)), "b");
 });
 
 test("the warning discounts work pushed from the copy but counts what Git leaves out", async (t) => {
@@ -403,7 +405,7 @@ test("changes on either side invalidate consent even at the same path, size and 
 });
 
 test("a different index or a new commit needs another yes even while the Git warning stays", async t => {
-  const { post, copy } = await twin(t, { "b.txt": "other\n", "c.txt": "third\n" }, "hello", { copied: true, prepare: at => committed(at(".")) });
+  const { post, copy, app } = await twin(t, { "b.txt": "other\n", "c.txt": "third\n" }, "hello", { copied: true, prepare: at => committed(at(".")) });
   const stage = name => git(copy(), "update-index", "--cacheinfo", "100644", git(copy(), "rev-parse", `HEAD:${name}`).trim(), "a.txt");
   stage("b.txt");
   const shown = await warning(post);
@@ -414,6 +416,7 @@ test("a different index or a new commit needs another yes even while the Git war
   for (const one of [shown, staged, committedHere]) assert.deepEqual([one.files, one.git], [0, true]);
   assert.equal(new Set([shown.seen, staged.seen, committedHere.seen]).size, 3);
   assert.equal((await post("drop", consent(committedHere))).status, 200);
+  assert.equal(git(archived(app), "show", "HEAD:a.txt").trim(), "third");
 });
 
 test("a preview writing between warning and confirmation stops before the final comparison", async t => {
@@ -457,6 +460,8 @@ test("shutdown itself can invalidate consent through Git or the last file writte
   assert.deepEqual([fileChanged.files, fileChanged.git, closed], [1, true, 2]);
   assert.ok(fs.existsSync(path.join(copy(), "final.txt")));
   assert.equal((await post("drop", consent(fileChanged))).status, 200);
+  assert.ok(fs.existsSync(path.join(archived(app), ".git", "sequencer")));
+  assert.equal(fs.readFileSync(path.join(archived(app), "final.txt"), "utf8"), "last write");
 });
 
 test("even a replacement during shutdown gets its own warning", async t => {
@@ -500,20 +505,23 @@ test("the approval cannot release the copy if its recovery record cannot be save
 });
 
 test("work outside the normal comparison invalidates a clean warning", async t => {
-  const { post, copy } = await twin(t);
+  const { post, copy, app } = await twin(t);
   const shown = await warning(post);
   const dependencies = path.join(copy(), "node_modules");
   fs.mkdirSync(dependencies);
   fs.writeFileSync(path.join(dependencies, "only-here.txt"), "keep");
-  const next = await warning(post, consent(shown));
-  assert.deepEqual([next.files, next.git], [0, false]);
+  const { status, json: next } = await post("drop", consent(shown));
+  assert.deepEqual([status, next.code, next.files, next.git, next.dependencies], [409, "copy_unsaved", 0, false, true]);
   assert.notEqual(next.seen, shown.seen);
   assert.equal(fs.readFileSync(path.join(dependencies, "only-here.txt"), "utf8"), "keep");
+  assert.equal((await post("drop", consent(next))).status, 200);
+  const root = app.runs.projects.copies.recovery();
+  assert.equal(fs.readFileSync(path.join(backup(root, "copy").files, "node_modules", "only-here.txt"), "utf8"), "keep");
 });
 
 test("a repository within the project is never asked how it stands, and its copy goes only after a question", posix, async (t) => {
   const mark = marker(t);
-  const { post, copy, copies } = await twin(t, {}, save({ "b.txt": "b\n" }), { prepare: (at) => { filtered(at("inner"), mark); committed(at(".")); } });
+  const { post, copy, copies, app } = await twin(t, {}, save({ "b.txt": "b\n" }), { prepare: (at) => { filtered(at("inner"), mark); committed(at(".")); } });
   assert.match(git(copy(), "ls-files", "-s", "inner"), /^160000 /);
   fs.writeFileSync(path.join(copy(), "inner", "part.txt"), "PART\n");
   git(copy(), "add", "b.txt");
@@ -524,8 +532,15 @@ test("a repository within the project is never asked how it stands, and its copy
   git(path.join(copy(), "inner"), "status");
   assert.ok(fs.existsSync(mark), "Git itself would have run it");
   fs.rmSync(mark);
-  await discard(post);
-  assert.deepEqual([copies(), fs.existsSync(mark)], [[], false]);
+  // Git status can leave the index untouched. An actual edit must invalidate the first approval.
+  const part = path.join(copy(), "inner", "part.txt");
+  fs.writeFileSync(part, "second edit\n");
+  const updated = await warning(post, consent(json));
+  assert.notEqual(updated.seen, json.seen);
+  assert.equal((await post("drop", consent(updated))).status, 200);
+  assert.deepEqual([copies().length, fs.existsSync(mark)], [0, false]);
+  assert.ok(fs.existsSync(path.join(archived(app), "inner", ".git")));
+  assert.equal(fs.readFileSync(path.join(archived(app), "inner", "part.txt"), "utf8"), "second edit\n");
 });
 
 test("the same for a submodule whose state is another one in the copy", posix, async (t) => {
@@ -577,8 +592,10 @@ test("discarding a chat copy records its deletion with the chat, before the fold
     app.runs.projects.copies.drop = async () => {};
     await discard(post);
     await app.stop();
+    const { removing } = JSON.parse(fs.readFileSync(app.runs.projects.copies.path(id, "copy.json")));
+    assert.ok(fs.existsSync(path.join(removing.slot, "files")));
+    assert.ok(!fs.existsSync(folder));
     if (replace) {
-      fs.renameSync(folder, folder + "-moved");
       fs.mkdirSync(folder);
       fs.writeFileSync(path.join(folder, "new.bin"), Buffer.from([0, 255, 7]));
     }
@@ -622,12 +639,14 @@ test("what was brought over and is gone from the project again is only in the co
   assert.deepEqual([status, json.code, json.files, json.git, "names" in json], [409, "copy_unsaved", 2, false, false]);
   assert.deepEqual([copies().length, mine("a.txt"), mine("new.txt")], [1, lines({ 2: "two" }), "n\n"]);
   assert.equal((await post("drop", consent(json))).status, 200);
-  assert.deepEqual([copies(), app.store.get(chat).twin, read("stays.txt")], [[], undefined, "s\n"]);
+  const kept = app.store.get(chat).moved.kept;
+  assert.deepEqual([copies(), app.store.get(chat).twin, read("stays.txt")], [[path.basename(kept)], undefined, "s\n"]);
+  assert.deepEqual([read("a.txt", kept), read("new.txt", kept)], [lines({ 2: "two" }), "n\n"]);
   // Another window still offers it.
   const { json: late } = await post("take", {});
   assert.deepEqual([late.code, late.project.access, "copy" in late.project], ["access_denied", "folder", false]);
   await ask("and now?");
-  assert.match(last().text, /copy_discarded_.*\n.*\n.*\n- a\.txt\n- new\.txt\n<\//);
+  assert.match(last().text, /copy_discarded_.*\n.*\nThe files that only the copy had were kept in this folder: .*\n.*\n- a\.txt\n- new\.txt\n<\//);
 });
 
 test("the copy may never do more than the project: withdrawn, exchanged or gone, and only an approved browser", async (t) => {
@@ -900,7 +919,6 @@ test("a program that ends hard at any step of a take has whole files and a list 
     write("a.txt", lines());
     write("b.txt", "1\n");
     app.store.chats.set(chat, JSON.parse(start));
-    projects.copies.prints.clear();
   };
   fs.fsyncSync = () => {};
   let ends = 0;
@@ -1069,10 +1087,15 @@ test("two unfinished discards in the same chat both survive a restart", async t 
   assert.notEqual(first, second);
   await discard(post);
   await app.stop();
-  assert.ok(fs.existsSync(first) && fs.existsSync(second));
+  const recovery = app.runs.projects.copies.recovery();
+  const saved = backups(recovery, "copy").map(({ files }) => files);
+  assert.equal(saved.length, 2);
+  assert.ok(saved.every(file => fs.existsSync(file)));
+  assert.ok(!fs.existsSync(first) && !fs.existsSync(second));
   const next = await computer(t, { server: plain, home, userHome: user });
   await until(() => !fs.existsSync(next.app.runs.projects.copies.path(id)) && !fs.existsSync(first));
   assert.deepEqual([first, second].map(folder => fs.existsSync(folder)), [false, false]);
+  assert.ok(saved.every(file => fs.existsSync(file)));
   await next.app.stop();
 });
 
@@ -1226,7 +1249,7 @@ test("a replacement refuses the intermediate name left by a failed undo without 
   const refused = ["linkSync", "renameSync"].map(method => {
     const original = fs[method];
     return t.mock.method(fs, method, (from, to) => {
-      if (path.basename(to) === "x.txt") throw Object.assign(new Error(), { code: "ENOSPC" });
+      if (path.basename(to) === "x.txt" && !/[\\/]recovery[\\/]/.test(to)) throw Object.assign(new Error(), { code: "ENOSPC" });
       return original(from, to);
     });
   });
@@ -1305,10 +1328,18 @@ for (const interrupt of [false, true]) {
     assert.deepEqual(during, [null, "answer\n", turn.id]);
     assert.deepEqual([result.status, result.json.code], [409, "folder_busy"]);
     assert.equal(copy(), old);
-    assert.deepEqual(folders(), before);
+    // The replacement is the only proven copy of x.txt at its normal
+    // name until recovery restores the project. Then it can go.
+    if (!interrupt) {
+      const extra = folders().filter(name => !before.includes(name));
+      assert.equal(extra.length, 1);
+      assert.equal(read("x.txt", path.join(copies.files, extra[0])), "answer\n");
+    }
     assert.equal(undo.steps.size, 0);
     undo.recover();
     assert.deepEqual([read("x.txt"), read(aside), app.store.get(other).undoing], ["answer\n", null, undefined]);
+    await app.runs.projects.tidy();
+    assert.deepEqual(folders(), before);
   });
 }
 
@@ -1620,4 +1651,337 @@ test("neither a message on its way nor a schedule waiting for the account can cr
   await assert.rejects(task, { code: "folder_changed" });
   assert.equal((await message).json.code, "cancelled");
   assert.equal(drivers.claude.log.length, 1);
+});
+
+test("discarding a folder copy keeps its only version separately and preserves its own Git data", async t => {
+  const { app, chat, post, copy } = await twin(t, {}, save({ "a": "only here" }));
+  const shown = (await post("drop", {})).json;
+  assert.equal((await post("drop", consent(shown))).status, 200);
+  assert.equal(fs.readFileSync(path.join(app.store.get(chat).moved.kept, "a"), "utf8"), "only here");
+  const second = await twin(t, {}, "hello", { copied: true, prepare: at => committed(at(".")) });
+  // A background maintenance lock would change the confirmed snapshot.
+  git(second.copy(), "-c", "maintenance.auto=false", "-c", "gc.auto=0", "commit", "-qm", "only here", "--allow-empty");
+  const warning = (await second.post("drop", {})).json;
+  assert.equal(warning.git, true);
+  assert.equal((await second.post("drop", consent(warning))).status, 200);
+  assert.equal(git(archived(second.app), "log", "-1", "--format=%s").trim(), "only here");
+});
+
+test("retention: a busy worktree remains attached and the person can retry", async t => {
+  const { post, copy, app, chat } = await twin(t, {}, "hello", { prepare: at => committed(at(".")) });
+  const shown = await warning(post), folder = copy(), rename = fs.renameSync;
+  const stop = t.mock.method(fs, "renameSync", (from, to) => {
+    if (from === folder) throw Object.assign(new Error("busy"), { code: "EBUSY" });
+    return rename(from, to);
+  });
+  const response = await post("drop", consent(shown));
+  assert.deepEqual([response.status, response.json.code], [409, "copy_busy"]);
+  assert.equal(app.store.get(chat).twin.folder, folder);
+  assert.ok(fs.existsSync(folder));
+  stop.mock.restore();
+  await discard(post);
+});
+
+test("retention: a long discard yields a receipt, polling it never repeats the work", async t => {
+  const { post, app } = await twin(t);
+  const projects = app.runs.projects, rejoin = projects.rejoin.bind(projects);
+  const calls = t.mock.method(projects, "rejoin", async (...args) => {
+    await new Promise(resolve => setTimeout(resolve, 2300));
+    return rejoin(...args);
+  });
+  const start = await post("drop", { wait: true });
+  assert.equal(start.status, 202);
+  assert.match(start.json.check, /^[0-9a-f]{32}$/);
+  const done = await post("drop", { check: start.json.check });
+  assert.equal(done.json.code, "copy_unsaved");
+  assert.equal(calls.mock.callCount(), 1);
+});
+
+for (const action of ["take", "undo"]) test("retention: delayed folder save through a second process after " + action, async t => {
+  const { app, project, read, take, back, changes } = await twin(t, { "a.txt": "base" }, save({ "a.txt": "next" }));
+  if (action === "undo") await take();
+  const flush = await editor(t, path.join(project, "a.txt"));
+  if (action === "undo") await back((await changes()).taken.id);
+  else await take();
+  await flush();
+  assert.equal(read("a.txt"), action === "undo" ? "base" : "next");
+  const home = path.dirname(app.store.dir);
+  const late = () => fs.readdirSync(home, { recursive: true, withFileTypes: true })
+    .some(entry => entry.isFile() && fs.readFileSync(path.join(entry.parentPath, entry.name), "utf8") === "late");
+  assert.ok(late());
+  const copies = app.runs.projects.copies;
+  for (const { slot, name, record } of backups(copies.recovery(), "exchange")) {
+    assert.match(name, /^shop - /);
+    fs.writeFileSync(path.join(slot, "record.json"), JSON.stringify({ ...record, saved: 1 }));
+  }
+  await copies.tidy(new Set([...app.store.chats.values()].flatMap(chat => chat.twin ? [chat.twin.id] : [])));
+  assert.ok(late());
+});
+
+test("retention: confirmed discard of more than 300 drafts keeps the entire folder", async t => {
+  const { post, copy, app, chat } = await twin(t);
+  const folder = copy();
+  for (let i = 0; i < 301; i++) fs.writeFileSync(path.join(folder, "file" + i), "unique " + i);
+  const discard = async body => {
+    let answer = await post("drop", { ...body, wait: true });
+    while (answer.status === 202) answer = await post("drop", { check: answer.json.check });
+    return answer;
+  };
+  const preview = (await discard({})).json;
+  assert.equal(preview.files, 301);
+  assert.equal(preview.whole, true);
+  const done = await discard(consent(preview));
+  assert.equal(done.status, 200);
+  assert.equal(app.store.get(chat).twin, undefined);
+  const root = app.runs.projects.copies.recovery();
+  const { files } = backup(root, "copy");
+  for (let i = 0; i < 301; i++) assert.equal(fs.readFileSync(path.join(files, "file" + i), "utf8"), "unique " + i);
+});
+
+for (const action of ["take", "undo"]) test("archive: an open folder file outlives a clock adjustment after " + action, async t => {
+  const { app, chat, project, take, back, changes } = await twin(t, { "a.txt": "base" }, save({ "a.txt": "next" }));
+  if (action === "undo") await take();
+  const flush = await editor(t, path.join(project, "a.txt"));
+  if (action === "undo") await back((await changes()).taken.id);
+  else await take();
+  const { uptime } = await import("node:os");
+  const later = Date.now() + (uptime() + 172800) * 1000;
+  t.mock.method(Date, "now", () => later);
+  const copies = app.runs.projects.copies;
+  await copies.tidy(new Set([app.store.get(chat).twin.id]));
+  await flush();
+  const root = copies.recovery();
+  assert.ok(fs.readdirSync(root, { recursive: true, withFileTypes: true })
+    .some(e => e.isFile() && fs.readFileSync(path.join(e.parentPath, e.name), "utf8") === "late"));
+});
+
+test("compatibility: two clicks from a page without receipts share a pending merge", async t => {
+  const { app, chat, post } = await twin(t);
+  const gate = Promise.withResolvers();
+  let calls = 0;
+  t.mock.method(app.runs.projects, "merge", async () => {
+    calls++;
+    await gate.promise;
+    return { branch: "work", into: "main", files: 1 };
+  });
+  const shown = { branch: "work", commit: "a".repeat(40), open: 1, seen: "b".repeat(64), into: "main", head: "c".repeat(40) };
+  const first = post("merge", { shown });
+  await until(() => calls > 0);
+  const next = post("merge", { shown });
+  await new Promise(resolve => setTimeout(resolve, 150));
+  gate.resolve();
+  const results = await Promise.all([first, next]);
+  assert.deepEqual(results.map(r => r.status), [200, 200], chat);
+  assert.equal(calls, 1);
+});
+
+test("compatibility: a page without receipts hears that a long merge goes on, and then its outcome", async t => {
+  const { app, post } = await twin(t);
+  app.api.oldPageMs = 100;
+  const gate = Promise.withResolvers();
+  let calls = 0;
+  t.mock.method(app.runs.projects, "merge", async () => {
+    calls++;
+    await gate.promise;
+    throw Object.assign(new Error("merge_conflict"), { code: "merge_conflict", files: ["a.txt"] });
+  });
+  const shown = { branch: "work", commit: "a".repeat(40), open: 1, seen: "b".repeat(64), into: "main", head: "c".repeat(40) };
+  const waits = await post("merge", { shown });
+  assert.deepEqual([waits.status, waits.json.code], [409, "merge_pending"]);
+  gate.resolve();
+  await new Promise(resolve => setTimeout(resolve, 50));
+  assert.equal((await post("merge", { shown })).json.code, "merge_conflict");
+  assert.equal(calls, 1);
+  assert.equal((await post("merge", { shown })).json.code, "merge_conflict");
+  assert.equal(calls, 2, "only the outcome nobody heard of is kept");
+});
+
+test("compatibility: a page without receipts can discard a copy that takes long to check", async t => {
+  const { app, chat, post } = await twin(t);
+  app.api.oldPageMs = 100;
+  const gate = Promise.withResolvers(), { projects } = app.runs, rejoin = projects.rejoin.bind(projects);
+  const slow = t.mock.method(projects, "rejoin", async (...args) => { await gate.promise; return rejoin(...args); });
+  assert.equal((await post("drop", {})).json.code, "folder_busy");
+  gate.resolve();
+  const shown = await until(async () => { const { json } = await post("drop", {}); return json.code === "copy_unsaved" && json; });
+  slow.mock.restore();
+  app.api.oldPageMs = 10_000;
+  assert.equal((await post("drop", consent(shown))).status, 200);
+  assert.equal(app.store.get(chat).twin, undefined);
+});
+
+test("compatibility: a list still being checked goes only to a page that asks for it", async t => {
+  const { app, chat, server, changes } = await twin(t, {}, "hello", { prepare: at => committed(at(".")) });
+  const gate = Promise.withResolvers();
+  t.mock.method(app.runs.projects, "changes", () => gate.promise);
+  const pending = (await server.ask("GET", `/agent/chats/${chat}/changes?preview=1`)).json;
+  const old = changes();
+  assert.equal(await Promise.race([old, new Promise(resolve => setTimeout(resolve, 1500, "waits"))]), "waits");
+  gate.resolve({ files: [], own: true });
+  assert.deepEqual(await old, { files: [], own: true });
+  assert.equal(pending.checking, true);
+  assert.equal(pending.delivery, undefined);
+  assert.equal(pending.tree, undefined);
+  assert.deepEqual(pending.files, []);
+});
+
+async function recovery(server, body = {}) {
+  const post = data => server.ask("POST", "/recovery", data);
+  let reply = await post({ wait: true, ...body });
+  while (reply.status === 202) reply = await post({ check: reply.json.check });
+  return reply;
+}
+
+test("backups: an approved browser learns how much there is, and where on a click", async t => {
+  const { server, plain, app, chat, post, read } = await twin(t, {}, save({ "a.txt": "my draft" }));
+  await discard(post);
+  assert.equal(read("a.txt", app.store.get(chat).moved.kept), "my draft");
+  const shown = (await recovery(server)).json, root = app.runs.projects.copies.recovery();
+  assert.deepEqual([shown.count, shown.places.length], [1, 1]);
+  assert.ok(shown.bytes >= 8 && shown.first > 0 && shown.last >= shown.first);
+  assert.ok(!JSON.stringify(shown).includes(root));
+  const seen = [], open = shown.places[0].id;
+  app.api.show = async dir => { seen.push(dir); };
+  assert.deepEqual((await recovery(server, { open, here: true })).json, { status: "success", path: root, open: true });
+  // From a phone nothing opens on a computer nobody sits at.
+  assert.deepEqual((await recovery(server, { open })).json, { status: "success", path: root, open: false });
+  assert.deepEqual(seen, [root]);
+  // The page never names a place of its own.
+  assert.equal((await recovery(server, { open: root, here: true })).status, 422);
+  assert.equal((await recovery(server, { open: "0".repeat(32), here: true })).status, 404);
+  assert.notEqual((await recovery(plain, { open, here: true })).status, 200);
+  assert.deepEqual(seen, [root]);
+  const { name, files } = backup(root, "copy");
+  assert.match(name, /^shop - \d{4}-\d\d-\d\d \d\d\.\d\d - .+ - [0-9a-f]{8}$/);
+  assert.equal(fs.readFileSync(path.join(files, "a.txt"), "utf8"), "my draft");
+  assert.ok(fs.readdirSync(root).some(one => /^(?:Read me|Lies mich)\.txt$/.test(one)));
+});
+
+test("backups: every page hears that they have grown, and any page may put that away", async t => {
+  const { server, plain, app, post } = await twin(t, {}, save({ "a.txt": "my draft" }));
+  await discard(post);
+  hole(path.join(backup(app.runs.projects.copies.recovery(), "copy").files, "big"), 11 * 1024 ** 3);
+  const stream = app.runs.tasks.follow(), next = async () => JSON.parse(/^data: (.*)$/m.exec((await stream.next()).value)[1]);
+  assert.equal((await next()).saved, undefined);
+  // A look the person asked for says it at once.
+  await recovery(server);
+  const { saved } = await next();
+  assert.ok(saved.bytes > 11 * 1024 ** 3);
+  assert.equal((await plain.ask("POST", "/recovery", { later: true })).status, 200);
+  assert.deepEqual(await next(), { strain: null, tasks: [], gone: [] });
+  await recovery(server);
+  assert.equal(app.runs.tasks.saved, null);
+  stream.leave();
+});
+
+test("backups: nothing of them is ever deleted, and the person may do it", async t => {
+  const { server, app, chat, post } = await twin(t);
+  await discard(post);
+  const { copies } = app.runs.projects, { slot } = backup(copies.recovery(), "copy");
+  for (const body of [{ release: "d".repeat(32) }, { release: true }]) await recovery(server, body);
+  await copies.tidy(new Set(), new Set(), Date.now() + 400 * 86400000);
+  assert.ok(fs.existsSync(slot));
+  fs.rmSync(slot, { recursive: true });
+  await copies.tidy(new Set());
+  const { status, json } = await recovery(server);
+  assert.deepEqual([status, json.count, json.bytes], [200, 0, 0]);
+  assert.equal(app.store.get(chat).twin, undefined);
+});
+
+test("backups: a merge puts what it replaced beside the others", async t => {
+  const { app, server, post, changes, project } = await twin(t, {}, save({ "a.txt": "next\n" }), { prepare: at => {
+    committed(at("."));
+    git(at("."), "config", "user.name", "Test");
+    git(at("."), "config", "user.email", "t@example.org");
+  } });
+  const merged = await post("merge", { shown: (await changes()).tree });
+  assert.equal(merged.status, 200, JSON.stringify(merged.json));
+  const saved = (await recovery(server)).json;
+  assert.deepEqual([saved.count, saved.places.length], [1, 1]);
+  const { files, record } = backup(app.runs.projects.copies.recovery(), "merge");
+  assert.equal(fs.readFileSync(path.join(files, "a.txt"), "utf8"), lines());
+  assert.ok(record.title);
+  assert.ok(!fs.readdirSync(path.join(project, ".git")).some(name => name.startsWith("consens-")));
+});
+
+test("storage: discard with a staged draft in a self-contained repository", async t => {
+  const { post, copy, app } = await twin(t, {}, "hello", { copied: true, prepare: at => committed(at(".")) });
+  fs.writeFileSync(path.join(copy(), "a.txt"), "staged");
+  git(copy(), "add", "a.txt");
+  fs.writeFileSync(path.join(copy(), "a.txt"), "working");
+  await discard(post);
+  const root = app.runs.projects.copies.recovery();
+  const saved = backup(root, "copy").files;
+  assert.equal(git(saved, "show", ":a.txt"), "staged");
+  assert.equal(fs.readFileSync(path.join(saved, "a.txt"), "utf8"), "working");
+});
+
+test("repeat: the same request after a completed merge reports the outcome without another write", async t => {
+  const { project, post, changes, write, read } = await twin(t, {}, save({ "a.txt": "next\n" }), { prepare: at => {
+    committed(at("."));
+    git(at("."), "config", "user.name", "Test");
+    git(at("."), "config", "user.email", "t@example.org");
+  } });
+  let list;
+  await until(async () => !(list = await changes()).checking);
+  const old = () => post("merge", { shown: list.tree });
+  const result = await old();
+  assert.equal(result.status, 200);
+  const head = git(project, "rev-parse", "HEAD");
+  write("a.txt", "later");
+  const reply = await old();
+  assert.equal(reply.status, 200);
+  assert.deepEqual(reply.json, result.json);
+  assert.equal(read("a.txt"), "later");
+  assert.equal(git(project, "rev-parse", "HEAD"), head);
+  git(project, "commit", "-qam", "another");
+  assert.equal((await old()).json.code, "merge_moved");
+});
+
+test("repeat: discard keeps the repository inside an ignored folder intact", async t => {
+  const { post, app, copy } = await twin(t, {}, "hello", { prepare: at => committed(at(".")) });
+  const nested = path.join(copy(), "dist", "demo");
+  fs.mkdirSync(nested, { recursive: true });
+  fs.writeFileSync(path.join(nested, "file"), "nested");
+  committed(nested);
+  await discard(post);
+  assert.equal(git(path.join(archived(app), "dist", "demo"), "show", "HEAD:file"), "nested");
+});
+
+for (const state of ["merge", "staged"]) test("repeat: keep external working data intact during " + state, async t => {
+  const { post, copy } = await twin(t, {}, "hello", { prepare: at => committed(at(".")) });
+  const folder = copy(), dir = git(folder, "rev-parse", "--absolute-git-dir").trim();
+  if (state === "merge") fs.writeFileSync(path.join(dir, "MERGE_HEAD"), git(folder, "rev-parse", "HEAD"));
+  else {
+    fs.writeFileSync(path.join(folder, "a.txt"), "staged");
+    git(folder, "add", "a.txt");
+    fs.writeFileSync(path.join(folder, "a.txt"), "saved");
+  }
+  const offer = await warning(post);
+  assert.equal(offer.git, true);
+  assert.equal((await post("drop", consent(offer))).json.code, "copy_uncertain");
+  assert.equal(copy(), folder);
+  if (state === "staged") {
+    assert.equal(git(folder, "show", ":a.txt"), "staged");
+    assert.equal(fs.readFileSync(path.join(folder, "a.txt"), "utf8"), "saved");
+  } else assert.ok(fs.existsSync(path.join(dir, "MERGE_HEAD")));
+});
+
+for (const why of ["discard", "capacity", "age"]) test("capacity: an ignored file can move at the chat limit, " + why, async t => {
+  const { app, chat, post, copy } = await twin(t, { ".gitignore": "__pycache__/\n" }, "hello", { prepare: at => committed(at(".")) });
+  const { projects } = app.runs;
+  const dir = path.join(copy(), "__pycache__");
+  fs.mkdirSync(dir);
+  fs.writeFileSync(path.join(dir, "draft.pyc"), "personal");
+  for (let i = 0; i < MOST_TWINS - 1; i++) {
+    app.store.save({ ...app.store.get(chat), id: i.toString(16).padStart(32, "f"), twin: { id: "0".repeat(16), folder: "/none", at: "" } });
+  }
+  assert.equal(projects.full, "copies_full");
+  const idle = id => id === chat;
+  if (why === "discard") await discard(post);
+  if (why === "capacity") await projects.spare(idle, async () => {});
+  if (why === "age") await projects.outdated(idle, async () => {}, Date.now() + 4 * 86400000);
+  assert.equal(app.store.get(chat).twin, undefined);
+  assert.notEqual(projects.full, "copies_full");
+  assert.equal(fs.readFileSync(path.join(archived(app), "__pycache__", "draft.pyc"), "utf8"), "personal");
 });

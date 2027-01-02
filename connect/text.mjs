@@ -59,6 +59,14 @@ export function keptFiles(names, folder, lang = language()) {
 }
 
 const MESSAGES = {
+  "copy.branch": [
+    "Dieser Chat arbeitet in einer eigenen Kopie. Dein Projekt bleibt zunächst unverändert. Öffne „Details zum Chat“, prüfe die Änderungen und wähle „Ins Projekt übernehmen“. Dabei werden nur die Dateien übertragen. Bewahre die Kopie auf, wenn du auch die Git-Commits brauchst.",
+    "This chat works in its own copy. Your project stays unchanged for now. Open “Chat details”, review the changes and choose “Bring into the project”. Only the files are transferred. Keep the copy if you also need the Git commits.",
+  ],
+  "copy.answers": [
+    "Mindestens eine Antwort arbeitet in einer Ordnerkopie. Wähle eine Antwort aus. Öffne „Details zum Chat“, prüfe die Änderungen und wähle „Ins Projekt übernehmen“. Dabei werden nur die Dateien übertragen.",
+    "At least one answer uses a folder copy. Choose an answer. Open “Chat details”, review the changes and choose “Bring into the project”. Only the files are transferred.",
+  ],
   "block.worktree": [
     "consens schützt .claude und damit auch .claude/worktrees vor Dateiänderungen. Wähle für diese Arbeit eine eigene Projektkopie oder einen freigegebenen Worktree außerhalb von .claude.",
     "consens protects .claude, including .claude/worktrees, from file edits. Use a separate project copy or an approved worktree outside .claude for this task.",
@@ -463,7 +471,20 @@ In a single chat you can always choose less, and change this later: consens-conn
   "doctor.claude_found": ["Claude Code gefunden. Version und Anmeldung prüft der laufende Dienst.", "Claude Code found. The running service checks the version and sign-in."],
   "doctor.claude_settings": ["Claude: Ohne lesbare Einstellungen konnte Connect Claude Code nicht prüfen.", "Claude: Connect could not check Claude Code without readable settings."],
   "doctor.copy_pending": ["Projektkopie „{folder}“ wurde vorsichtshalber behalten. Prüfe den Ordner und schließe fehlende Laufwerke wieder an. Beim nächsten Start prüft Connect die Kopie erneut.", "Project copy “{folder}” was kept as a precaution. Check the folder and reconnect any missing drives. Connect will check the copy again at startup."],
-  "doctor.copy_kept": ["Am Speicherort einer Projektkopie lag ein anderer Ordner. Er wurde nicht gelöscht.", "A different folder was found where a project copy was stored. It was left untouched."],
+  "folder.kept": ["gesicherte Dateien", "saved files"],
+  "backups.guide": ["Lies mich.txt", "Read me.txt"],
+  "backups.about": [
+    "Hier legt consens Dateien ab, die es ersetzt oder mit einer Arbeitskopie weggeräumt hat.\n\nJeder Ordner gehört zu einem Projekt. Sein Name nennt das Projekt, den Zeitpunkt und den Chat. Deine Dateien liegen darin im Unterordner „files“. Willst du etwas zurückhaben, kopiere es von dort in dein Projekt.\n\nconsens löscht hier nichts. Ordner, die du nicht mehr brauchst, kannst du selbst löschen. Schließe vorher Programme, die Dateien daraus geöffnet haben, und leere danach den Papierkorb. Erst dann ist der Platz frei.\n",
+    "consens puts files here that it replaced or cleared away with a working copy.\n\nEach folder belongs to one project. Its name says the project, the time and the chat. Your files are in the subfolder “files”. To get something back, copy it from there into your project.\n\nconsens deletes nothing here. You can delete folders you no longer need yourself. First close programs that have files from them open, and empty the trash afterwards. Only then is the space free.\n",
+  ],
+  "doctor.recovery": [
+    "In „{folder}“ liegen Sicherungen von consens, Dateigröße insgesamt etwa {size} MiB. consens löscht sie nicht. Was du nicht mehr brauchst, kannst du dort selbst löschen.",
+    "consens keeps backups in “{folder}”, file size about {size} MiB in total. consens does not delete them. You can delete what you no longer need there yourself.",
+  ],
+  "doctor.copy_kept": [
+    "Connect konnte eine Projektkopie nicht sicher entfernen. Die Dateien bleiben auf deinem Computer. Prüfe die Kopie, bevor du sie löschst.",
+    "Connect could not safely remove a project copy. The files remain on your computer. Check the copy before deleting it.",
+  ],
   "doctor.running": ["Das Programm läuft und startet mit dem Computer.", "The program is running and starts with the computer."],
   "doctor.manual": ["Das Programm läuft, startet aber nicht von selbst mit dem Computer.", "The program is running but does not start with the computer."],
   "doctor.reach": ["consens.io ist erreichbar.", "consens.io can be reached."],
@@ -491,6 +512,10 @@ In a single chat you can always choose less, and change this later: consens-conn
     "Could not remove background startup. The installation is still in place. Try {command} uninstall again.",
   ],
   "uninstall.done": ["consens connect ist entfernt.", "consens connect has been removed."],
+  "uninstall.backups": [
+    "Deine Sicherungen sind noch da. Brauchst du sie nicht mehr, kannst du sie selbst löschen:\n{folders}",
+    "Your backups are still there. Once you no longer need them, you can delete them yourself:\n{folders}",
+  ],
   "uninstall.files": ["Deine Dateien in {folder} sind noch da.", "Your files in {folder} are still there."],
   "uninstall.listed": [
     "consens.io war nicht zu erreichen, deshalb steht dieser Computer dort noch in den Einstellungen. Entferne ihn dort.",

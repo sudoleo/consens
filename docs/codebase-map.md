@@ -16779,7 +16779,24 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   ignorierten Ausgabeordnern sowie ignorierte Firebase-Debugprotokolle als `left` zurück.
   Sie fehlen bei Anzeige und Übernahme, bleiben aber beim Löschen der Kopie geschützt.
   Eine Umbenennung aus dem Projekt in einen ignorierten Ordner bleibt sichtbar.
-  In Projekten mit Git ist die Kopie ein Worktree auf einem eigenen Branch (`tree.mjs`: `fit`, `add`, `state`, `forget`;
+  Unter Windows vergleicht `gitOf` (`folder.mjs`) native, aufgelöste Git-Verzeichnisse. Auf allen Systemen
+  prüft `recheck` (`repository.mjs`) den Inhalt im privaten Index in einem Sammelaufruf. Das gilt für Status,
+  Übernahme offener Dateien, Commit und Merge. `Trees.merge` bereitet nur den Index mit Git vor.
+  `holdIndex` (`index_lock.mjs`) hält dabei Gits `index.lock` mit einem Wort aus einer privaten Notiz; nur eine solche
+  Sperre räumt Connect nach einem Abbruch selbst weg (`Trees.freed` beim Start, `Trees.mended`, `Trees.settled`).
+  `MergeFiles` (`merge_files.mjs`) führt den Austausch über offene Ordner, einen Wiederherstellungsplan im
+  privaten Konto und exklusive Dateinamen aus. `settle` bringt eine unterbrochene Übernahme zu Ende oder nimmt sie zurück,
+  vor jedem Merge, Commit und Verwerfen (`Trees.settled`, `Trees.mended`). `merge_staged`, `merge_full` und `merge_recover` halten die Übernahme an.
+  `Copies.discardMark` prüft neben dem Inhalt der Arbeitskopie auch den externen Index und Branch.
+  `Projects.given` sichert noch benötigte Dateien auch bei einem bestätigten Verwerfen in einem eigenen Ordner
+  (`savesFiles`). `Copies.secured` prüft die Sicherung erneut, auch nach einem Neustart.
+  `copy_uncertain` lässt die Kopie bestehen. `hasUnique` prüft auch ausgelassene Ordner.
+  `Projects.leave` bindet das Entfernen beim Löschen des Chats an denselben Inhaltsvergleich.
+  Für `matches` prüft `removeReady` die Datei im Projekt oder der gewählten Antwort vor dem Entfernen nochmals.
+  `joinedText` in `project.mjs` berücksichtigt Git-Zeilenenden nur bei bestätigter automatischer Konvertierung.
+  Bei einer Ordnerkopie im Git-Projekt geben `Runs.parted`, `FolderTool.call` und `Several.drive` über
+  `Runs.copyNotice` einen bleibenden Hinweis in der Antwort (`text.mjs`). Bestehende Kopien bleiben unverändert.
+  In Projekten mit Git ist die Kopie nach Möglichkeit ein Worktree auf einem eigenen Branch (`tree.mjs`: `fit`, `add`, `state`, `forget`;
   `Copies.plant`, `copy.tree`). Er wird unter `~/consens/worktrees/<Projekt>/` angelegt, seine Commits stehen im Git des
   Projekts. `Copies.unsaved` nennt als `grown`, was nur dort committet ist: Nach dem Aufräumen steht es als `resume` am
   Chat, und `Projects.part` legt den Worktree mit der nächsten Nachricht wieder an. `Projects.besides` gibt einem Chat ohne
@@ -16800,31 +16817,26 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Beim dateiweisen Kopieren bleibt die flüchtige Git-Sperre `.git/objects/maintenance.lock`
   auch bei Submodulen im Quellordner. Andere Sperrdateien und gleichnamige Projektdateien bleiben Teil der Kopie.
   Tests: `tests/connect/{together,projects,project,twin}.test.mjs`.
-  Unfertige Kopien entfernt `workspace.mjs removeWorkspace(root, folder, made)`. Bei fertigen
-  Kopien prüft `Copies.removeReady` den Ordner vor und nach dem Umbenennen in `.<name>.leaving`.
-  `Copies.tidy` erkennt ein unterbrochenes Verwerfen an `moved.discarded` im Chat oder `going`
-  in `copy.json`. Vor Löschbeginn prüft es den bestätigten Kopienbaum (`snapshot`) auch unter
-  dem vorläufigen Namen. Für nicht gewählte
-  Antworten gelten der Dateistand bei der Auswahl (`answer`) und der Git-Ausgangsstand (`initial`,
-  einschließlich offener Vorgänge, Submodule und Index, `Repository.indexState`). Für den
-  Indexvergleich schließt Connect zuerst Verlinkungen im Pfad der Kopie aus. Es löst dann
-  den Kopienpfad ebenso wie das Git-Verzeichnis eines Submoduls mit `fs.realpathSync.native`
-  auf. So beziehen sich die relativen Indexpfade auch bei Windows-Kurznamen auf dieselbe Kopie.
-  Vor der ersten Entfernung speichert Connect die Ordneridentität und eine geordnete Liste von Prüfsummen
-  (`removing` in `copy.json`). Es entfernt die Einträge von hinten. Nach einem Abbruch fährt es
-  nur im selben versteckten Ordner fort, wenn der Rest genau dem Anfang der Liste entspricht.
-  Die Freigabe und die Prüfung nach dem Umbenennen berücksichtigen immer `ctimeNs`. Beim Entfernen
-  eines Hardlinks ändert sich die `ctime` der übrigen Namen. Für solche Einträge prüft
-  `removing.marks` daher Name, Inode, Erstellungszeit, Modus, Größe, Änderungszeit und entweder
-  Dateiinhalt (`h:`) oder die unveränderten Bytes des Symlink-Ziels (`s:`, ohne ihm zu folgen).
-  Beim Fortsetzen bestimmt die gespeicherte Kennzeichnung das Verfahren, auch bei `nlink === 1`.
-  `linkedMark` öffnet Dateien mit `openNoLinks` und liest asynchron in höchstens 256 KiB großen
-  Blöcken. Nach dem Lesen prüft Connect den gesamten Baum einschließlich `ctime` erneut, bevor
-  es den Löschstand speichert oder fortsetzt. Vor jedem `unlink` eines solchen Dateinamens
-  prüft es den Inhalt erneut und danach synchron Projekt, Kopie, Pfad und Dateistand samt `ctime`.
-  Eine unklare Zuordnung oder Abweichung erhält den Ordner und den Eintrag. `doctor.mjs` meldet
-  zurückgestellte Kopien des lokalen Kontos auch bei gestopptem Dienst unter ihrem aktuellen Namen.
-  Ein fremder Ordner bleibt stehen (`copy_folder_changed` im lokalen Log).
+  `Projects.given` lässt `Copies.park` die ganze Kopie vor der Freigabe des Chats umbenennen.
+  Das Ziel steht vorher als `removing.slot` in `copy.json`. Kennt der Chat die Kopie beim nächsten Start
+  noch, stellt `Copies.unpark` sie zurück. `moved.discarded` oder `going` bestätigt die Freigabe.
+  Bei nicht gewählten Antworten prüft `removeReady` den Stand gegen die gewählte Antwort oder das
+  Projekt sowie den Git-Ausgangsstand. Über `.<name>.leaving` gelangt auch diese Kopie in das
+  private Kontoverzeichnis `recovery/<Projekt> - <Datum> - <Chat> - …/files` (`workspace.mjs backupSlot`), ebenso unfertige,
+  nicht leere Ordner (`Copies.sweep`). Ältere unvollständige Löschlisten
+  berechtigen nicht zum Fortsetzen.
+  Connect löscht keine Sicherung. Unter Einstellungen → Verbindungen zeigt `connect-approve.js savedRow` ab `copies: 4`
+  Anzahl, Zeitraum und Dateigröße. `POST /recovery` (unterschrieben, `Api.backups`) fragt `connect/recovery.mjs`:
+  `look` misst und nennt Orte nur als Kennung, `open` öffnet einen davon im Dateimanager oder nennt nur den Pfad,
+  wenn der Klick von woanders kommt (`App.connect.sits`). `merge_files.mjs shelve` legt die Sicherung einer Übernahme
+  zu den anderen. `backups.mjs` (`putAway`, `reserve`, `isHouse`) wählt den Ort auf dem Laufwerk der Datei und führt
+  Buch (`accounts/<Konto>/backups/`), auch über den Plan laufender Übernahmen. `growth.mjs` (`Growth`) misst im
+  Hintergrund und meldet viele Sicherungen über `Tasks.strained` als `saved`; `connect-strain.js` zeigt den Hinweis.
+  Tests: `tests/connect/{retention,volume,growth}.test.mjs`, `volume` auf einem echten zweiten Laufwerk.
+  `consens-merge` im gemeinsamen Git-Verzeichnis nennt den laufenden Vorgang.
+  Für die Weboberfläche liefert `Api.lacking` bei langen Vergleichen und `?preview=1` eine vorläufige Liste
+  ohne Freigabe (`checking`). `Api.copyAction` liefert für Merge und Verwerfen mit `wait` bei Bedarf
+  eine Kennung. `connect-copy.js` fragt damit das Ergebnis signiert ab. Seiten ohne `wait` bedient `Api.oldPage`.
 - `undo.mjs` (`Undo`) nimmt auf Klick zurück, was eine Antwort geändert hat, und stellt es wieder her
   ([Vertrag](connect.md#zurücknehmen)). `changes.mjs` legt dafür beide Versionen ab (`begin`, `entry`),
   `Runs.placeOf` sagt, wo der Chat arbeiten darf. `Runs.shared` liefert Schreibversuche und Befehle
@@ -16886,9 +16898,9 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   bis zur Fortschreibung der Schicht. `Undo.quiet` lässt ankommende Antworten warten.
   Vor jedem Dateitausch wird auch die Quelle erneut geprüft. Bei Teilkonflikten enthält
   `taken.files` nur die tatsächlich übernommenen Änderungen.
-  Jedes Schreiben in einen Ordner des Nutzers geht durch `exchange.mjs` (`look`, `exchange`, `mend`).
-  Vor dem Entfernen der beiseitegelegten Datei prüft `exchange` auch deren Inhalt erneut.
-  Ein offener Editor kann gleich viele Bytes schreiben, ohne dass sich der Zeitstempel schon ändert.
+  Bei Dateiübernahme und Rücknahme prüft `exchange.mjs` die Unterstützung für Hardlinks an einer
+  eigenen leeren Datei. `exchange` und `mend` behalten ersetzte Fassungen in einer Sicherung je Vorgang
+  und Laufwerk (`backups.mjs`).
   Wechselt der Chat mit einer von mehreren Antworten den Ordner (`Several.settle`), ziehen die Einträge
   mit (`moved`, `again`); `Several.settled` wartet vorher auf das, was im alten noch geschrieben wird.
   Tests: `tests/connect/{changes,whose,exchange,undo}.test.mjs`, harte Enden an jeder Stelle: `storm.mjs`.

@@ -15,10 +15,13 @@ import os from "node:os";
 import path from "node:path";
 
 import { BRANCH, gitOf } from "./folder.mjs";
+import { freeIndex, holdIndex, leftLocks } from "./index_lock.mjs";
+import { MergeFiles, records, settle } from "./merge_files.mjs";
+import { noSpace } from "./paths.mjs";
 import { childEnv } from "./policy.mjs";
 import { endTree } from "./process.mjs";
-import { COMMIT, Names, output, parts, pending, QUIET, selfContained } from "./repository.mjs";
-import { readPlain } from "./workspace.mjs";
+import { COMMIT, hasRecovery, Names, output, parts, pending, QUIET, recheck, selfContained } from "./repository.mjs";
+import { contentOf, readPlain, written } from "./workspace.mjs";
 
 /** Branches of this program's begin like this, so that everybody sees whose they are. */
 const OWN = "consens";
@@ -43,8 +46,10 @@ const WRITES = /^(?:gpg\.(?:.*\.)?(?:program|defaultkeycommand)$|merge\..*\.driv
 const HOOKS = ["pre-commit", "prepare-commit-msg", "commit-msg"];
 /** How `git status` calls a file two sides changed. */
 const UNMERGED = /^(?:DD|AU|UD|UA|DU|AA|UU)$/;
-/** Larger files count by size and time. */
-const STAMPED_BYTES = 8 * 1024 * 1024;
+
+/** Git in its own words, and in those of Windows. */
+const FULL = /no space left on device|disk quota exceeded|not enough space on the disk/i;
+
 const MOST_NAMED = 50;
 const FOLDED = { ä: "ae", ö: "oe", ü: "ue", ß: "ss" };
 
@@ -68,9 +73,6 @@ const statAt = (file) => {
 };
 /** Where Git writes over files it has to look at them closely: size and time alone can be those of another version. */
 const CLOSELY = ["-c", "core.checkStat=default", "-c", "core.trustctime=true"];
-/** Git looked at everything first, and wrote nothing. */
-const DECLINED = /cannot merge|cannot bind|not uptodate|would be (?:overwritten|removed)|would lose/i;
-const AT_ONCE = 500;
 const NOTHING_NEW = Symbol("nothing new");
 const said = (file) => {
   try {
@@ -101,8 +103,9 @@ function madeIn(git, name) {
 }
 
 export class Trees {
-  constructor(repository) {
-    this.repository = repository;
+  /** `recovery()`: the private folder for what a merge replaces. */
+  constructor(repository, recovery) {
+    Object.assign(this, { repository, recovery });
     this.turns = new Map();
     this.hooks = new Map();
   }
@@ -145,6 +148,31 @@ export class Trees {
     } finally {
       if (this.turns.get(common) === over) this.turns.delete(common);
     }
+  }
+
+  /**
+   * Brings a merge to its end that a full disk or a hard stop left halfway
+   * (merge_files.mjs `settle`), within the turn of its repository.
+   */
+  async settled(common) {
+    try {
+      freeIndex(this.recovery(), common);
+      return await settle(common, this.recovery(), (...args) => this.git(...args));
+    } catch (error) {
+      if (error.code === "merge_pending") throw error;
+      this.repository.log(`merge: ${error.exit ?? error.code ?? error.name}`);
+      throw problem(noSpace(error) ? "merge_full" : "merge_recover");
+    }
+  }
+
+  /** The same for somebody who only looks at the repository. What is not over yet stays for the next one. */
+  async mended(common) {
+    if (fs.lstatSync(path.join(common, "consens-merge"), { throwIfNoEntry: false }) || leftLocks(this.recovery(), common).length) await this.alone(common, () => this.settled(common)).catch(() => {});
+  }
+
+  /** The same for every repository this program was stopped in, with its next start. */
+  async freed() {
+    for (const common of new Set(leftLocks(this.recovery()).map(({ record }) => record.common))) if (fs.existsSync(common)) await this.mended(common);
   }
 
   /** What a worktree of this project would begin with, `{git, common, commit}`, or null where it cannot have one. */
@@ -431,6 +459,7 @@ export class Trees {
   /** Whether what Git wrote down of a worktree that is missing in `folder` holds something of its own: a lock somebody put there, a rebase that is not over, or a version that was only staged. The folder can have been moved, and then it goes on with that. */
   async holds({ git, common }, folder) {
     if (!fs.existsSync(git)) return false;
+    if (hasRecovery(git)) return true;
     if (fs.existsSync(path.join(git, "locked"))) return said(path.join(git, "locked")) !== "initializing";
     // It only has another name now, and `git worktree repair` finds it again as long as this is here.
     const beside = path.dirname(folder), real = (place) => { try { return fs.realpathSync.native(place); } catch { return ""; } };
@@ -461,9 +490,9 @@ export class Trees {
    * which would also forget one whose drive is not connected right now, and
    * nothing that is there again by now: Git itself refuses that.
    */
-  forget({ common, branch, base, made, keep }, folder, id = "") {
+  forget({ common, git, branch, base, made, keep }, folder, id = "") {
     return this.alone(common, async () => {
-      if (fs.existsSync(folder)) throw problem("worktree");
+      if (fs.existsSync(folder) || (git && fs.existsSync(git) && hasRecovery(git))) throw problem("worktree");
       const place = this.known(common, folder);
       if (place) await this.git(common, ["-c", "status.showUntrackedFiles=refuse", "worktree", "remove", ...(this.halfway(common, place) ? ["--force", "--force"] : []), "--", place]);
       const unused = () => !this.busy(common, branch) && this.created(common, branch, made ? "" : id) && this.log(common, branch).only;
@@ -503,17 +532,18 @@ export class Trees {
   async state(folder, { git, common, branch: first }, { compared = () => true, edits = true, pins = false } = {}) {
     const { repository } = this;
     const found = gitOf(folder, repository.home);
-    if (found?.root !== folder || found.git !== git || found.common !== common || pending(git)) return null;
+    if (found?.root !== folder || found.git !== git || found.common !== common || pending(git) || hasRecovery(git)) return null;
     // Somebody told Git that it must not go.
     if (fs.existsSync(path.join(git, "locked"))) return null;
     const { head } = new Names(found);
     if (!head.commit) return null;
     const read = await repository.inside(folder, async (ask) => {
-      const listed = parts(await ask("ls-files", "-v", "--stage", "-z")), open = parts(await ask("status", "--porcelain", "-z", "--untracked-files=all", "--no-renames", "--ignore-submodules=dirty"));
-      if (listed.some((line) => line.startsWith("160000", 2))) return null;
+      const listed = parts(await ask("ls-files", "-v", "--stage", "-z"));
+      const open = parts(await ask("status", "--porcelain", "-z", "--untracked-files=all", "--no-renames", "--ignore-submodules=dirty"));
+      if (listed.some((line) => !line.startsWith("H ") || line.startsWith("160000", 2))) return null;
       if (edits && open.some((line) => /^[^ ?][^ ?]/.test(line) || (!compared(line.slice(3)) && !filled(line)))) return null;
       // Only these are compared by Git: the others somebody told it to overlook.
-      const kept = new Set(listed.filter((line) => line.startsWith("H ")).map((line) => line.slice(line.indexOf("\t") + 1).normalize("NFC")));
+      const kept = new Map(listed.map(line => [line.slice(line.indexOf("\t") + 1).normalize("NFC"), line.split(" ", 3)[2]]));
       return { kept, told: new Set(listed.map((line) => line.slice(line.indexOf("\t") + 1).normalize("NFC"))), open: new Set(open.map((line) => line.slice(3).normalize("NFC"))), uncommitted: [...new Set(open.filter((line) => !filled(line) && path.posix.basename(line.slice(3)) !== ".DS_Store").map((line) => line.slice(3)))] };
     });
     if (!read) return null;
@@ -526,9 +556,14 @@ export class Trees {
     }
     const after = new Names(found).head;
     if (pending(git) || after.commit !== head.commit || after.branch !== head.branch) return null;
-    return { ...head, open: read.uncommitted, committed: (name, gone) => {
+    return { ...head, open: read.uncommitted, committed: (name, gone, file) => {
       const one = name.normalize("NFC");
-      return !read.open.has(one) && (gone ? !read.told.has(one) : read.kept.has(one));
+      if (read.open.has(one)) return false;
+      if (gone) return !read.told.has(one);
+      // A clean diff can mean Git normalized the working bytes.
+      const blob = read.kept.get(one);
+      if (!blob || !file?.bytes) return false;
+      return createHash(blob.length === 64 ? "sha256" : "sha1").update("blob " + file.bytes.length + "\0").update(file.bytes).digest("hex") === blob;
     } };
   }
 
@@ -573,9 +608,29 @@ export class Trees {
     }).catch(() => null);
   }
 
+  /** Permit only the automatic CRLF checkout, with no explicit conversion rule on either side. */
+  async converts(folder, project, names) {
+    const eligible = new Set(names);
+    for (const root of [folder, project]) {
+      const auto = await this.repository.inside(root, async (ask, { attributes }) => {
+        const attrs = parts(attributes);
+        if (attrs.length !== names.length * 12) return false;
+        for (let i = 0; i < attrs.length; i += 3) {
+          if (attrs[i] !== names[Math.floor(i / 12)]) return false;
+          if (attrs[i + 2] !== "unspecified") eligible.delete(attrs[i]);
+        }
+        return eligible.size && (await ask("config", "--type=bool", "--get", "core.autocrlf")).trim() === "true";
+      }, names).catch(() => false);
+      if (!auto) return new Set();
+    }
+    return eligible;
+  }
+
   /** The files of a worktree with changes nobody has committed, as `git status` says it: `[["??", name], …]`. What an install fills does not count. */
   async changes(folder) {
-    const listed = parts(await this.repository.inside(folder, (ask) => ask("status", "--porcelain", "-z", "--untracked-files=all", "--no-renames", "--ignore-submodules=dirty")) || "");
+    const status = await this.repository.inside(folder, (ask) => ask("status", "--porcelain", "-z", "--untracked-files=all", "--no-renames", "--ignore-submodules=dirty"));
+    if (status === null) throw problem("merge_unable");
+    const listed = parts(status);
     return listed.filter((line) => !filled(line)).map((line) => [line.slice(0, 2), line.slice(3)]);
   }
 
@@ -587,7 +642,7 @@ export class Trees {
     const hash = createHash("sha256");
     for (const [how, name] of changes) {
       const file = path.join(folder, ...name.split("/")), stat = statAt(file);
-      const what = !stat ? "" : stat.isSymbolicLink() ? fs.readlinkSync(file) : stat.isFile() && stat.size <= STAMPED_BYTES ? createHash("sha256").update(fs.readFileSync(file)).digest("hex") : `${stat.size}:${stat.mtimeMs}:${stat.ctimeMs}:${stat.ino}`;
+      const what = !stat ? "" : stat.isSymbolicLink() ? fs.readlinkSync(file) : stat.isFile() ? contentOf(folder, name.split("/").join(path.sep)) : "folder";
       hash.update(JSON.stringify([how, name, stat ? stat.mode : 0, what]));
     }
     return hash.digest("hex");
@@ -616,35 +671,25 @@ export class Trees {
     return { ...found, checks, ask: at({}), at, within, silent };
   }
 
-  /**
-   * Holds the index of a folder as Git itself does while it writes there, so
-   * that nobody can switch the branch or commit meanwhile. `work(ask)` has a
-   * copy of it to write to, which takes its place once that is over, and only
-   * then: whatever goes wrong before, it is as it was.
-   */
+  /** Holds the index of a folder (index_lock.mjs) while `work(ask)` writes to a copy of it, `to.draft`, which then takes its place. Whatever goes wrong before, it is as it was. */
   async holding(to, work) {
-    const index = path.join(to.git, "index"), lock = `${index}.lock`;
     try {
-      fs.copyFileSync(index, lock, fs.constants.COPYFILE_EXCL);
+      return await holdIndex(to, this.recovery(), (draft) => { to.draft = draft; return work(to.at({ GIT_INDEX_FILE: draft })); });
     } catch (error) {
-      throw error.code === "EEXIST" ? problem("merge_pending") : error;
+      throw error.taken ? this.underway(to) : error;
     }
-    try {
-      // Git looks into a file once more that is not older than its index.
-      const { atime, mtime } = fs.statSync(index);
-      fs.utimesSync(lock, atime, mtime);
-      const done = await work(to.at({ GIT_INDEX_FILE: lock }));
-      fs.renameSync(lock, index);
-      return done;
-    } finally {
-      // Git's own lock beside it stays where it was ended for taking too long.
-      for (const file of [lock, `${lock}.lock`]) fs.rmSync(file, { force: true });
-    }
+  }
+
+  /** That somebody is at work in the repository. `lock`: the file that says so, for a program that was stopped can have left it. */
+  underway({ git }, name = "index.lock") {
+    const said = fs.existsSync(path.join(git, "index.lock")) ? "index.lock" : name;
+    return Object.assign(problem("merge_pending"), said.endsWith(".lock") ? { lock: path.join(path.basename(git) === ".git" ? ".git" : git, said) } : {});
   }
 
   /** Moves a branch once `work` is done, and takes hold of it before that: one that cannot be moved is known before anything was written. */
   async moving(to, { branch, from, commit, why }, work) {
-    const child = spawn(this.repository.program, [...QUIET, ...to.silent, "update-ref", "-m", why, "--stdin"], { ...to.within({}), patience: undefined, stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
+    // Windows ends what this program started together with it, and Git would leave its locks behind. On its own it sees that nobody is there any more.
+    const child = spawn(this.repository.program, [...QUIET, ...to.silent, "update-ref", "-m", why, "--stdin"], { ...to.within({}), patience: undefined, stdio: ["pipe", "pipe", "pipe"], windowsHide: true, detached: process.platform === "win32" });
     let heard = "", wrong = "", ended = false;
     const waits = [], look = () => { for (const wait of [...waits]) wait(); };
     child.stdout.on("data", (part) => { heard += part; look(); });
@@ -652,7 +697,7 @@ export class Trees {
     child.stdin.on("error", () => {});
     child.on("error", () => { ended = true; look(); });
     child.on("close", () => { ended = true; look(); });
-    const timer = setTimeout(() => child.kill("SIGKILL"), 2 * WRITE_PATIENCE);
+    const timer = setTimeout(() => child.kill("SIGKILL"), PATIENCE * 3);
     const until = (word) => new Promise((resolve, reject) => {
       const wait = () => {
         if (!heard.includes(`${word}: ok`) && !ended) return;
@@ -683,7 +728,8 @@ export class Trees {
     const to = await this.writer(folder);
     if (!to) throw problem("merge_unable");
     return this.alone(to.common, async () => {
-      if (pending(to.git)) throw problem("merge_pending");
+      await this.settled(to.common);
+      if (pending(to.git)) throw this.underway(to, pending(to.git));
       const { commit, branch } = new Names(to).head;
       if (!commit || !branch) throw problem("merge_unable");
       if ((at && at !== commit) || (on && on !== branch)) throw problem("merge_moved");
@@ -705,15 +751,21 @@ export class Trees {
             fs.rmSync(paths, { force: true });
           }
         };
+        await recheck(ask, new Set(open.map(([, name]) => name)));
+        // A commit of the working files cannot stand in for a different version
+        // that is only staged. Keep both versions for the person to decide.
+        // A file that only got other capitals is still found by its old name on most Macs and Windows.
+        const named = (name) => written(folder, name.split("/").join(path.sep)) === name.split("/").join(path.sep);
+        const staged = open.filter(([how, name]) => how !== "??" && how[0] !== " " && (how[1] !== " " || (how[0] === "D" && lies(name) && named(name)))).map(([, name]) => name);
+        if (staged.length) throw Object.assign(problem("merge_staged"), { files: staged.slice(0, MOST_NAMED) });
         // Where a folder took the place of a file, `add` would take all that lies in it. What is gone in the index already neither of the two would find.
         const gone = open.filter(([how, name]) => how[1] !== " " && how !== "??" && (!lies(name) || lies(name).isDirectory())).map(([, name]) => name);
         await given([...new Set(gone)], "rm", "--cached", "--force", "--quiet");
         // Git looks into each of the files again, also where the index seems to have it like this.
-        await given([...new Set(open.map(([, name]) => name))].filter((name) => lies(name) && !lies(name).isDirectory()), "add");
+        await given([...new Set(open.map(([, name]) => name))].filter((name) => lies(name) && !lies(name).isDirectory() && named(name)), "add");
         // Somebody can have saved a file between that look and this one.
         if (this.stamp(folder, await this.changes(folder)) !== stands) throw problem("merge_moved");
         const tree = (await ask("write-tree")).trim();
-        // Only what is staged differs. It would be gone with the index, and a commit without a change is none.
         if (tree === (await ask("rev-parse", `${commit}^{tree}`)).trim()) throw NOTHING_NEW;
         const made = (await ask("commit-tree", ...await this.signs(ask), "-p", commit, "-m", message, tree)).trim();
         const stood = new Names(to).head;
@@ -760,8 +812,9 @@ export class Trees {
    * Brings `branch`, as it stands at `commit`, into the one a project is on, as
    * `git merge` does: nothing else is brought there, and nobody's open or
    * ignored file is touched. `into` and `head` say what the person was shown of
-   * the project. Resolves to `{commit, files}`. Otherwise the project is as it
-   * was, and the error says why: `merge_moved`, `merge_pending`,
+   * the project. Resolves to `{commit, files}`. One that
+   * could not be taken back whole says `merge_recover`, a full disk
+   * `merge_full`, and the next call goes on with it. Other reasons to stop include `merge_moved`, `merge_pending`,
    * `merge_conflict` or `merge_open`, both with `files`, or `merge_unable`
    * with Git's own words.
    *
@@ -769,13 +822,14 @@ export class Trees {
    * project before it knows that the branch can be moved, and goes into
    * whichever branch somebody switched to meanwhile.
    */
-  async merge(project, { branch, commit, into, head }) {
+  async merge(project, { branch, commit, into, head, title = "" }) {
     const to = await this.writer(project);
     if (!to) throw problem("merge_unable");
     return this.alone(to.common, async () => {
       const stands = () => { const names = new Names(to); return names.head.branch === into && names.head.commit === head && names.commit(`refs/heads/${branch}`) === commit; };
+      await this.settled(to.common);
       if (!stands()) throw problem("merge_moved");
-      if (pending(to.git)) throw problem("merge_pending");
+      if (pending(to.git)) throw this.underway(to, pending(to.git));
       const is = (one, two) => to.ask("merge-base", "--is-ancestor", one, two).then(() => true, () => false);
       if (await is(commit, head)) return { commit: head, files: 0 };
       const straight = await is(head, commit);
@@ -786,64 +840,35 @@ export class Trees {
         if (!made.tree) throw Object.assign(problem("merge_unable"), { said: made.said });
         next = (await to.ask("commit-tree", ...await this.signs(to.ask), "-p", head, "-p", commit, "-m", `Merge branch '${branch}' into ${into}`, made.tree)).trim();
       }
-      const files = parts(await to.ask("diff", "--no-ext-diff", "--no-renames", "--name-only", "-z", head, next, "--"));
+      const rows = records(await to.ask("diff", "--no-ext-diff", "--no-renames", "--raw", "--no-abbrev", "-z", head, next, "--"), project);
+      const files = rows.map(row => row.name), batch = new MergeFiles(project, to.git, rows, to.common, { recovery: this.recovery(), title, into });
       const refuse = (names) => { if (names.length) throw Object.assign(problem("merge_open"), { files: names.slice(0, MOST_NAMED) }); };
-      await this.moving(to, { branch: into, from: head, commit: next, why: `merge ${branch}: ${straight ? "Fast-forward" : "Merge made by consens."}` }, () => this.holding(to, async (ask) => {
-        if (!stands()) throw problem("merge_moved");
-        const open = new Set(await this.open(project));
-        refuse(files.filter((name) => open.has(name)));
-        // One saved again without a change is no change. Git sees that only once it has looked into it.
-        await ask("update-index", "-q", "--refresh").catch(() => {});
-        const news = parts(await ask("diff", "--no-ext-diff", "--no-renames", "--name-only", "--diff-filter=AT", "-z", head, next, "--"));
-        refuse(await this.covered(project, ask, news));
-        try {
-          await ask("read-tree", "-m", "-u", head, next);
-        } catch (error) {
-          const declined = DECLINED.test(error.said || "");
-          if (!declined) await this.unwritten(to, project, { head, next, files });
-          throw Object.assign(problem(declined ? "merge_open" : "merge_unable"), { files: [], said: error.said });
-        }
-      }));
+      try {
+        await this.moving(to, { branch: into, from: head, commit: next, why: `merge ${branch}: ${straight ? "Fast-forward" : "Merge made by consens."}` }, () => this.holding(to, async (ask) => {
+          if (!stands()) throw problem("merge_moved");
+          const open = new Set(await this.open(project));
+          refuse(files.filter(name => open.has(name)));
+          await batch.capture();
+          await recheck(ask, new Set(files));
+          await ask("update-index", "-q", "--refresh").catch(error => { if (error.exit !== 1) throw error; });
+          const dirty = new Set(parts(await ask("diff-files", "--no-ext-diff", "--no-renames", "--name-only", "-z")));
+          refuse(files.filter(name => dirty.has(name)));
+          refuse(await this.covered(project, ask, rows.filter(row => !row.blob).map(row => row.name)));
+          await batch.prepare(ask, head, next, to.draft);
+          if (!stands()) throw problem("merge_moved");
+          await batch.install();
+        }));
+      } catch (error) {
+        batch.abandon();
+        if (await this.settled(to.common) === "left") throw problem("merge_recover");
+        if (error.code?.startsWith("merge_")) throw error;
+        if (noSpace(error) || FULL.test(error.said || "")) throw problem("merge_full");
+        throw Object.assign(problem("merge_unable"), { files: [], said: error.said, cause: error });
+      }
+      // The branch has all of it. Whatever is left to clear up, the next one does.
+      await this.settled(to.common).catch(() => {});
       return { commit: next, files: files.length };
     });
-  }
-
-  /**
-   * A full disk stopped Git halfway. Only what stands there just as the merge
-   * would have it was written by it and is taken back, and what is missing
-   * comes again. Any other file is somebody's, saved meanwhile, and stays.
-   */
-  async unwritten(to, project, { head, next, files }) {
-    const spare = path.join(this.repository.tmp(), `index-${process.pid}-${Date.now()}`), ask = to.at({ GIT_INDEX_FILE: spare });
-    const between = async (kind) => new Set(parts(await ask("diff", "--no-ext-diff", "--no-renames", "--name-only", `--diff-filter=${kind}`, "-z", head, next, "--")));
-    try {
-      const news = await between("A"), gone = await between("D");
-      await ask("read-tree", next);
-      await ask("update-index", "-q", "--refresh").catch(() => {});
-      const others = new Set(parts(await ask("diff-files", "--name-only", "-z")));
-      // Of the one it was writing only the beginning is there. Whoever's that is, nothing is in it that the branch has not.
-      for (const name of others) if (files.includes(name) && await this.begun(ask, `${next}:${name}`, path.join(project, ...name.split("/")))) others.delete(name);
-      for (const name of files) if (!gone.has(name) && !others.has(name)) fs.rmSync(path.join(project, ...name.split("/")), { force: true });
-      // The folders it made for them, where a file stood before for example.
-      for (const name of news) {
-        for (let steps = name.split("/").slice(0, -1); steps.length && !others.has(name); steps = steps.slice(0, -1)) try { fs.rmdirSync(path.join(project, ...steps)); } catch { break; }
-      }
-      await ask("read-tree", head);
-      const missing = files.filter((name) => !news.has(name) && !statAt(path.join(project, ...name.split("/"))));
-      for (let at = 0; at < missing.length; at += AT_ONCE) await ask("checkout-index", "-q", "--", ...missing.slice(at, at + AT_ONCE));
-    } catch (error) {
-      this.repository.log(`git: ${error.exit ?? error.code ?? error.name}`);
-    } finally {
-      fs.rmSync(spare, { force: true });
-    }
-  }
-
-  /** Whether `file` is the beginning of what Git has as `blob`, whichever way its lines end. */
-  async begun(ask, blob, file) {
-    if (!fs.lstatSync(file, { throwIfNoEntry: false })?.isFile()) return false;
-    const plain = (text) => text.replaceAll("\r\n", "\n"), whole = plain(await ask("cat-file", "blob", blob).catch(() => ""));
-    // Cut in the middle of a character or of a line's end.
-    return whole.startsWith(plain(fs.readFileSync(file, "utf8")).replace(/(?:\uFFFD+|\r)$/, ""));
   }
 
   /** The commit and the branch it is on now, "" for none. */

@@ -104,7 +104,8 @@ ROUTES = (
     Route("POST", "later", body="json"),
     Route("POST", "agent/chats/{chat}/turns/{turn}/pick", body="json"),
     Route("POST", "agent/chats/{chat}/turns/{turn}/undo", body="json"),
-    Route("GET", "agent/chats/{chat}/changes"),
+    # `preview`: this page also understands a list that is still being checked.
+    Route("GET", "agent/chats/{chat}/changes", {"preview": re.compile("1")}),
     Route("POST", "agent/chats/{chat}/changes/look", body="json"),
     Route("POST", "agent/chats/{chat}/copy/take", body="json"),
     Route("POST", "agent/chats/{chat}/copy/back", body="json"),
@@ -142,6 +143,7 @@ ROUTES = (
     # What holds the computer's memory, and ending what no chat stands for (connect/load.mjs).
     Route("POST", "load", body="json"),
     Route("POST", "load/free", body="json"),
+    Route("POST", "recovery", body="json"),
     # Whether the person wants the computer spared (connect/easy.mjs).
     Route("POST", "load/easy", body="json"),
     # Whether the AI may use the computer itself (connect/computer_leave.mjs).

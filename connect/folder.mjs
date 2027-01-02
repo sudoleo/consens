@@ -42,14 +42,21 @@ const beginning = (file) => {
  */
 function stateOf(root) {
   const file = path.join(root, ".git"), kind = fs.lstatSync(file);
-  if (kind.isDirectory()) return fs.existsSync(path.join(file, "commondir")) ? null : { git: file, common: file };
+  if (kind.isDirectory()) {
+    if (fs.existsSync(path.join(file, "commondir"))) return null;
+    // The worktree points back by the long Windows name, even for an 8.3 project path.
+    if (process.platform !== "win32") return { git: file, common: file };
+    const git = real(file);
+    return git && path.dirname(git) === real(root) ? { git, common: git } : null;
+  }
   const said = kind.isFile() && /^gitdir: ([^\u0000-\u001f]+)\s*$/.exec(start(file))?.[1];
   const git = said ? real(path.resolve(root, said)) : "";
   if (!git) return null;
   const shared = beginning(path.join(git, "commondir")).trim();
   if (shared) {
     const common = real(path.resolve(git, shared)), back = beginning(path.join(git, "gitdir")).trim();
-    return common && back && path.dirname(git) === path.join(common, "worktrees") && real(path.resolve(git, back)) === real(file) ? { git, common } : null;
+    const here = real(file);
+    return common && back && here && path.dirname(git) === path.join(common, "worktrees") && real(path.resolve(git, back)) === here ? { git, common } : null;
   }
   const [, tree] = /^[ \t]*worktree[ \t]*=[ \t]*"?(.+?)"?[ \t\r]*$/im.exec(beginning(path.join(git, "config"))) || [];
   return tree && real(path.resolve(git, tree)) === real(root) ? { git, common: git } : null;
@@ -87,6 +94,7 @@ export function branchOf(folder, home = "") {
   return found ? headOf(found.git) : "";
 }
 
+const SHOWN_MS = 2000;
 /** Shows a folder in Finder, Explorer or what the desktop has. Named as the program to open it with, Finder never starts a folder that is an app. */
 export function showFolder(folder, run = spawn) {
   const [program, args] = process.platform === "darwin" ? ["/usr/bin/open", ["-a", "Finder", folder]]
@@ -94,7 +102,9 @@ export function showFolder(folder, run = spawn) {
   return new Promise((resolve, reject) => {
     const child = run(program, args, { stdio: "ignore", detached: true, windowsHide: true });
     child.once("error", reject);
-    child.once("spawn", () => { child.unref(); resolve(); });
+    // Without a desktop these programs end at once and say so, but for Windows, where the number means nothing. One that goes on has its window.
+    const timer = setTimeout(() => { child.unref(); resolve(); }, SHOWN_MS);
+    child.once("exit", (code) => { clearTimeout(timer); if (code && process.platform !== "win32") reject(new Error("closed")); else resolve(); });
   });
 }
 
