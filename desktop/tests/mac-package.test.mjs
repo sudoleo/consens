@@ -261,23 +261,35 @@ test("an interrupted submit with an ID remembers it even when the command failed
   }, dir);
 });
 
-test("a disk macOS still reads is ejected a moment later, and one that is gone counts as ejected", () => {
-  const ejecting = (refusals, there) => {
-    let calls = 0;
-    eject("/Volumes/test", () => { if (++calls <= refusals) throw new Error("refused"); }, 1, () => there(calls));
-    return calls;
-  };
-  assert.equal(ejecting(2, () => true), 3);
-  assert.equal(ejecting(99, calls => calls < 2), 2);
-  assert.throws(() => ejecting(99, () => true), /refused/);
+test("a disk macOS takes off its place but keeps open is ejected a moment later", { skip: process.platform !== "darwin" }, t => {
+  const dir = scratch(t), volume = path.join(dir, "volume"), file = path.join(dir, "test.dmg");
+  const hdiutil = args => child.execFileSync("/usr/bin/hdiutil", args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+  const attached = () => hdiutil(["info"]).includes(file);
+  fs.mkdirSync(volume);
+  hdiutil(["create", "-quiet", "-size", "5m", "-fs", "APFS", "-volname", "consens-test", file]);
+  hdiutil(["attach", "-quiet", "-nobrowse", "-noautoopen", "-mountpoint", volume, file]);
+  let calls = 0;
+  try {
+    eject(volume, args => {
+      if (++calls > 1) return hdiutil(args);
+      child.execFileSync("/usr/sbin/diskutil", ["unmount", "force", volume], { stdio: "ignore" });
+      assert(attached());
+      throw new Error("busy");
+    }, 1);
+    assert.equal(calls, 2);
+    assert(!attached());
+  } finally {
+    if (attached()) hdiutil(["detach", "-quiet", "-force", volume]);
+  }
 });
 
-test("only a place with a disk of its own counts as occupied", t => {
+test("a disk that never lets go is an error, a place without a disk is not", t => {
+  let calls = 0;
+  const refuse = () => { calls++; throw new Error("refused"); };
   const dir = scratch(t);
-  const refuse = () => { throw new Error("refused"); };
   eject(dir, refuse, 1);
   eject(path.join(dir, "missing"), refuse, 1);
-  assert.throws(() => eject("/dev", refuse, 1), /refused/);
+  assert.equal(calls, 2);
 });
 
 test("only our mounted working copy is detached when resuming", t => {

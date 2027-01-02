@@ -33,25 +33,31 @@ export function image(args) {
     try {
       return run("hdiutil", args);
     } catch (error) {
-      if (tries === 1 || !/resource busy/i.test(String(error.stderr))) throw error;
+      if (tries === 1 || !/resource (busy|temporarily unavailable)/i.test(String(error.stderr))) throw error;
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5000);
     }
   }
 }
 
-const occupied = volume => {
-  try { return fs.statSync(volume).dev !== fs.statSync(path.dirname(volume)).dev; } catch { return false; }
-};
+/** The disk below this place, or nothing where none of its own is mounted. */
+function diskAt(volume) {
+  try {
+    const { dev } = fs.statSync(volume);
+    if (dev === fs.statSync(path.dirname(volume)).dev) return;
+    return fs.readdirSync("/dev").filter(name => /^disk\d/.test(name)).map(name => "/dev/" + name).find(file => fs.statSync(file).rdev === dev);
+  } catch { /* The place is gone. */ }
+}
 /**
  * macOS may still read a disk right after its last program ended, and then refuses even -force.
- * The disk can go all the same, and hdiutil then fails because it finds none.
+ * It can take the disk off its place all the same and keep the image open, so only the disk tells.
  */
-export function eject(volume, detach = image, pause = 1000, there = occupied) {
+export function eject(volume, detach = image, pause = 1000) {
+  const disk = diskAt(volume);
   for (let left = 30; ; left--) {
     try {
-      return detach(["detach", "-quiet", "-force", volume]);
+      return detach(["detach", "-quiet", "-force", disk || volume]);
     } catch (error) {
-      if (!there(volume)) return;
+      if (!disk || !fs.existsSync(disk)) return;
       if (!left) throw error;
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, pause);
     }
