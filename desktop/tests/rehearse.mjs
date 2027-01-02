@@ -311,6 +311,11 @@ async function ask(program, pictures, { kind, about = "", press, expect, name = 
     hand("picture", id, picture);
     // The folder is chosen in a window of the system.
     if (!WINDOWS && kind !== "folder") check(`${name}: one colour up to both sides`, hand("edges", picture) === "even");
+    if (look && !WINDOWS && ["pair", "access"].includes(kind)) {
+      const words = hand("text", picture);
+      const levels = language === "de" ? ["Neuer Ordner", "Deine Ordner", "Ganzer Computer"] : ["New folder", "Your folders", "Whole computer"];
+      check(`${name}: every level is in sight`, levels.every(level => words.split("\n").some(line => line.trim() === level)), words);
+    }
     if (look) return;
     if (press) {
       hand("click", ...press({ x, y, width, height }));

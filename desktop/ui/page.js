@@ -120,7 +120,7 @@
       const list = make("ul", "", ...view.folders.map(path => make("li", "", path)));
       list.tabIndex = 0;
       list.setAttribute("aria-label", view.folder_label);
-      parts.push(make("section", "folders", make("strong", "", view.folder_label), list));
+      parts.push(make("section", "folders", make("strong", "", view.folder_label), " ", list));
     }
     if (view.choices.length) parts.push(choices(view, go));
     if (view.confirming && view.change_access) parts.push(make("p", "change", view.change_access));
@@ -162,6 +162,8 @@
     if (main.getBoundingClientRect().height <= limit) return;
     main.dataset.compact = "";
     const quote = main.querySelector(".quote");
+    // Nobody chooses well between levels while one of them is out of sight.
+    if (main.querySelector(".choices") && main.getBoundingClientRect().height > limit) main.dataset.tight = "";
     const excess = main.getBoundingClientRect().height - limit;
     // Keep at least three lines readable. For even smaller screens the page
     // itself can still scroll, including the button to refuse.

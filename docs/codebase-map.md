@@ -17774,6 +17774,7 @@ Verteilung in [`docs/connect.md`](connect.md#einrichten-ohne-terminal-mac-und-wi
   `stay.rs` meldet `autostart on|off|unknown` und quittiert `adopted` nur bei
   aktivem Autostart. `desktop/tests/installation.mjs` prüft beide Terminalinstaller
   auf frischen Rechnern (Job `installation` in `desktop.yml`).
+  Wäre eine Zugriffsstufe verdeckt, rückt `data-tight` den Inhalt enger: Bei 1280 × 720 bleiben alle drei sichtbar.
   Die Freigabe in `desktop/ui/page.js` begrenzt die Fensterhöhe auf die
   verfügbare Bildschirmhöhe abzüglich 60 Punkten. Bei Platzmangel schrumpfen zuerst
   das Logo und die Abstände, dann die sichtbare Höhe des Befehls. Bei weniger als
