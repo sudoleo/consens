@@ -27,9 +27,10 @@
   const get = name => App.userSettings?.get?.(name);
   const modelSetting = plan => `plan_checker_${plan}`;
   // What was agreed to, the latest first: switched on again, that one is back.
-  const confirmed = id => SOURCES.includes(id) && (id !== "consens" || App.planReview.confirmed);
+  const confirmed = id => SOURCES.includes(id) && (id !== "consens" || App.planReview.confirmed());
   const known = () => String(get(KNOWN) || "").split(",").filter(confirmed);
   const wanted = () => get(SETTING) === "consens";
+  const waits = () => t("Automatic checking is waiting for your confirmation.");
   function active() {
     const id = get(SETTING);
     return confirmed(id) ? id : "";
@@ -130,10 +131,10 @@
       shut = { kind: status, words: status === "disabled" ? t("Checking by consens is off.")
         : status === "busy" ? t("The reviewers are busy. Try again later.") : t("No reviewer is available right now. Try again later.") };
     }
-    const base = { id: "consens", plan: "", family: "consens", name: "consens", models: [], model: null, why: shut, left: null };
+    const base = { id: "consens", plan: "", family: "consens", name: "consens", names: { provider: "consens" }, models: [], model: null, why: shut, left: null };
     if (shut) {
       return { ...base, state: "away",
-        words: t("{provider} isn’t checking", { provider: "consens" }), short: t("Without {provider}", { provider: "consens" }), hint: shut.words, title: shut.words };
+        words: t("{provider} isn’t checking", base.names), short: t("Without {provider}", base.names), hint: shut.words, title: shut.words };
     }
     const families = familiesOf(plan, lineup), count = families.length;
     const out = App.tokenBudget?.view?.()?.state === "out" || check?.emptyUntil > Date.now();
@@ -173,7 +174,7 @@
   function byHand(check, lineup = check.pick?.lineup) {
     const plan = check.writer, device = connect.devices().find(item => item.id === check.device);
     if (connect.status() !== "ready" || !device?.online || device.updateRequired || !connect.allowed().includes(plan)
-      || connect.isDamaged?.(check.key.split(" ")[0])) return [];
+      || connect.isDamaged?.(check.home)) return [];
     // Keep the actual plan in the menu even when the account’s “other” changes.
     // Connect checks the writer’s sign-in as well as the reviewer’s. The
     // writer need not have anything left in its own allowance (api.mjs review).
@@ -200,8 +201,8 @@
     // `turns`: the two check each other. With a third plan the first one it finds checks for it, and not the other way round.
     const base = { on, writer: from.name, known: known().length > 0, all, turns: chosen?.id === "other" && otherPlan(otherPlan(from.plan)) === from.plan };
     if (!on) {
-      const waits = wanted(), words = t(waits ? "Automatic checking by consens is waiting for your confirmation." : "Reviewers off");
-      return { ...base, id: "", state: "off", waits: waits && words, words, short: words, title: words, value: t(waits ? "Not confirmed" : "Off") };
+      const waiting = wanted() && waits(), words = waiting || t("Reviewers off");
+      return { ...base, id: "", state: "off", waiting, words, short: words, title: words, value: t(waiting ? "Not confirmed" : "Off") };
     }
     const away = ["away", "limited", "gone"].includes(chosen.state);
     return { ...chosen, ...base, value: away ? t("Not right now") : chosen.model?.label || chosen.name };
@@ -214,8 +215,7 @@
 
   // The press that starts it, after reading who gets what and which limit it uses.
   function start(id) {
-    if (id === "consens") App.userSettings.set("plan_check_confirmed", true);
-    change({ [KNOWN]: [id, ...known().filter(item => item !== id)].join(","), [SETTING]: id });
+    change({ ...(id === "consens" && { plan_check_confirmed: true }), [KNOWN]: [id, ...known().filter(item => item !== id)].join(","), [SETTING]: id });
   }
 
   function pickModel(plan, id) {
@@ -240,7 +240,7 @@
     const choice = chat && App.userSettings?.chatReviewers?.forChat(chat, true);
     if (choice) source = choice[SETTING];
     const device = connect.devices().find(item => item.id === id);
-    if (!source || !device?.check || (choice && source === "consens" && !App.planReview.confirmed)) return null;
+    if (!source || !device?.check || (choice && source === "consens" && !App.planReview.confirmed())) return null;
     const selected = reviewer(source, { plan, device }, { choice });
     // A scheduled task stores who was chosen. Connect decides again on each run.
     if (scheduled ? source !== "consens" && !selected.model : selected.state !== "on") return null;
@@ -268,5 +268,5 @@
   connect?.subscribe?.(redraw);
   for (const name of [SETTING, KNOWN]) App.userSettings?.onChange?.(name, redraw);
 
-  App.planChecker = { view, consensFamilies, reviewers, reviewer, source: active, sources, byHand, start, turn, refines, pickModel, pickDepth, wish, wishes, modelOf, wanted, agreed: id => known().includes(id) };
+  App.planChecker = { view, consensFamilies, reviewers, reviewer, source: active, sources, byHand, start, turn, refines, pickModel, pickDepth, wish, wishes, modelOf, wanted, waits, agreed: id => known().includes(id) };
 })();

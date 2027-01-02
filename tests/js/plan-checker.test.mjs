@@ -624,6 +624,18 @@ describe('an automatic check that cannot begin', () => {
     expect(button()).not.toBeNull();
   });
 
+  it('takes the offer back once the account turns out to have no reviewer', async () => {
+    const { w, turn, draw, calls, button, hint, settings, lineup } = await ended(old);
+    w.App.planReview.finished(turn, { lineup });
+    draw();
+    expect(button().textContent).toMatch(/enable automatic consens/i);
+    settings.set('plan_checker', 'off');
+    w.App.planReview.refresh();
+    expect(button().textContent).not.toMatch(/enable/i);
+    expect(hint()).not.toMatch(/future answers/i);
+    expect(calls).toEqual([]);
+  });
+
   it('says nothing where no check was meant to run, also if consens is chosen meanwhile', async () => {
     const { w, turn, draw, calls, button, hint, words, lineup } = await ended({ choice: 'off' });
     expect(lineup).toBeNull();

@@ -77,7 +77,7 @@ function boot({ withChecker = false, tasks = [], plans = true, online = true, mo
     window.DEFAULT_CONSENSUS_PRESET = 'fast';
     device.check = 1;
     Object.assign(window.App, {
-      activeConsensusPresetId: () => 'fast', planReview: { confirmed: true },
+      activeConsensusPresetId: () => 'fast', planReview: { confirmed: () => true },
       userSettings: { get: key => key === 'plan_checker' ? reviewer : null, set: vi.fn() },
       tokenBudget: { view: () => ({ state: state.budget }), resetInfo: () => ({ clock: '01:00' }) },
     });

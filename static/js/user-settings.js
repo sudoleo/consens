@@ -590,9 +590,8 @@
 
   // Consent belongs to one account. Until the next one's settings are here, this browser still holds the last one's.
   function foreignConsent(name) {
-    if (!["plan_check_confirmed", "plan_check_read"].includes(name) || touched.has(name)) return false;
     const { owner } = syncRecord(), uid = window.auth?.currentUser?.uid || session?.uid;
-    return Boolean(owner && uid && owner !== uid);
+    return /^plan_check_[cr]/.test(name) && !touched.has(name) && owner && uid && owner !== uid;
   }
 
   function get(name) {

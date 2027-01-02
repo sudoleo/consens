@@ -405,8 +405,8 @@ it('asks whom the lineup had when the check began, whatever is chosen while the 
 });
 
 it('says to the computer whether somebody clicked', async () => {
-  const { w, turn, calls } = await boot({ plans: { chatgpt: true }, check: 1, explained: true, answer: () => [409, { code: 'cancelled' }] });
-  w.App.planChecker.source = () => 'consens';
+  const { w, turn, calls, settings } = await boot({ plans: { chatgpt: true }, check: 1, explained: true, answer: () => [409, { code: 'cancelled' }] });
+  settings.set('plan_checker', 'consens');
   w.App.connect.checks = () => ['consens'];
   w.App.aiConsent.needed = () => false;
   w.App.planReview.finished(turn, { chosen: true });

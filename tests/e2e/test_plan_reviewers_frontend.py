@@ -618,7 +618,7 @@ def test_an_automatic_check_waits_for_its_confirmation(browser, phase4_server, v
         open_models(page)
         expect(page.locator(MENU).locator('[data-picker-level="checker"]')).to_contain_text("Nicht bestätigt")
         menu_level(page, "checker")
-        expect(page.locator(MENU).locator(".model-picker-checker-note")).to_have_text("Die automatische Prüfung durch consens wartet auf deine Bestätigung.")
+        expect(page.locator(MENU).locator(".model-picker-checker-note")).to_have_text("Die automatische Prüfung wartet auf deine Bestätigung.")
         snap(page, f"41-bestaetigung-menue-{suffix(view)}")
         close(page)
         look(page)
