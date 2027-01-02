@@ -68,7 +68,7 @@ async function answer({ command, root, home, workspace, reads, tmp, access, comm
   readline.createInterface({ input: child.stdout }).on("line", async (line) => {
     const event = JSON.parse(line);
     if (event.type === "control_request") {
-      const response = await claudePermission(event.request, { access, commands, folder: workspace, there: () => true, hold: async (what) => { asked.push(what); return { action }; } });
+      const response = await claudePermission(event.request, { access, commands, folder: workspace, reads, there: () => true, hold: async (what) => { asked.push(what); return { action }; } });
       send({ type: "control_response", response: { subtype: "success", request_id: event.request_id, response } });
     } else if (event.type === "user" && Array.isArray(event.message.content)) results.push(...event.message.content.filter(({ type }) => type === "tool_result").map((result) => JSON.stringify(result.content)));
     else if (event.type === "result") child.kill("SIGKILL");

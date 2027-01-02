@@ -123,6 +123,12 @@ def begin_project(page, words):
     page.locator("#questionInput").fill(words)
 
 
+def handed_out(page):
+    """The order was given to four chats. What the first of them brings can have begun the next answer already, so this one may stand further up."""
+    expect(page.locator("#agentAnswerBody, .thread-history-answer-body").filter(has_text="Ich habe vier Chats gestartet").first).to_be_attached(timeout=20_000)
+    page.wait_for_function("() => !App.runRegistry.isExecuting(App.runRegistry.visible()?.runId)")
+
+
 # The page of a project from top to bottom: what is asked, what is at work, and the results with the chat each is from.
 READ = """() => { const words = (at, part) => { const one = at.querySelector(part); return one && one.checkVisibility() ? one.textContent.trim() : ''; };
   const all = selector => [...document.querySelectorAll('#projectPage ' + selector)].filter(one => one.checkVisibility() && !one.classList.contains('is-leaving'));
@@ -186,7 +192,7 @@ def test_the_project_chat_gives_tasks_to_chats_of_their_own(browser, served, vie
     snap(page, f"projekt-1-anfang-{tag}")
     page.locator("#sendButton").click()
     expect(page.locator("#projectPage")).to_be_hidden()
-    ended(page, "Ich habe vier Chats gestartet")
+    handed_out(page)
     # What came of the message is one line under the answer to it, which opens to the tasks.
     comes(lambda: under(page), ["Arbeitet an einer Sache"])
     page.locator(".order-tasks .tasks-count").click()
@@ -318,7 +324,7 @@ def test_a_new_project_stands_in_its_form_from_the_first_moment(browser, served,
     expect(page.locator("#connectPanel [data-close]:visible")).to_have_count(0)
     # The way back to all projects stands there while the first answer is still written.
     expect(page.locator("#chatProjectBack")).to_have_text("Projekte")
-    ended(page, "Ich habe vier Chats gestartet")
+    handed_out(page)
     # Who works is seen at it: what it did before stands below what it does now.
     expect(page.locator('#projectRuns [data-group="running"] .project-runs-steps')).to_be_visible(timeout=20_000)
     page.wait_for_timeout(1500)
@@ -350,7 +356,7 @@ def test_a_project_stops_as_a_whole_and_can_be_begun_twice_in_one_folder(browser
     page, tag = begin(browser, base, view, None), suffix(view)
     begin_project(page, WISH)
     page.locator("#sendButton").click()
-    ended(page, "Ich habe vier Chats gestartet")
+    handed_out(page)
     page.go_back()
     expect(page.locator("#projectPage")).to_be_visible()
     comes(lambda: [line for line in reads(page) if line[0] in "?~"], ["? Auf der Seite steht noch Google Analytics. Nutzt ihr das noch?", "~ Newsletter-Anmeldung reparieren"])
@@ -432,7 +438,7 @@ def test_what_a_result_brings_about_stands_with_the_order_it_came_of(browser, se
     ended(page, "Der Text ist fertig")
     # A second order has its own tasks, and the first keeps its.
     ask(page, WISH)
-    ended(page, "Ich habe vier Chats gestartet")
+    handed_out(page)
     until(lambda: page.locator(".order-tasks").count() == 2)
     assert under(page) == ["2 Dinge fertig"]
     assert page.failures == []

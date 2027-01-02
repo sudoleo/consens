@@ -172,8 +172,10 @@ body.is-watch-view :is(.app-top-actions, .app-mobile-header) > .composer-access 
 }
 /* The narrowest phones: the words take the sign's column, so the command stands in sight above the buttons. */
 @media (max-width: 360px) {
-  .agent-hold .agent-hold-card.is-permission { grid-template-columns: minmax(0, 1fr); padding-top: 14px; }
+  .agent-hold .agent-hold-card.is-permission { grid-template-columns: minmax(0, 1fr); padding-top: 10px; }
   .is-permission .agent-hold-glyph { display: none; }
+  .agent-hold .is-permission .agent-hold-note { margin-bottom: 0; }
+  .is-permission .agent-hold-evidence { margin-top: 8px; }
   .is-permission .agent-hold-actions:has(> .agent-hold-continue) { margin-left: 0; }
 }
 .agent-hold-step-reason.is-command { font-family: var(--font-mono); font-size: var(--font-size-xs); white-space: pre-wrap; }
