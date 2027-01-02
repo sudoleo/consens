@@ -17,7 +17,7 @@ import { computer, program, tempDir } from "./helpers.mjs";
 const record = id => ({ client_id: id, email: "one@example.org", issuer: "test", subject: "person",
   access_token: id, refresh_token: "r", expires_at: Date.now() / 1000 + 3000, scopes: [PLAN_SCOPE] });
 const models = id => Response.json({ models: [{ slug: id, visibility: "list" }] });
-const legacy = "static/connect/consens-connect-1.17.17.mjs";
+const legacy = "static/connect/consens-connect-1.17.20.mjs";
 
 async function setup(t, answer = () => models("second"), candidate = record("b")) {
   const paths = locate({ CONSENS_HOME: tempDir(t) });
@@ -109,7 +109,7 @@ test("the 1.17.17 registration keeps approval and usage on upgrade", async t => 
 });
 
 // A rollback fixture is available as long as it is one of the two published versions.
-test("the distributed 1.17.17 program can read the registration on rollback", { skip: !fs.existsSync(legacy) }, async t => {
+test("the distributed 1.17.20 program can read the registration on rollback", { skip: !fs.existsSync(legacy) }, async t => {
   const { paths, plans } = await setup(t);
   const read = () => spawnSync(process.execPath, [legacy, "token", "--home", paths.home], { encoding: "utf8" }).stdout;
   assert.equal(read(), "a");
@@ -504,7 +504,7 @@ for (const fail of [false, true]) test("a live registration lock survives sleep 
   assert.equal(await account.accessToken(), "renewed");
 });
 
-test("the 1.17.17 program and its empty lock still work on rollback", { skip: !fs.existsSync(legacy) }, async t => {
+test("the 1.17.20 program and its empty lock still work on rollback", { skip: !fs.existsSync(legacy) }, async t => {
   const { paths, driver: { account } } = await setup(t);
   const old = await distributed(t);
   const rollback = new old.RealChatGPT({ paths }).account;

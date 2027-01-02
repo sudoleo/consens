@@ -706,7 +706,7 @@ test("release check uses both installer guards and the access saved by the bundl
   assert.throws(() => checkInstallation(out, trusts, previous), /signature checks differ/);
 });
 
-for (const v of ["1.17.13", "1.17.17"]) {
+for (const v of ["1.17.13", "1.17.20"]) {
   const file = "static/connect/consens-connect-" + v + ".mjs";
   test("the " + v + " supervisor can return to the verified launcher after an incomplete first update", { skip: !fs.existsSync(file) }, async t => {
     const dir = tempDir(t), paths = locate({ CONSENS_HOME: dir });
