@@ -140,6 +140,8 @@ export class Api {
       ["DELETE", "/planned/(?<task>[0-9a-f]{32})", this.unplan],
       ["POST", "/providers/(?<plan>[a-z]+)/install", this.installProgram],
       ["POST", "/providers/gemini/login", this.signInToGemini],
+      ["POST", "/providers/chatgpt/login", this.chatGPTLogin],
+      ["POST", "/providers/claude/check", this.checkClaude],
       ["GET", `/agent/chats/${chat}/live`, this.follow],
       ["POST", `/agent/chats/${chat}/requests/${part}/stop`, this.stop],
       ["POST", `/agent/chats/${chat}/requests/${part}/start`, this.startAnyway],
@@ -185,6 +187,7 @@ export class Api {
       ["PUT", `/files/${chat}/([0-9a-f]{32})`, this.upload],
       ["GET", `/files/${chat}/([0-9a-f]{32})`, this.download],
       ["GET", "/access", this.shownAccess],
+      ["POST", "/access/auto", this.folderAuto],
       ["POST", "/access/ask", this.askAccess],
       ["POST", "/access/devices", this.askDevice],
       ["DELETE", "/access/devices/(?<key>[0-9a-f]{32})", this.removeDevice],
@@ -630,6 +633,7 @@ export class Api {
     const crowded = apart && !automatic && !taskCopy && this.runs.projects.full;
     if (crowded) return refuse(409, crowded, "", { recoverable: false });
     const auto = !right && !side && this.wantsAuto(id, body);
+    const follow = auto && body.project.follow_auto === true;
     if (auto) this.allSigned(id);
     // Taken back while this one asked.
     if (right && !right.still()) return refuse(409, "cancelled", "", { recoverable: false });
@@ -641,15 +645,17 @@ export class Api {
 
     const live = this.runs.start(id, {
       request, question, dictated: body.dictated === true, files, ...models[0], ...(models.length > 1 ? { several: models } : { named: side ? [] : namedModels(body.consens_models), images: !side && body.consens_images === true, memory: !side && body.consens_memory === true, consensChats: !side && body.consens_chats === true, cloud: !side && ["named", true].includes(body.consens_cloud) && body.consens_cloud, schedules: !side && body.schedules === true, raises: !side && body.raises === true, suggests: body.suggest_next === true }), place, device, signed, signedIn, later: right?.fixing || (right?.letters && right.letters[0].kind !== "task") ? null : { check: body.check, signed, round: right?.round || 0, device: key, order: right?.order }, fixing: right?.fixing, letters: right?.letters, tamed: right?.tamed, coordinates, agreed: right?.agreed, answers, balance: right?.balance || picked?.balance, pledged: picked?.who,
-      apart, base, auto: auto ? key : "", guide: side ? undefined : guide.guide, page: side || right ? null : pageOf(body), timezone: typeof body.timezone === "string" ? body.timezone : "", resume: body.resume === true && models.length === 1, check: side ? null : this.checks.read(body.check, models[0].provider),
+      apart, base, auto: auto ? key : "", follow, autoOff: !right && !side && !current.turn_count && body.project?.auto === false, guide: side ? undefined : guide.guide, page: side || right ? null : pageOf(body), timezone: typeof body.timezone === "string" ? body.timezone : "", resume: body.resume === true && models.length === 1, check: side ? null : this.checks.read(body.check, models[0].provider),
     });
     return { status: 200, type: "text/event-stream", stream: live.follow() };
   }
 
   /** A page that was open for long says what was so back then. In a chat that has begun it switches nothing on, only keeps it over another folder or level. */
   wantsAuto(id, body) {
-    const { turn_count: begun, fresh } = this.store.get(id);
-    return body.project?.auto === true && (!begun || Boolean(fresh) || this.runs.auto(id));
+    const { turn_count: begun, fresh, autoOff, allowed } = this.store.get(id);
+    if (autoOff || body.project?.auto === false) return false;
+    if (body.project?.follow_auto === true) return this.access.fullAuto;
+    return body.project?.auto === true && (!begun || Boolean(fresh) || Boolean(allowed?.auto && this.runs.auto(id)));
   }
 
   /** A signature counts once, so what it allowed a moment ago is looked at once more without it. */
@@ -1283,18 +1289,39 @@ export class Api {
       : refuse(409, "not_running", "This response is no longer running. Send your message as a new one.");
   }
 
+  folderAuto(asked) {
+    const { on } = asked.json;
+    if (typeof on !== "boolean") return refuse(422, "invalid_request");
+    if (on) {
+      this.access.admit(asked, { always: true });
+      if (this.access.most !== "folder") return refuse(409, "access_denied");
+      return this.askAccess({ json: { what: "access" } });
+    }
+    this.access.setFolderAuto(false);
+    return success({ full_auto: this.access.fullAuto });
+  }
+
   shownAccess({ query }) {
     const key = query.get("key") || "";
     const ways = (id) => Object.fromEntries(LEVELS.map((level) => [level, this.providers.commands(id, level) || "off"]));
-    return json(200, { ...this.access.shown(KEY.test(key) ? key : "", Object.fromEntries(PROVIDERS.map((id) => [id, ways(id)]))), folder_icons: true, auto_folder: true, tools: this.extras.shown(), later: { auto: this.later.auto }, easy: { on: this.easy.on }, fast: { on: this.fast.on }, balance: this.balancer.shown(), ...(this.runs.computer?.shown() ? { computer: this.runs.computer.shown() } : {}) });
+    const window = this.windows?.status || (!this.terminal ? "ready" : "");
+    const local = { retry: this.access.retry, running: this.runs.usingFolders, folder: this.windows?.folderStatus === "terminal" && !this.access.asking ? "ready" : this.windows?.folderStatus };
+    return json(200, { ...(window && { access_window: window, local }), ...this.access.shown(KEY.test(key) ? key : "", Object.fromEntries(PROVIDERS.map((id) => [id, ways(id)]))), folder_icons: true, auto_folder: true, tools: this.extras.shown(), later: { auto: this.later.auto }, easy: { on: this.easy.on }, fast: { on: this.fast.on }, balance: this.balancer.shown(), ...(this.runs.computer?.shown() ? { computer: this.runs.computer.shown() } : {}) });
   }
 
   /** What a person at the computer has to type where no window opens. */
   typed(command) {
+    if (["access", "folder"].includes(command) && this.windows) return {};
     return this.terminal && !this.windows?.able ? { command: `consens-connect ${command}` } : {};
   }
 
-  askAccess({ json: { what, tool } }) {
+  askAccess({ json: { what, tool, stop } }) {
+    if (what === "restrict") {
+      if (this.runs.usingFolders && stop !== true) return refuse(409, "busy");
+      this.access.restrict();
+      if (this.windows) this.windows.status = "ready";
+      return success({});
+    }
     if (what === "tool") {
       this.extras.ask(TOOL.test(tool) ? tool : "");
       return json(202, { asking: what, ...(this.terminal ? { command: "consens-connect asks" } : {}) });
@@ -1664,6 +1691,36 @@ export class Api {
       this.install(asked.plan, action, resolve, body.target).then(resolve, reject);
     });
     return json(202, {});
+  }
+
+  chatGPTLogin({ json: { action, id } }) {
+    const plans = this.providers;
+    if (!plans.allowed.includes("chatgpt")) return refuse(403, "not_eligible");
+    if (typeof id !== "string" || !KEY.test(id)) return refuse(422, "invalid_request");
+    if (action === "cancel") {
+      // Closing immediately can put this request ahead of "start" on the line.
+      this.cancelledLogins ||= new Set();
+      this.cancelledLogins.add(id);
+      if (this.cancelledLogins.size > 64) this.cancelledLogins.delete(this.cancelledLogins.values().next().value);
+      plans.cancelLogin(id);
+    } else if (action === "reopen") {
+      if (plans.signing?.id !== id) return refuse(409, "program_changed");
+      plans.login(id);
+    } else if (action === "start") {
+      if (this.cancelledLogins?.has(id)) return refuse(409, "cancelled");
+      if (plans.signing || plans.leaving || ["installing", "signing_in"].includes(plans.states.chatgpt.state)) return refuse(409, "provider_busy");
+      plans.login(id);
+    } else return refuse(422, "invalid_request");
+    return json(202, {});
+  }
+
+  async checkClaude() {
+    if (!this.providers.allowed.includes("claude")) return refuse(403, "not_eligible");
+    // A check started before the click may still be reading a stale keychain entry.
+    if (this.providers.looking.claude) await this.providers.looking.claude;
+    if (this.providers.allowed.includes("claude")) await this.providers.refresh("claude");
+    if (!this.providers.allowed.includes("claude")) return refuse(403, "not_eligible");
+    return json(200, { state: this.providers.states.claude.state });
   }
 
   /** Opens the maker's page in the browser of this computer. Nothing of the sign-in itself comes back here. */

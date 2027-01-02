@@ -780,8 +780,8 @@ def test_set_up_from_nothing_to_the_first_model(browser, phase4_server, view, sy
         # No plan was requested this time. The choice is explicit.
         dialog = open_setup(page)
         dialog.get_by_role("button", name="ChatGPT nutzen").click()
-        dialog.get_by_role("button", name="Loslegen").click()
         expect(dialog).to_be_hidden()
+        expect(page.locator("#questionInput")).to_be_focused()
     finally:
         context.close()
 

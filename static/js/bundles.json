@@ -1196,7 +1196,9 @@
         },
         "connectApprove": {
           "waits": [
-            "open"
+            "open",
+            "askThere",
+            "hurry"
           ]
         }
       },

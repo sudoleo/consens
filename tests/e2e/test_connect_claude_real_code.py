@@ -158,7 +158,7 @@ def asked(turn):
     return [step["access"].get("command") for step in turn.get("agent_activity") or [] if step["kind"] == "hold" and step.get("access")]
 
 
-def ended(page, computer, name="", press="In diesem Chat immer erlauben"):
+def ended(page, computer, name="", press="Nur diesen Befehl im Chat immer erlauben"):
     """The whole answer. Every question of the agent gets the picture `name` and `press`, or "Einmal erlauben" where that is not offered."""
     over = "() => App.runRegistry.visible() && !App.runRegistry.isExecuting(App.runRegistry.visible().runId)"
     asks = "() => [...document.querySelectorAll('.agent-hold-card')].some(item => item.offsetWidth)"

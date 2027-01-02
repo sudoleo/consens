@@ -1114,7 +1114,7 @@ describe('a message on the own plan', () => {
     const running = send('Read the page');
     await vi.waitFor(() => expect(host.querySelector('.agent-hold-card')).not.toBeNull());
     await vi.waitFor(() => expect(host.querySelector('[data-settling]')).toBeNull());
-    const press = () => [...host.querySelectorAll('button')].find(button => button.textContent === 'Don’t ask again in this chat').click();
+    const press = () => [...host.querySelectorAll('button')].find(button => button.textContent === 'Turn on Full auto for this chat').click();
     press();
     await vi.waitFor(() => expect(host.textContent).toContain('Full auto couldn’t be changed. Try again.'));
     press();

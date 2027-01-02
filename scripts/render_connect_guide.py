@@ -55,7 +55,7 @@ WINDOWS = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML,
 IPHONE = ("Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 "
           "(KHTML, like Gecko) Version/19.0 Mobile/15E148 Safari/604.1")
 CHAT = "1" * 32
-# Beside the line and in the terminal: the page makes a new one in every browser.
+# Beside the line: the page makes a new one in every browser.
 NUMBER = "2419 3953"
 TALK = {
     "de": ("Was packe ich für drei Tage Lissabon im März ein?",
@@ -351,17 +351,15 @@ class Shots:
     def terminal(self, name, system, language, theme):
         german, mac = language == "de", system == "mac"
         script = (self.root / f"connect/install.{'sh' if mac else 'ps1'}").read_text("utf-8")
-        said = re.findall(r"""^ +say (['"])(.+?)\1 (['"])(.+?)\3$""", script, re.M | re.I)[:2]
+        said = re.findall(r"""^ +say (['"])(.+?)\1 (['"])(.+?)\3$""", script, re.M | re.I)[:1]
         words = (self.root / "connect/text.mjs").read_text("utf-8")
-        asked = [re.search(rf'"pair\.{key}": \[\s*("(?:[^"\\]|\\.)*"),\s*("(?:[^"\\]|\\.)*")', words) for key in ("confirm", "browser")]
-        if len(said) != 2 or not all(asked):
+        asked = [re.search(rf'"pair\.{key}": \[\s*("(?:[^"\\]|\\.)*"),\s*("(?:[^"\\]|\\.)*")', words) for key in ("next", "done")]
+        if len(said) != 1 or not all(asked):
             raise SystemExit("The installer or the program words its questions differently now.")
         typed = self.t.setup_lines("K7RQM-4WXTH")[system]
         prompt = "name@MacBook-Pro ~ % " if mac else r"PS C:\Users\name> "
         shown = [prompt + typed, *(line[1 if german else 3] for line in said),
-                 # What the AI may work with comes last and is a list of its own: the step names it.
-                 *(json.loads(question[1 if german else 2]).replace("{account}", "name@example.com").replace("{number}", NUMBER)
-                   .replace("{name}", "Mac, Safari" if mac else "Windows, Edge") + ("j" if german else "y") for question in asked)]
+                 *(json.loads(question[1 if german else 2]) for question in asked)]
         text = html.escape("\n".join(shown))
         context = self.browser.new_context(viewport={"width": 420, "height": 700}, device_scale_factor=SCALE, color_scheme=theme)
         try:
@@ -389,7 +387,7 @@ BAR = ('<div class="bar">consens<svg viewBox="0 0 10 10" fill="none" stroke="cur
 # Terminal follows the look of the Mac, PowerShell is dark in either.
 TERMINAL = """
 body { margin: 0; }
-main { position: relative; box-sizing: border-box; width: 420px; min-height: 540px; overflow: hidden; border-radius: 8px; background: #0c0c0c; color: #e6e6e6; }
+main { position: relative; box-sizing: border-box; width: 420px; min-height: 280px; overflow: hidden; border-radius: 8px; background: #0c0c0c; color: #e6e6e6; }
 .mac main { border-radius: 26px; background: light-dark(#fff, #1e1e1e); color: light-dark(#1c1c1e, #ececec); }
 header { display: flex; align-items: center; height: 36px; background: #2b2b2b; font: 12px "Segoe UI", system-ui; }
 header b { display: flex; align-items: center; align-self: end; height: 29px; margin-left: 8px; padding: 0 14px; border-radius: 7px 7px 0 0; background: #0c0c0c; font-weight: 400; }

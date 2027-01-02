@@ -340,7 +340,7 @@ export class Runs {
   }
 
   /** `parent` stands in the run of a helper and says whom it helps (helpers.mjs). `resume`: the person lets a cut-off answer go on. `several`: the question goes to all of these models (several.mjs). `named`: models of consens that may help with this answer, `images`: whether it may have pictures made there, `memory`: whether it may change the person's memory there, `consensChats`: whether it may look through the chats that are kept there, `cloud`: whether it may give orders to their cloud computer there, "named" where the message says so. `place`, `device` and `signed` come from access.mjs, `agreed` from agreed.mjs for what was ordered before, `signedIn` from providers.now, `guide` and `page` from guide.mjs. `later`: what it takes to go on after a limit, and how often it did already (later.mjs), null where it does not by itself. `fixing`: it is about failed checks, and the switch at the pull request sent it (check_fixer.mjs). `letters`: other chats wrote it (letters.mjs), `tamed`: one of them may do less without being asked, so this one asks as well. `coordinates`: this chat is to have others do the work on the project (coordinate.mjs). `answers`: the open questions of the chat it answers, by their ids (questions.mjs). */
-  start(chatId, { request, question, dictated = false, provider, model, label, effort, files, modelId, effortId, timezone, resume = false, several = null, parent = null, named = [], images = false, memory = false, consensChats = false, cloud = false, place = parent?.run.place || { ...OWN, path: "" }, device = parent?.run.device || "", signed = false, signedIn, check = null, apart = false, base = "", askedBy = "", askedNoteId = "", later = null, planned = null, fixing = null, letters = null, tamed = false, coordinates = false, schedules = false, raises = false, suggests = false, guide, page = null, auto = "", agreed = parent?.run.agreed || null, balance = null, pledged = "", answers = null }) {
+  start(chatId, { request, question, dictated = false, provider, model, label, effort, files, modelId, effortId, timezone, resume = false, several = null, parent = null, named = [], images = false, memory = false, consensChats = false, cloud = false, place = parent?.run.place || { ...OWN, path: "" }, device = parent?.run.device || "", signed = false, signedIn, check = null, apart = false, base = "", askedBy = "", askedNoteId = "", later = null, planned = null, fixing = null, letters = null, tamed = false, coordinates = false, schedules = false, raises = false, suggests = false, guide, page = null, auto = "", follow = false, autoOff = false, agreed = parent?.run.agreed || null, balance = null, pledged = "", answers = null }) {
     const now = new Date().toISOString();
     let chat = this.store.get(chatId);
     // Nobody said anything just now: it began at its time, by a switch, once a plan was free again or because another chat wrote. The person's word does more in a chat than ask, and none of that is for this one to do.
@@ -359,8 +359,18 @@ export class Runs {
     const lent = unprompted && (moved || tamed) && chat.turn_count ? { project: chat.project, allowed: chat.allowed } : null;
     if (coordinates) chat = { ...chat, coordinates: true };
     if (moved) chat = { ...chat, allowed: undefined };
-    else if (tamed && chat.allowed?.auto) chat = { ...chat, allowed: { ...chat.allowed, auto: undefined } };
-    if (auto && !chat.allowed?.auto) chat = { ...chat, keyed: true, allowed: this.withAuto(chat.allowed, auto) };
+    else if (tamed && chat.allowed) chat = { ...chat, allowed: { ...chat.allowed, auto: undefined, follow: undefined } };
+    // A message from a page that did not sign for the computer default cannot use it.
+    if (!unprompted && !parent && !follow && chat.allowed?.follow) chat = { ...chat, allowed: { ...chat.allowed, follow: undefined } };
+    if (autoOff) chat = { ...chat, autoOff: true };
+    // A scheduled run has its own signed order. A condition never authorizes extra access.
+    if (planned && !planned.order?.source && !tamed && signed && device && (!chat.turn_count || chat.signed) && this.access.fullAuto) {
+      auto = device;
+      follow = true;
+    }
+    if (auto && !chat.autoOff && !chat.allowed?.auto && (!follow || this.access.fullAuto)) {
+      chat = { ...chat, keyed: true, allowed: this.withAuto(chat.allowed, auto, follow) };
+    }
     const proofs = keyed({ ...chat, project }) || keyed(this.owner(chatId));
     // The program that is ready was begun with what held before.
     if (moved || coordinates || proofs !== keyed(chat)) this.closeWarm(chatId);
@@ -446,10 +456,11 @@ export class Runs {
     // A conditional order signs for the folder alone. Neither a later
     // Full auto switch nor a chat's standing permissions can widen it.
     run.fixedPermissions = Boolean(planned?.order?.source || parent?.run.fixedPermissions);
+    run.tamed = Boolean(tamed || parent?.run.tamed);
     const grantedHere = {};
     run.readOnly = parent?.one.helper.read_only === true;
     run.holds = new Holds({
-      readOnly: run.readOnly,
+      readOnly: run.readOnly, coordinator: Boolean(chat.coordinates || parent?.run.holds?.coordinator),
       signed: proofs, show: (hold, event) => this.showHold(run, hold, event), onChange: () => this.held(run),
       where: () => { const { copy, twin, moved } = this.owner(chatId) || {}; return copy || twin ? "copy" : moved ? "back" : "project"; },
       remembered: () => run.fixedPermissions ? grantedHere : this.allowed(chatId),
@@ -458,9 +469,8 @@ export class Runs {
         const now = this.store.get(chatId);
         if (now) this.store.keep({ ...now, allowed: { ...this.allowed(chatId), ...more, connection: this.access.device } });
       },
-      // Whoever works beside the project asks before anything leaves its own folder: with Full auto a command could write where others are at work.
-      free: () => !run.fixedPermissions && !chat.coordinates && this.auto(chatId) && !this.heardMemory(run),
-      offers: () => !run.fixedPermissions && !chat.coordinates && this.owner(chatId)?.signed === true && !this.heardMemory(run),
+      free: () => this.freeIn(run),
+      offers: () => !run.fixedPermissions && !run.tamed && this.owner(chatId)?.signed === true && !this.heardMemory(run),
     });
     pausable(run, (reason) => this.stop(chatId, request, reason), (until) => this.standStill(run, until));
     run.halted = new Promise((resolve) => { run.halt = resolve; });
@@ -1019,8 +1029,10 @@ export class Runs {
   }
 
   /** `allowed` of a chat with Full auto on, switched on by the browser `device`. */
-  withAuto(allowed, device) {
-    return { ...(allowed?.connection === this.access.device ? allowed : {}), auto: { device, at: Date.now() }, connection: this.access.device };
+  withAuto(allowed, device, follow = false) {
+    const { follow: _follow, auto: _auto, ...rest } = allowed?.connection === this.access.device ? allowed : {};
+    // Older programs only understand an explicit grant. A default is never one.
+    return { ...rest, [follow ? "follow" : "auto"]: { device, at: Date.now() }, connection: this.access.device };
   }
 
   /**
@@ -1032,8 +1044,10 @@ export class Runs {
    */
   auto(chatId) {
     const chat = this.owner(chatId);
-    const { auto } = chat ? this.allowed(chat.id) : {};
-    return Boolean(auto) && this.access.still({ ...publicProject(chat), device: auto.device });
+    if (!chat || chat.autoOff) return false;
+    const { auto, follow } = this.allowed(chat.id);
+    const grant = auto || (this.access.fullAuto && follow);
+    return Boolean(grant?.device) && this.access.still({ ...publicProject(chat), device: grant.device });
   }
 
   /**
@@ -1042,24 +1056,26 @@ export class Runs {
    * account could give one that way, so this answer goes on asking. The next one
    * has no memory: from Full auto on the chat is `keyed`.
    */
-  heardMemory({ entry, place }) { return place.access === "own" && entry?.memory === true; }
+  heardMemory({ entry, place }) { return place?.access === "own" && entry?.memory === true; }
 
   /** `device` is the browser whose signature it was. Everything said in this chat so far had one, or api.mjs would have refused. */
-  setAuto(chatId, on, device = "") {
+  setAuto(chatId, on, device = "", explicit = true) {
     const chat = this.store.get(chatId);
-    const changed = ({ auto, ...rest } = {}) => (on ? this.withAuto(rest, device) : rest);
-    if (on || chat.allowed?.auto || chat.lent?.allowed?.auto) {
+    const changed = ({ auto, follow, ...rest } = {}) => (on ? this.withAuto(rest, device) : rest);
+    if (explicit || chat.allowed || chat.lent?.allowed) {
       // An answer that began by itself with less gives back what the chat had before (`ended`).
-      this.store.save({ ...chat, ...(on ? { keyed: true } : {}), allowed: changed(chat.allowed), ...(chat.lent ? { lent: { ...chat.lent, allowed: changed(chat.lent.allowed) } } : {}) });
+      this.store.save({ ...chat, ...(explicit ? { autoOff: !on } : {}), ...(on ? { keyed: true } : {}), allowed: changed(chat.allowed), ...(chat.lent ? { lent: { ...chat.lent, allowed: changed(chat.lent.allowed) } } : {}) });
     }
     for (const run of this.running.values()) {
       if (!run.holds || this.owner(run.chat)?.id !== chatId) continue;
+      // A provider opened with whole-computer access bypasses the callback. End it before the next step.
+      if (!on && run.place.access === "all" && !this.owner(run.chat)?.coordinates) this.stop(run.chat, run.request);
       if (on) run.holds.signed = true;
       run.seat?.screen.page?.forget({ refused: on });
       if (on) run.holds.settle();
     }
     this.tasks.listed(chatId);
-    if (!on) this.within(chatId);
+    if (!on) { this.closeWarm(chatId); this.within(chatId); }
   }
 
   /** What this chat began (coordinate.mjs) never may do more than the person gave this one, neither now nor once an answer gives back what it had only borrowed less of. */
@@ -1069,24 +1085,30 @@ export class Runs {
     this.coordination?.follow(chatId, (id) => {
       const { access } = publicProject(main), levels = [this.store.get(id), given(id)].map((chat) => publicProject(chat).access);
       if (levels.some((level) => above(level, access))) this.lower(id, access);
-      else if (!main.allowed?.auto && (this.store.get(id).allowed?.auto || given(id).allowed?.auto)) this.setAuto(id, false);
+      else if (!main.allowed?.auto && !main.allowed?.follow && (given(id).allowed?.auto || given(id).allowed?.follow)) this.setAuto(id, false, "", Boolean(main.autoOff));
     });
   }
 
   /** Whether this answer has Full auto to hand on. A conditional order has none, whatever its chat has. */
-  freeIn(run) { return !run.fixedPermissions && this.auto(run.chat); }
+  freeIn(run) { return !run.fixedPermissions && !run.tamed && !run.readOnly && !this.heardMemory(run) && this.auto(run.chat); }
 
   /** Taken away for good where it no longer holds, so that no page goes on showing it and it does not come back with the folder. */
   endAuto() {
     for (const chat of [...this.store.chats.values()]) {
-      if (!chat.allowed?.auto) continue;
+      if (!chat.allowed?.auto && !chat.allowed?.follow) continue;
       try {
         if (!this.access.connected || this.auto(chat.id)) continue;
       } catch {
         continue;
       }
-      this.setAuto(chat.id, false);
+      this.setAuto(chat.id, false, "", false);
     }
+  }
+
+  get usingFolders() { return this.usingMoreThan("own"); }
+
+  usingMoreThan(level = "own") {
+    return [...this.running.values()].some(run => !run.stopping && above(run.place?.access, level));
   }
 
   /** What may no longer be done ends now, and what works in a folder that is no longer there: the provider program runs with the rights it was started with. */
@@ -1367,7 +1389,10 @@ export class Runs {
     const { chat: chatId, provider, model, effort, turn, place, readOnly } = run;
     // Beside the project it works in a folder of its own, whatever the chats it begins may do.
     const desk = Coordination.folder(this.store.get(chatId), place);
-    const access = readOnly ? "read" : desk ? "folder" : place.access;
+    const owner = this.owner(chatId);
+    const manages = Boolean(owner.coordinates && leads(place));
+    const limited = place.access === "all" && (owner.autoOff || run.fixedPermissions || run.tamed || (!this.access.fullAuto && !this.auto(chatId)));
+    const access = readOnly ? "read" : manages || limited ? "folder" : place.access;
     const [who] = await Promise.race([Promise.all([this.gate.settled(provider), access === "own" ? this.readProfile() : null]), run.halted.then(() => [])]);
     if (run.stopping || run.over) return { k: "failed", code: run.stopping || "interrupted" };
     const strayed = this.strayed(run);
@@ -1377,7 +1402,9 @@ export class Runs {
     if (who !== this.gate.account(provider) || (who === UNKNOWN && (run.verified || run.parent))) return this.changedLogin(run);
     const generation = this.gate.providers.generation(provider);
     run.verified ??= { ...run.signedIn, [provider]: { turns: generation, pending: false } };
-    const commands = run.side || readOnly ? "" : this.commands(provider, access);
+    // A coordinator may never get an unconfined shell, even before selecting its project.
+    const mode = run.side || readOnly ? "" : this.commands(provider, access);
+    const commands = manages ? (provider === "claude" && mode === "contained" ? "confined" : "") : mode;
     // Looked at anew for each question: what is not as it was when the person switched it on is off. One on the side works with nothing.
     // A reviewer can pause the first answer after it has found its folder.
     // Resume that same provider thread with its initial tools until the next turn.
@@ -1393,7 +1420,7 @@ export class Runs {
     // As long as consens has said nothing, a thread goes on with the tools it has.
     const saves = this.known.at ? Boolean(offered) : before?.saves === true;
     const { guide } = run.side ? this.store.get(chat.side_of) || {} : this.owner(chatId);
-    run.origin = this.origin(provider, folder, commands, extras.taught, saves, markOf(guide));
+    run.origin = this.origin(provider, folder, commands, extras.taught, saves, markOf(guide)) + (provider === "chatgpt" && desk ? " project-reader" : "");
     // One of Claude Code's without a place was made when every chat had only its own folder.
     const beside = run.side ? this.beside.read(chatId) : null;
     let known = before && (before.origin ?? (provider === "claude" && chat.folder)) === run.origin && (may || !this.recalls(provider, before)) && !this.foreign(before, who) ? before : null;
@@ -1406,17 +1433,15 @@ export class Runs {
     this.intact(run);
     // Nothing comes to lie in the folder of a message that is not there yet.
     const where = run.early ? "" : this.lay(run, folder, missed);
-    const reads = readOnly ? [] : this.readable(run);
+    const reads = readOnly ? [] : this.readable(run).filter(dir => dir !== folder);
     run.reading = reads;
     // Whether a reviewer's notes may reach the provider while it works is decided as its program opens.
     const hears = Boolean((run.check?.mend || run.check?.liveHints) && run.check.depth === "along");
-    // It leads the project also while that has no folder: then it reaches the computer to find one, and has the tools of one that leads.
-    const manages = Boolean(chat.coordinates && leads(place));
-    const auto = !run.fixedPermissions && !run.side && !readOnly && !manages && (run.early?.auto || this.auto(chatId));
+    const auto = !run.side && !readOnly && (run.early?.auto || this.freeIn(run));
     const suggests = provider === "claude" && Boolean(this.suggesting?.wants(run));
     // Only in a chat that began signed the person can be asked for more access (access_tool.mjs). A new one is signed with its message.
     const raise = Boolean(run.raises && !run.parent && !run.planned && !manages && (run.early ? run.early.signed : this.store.get(chatId)?.signed));
-    const locates = Boolean(access === "all" && !place.id && !run.parent && !run.unprompted && !run.side && !run.several && !desk &&
+    const locates = Boolean(place.access === "all" && !readOnly && !place.id && !run.parent && !run.unprompted && !run.side && !run.several && !desk &&
       !chat.copy && !chat.started_by && !chat.twin && !chat.apart && (run.early ? run.early.signed : chat.signed));
     const chats = run.parent || run.side ? [] : chatTools(chat, place);
     const key = JSON.stringify([chatId, provider, model, turn.agent_settings.label, effort, commands, access, auto, folder, reads, may, saves, hears, who, extras.key, beside?.mark, guideText(guide), suggests, raise, locates, chats, this.questions.able(chat)]);
@@ -1436,7 +1461,7 @@ export class Runs {
       entry.suggested = "";
     } else {
       this.closeReady(chatId);
-      entry = { key, who, generation, locates, chat: chatId, home, provider, place, folder: run.folder, at: run.at, lies: run.lies, reading: reads, shared: run.shared, used: extras.used, tmp: "", session: null, door: null, helps: Boolean(run.parent), coordinates: manages, auto, saves, signed: run.early?.signed === true, remembers: offered && !CATALOG[provider].takesMemory ? offered.tool : null };
+      entry = { key, who, generation, locates, chat: chatId, home, provider, place, limited, folder: run.folder, at: run.at, lies: run.lies, reading: reads, shared: run.shared, used: extras.used, tmp: "", session: null, door: null, helps: Boolean(run.parent), coordinates: manages, auto, saves, signed: run.early?.signed === true, remembers: offered && !CATALOG[provider].takesMemory ? offered.tool : null };
       const [{ memory, ...rest }, door] = await Promise.all([this.readProfile(), run.side || readOnly || (run.parent && !this.helpers.linked(run)) ? null : this.toolbox.door(entry)]);
       entry.door = door;
       if (run.stopping || run.over) {
@@ -1463,7 +1488,7 @@ export class Runs {
       const { skills, servers } = this.extras.ready(extras, { provider, workspace: folder });
       // Mending an answer opens its session with this once more, and starts none of the person's servers.
       entry.opened = {
-        chat: chatId, workspace: folder, reads, pictures: entry.pictures, model, effort, commands, access, hears, home, ...(beside ? { review: true, side: true } : {}),
+        chat: chatId, workspace: folder, reads, ...(provider === "chatgpt" && desk && !readOnly ? { project: desk } : {}), pictures: entry.pictures, model, effort, commands, access, hears, home, ...(beside ? { review: true, side: true } : {}),
         instructions: instructions({
           profile, commands, auto, model, label: turn.agent_settings.label, access, locates: locates && Boolean(door), collects: chatFolder(place, chat), rules: place.path ? projectRules(desk || folder) : [], coordinates: desk || manages,
           helper: Boolean(run.parent && !run.parent.one.own), side: run.side, project: Boolean(this.projects.where(chat)), chats: door ? chats : [], remembers: offered?.prompt || "", forgets: offered || run.parent || run.several || run.side || !this.memory?.able || !this.known.at ? "" : chat.temporary ? "temporary" : may ? "off" : "files", guide, copy: chat.copy ? "answer" : !(run.parent ? this.owner(chatId) : chat).twin || !place.path ? "" : this.projects.brings(chat) ? "task" : "chat", tree: Boolean(place.path) && this.projects.planted((run.parent ? this.owner(chatId) : chat).twin?.id),
@@ -1656,7 +1681,7 @@ export class Runs {
 
   /** Where a picture that an answer names may lie (shown.mjs). What it ran wrote into its `tmp` as well. */
   looksIn({ folder, place, reading = [], entry }) {
-    return { folder, language: this.known.value.language, pictures: entry?.pictures, all: place.access === "all", roots: [folder, ...reading, entry?.tmp, entry?.pictures].filter(Boolean), tmp: this.tmp() };
+    return { folder, language: this.known.value.language, pictures: entry?.pictures, all: place.access === "all" && !entry?.coordinates && !entry?.limited, roots: [folder, ...reading, entry?.tmp, entry?.pictures].filter(Boolean), tmp: this.tmp() };
   }
 
   /** Asked right before the question goes out, for a program can take its time to open: how the answer ends without it, or null. `words`: it goes on after a pause. */

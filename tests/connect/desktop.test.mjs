@@ -62,7 +62,7 @@ async function app(t, { paired = false, server, pages = account, home = tempDir(
   return { program, paths, server: line, told, opened, removed, is, at, started, last: () => told.at(-1) };
 }
 
-const confirm = (program, level) => program.receive(`confirm ${level} ${program.attempt.id}${level === "all" ? " confirmed" : ""}`);
+const confirm = (program, level) => program.receive(`confirm ${level} ${program.attempt.id}${level === "all" ? " confirmed-2" : ""}`);
 const where = (address) => Object.fromEntries(new URL(address).searchParams);
 const local = (address, target, headers = {}) => new Promise((resolve, reject) => {
   http.get({ host: "127.0.0.1", port: where(address).port, path: target, headers }, (response) => {
@@ -787,6 +787,7 @@ test("the window declines the named code and cannot answer the next attempt", as
   assert.notEqual(old, next);
   one.program.receive(`confirm all ${old} confirmed`);
   one.program.receive(`decline ${old}`);
+  one.program.receive(`confirm all ${next} confirmed`);
   one.program.receive(`confirm all ${next}`);
   one.program.receive("confirm all");
   assert.equal(one.program.attempt?.step, "confirm");

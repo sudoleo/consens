@@ -51,7 +51,7 @@ export function drawCode() {
 }
 
 /**
- * Beside the line for the terminal on the page, and in the terminal. consens
+ * Shown on the page and in the local window or terminal. consens
  * draws the code after it has the key, so no outsider can look for a key with
  * a wanted number.
  */

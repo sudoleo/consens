@@ -61,10 +61,18 @@ export async function uninstall({ paths, service, account, claude, chats, platfo
   const left = [];
   for (const name of fs.existsSync(paths.home) ? ownNames(paths) : []) {
     if (!chats && name === path.basename(paths.accounts)) continue;
+    const target = path.join(paths.home, name);
     try {
-      fs.rmSync(path.join(paths.home, name), { recursive: true, force: true });
-    } catch {
-      left.push(path.join(paths.home, name));
+      fs.rmSync(target, { recursive: true, force: true });
+    } catch (error) {
+      // Windows can still hold node.exe after the last service connection closed.
+      // Our own executable must wait for this process to exit.
+      if (platform === "win32" && name === "node" && !process.execPath.toLowerCase().startsWith(target.toLowerCase() + path.sep)
+          && ["EBUSY", "EPERM", "EACCES", "ENOTEMPTY"].includes(error.code)) {
+        sweep(target);
+        if (!fs.existsSync(target)) continue;
+      }
+      left.push(target);
     }
   }
   const bin = path.join(paths.home, "bin");

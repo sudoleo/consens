@@ -94,7 +94,10 @@ for (const refused of [true, false]) test("Other account starts clean and cancel
   states.length = 0;
   await plans.login();
   assert.deepEqual([query.client_id, query.login_hint, query.id_token_hint], ["dynamic_agent_client", undefined, undefined]);
-  assert.deepEqual([states[0].state, states[0].detail, states[0].account, states[0].models], ["signing_in", "", "", []]);
+  const { pending, ...visible } = states[0];
+  assert.ok(pending);
+  if (refused) assert.deepEqual([visible.state, visible.detail, visible.account, visible.models], ["signing_in", "", "", []]);
+  else assert.deepEqual(visible, before);
   if (!refused) {
     const { attempt, ...kept } = plans.states.chatgpt;
     assert.equal(attempt.result, "canceled");
@@ -145,7 +148,7 @@ test("an empty model list replaces a stale one and is checked again on the next 
   }
 });
 
-test("the end or limit of a previous answer cannot redisplay the old account during a switch", async t => {
+test("a previous answer can still change the limit on the active account during a switch", async t => {
   const driver = { marks: () => "", login: async tell => {
     tell("signing_in");
     plans.outcome("chatgpt", { k: "done" });
@@ -155,7 +158,7 @@ test("the end or limit of a previous answer cannot redisplay the old account dur
   const { plans, states } = watch(t, "chatgpt", driver);
   plans.set("chatgpt", { state: "ready", account: "old", models: [{ id: "gpt-test" }] });
   await plans.login();
-  assert.deepEqual(states.map(s => [s.state, s.account]), [["ready", "old"], ["signing_in", ""], ["limited", "old"]]);
+  assert.deepEqual(states.map(s => [s.state, s.account]), [["ready", "old"], ["ready", "old"], ["limited", "old"], ["limited", "old"]]);
   assert.ok(states.at(-1).resets_at > Date.now());
 });
 

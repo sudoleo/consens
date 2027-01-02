@@ -54,6 +54,7 @@ const SIGNED = {
   "POST /access/folders/:id/branches": ({ folder }) => [`/access/folders/${folder}/branches`, {}],
   "POST /access/folders/:id/find": ({ folder }) => [`/access/folders/${folder}/find`, { words: "a" }],
   "POST /access/folders/:id/icon": ({ folder }) => [`/access/folders/${folder}/icon`, {}],
+  "POST /access/auto": () => ["/access/auto", { on: true }],
   "POST /access/devices": null, // access.test.mjs: signed with the key it asks for.
   "POST /access/tools/:id/login": () => ["/access/tools/abcdef012345/login", { provider: "claude" }],
   "PATCH /chats/:id/auto": ({ chat }) => [`/chats/${chat}/auto`, { on: true }], // Off needs none: full_auto.test.mjs
@@ -73,6 +74,8 @@ const OPEN = {
   "POST /chats/:id/seen": "no news any more",
   "DELETE /agent/chats/:id/later": "takes back",
   "POST /usage": "how full the plan is",
+  "POST /providers/claude/check": "the same local status as a refresh, without starting a sign-in",
+  "POST /providers/chatgpt/login": "the same OpenAI page as the login order on the line, or cancel that attempt",
   "DELETE /planned/:id": "takes away",
   "POST /agent/chats/:id/requests/:id/stop": "ends",
   "POST /agent/chats/:id/requests/:id/start": "lets a question that was asked already begin without waiting for memory",

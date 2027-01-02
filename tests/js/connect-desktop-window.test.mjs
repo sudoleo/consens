@@ -140,3 +140,18 @@ test("full access opens its own question with the account, focus on Cancel and n
   press("Escape", document.activeElement);
   expect(said.at(-1)).toBe("close");
 });
+
+test("access can wait for an explicit choice without selecting a level", () => {
+  const { document, commands, press } = open({
+    button: { text: "Übernehmen", command: "" }, more: null,
+    choices: [{ title: "Deine Ordner", command: "folder" }, { title: "Neuer Ordner", command: "own" }],
+  });
+  const first = document.querySelector(".choice");
+  expect(first.tabIndex).toBe(0);
+  expect(document.querySelector('[aria-checked="true"]')).toBeNull();
+  expect(document.querySelector(".go").disabled).toBe(true);
+  expect(commands()).toEqual(["deny"]);
+  press("ArrowDown", first);
+  expect(commands()).toEqual(["folder", "deny"]);
+  expect(document.querySelector(".go").disabled).toBe(false);
+});

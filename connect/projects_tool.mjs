@@ -40,14 +40,14 @@ export class ProjectTools {
   }
 
   /** How one runs here: "free", "locked", "asks", or "" for a chat without commands. */
-  way({ provider, place }) {
-    const commands = this.runs.commands(provider, place.access);
+  way({ provider, place, limited }) {
+    const commands = this.runs.commands(provider, limited ? "folder" : place.access);
     return !commands ? "" : commands === "free" ? "free" : lockable(this.platform) ? "locked" : "asks";
   }
 
   /** Whether the person can be asked to let one out of the lock: only where they can be asked for a command as well. */
-  leaves({ provider, place }) {
-    return place.access === "folder" || this.runs.commands(provider, place.access) === "asks";
+  leaves({ provider, place, limited }) {
+    return limited || place.access === "folder" || this.runs.commands(provider, place.access) === "asks";
   }
 
   tools(entry) {

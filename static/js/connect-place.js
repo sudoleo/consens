@@ -57,9 +57,13 @@
   // What to do at the computer, right under the row that asked for it. The
   // line is this page's own: a computer's reply is never shell input.
   function todo(at, what) {
-    const words = access.waiting(at.device, what);
+    const folder = what === "folder" && at.own.local?.folder;
+    const words = access.waiting(at.device, what) || (folder === "away" ? t("Open consens directly on this computer and try again.")
+      : folder === "timeout" ? t("Time ran out. Try again at the computer.")
+        : folder === "failed" ? t("Couldn’t open the folder. Try again on your computer.")
+          : folder === "cancelled" ? t("No folder selected. You can try again.") : "");
     if (!words) return [];
-    if (!at.own.command || at.own.asking !== what) return [given(el("p", "place-todo", words))];
+    if ((!at.own.command && folder !== "terminal") || at.own.asking !== what) return [given(el("p", "place-todo", words))];
     const where = connect.systemOf(connect.devices().find(item => item.id === at.device)?.platform), vars = { computer: connect.deviceName(at.device) };
     const box = el("div", "place-todo"), line = given(el("code", "", access.line(at.device, what)));
     const copy = el("button", "place-copy", "Copy the command");
@@ -108,7 +112,13 @@
     const { work } = at, switches = [];
     if (work) {
       list.push(divider(), el("p", "place-title", "How this chat works"));
-      for (const { mode, name, note } of access.ways(work)) list.push(row(`work:${mode}`, name, { path: { auto: FORK, project: FOLDER, apart: BRANCH }[mode], note, chosen: work.mode === mode, run: () => access.setWork(mode) }).node);
+      const notes = {
+        auto: work.branches !== null ? "In the project folder. While another chat works there, in a worktree of its own." : "In the project folder. While another chat works there, in a copy of its own.",
+        project: "Waits while another chat works there.",
+        apart: work.branches === null ? "The folder stays as it is until you take the changes over." : work.branches
+          ? "On a branch of its own. It comes into the project once you merge it." : "On a branch of its own. In a folder without Git it is a copy.",
+      };
+      for (const { mode, name } of access.ways(work)) list.push(row(`work:${mode}`, name, { path: { auto: FORK, project: FOLDER, apart: BRANCH }[mode], note: notes[mode], chosen: work.mode === mode, run: () => access.setWork(mode) }).node);
       if (work.mode === "apart" && work.branches && access.starts(work).length > 1) list.push(begins(work));
       else if (work.mode === "apart" && work.failed) list.push(el("p", "place-hint", work.wish ? t("The branches could not be loaded. It begins with {branch}.", { branch: work.wish }) : "The branches could not be loaded. It begins with the main one."));
     }
@@ -116,12 +126,14 @@
       switches.push(toggle("copy", "In a copy of its own", copy, { path: "M9.5 8.5h9A1.5 1.5 0 0 1 20 10v9a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 8 19v-9a1.5 1.5 0 0 1 1.5-1.5zM16 5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16",
         note: "The folder stays as it is until you take the changes over.", run: () => access.setCopy(!copy) }));
     }
-    if (auto !== null) switches.push(toggle("auto", "Full auto", auto, { path: AUTO, note: at.autoNote, run: () => access.setAuto(!auto) }));
+    if (auto !== null) switches.push(toggle("auto", "Full auto", auto, { path: AUTO, note: (chat ? App.chatProjects?.handsOut?.(chat) : App.chatProjects?.leads?.())
+      ? t("This chat can read the project. Its tasks make changes. Full auto skips command and address prompts for both. Merges still need your approval.") : at.autoNote, run: () => access.setAuto(!auto) }));
     if (switches.length) list.push(divider(), ...switches);
     const running = chat && window.isRunActive?.(), lower = level => running && (has?.access === "all" || (has?.access === "folder" && level === "own"));
     list.push(divider(),
       row("own", "No folder", { path: NONE, chosen: now.access === "own", note: lower("own") ? "Ends the running answer." : "A new, empty folder.", run: () => pick("own") }).node,
-      row("all", "Whole computer", { path: COMPUTER, chosen: now.access === "all", note: "Works everywhere and doesn’t ask first.",
+      row("all", "Whole computer", { path: COMPUTER, chosen: now.access === "all", note: own.fullAuto == null ? "Update Connect to change Full auto in this chat." : own.most === "all" && !own.fullAuto
+        ? "To use Full auto in all chats, confirm Whole computer in the desktop app." : "Full auto is on by default. You can turn it off for this chat.",
         run: () => (granted >= 2 ? pick("all") : access.askThere(device, "access", "all")) }).node,
       ...(own.wanted === "all" ? todo(at, "access") : []));
     if (connect.systemOf(connect.devices().find(item => item.id === device)?.platform) === "mac") {
@@ -150,7 +162,7 @@
     if (at.work) void access.askBranches(at.device, at.now.id);
     // Drawn anew only when something in it is new: under a finger nothing may be exchanged for the same.
     const { folders, asking, command, trouble, wanted, status, most, icons } = at.own;
-    const state = JSON.stringify([at.device, at.chat, at.now, at.copy, at.work, at.auto, at.autoNote, at.has, folders, asking, command, trouble, wanted, status, most, icons]);
+    const state = JSON.stringify([at.device, at.chat, at.now, at.copy, at.work, at.auto, at.autoNote, at.has, folders, asking, at.own.local?.folder, command, trouble, wanted, status, most, icons]);
     if (state === drawn) return;
     drawn = state;
     const focused = document.activeElement?.closest?.("[data-key]")?.dataset.key, top = menu.scrollTop;

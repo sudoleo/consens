@@ -53,6 +53,28 @@ test("removing one installation leaves another one's service running", async (t)
   }
 });
 
+test("Windows can release the runtime after the service has disappeared", async t => {
+  const paths = locate({ CONSENS_HOME: tempDir(t) });
+  const dir = path.join(paths.home, "node");
+  const runtime = path.join(dir, "node.exe");
+  fs.mkdirSync(dir);
+  fs.writeFileSync(runtime, "test");
+  const remove = fs.rmSync;
+  let locked = true;
+  t.mock.method(fs, "rmSync", (target, options) => {
+    if (target === dir && locked) {
+      locked = false;
+      throw Object.assign(new Error("still in use"), { code: "EBUSY" });
+    }
+    return remove(target, options);
+  });
+  const deferred = t.mock.fn(() => ({ unref() {} }));
+  await uninstall({ ...nobody, paths, service: { ours: () => false }, platform: "win32", start: deferred, chats: false });
+  assert.equal(locked, false);
+  assert.equal(fs.existsSync(runtime), false);
+  assert.equal(deferred.mock.callCount(), 0);
+});
+
 test("removing the program takes its own names only", async (t) => {
   const home = tempDir(t);
   const paths = locate({ CONSENS_HOME: home, CONSENS_FILES: path.join(home, "files") });

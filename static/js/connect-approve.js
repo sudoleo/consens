@@ -285,6 +285,26 @@
     ]);
   }
 
+  function paused(retry, ahead = 0) {
+    if (!Number.isFinite(retry) || retry <= Date.now() + ahead) return "";
+    const at = new Date(Math.ceil((retry - ahead) / 1000) * 1000);
+    return t("You can ask again at {time}.", { time: App.format.time(at) + ":" + String(at.getSeconds()).padStart(2, "0") });
+  }
+
+  async function restrict(id, own) {
+    if (access.of(id) !== own) return;
+    try {
+      await connect.ask(id, "POST", "/access/ask", { what: "restrict", stop: own.local?.running === true });
+      own.trouble = "";
+    } catch (error) {
+      if (error?.name === "AbortError") return;
+      own.trouble = error?.code === "busy" ? t("Running replies that need more access will stop.")
+        : t("Couldn’t change access. Try again at the computer.");
+    }
+    await access.refresh(id, { force: true });
+    connect.changed();
+  }
+
   // The rows of one computer; `ui` are connect-setup.js's own parts, so they
   // look and work as the plans above them.
   function rows(device, { openRow, node, data, action, rerender }) {
@@ -309,8 +329,35 @@
       return line;
     };
     const result = [];
+    if (own.accessWindow) {
+      const item = node("li", "connect-plan-item");
+      const row = node("div", "connect-plan connect-access-row");
+      const words = node("span", "connect-plan-words");
+      const level = own.most === "all" ? "Whole computer" : own.most === "folder" ? "Your folders" : "New folder";
+      const pending = own.asking === "access";
+      const wait = paused(own.local?.retry, own.ahead);
+      const hint = pending ? "Choose access in the consens window on this computer."
+        : own.accessWindow === "away" ? "Access is unchanged. Open consens directly on this computer and try again."
+          : own.accessWindow === "timeout" ? "Time ran out. Try again at the computer."
+            : own.accessWindow === "cancelled" ? "Access is unchanged. You can try again."
+              : own.accessWindow === "failed" ? "Couldn’t change access. Try again at the computer." : "";
+      words.append(node("strong", "", level));
+      const less = own.local && ["all", "folder"].includes(own.most);
+      const message = [wait || own.trouble || (hint && t(hint)), less && own.local.running && t("Running replies that need more access will stop.")].filter(Boolean).join(" ");
+      if (message) {
+        const note = data("small", "", message);
+        note.setAttribute("role", "status");
+        words.append(note);
+      }
+      const change = action(device, "change-access", "Change access", () => access.askThere(device.id, "access"), "connect-btn is-quiet is-small");
+      if (pending) change.disabled = true;
+      if (less) words.append(action(device, "restrict", "Use only a new folder", () => restrict(device.id, own)));
+      row.append(App.connectScene.icon("devices", "connect-icon connect-access-icon"), words, change);
+      item.append(row);
+      result.push(item);
+    }
     if (own.folders.length) {
-      result.push(openRow(device, "folders", "Folders", String(own.folders.length), () => own.folders.map(folder =>
+      result.push(openRow(device, "folders", own.most === "own" ? "Saved folders · currently inactive" : "Folders", String(own.folders.length), () => own.folders.map(folder =>
         entry(folder.name, folder.gone ? t("No longer there") : folder.place, `folder-${folder.id}`,
           () => taken(`/access/folders/${folder.id}`, "The folder couldn’t be removed. Try again.")))));
     }
@@ -339,7 +386,10 @@
   function habits(device, parts) {
     const own = device.online && !device.updateRequired ? access.of(device.id) : null;
     if (own?.status !== "ready") return [];
-    return [usesIt(device, own, parts), balanceRow(device, parts), App.planLater?.row?.(device, parts), hurries(device, own, parts), App.computerLoad?.row?.(device, parts)].filter(Boolean);
+    const auto = own.most === "folder" && own.fullAuto != null && (own.fullAuto || own.accessWindow) && parts.switchRow(device, "auto", "Full auto",
+      "All chats can open web addresses and run commands even outside your folders without asking. You can turn this off in each chat.",
+      own.fullAuto, on => on ? access.askThere(device.id, "access") : turn(device, own, "/access/auto", false));
+    return [auto, usesIt(device, own, parts), balanceRow(device, parts), App.planLater?.row?.(device, parts), hurries(device, own, parts), App.computerLoad?.row?.(device, parts)].filter(Boolean);
   }
 
   function balanceRow(device, parts) {
@@ -366,7 +416,58 @@
     return switchRow(device, "computer", "Let the AI use this computer", "It sees the screen, clicks and types in your programs when you ask for it.", own.computer, on => turn(device, own, "/computer", on));
   }
 
-  // The same switch as in the model picker (connect-access.js hurry).
+  // Asks at the computer. What comes of it arrives with the next look (take).
+  async function askThere(id, what, wanted, own, watch) {
+    if (access.of(id) !== own) return;
+    // It stands open there already: this is what its answer is for.
+    if (own.asking === what) {
+      Object.assign(own, { wanted, trouble: "" });
+      connect.changed();
+      return;
+    }
+    Object.assign(own, { wanted, command: "", trouble: "" });
+    try {
+      const data = await connect.ask(id, "POST", "/access/ask", { what });
+      if (access.of(id) !== own) return;
+      own.asking = ["access", "folder", "device", "tool"].includes(data?.asking) ? data.asking : what;
+      own.command = typeof data?.command === "string" ? data.command.trim().slice(0, 100) : "";
+    } catch (error) {
+      if (error?.name === "AbortError" || access.of(id) !== own) return;
+      const wait = paused(error?.data?.retry, error?.data?.now - Date.now());
+      own.trouble = wait || (error?.code === "busy" ? t("Another question is still open on {computer}.", { computer: connect.deviceName(id) })
+        : error?.code === "declined" ? t("This was declined on {computer}. You can ask again in an hour.", { computer: connect.deviceName(id) })
+          : t("{computer} didn’t answer. Try again.", { computer: connect.deviceName(id) }));
+      if (["busy", "declined", "paused"].includes(error?.code)) await access.refresh(id, { force: true });
+    }
+    connect.changed();
+    watch();
+  }
+
+  // OpenAI's Fast for every ChatGPT chat there (connect/fast.mjs): from the model picker and from Settings.
+  async function hurry(id, on, own) {
+    if (access.of(id) !== own) return;
+    // Only a computer that knows its browsers wants to hear it from one of them.
+    if (on && own.devices.length && !await access.ready(id)) return;
+    // An answer on its way would bring back what held before.
+    await own.loading;
+    if (access.of(id) !== own) return;
+    const before = own.fast;
+    own.fast = on;
+    connect.changed();
+    try {
+      await connect.ask(id, "POST", "/fast", { on }, { sign: on && own.key.state === "allowed" });
+    } catch (error) {
+      own.fast = before;
+      connect.changed();
+      if (error?.name === "AbortError") return;
+      const where = { computer: connect.deviceName(id) };
+      App.toast?.({ tone: "error", message: access.unproven(id, error?.code) || (error?.code === "disk_full" ? t("{computer} couldn’t save this, because it has no storage space left.", where)
+        : t("{computer} didn’t answer. Try again.", where)) });
+    }
+    await access.refresh(id, { force: true });
+  }
+
+  // The same switch as in the model picker.
   function hurries(device, own, { switchRow }) {
     if (typeof own.fast !== "boolean" || (!own.fast && !["ready", "limited"].includes(device.providers?.chatgpt?.state))) return null;
     return switchRow(device, "fast", "Fast answers from ChatGPT", "1.5 to 2 times as fast. Most models use up your limits sooner for it.", own.fast, on => access.hurry(device.id, on));
@@ -387,5 +488,5 @@
     if (ui?.dialog.open && (change?.account || (connect.status() === "ready" && !access.of(call?.device)))) App.modalDialog.close(ui.dialog);
   });
 
-  App.connectApprove = Object.freeze({ open, rows, habits });
+  App.connectApprove = Object.freeze({ open, rows, habits, askThere, hurry });
 })();
