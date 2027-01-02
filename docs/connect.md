@@ -340,15 +340,18 @@ providers: {claude: Provider, chatgpt: Provider, gemini: Provider}}`
   `chatgpt.login:` und die lokale Registrierungskennung. Eine neue Anmeldung
   ändert `sign_in` auch bei gleichem Workspace. Eine Token-Erneuerung oder ein
   Neustart lässt die Kennung unverändert. Bei `sign_in_check: 1` bleibt sie für die
-  Offline-Warteschlange beim letzten Gerätestand gespeichert. Bei Verbindungsende zählt
-  eine neue Kennung auch innerhalb der ersten Minute. Die zufällige Prozesskennung
+  Offline-Warteschlange beim letzten Gerätestand gespeichert. Gespeichert wird höchstens einmal je Minute.
+  Am Verbindungsende kommt ein Schreibvorgang dazu, wenn ein Konto (`sign_in` oder `subscription`) neu ist.
+  So bleibt es auch nach kurzem Aufwachen bekannt. Die zufällige Prozesskennung
   `instance` und die Versuchskennung bleiben auf der offenen Leitung.
   Der Tab vergleicht sie nach einem Wechsel mit seinem gespeicherten Stand.
   Die Bestätigung des bisherigen Kontos gilt nur für den angezeigten Versuch.
   Die Seite hält die Kennung beim Senden fest, auch vor Freigaben, Uploads und für wartende
-  Nachrichten. Sie steht im Auftrag vor dessen Signatur. Der Server vergleicht vor der Weitergabe,
-  das Programm beim Eingang und unmittelbar vor dem Start mit der aktiven Registrierung.
-  Auch Fortsetzen, Wiederholen, parallele Antworten, Automatik, Nebenchat und Gegenprüfungen zählen.
+  Nachrichten. Sie steht im Auftrag vor dessen Signatur. Ein Programm mit `sign_in_check: 1` vergleicht
+  beim Eingang und unmittelbar vor dem Start mit der aktiven Registrierung, für alle anderen vergleicht
+  der Server vor der Weitergabe.
+  Auch Fortsetzen, Wiederholen, parallele Antworten, Automatik, Nebenchat und Gegenprüfungen zählen,
+  ebenso das Einschalten der automatischen Reparatur von Checks (`git/checks`).
   Bei Antwortauswahl und Kürzen erfasst `connect.fetch` die Anmeldung vor der Browserautorisierung.
   Eine reine Pause und reine Projektanweisungen enthalten kein zusätzliches Kontofeld.
   `connect.signIn` nennt beide Konten in einem Wort, `<sign_in von ChatGPT>.<subscription von Claude>`.
@@ -358,6 +361,7 @@ providers: {claude: Provider, chatgpt: Provider, gemini: Provider}}`
   `chatgpt_account_new` und `claude_account_new` eines, das erst nach dem Klick bestätigt wurde.
   Ist ein Konto gerade abgemeldet oder abgelehnt, ist das kein Wechsel: Wer dieses Abo fragt, bekommt dessen
   eigenen Grund. Alle erlaubten Abos zählen, auch wenn nur ein Helfer sie später nutzen könnte.
+  Gibt es für beide denselben Grund, nennt die Meldung das Abo, das gefragt ist.
   Der Entwurf bleibt erhalten. Erneut senden ist eine neue Wahl. `recover_only` liest nur.
   Helfer übernehmen den Stand ihres Auftrags. Beim Anlegen und Fortsetzen einer geplanten
   Aufgabe werden auch die Identitäten der für Helfer verfügbaren Anbieter lokal festgehalten.
@@ -365,19 +369,23 @@ providers: {claude: Provider, chatgpt: Provider, gemini: Provider}}`
   Der Lauf und die Aufgabe tragen dann `helper` mit dem Anbieter. Beim ersten Mal geht die Meldung `helper`
   hinaus, auch wenn der Lauf „nichts Neues“ sagt. Unter „Geplant“ nennt die Aufgabe danach Konto und Grund.
   „Konto bestätigen“ (`PATCH {confirm: true}`) gilt ab dem nächsten Lauf. Eine einmalige Aufgabe läuft nach
-  „Bestätigen und erneut ausführen“ gleich noch einmal. Das eigene Konto der Aufgabe ändert dieser Klick nicht.
+  „Bestätigen und erneut ausführen“ gleich noch einmal. Ist nichts mehr zu bestätigen, etwa aus einem zweiten Tab,
+  antwortet das Programm `409 task_changed`, und es beginnt kein weiterer Lauf. Das eigene Konto der Aufgabe ändert dieser Klick nicht.
   Pausieren und fortsetzen oder ein neuer Termin bestätigen es ebenso, eine Textänderung nicht. Beim Fortsetzen nach einem Limit gilt für Helfer die Zuordnung beim Klick,
   bei automatischer Fortsetzung die der ursprünglichen Nachricht. Bei gespeicherten Aufgaben und automatischen
   Fortsetzungen gilt die Zustimmung zum bestätigten Workspace. Damit bleibt eine Erneuerung
   derselben Anmeldung möglich. Verbrauch und Sperrfrist werden lokal je Identität aufbewahrt.
   Ohne eindeutige Workspace-Zuordnung bleibt eine neue Registrierung getrennt.
-  1.17.17 und die veröffentlichte 1.17.19 (`installs: 2`) kennen keine Registrierungskennung. Für alte Programme ohne diese Angabe
-  verwendet der Server pro zusammenhängender Anmeldung auf der offenen Verbindung eine zufällige
-  Kennung. Nur nach ausdrücklich gemeldetem Abbruch beim selben bestätigten Abo bleibt
-  sie erhalten. Eine Neuverbindung kann erneutes Senden erfordern. Fehlt bei der Offline-Eingabe
-  eine sichere Zuordnung zum angemeldeten Konto, bleibt der Entwurf zum späteren Senden
-  im Feld. Der abschließende Vergleich am Rechner wird ausdrücklich durch `sign_in_check: 1`
-  gemeldet. Eine alte Seite ohne Kennung muss vor dem Senden neu geladen werden.
+  1.17.17, 1.17.19 und 1.17.20 (`installs: 2`) kennen keine Registrierungskennung. Für sie setzt der Server
+  die `subscription` als `sign_in` ein. Nach einer Anmeldung, die er auf der offenen Verbindung sieht, ist es
+  bis zu deren Ende eine zufällige Kennung. Nur nach ausdrücklich gemeldetem Abbruch beim selben bestätigten
+  Abo bleibt die bisherige.
+  **Offline-Eingabe:** Eine Nachricht an einen schlafenden Rechner wartet mit den Konten, die er zuletzt
+  gemeldet hat. Ohne gespeichertes `sign_in` nimmt `connect.signIn` für ChatGPT die `subscription`. Nach dem
+  Aufwachen geht sie beim selben Konto genau einmal hinaus, auch wenn das Programm inzwischen aktualisiert
+  wurde: `unlike` erkennt die `subscription` wieder. Ist ein anderes Konto angemeldet, bleibt sie mit dem Grund
+  liegen. Zwei Workspaces derselben E-Mail unterscheiden diese Programme über eine Neuverbindung hinweg nicht.
+  Eine alte Seite ohne Kennung muss vor dem Senden neu geladen werden.
   Sie kennt dafür keinen Fehlercode, deshalb bekommt ihre Nachricht den Hinweis als Text einer
   sofort beendeten Antwort (`connect_relay.outdated`); alles andere erhält `409 page_outdated`.
 - `plan`: kurzes Wort (`max`, `plus`) oder leer
@@ -2622,12 +2630,13 @@ dem er eingeschaltet wurde, dieselbe Nachricht, die der Knopf „Von der KI behe
 `agent_settings.fixing` = `{number, tried}`. Das Einschalten ist
 der Auftrag für höchstens drei Versuche an diesem einen Pull Request.
 
-- `POST /agent/chats/{chat}/git/checks {repository, on, number, words, timezone, check?}`, mit
+- `POST /agent/chats/{chat}/git/checks {repository, on, number, words, timezone, check?, sign_in}`, mit
   Unterschrift → `{fixing}`, und `/git` nennt `fixing` am Repository: `{on, chat, tries, running, why?, logs?}`.
   `words` ist der Text der Nachricht in der Sprache der Seite. Er nennt nur die Nummer: Namen und
   Ausgabe der Checks stammen von anderen und stehen als Daten daneben (`fixingNote`).
   409 `not_possible` (kein offener Pull Request dieser Nummer, temporärer Chat), `undecided` (im Chat ist
-  zwischen mehreren Antworten nicht gewählt), `signed_out`, `too_many`.
+  zwischen mehreren Antworten nicht gewählt), `signed_out`, `too_many`, und beim Einschalten `<anbieter>_account_changed`
+  oder `<anbieter>_account_new`, wenn die Seite beim Klick ein anderes Konto zeigte. Ausschalten geht immer.
 - **Modell, Denkstufe und Konto** stehen seit dem Einschalten im Auftrag: die, die der Nutzer zuletzt gefragt hat.
   Was danach im Chat läuft, ändert daran nichts.
 - **Der Rechner sieht nach, nie die Seite**, alle zwei Minuten und nur solange etwas eingeschaltet ist.
