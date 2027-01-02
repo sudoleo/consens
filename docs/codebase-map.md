@@ -17876,7 +17876,7 @@ Verteilung in [`docs/connect.md`](connect.md#einrichten-ohne-terminal-mac-und-wi
   auf frischen Rechnern (Job `installation` in `desktop.yml`).
   Die Freigabe in `desktop/ui/page.js` begrenzt die Fensterhöhe auf die
   verfügbare Bildschirmhöhe abzüglich 60 Punkten. Bei Platzmangel schrumpfen zuerst
-  das Logo und die Abstände, dann die sichtbare Höhe des Befehls. Bei weniger als
+  das Logo und die Abstände, dann die sichtbare Höhe des Befehls oder der Auswahl. Bei weniger als
   drei lesbaren Befehlszeilen scrollt der gesamte Dialog mit.
   Das Ende eines langen Befehls gibt die Knöpfe an Ort und Stelle frei.
   Bei einer Aktualisierung bleibt der Fokus auf der gewählten Zugriffsstufe.

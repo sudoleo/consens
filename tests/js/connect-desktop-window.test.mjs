@@ -25,7 +25,9 @@ function open(view, tall = 100, screenHeight = 0) {
       page.first = { ...VIEW, ...view };
       if (screenHeight) {
         Object.defineProperty(page.screen, "availHeight", { value: screenHeight });
-        page.HTMLElement.prototype.getBoundingClientRect = () => ({ height: tall });
+        page.HTMLElement.prototype.getBoundingClientRect = function () {
+          return { height: this.classList.contains("choices") ? 230 : tall };
+        };
       }
       const sizes = { scrollHeight: tall, clientHeight: 200 };
       for (const [name, size] of Object.entries(sizes)) Object.defineProperty(page.HTMLElement.prototype, name, { get: () => size });
@@ -141,17 +143,38 @@ test("full access opens its own question with the account, focus on Cancel and n
   expect(said.at(-1)).toBe("close");
 });
 
+test("the choices make room for both buttons on a short screen", () => {
+  const view = { more: null, choices: [{ title: "New folder", command: "own" }], button: { text: "Connect", command: "" } };
+  const { document, window } = open(view, 736, 677);
+  const height = parseFloat(document.querySelector(".choices").style.maxHeight);
+  expect(height).toBeGreaterThanOrEqual(88);
+  expect(736 - 230 + height).toBeLessThanOrEqual(677 - 60);
+  expect(window.getComputedStyle(document.querySelector(".choices")).overflowY).toBe("auto");
+});
+
+test("the focus delay covers a choice and its confirmation, while individual questions accept the first click", () => {
+  expect(open({}).document.querySelector("[data-choice] .go")).toBeNull();
+  const { document } = open({ choices: [{ title: "All", text: "", command: "whole", confirm: "Allow" }], button: { text: "Save", command: "" } });
+  expect(document.querySelector("[data-choice] .go")).not.toBeNull();
+  document.querySelector(".choice").click();
+  document.querySelector(".go").click();
+  expect(document.querySelector("[data-choice][data-confirming] .go")).not.toBeNull();
+});
+
 test("access can wait for an explicit choice without selecting a level", () => {
-  const { document, commands, press } = open({
+  const { document, window, commands, press } = open({
     button: { text: "Übernehmen", command: "" }, more: null,
     choices: [{ title: "Deine Ordner", command: "folder" }, { title: "Neuer Ordner", command: "own" }],
   });
   const first = document.querySelector(".choice");
   expect(first.tabIndex).toBe(0);
   expect(document.querySelector('[aria-checked="true"]')).toBeNull();
-  expect(document.querySelector(".go").disabled).toBe(true);
+  const go = document.querySelector(".go"), look = () => window.getComputedStyle(go).color;
+  const waiting = look();
+  expect(go.disabled).toBe(true);
   expect(commands()).toEqual(["deny"]);
   press("ArrowDown", first);
+  expect(look(), "a button that does nothing yet looks like it").not.toBe(waiting);
   expect(commands()).toEqual(["folder", "deny"]);
   expect(document.querySelector(".go").disabled).toBe(false);
 });

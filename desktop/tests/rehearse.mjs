@@ -151,6 +151,12 @@ function report({ server, paths, root, pictures }) {
   hand("screen", path.join(pictures, "screen.png"));
 }
 
+/** Nothing is chosen beforehand when connecting: "New folder", the first one, from the upper edge (ui/page.css). That click also brings a quiet window forward, and the button waits 650 ms after that. */
+async function choose(window) {
+  hand("click", window.x + window.width / 2, window.y + 310);
+  await sleep(800);
+}
+
 /** What `consens-connect pair` and `commands on` ask for ends in a window as well, while the computer is connected. */
 async function fromTerminal({ server, paths, root, pictures }) {
   const answered = async (name, height) => {
@@ -160,6 +166,7 @@ async function fromTerminal({ server, paths, root, pictures }) {
     await sleep(1200);
     check(`${name}: the keyboard stays where it was`, hand("front", 0) !== String(window.pid));
     hand("picture", window.id, path.join(pictures, `${name}.png`));
+    if (name === "terminal-pair") await choose(window);
     hand("click", window.x + window.width / 2, window.y + window.height - height);
   };
   const gone = () => until(() => !family(root()).some(({ name }) => name.includes("--window")), 10_000).catch(() => {});
@@ -193,7 +200,13 @@ async function pair({ server, paths, root, pictures, again }) {
   hand("picture", window.id, path.join(pictures, "connect.png"));
   check("nothing is connected before the click", !server.asked.includes("/connect/pair") && !fs.existsSync(paths.device));
   // The middle of the button, from the lower edge: ui/page.css. A window's points are pixels on these machines.
-  hand("click", window.x + window.width / 2, window.y + window.height - 85);
+  const connect = () => hand("click", window.x + window.width / 2, window.y + window.height - 85);
+  connect();
+  await sleep(1500);
+  check("nothing is connected before a level was chosen", !server.asked.includes("/connect/pair") && !fs.existsSync(paths.device));
+  await choose(window);
+  hand("picture", window.id, path.join(pictures, "chosen.png"));
+  connect();
   await until(() => readJson(paths.device)?.token, 20_000).catch(() => {});
   check("connected after the click", readJson(paths.device)?.account === ACCOUNT);
   await until(() => server.hellos.length, 20_000).catch(() => {});

@@ -134,6 +134,7 @@
     main.setAttribute("role", "dialog");
     main.setAttribute("aria-label", title.replace("\n", " "));
     if (view.access) main.dataset.access = "";
+    if (view.confirming || view.choices.length) main.dataset.choice = "";
     if (view.careful) main.dataset.careful = "";
     if (view.confirming) main.dataset.confirming = "";
     return main;
@@ -146,6 +147,8 @@
     const excess = main.getBoundingClientRect().height - limit;
     // Keep at least three lines readable. For even smaller screens the page
     // itself can still scroll, including the button to refuse.
+    const options = main.querySelector(".choices");
+    if (options && excess > 0) options.style.maxHeight = `${Math.max(88, options.getBoundingClientRect().height - excess)}px`;
     if (quote && excess > 0) quote.style.maxHeight = `${Math.max(88, quote.getBoundingClientRect().height - excess)}px`;
   }
 
@@ -197,8 +200,9 @@
     send(`height ${Math.min(height, limit)}`);
   };
 
+  // A single question that opened behind the person's own window takes their first click, which is also the one that brings it forward.
   document.addEventListener("click", event => {
-    if (event.isTrusted && event.target.closest(".go") && performance.now() < guardedUntil) event.stopImmediatePropagation();
+    if (event.isTrusted && event.target.closest("[data-choice] .go") && performance.now() < guardedUntil) event.stopImmediatePropagation();
   }, true);
   document.addEventListener("click", (event) => {
     // A real click only: nothing in the page may press "Connect" by itself.

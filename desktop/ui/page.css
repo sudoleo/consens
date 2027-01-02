@@ -31,6 +31,11 @@ html:not(.mac) .question { padding-top: 26px; }
 [data-compact] .app { width: 48px; height: 48px; border-radius: 12px; }
 [data-compact] .app svg { width: 28px; }
 [data-compact] h1, [data-compact] .go { margin-top: 14px; }
+/* Both buttons stay in sight. What does not fit scrolls between them and the account. */
+[data-compact] .choices { overflow-y: auto; }
+[data-compact] .choices::-webkit-scrollbar { width: 10px; }
+[data-compact] .choices::-webkit-scrollbar-thumb { border: 3px solid transparent; border-radius: 6px; background: var(--dim) content-box; }
+[data-compact] .choices .choice { padding-block: 6px; }
 h1 { margin: 22px 0 0; font-size: 23px; line-height: 1.2; font-weight: 700; letter-spacing: -.018em; white-space: pre-line; }
 html:not(.mac) h1 { font-family: "Segoe UI Variable Display", "Segoe UI", sans-serif; }
 .text { margin: 12px 0 0; font-size: 14px; line-height: 1.45; color: var(--dim); text-wrap: balance; white-space: pre-line; overflow-wrap: anywhere; }
@@ -63,6 +68,7 @@ html:not(.mac) h1 { font-family: "Segoe UI Variable Display", "Segoe UI", sans-s
 .go { position: relative; margin-top: 26px; width: 100%; height: 46px; border-radius: 23px; display: grid; place-items: center; font-size: 15px; font-weight: 600; color: var(--btn-text); background: var(--btn); transition: background .12s; }
 .go:hover { background: var(--btn-hover); }
 .go:active { background: var(--btn-press); transition: none; }
+.go:disabled { background: var(--line); color: var(--dim); }
 .go[aria-disabled] { background: var(--btn); }
 .go[aria-busy] span { visibility: hidden; }
 .spin { position: absolute; inset: 0; margin: auto; width: 18px; height: 18px; animation: turn .8s linear infinite; }

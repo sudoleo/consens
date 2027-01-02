@@ -5140,8 +5140,9 @@ zieht es die eigene offene Frage über `connect {"cancel": "<attempt>"}` zurück
 | Gerät mit Name und Zahl | bei `waiting` | nein |
 | Befehl oder Adresse | nur aus dem Menü | nichts, die Frage bleibt offen |
 
-- Steht schon eine Stufe, ist sie gewählt, nicht die weiteste: Eine Seite kann das Fenster
-  öffnen, aber keine höhere Stufe vorschlagen.
+- Keine Stufe ist vorgewählt. Die jetzige steht als Satz über der Auswahl, und der Knopf ist
+  grau und gesperrt, bis jemand wählt: Eine Seite kann das Fenster öffnen, aber keine Stufe
+  vorschlagen. Auf einem niedrigen Bildschirm rollt die Auswahl, beide Knöpfe bleiben zu sehen.
 - Was sich ohne Klick am Computer öffnet, nimmt die Tastatur nicht weg. Es liegt über den
   anderen Fenstern, und ein Klick genügt zur Antwort. Ausnahme ist das Verbinden aus der
   App: Damit hat der Nutzer dort gerade selbst begonnen. Kommt es aus dem Terminal, bleibt
@@ -5151,7 +5152,8 @@ zieht es die eigene offene Frage über `connect {"cancel": "<attempt>"}` zurück
   mit dem Grund wieder.
 - Bei Gerät, Befehl, Adresse, Werkzeug, „ungefragt“ und beim Verbinden aus dem Terminal antwortet
   die Eingabetaste nie. In jedem Fenster zählt ein Ja erst 0,6 s nach dem Öffnen oder
-  Wechseln des Inhalts.
+  Wechseln des Inhalts. Bei einer Auswahl und der Frage nach dem ganzen Computer wartet der
+  Knopf auch, wenn das Fenster gerade erst nach vorn kam (`data-choice` in `desktop/ui/page.js`).
 - Ein Befehl, der nicht ganz zu sehen ist, lässt sich erst erlauben, wenn sein Ende auf dem
   Bildschirm war. Fehlt unter Windows der Browserteil des Systems, fragt ein einfaches
   Fenster des Systems, bei Befehlen über 1000 Zeichen gar nicht; dann bleibt die Seite.
