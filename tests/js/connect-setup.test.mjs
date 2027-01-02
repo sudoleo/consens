@@ -563,7 +563,7 @@ it.each(["mac", "windows"])("explains how to choose the right build and remove t
   button("Rather in the terminal").click();
   expect(dialog.querySelector("samp").textContent).toBe(platform === "mac" ? "~/.consens/bin/consens-connect uninstall"
     : '& "$HOME/.consens/bin/consens-connect.cmd" uninstall');
-  expect(dialog.textContent).toContain(platform === "mac" ? "Spotlight" : "cmd");
+  expect(dialog.textContent.includes("cmd")).toBe(platform === "windows");
 });
 
 it("waits for explicit browser approval if it is required to send a question", async () => {
@@ -866,6 +866,24 @@ it("announces the final step even if only the step number and heading change", a
   mac.providers.chatgpt = available("gpt");
   await refresh();
   expect(d.querySelector("[role=status]").textContent).toMatch(/Step 4 of 4.*Everything is ready/);
+});
+
+it("says beside the line how to open the terminal it goes into, with nothing to unfold", async () => {
+  const { w, open, button } = await wizard([]);
+  const list = w.fetch.getMockImplementation();
+  w.fetch.mockImplementation((url, init) => url.endsWith("/pairings") ? Response.json({ pairing_id: "p", commands: { mac: "line", windows: "line", linux: "line" } }) : list(url, init));
+  const d = open({ plan: "chatgpt" });
+  button("Rather in the terminal").click();
+  await vi.waitFor(() => expect(d.querySelector("code").textContent).toBe("line"));
+  const said = id => {
+    d.querySelector(`[data-focus="platform-${id}"]`).click();
+    const open = d.cloneNode(true);
+    open.querySelectorAll("details").forEach(one => one.remove());
+    return open.textContent;
+  };
+  expect(said("mac")).toContain("Open Terminal: press Command and Space, type “Terminal”, press Return.");
+  expect(said("windows")).toContain("Open PowerShell: press the Windows key, type “PowerShell”, press Enter.");
+  expect(said("linux")).toContain("Open a terminal");
 });
 
 it("keeps keyboard focus on the line and labels confirmed expiry as a pairing failure", async () => {

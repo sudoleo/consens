@@ -52,7 +52,7 @@
       awake: "Your Mac has to be on and online for answers.",
       keys: "Your sign-ins stay on your Mac", running: "The menu bar shows what is running.",
       signing: "Sign-in open on your Mac", line: "Connect your Mac in the terminal",
-      where: "Paste the line in Terminal and press Return. Keep this page open.",
+      where: "Open Terminal: press Command and Space, type “Terminal”, press Return. Paste this line there, press Return and keep this page open.",
     },
     windows: {
       download: "Get it from the Microsoft Store", other: "Download for Mac", here: "Connect this PC", ask: "Connect this PC to consens?", asked: "Only do this if you have just opened consens on your PC.",
@@ -64,7 +64,7 @@
       awake: "Your PC has to be on and online for answers.",
       keys: "Your sign-ins stay on your PC", running: "The taskbar shows what is running.",
       signing: "Sign-in open on your PC", line: "Connect your PC with PowerShell",
-      where: "Paste the line in PowerShell and press Enter. Keep this page open.",
+      where: "Open PowerShell: press the Windows key, type “PowerShell”, press Enter. Paste this line there, press Enter and keep this page open.",
     },
     linux: {
       download: "", other: "", here: "Connect this computer", ask: "Connect this computer to consens?", asked: "Only do this if you have just opened consens on your computer.",
@@ -1628,7 +1628,7 @@
     const windows = system() === "windows";
     const where = windows ? "Press the Windows key, search for PowerShell and open it. Command Prompt (cmd) won’t work."
       : system() === "mac" ? "Press Command and Space for Spotlight. Type Terminal and press Return." : "Open your system’s terminal.";
-    return helpBox(install ? "What does this line do?" : "Where do I paste the line?", lead(where),
+    return helpBox(install ? "What does this line do?" : "Where do I paste the line?", (windows || !install) && lead(where),
       install && lead("The line installs consens and Node.js in your user folder so the AI can use your plan on this computer. You decide what it can access."),
       windows && lead("If scripts are blocked by your organization, ask your IT team."),
       install && lead("To remove it later, run this command and choose whether to keep your chats."),
