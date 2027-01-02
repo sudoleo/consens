@@ -41,7 +41,7 @@ const SHOWN_LINES = 200_000;
 const HEAD_START = 200;
 /** What the thread keeps back of `after`, for the way there and back. */
 const MARGIN = 100;
-/** Then a thread that is still at it is ended. Nobody waits for it any more. */
+/** Then a thread that is still at it is ended, and its answer stays without the list. */
 const LATE = 30_000;
 const SKIP = new Set([
   ".git", "node_modules", "venv", ".venv", "__pycache__", "site-packages", "target", ".next", ".nuxt", ".cache", ".gradle", ".tox",
@@ -519,8 +519,8 @@ export class Changes {
     }
   }
 
-  /** After an answer. Resolves to what is different in its folder, for the turn, or null when that takes too long. Never rejects. `edited`: the files the AI says it edited, as seen from the folder. `shared` and `commands` as for `whose`. `placed`: files put there for the AI meanwhile, name to stamp. */
-  async finish(job, edited = [], { shared = null, commands = [], parallel = null } = {}, placed = new Map()) {
+  /** After an answer. Resolves to what is different in its folder, for the turn, or null when that takes too long. Never rejects. `edited`: the files the AI says it edited, as seen from the folder. `shared` and `commands` as for `whose`. `placed`: files put there for the AI meanwhile, name to stamp. `late` gets a list that is there only after that. */
+  async finish(job, edited = [], { shared = null, commands = [], parallel = null } = {}, placed = new Map(), late = () => {}) {
     if (!this.jobs.delete(job) || !job.worker) return null;
     const { chat, turn, worker, flag } = job;
     // No step begins before `ready`, so nothing changed. Half a look would take the files it had not reached for new ones.
@@ -533,7 +533,14 @@ export class Changes {
     // Nobody waited for this thread at the start. After a short answer it may not be up yet, and the list and the way back would be lost.
     const changes = reply(worker, "changes", this.limits.after + Math.max(0, job.owed - Date.now()));
     worker.postMessage({ shown: path.join(this.kept(chat), `${turn}.json`), undo: this.undo(chat), turn, shared, commands, parallel, marks: job.marks, placed, used: this.used(), edited });
-    return changes;
+    const found = await changes;
+    // A busy computer gives the thread its turn too late. Its list and the way back count all the same.
+    if (!found) {
+      worker.on("message", ({ changes: after }) => {
+        try { if (after) late(after); } catch (error) { this.log("changes_failed", { error: error.code || error.name }); }
+      });
+    }
+    return found;
   }
 
   /** For an answer that ended without its list. */

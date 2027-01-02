@@ -5260,6 +5260,9 @@ ist. Dateien, die schon in der Antwort stehen, fehlen dann in der Liste und in i
 vom Nutzer fehlt (`replaced`) oder deren Zuordnung unklar ist (`unsure`), ist sie wie jede andere.
 
 **Die Liste zeigt, was die Antwort geändert hat** (`connect/changes.mjs`). Für sie schreibt niemand im Ordner.
+Eine Antwort wartet an ihrem Ende höchstens eine halbe Sekunde auf sie. Braucht ein ausgelasteter Rechner länger,
+steht die Antwort schon ohne sie da, und die Liste kommt bis zu 30 Sekunden später dazu (`Changes.finish`, `late`). Eine offene Seite
+zeigt sie nach dem nächsten Laden des Chats.
 
 **Wem eine Änderung gehört** (`connect/whose.mjs`): Während eine Antwort arbeitet, arbeiten im selben Ordner oft
 auch andere: der Nutzer, sein Editor, eine andere KI, ein `git pull`. Der Antwort gehört nur, was sie oder ein Helfer nach ihren

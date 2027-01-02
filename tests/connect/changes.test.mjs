@@ -507,6 +507,27 @@ test("an answer that is stopped has its list as well, and Stop waits for it only
   assert.ok(Date.now() - begun < 2000);
 });
 
+test("a list that comes too late for its answer is put to it afterwards, and the answer does not wait", async (t) => {
+  for (const since of [false, true]) {
+    const { server, app } = await computer(t);
+    const chat = await newChat(server);
+    await server.ask("POST", "/agent", question(chat, "hi"));
+    const { folder } = app.store.get(chat);
+    fs.writeFileSync(path.join(folder, "alt.txt"), "x\n");
+    // A busy computer gives the thread its turn only after the answer is over.
+    const { start } = app.changes, waiting = [];
+    app.changes.start = (data) => { const worker = start(data); const { postMessage } = worker; worker.postMessage = (message) => waiting.push(() => postMessage.call(worker, message)); return worker; };
+    app.changes.limits.after = LIMITS.after;
+    await server.ask("POST", "/agent", question(chat, "edit"));
+    const last = async () => (await server.ask("GET", `/bookmarks/${chat}/conversation`)).json.turns.at(-1);
+    assert.equal((await last()).changes, undefined, "the answer is there without it");
+    if (since) fs.writeFileSync(path.join(folder, "notes.txt"), "mine\n");
+    for (const go of waiting) go();
+    const { changes } = await until(async () => { const turn = await last(); return turn.changes && turn; });
+    assert.deepEqual(changes.files.map(({ path: name, kind, other, unsure }) => [name, kind, Boolean(other || unsure)]), [["alt.txt", "deleted", false], ["new/neu.txt", "added", false], ["notes.txt", "added", since]], "what somebody wrote since is not the answer's to take back");
+  }
+});
+
 test("a question goes out while its folder is still being looked at, where the program asks before each step", async (t) => {
   for (const asks of [true, false]) {
     const { server, app, drivers } = await computer(t);
