@@ -34,7 +34,10 @@
     {% endif %}
     <div>
       <dt>Your computer</dt>
-      {% if app_downloads() %}
+      {% set apps = app_downloads() %}
+      {% if apps.mac and not apps.windows %}
+      <dd>On a Mac you download the app. On Windows and Linux you paste one line once. You keep working in your browser.</dd>
+      {% elif apps %}
       <dd>You install a small app on your Mac or PC once.</dd>
       {% else %}
       <dd>You install a small program on your Mac or PC once. To do that, you copy and paste one line. consens shows you where.</dd>

@@ -372,6 +372,25 @@ def test_setup_troubleshooting_links_and_handbook_follow_the_available_downloads
         assert "desktop program" not in guide and "small app" not in read("desktop-app")
 
 
+@pytest.mark.parametrize("prefix, each, linux, both", [
+    ("", "On a Mac you download the app. On Windows and Linux you paste one line once. You keep working in your browser.",
+     "On Linux, click “Connect this computer”", "Apple silicon and Intel"),
+    ("/de", "Auf dem Mac lädst du die App. Unter Windows und Linux fügst du einmal eine Zeile ein. Du arbeitest weiter im Browser.",
+     "Klicke unter Linux auf „Diesen Computer verbinden“", "Apple-Chip und mit Intel")])
+@pytest.mark.parametrize("systems", DOWNLOADS)
+def test_an_app_for_the_mac_alone_leaves_the_line_to_windows_and_linux(client, switches, downloads, prefix, each, linux, both, systems):
+    switches("all", "all", "all")
+    downloads(*systems)
+    page = client.get(prefix + "/help/connect").text
+    alone = "mac" in systems and "windows" not in systems
+    assert [text in page for text in (each, linux, "data-linux", "<span>Windows, Linux</span>")] == [alone] * 4
+    # One download for every Mac, unless the other one has a link of its own.
+    assert (both in between(page, '<li id="download">', '<li id="signin">')) is ("mac" in systems)
+    from app.services import handbook
+    devices = handbook.text_of(handbook.sections()["devices"], handbook.Reader())
+    assert ("On a Mac it is an app to download" in devices) is alone
+
+
 def test_the_intel_link_is_explained_only_when_it_exists(client, switches, downloads):
     switches("all", "all", "all")
     downloads("mac", "mac_intel")

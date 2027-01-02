@@ -887,7 +887,7 @@ Gezeichnetes. Laptop und Handy sind gerenderte eigene Modelle ohne Herstellerzei
   steht nur im HTML, wenn `connect_access.public_plans()` (in Vorlagen `own_plans()`)
   etwas nennt: `both`, `claude` oder `chatgpt` (nur Umgebungsvariablen, kein
   Datenbankzugriff). Kennt `connect_access.app_downloads()` einen Download, nennt der
-  Hinweis die App, sonst die Zeile zum Kopieren. Jede Fassung hat eigene ganze Sätze.
+  Hinweis die App, sonst die Zeile zum Kopieren, bei einem Download nur für den Mac beides. Jede Fassung hat eigene ganze Sätze.
   Andere KIs prüfen dort nur auf Klick, das sagt der Text so. Claude steht dort nur mit
   Namen, ohne das Logo von Anthropic. Die Bilder zeigen ein Abo von ChatGPT; gibt es nur
   Claude, steht der Abschnitt ohne sie. Bis 980 px steht dort nur das Handy

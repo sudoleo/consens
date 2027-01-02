@@ -1904,7 +1904,6 @@
   "Disconnect one to make room for this computer.": "Trenne einen Computer, um diesen zu verbinden.",
   "Apple chip or Intel?": "Apple-Chip oder Intel?",
   "Open the Apple menu and choose About This Mac. Look for Chip (Apple) or Processor (Intel).": "Öffne im Apple-Menü „Über diesen Mac“. Bei „Chip“ steht Apple, bei „Prozessor“ Intel.",
-  "For Intel, use the terminal line.": "Nutze für Intel die Terminalzeile.",
   "Windows x64 or ARM64?": "Windows x64 oder ARM64?",
   "In Settings, open System, then About. System type shows x64 or ARM64. The Store chooses the right one.": "Unter Einstellungen › System › Info steht bei „Systemtyp“ x64 oder ARM64. Der Store wählt die passende Version.",
   "If the Store is blocked, try PowerShell. If your organization blocks scripts, ask your IT team.": "Ist der Store gesperrt, versuche es mit PowerShell. Blockiert deine Organisation Skripte, frag deine IT.",

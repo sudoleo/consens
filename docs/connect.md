@@ -7947,7 +7947,7 @@ Handy. Es steht in `static/js/plan-offer.js` (`App.planOffer`) und `plan-hint.js
   und entfernt die lokale Freigabe. Ein noch gültiger Desktop-Aufruf behält
   seine ursprüngliche Frist.
 - **Hilfe.** `/help/connect#setup` und das Handbuch richten den Einstieg
-  nach `connect_access.app_downloads()` je System aus. Vor einem reinen Mac-Start auch die Hinweise zu Intel und PC auf der Webseite prüfen. Zur Messung der einzelnen
+  nach `connect_access.app_downloads()` je System aus. Zur Messung der einzelnen
   Schritte siehe [Analytics](analytics.md#ein-eigenes-abo-einrichten).
 
 **Vom Handy zum Computer.** Am Handy lässt sich nichts installieren. „Link per Mail
@@ -8059,7 +8059,10 @@ zusammengesetzt. Der Normalfall ist `both`. Regeln für Claude auf diesen Seiten
 „Claude Code“ nur als Text, kein Logo von Anthropic (auch nicht in den Bildern), kein
 eigener Anmeldeknopf, kein Eindruck einer Partnerschaft.
 Der Abschnitt der Startseite nennt zum Einrichten die App, wenn es sie für mindestens ein
-System zum Herunterladen gibt (`app_downloads()`), sonst die Zeile zum Kopieren.
+System zum Herunterladen gibt (`app_downloads()`), sonst die Zeile zum Kopieren. Gibt es
+sie nur für den Mac, nennen Startseite und Anleitung beide Wege: App auf dem Mac, Zeile
+unter Windows und Linux. Der Umschalter der Anleitung führt Linux dann mit Windows.
+Ohne `CONNECT_APP_MAC_INTEL_URL` gilt der eine Download für jeden Mac.
 
 **Anleitung** (`/help/connect`, `templates/help_connect.html`). Sie ist erst öffentlich,
 wenn ein Abo für alle offen ist, sonst 404. Wem ein Anbieter schon vorher offen steht

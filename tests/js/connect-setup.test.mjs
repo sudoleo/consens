@@ -644,6 +644,13 @@ it.each(["mac", "windows"])("explains how to choose the right build and remove t
   expect(dialog.textContent.includes("cmd")).toBe(platform === "windows");
 });
 
+it("asks for the chip only where Intel has a download of its own", async () => {
+  const { open } = await wizard([], { plans: ["chatgpt"], apps: { mac: "/test.dmg" } });
+  const dialog = open();
+  expect(dialog.textContent).toContain("Download the app for Mac");
+  expect(dialog.textContent).not.toContain("Intel");
+});
+
 it("waits for explicit browser approval if it is required to send a question", async () => {
   const { App, open, button, refresh } = await wizard([machine()]);
   const key = { state: "unknown" };

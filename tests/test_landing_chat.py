@@ -205,8 +205,9 @@ def switches(monkeypatch):
     return turn
 
 
-@pytest.mark.parametrize("prefix,app,line", [("", "You install a small app", "you copy and paste one line"),
-                                             ("/de", "installierst du einmal eine kleine App", "Dafür kopierst du eine Zeile und fügst sie ein")])
+@pytest.mark.parametrize("prefix,app,line", [
+    ("", "On a Mac you download the app. On Windows and Linux you paste one line once. You keep working in your browser.", "you copy and paste one line"),
+    ("/de", "Auf dem Mac lädst du die App. Unter Windows und Linux fügst du einmal eine Zeile ein. Du arbeitest weiter im Browser.", "Dafür kopierst du eine Zeile und fügst sie ein")])
 @pytest.mark.parametrize("claude,chatgpt", [("all", "all"), ("all", "off"), ("off", "all")])
 @pytest.mark.parametrize("address,download", [("", False), ("http://downloads.example/consens", False), ("https://downloads.example/consens", True)])
 def test_the_own_plan_says_how_a_computer_really_connects(home, switches, monkeypatch, prefix, app, line, claude, chatgpt, address, download):

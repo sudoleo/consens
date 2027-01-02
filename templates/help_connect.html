@@ -11,6 +11,7 @@
     line for the terminal: step two describes each system separately. The
     help below them tells of the app only where there is one. -#}
 {%- set apps = app_downloads() %}
+{%- set mac_alone = apps.mac and not apps.windows %}
 {%- if plans == "both" %}
   {%- set title = "Use your Claude or ChatGPT plan in consens" %}
   {%- set tab = "Use your Claude or ChatGPT plan in consens | consens.io" %}
@@ -93,10 +94,13 @@
         <fieldset class="guide-system">
           <legend class="sr-only">Your computer</legend>
           <label><input type="radio" name="system" value="mac" checked><span>Mac</span></label>
-          <label><input type="radio" name="system" value="windows"><span>Windows</span></label>
+          {% if mac_alone %}<label><input type="radio" name="system" value="windows" data-linux><span>Windows, Linux</span></label>{% else %}<label><input type="radio" name="system" value="windows"><span>Windows</span></label>{% endif %}
         </fieldset>
         <script src="{{ asset_url('/static/js/connect-guide.js') }}"></script>
       </div>
+      {%- if mac_alone %}
+      <p>On a Mac you download the app. On Windows and Linux you paste one line once. You keep working in your browser.</p>
+      {%- endif %}
 
       <ol class="guide-steps">
         <li id="choose">
@@ -119,7 +123,7 @@
           {%- if apps.mac %}
           <h3 class="on-mac">Download the app</h3>
           {% if apps.mac_intel %}<p class="on-mac"><a href="{{ setup_url }}">Open this window in consens</a> and download the small app. If your Mac has an Intel processor, use the link below the button.</p>
-          {% else %}<p class="on-mac"><a href="{{ setup_url }}">Open this window in consens</a> to download the app for Apple chips. On Intel use the Terminal line instead.</p>{% endif %}
+          {% else %}<p class="on-mac"><a href="{{ setup_url }}">Open this window in consens</a> to download the app. It runs on Macs with Apple silicon and Intel.</p>{% endif %}
           {%- else %}
           <h3 class="on-mac">Copy the line</h3>
           <p class="on-mac"><a href="{{ setup_url }}">Open consens</a>, click “Connect this Mac” and then “Copy the line”. The line installs a small program. It is valid for ten minutes.</p>
@@ -143,6 +147,7 @@
           <p class="on-windows">Choose “Confirm account” only if you opened consens on this computer. Check the account and compare the numbers in both windows. If they match, choose <a href="#files">which files the AI can work with</a>.</p>
           {%- else %}
           <p class="on-windows">Press the Windows key, type “PowerShell” and press Enter. Paste the line there and press Enter.</p>
+          {% if mac_alone %}<p class="on-windows">On Linux, click “Connect this computer”, copy the line and paste it in a terminal.</p>{% endif %}
           <p class="on-windows">In the consens window, check your email and compare the number with the one in your browser. Only connect if both match. Then choose <a href="#files">what your chats can do</a>. If no window opens, follow the prompts where you pasted the line.</p>
           {%- endif %}
         </li>
@@ -429,7 +434,7 @@
         {% if apps.mac %}
         <details>
           <summary>Will the download run on my Mac?</summary>
-          <p id="mac_download">The Mac app requires macOS 13.5 or later. For Intel use the Intel link if shown, otherwise use the Terminal line.</p>
+          <p id="mac_download">{% if apps.mac_intel %}The Mac app requires macOS 13.5 or later. For Intel use the link below the button.{% else %}The Mac app requires macOS 13.5 or later. It runs on Apple silicon and Intel.{% endif %}</p>
         </details>
         {% endif %}
         <details>

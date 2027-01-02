@@ -17,12 +17,14 @@ const CASES = `
     <details><summary>More</summary><div><details><summary>Full</summary><p id="disk_full">…</p></details></div></details>
   </section>`;
 
-function guide({ hash = "", platform = "MacIntel" } = {}) {
-  const { window } = new JSDOM(`<!doctype html><body>${CASES}</body>`, {
+function guide({ hash = "", platform = "MacIntel", agent = "", macAlone = false } = {}) {
+  const cases = macAlone ? CASES.replace('value="windows"', 'value="windows" data-linux') : CASES;
+  const { window } = new JSDOM(`<!doctype html><body>${cases}</body>`, {
     url: `https://consens.io/help/connect${hash}`, runScripts: "outside-only", pretendToBeVisual: true,
   });
   const { document } = window;
   Object.defineProperty(window.navigator, "platform", { value: platform });
+  Object.defineProperty(window.navigator, "userAgent", { value: agent });
   const scrolled = [];
   window.Element.prototype.scrollIntoView = function () { scrolled.push(this); };
   window.eval(SCRIPT);
@@ -104,5 +106,13 @@ describe("guide to the own plan", () => {
     expect(chosen("Win32")).toBe("windows");
     expect(chosen("MacIntel")).toBe("mac");
     expect(chosen("iPhone")).toBe("mac");
+  });
+
+  it("leads Linux to the line only where the Mac has an app", () => {
+    const chosen = options => guide({ platform: "Linux x86_64", ...options }).document.querySelector("input:checked").value;
+    expect(chosen()).toBe("mac");
+    expect(chosen({ macAlone: true })).toBe("windows");
+    expect(chosen({ macAlone: true, agent: "Mozilla/5.0 (Android 15; Mobile)" })).toBe("mac");
+    expect(chosen({ macAlone: true, platform: "MacIntel" })).toBe("mac");
   });
 });

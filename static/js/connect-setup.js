@@ -565,9 +565,9 @@
 
   function systemHelp() {
     if (!connect.app(flow.platform)) return null;
-    if (flow.platform === "mac") return helpBox("Apple chip or Intel?",
-      lead("Open the Apple menu and choose About This Mac. Look for Chip (Apple) or Processor (Intel)."),
-      !connect.app("mac_intel") && lead("For Intel, use the terminal line."));
+    // Without a link of its own for Intel the one download fits every Mac.
+    if (flow.platform === "mac") return connect.app("mac_intel") ? helpBox("Apple chip or Intel?",
+      lead("Open the Apple menu and choose About This Mac. Look for Chip (Apple) or Processor (Intel).")) : null;
     if (flow.platform === "windows") return helpBox("Windows x64 or ARM64?",
       lead("In Settings, open System, then About. System type shows x64 or ARM64. The Store chooses the right one."),
       lead("If the Store is blocked, try PowerShell. If your organization blocks scripts, ask your IT team."));
