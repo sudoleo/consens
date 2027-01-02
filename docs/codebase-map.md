@@ -17765,6 +17765,9 @@ Verteilung in [`docs/connect.md`](connect.md#einrichten-ohne-terminal-mac-und-wi
   `app/i18n/de`. Alles, was nur ein System kann, steht in `src/system/`, der Umzug nach
   Programme samt Update und Rückweg in `mac_move.rs`, das Fenster dabei in `mac_progress.rs`
   (eigener Prozess `--progress`, eine Zeile je Schritt auf der Standardeingabe).
+  `status` nennt dem Installer mit `connecting` (`browser` oder `confirm`) ein offenes Verbinden.
+  Läuft Connect neuer als der Download, öffnet der Installer `?connect=desktop-update&have=<Version>`;
+  `update(…)` in `connect-setup.js` liest die angebotene Fassung am Dateinamen ab.
   `mac_adoption.rs` verlangt vor einer Übernahme den aktiven Autostart und hält
   die plist des zugehörigen LaunchAgent bereit, bis das Programm antwortet.
   `stay.rs` meldet `autostart on|off|unknown` und quittiert `adopted` nur bei

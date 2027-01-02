@@ -54,18 +54,22 @@ case "picture": try photograph(["-l\(args[2])", args[3]])
 case "icon":
   // Alert screenshots include the window shadow. In the center of the
   // icon, the white mark and the dark tile must both be visible.
+  // macOS 15 draws it in the middle, macOS 26 on the left.
   let bitmap = NSBitmapImageRep(data: try Data(contentsOf: URL(fileURLWithPath: args[2])))!
   let width = bitmap.pixelsWide
-  var dark = 0, light = 0, samples = 0
-  for y in (width * 18 / 100)...(width * 26 / 100) {
-    for x in (width * 45 / 100)...(width * 55 / 100) {
-      let shade = bitmap.colorAt(x: x, y: y)!.usingColorSpace(.sRGB)!.brightnessComponent
-      if shade < 0.3 { dark += 1 }
-      if shade > 0.97 { light += 1 }
-      samples += 1
+  let drawn = [45, 21].contains { left in
+    var dark = 0, light = 0, samples = 0
+    for y in (width * 18 / 100)...(width * 26 / 100) {
+      for x in (width * left / 100)...(width * (left + 10) / 100) {
+        let shade = bitmap.colorAt(x: x, y: y)!.usingColorSpace(.sRGB)!.brightnessComponent
+        if shade < 0.3 { dark += 1 }
+        if shade > 0.97 { light += 1 }
+        samples += 1
+      }
     }
+    return dark > samples / 4 && light > samples / 25
   }
-  print(dark > samples / 4 && light > samples / 25 ? "consens" : "missing")
+  print(drawn ? "consens" : "missing")
 case "finder":
   // Sample the title bar away from the title, buttons and transparent window shadow.
   let bitmap = NSBitmapImageRep(data: try Data(contentsOf: URL(fileURLWithPath: args[2])))!

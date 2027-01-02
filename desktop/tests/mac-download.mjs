@@ -13,8 +13,8 @@ import { once } from "node:events";
 import { listen, tell } from "../../connect/control.mjs";
 import { locate } from "../../connect/paths.mjs";
 import { connected, FakeServer, sleep, until } from "../../tests/connect/helpers.mjs";
-import { closed, picture, start } from "./mac-alert.mjs";
-import { eject, prepareHand, run } from "./measure.mjs";
+import { closed, picture, pictures, start } from "./mac-alert.mjs";
+import { eject, hand, prepareHand, run } from "./measure.mjs";
 
 if (process.env.RUNNER_ENVIRONMENT !== "github-hosted") throw new Error("Only on a hosted Mac: this replaces the app of whoever sits here.");
 const there = "/Applications/consens.app", paths = locate({}), root = fs.mkdtempSync(path.join(os.tmpdir(), "download-"));
@@ -61,7 +61,7 @@ async function quit(pid) {
   await until(async () => { await sleep(300); return !running().some(one => one.pid === pid) && !await status(); }, 30_000);
 }
 const server = new FakeServer({ providers: [] });
-const pulse = setInterval(() => server.say({ t: "ping" }), 10_000);
+const pulse = setInterval(() => { for (const socket of server.wss.clients) socket.send(JSON.stringify({ t: "ping", n: 1 })); }, 12_000);
 try {
   await once(server.http, "listening");
   prepareHand();
@@ -92,8 +92,10 @@ try {
   pid = await works("update with a download", "90.0.0");
   assert([...places].some(file => file.includes("/AppTranslocation/")));
   await quit(pid);
+  places.clear();
   run("/usr/bin/open", [there]);
   await quit(await works("second start after the update", "90.0.0"));
+  assert.deepEqual([...places], [there + "/Contents/MacOS/consens"]);
 
   // What the service says decides, so no second program is needed for it.
   const state = { pid: process.pid, online: true, update: {} };
@@ -118,10 +120,17 @@ try {
       } finally { child.kill(); }
       assert(!state.stopped && (name === "same-busy") === fs.existsSync(there) && !rest().length, name);
     }
-    await sleep(6000);
-    const pages = run("/usr/bin/osascript", ["-e", 'tell application "Safari" to get URL of every tab of every window']);
-    assert(pages.includes("consens.io/app?connect=desktop-update&have=99.0.0") || /consens\.io\/app/.test(pages), pages);
-    console.log("ok   the button opens " + pages);
+    const image = path.join(pictures, "download-newer-page.png");
+    let words = "";
+    await until(async () => {
+      await sleep(1000);
+      const own = run("/bin/ps", ["-axwwo", "pid=,command="]).split("\n").find(line => /\/Safari\.app\/Contents\/MacOS\/Safari/.test(line));
+      const window = own && hand("windows", own.trim().split(" ")[0]).split("\n").find(Boolean);
+      if (!window) return false;
+      hand("picture", window.split(" ")[0], image);
+      return /consens/i.test(words = hand("text", image));
+    }, 40_000).catch(() => assert.fail("the button opens no page of consens: " + words));
+    console.log("ok   the button opens the page · " + words.replaceAll("\n", " ").slice(0, 200));
   } finally { await new Promise(resolve => service.close(resolve)); }
 } finally {
   clearInterval(pulse);

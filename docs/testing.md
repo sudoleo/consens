@@ -1166,6 +1166,12 @@ Bewegung zwischen zwei Aufnahmen und liest mit, was VoiceOver darin findet. Appl
 zeigen je die andere Sprache. `follow` misst die Zeit ohne jedes Fenster: höchstens 500 ms.
 Die Fensterprobe klickt auf die fotografierten Knöpfe. Die Bildprüfung sucht auf
 jedem Installationsfenster nach der dunklen Kachel und der weißen Marke von consens.
+`mac-download.mjs` öffnet ein DMG mit der Markierung eines Browser-Downloads: erster Start,
+zweiter Start und Update. Der Download muss dabei aus dem Schattenordner von macOS laufen, die
+installierte App aus Programme. Danach folgen dieselbe Version bei der Arbeit und ein neueres Connect.
+Der Job `mac-next` wiederholt das auf macOS 26. `browsers.mjs` schickt dort Safari, Chrome und Firefox mit
+unserem Seitenskript von einer https-Seite zum lokalen Empfänger und zurück. Eine Testseite auf
+`http://127.0.0.1` darf mehr als consens.io und beweist das nicht.
 Nur der lokale Befehl in `docs/connect.md` („Verteilung“) braucht persönliche
 Zugangsdaten. Sein GitHub-Lauf prüft `--check --release` und bleibt ein Testbau.
 
