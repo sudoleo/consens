@@ -347,8 +347,10 @@ test("Windows offers a local folder choice and keeps the selected path local", a
   assert.equal(app.access.places.length, 0);
   const choice = await click({ path: project });
   assert.ok(choice.folder);
-  assert.equal(app.access.places[0].path, fs.realpathSync(project));
-  assert.ok(!JSON.stringify((await server.ask("GET", "/access")).json).includes(project));
+  // Windows has a short name for a long folder as well: both mean this one, and neither leaves the computer.
+  const real = fs.realpathSync.native(project), said = JSON.stringify((await server.ask("GET", "/access")).json);
+  assert.equal(app.access.places[0].path, real);
+  for (const name of [project, real]) assert.ok(!said.includes(JSON.stringify(name).slice(1, -1)));
 });
 
 for (const platform of ["darwin", "win32"]) {
