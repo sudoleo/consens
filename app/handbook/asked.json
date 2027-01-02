@@ -2828,12 +2828,14 @@
   "Nur eine einzelne Datei auf den alten Stand bringen",
   "Eine bestimmte Codezeile kommentieren und zurückschicken",
   "Warum lässt sich eine Datei nicht zurückdrehen?",
+  "Was heißt Zuordnung unklar an einer Datei?",
   "revert what it did to my files",
   "show me the changed lines",
   "roll back the last edit",
   "redo after undoing",
   "restore an earlier version of a document",
-  "how long are old file versions kept"
+  "how long are old file versions kept",
+  "what does authorship unclear mean at a file"
  ],
  "plan-copies": [
   "Zwei Chats am selben Repo, kommen die sich in die Quere?",
