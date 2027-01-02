@@ -1,5 +1,5 @@
 {
-  "sources": "cdc06245ea79",
+  "sources": "70094f405923",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -862,7 +862,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.87dea94cc1b1.js",
+      "src": "/static/dist/app.a575ca4b24b0.js",
       "module": false,
       "defer": true
     }
@@ -990,8 +990,8 @@
     },
     {
       "name": "tasks",
-      "src": "/static/dist/later-tasks.740dc879fc41.js",
-      "style": "/static/dist/later-tasks.1320d442eed8.css"
+      "src": "/static/dist/later-tasks.4c4fd7f0f413.js",
+      "style": "/static/dist/later-tasks.56ccc67457cb.css"
     },
     {
       "name": "github",
@@ -1181,7 +1181,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "472eadd46f29",
+      "hash": "57b6b3777242",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",

@@ -106,6 +106,8 @@
   const uploadOf = ({ attachments: files, metadata }) => (files?.length ? { at: Math.min((metadata.uploaded || 0) + 1, files.length), of: files.length,
     pictures: files.every(file => String(file.mime).startsWith("image/")) } : null);
   const planRun = context => context?.config?.planDevice || planComputer(context?.metadata?.chatId);
+  // The accounts a message is for (connect.js).
+  const signIn = (device, shown) => App.connect?.signIn?.(device, shown);
   function homeSide() {
     const context = registry.visible();
     if (context) {
@@ -2866,7 +2868,7 @@
       text = App.quote.withLines(text);
       App.lineNotes.clear();
     }
-    const item = { key: ++queueSerial, sign_in: App.connect?.signIn?.(planRun(context), shown), text, ...heard({ spoken }), state: "queued", noteId: newNote(), sent: Date.now(), goes: true, ...(now ? { now: true } : {}), ...(files.length ? { files, fileIds, fileNames: available.payload.map(file => file.name), tried: true } : {}),
+    const item = { key: ++queueSerial, sign_in: signIn(planRun(context), shown), text, ...heard({ spoken }), state: "queued", noteId: newNote(), sent: Date.now(), goes: true, ...(now ? { now: true } : {}), ...(files.length ? { files, fileIds, fileNames: available.payload.map(file => file.name), tried: true } : {}),
       ...(afterAnswer ? { afterAnswer: true, tried: true } : {}),
       // Too long for the running response: a question of its own after it.
       ...(quoted && text.length > NOTE_CHARS ? { tried: true } : {}) };
@@ -3074,7 +3076,7 @@
     const context = registry.visible();
     const text = App.reactions.compose(emoji, words);
     if (!text || !canReact(context)) return;
-    const sign_in = App.connect?.signIn?.(planRun(context));
+    const sign_in = signIn(planRun(context));
     const quote = App.reactions.quoteOf(words);
     const { metadata } = context;
     const sent = metadata.reactionNotes ||= {};
@@ -3578,7 +3580,7 @@
       return false;
     }
     // It resolves with the end of the answer. By then any chat can be open.
-    const item = { direct: true, key: ++queueSerial, noteId: newNote(), sign_in: App.connect?.signIn?.(planComputer(chat)), text };
+    const item = { direct: true, key: ++queueSerial, noteId: newNote(), sign_in: signIn(planComputer(chat)), text };
     await resumeMessages(chat, item);
     return item.began === true;
   }
@@ -3587,7 +3589,7 @@
   async function answer(text, answers, out = () => {}) {
     const chat = openChat(), context = registry.visible();
     if (chat && context && registry.isExecuting(context.runId) && !registry.opening()) {
-      const item = { key: ++queueSerial, sign_in: App.connect?.signIn?.(planRun(context)), text, answers, state: "queued", noteId: newNote(), sent: Date.now(), goes: true };
+      const item = { key: ++queueSerial, sign_in: signIn(planRun(context)), text, answers, state: "queued", noteId: newNote(), sent: Date.now(), goes: true };
       rememberDestination(context, item, []);
       queueOf(context).push(item);
       persistQueue(context);
@@ -3598,7 +3600,7 @@
     }
     if (moving()) { App.showPopup?.("Choose this chat’s model again to answer here."); return false; }
     if (!chat || !idleHere(chat)) return false;
-    const item = { direct: true, key: ++queueSerial, noteId: newNote(), sign_in: App.connect?.signIn?.(planComputer(chat)), text, answers, out };
+    const item = { direct: true, key: ++queueSerial, noteId: newNote(), sign_in: signIn(planComputer(chat)), text, answers, out };
     await resumeMessages(chat, item);
     return item.began === true;
   }
@@ -3637,7 +3639,7 @@
   }
   // What an interrupted answer never read comes back without the accounts it was written under: the click to send it names them.
   function vouch(chat, items) {
-    const now = App.connect?.signIn?.(planComputer(chat));
+    const now = signIn(planComputer(chat));
     for (const item of items) item.sign_in ||= now;
   }
   function pausedRow(chat, item, index, active, continuing) {
@@ -6146,7 +6148,7 @@
     // computer, and nobody at consens reviews them.
     const own = isPlanId(settings.model_id) ? App.connect?.entry?.(settings) : null;
     const queued = paused?.item || (!retry && following?.text === draft && following.items[0]);
-    const sign_in = queued ? queued.sign_in || "." : App.connect?.signIn?.(own?.device_id, atClick);
+    const sign_in = queued ? queued.sign_in || "." : signIn(own?.device_id, atClick);
     // A project prompt, upload or token refresh can outlive the visible chat.
     const check = own && own.plan !== "auto" ? App.planChecker?.wish?.(own.plan, own.device_id) ?? null : null;
     const lineup = own && own.plan !== "auto" && App.planReview?.lineup?.();

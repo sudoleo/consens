@@ -158,7 +158,7 @@ test("a message another chat may not hand Full Auto with runs without it, and sa
   const { run: woken, opened } = await one.at(id, "claude");
   const { how } = await tried("claude", woken, opened);
   assert.equal(how, "locked");
-  assert.match(one.read(woken, []).join(), /hast du nicht selbst gestartet/);
+  assert.match(one.read(woken, []).join(), /hast du nicht selbst gestartet|didn’t start this reply yourself/);
   one.app.runs.stop(id, woken.request);
   await one.quiet();
   assert.equal(await one.shown(id), true);

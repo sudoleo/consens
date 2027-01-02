@@ -452,7 +452,7 @@ li > input.project-name-field, li > input.project-name-field:focus {
 }
 .task-changes > svg { flex: none; width: 11px; height: 11px; margin-right: -3px; }
 .task-changes:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
-@media (hover: hover) and (pointer: fine) { .task-changes:hover { background: color-mix(in srgb, var(--ink) 13%, transparent); } }
+@media (hover: hover) and (pointer: fine) { .task-changes:hover { background: color-mix(in srgb, var(--ink) 12%, transparent); } }
 @media (pointer: coarse) { .task-changes::after { content: ""; position: absolute; inset: -6px 0; } }
 .tasks-row > .task-changes { grid-column: 1 / -1; margin: -4px 12px 12px 44px; }
 .tasks-brief .tasks-row > .task-changes { grid-area: 1 / 2; margin: 0 12px 0 0; }
@@ -465,8 +465,8 @@ li > input.project-name-field, li > input.project-name-field:focus {
 .project-entry > .task-changes { grid-column: 1 / -1; margin: 0 12px 11px; }
 .project-entry.is-large > .task-changes { margin: 0 16px 16px; }
 .project-tiles > li > .task-changes { position: absolute; bottom: 14px; left: var(--tile-side); }
-.project-tiles > li:has(> .task-changes) > .project-tile { padding-bottom: 58px; }
-.project-tiles > li:has(> .task-changes) > .project-tile > .project-tile-tasks { min-height: 0; }
+.has-changes > .project-tile { padding-bottom: 58px; }
+.has-changes .project-tile-tasks { min-height: 0; }
 
 /* What a task has shown (order-tasks.js), under its name. */
 .task-pictures { grid-column: 1 / -1; display: flex; gap: var(--space-2); min-width: 0; margin: 0 12px var(--space-3) calc(12px + var(--sign) + var(--sign-gap)); }

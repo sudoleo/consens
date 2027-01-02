@@ -201,6 +201,7 @@
     const waits = projects.chatsOf(project.id).filter(chat => App.taskRows.left(chat.id)).sort((one, other) => time(other.timestamp) - time(one.timestamp))[0];
     item._changes = App.taskRows.changes(item._changes, waits?.id, waits?.title || waits?.query, Boolean(waits));
     if (item._changes && item._changes.parentNode !== item) tile.after(item._changes);
+    item.classList.toggle("has-changes", Boolean(waits));
     label(tile, state ? `${full}, ${App.t(WORDS[state])}` : full);
     say(titleOf(item), name);
     say(more, hint || "");

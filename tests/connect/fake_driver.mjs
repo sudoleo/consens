@@ -450,7 +450,9 @@ export class FakeDriver {
   }
 
   /** With `accounts` it is signed in as a real one: without them nobody notices a page that forgets to name them (api.mjs `bound`). */
-  get account() { return this.accounts && this.id === "chatgpt" && this.signedIn ? { registration: "first" } : undefined; }
+  get account() { return this.given || (this.accounts && this.id === "chatgpt" && this.signedIn ? { registration: "first" } : undefined); }
+
+  set account(given) { this.given = given; }
 
   async look() {
     const base = { detail: "", account: "m…k@g…l.com", plan: this.id === "claude" ? "max" : "plus", usage: [] };

@@ -554,7 +554,8 @@ test("the copy of a task whose result waits for the person rests for as long as 
   const chats = ["Taken", "Undone", "Waits"].map((title) => one.named(title)), folders = chats.map(({ twin }) => twin.folder);
   const there = () => folders.map((folder) => fs.existsSync(folder));
   let round = Date.now();
-  const rests = async (days) => { for (let i = 0; i < chats.length + 1; i += 1) await app.runs.projects.outdated((id) => app.coordination.rests(id), async () => {}, round += days * day); };
+  // One copy is looked at each time, and the next ones soon after it.
+  const rests = async (days) => { for (let i = 0; i < chats.length + 1; i += 1) await app.runs.projects.outdated((id) => app.coordination.rests(id), async () => {}, round += (i ? 0.01 : days) * day); };
   await rests(4);
   assert.deepEqual([there(), chats.map(({ title }) => one.read(`${title}.txt`))], [[true, true, true], [null, null, null]]);
   const ask = (chat, step, body) => browser.send(server, `POST /agent/chats/${chat.id}/${step}`, body);
