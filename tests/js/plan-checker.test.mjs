@@ -456,6 +456,45 @@ describe('a task with consens as its reviewer', () => {
     expect(starts()).toHaveLength(2);
   });
 
+  it.each([['this task', { plan_check_tasks: TASK }], ['automatic checks', { plan_check_confirmed: true }]])('begins once the account\'s settings are here, %s confirmed in them, and only once', async (_, values) => {
+    const { w, draw, calls, starts, settings } = await ran();
+    const arrive = () => w.dispatchEvent(new w.Event('consensio:settings-loaded'));
+    draw();
+    arrive();
+    await rest();
+    expect(calls).toEqual([]);
+    for (const [name, value] of Object.entries(values)) settings.set(name, value);
+    arrive();
+    arrive();
+    await vi.waitFor(() => expect(starts()).toHaveLength(1));
+    arrive();
+    await rest();
+    expect(starts()).toHaveLength(1);
+  });
+
+  it('does not begin twice when the settings arrive during its own press', async () => {
+    const { w, draw, starts, button } = await ran();
+    draw();
+    button().click();
+    w.dispatchEvent(new w.Event('consensio:settings-loaded'));
+    await vi.waitFor(() => expect(starts()).toHaveLength(1));
+    w.dispatchEvent(new w.Event('consensio:settings-loaded'));
+    await rest();
+    expect(starts()).toHaveLength(1);
+  });
+
+  it('begins nothing by itself as the settings arrive: an ordinary answer, one without a reviewer, one nobody confirmed', async () => {
+    for (const settings of [{ plan_check_confirmed: true }, { plan_check_tasks: OTHER }]) {
+      const { w, turn, draw, calls } = await ran(TASK, { settings });
+      if (settings.plan_check_confirmed) turn.agent_settings = { model_id: turn.agent_settings.model_id };
+      draw();
+      w.dispatchEvent(new w.Event('consensio:settings-loaded'));
+      await rest();
+      expect(calls).toEqual([]);
+      ctx.dom.window.close();
+    }
+  });
+
   it('needs no confirmation of its own where automatic checks have one', async () => {
     const { draw, starts, settings } = await ran(TASK, { settings: { plan_check_confirmed: true } });
     draw();

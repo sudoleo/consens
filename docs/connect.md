@@ -2433,6 +2433,8 @@ höchstens 16.000 Zeichen, alle zusammen 600 KB, damit die Liste in eine Antwort
   Anmerkungen). Ein anderes Abo als Verfasser ohne neuen `check` nimmt den Prüfer weg. Die Modelle von consens kosten
   das Tageskontingent, und das gibt nur eine Seite aus: Sie prüfen die neueste Antwort, sobald ihr
   Chat geöffnet wird (`plan-review.js` `arrive`), einmal und ohne die Läufe davor.
+  Kommen die Kontoeinstellungen mit der Zustimmung erst nach dem Chat, beginnt sie mit ihnen
+  (`consensio:settings-loaded`); ein Klick auf der Seite oder in einem anderen Tab stößt hier nichts an.
 - **Nur bei Neuem melden** (`only_news`, nie bei `once`). Einem fälligen Lauf nach dem ersten
   fertigen gibt das Programm das Werkzeug `nothing_new`. Ruft das Modell es auf, trägt der Lauf
   `quiet: true`, und niemand wird benachrichtigt. Ohne den Aufruf wird gemeldet, ebenso wenn der

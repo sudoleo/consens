@@ -951,6 +951,9 @@
   });
   window.addEventListener("consensio:token-budget", () => each(place));
   App.userSettings?.onChange?.([CONFIRMED, READ, TASKS, "plan_checker"], () => each(place));
+  // The confirmation can come after the chat. Only the account's answer begins a
+  // check here: a change on this page or in another tab has one that begins it.
+  window.addEventListener("consensio:settings-loaded", () => each(arrive));
   // `toggle` does not bubble.
   document.addEventListener("toggle", event => { if (event.target.matches?.(".agent-activity")) each(view => { if (App.chatProjects?.handsOut?.(view.turn.plan_chat)) place(view); }); }, true);
 
