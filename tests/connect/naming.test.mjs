@@ -11,7 +11,7 @@ import { ChatGPTSession } from "../../connect/providers/chatgpt.mjs";
 import { FakeDriver } from "./fake_driver.mjs";
 import { computer, FakeServer, frames, newChat, question, tempDir, until } from "./helpers.mjs";
 
-// The program stays at 1.17.19 in this release, while consens also asks for a topic.
+// The program names chats as in 1.17.19, while consens also asks for a topic.
 const rules = JSON.parse(fs.readFileSync("tests/fixtures/connect_titles_1.17.19.json", "utf8"));
 const ASKED = "zeig mir mal kurz wie consens.io aussieht auf nem screenshot";
 const named = (t, options = {}) => computer(t, { ...options, naming: { room: async () => true, ...options.naming } });

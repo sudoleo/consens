@@ -11420,7 +11420,7 @@ browser“/„Hand back“ nach `App.workspaceView.holder`, „Not now“;
 Minuten), Aktivität `agent-activity.js`
 (`askHeads`, „Waiting for you“), `tab-status.js` („Waiting for you“).
 
-**Offene Fragen am Ende einer Antwort** (`leave_questions`, `agent_questions.py`; nur mit Modellen von consens, das Programm 1.17.19 hat das Werkzeug nicht): Der Lauf wartet nicht. Nach dem Ende stehen sie im Eintrag des
+**Offene Fragen am Ende einer Antwort** (`leave_questions`, `agent_questions.py`; nur mit Modellen von consens, das Programm hat das Werkzeug bis 1.17.20 nicht): Der Lauf wartet nicht. Nach dem Ende stehen sie im Eintrag des
 Chats (`agent_questions`, `agent_questions_open` für die Abfrage der Liste, `agent_questions_turn` gegen doppeltes Speichern,
 `agent_questions_settled` für die Wiederholung derselben Nachricht), geschrieben nur in der Transaktion von `write_bookmark`, denn eine
 andere Seite kann inzwischen geantwortet haben. `GET /bookmarks` liefert sie als `questions` und bringt Chats mit offenen jeden
