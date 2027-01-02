@@ -4313,8 +4313,9 @@ die Stufe laufender Chats bleiben wirksam. Ältere Programme verwenden die zulet
 
 Mit `auto_folder: true` in `GET /access` und erlaubtem Gerät auf Stufe `all` steht die Auswahl im
 „+“-Menü (`#attachPlaceOption`). Die Seitenleiste oder der Verlauf zeigt den Ordnernamen mit Symbol.
-Bei engeren Freigaben und älteren Programmen steht der Knopf `#composerAccess` in einem neuen Chat
-neben dem „+“, auf dem Handy und in laufenden Chats oben. Die iPhone-App behält ihr natives „+“-Menü.
+Programme, die Full Auto melden (`full_auto`), zeigen daneben auf jeder Stufe den Knopf `#composerAccess`, denn
+auch dort lässt es sich ausschalten. Bei engeren Freigaben und älteren Programmen ist er der einzige Weg. Er steht in
+einem neuen Chat neben dem „+“, auf dem Handy und in laufenden Chats oben. Die iPhone-App behält ihr natives „+“-Menü.
 `connect-place.js` zeichnet die Ordner und die Auswahl der Stufen. Die Auswahl für eine eigene Kopie
 gibt es nur bei Programmen mit manueller Kopie (`copies: 1`). Bei `copies: 2` entscheidet der Rechner.
 

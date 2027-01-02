@@ -25,7 +25,7 @@ NEWS = "Repariere die Anmeldung zum Newsletter."
 PHOTOS = "Verkleinere die Produktfotos auf der Startseite."
 STARTED = "Ich habe vier Chats gestartet. Ich melde mich, sobald etwas fertig ist."
 SUMMARY = "Die Versandkosten stehen jetzt im Warenkorb, ab 50 € ist der Versand frei."
-DONE = "Damit sind alle vier Aufgaben fertig. Alles ist schon im Projekt."
+DONE = "Damit sind alle vier Aufgaben fertig. Die Versandkosten warten noch auf deine Übernahme."
 
 ROAST = "Schreib einen Text über unsere neue Röstung."
 READ = "Lies den Text zur neuen Röstung gegen."
@@ -111,12 +111,12 @@ def begin_project(page, words):
     to_projects(page)
     page.locator("#projectsPageNew").click()
     expect(page.locator("#projectPageNewTitle")).to_be_visible()
-    # With whole-computer access the folder choice lives in the plus menu.
+    # The folder choice stands on the page and, with whole-computer access, in the plus menu as well.
     page.wait_for_function("() => !document.body.classList.contains('is-paging')")
     page.locator("#attachTrigger").click()
     option = page.locator("#attachPlaceOption")
     expect(option).to_contain_text("Ganzer Computer")
-    expect(page.locator("#composerAccess")).to_have_count(0)
+    expect(page.locator("#composerAccess")).to_contain_text("Ganzer Computer")
     option.click()
     page.locator("#connectPlaceMenu").get_by_text("roesterei-shop", exact=True).click()
     expect(page.locator("#composerAccess")).to_have_text("roesterei-shop")
@@ -196,8 +196,8 @@ def test_the_project_chat_gives_tasks_to_chats_of_their_own(browser, served, vie
     until(lambda: len(letters(page)) == 2)
     assert all("ist fertig" in line for line in letters(page))
     assert page.locator(".thread-ask-bubble:visible").all_inner_texts() == [WISH]
-    # Nobody has to take over what a task made in its own copy.
-    until(lambda: "Versand: 4,90 €" in computer.shop.read_text(encoding="utf-8"))
+    # What a task made in its own copy stays there: nobody has allowed direct changes of this project.
+    assert "Versand" not in computer.shop.read_text(encoding="utf-8")
     until(lambda: len([turn for turn in computer.turns() if turn.get("status") == "pending"]) == 2)
     page.wait_for_timeout(600)
     snap(page, f"projekt-2-verteilt-{tag}")
@@ -271,6 +271,23 @@ def test_the_project_chat_gives_tasks_to_chats_of_their_own(browser, served, vie
     expect(page.locator("#projectPage")).to_be_hidden()
     ended(page, "Was stört dich daran?")
     snap(page, f"projekt-6-reagiert-{tag}")
+    # The result goes into the project with a click in the chat it is from.
+    page.go_back()
+    page.locator(".project-results .project-entry", has_text="Versandkosten im Warenkorb").locator(".project-entry-open").click()
+    opener, panel = page.locator("#connectPanelButton"), page.locator("#connectPanel")
+    snap(page, f"projekt-7-wartet-{tag}")
+    if opener.get_attribute("aria-expanded") == "false":
+        opener.click()
+    waits = panel.get_by_role("button", name="1 Datei noch nicht im Projekt")
+    take = panel.get_by_role("button", name="Ins Projekt übernehmen")
+    expect(waits.or_(take).first).to_be_visible(timeout=20_000)
+    if waits.is_visible():
+        waits.click()
+    expect(take).to_be_visible(timeout=10_000)
+    snap(page, f"projekt-8-uebernehmen-{tag}")
+    assert "Versand" not in computer.shop.read_text(encoding="utf-8")
+    take.click()
+    until(lambda: "Versand: 4,90 €" in computer.shop.read_text(encoding="utf-8"))
     assert page.failures == []
     page.context.close()
 
@@ -338,7 +355,7 @@ def test_a_project_stops_as_a_whole_and_can_be_begun_twice_in_one_folder(browser
     expect(page.locator("#projectPage")).to_be_visible()
     comes(lambda: [line for line in reads(page) if line[0] in "?~"], ["? Auf der Seite steht noch Google Analytics. Nutzt ihr das noch?", "~ Newsletter-Anmeldung reparieren"])
     page.locator("#projectPageMenu").click()
-    expect(menu(page).locator(".bookmark-menu-item")).to_have_text(["In Seitenleiste anheften", "Neuer Chat", "Umbenennen", "Anweisungen", "Alles stoppen", "Projekt löschen"])
+    expect(menu(page).locator(".bookmark-menu-item")).to_have_text(["In Seitenleiste anheften", "Neuer Chat", "Umbenennen", "Anweisungen", "Alles stoppen", "Einrichtungsbefehle", "Projekt löschen"])
     snap(page, f"neues-2-menue-{tag}")
     menu(page).locator('[data-action="stop"]').click()
     comes(lambda: [line for line in reads(page) if line[0] in "?~"], [])
