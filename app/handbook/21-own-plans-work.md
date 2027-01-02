@@ -144,7 +144,7 @@ One plan is enough for [[Have consens check this]]. The menu always says that co
 
 If consens is unavailable, you can choose a ready plan. Otherwise try later or at the time shown. Retry checks the saved chat without repeating the task. Reviewers cannot open the project or run commands. For Git history, ask the answering agent to run git log.
 
-For automatic checks, open [[Reviewers]] in (+) or the model menu. Choose the same plan, another plan or consens. A plan uses its own limit. For attachments, consens receives only file names. Scheduled tasks keep your choice and check availability each run. consens checks when you open the chat. If asked, read the notice and choose [[Enable consens checks]] for this and future runs. If a check cannot start, its reason and retry option stay below the answer even with subtasks folded.
+For automatic checks, open [[Reviewers]] in (+) or the model menu. Choose the same plan, another plan or consens. A plan uses its own limit. For attachments, consens receives only file names. Scheduled tasks keep your choice and check availability each run. consens checks when you open the chat. If asked, read the notice and choose [[Enable automatic consens checks]] for this and future answers. Checking one answer does not turn that on. If a check cannot start, its reason and retry option stay below the answer even with subtasks folded.
 
 [[Quick]] reads the chat and answer. [[Normal]] also reads commands and file changes at the end. [[Thorough]] follows the work and can pause risky steps. The provider can improve its answer once from feedback{% if has.gemini_plan %} (except Gemini){% endif %}.
 

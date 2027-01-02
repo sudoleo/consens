@@ -380,7 +380,8 @@ it.each([[false, false], [true, false], [false, true], [true, true]])('describes
   expect(settings.has('plan_check_confirmed')).toBe(false);
   action.click();
   await vi.waitFor(() => expect(calls).toHaveLength(1));
-  expect(settings.get('plan_check_confirmed')).toBe(true);
+  expect(settings.get('plan_check_read')).toBe(true);
+  expect(settings.has('plan_check_confirmed')).toBe(false);
 });
 
 it('does not offer an own reviewer when the answering plan is signed out', async () => {

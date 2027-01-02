@@ -606,6 +606,67 @@ def test_consens_checks_by_itself_once(browser, phase4_server, view):  # noqa: F
         context.close()
 
 
+@VIEWS
+def test_an_automatic_check_waits_for_its_confirmation(browser, phase4_server, view):  # noqa: F811
+    """The account chose consens before there was a confirmation. Nothing goes out, and the answer says why."""
+    computer = Along(mac())
+    context, page = open_app(browser, phase4_server, computer, view, language="de", before="".join(
+        f"localStorage.setItem('consensio.{key}', '{value}');" for key, value in
+        {"planChecker.v2": "consens", "planCheckerKnown.v1": "consens", "planCheckExplained.v1": "true"}.items()))
+    try:
+        pick(page, ASTRA)
+        open_models(page)
+        expect(page.locator(MENU).locator('[data-picker-level="checker"]')).to_contain_text("Nicht bestätigt")
+        menu_level(page, "checker")
+        expect(page.locator(MENU).locator(".model-picker-checker-note")).to_have_text("Die automatische Prüfung durch consens wartet auf deine Bestätigung.")
+        snap(page, f"41-bestaetigung-menue-{suffix(view)}")
+        close(page)
+        look(page)
+        chat = begin(page)
+        assert carried(page) is None
+        finish(page, computer, chat)
+        enable = page.locator("#agentAnswer").get_by_role("button", name="Automatische consens-Prüfung einschalten", exact=True)
+        expect(enable).to_be_visible()
+        hint = page.locator("#agentAnswer .plan-check-hint")
+        expect(hint).to_have_text("Die automatische Prüfung wartet auf deine Bestätigung. consens erhält den Chat bis hierher und nutzt dein "
+                                  "Tageskontingent. Künftige Antworten gehen dann von selbst an consens.")
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        page.wait_for_timeout(900)
+        assert not computer.asked and not computer.marked
+        snap(page, f"42-bestaetigung-antwort-{suffix(view)}")
+        with page.expect_response(lambda response: response.url.endswith("/agent/connect/reviews")):
+            enable.click()
+        assert len(computer.asked) == 1
+        assert page.evaluate("[App.userSettings.get('plan_check_confirmed'), App.planChecker.source()]") == [True, "consens"]
+    finally:
+        context.close()
+
+
+@VIEWS
+def test_a_confirmed_check_says_why_it_did_not_begin(browser, phase4_server, view):  # noqa: F811
+    computer = Along(mac())
+    state, status = computer.state, {"chatgpt": "busy"}
+    computer.state = lambda: {**state(), "review_status": status}
+    context, page, _ = scene(browser, phase4_server, view, computer, choice="consens")
+    try:
+        finish(page, computer, begin(page))
+        reason = page.locator("#agentAnswer .plan-check-words")
+        expect(reason).to_contain_text("ausgelastet")
+        page.wait_for_timeout(900)
+        snap(page, f"43-ausgelastet-{suffix(view)}")
+        assert not computer.asked
+        status["chatgpt"] = "ready"
+        page.evaluate("App.connect.load({force:true})")
+        again = page.locator("#agentAnswer").get_by_role("button", name="Von consens prüfen lassen", exact=True)
+        expect(again).to_be_visible()
+        assert not computer.asked
+        with page.expect_response(lambda response: response.url.endswith("/agent/connect/reviews")):
+            again.click()
+        assert len(computer.asked) == 1
+    finally:
+        context.close()
+
+
 def test_a_reviewer_that_fails_leaves_the_other_ones_notes(browser, phase4_server):  # noqa: F811
     context, page, computer = scene(browser, phase4_server, DESKTOP, choice="consens")
     try:

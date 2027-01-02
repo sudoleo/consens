@@ -3561,13 +3561,25 @@ unter der Zeile. An einer älteren Antwort oder wenn dort ein anderer Hinweis st
 zeigt ihn der erste Klick, der nächste startet. Das Pfeilmenü nennt ihn sowohl am
 Eintrag „consens“ als auch vor „Mit … KIs prüfen“, unabhängig von der Kontoeinstellung.
 Am Hauptknopf ist er über `aria-describedby` zugeordnet. Ein Fehler ersetzt den Hinweis.
-Das Konto merkt sich mit `plan_check_confirmed` den Start mit sichtbarem Hinweis
-oder die ausdrückliche Bestätigung beim Einrichten der Automatik oder einer
-geplanten Aufgabe. Das Anzeigen der Zeile, ein Prüfergebnis und die Einstellungen
-`plan_check_explained` und `plan_checker_known` genügen dafür nicht.
-Ohne Bestätigung startet beim Öffnen des Chats keine Prüfung. „consens-Prüfung
-einschalten“ bestätigt den Hinweis und startet diese Prüfung mit der gewählten
-Nachbesserung. Die Prüferwahl für normale Chats bleibt unverändert.
+Das Konto merkt sich zweierlei. `plan_check_read` hält fest, dass der Hinweis bei einem
+einzelnen Start zu sehen war: Er entfällt danach, von selbst beginnt deshalb nichts.
+`plan_check_confirmed` ist die ausdrückliche Zustimmung zur Automatik, beim
+Einrichten der Automatik oder einer geplanten Aufgabe oder mit „Automatische
+consens-Prüfung einschalten“ an einer Antwort. Das Anzeigen der Zeile, ein
+Prüfergebnis, `plan_check_read`, `plan_check_explained` und `plan_checker_known`
+genügen dafür nicht. Bis die Einstellungen eines anderen Kontos geladen sind,
+gelten beide als nicht gegeben (`user-settings.js`).
+
+Ist consens als Prüfer gewählt, fehlt aber die Zustimmung, geht nichts hinaus. An der
+frisch beendeten Antwort steht dann, dass die Automatik auf die Bestätigung wartet, mit
+dem Knopf zum Einschalten; auch das Prüfermenü sagt es. Der Knopf startet diese Prüfung
+mit der gewählten Nachbesserung, künftige Antworten gehen dann von selbst an consens. Die
+Prüferwahl für normale Chats bleibt unverändert.
+
+Kann eine bestätigte Automatik beim Absenden oder am Ende nicht prüfen, steht der
+Grund an der Antwort. Die Seite, die gesendet hat, merkt sich die Absicht (`lineup`) und
+versucht es am Ende der Antwort höchstens einmal. Nach dem Neuladen nennt sie nur den
+Grund und den Knopf.
 
 Der Grund für eine ausgebliebene geplante Prüfung steht auch bei eingeklappten
 Unteraufgaben an der Antwort. War die Auslastung vorab bekannt, kann die Prüfung

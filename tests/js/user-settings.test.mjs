@@ -537,6 +537,39 @@ describe("sync with the account", () => {
     expect(server.calls.at(-1).auth).toBe("Bearer token-uid-b");
   });
 
+  it("confirms nothing for the next account before its own settings are there", async () => {
+    const server = fakeServer({ settings: { plan_check_confirmed: true, plan_check_read: true }, revision: 1 });
+    const { window, settings } = boot({ server });
+    await settings.start({ uid: UID, getToken: async () => "t" });
+    expect(settings.get("plan_check_confirmed")).toBe(true);
+    // The sign-in changes before the settings hear of it.
+    window.auth = { currentUser: { uid: OTHER } };
+    expect([settings.get("plan_check_confirmed"), settings.get("plan_check_read")]).toEqual([undefined, undefined]);
+    server.settings = {};
+    server.hold();
+    const ready = settings.start({ uid: OTHER, getToken: async () => "t" });
+    expect(settings.get("plan_check_confirmed")).toBeUndefined();
+    server.release();
+    await ready;
+    expect(settings.get("plan_check_confirmed")).toBeUndefined();
+  });
+
+  it("keeps what the next account confirms while its settings load", async () => {
+    const server = fakeServer({ settings: { plan_check_confirmed: true }, revision: 1 });
+    const { window, settings } = boot({ server });
+    await settings.start({ uid: UID, getToken: async () => "t" });
+    window.auth = { currentUser: { uid: OTHER } };
+    server.settings = {};
+    server.hold();
+    const ready = settings.start({ uid: OTHER, getToken: async () => "t" });
+    settings.set("plan_check_confirmed", true);
+    expect(settings.get("plan_check_confirmed")).toBe(true);
+    server.release();
+    await ready;
+    await settings.flush();
+    expect([settings.get("plan_check_confirmed"), server.settings.plan_check_confirmed]).toEqual([true, true]);
+  });
+
   it("removes the account's settings from this browser on sign-out", async () => {
     const server = fakeServer({ settings: { run_mode: "compare", system_prompt: "Mine." }, revision: 1 });
     const { settings, start, events, local } = open({ server });

@@ -87,7 +87,7 @@ def test_changes_are_checked_setting_by_setting():
 
 
 def test_review_notice_is_confirmed_separately_from_a_completed_check():
-    for key in ("plan_check_explained", "plan_check_confirmed"):
+    for key in ("plan_check_explained", "plan_check_confirmed", "plan_check_read"):
         assert user_settings.validate_changes({key: True}) == ({key: True}, [])
 
 

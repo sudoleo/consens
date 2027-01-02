@@ -177,6 +177,8 @@ class UserSettings(_Strict):
     plan_check_explained: Optional[bool] = None
     # Only an informed start or an explicit choice during setup confirms it.
     plan_check_confirmed: Optional[bool] = None
+    # The terms of one single check were read. Nothing begins by itself for it.
+    plan_check_read: Optional[bool] = None
     # The way to the user's own ChatGPT plan (plan-offer.js, connect-setup.js):
     # the account remembers it, so that neither the offer nor the greeting
     # comes again in the next browser.

@@ -469,7 +469,7 @@ it.each([true, false])('does not infer confirmation from account history (schedu
   draw();
   await rest();
   expect(calls).toEqual([]);
-  expect(button()?.textContent).toContain(scheduled ? 'Enable consens' : 'Have consens');
+  expect(button()?.textContent).toBe('Enable automatic consens checks');
   expect(d.querySelector('.plan-check-hint')?.textContent).toMatch(/chat up to this answer.*daily allowance/i);
   expect(planChecker.agreed('consens')).toBe(false);
   planChecker.turn(true);
@@ -536,4 +536,102 @@ it('keeps the reason when the scheduled computer is missing', async () => {
   draw();
   expect(d.querySelector('.plan-check-words')?.textContent).toMatch(/no longer connected/i);
   expect(calls).toEqual([]);
+});
+
+describe('an automatic check that cannot begin', () => {
+  const answer = (method, path, body) => (method === 'PATCH' ? [200, { review: review({ request_id: body.request_id }), request: { question: 'When?', answer: ANSWER } }]
+    : method === 'POST' ? [202, { review: review({ request_id: body.review_id }) }] : new Promise(() => {}));
+  // The message said nothing of a check: it could not run as it was sent.
+  const ended = async (options = {}, latest = true) => {
+    const it = await boot({ answer, ...options });
+    if (latest) it.d.getElementById('body').id = 'agentAnswerBody';
+    const lineup = it.w.App.planReview.lineup();
+    delete it.turn.agent_settings.check;
+    return { ...it, lineup, hint: () => it.d.querySelector('.plan-check-hint')?.textContent || '', words: () => it.d.querySelector('.plan-check-words')?.textContent || '' };
+  };
+  const old = { settings: { plan_check_confirmed: false, plan_check_explained: true } };
+
+  it.each([true, false])('waits visibly for the confirmation of an account from before (sent on this page: %s)', async here => {
+    const { w, turn, draw, calls, button, settings, hint, lineup } = await ended(old);
+    expect(w.App.planChecker.wish('chatgpt', DEVICE)).toBeNull();
+    w.App.planReview.finished(turn, here ? { lineup } : {});
+    draw();
+    await rest();
+    expect(calls).toEqual([]);
+    expect(button().textContent).toMatch(/enable automatic consens/i);
+    expect(hint()).toMatch(/waiting for your confirmation.*chat up to this answer.*daily allowance.*future answers.*automatically/i);
+    const view = w.App.planChecker.view();
+    expect([view.on, view.words, view.value]).toEqual([false, expect.stringMatching(/confirm/i), expect.stringMatching(/confirm/i)]);
+    button().click();
+    await vi.waitFor(() => expect(calls.length).toBeGreaterThan(0));
+    expect(settings.get('plan_check_confirmed')).toBe(true);
+    const next = { ...turn, id: 'b'.repeat(32), agent_review: undefined };
+    w.App.planReview.finished(next, { lineup: w.App.planReview.lineup() });
+    await vi.waitFor(() => expect(calls.filter(([method, path]) => method === 'PATCH' && path.includes('b'.repeat(32)))).toHaveLength(1));
+  });
+
+  it('keeps one single check apart from the automatic ones', async () => {
+    const { w, turn, draw, starts, button, settings, hint } = await ended({ ...old, access: { chatgpt: true } });
+    draw();
+    expect(button().textContent).toBe('Have consens check this');
+    button().click();
+    await vi.waitFor(() => expect(starts()).toHaveLength(1));
+    expect(settings.get('plan_check_confirmed')).toBe(false);
+    const next = { ...turn, id: 'b'.repeat(32), agent_review: undefined };
+    w.App.planReview.finished(next, { lineup: w.App.planReview.lineup() });
+    w.App.planReview.attach(ctx.document.getElementById('agentAnswerBody'), next, { eligible: true });
+    await rest();
+    expect(starts()).toHaveLength(1);
+    expect(button().textContent).toMatch(/enable automatic consens/i);
+    expect(hint()).toMatch(/future answers/i);
+  });
+
+  it.each([
+    ['busy', { status: 'busy' }, /busy/i],
+    ['unavailable', { status: 'unavailable', preset: 'fast' }, /no reviewer is available/i],
+    ['allowance', { budget: 'out' }, /01:00/],
+  ])('says why and offers the next try: %s', async (_, options, said) => {
+    const { w, turn, draw, calls, starts, state, button, words, lineup } = await ended(options);
+    w.App.planReview.finished(turn, { lineup });
+    draw();
+    await rest();
+    expect(calls).toEqual([]);
+    expect(words()).toMatch(said);
+    if (options.budget) return;
+    state.status = 'ready';
+    await w.App.connect.load({ force: true });
+    draw();
+    await rest();
+    expect(starts()).toHaveLength(0);
+    expect(button().textContent).toMatch(/check.*consens|consens check/i);
+    button().click();
+    await vi.waitFor(() => expect(starts()).toHaveLength(1));
+  });
+
+  it('begins by itself once if the reviewers are free as the answer ends, never again after a refusal', async () => {
+    const { w, turn, draw, starts, state, button, words, lineup } = await ended({ status: 'busy',
+      answer: (method, path, body) => (method === 'POST' ? [429, { code: 'busy' }] : body.code ? [200, { review: null }] : answer(method, path, body)) });
+    state.status = 'ready';
+    await w.App.connect.load({ force: true });
+    w.App.planReview.finished(turn, { lineup });
+    w.App.planReview.finished(turn, { lineup });
+    draw();
+    await vi.waitFor(() => expect(words()).toMatch(/busy/i));
+    w.App.planReview.finished(turn, { lineup });
+    draw();
+    await rest();
+    expect(starts()).toHaveLength(1);
+    expect(button()).not.toBeNull();
+  });
+
+  it('says nothing where no check was meant to run, also if consens is chosen meanwhile', async () => {
+    const { w, turn, draw, calls, button, hint, words, lineup } = await ended({ choice: 'off' });
+    expect(lineup).toBeNull();
+    w.App.planChecker.start('consens');
+    w.App.planReview.finished(turn, { lineup });
+    draw();
+    await rest();
+    expect([calls, hint(), words()]).toEqual([[], '', '']);
+    expect(button().textContent).not.toMatch(/enable|retry/i);
+  });
 });

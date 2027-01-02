@@ -178,7 +178,7 @@ it('writes a check by consens down first, keeps the result with the chat and the
   expect(calls[1][2]).toMatchObject({ review_id: id, written_by: 'chatgpt', request: { answer: ANSWER } });
   expect([running(), hint(), button()]).toEqual([true, '', null]);
   expect(turn.agent_review).toBeUndefined();
-  expect(settings.get('plan_check_confirmed')).toBe(true);
+  expect([settings.get('plan_check_read'), settings.get('plan_check_confirmed')]).toEqual([true, undefined]);
   ended = true;
   await vi.waitFor(() => expect(sent(calls, 'DELETE', `/agent/connect/reviews/${id}`)).toHaveLength(1), { timeout: 5000 });
   const stored = calls.findIndex(([method, , body]) => method === 'PATCH' && body.review);
@@ -186,7 +186,7 @@ it('writes a check by consens down first, keeps the result with the chat and the
   expect(stored).toBeLessThan(calls.findIndex(([method]) => method === 'DELETE'));
   expect(turn.agent_review).toMatchObject({ status: 'succeeded', versions: [{ text: ANSWER }], audit: { claims: [{ anchor: ANSWER }] } });
   expect(w.App.agentReview.render).toHaveBeenLastCalledWith(d.getElementById('body'), turn.agent_review, expect.objectContaining({ reveal: true }));
-  expect([running(), hint(), settings.get('plan_check_confirmed')]).toEqual([false, '', true]);
+  expect([running(), hint(), settings.get('plan_check_confirmed')]).toEqual([false, '', undefined]);
   expect(sent(calls, 'POST', '/agent/connect/reviews')).toHaveLength(1);
   await vi.waitFor(() => expect(w.App.connectKept.renew.mock.calls).toEqual([[turn.plan_chat]]));
 }, 10000);
@@ -576,7 +576,7 @@ it('keeps a result with the chat that was there with the answer to the start', a
   button().click();
   await vi.waitFor(() => expect(sent(calls, 'DELETE', `/agent/connect/reviews/${kept.id}`)).toHaveLength(1), { timeout: 5000 });
   expect(kept.stored).toMatchObject({ status: 'succeeded', request_id: kept.id });
-  expect([turn.agent_review.status, settings.get('plan_check_confirmed')]).toEqual(['succeeded', true]);
+  expect([turn.agent_review.status, settings.get('plan_check_read')]).toEqual(['succeeded', true]);
   expect(sent(calls, 'GET', `/agent/connect/reviews/${kept.id}`)).toHaveLength(0);
 });
 

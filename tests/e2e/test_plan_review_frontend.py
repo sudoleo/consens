@@ -346,7 +346,7 @@ def test_an_older_answer_says_what_goes_out_before_anything_does(browser, phase4
         said = older.locator(".review-message-body")
         expect(older.locator(".plan-check-now")).to_have_text("consens prüft…Stoppen")
         assert len(computer.asked) == 1
-        assert page.evaluate("App.userSettings.get('plan_check_confirmed')")
+        assert page.evaluate("[App.userSettings.get('plan_check_read'), App.userSettings.get('plan_check_confirmed') ?? null]") == [True, None]
         expect(page.locator(".plan-check-hint")).to_have_count(0)
         page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
         page.wait_for_timeout(300)
@@ -974,7 +974,7 @@ def test_older_scheduled_check_waits_for_the_notice(browser, phase4_server, view
     try:
         open_chat(page)
         expect(page.locator("#agentAnswer .tasks-count-words")).to_have_text("1 Sache fertig")
-        enable = press(page, "consens-Prüfung einschalten")
+        enable = press(page, "Automatische consens-Prüfung einschalten")
         expect(enable).to_be_visible()
         hint = page.locator("#agentAnswer .plan-check-hint")
         expect(hint).to_contain_text(HINT)

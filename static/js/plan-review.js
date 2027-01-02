@@ -22,7 +22,8 @@
   // A page can close between "written down" and "started". Until then no
   // other page may call the check lost.
   const ORPHAN_MS = 60000;
-  const EXPLAINED = "plan_check_confirmed";
+  // Reading the terms for one check is no consent to checks that begin by themselves.
+  const CONFIRMED = "plan_check_confirmed", READ = "plan_check_read";
   // The setting says the sentence has been read, not which answer was
   // on screen when it disappeared. Only that turn needs the gap on reload.
   const HINT_TURN = "plan-check-hint-turn";
@@ -262,7 +263,7 @@
 
   function button(plan, check, enable = false) {
     const retry = failed(check) || (check.tried && !plan);
-    const label = enable ? t("Enable consens checks") : retry ? t("Retry check with {provider}", { provider: plan ? nameOf(plan) : "consens" }) : askFor(plan);
+    const label = enable ? t("Enable automatic consens checks") : retry ? t("Retry check with {provider}", { provider: plan ? nameOf(plan) : "consens" }) : askFor(plan);
     const press = node("button", "connect-btn is-small is-light plan-check-press", label);
     press.type = "button";
     press.prepend(markOf(plan));
@@ -271,12 +272,12 @@
       // send to a different provider than the one the person clicked.
       const { item } = offer(check);
       if (item?.state !== "on" || item.plan !== plan) { each(place); return; }
-      const unread = !plan && !explained();
+      const unread = !plan && !(enable ? confirmed() : explained());
       if (unread && !document.getElementById(press.getAttribute("aria-describedby"))) {
         check.told = true;
         each(place);
         announce(HINT);
-      } else if (!(unread && check.told && event.detail > 1)) start(check, item);
+      } else if (!(unread && check.told && event.detail > 1)) start(check, item, enable);
     });
     return press;
   }
@@ -302,7 +303,8 @@
     return both;
   }
 
-  const explained = () => get(EXPLAINED) === true;
+  const confirmed = () => get(CONFIRMED) === true;
+  const explained = () => confirmed() || get(READ) === true;
 
   function stopButton(check) {
     const press = node("button", "connect-link plan-check-stop", t("Stop"));
@@ -341,11 +343,11 @@
     const { item, reason, more } = offer(check);
     check.more = more;
     const disclose = item?.id === "consens" && item.state === "on";
-    const enable = disclose && check.requested === "scheduled" && !explained() && automatic(check)?.state === "on";
+    const enable = disclose && check.requested && !check.tried && !confirmed() && automatic(check)?.state === "on";
     const press = item?.state === "gone" ? chooser(check, item.id) : item && choice(button(item.plan, check, enable), check, more);
-    const words = check.told && disclose ? "" : wordsFor(check, { reason });
-    const hint = !words && disclose && (check.told || !view.body.classList.contains("thread-history-answer-body"))
-      && !explained();
+    const words = enable || (check.told && disclose) ? "" : wordsFor(check, { reason });
+    const hint = enable || (!words && disclose && (check.told || !view.body.classList.contains("thread-history-answer-body"))
+      && !explained());
     return { cells: press ? [press] : [], words, hint, enable };
   }
 
@@ -421,7 +423,9 @@
     if (!words && !said && !keep) { view.hint.remove(); return; }
     view.hint.inert = !words && !said;
     view.hint.className = words ? "plan-check-words" : said ? "plan-check-hint" : "plan-check-space";
-    view.hint.textContent = words || (enable && said ? t("consens receives the chat up to this answer and uses your daily allowance. Future scheduled checks start when you open the chat.") : t(HINT));
+    view.hint.textContent = words || t(!enable ? HINT : view.check.requested === "scheduled" && !App.planChecker.wanted()
+      ? "consens receives the chat up to this answer and uses your daily allowance. Future scheduled checks start when you open the chat."
+      : "Automatic checking is waiting for your confirmation. consens receives the chat up to this answer and uses your daily allowance. Future answers will then go to consens automatically.");
     if (row.nextElementSibling !== view.hint) row.after(view.hint);
   }
 
@@ -604,7 +608,7 @@
       audit: refines ? { feedback: { status: "live" } } : {} }, check.answer);
   }
 
-  async function start(check, item) {
+  async function start(check, item, enable = false) {
     const own = item.plan && { plan: item.plan, model_id: `plan:${item.plan}:${item.model.id}` };
     if (check.starting || going(check) || ["succeeded", "partial"].includes(check.review?.status)) return;
     const asked = generation;
@@ -617,7 +621,7 @@
     }
     if (!agreed) return;
     if (check.requested) check.tried = true;
-    if (!own && !explained()) App.userSettings.set(EXPLAINED, true);
+    if (!own && !(enable ? confirmed() : explained())) App.userSettings.set(enable ? CONFIRMED : READ, true);
     open(check, own);
     const under = [...views.values()].find(view => view.check === check && view.body.isConnected);
     // A refused start must not scroll the answer to an empty verdict.
@@ -646,14 +650,18 @@
   function finished(turn, { chosen = false, lineup } = {}) {
     const planned = turn?.agent_settings?.watch_run?.plan === true && turn.agent_settings.check === "consens";
     const choice = App.userSettings?.chatReviewers?.forChat(turn?.plan_chat);
-    if (!planned && choice && choice.plan_checker !== "consens") return;
+    const wanted = choice ? choice.plan_checker === "consens" : App.planChecker.wanted();
+    if (!planned && choice && !wanted) return;
+    // What could not run as the message was sent is missing in it. This page knows
+    // it was meant to (`lineup`); a page loaded since may only say so, not begin.
+    const meant = planned || lineup || (chosen && lineup === undefined) || turn?.agent_settings?.check === "consens";
     const check = checkOf(turn);
     const since = Date.now() + (App.connectAccess?.ahead?.(check?.device) || 0) - Date.parse(turn?.completed_at || "");
-    if (!check || turn.interim || check.review || check.starting || (planned && check.tried) || turn.agent_review || turn.status !== "completed" || (!chosen && turn.agent_settings?.check !== "consens")
+    if (!check || turn.interim || check.review || check.starting || check.tried || turn.agent_review || turn.status !== "completed" || !(meant || (lineup === undefined && wanted))
       || !text(turn.consensus).trim() || !(chosen || planned || since < FRESH_MS)) return;
     // Keep the intended reviewer and any refusal visible when subtasks fold.
-    if (planned || choice || lineup || get("plan_checker") === "consens") check.requested = planned ? "scheduled" : "once";
-    if (!explained()) return;
+    if (planned || wanted || lineup) check.requested = planned ? "scheduled" : "once";
+    if (!meant || !confirmed()) return;
     if (!(planned || (lineup === undefined ? sourceOf() === "consens" : lineup)) || App.aiConsent.needed()
       || !connect.allowed().includes(check.writer) || connect.isDamaged?.(turn.plan_chat) || automatic(check, lineup || undefined)?.state !== "on") return;
     check.starting = check.tried = true;
@@ -718,7 +726,7 @@
 
   // An answer can finish in the background. The active picker can then
   // belong to an entirely different chat, including a different set of labs.
-  const lineup = () => sourceOf() === "consens" ? App.planChecker.reviewers() : null;
+  const lineup = () => App.planChecker.wanted() ? App.planChecker.reviewers() : null;
 
   async function startConsens(check, id, automatic, asked) {
     let kept;
@@ -918,10 +926,9 @@
     } else each(arrive);
   });
   window.addEventListener("consensio:token-budget", () => each(place));
-  App.userSettings?.onChange?.(EXPLAINED, () => each(place));
-  App.userSettings?.onChange?.("plan_checker", () => each(place));
+  App.userSettings?.onChange?.([CONFIRMED, READ, "plan_checker"], () => each(place));
   // `toggle` does not bubble.
   document.addEventListener("toggle", event => { if (event.target.matches?.(".agent-activity")) each(view => { if (App.chatProjects?.handsOut?.(view.turn.plan_chat)) place(view); }); }, true);
 
-  App.planReview = { notice: HINT, get hint() { return explained() ? "" : HINT; }, refresh: () => each(place), read, sync, attach, finished, lineup, get held() { return views.size; } };
+  App.planReview = { notice: HINT, get confirmed() { return confirmed(); }, refresh: () => each(place), read, sync, attach, finished, lineup, get held() { return views.size; } };
 })();

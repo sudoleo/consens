@@ -27,8 +27,9 @@
   const get = name => App.userSettings?.get?.(name);
   const modelSetting = plan => `plan_checker_${plan}`;
   // What was agreed to, the latest first: switched on again, that one is back.
-  const confirmed = id => SOURCES.includes(id) && (id !== "consens" || !App.planReview.hint);
+  const confirmed = id => SOURCES.includes(id) && (id !== "consens" || App.planReview.confirmed);
   const known = () => String(get(KNOWN) || "").split(",").filter(confirmed);
+  const wanted = () => get(SETTING) === "consens";
   function active() {
     const id = get(SETTING);
     return confirmed(id) ? id : "";
@@ -199,8 +200,8 @@
     // `turns`: the two check each other. With a third plan the first one it finds checks for it, and not the other way round.
     const base = { on, writer: from.name, known: known().length > 0, all, turns: chosen?.id === "other" && otherPlan(otherPlan(from.plan)) === from.plan };
     if (!on) {
-      const words = t("Reviewers off");
-      return { ...base, id: "", state: "off", words, short: words, title: words, value: t("Off") };
+      const waits = wanted(), words = t(waits ? "Automatic checking by consens is waiting for your confirmation." : "Reviewers off");
+      return { ...base, id: "", state: "off", waits: waits && words, words, short: words, title: words, value: t(waits ? "Not confirmed" : "Off") };
     }
     const away = ["away", "limited", "gone"].includes(chosen.state);
     return { ...chosen, ...base, value: away ? t("Not right now") : chosen.model?.label || chosen.name };
@@ -239,7 +240,7 @@
     const choice = chat && App.userSettings?.chatReviewers?.forChat(chat, true);
     if (choice) source = choice[SETTING];
     const device = connect.devices().find(item => item.id === id);
-    if (!source || !device?.check || (choice && source === "consens" && App.planReview.hint)) return null;
+    if (!source || !device?.check || (choice && source === "consens" && !App.planReview.confirmed)) return null;
     const selected = reviewer(source, { plan, device }, { choice });
     // A scheduled task stores who was chosen. Connect decides again on each run.
     if (scheduled ? source !== "consens" && !selected.model : selected.state !== "on") return null;
@@ -267,5 +268,5 @@
   connect?.subscribe?.(redraw);
   for (const name of [SETTING, KNOWN]) App.userSettings?.onChange?.(name, redraw);
 
-  App.planChecker = { view, consensFamilies, reviewers, reviewer, source: active, sources, byHand, start, turn, refines, pickModel, pickDepth, wish, wishes, modelOf, agreed: id => known().includes(id) };
+  App.planChecker = { view, consensFamilies, reviewers, reviewer, source: active, sources, byHand, start, turn, refines, pickModel, pickDepth, wish, wishes, modelOf, wanted, agreed: id => known().includes(id) };
 })();

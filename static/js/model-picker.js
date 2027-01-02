@@ -1460,7 +1460,7 @@
     const running = select.dataset.running === 'true' && RUNNING_NOTE;
     // The other plan turns with the one that answers: said once that is so.
     const turns = checker.turns && window.App.t('When {provider} answers, {writer} checks.', { provider: checker.name, writer: checker.writer });
-    const note = running || (checker.known ? turns : 'It’s best when a different AI checks than the one that answers.');
+    const note = running || checker.waits || (checker.known ? turns : 'It’s best when a different AI checks than the one that answers.');
     if (note) state.menu.append(el('p', 'model-picker-plan-note model-picker-checker-note', note));
     for (const source of checker.all) {
       const chosen = checker.id === source.id;
