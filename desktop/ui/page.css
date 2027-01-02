@@ -13,6 +13,9 @@
 * { box-sizing: border-box; }
 /* The command must wrap the same way before and after the native window grows to fit it. */
 html { overflow-y: auto; scrollbar-gutter: stable both-edges; background: var(--win); }
+/* With a mouse attached, macOS fills that space with a colour of its own on both sides. A bar without width wraps nothing anew either. */
+.mac { scrollbar-gutter: auto; }
+.mac::-webkit-scrollbar { display: none; }
 body { margin: 0; overflow: hidden; color: var(--ink); font-family: "Segoe UI Variable Text", "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; -webkit-user-select: none; user-select: none; cursor: default; }
 .mac body { font-family: -apple-system, BlinkMacSystemFont, sans-serif; }
 button { all: unset; box-sizing: border-box; cursor: default; }

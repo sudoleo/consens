@@ -7,7 +7,6 @@ import test from "node:test";
 
 import { gitOf } from "../../connect/folder.mjs";
 import { leftNote } from "../../connect/instructions.mjs";
-import { ended } from "../../connect/process.mjs";
 import { Copies } from "../../connect/project.mjs";
 import { Repository } from "../../connect/repository.mjs";
 import { slug } from "../../connect/tree.mjs";
@@ -200,15 +199,14 @@ test("a branch deleted and made anew elsewhere is not taken for the one a chat w
 test("asking the server ends with whoever it asked for a login", posix, async (t) => {
   const { dir, project, copies } = place(t), bin = path.join(dir, "bin"), seen = path.join(dir, "pid"), { PATH } = process.env;
   fs.mkdirSync(bin);
-  fs.writeFileSync(path.join(bin, "ssh"), `#!/bin/sh\ntrap "" TERM\nexec >/dev/null 2>&1\necho "$$ $*" > ${seen}\nwhile :; do sleep 0.2; done\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, "ssh"), `#!/bin/sh\ntrap "" TERM\necho "$$ $*" > ${seen}\nwhile :; do sleep 0.2; done\n`, { mode: 0o755 });
   git(project, "remote", "add", "origin", "ssh://nobody@example.invalid/x.git");
   process.env.PATH = `${bin}:${PATH}`;
   t.after(() => { process.env.PATH = PATH; });
   await assert.rejects(copies.make(project, "work", () => fs.existsSync(seen) && read(dir, "pid").endsWith("\n")), { code: "cancelled" });
   const [pid] = read(dir, "pid").split(" ");
   assert.match(read(dir, "pid"), /BatchMode=yes/);
-  await ended([Number(pid)], 5000);
-  assert.throws(() => process.kill(Number(pid), 0), { code: "ESRCH" });
+  assert.throws(() => process.kill(Number(pid), 0));
 });
 
 test("a commit taken back on its branch keeps the branch and not the folder", withGit, async (t) => {

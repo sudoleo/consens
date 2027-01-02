@@ -288,7 +288,10 @@ async function ask(program, pictures, { kind, about = "", press, expect, name = 
     const front = hand("front", 0);
     check(`${name}: the keyboard stays where it was`, front !== String(app.pid), `${before} before, ${front} now, the window is ${app.pid}`);
     const [id, x, y, width, height] = at() || window;
-    hand("picture", id, path.join(pictures, `${name}.png`));
+    const picture = path.join(pictures, `${name}.png`);
+    hand("picture", id, picture);
+    // The folder is chosen in a window of the system.
+    if (!WINDOWS && kind !== "folder") check(`${name}: one colour up to both sides`, hand("edges", picture) === "even");
     if (look) return;
     if (press) {
       hand("click", ...press({ x, y, width, height }));

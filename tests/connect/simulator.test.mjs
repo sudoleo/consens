@@ -287,10 +287,10 @@ test("the AI taps nothing blind after the person had it in their hand", async ()
   one.say({ k: "touch", x: 0.1, y: 0.1, down: true });
   one.say({ k: "touch", x: 0.1, y: 0.1, down: false });
   one.viewer.end();
-  await sleep(20);
-  const before = there.heard().filter(({ t }) => t === "touch").length;
+  const touches = () => there.heard().filter(({ t }) => t === "touch").length;
+  await until(() => touches() === 2);
   assert.match((await call("use_simulator", { steps: [{ do: "tap", ref: "e1" }] })).parts[0], /^The person used the simulator themselves since you last looked, so none of the steps was done/);
-  assert.equal(there.heard().filter(({ t }) => t === "touch").length, before);
+  assert.equal(touches(), 2);
   assert.match((await call("use_simulator", { steps: [{ do: "tap", ref: "e1" }] })).parts[0], /^Done/);
   await there.simulators.quit();
 });
