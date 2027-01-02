@@ -252,10 +252,11 @@
   // The accounts as they stand here at the click: the computer begins nothing under others
   // (connect/providers/index.mjs unlike). Always words: without any the server takes this for a page of before.
   const signIn = (id, shown) => {
+    if (!id) return undefined;
     const plans = deviceById(id, shown)?.providers;
     return `${plans?.chatgpt?.signIn || ""}.${plans?.claude?.subscription || ""}`;
   };
-  const OTHER = /^(chatgpt|claude)_account_(changed|new)$/;
+  const OTHER = /^(\w+)_account_(changed|new)$/;
   const heard = async data => {
     if (OTHER.test(data?.code)) await load({ force: true, afterPairing: true });
     return data;

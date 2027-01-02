@@ -2714,7 +2714,7 @@
     const gone = sentNotes();
     return (Array.isArray(saved) ? saved : [])
       .filter(item => item && typeof item.text === "string" && item.text.trim() && (includeWithdrawn || gone.get(item.noteId || item.id) !== WITHDRAWN))
-      .map(item => ({ key: ++queueSerial, sign_in: item.sign_in || ".", text: item.text, state: ["waiting", "now"].includes(item.state) ? "waiting" : "queued", back: true, waits: 0,
+      .map(item => ({ key: ++queueSerial, sign_in: item.sign_in, text: item.text, state: ["waiting", "now"].includes(item.state) ? "waiting" : "queued", back: true, waits: 0,
         noteId: [item.noteId, item.id].find(id => typeof id === "string" && id) || newNote(),
         ...(Array.isArray(item.spoken) ? heard(item) : {}),
         ...(item.afterAnswer === true ? { afterAnswer: true, tried: true } : {}),
@@ -2965,7 +2965,7 @@
       const words = ids ? { image_text: item.text, file_ids: ids } : { text: item.text };
       posted = true;
       const response = await chatFetch(notesUrl(context), { method: "POST",
-        body: JSON.stringify({ ...words, sign_in: item.sign_in, note_id: item.noteId, ...(item.spoken?.length ? { dictated: true } : {}), ...(item.now ? { now: true } : {}) }),
+        body: JSON.stringify({ ...words, sign_in: item.sign_in || (planRun(context) ? "." : undefined), note_id: item.noteId, ...(item.spoken?.length ? { dictated: true } : {}), ...(item.now ? { now: true } : {}) }),
         headers });
       // Taken, also when the answer that says so breaks off on its way.
       const data = response.ok ? await response.json().catch(() => null) || {} : null;
@@ -6063,7 +6063,7 @@
     // computer, and nobody at consens reviews them.
     const own = isPlanId(settings.model_id) ? App.connect?.entry?.(settings) : null;
     const queued = paused?.item || (!retry && following?.text === draft && following.items[0]);
-    const sign_in = queued ? queued.sign_in : App.connect?.signIn?.(own?.device_id, atClick);
+    const sign_in = queued ? queued.sign_in || "." : App.connect?.signIn?.(own?.device_id, atClick);
     // A project prompt, upload or token refresh can outlive the visible chat.
     const check = own && own.plan !== "auto" ? App.planChecker?.wish?.(own.plan, own.device_id) ?? null : null;
     const lineup = own && own.plan !== "auto" && App.planReview?.lineup?.();
