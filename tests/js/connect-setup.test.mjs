@@ -1290,6 +1290,24 @@ it("a different tab can inspect an open switch without losing or changing the ac
   expect(w.fetch.mock.calls.every(([, init]) => init.method === "GET")).toBe(true);
 });
 
+it("says what a check found when the plan is still no good, and says nothing stale once it is another reason", async () => {
+  const mac = machine({ installs: 4, name: "Studio" });
+  mac.providers.claude = { state: "signed_out", detail: "claude_free" };
+  const { open, button, w, dialog } = await wizard([mac]);
+  const request = w.fetch;
+  w.fetch = (url, init) => (url.endsWith("/providers/claude/check") ? Promise.resolve(Response.json({ state: "signed_out" })) : request(url, init));
+  open({ plan: "claude", device: "mac" });
+  const result = () => dialog().querySelector(".connect-end [role=status]:not([hidden])")?.textContent || "";
+  expect(result()).toBe("");
+  button("Check again").click();
+  await vi.waitFor(() => expect(result()).toContain("Just checked on Studio. Nothing has changed."));
+  mac.providers.claude = { state: "signed_out", detail: "claude_plan_unknown" };
+  button("Check again").click();
+  await vi.waitFor(() => expect(dialog().textContent).toContain("can’t confirm a paid Claude plan"));
+  await vi.waitFor(() => expect(button("Check again")?.disabled).toBe(false));
+  expect(result()).not.toContain("Nothing has changed");
+});
+
 it("a failed check is not a Claude sign-out and a late reply cannot reach another dialog", async () => {
   const mac = machine({ installs: 4 });
   mac.providers.claude = { state: "signed_out", detail: "signed_out" };
@@ -1544,4 +1562,42 @@ it.each(["opened", "busy", "unavailable", "locked", "computer_busy", "unknown"])
     await a.refresh();
     expect(a.primary()).toEqual(["Open again"]);
   }
+});
+
+it("offers the model check in Settings too, where the texts about a task send people", async () => {
+  const mac = machine();
+  Object.assign(mac.providers.claude, { models: [], detail: "claude_models_unconfirmed" });
+  const { document, dialog, calls } = await wizard([mac], { settings: true });
+  document.querySelector(`[data-focus="plan-${mac.id}-claude"]`).click();
+  const reload = [...document.querySelectorAll("#ownPlansSettings .connect-plan-ways button")].find(el => el.textContent === "Reload models");
+  const before = calls.length;
+  reload.click();
+  await vi.waitFor(() => expect(dialog().textContent).toContain("Still not confirmed. Try again in a moment."));
+  expect(calls.length).toBeGreaterThan(before);
+});
+
+it("says what came of each model check, and after the second one how to go on", async () => {
+  const mac = machine();
+  Object.assign(mac.providers.claude, { models: [], detail: "claude_models_unconfirmed" });
+  const { open, document } = await wizard([mac]);
+  const dialog = open({ device: mac.id, plan: "claude" });
+  const reload = async () => {
+    dialog.querySelector("[data-focus=reload-claude]").click();
+    expect(dialog.querySelector("[data-focus=reload-claude]").textContent).toBe("Checking…");
+    await vi.waitFor(() => expect(dialog.querySelector("[data-focus=reload-claude]")?.textContent).not.toBe("Checking…"));
+  };
+  await reload();
+  const result = () => dialog.querySelector(".connect-end [role=status]")?.textContent;
+  expect(result()).toBe("Still not confirmed. Try again in a moment.");
+  expect(dialog.querySelector("code")).toBeNull();
+  await reload();
+  expect(dialog.querySelector(".connect-lead").textContent).toBe("Claude Code still can’t confirm your models. Sign in to Claude once more, then reload the models.");
+  expect(dialog.querySelector("code").textContent).toContain("auth login");
+  expect(result()).toMatch(/^Just checked on .+\. Nothing has changed\.$/);
+  expect(dialog.querySelector(".connect-view").textContent).not.toContain("false");
+  expect(document.activeElement.dataset.focus).toBe("reload-claude");
+  // It works again: nothing of it is left, also for the next time.
+  Object.assign(mac.providers.claude, machine().providers.claude);
+  await reload();
+  expect(dialog.querySelector("code")).toBeNull();
 });

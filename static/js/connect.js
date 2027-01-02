@@ -229,8 +229,7 @@
         return fetch(path, { ...init, body: text });
       };
       const response = await (sign ? App.connectKey.sent({ uid: current.uid, ...sign, body, sign: true }, send) : send(JSON.stringify(body)));
-      const data = await App.readJson(response);
-      if (data?.code === "sign_in_changed") await load({ force: true, afterPairing: true });
+      const data = await heard(await App.readJson(response));
       check();
       if (!response.ok) throw App.httpError(response, data);
       return data;
@@ -250,7 +249,18 @@
   // /connect/d/{device}.
   const base = device => `/connect/d/${encodeURIComponent(device)}`;
   const deviceById = (id, list = state.devices) => list.find(device => device.id === id);
-  const signIn = (id, shown) => deviceById(id, shown)?.providers.chatgpt?.signIn || undefined;
+  // The accounts as they stand here at the click: the computer begins nothing under others
+  // (connect/providers/index.mjs unlike). Always words: without any the server takes this for a page of before.
+  const signIn = (id, shown) => {
+    if (!id) return undefined;
+    const plans = deviceById(id, shown)?.providers;
+    return `${plans?.chatgpt?.signIn || ""}.${plans?.claude?.subscription || ""}`;
+  };
+  const OTHER = /^(\w+)_account_(changed|new)$/;
+  const heard = async data => {
+    if (OTHER.test(data?.code)) await load({ force: true, afterPairing: true });
+    return data;
+  };
   const ask = (device, method, path, body, { sign = false, timeoutMs } = {}) => request(method, base(device) + path,
     body && (/^\/planned(?:\/|$)/.test(path) && (method !== "PATCH" || Object.keys(body).length > 1 || body.enabled !== false && typeof body.project_instructions !== "string") || /\/(?:warm|resume|later|review)$/.test(path)) ? { sign_in: signIn(device), ...body } : body,
     sign ? { device, line: `${method} ${path}` } : null, timeoutMs);
@@ -648,7 +658,7 @@
     if (!model && device && found.available) {
       const status = device.providers[parsed.plan];
       const message = App.connectDetail?.(parsed.plan, status.modelsStale ? "models_stale" : status.detail);
-      return { ...found, available: false, reason: "model", unavailable_reason: message || t("This model is no longer part of your plan.") };
+      return { ...found, available: false, reason: /unconfirmed$/.test(status.detail) ? "missing" : "model", unavailable_reason: message || t("This model is no longer part of your plan.") };
     }
     return found;
   }
@@ -851,11 +861,14 @@
     if (failure?.plan === CONSENS) return helperCard(code, device, failure.cloud);
     const plan = PROVIDERS[failure?.plan] ? failure.plan : "";
     if (!code || (!plan && !device)) return null;
-    if (code === "sign_in_changed") {
-      const account = deviceById(device)?.providers.chatgpt?.account;
-      return { title: t("ChatGPT sign-in changed"), actions: [],
-        body: account ? t("ChatGPT is using {account}. Check the account and send again.", { account })
-          : t("Nothing was sent. Check the ChatGPT account and send again.") };
+    const [, asked, how] = OTHER.exec(code) || [];
+    if (asked) {
+      const fresh = how === "new", account = deviceById(device)?.providers[asked]?.account;
+      const vars = { provider: PROVIDERS[asked].name, account };
+      return { title: t(fresh ? "Check your {provider} account" : "{provider} sign-in changed", vars), actions: [],
+        body: t(!account ? "Nothing was sent. Check the {provider} account, then try again."
+          : fresh ? "Your computer has only just confirmed {account} for {provider}. Check the account, then try again."
+            : "{provider} is now using {account}. Check the account, then try again.", vars) };
     }
     // An automatic request can be refused before a provider has been chosen.
     const provider = PROVIDERS[plan];
@@ -940,6 +953,7 @@
     const direct = ["work-direct", "Work in the project directly"];
     const simple = {
       model_unavailable: ["This model isn’t available in your plan", [other]],
+      claude_models_unconfirmed: ["Claude hasn’t confirmed your models yet", [...again, ["connect:claude", "Show how"], other]],
       account_changed: provider && [t("{provider} may be logged in with another account now", vars), [...again, other], t("This was planned with the account from before, so nothing was sent.")],
       provider_busy: [provider ? t("{provider} is busy right now", vars) : "This model is busy right now", [...again, other]],
       checkout_changed: ["The pull request or local changes could no longer be confirmed. No attempt was used.", []],
@@ -1574,8 +1588,7 @@
 
   function readResponse(response, device, chat = "") {
     const json = async () => {
-      const data = await App.readJson(response);
-      if (data?.code === "sign_in_changed") await load({ force: true, afterPairing: true });
+      const data = await heard(await App.readJson(response));
       // Another window has changed the level: from here on it is this one.
       if (chat && ["access_changed", "project_fixed"].includes(data?.code) && learn(chat, data.project)) App.connectAccess?.settle(chat);
       return readData(data, device);
@@ -1773,7 +1786,7 @@
     isDamaged: id => damaged.has(id),
     isTemporary: id => temporaryChats.has(id), isAside: id => asides.has(id),
     reset() { setAccess("", null); App.connectChats?.clear(); },
-    load, request, ask, inUse, disconnected, signIn,
+    load, request, ask, inUse, disconnected, signIn, heard,
     // Who may check the answers of this plan by itself, as the operator says.
     checks: plan => (Array.isArray(state.checks?.[plan]) ? state.checks[plan] : []),
     // How far a plan may look at the work of an answer, as the operator says.

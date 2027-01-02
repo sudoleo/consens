@@ -209,7 +209,7 @@ def test_sent_account_through_connect(browser, phase4_server):
         first = json.loads(program.stdout.readline())
         row = first["chat"]
         current = first["provider"]
-        computer = SignIns({**device(chatgpt=current), "installs": 4, "sign_in_check": 1}, chats=[{**CHATS[1], "id": row}], turns={
+        computer = SignIns({**device(chatgpt=current, claude=first["claude"]), "installs": 4, "sign_in_check": 1}, chats=[{**CHATS[1], "id": row}], turns={
             row: [turn(1, "Erste Frage", "Antwort")]})
         context, page = open_app(browser, phase4_server, computer)
         try:
@@ -241,6 +241,8 @@ def test_sent_account_through_connect(browser, phase4_server):
             expect(field).to_have_value(words)
             expect(page.locator("#agentPlanCard")).to_contain_text("b…b@example.org")
             shot(page, "zurueckgehalten")
+            # The same words within 450 ms are the second click of a double click (run-registry.js claimStartAction).
+            page.wait_for_timeout(500)
             page.locator("#sendButton").click()
             page.wait_for_function("() => window.delivered.turns === 1", timeout=8000)
         finally:
@@ -260,9 +262,34 @@ def test_claude_confirmed_without_models(browser, phase4_server, view, language)
         expect(dialog).to_contain_text("Du bist bei Claude Code angemeldet" if language == "de" else "You’re signed in to Claude Code")
         expect(dialog.locator("code")).to_have_count(0)
         shot(page, f"modelle-{language}-{suffix(view)}")
+        reload = dialog.locator('[data-focus="reload-claude"]')
+        reload.click()
+        expect(dialog).to_contain_text("Noch nicht bestätigt." if language == "de" else "Still not confirmed.")
+        shot(page, f"modelle-einmal-{language}-{suffix(view)}")
+        reload.click()
+        expect(dialog.locator("code")).to_contain_text("auth login")
+        expect(dialog).not_to_contain_text("false")
+        assert dialog.evaluate("one => one.scrollWidth <= one.clientWidth")
+        shot(page, f"modelle-zweimal-{language}-{suffix(view)}")
         current.update(provider("claude"))
-        dialog.locator('[data-focus="reload-claude"]').click()
+        reload.click()
         expect(dialog).to_have_attribute("data-step", "4")
         assert any(path.endswith("/providers/claude/check") for _, path in computer.calls)
+    finally:
+        context.close()
+
+
+@VIEWS
+def test_a_plan_still_no_good_says_what_the_check_found(browser, phase4_server, view):
+    computer = SignIns({**device(claude=provider("claude", "signed_out", "claude_free")), "installs": 4, "sign_in_check": 1})
+    context, page = open_app(browser, phase4_server, computer, view)
+    try:
+        dialog = open_setup(page, "{device:App.connect.devices()[0].id,plan:'claude'}")
+        result = dialog.locator(".connect-signin-result")
+        expect(result).to_be_hidden()
+        dialog.locator('[data-focus="check-claude"]').click()
+        expect(result).to_have_count(1)
+        expect(result).to_contain_text("Gerade auf MacBook Pro geprüft. Es hat sich nichts geändert.")
+        shot(page, f"abo-geprueft-{suffix(view)}")
     finally:
         context.close()

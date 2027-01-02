@@ -1889,14 +1889,70 @@ def test_computer_sign_in_is_bound_before_relay_even_with_legacy_programs(server
         old = server.client.post(f"/agent/connect/devices/{computer.id}/providers/chatgpt/login", headers=headers())
         assert old.status_code == 409 and "reload" in old.text.lower()
     question = {"model_id": "plan:chatgpt:gpt", "question": "test"}
-    for sent in ({}, {"sign_in": "0" * 24}):
-        rejected = server.ask(computer, "POST", "agent", json={**question, **sent}).result(5)
-        assert rejected.status_code == 409 and rejected.json()["code"] == "sign_in_changed"
+    for sent, code in ((".", "chatgpt_account_new"), ("0" * 24 + ".", "chatgpt_account_changed")):
+        rejected = server.ask(computer, "POST", "agent", json={**question, "sign_in": sent}).result(5)
+        assert rejected.status_code == 409 and rejected.json()["code"] == code
     accepted = server.ask(computer, "POST", "agent", json={**question, "sign_in": tag})
     request, body = computer.request()
     assert json.loads(body)["sign_in"] == tag
     computer.answer(request, {"status": "ok"})
     assert accepted.result(5).status_code == 200
+
+
+def test_claudes_account_is_bound_before_relay_and_a_plan_without_one_is_no_switch(server):
+    """A program that does not compare by itself: what it reported last decides."""
+    known = {"chatgpt": {"state": "ready", "sign_in": "1" * 24, "subscription": "3" * 24},
+             "claude": {"state": "ready", "subscription": "2" * 24}}
+    computer = server.connected(hello={"installs": 2, "providers": known})
+    line = server.hub.get(UID, computer.id)
+    shown = f"{line.providers['chatgpt']['sign_in']}.{'2' * 24}"
+
+    def sent(model="plan:claude:opus", sign_in=shown, path="agent"):
+        return server.ask(computer, "POST", path, json={"model_id": model, "question": "test", "sign_in": sign_in})
+
+    def passes(**how):
+        accepted = sent(**how)
+        request, _ = computer.request()
+        computer.answer(request, {"status": "ok"})
+        return accepted.result(5).status_code == 200
+
+    assert passes()
+    computer.send(t="providers", providers={**known, "claude": {"state": "ready", "subscription": "4" * 24}})
+    until(lambda: line.providers["claude"]["subscription"] == "4" * 24)
+    for model, path in (("plan:claude:opus", "agent"), ("plan:chatgpt:gpt", "agent"), ("plan:claude:opus", "planned")):
+        refused = sent(model=model, path=path).result(5)
+        assert (refused.status_code, refused.json()["code"]) == (409, "claude_account_changed")
+    assert sent(sign_in=shown.split(".")[0] + ".").result(5).json()["code"] == "claude_account_new"
+
+    # Refused or signed out is no other account: the plan gives its own reason where it is used.
+    computer.send(t="providers", providers={**known, "chatgpt": {"state": "error", "detail": "not_eligible"}})
+    until(lambda: line.providers["chatgpt"]["state"] == "error")
+    assert passes()
+    computer.send(t="providers", providers={**known, "chatgpt": {"state": "error", "detail": "not_eligible"}, "claude": {"state": "signed_out"}})
+    until(lambda: line.providers["claude"]["state"] == "signed_out")
+    assert passes()
+
+
+@pytest.mark.parametrize("installs,check", [(2, 0), (5, 1)])
+def test_a_page_of_before_gets_a_hint_it_can_show(server, installs, check):
+    """It names no accounts and has no words for a refusal of this kind. Its chat shows the text of an answer."""
+    known = {"chatgpt": {"state": "signed_out"}, "claude": {"state": "ready", "subscription": "2" * 24}}
+    computer = server.connected(hello={"installs": installs, **({"sign_in_check": 1} if check else {}), "providers": known})
+    message = {"model_id": "plan:claude:opus", "question": "test", "client_request_id": "one"}
+    path = f"/connect/d/{computer.id}/agent"
+    for language, words in (("de", "lade diese Seite neu"), ("en", "reload this page")):
+        hint = server.client.post(path, json={**message, "recover_only": False}, headers={**headers(), "Accept-Language": language})
+        assert hint.status_code == 200 and hint.headers["content-type"].startswith("text/event-stream")
+        frames = [part.split("\n") for part in hint.text.strip().split("\n\n")]
+        assert [name for name, _ in frames] == ["event: delta", "event: error"], "nothing says that an answer began"
+        assert words in frames[0][1] and json.loads(frames[1][1].removeprefix("data: ")) == {"code": "cancelled"}
+    # What waited for the computer takes any event stream for a message that arrived.
+    for where, body in (("agent", message), ("planned", {"text": "test"}), ("chats/warm", {"chat": "1" * 32})):
+        refused = server.ask(computer, "POST", where, json=body).result(5)
+        assert (refused.status_code, refused.json()["code"]) == (409, "page_outdated"), where
+        assert refused.json()["error"] == "consens.io was updated. Reload the page to go on."
+    # A page of now that knows no account is no page of before.
+    assert server.ask(computer, "POST", "agent", json={**message, "sign_in": "."}).result(5).json()["code"] == "claude_account_new"
 
 
 def test_legacy_switch_cannot_pass_a_message_already_on_its_way(server):

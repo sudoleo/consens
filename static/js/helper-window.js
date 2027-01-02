@@ -245,6 +245,7 @@
     const cancelled = turn?.error_code === "cancelled" || helper.code === "cancelled";
     const failed = view.failed && !turn;
     say(parts.note, failed ? App.t("This helper can’t be opened right now. Is your computer on?")
+      : helper.code === "helper_account" ? App.connectHelpers.line(helper, device)
       : card ? [App.t(card.title), App.t(card.body)].join(". ").replace("..", ".") : turn && !answer && !cancelled ? App.t("This helper left no answer.")
         : "");
     parts.note.hidden = !parts.note.textContent;
@@ -487,8 +488,7 @@
       own.mail.unread.set(item.noteId, item);
     } else {
       item.state = status === 200 ? "waiting" : "failed";
-      if (code === "sign_in_changed") item.why = App.connect.card({ code }, { device: own.device }).body;
-      else if (code === "too_many_notes") item.why = App.t("Too many messages waiting.");
+      if (code === "too_many_notes") item.why = App.t("Too many messages waiting.");
       else if (code === "not_possible") item.why = App.t("This helper cannot take messages.");
       else if (status === 409 && !item.why) item.why = App.t("Not sent. Try again.");
     }

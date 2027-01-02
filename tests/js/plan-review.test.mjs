@@ -222,7 +222,7 @@ it('lets go of the answer to the click and follows the other plan like any page'
   button().click();
   await vi.waitFor(() => expect(turn.agent_review?.status).toBe('succeeded'));
   expect(cancel).toHaveBeenCalled();
-  expect(sent(calls, 'POST', REVIEW)[0][2]).toEqual({ model_id: 'plan:claude:m', reasoning_effort: 'default', client_request_id: id, tell_agent: true });
+  expect(sent(calls, 'POST', REVIEW)[0][2]).toEqual({ sign_in: '.', model_id: 'plan:claude:m', reasoning_effort: 'default', client_request_id: id, tell_agent: true });
 });
 
 it.each([
@@ -281,7 +281,7 @@ it('keeps a failed check visible in a folded project and retries only that revie
   retry.click();
   retry.click();
   await vi.waitFor(() => expect(turn.agent_review?.status).toBe('succeeded'));
-  expect(calls).toEqual([['POST', REVIEW, { model_id: 'plan:claude:opus', reasoning_effort: 'default', client_request_id: expect.any(String) }]]);
+  expect(calls).toEqual([['POST', REVIEW, { sign_in: '.', model_id: 'plan:claude:opus', reasoning_effort: 'default', client_request_id: expect.any(String) }]]);
   expect(calls[0][2].client_request_id).not.toBe('failed-check');
   expect(turn.consensus).toBe(ANSWER);
   expect(button()).toBeNull();

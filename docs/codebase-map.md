@@ -6337,7 +6337,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Auftrag hier und dort eingeschaltet ist (`twiceText`). `forget(device, chat)` ruft `connect-chats.js`, wenn
   ein Chat gelöscht wurde.
 - **`plan-tasks.js`** — `App.planTasks.{control, card, targets, runNow, pause,
-  resume, remove, openRun, takeable, takenText, offText, runText, repeats, scheduleOf, scheduleText}`: Aufgaben, die
+  resume, confirm, remove, openRun, takeable, takenText, problemText, runText, repeats, scheduleOf, scheduleText}`: Aufgaben, die
   das eigene Abo zu festen Zeiten auf dem Computer des Nutzers erledigt
   (docs/connect.md, „Über das eigene Abo planen“). Bei gleich gebliebenem
   Datum und gleicher Minute übernimmt der Editor den exakten Einzeltermin.
@@ -15597,15 +15597,18 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   `POST /providers/chatgpt/login` steuert mit `start`, `reopen` und `cancel` einen einzelnen Versuch
   (`pending` mit optionalem `downloading`), während der aktive Zugang weiter für Nachrichten und Limits gilt.
   `query-send.js` hält die Geräteliste beim Klick fest. `agent-chat.js` und `connect-outbox.js`
-  behalten die ChatGPT-Kennung `sign_in` auch bei verzögertem Versand. `connect.js` sendet sie im
-  Nachrichtenkörper vor der Signatur. Relay und `connect/api.mjs` weisen Abweichungen vor Beginn mit
-  `sign_in_changed` zurück. Die Seite lädt den Stand neu und stellt den Entwurf wieder her.
+  behalten die gezeigten Konten (`connect.signIn`: ChatGPT-Anmeldung und Claude-Konto) als `sign_in` auch bei
+  verzögertem Versand. `connect.js` sendet sie im Nachrichtenkörper vor der Signatur. Relay (`_other_account`) und
+  Programm (`recheck`, `unlike` in `connect/providers/index.mjs`) weisen Abweichungen vor Beginn mit
+  `<anbieter>_account_changed` oder `<anbieter>_account_new` zurück. Die Seite lädt den Stand neu (`connect.heard`),
+  nennt Anbieter und Grund und stellt den Entwurf wieder her.
   `connect.fetch` bestimmt bei Antwortwahl und Kürzen das Konto vor der Autorisierung.
   `agreed.mjs` hält die bestätigten Helferkonten für `planned.mjs` und `later.mjs` fest.
   Automatische Fortsetzungen übernehmen die ursprüngliche Zuordnung.
   `runs.mjs` prüft sie vor dem Helferstart. Ohne Bestätigung bleibt die Hauptaufgabe erhalten.
   Bei `claude_models_unconfirmed` bleibt die bestätigte Anmeldung sichtbar, der Dialog
-  fragt über `POST /providers/claude/check` erneut nach den Modellen.
+  fragt über `POST /providers/claude/check` erneut nach den Modellen und nennt das Ergebnis.
+  Nachrichten lehnt `Providers.refusal` mit diesem Code ab, `planned.mjs` und `later.mjs` warten damit.
   `connect-archive.js` lädt die asynchronen Archivzugriffe mit `connect-archive-work` bei Bedarf.
   Benutzer und Sitzung stehen vor dem Nachladen fest.
   Bei Abbruch entwertet `Providers.cancelLogin` den Versuch auch im lokalen Listener.
@@ -17050,6 +17053,8 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   oder gibt ihren Platz ohne die Wartefrist für laufende Modellaufrufe frei. Ab `Runs.dispatch`
   bleibt der laufende Auftrag auch vor der ersten Rückmeldung des Anbieters bestehen.
   `Planned.shown` ordnet Rückfragen des jüngsten Laufs über dessen Chat und Turn-ID zu.
+  `Planned.lacking` nennt den Anbieter, dessen Helfer die Aufgabe ohne bestätigtes Konto nicht nutzen kann;
+  `strayed` merkt ihn am Lauf (`unconfirmed`), `ended` meldet ihn einmal (`news.mjs`, `helper`).
   Nach einem Ordnerwechsel verweist die Liste bis zum Abschluss dieses Laufs noch auf seinen
   Chat. Die Projektanweisungen bleiben an den Chat der Aufgabe gebunden. Die Zuordnung prüft
   `tests/connect/planned_switch.test.mjs`.

@@ -118,7 +118,8 @@
       if (["free_again", "reset_unknown", "not_resumable"].includes(error?.code)) App.connect.load({ force: true });
       App.showPopup?.(App.connectAccess?.unproven(App.connect.chat(id).device, error?.code)
         || (error?.code === "disk_full" && full)
-        || (error?.code === "free_again" ? "The plan is free again. You can continue right away." : "Your computer couldn’t do that. Try again."));
+        || (error?.code === "free_again" ? "The plan is free again. You can continue right away."
+          : App.connect.card?.({ code: error?.code, plan: App.connect.author(id) }, { device: App.connect.chat(id).device })?.title || "Your computer couldn’t do that. Try again."));
     } finally { asking.delete(id); }
   }
   function order(id, turn) {

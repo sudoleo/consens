@@ -3,10 +3,14 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
 
-import { FakeServer, until } from "./helpers.mjs";
-import { HOUR, MORNING, planner } from "./planner.mjs";
+import { FakeServer, newChat, question, until } from "./helpers.mjs";
+import { HOUR, MORNING, OPUS, planner } from "./planner.mjs";
 
 process.env.TZ = "Europe/Berlin";
+
+const DAY = 24 * HOUR;
+const COLOUR = { tasks: [{ title: "Colour", model: "plan:chatgpt:gpt-test", task: "blue" }] };
+const uses = (...calls) => "use " + JSON.stringify(calls);
 
 const kept = (app) => fs.readFileSync(app.planned.file, "utf8");
 
@@ -86,6 +90,8 @@ test("a change of its words confirms no other account, and run now does not eith
   const person = await signing(setup);
   const { json: { task } } = await plan();
   person.id = "b";
+  const early = await change(task.id, { text: "hi again", enabled: true });
+  assert.deepEqual([early.status, early.json.code], [409, "claude_account_changed"], "the page still showed the other account");
   assert.equal((await change(task.id, { text: "hi again", enabled: true })).status, 200);
   const run = await browser.send(server, `POST /planned/${task.id}/run`, { request: "click-1" });
   assert.deepEqual([run.status, run.json.code, drivers.claude.log.length], [409, "account_changed", 0]);
@@ -231,7 +237,7 @@ for (const mode of ["same", "other", "previous order", "signed out"]) {
     assert.equal(drivers.chatgpt.log.length, mode === "same" ? 1 : 0);
     if (mode !== "same") {
       const turn = app.store.findTurn(result.chat, result.runs[0].turn);
-      assert.match(turn.assistant_response, /pause .*resume/i);
+      assert.match(turn.assistant_response, /has not confirmed .*Scheduled/);
       assert.equal((await change(task.id, { enabled: false })).status, 200);
       assert.equal((await change(task.id, { enabled: true })).status, 200);
       go(MORNING + 24 * HOUR);
@@ -239,3 +245,137 @@ for (const mode of ["same", "other", "previous order", "signed out"]) {
     }
   });
 }
+
+/** A task of a program that did not keep whose helpers may work for it, and what consens is told. */
+async function before(t, body) {
+  const server = await FakeServer.open(t, { greeting: { news: true, planned_news: true } });
+  const setup = await planner(t, { server });
+  await signing(setup, "chatgpt");
+  const { json: { task: { id } } } = await setup.plan(body);
+  delete setup.app.planned.find(id).order.who.chatgpt;
+  const news = () => server.said.filter(({ t: about, kind }) => about === "news" && kind !== "over").map(({ kind, chat, task }) => [kind, chat, task?.mail]);
+  const ran = (count) => until(async () => { const found = await setup.only(); return found.runs.length === count && found.runs[0].state === "done" && found; });
+  return { ...setup, id, news, ran, helped: () => setup.drivers.chatgpt.log.length };
+}
+
+test("a helper nobody confirmed is told once, also where only news is wanted, and one click lets it work", async (t) => {
+  const { app, id, go, ran, news, change, helped } = await before(t, { text: "hi there", only_news: true, mail: true });
+  go(MORNING);
+  assert.equal((await ran(1)).helper, "");
+  await until(() => news().length === 1);
+  const version = app.planned.find(id).order;
+  app.planned.find(id).order = Object.freeze({ ...version, text: uses(["delegate", COLOUR], ["nothing_new", {}]) });
+
+  go(MORNING + DAY);
+  const first = await ran(2);
+  assert.deepEqual([first.helper, first.runs[0].helper, first.runs[0].quiet, first.unread, helped()], ["chatgpt", "chatgpt", undefined, true, 0]);
+  await until(() => news().length === 2);
+  assert.deepEqual(news()[1], ["helper", "", true], "it leads to the task, where the button is");
+
+  go(MORNING + 2 * DAY);
+  const second = await ran(3);
+  assert.deepEqual([second.helper, second.runs[0].helper, second.runs[0].quiet, news().length], ["chatgpt", "chatgpt", true, 2], "not with every run again");
+
+  const confirmed = await change(id, { confirm: true });
+  assert.deepEqual([confirmed.status, confirmed.json.task.helper, confirmed.json.task.enabled, confirmed.json.task.next], [200, "", true, second.next]);
+  go(MORNING + 3 * DAY);
+  assert.equal((await ran(4)).runs[0].helper, undefined);
+  assert.equal(helped(), 1);
+});
+
+test("a task that ran once is confirmed and runs again without a new time", async (t) => {
+  const { id, go, ran, news, change, browser, server, helped } = await before(t, { text: uses(["delegate", COLOUR]), when: { every: "once", at: new Date(MORNING).toISOString() } });
+  go(MORNING);
+  const first = await ran(1);
+  assert.deepEqual([first.over, first.helper, helped()], [true, "chatgpt", 0]);
+  await until(() => news().length === 1);
+  assert.equal(news()[0][0], "helper");
+  const confirmed = await change(id, { confirm: true });
+  assert.deepEqual([confirmed.status, confirmed.json.task.helper, confirmed.json.task.over], [200, "", true]);
+  assert.equal((await browser.send(server, `POST /planned/${id}/run`, { request: "click-1" })).status, 202);
+  await ran(2);
+  assert.equal(helped(), 1);
+});
+
+test("the click confirms the helper alone, and only somebody who can be named", async (t) => {
+  const setup = await before(t, { text: uses(["delegate", COLOUR]) });
+  const { id, go, ran, change, only, app } = setup;
+  go(MORNING);
+  await ran(1);
+  const claude = await signing(setup), chatgpt = await signing(setup, "chatgpt");
+  const was = app.planned.find(id).order.who.claude;
+  chatgpt.id = "";
+  await app.providers.refresh("chatgpt");
+  assert.deepEqual([(await change(id, { confirm: true })).json.code, (await only()).helper], ["signed_out", "chatgpt"]);
+  chatgpt.id = "a";
+  claude.id = "b";
+  for (const plan of ["claude", "chatgpt"]) await app.providers.refresh(plan);
+  assert.equal((await change(id, { confirm: true })).status, 200);
+  assert.equal(app.planned.find(id).order.who.claude, was, "whose plan the task itself uses takes its own click");
+});
+
+// Signed in, and the models are not confirmed just now -----------------------------
+
+/** What a look at Claude says: `open.models` are there, or Claude Code has not confirmed them. */
+function models({ app, drivers: { claude: driver } }) {
+  const open = { confirmed: false, looks: 0 }, look = driver.look.bind(driver);
+  driver.look = async () => {
+    open.looks += 1;
+    return { ...await look(), ...(open.confirmed ? {} : { models: [], detail: "claude_models_unconfirmed" }) };
+  };
+  // Each look may ask anew, as it would ten seconds later.
+  const seen = app.providers.seen.bind(app.providers);
+  app.providers.seen = (id) => { app.providers.looked = {}; return seen(id); };
+  return open;
+}
+
+test("models that are not confirmed right now make a run wait, and it begins once they are", async (t) => {
+  const setup = await planner(t);
+  const { app, plan, go, only, settled, drivers } = setup;
+  const { json: { task } } = await plan();
+  const open = models(setup);
+  await app.providers.refresh("claude");
+  go(MORNING);
+  await until(() => app.planned.tasks.get(task.id).waits?.code === "claude_models_unconfirmed");
+  assert.deepEqual([(await only()).runs, drivers.claude.log.length], [[], 0], "no run that failed");
+  const before = open.looks;
+  open.confirmed = true;
+  go(MORNING + 60_000);
+  const done = await settled("done");
+  assert.deepEqual([done.runs.length, drivers.claude.log.length, open.looks > before], [1, 1, true], "it looks again by itself");
+});
+
+test("where that lasts, each run is missed with its reason and the person hears of it once", async (t) => {
+  const server = await FakeServer.open(t, { greeting: { news: true, planned_news: true } });
+  const setup = await planner(t, { server });
+  const { app, plan, go, only, drivers } = setup;
+  const { json: { task } } = await plan();
+  models(setup);
+  await app.providers.refresh("claude");
+  for (const day of [0, 1]) {
+    go(MORNING + day * DAY);
+    await until(() => app.planned.tasks.get(task.id).waits?.code === "claude_models_unconfirmed");
+    go(MORNING + day * DAY + 2 * HOUR + 60_000);
+    await until(async () => (await only()).runs.length === day + 1);
+  }
+  const { runs, enabled, off } = await only();
+  assert.deepEqual([runs.map(({ state, code }) => [state, code]), enabled, off, drivers.claude.log.length],
+    [[["missed", "claude_models_unconfirmed"], ["missed", "claude_models_unconfirmed"]], true, "", 0]);
+  const news = () => server.said.filter(({ t: about }) => about === "news").map(({ kind, chat }) => [kind, chat]);
+  await until(() => news().length);
+  assert.deepEqual(news(), [["missed", ""]]);
+});
+
+test("run now and a message say the same of it, and never that the model is gone", async (t) => {
+  const setup = await planner(t);
+  const { app, server, browser, plan, drivers } = setup;
+  const { json: { task } } = await plan();
+  models(setup);
+  await app.providers.refresh("claude");
+  const run = await browser.send(server, `POST /planned/${task.id}/run`, { request: "click-1" });
+  assert.deepEqual([run.status, run.json.code], [409, "claude_models_unconfirmed"]);
+  const chat = await newChat(server);
+  const asked = await server.ask("POST", "/agent", question(chat, "hi", OPUS));
+  assert.match(JSON.stringify(asked.json ?? asked.frames), /claude_models_unconfirmed/);
+  assert.equal(drivers.claude.log.length, 0);
+});

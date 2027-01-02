@@ -4,8 +4,8 @@
 //
 // The server says which chat and what happened (`done`, `waiting`, `failed`, or
 // `over`: read or answered on another device, so what stands here goes),
-// with an opaque key for a helper question (app/services/push.py). A planned task that was switched off or
-// did not run (`task`) has no chat to open: the click leads to the page
+// with an opaque key for a helper question (app/services/push.py). A planned task that was switched off,
+// did not run or lacks a helper (`task`) has no chat to open: the click leads to the page
 // Scheduled. The chat's title comes from this
 // device: the page keeps the titles of its list in IndexedDB. Without one
 // the notification only says what happened.
@@ -20,7 +20,7 @@
   const PATH = "/app", SCHEDULED = "/app/watches";
   const ICON = "/static/brand/icon-192.png";
   const CHAT = /^[\w-]{1,200}$/;
-  const KINDS = ["done", "waiting", "failed"], TASKS = ["off", "missed", "undecided", "goes_on"];
+  const KINDS = ["done", "waiting", "failed"], TASKS = ["off", "missed", "undecided", "goes_on", "helper"];
   // How long the page's word waits for the server's, and for how long the
   // two are the same news.
   const WAIT_MS = 6000;

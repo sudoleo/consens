@@ -161,9 +161,20 @@ describe("App.connectOutbox", () => {
     }
   });
 
+  it("names no account for a message that an earlier page kept without one", async () => {
+    const base = database(), mac = computer();
+    expect(await boot(base, mac).outbox.put(CHAT, message())).toBe(true);
+    await settle();
+    mac.online = true;
+    const page = boot(base, mac);
+    page.tell({ account: true });
+    await settle(120);
+    expect(mac.begun[0].sign_in).toBe(".");
+  });
+
   it("waits through a reload and goes out once when the computer is back", async () => {
     const base = database(), mac = computer();
-    const sign_in = "a".repeat(24);
+    const sign_in = `${"a".repeat(24)}.${"c".repeat(24)}`;
     expect(await boot(base, mac).outbox.put(CHAT, message(undefined, { sign_in }))).toBe(true);
     await settle();
     expect(mac.asked).toEqual([]);

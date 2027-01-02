@@ -34,7 +34,7 @@ export class Browser {
   at(server, project) {
     const request = (method, target, body, options) => {
       if (method !== "POST") return server.request(method, target, body, options);
-      const asked = target === "/agent" ? { ...body, project } : body;
+      const asked = server.clicked(method, target, target === "/agent" ? { ...body, project } : body);
       return server.request(method, target, this.signNow(`${method} ${target}`, asked), options);
     };
     return Object.assign(Object.create(server), { request, ask: (...given) => request(...given).finish() });
@@ -42,7 +42,7 @@ export class Browser {
 
   async send(server, action, body = {}, more) {
     const [method, path] = action.split(" ");
-    return server.ask(method, path, await this.sign(action, body, more));
+    return server.ask(method, path, await this.sign(action, server.clicked(method, path, body), more));
   }
 
   /** Approved at the computer, as a person does it there. */

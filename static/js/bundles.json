@@ -1166,6 +1166,7 @@
             "open",
             "update",
             "switchAccount",
+            "confirmSwitch",
             "handOver",
             "newPairing"
           ],

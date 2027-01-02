@@ -169,7 +169,7 @@ words: schedule, cron, Automatisierung, geplante Aufgabe, jeden Morgen, regelmä
 needs: own_plans
 [[Scheduled]] → [[New]] and choose the own plan, or ask in the chat. A task has a text, a schedule, a model, a folder and, if wanted, a reviewer. A repeating task can report only when there is news and, in a folder, run only when the last Git commit has changed. Setting one up needs a browser that is allowed on the computer. Up to {{ planned }} tasks per computer.
 
-Beside the latest report in the chat, choose [[Pause schedule]] or [[Resume schedule]]. To resume, check the accounts and use an approved browser while online. Creating or resuming confirms them for helpers too. If a helper lacks confirmation, including on an older task, pause and resume the task.
+Beside the latest report in the chat, choose [[Pause schedule]] or [[Resume schedule]]. To resume, check the accounts and use an approved browser online. If a helper's account is not confirmed, consens says so once: open the task in [[Scheduled]], [[Confirm account]] or, for one that ran once, [[Confirm and run again]].
 
 It runs only while the computer is on and connected; a run missed by more than {{ watch_late_hours }} hours is skipped. If a step needs a yes, it waits {{ ask_minutes }} minutes, but its command can give up sooner. To let it run alone, switch on [[Full auto]] in its chat (not with the Git condition). A change of the main account, folder or access can turn the task off. [[Scheduled]] says why, with the button that helps.
 

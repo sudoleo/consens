@@ -412,7 +412,7 @@
     if (action === "manual" || row.key === "doctor.update_manual") return guide(run, row, node, "Use the original installer or package manager on the computer, then check again.", plan);
     if (plan === "claude" && ["login", "switch"].includes(action)) return guide(run, row, node, "Open Claude Code on this computer and sign in with a paid plan. To change accounts, use /login there.", plan);
     if (plan === "gemini" && action === "switch") return guide(run, row, node, "On this computer, sign out in Antigravity CLI, then sign in with the other account.", plan);
-    if (plan === "chatgpt" && action === "switch" && !await App.confirmConnectSwitch(run.device.name)) return;
+    if (plan === "chatgpt" && action === "switch" && !await App.connectSetup.confirmSwitch(run.device.name)) return;
     await post(run, row.repair, action ? plan : row.id, row.target);
   }
 

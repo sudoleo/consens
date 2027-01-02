@@ -184,7 +184,7 @@
   //   a new chat  title, project_id, servers (its own tools), chat (made already)
   async function put(chatId, message, { separate = false, refused } = {}) {
     const whose = session();
-    const warning = message.device && !message.sign_in && !message.tried && unconfirmed(message.device);
+    const warning = message.device && !message.sign_in?.split(".")[0] && !message.tried && unconfirmed(message.device);
     if (warning) { refused?.(warning); return false; }
     // One with an id was sent as a run of its own already.
     const more = !chatId && !message.id && begunHere && begunHere.at === view() && rowOf(begunHere.key);
@@ -301,7 +301,7 @@
     return { id: has.id, access: lower ? written.access : has.access, ...(!first || has.auto ? { auto: has.auto === true } : {}) };
   }
 
-  const words = (code, item, device) => code === "sign_in_changed" ? connect.card({ code }, { device }).body : App.connectAccess?.unproven(device, code)
+  const words = (code, item, device) => App.connectAccess?.unproven(device, code)
     || connect.card({ code, plan: connect.planOf(item.model_id), device_name: connect.deviceName(device) }, { retry: false, device })?.title || "";
 
   // To the chat, wherever it lives. `said`: a refusal of consens in its own words.
@@ -453,7 +453,7 @@
         // A message queued without a reviewer must still go out without one.
         const check = item.check;
         body = project => {
-          return { ...message, sign_in: item.sign_in, model_id: item.model_id, reasoning_effort: item.reasoning_effort || "default", file_ids: fileIds, timezone: item.timezone || "", ...App.nextMessage?.asked(),
+          return { ...message, sign_in: item.sign_in || ".", model_id: item.model_id, reasoning_effort: item.reasoning_effort || "default", file_ids: fileIds, timezone: item.timezone || "", ...App.nextMessage?.asked(),
             ...(project ? { project, ...(item.own_copy ? { own_copy: true, ...(item.base ? { base: item.base } : {}) } : item.auto_workspace ? { auto_workspace: true } : {}) } : {}), ...(named.length ? { consens_models: named } : {}), ...(images ? { consens_images: true } : {}), ...(cloud ? { consens_cloud: "named" } : {}), ...(check ? { check } : {}) };
         };
       }

@@ -200,7 +200,7 @@ def test_the_answers_stand_side_by_side_until_one_is_taken(browser, phase4_serve
         expect(page.locator("#agentAnswerBody li")).to_have_count(3)
         expect(page.locator("#agentAnswerBody")).not_to_contain_text("Reparieren.")
         expect(page.locator(".agent-model-picker .model-picker-display")).to_contain_text("GPT-5.6 Sol")
-        assert [(id, body) for _, id, body in computer.picked] == [(saved["id"], {"answer": TWO})]
+        assert [(id, body) for _, id, body in computer.picked] == [(saved["id"], {"answer": TWO, "sign_in": "."})]
         shot(page, f"mehrere-genommen-{suffix(view)}")
         # The others stay readable behind the head of the answer.
         page.locator("#agentAnswerActivity > details > summary").first.click()
@@ -621,6 +621,6 @@ def test_pick_keeps_the_account_from_the_click_while_authorizing(browser, phase4
         assert page.evaluate("() => App.connect.devices()[0].providers.chatgpt.signIn") == "b" * 24
         with page.expect_response(re.compile(r"/pick$")):
             page.evaluate("() => window.finishAuthorization()")
-        assert computer.picked[0][2]["sign_in"] == "a" * 24
+        assert computer.picked[0][2]["sign_in"] == "a" * 24 + "."
     finally:
         context.close()

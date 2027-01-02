@@ -309,6 +309,25 @@ test("a taken-back right ends it, one that stands carries it", async (t) => {
   }
 });
 
+test("while Claude Code has not confirmed its models it waits, and goes on by itself once it has", async (t) => {
+  const one = await stopped(t, 60);
+  const look = one.drivers.claude.look.bind(one.drivers.claude);
+  let confirmed = false;
+  one.drivers.claude.look = async () => ({ ...await look(), ...(confirmed ? {} : { models: [], detail: "claude_models_unconfirmed" }) });
+  await one.app.providers.refresh("claude");
+  const seen = one.app.providers.seen.bind(one.app.providers);
+  one.app.providers.seen = (id) => { one.app.providers.looked = {}; return seen(id); };
+  await one.click();
+  // The refill is there, and now the models are what is missing.
+  await until(() => one.app.providers.states.claude.detail === "claude_models_unconfirmed");
+  await sleep(200);
+  const waiting = await one.turns();
+  assert.deepEqual([waiting.length, waiting[0].agent_failure.lapsed, one.drivers.claude.log.length], [1, undefined, 0]);
+  confirmed = true;
+  const turns = await ended(one);
+  assert.equal(turns[1].status, "completed");
+});
+
 test("a question to several models waits for all of their plans", async (t) => {
   const line = await FakeServer.open(t);
   const { server, app, drivers } = await computer(t, { server: line, later: soon });

@@ -61,7 +61,7 @@ it("pauses only the reported task and resumes with the computer's approval and s
   await vi.waitFor(() => expect(control()?.textContent).toBe("Pause schedule"));
   expect(app.connectAccess.ready).toHaveBeenCalledWith("mac");
   expect(app.connectKey.sent).toHaveBeenCalledTimes(1);
-  expect(state.writes[1]).toEqual(["PATCH", `/connect/d/mac/planned/${ID}`, { enabled: true }, "Bearer token"]);
+  expect(state.writes[1]).toEqual(["PATCH", `/connect/d/mac/planned/${ID}`, { sign_in: ".", enabled: true }, "Bearer token"]);
   expect(state.tasks[0].enabled).toBe(true);
 });
 

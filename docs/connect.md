@@ -351,13 +351,22 @@ providers: {claude: Provider, chatgpt: Provider, gemini: Provider}}`
   Auch Fortsetzen, Wiederholen, parallele Antworten, Automatik, Nebenchat und Gegenprüfungen zählen.
   Bei Antwortauswahl und Kürzen erfasst `connect.fetch` die Anmeldung vor der Browserautorisierung.
   Eine reine Pause und reine Projektanweisungen enthalten kein zusätzliches Kontofeld.
-  Bei Abweichung oder fehlender Kennung trotz aktiver Anmeldung folgt `409 sign_in_changed`.
+  `connect.signIn` nennt beide Konten in einem Wort, `<sign_in von ChatGPT>.<subscription von Claude>`.
+  Was die Seite nicht kennt, bleibt darin leer. Vor dem Vergleich fragt das Programm nach, sobald die
+  Anmeldedateien sich geändert haben. Ein Wechsel im Terminal zählt damit auch, bevor ihn jemand bemerkt hat.
+  `chatgpt_account_changed` und `claude_account_changed` (409) bedeuten ein anderes Konto,
+  `chatgpt_account_new` und `claude_account_new` eines, das erst nach dem Klick bestätigt wurde.
+  Ist ein Konto gerade abgemeldet oder abgelehnt, ist das kein Wechsel: Wer dieses Abo fragt, bekommt dessen
+  eigenen Grund. Alle erlaubten Abos zählen, auch wenn nur ein Helfer sie später nutzen könnte.
   Der Entwurf bleibt erhalten. Erneut senden ist eine neue Wahl. `recover_only` liest nur.
   Helfer übernehmen den Stand ihres Auftrags. Beim Anlegen und Fortsetzen einer geplanten
   Aufgabe werden auch die Identitäten der für Helfer verfügbaren Anbieter lokal festgehalten.
   Fehlt eine passende Bestätigung, auch bei älteren Aufgaben, entfällt nur dieser Helfer.
-  Nach Prüfung der Konten die Aufgabe pausieren und fortsetzen. Eine Textänderung genügt
-  dafür nicht. Beim Fortsetzen nach einem Limit gilt für Helfer die Zuordnung beim Klick,
+  Der Lauf und die Aufgabe tragen dann `helper` mit dem Anbieter. Beim ersten Mal geht die Meldung `helper`
+  hinaus, auch wenn der Lauf „nichts Neues“ sagt. Unter „Geplant“ nennt die Aufgabe danach Konto und Grund.
+  „Konto bestätigen“ (`PATCH {confirm: true}`) gilt ab dem nächsten Lauf. Eine einmalige Aufgabe läuft nach
+  „Bestätigen und erneut ausführen“ gleich noch einmal. Das eigene Konto der Aufgabe ändert dieser Klick nicht.
+  Pausieren und fortsetzen oder ein neuer Termin bestätigen es ebenso, eine Textänderung nicht. Beim Fortsetzen nach einem Limit gilt für Helfer die Zuordnung beim Klick,
   bei automatischer Fortsetzung die der ursprünglichen Nachricht. Bei gespeicherten Aufgaben und automatischen
   Fortsetzungen gilt die Zustimmung zum bestätigten Workspace. Damit bleibt eine Erneuerung
   derselben Anmeldung möglich. Verbrauch und Sperrfrist werden lokal je Identität aufbewahrt.
@@ -369,12 +378,17 @@ providers: {claude: Provider, chatgpt: Provider, gemini: Provider}}`
   eine sichere Zuordnung zum angemeldeten Konto, bleibt der Entwurf zum späteren Senden
   im Feld. Der abschließende Vergleich am Rechner wird ausdrücklich durch `sign_in_check: 1`
   gemeldet. Eine alte Seite ohne Kennung muss vor dem Senden neu geladen werden.
+  Sie kennt dafür keinen Fehlercode, deshalb bekommt ihre Nachricht den Hinweis als Text einer
+  sofort beendeten Antwort (`connect_relay.outdated`); alles andere erhält `409 page_outdated`.
 - `plan`: kurzes Wort (`max`, `plus`) oder leer
 - `models`: `[{id, label, efforts: [..], default}]`, höchstens 30
 - Nach dem Anmelden liest das Programm Zustand und Modelle zusammen neu. Solange es darauf wartet, bleibt
   `signing_in` sichtbar. Eine verspätete Antwort von davor zählt nicht. Auch bei `ready` kann die Liste leer
   sein. `claude_models_unconfirmed` bedeutet, dass Claude Code die Anmeldung bestätigt hat,
-  die Modelle aber noch nicht feststehen. „Modelle neu laden“ fragt Claude Code erneut.
+  die Modelle aber noch nicht feststehen. Das ist vorübergehend und sagt nichts über ein Modell:
+  Nachrichten lehnt das Programm mit diesem Code ab, geplante Aufgaben und „Später fortsetzen“
+  warten damit. „Modelle neu laden“ fragt Claude Code erneut und sagt, was herauskam; nach der
+  zweiten erfolglosen Prüfung zeigt der Dialog die erneute Anmeldung.
   Bei einem vorübergehenden Abruffehler bleibt die letzte bestätigte Liste desselben Kontos
   mit `models_stale: true` erhalten. Bei einer leeren oder veralteten Liste prüft das Programm auf
   Nachfrage schon nach zehn Sekunden erneut.
@@ -1758,7 +1772,7 @@ Die tägliche Durchsicht (`memory_review.py`) sieht Chats auf dem Rechner weiter
 Antworten fallen weg (`known: false`), dann gilt der gespeicherte Turn.
 
 Fehler als `{error, code}`, Codes: `device_offline | signed_out | limit_reached |
-not_eligible | model_unavailable | provider_busy | provider_error | program_error |
+not_eligible | model_unavailable | claude_models_unconfirmed | provider_busy | provider_error | program_error |
 sandbox_unavailable | busy | cancelled | interrupted | session_uncertain | checkout_changed | update_required |
 too_large | disk_full | folder_gone | copy_large | base_gone | base_unfit | setup_failed | copy_incomplete | review_unreadable | hold_timeout |
 program_outdated | declined | cut_short | account_changed | helper_account | task_changed | clock_changed | source_unreadable | source_overtaken | too_late`, bei einem Helfer von consens auch
@@ -2374,7 +2388,7 @@ höchstens 16.000 Zeichen, alle zusammen 600 KB, damit die Liste in eine Antwort
 - **Wen sie erreicht.** Die Geräte des Nutzers immer, E-Mail und Telegram nach `mail` und
   `telegram` (ab Werk an, bei Läufen mehrmals am Tag aus, nie nach „Jetzt ausführen“):
   [Mitteilungen](#mitteilungen).
-- **Ein Lauf** ist `{at, due, state, code, text, resets_at, chat, turn, check?, objections?, unchecked?, quiet?}`, `state`
+- **Ein Lauf** ist `{at, due, state, code, text, resets_at, chat, turn, check?, objections?, unchecked?, quiet?, helper?}`, `state`
   `running | needs | done | failed | stopped | missed`. Der Turn trägt
   `agent_settings.planned = {task, due}`.
 - **Vorbereiten im Chat.** `prepare_schedule` (`connect/planned_tool.mjs`) legt nichts an: Es
@@ -6595,9 +6609,10 @@ im Log. Unlesbares übergeht er, mehr als 120 je Minute auch.
   Frage steht noch offen, die Antwort hat noch niemand gesehen). Dasselbe gilt für das, was
   gleich nach dem Start geschieht. Ist der Computer aus, kommt nichts.
 
-**Eine Aufgabe für das eigene Abo** hat vier Arten mehr, alle mit leerem `chat`: `off` (sie wurde von selbst
+**Eine Aufgabe für das eigene Abo** hat fünf Arten mehr, alle mit leerem `chat`: `off` (sie wurde von selbst
 abgeschaltet, mehrere zugleich sind eine Meldung), `missed` (eine einmalige lief nicht), `undecided` und `goes_on`
-(sie lief nicht, weil in ihrem Chat [etwas offen ist](#was-von-selbst-beginnt)). Trägt `welcome` `planned_news: true`, kommt `task: {run, mail, telegram}` mit: `run` macht
+(sie lief nicht, weil in ihrem Chat [etwas offen ist](#was-von-selbst-beginnt)) und `helper` (ein Helfer fehlte, weil sein
+Konto für die Aufgabe nicht bestätigt ist; einmal statt der Meldung des Laufs). Trägt `welcome` `planned_news: true`, kommt `task: {run, mail, telegram}` mit: `run` macht
 aus einer wiederholten Meldung keine zweite, die beiden Schalter sagen, ob sie auch als E-Mail und
 bei Telegram ankommen soll. `app/services/planned_news.py` legt dafür Versandaufträge in die Outbox,
 höchstens 100 am Tag je Konto. Die Nachricht nennt den Computer, was geschah, und den Link zum

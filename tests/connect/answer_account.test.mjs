@@ -16,7 +16,8 @@ async function setup(t, provider, model_id, options) {
   driver.log = { push: ({ text }) => sent.push({ by: person.id, text }) };
   const chat = await newChat(server);
   const ask = async (text, more) => {
-    const { data } = (await server.ask("POST", "/agent", question(chat, text, { model_id, ...more }))).frames.at(-1);
+    const reply = await server.ask("POST", "/agent", question(chat, text, { model_id, ...more }));
+    const data = reply.frames.at(-1)?.data || reply.json;
     return data.code || data.turn?.status;
   };
   return { app, server, chat, driver, person, ask, sent };
@@ -62,6 +63,11 @@ for (const [text, status] of [["comparison", "completed"], ["comparison signedou
 
 for (const [provider, model] of [["claude", "plan:claude:opus"], ["chatgpt", "plan:chatgpt:gpt-test"]]) {
   const start = t => setup(t, provider, model);
+  // For Claude the page names the account it shows, so a message only leaves once it shows the one that is there.
+  const switched = async (app, person, id) => {
+    Object.assign(person, { id, mark: 1 });
+    if (provider === "claude") await app.providers.look(provider);
+  };
 
   for (const kind of ["review", "naming", "suggesting", "shorten"]) {
     test(`${provider} checks the account at handoff for ${kind} even with unchanged marks`, async t => {
@@ -196,7 +202,7 @@ for (const [provider, model] of [["claude", "plan:claude:opus"], ["chatgpt", "pl
     Object.assign(person, { id: "b", mark: 1 });
     await app.providers.look(provider);
     stopped.resolve();
-    assert.equal(await pending, "interrupted");
+    assert.equal(await pending, provider === "claude" ? "claude_account_changed" : "interrupted");
     assert.deepEqual(sent, []);
   });
 
@@ -225,7 +231,7 @@ for (const [provider, model] of [["claude", "plan:claude:opus"], ["chatgpt", "pl
   for (const [initial, path, fixed] of [["a", ""], ["a", "b"], ["a", "ba"], ["b", "c"], ["a", "b", true]]) {
     test(`${provider} waits in line at ${initial}, then ${path || "no change"}${fixed ? " with unchanged marks" : ""}`, async t => {
       const { app, chat, person, ask, sent } = await start(t);
-      if (initial === "b") Object.assign(person, { id: initial, mark: 1 });
+      if (initial === "b") await switched(app, person, initial);
       const { slots } = app.runs;
       const hold = t.mock.method(slots, "takes", () => false);
       const pending = ask("queued");
@@ -255,7 +261,7 @@ for (const [provider, model] of [["claude", "plan:claude:opus"], ["chatgpt", "pl
         if (owner === "b") {
           person.id = "a";
           await app.providers.look(provider);
-          Object.assign(person, { id: "b", mark: 1 });
+          await switched(app, person, "b");
         }
         sent.length = 0;
         const open = driver.open.bind(driver);
@@ -300,7 +306,7 @@ for (const [provider, model] of [["claude", "plan:claude:opus"], ["chatgpt", "pl
   for (const next of ["b", "a", "c"]) {
     test(`${provider} helper for b opens at ${next} after the program touches its files`, async t => {
       const { app, driver, person, ask, sent } = await start(t);
-      Object.assign(person, { id: "b", mark: 1 });
+      await switched(app, person, "b");
       driver.before = () => {
         if (sent.length) person.id = next;
         person.mark += 1;
@@ -315,7 +321,7 @@ for (const [provider, model] of [["claude", "plan:claude:opus"], ["chatgpt", "pl
     test(`${provider} automatic continuation after a limit at ${initial}, now ${next}`, async t => {
       const { app, chat, driver, person, ask, sent } = await start(t);
       app.later.order(true, "en");
-      if (initial === "b") Object.assign(person, { id: "b", mark: 1 });
+      if (initial === "b") await switched(app, person, "b");
       const open = driver.open.bind(driver);
       driver.open = async options => {
         const session = await open(options);

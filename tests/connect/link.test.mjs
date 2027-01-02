@@ -340,7 +340,7 @@ test("the message in flight belongs to the sign-in shown when sent, including af
     { ...message, model_id: "plan:auto" }, { ...message, models: [{ model_id: message.model_id }] }]) {
     const result = await server.ask("POST", "/agent", body);
     assert.equal(result.status, 409);
-    assert.equal(result.json.code, "sign_in_changed");
+    assert.equal(result.json.code, body.sign_in ? "chatgpt_account_changed" : "chatgpt_account_new");
     assert.equal(result.json.recoverable, false);
   }
   const base = `/agent/chats/${chat}`;
@@ -349,11 +349,11 @@ test("the message in flight belongs to the sign-in shown when sent, including af
     ["POST", base + "/git/review"], ["POST", base + "/later"], ["POST", base + "/shorten"],
     ["POST", "/planned"], ["PATCH", "/planned/" + id], ["POST", "/planned/" + id + "/run"]]) {
     const reply = await server.ask(method, path, message);
-    assert.equal(reply.json.code, "sign_in_changed", path);
+    assert.equal(reply.json.code, "chatgpt_account_changed", path);
   }
   for (const change of [{ enabled: false, text: "new" }, { project_instructions: "guide", enabled: true }]) {
     const reply = await server.ask("PATCH", "/planned/" + id, { ...change, sign_in: message.sign_in });
-    assert.equal(reply.json.code, "sign_in_changed");
+    assert.equal(reply.json.code, "chatgpt_account_changed");
   }
   assert.equal(app.store.get(chat).turn_count, 0);
   assert.equal(driver.log.length, 0);

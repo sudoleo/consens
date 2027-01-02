@@ -26,6 +26,7 @@ from starlette.responses import Response
 
 from app.api.routers import agent, chat
 from app.core import config as cfg, i18n
+from app.core.i18n_middleware import request_language
 from app.core.observability import safe_exception
 from app.core.rate_limit import (
     RATE_LIMITED_CODE, ApiUidRateLimitExceeded, api_uid_limiter, client_ip_key, limiter, rate_limit_message,
@@ -52,7 +53,7 @@ from app.services.connect_memory import connect_memory
 from app.services.connect_hub import (
     DEAD_SECONDS, HEARTBEAT_SECONDS, PROTOCOL, SEND_SECONDS, Line, LineError, Pace, hub, most_lines, parse,
 )
-from app.services.connect_relay import REFUSALS, RelayResponse, collected, failure, refusal, refusal_headers, until_gone
+from app.services.connect_relay import REFUSALS, RelayResponse, collected, failure, outdated, refusal, refusal_headers, until_gone
 from app.services.connect_review import reviewer_ids
 from app.services.llm.agent_client import default_agent_model_id
 from app.services.llm.credentials import openrouter_api_key, resolve_developer_api_keys
@@ -163,6 +164,21 @@ def _legacy_registration(line, said, previous):
     if old.get("subscription") == current.get("subscription") and old.get("account") == current.get("account"):
         current["sign_in"] = old.get("sign_in")
     current["sign_in"] = current.get("sign_in") or secrets.token_hex(12)
+
+
+def _other_account(line, providers, shown):
+    """"" or why a message waits: the accounts of the page at the click, "<sign-in to ChatGPT>.<account of
+    Claude>", against those of this line. The same rule as in connect/providers/index.mjs (unlike), for
+    programs that do not compare by themselves."""
+    then = (shown if isinstance(shown, str) else "").split(".")
+    codes = []
+    for place, (plan, field) in enumerate((("chatgpt", "sign_in"), ("claude", "subscription"))):
+        now = line.providers.get(plan, {}).get(field) if plan in providers else None
+        before = then[place] if place < len(then) else ""
+        if (now and now != before) or (plan == "chatgpt" and line.changing and plan in providers):
+            codes.append(f"{plan}_account_{'changed' if before else 'new'}")
+    return min(codes, key=lambda code: code.endswith("new"), default="")
+
 
 # The computer balances the user's own plans (connect/balancer.mjs).
 _PLAN_AUTO = "plan:auto"
@@ -1513,11 +1529,18 @@ async def pass_through(request: Request, device_id: str, path: str):
         elif route.pattern == "agent" and fields.get("recover_only") is True:
             placing = False
     if placing:
-        tag = line.providers.get("chatgpt", {}).get("sign_in") if "chatgpt" in providers else None
-        if line.changing or fields.get("sign_in") != tag:
+        code = _other_account(line, providers, fields.get("sign_in"))
+        if code and "sign_in" not in fields:
+            code = "page_outdated"
+        if code:
             if allowed:
                 _withdraw(uid, device_id, allowed, over=False)
-            return refuse("sign_in_changed")
+            # Only the chat itself says that it is not looking for an earlier answer. What waits for the
+            # computer leaves it out and would take an event stream for a message that arrived.
+            if code == "page_outdated" and route.pattern == "agent" and fields.get("recover_only") is False:
+                log(f"200:{code}")
+                return outdated(request_language(request))
+            return refuse(code)
         line.placing += 1
     exchange = None
     gone = asyncio.ensure_future(until_gone(request.receive))

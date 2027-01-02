@@ -583,6 +583,15 @@ describe('the card of a message that stopped', () => {
     expect([out.title, out.actions[0][0]]).toEqual([`${name} is signed out`, `connect:${plan}`]);
   });
 
+  it('says of models Claude has not confirmed yet that they are to be tried again, and where to look at it', async () => {
+    const { connect } = await boot();
+    const waits = card(connect, 'claude_models_unconfirmed');
+    expect(waits.title).toBe('Claude hasn’t confirmed your models yet');
+    expect(waits.actions.slice(0, 2).map(([name]) => name)).toEqual(['retry', 'connect:claude']);
+    Object.assign(connect.devices()[0].providers.claude, { state: 'ready', models: [], detail: 'claude_models_unconfirmed' });
+    expect(connect.sendBlocker(`plan:claude:m1#${DEVICE}`)).toMatchObject({ action: 'connect:claude', label: 'Show how', message: expect.not.stringMatching(/part of your plan/) });
+  });
+
   it('lets an answer that had begun go on instead of asking a second time', async () => {
     const { connect } = await boot();
     const first = (code, more) => card(connect, code, { resumable: true, ...more }).actions[0][0];
@@ -1097,19 +1106,44 @@ it("reports sign-in outcomes separately and explains plan errors without claimin
 it.each(["shorten", "turns/turn/pick"])("captures the account before fetching authorization for %s", async path => {
   const mac = computer();
   mac.providers.chatgpt.sign_in = "a".repeat(24);
+  mac.providers.claude.subscription = "c".repeat(24);
   const { w, connect, calls } = await boot([mac]);
   const wait = Promise.withResolvers();
   w.auth.currentUser.getIdToken = vi.fn(() => wait.promise);
   const response = connect.fetch(`/agent/chats/${OWN}/${path}`, { method: "POST", auth: true, body: "{}" });
   expect(w.auth.currentUser.getIdToken).toHaveBeenCalledOnce();
   mac.providers.chatgpt.sign_in = "b".repeat(24);
+  mac.providers.claude.subscription = "d".repeat(24);
   w.auth.currentUser.getIdToken = async () => "fresh";
   await connect.load({ force: true });
   wait.resolve("first");
   await response;
   const { options } = calls.find(call => call.method === "POST");
   expect(options.headers.Authorization).toBe("Bearer first");
-  expect(JSON.parse(options.body).sign_in).toBe("a".repeat(24));
+  expect(JSON.parse(options.body).sign_in).toBe(`${"a".repeat(24)}.${"c".repeat(24)}`);
+});
+
+it("names the plan and why nothing went out: another account, or one that is only known now", async () => {
+  const mac = computer();
+  for (const [plan, letter] of [["chatgpt", "a"], ["claude", "c"]]) Object.assign(mac.providers[plan], { account: `${letter}…@example.org` });
+  const { w, connect, calls } = await boot([mac]);
+  const card = code => connect.card({ code }, { device: DEVICE, unsent: true });
+  expect(card("claude_account_changed")).toMatchObject({ title: "Claude sign-in changed",
+    body: "Claude is now using c…@example.org. Check the account, then try again. Your message is back in the field." });
+  expect(card("chatgpt_account_new")).toMatchObject({ title: "Check your ChatGPT account",
+    body: "Your computer has only just confirmed a…@example.org for ChatGPT. Check the account, then try again. Your message is back in the field." });
+  mac.providers.claude.account = "";
+  await connect.load({ force: true });
+  expect(card("claude_account_changed").body).toBe("Nothing was sent. Check the Claude account, then try again. Your message is back in the field.");
+
+  // The page learns who is there now before anybody reads the words.
+  const before = calls.length;
+  await connect.heard({ code: "claude_account_changed" });
+  expect(calls.length).toBe(before + 1);
+  await connect.heard({ code: "busy" });
+  expect(calls.length).toBe(before + 1);
+  expect(connect.signIn("gone")).toBe(".");
+  expect(w.App.connect.signIn).toBe(connect.signIn);
 });
 
 it("keeps single-field changes compatible with older task handlers", async () => {
@@ -1122,5 +1156,5 @@ it("keeps single-field changes compatible with older task handlers", async () =>
     expect(JSON.parse(calls.at(-1).options.body)).toEqual(body);
   }
   await connect.ask(DEVICE, "PATCH", "/planned/job", { enabled: true }, { sign: true });
-  expect(JSON.parse(calls.at(-1).options.body).sign_in).toBe(mac.providers.chatgpt.sign_in);
+  expect(JSON.parse(calls.at(-1).options.body).sign_in).toBe(`${mac.providers.chatgpt.sign_in}.`);
 });
