@@ -1992,8 +1992,8 @@ def test_device_keeps_only_the_confirmed_registration_for_offline_delivery(serve
         return server.client.get("/agent/connect", headers=headers()).json()["devices"][0]
 
     computer.close()
-    until(lambda: not shown()["online"])
-    saved = shown()
+    # What it last said is stored just after the line is gone.
+    saved = until(lambda: next((now for now in [shown()] if not now["online"] and now["providers"]), None))
     assert saved["providers"]["chatgpt"].get("sign_in") == tag
     assert "pending" not in saved["providers"]["chatgpt"]
     assert "instance" not in saved and "sign_in_check" not in saved
