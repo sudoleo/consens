@@ -118,15 +118,26 @@ def ended(page, words):
     page.wait_for_function("() => !App.runRegistry.isExecuting(App.runRegistry.visible()?.runId)")
 
 
-def level(page):
-    """The branch, one level down in the panel. On a phone the panel makes room for the message that was sent."""
+def level(page, settled=False):
+    """The branch, one level down in the panel. On a phone the panel makes room for the message that was sent.
+    `settled`: the lookup this begins by itself is over, and whatever GitHub says from then on only a click brings."""
     if not page.locator("#connectPanel").is_visible():
         page.locator("#connectPanelButton").click()
     if not page.locator(".connect-panel.is-deeper").count():
         # Until Git has answered, the row only says the name of the branch.
         if not page.locator(".connect-panel-tools[open]").count():
             page.locator(".connect-panel-tools summary").click()
-        page.locator("button.connect-panel-row", has_text="feat/mehrwertsteuer").click()
+        row = page.locator("button.connect-panel-row", has_text="feat/mehrwertsteuer")
+        if settled:
+            page.evaluate("""() => { performance.setResourceTimingBufferSize(2000); addEventListener("click", () => { window.__entered = performance.now(); }, { capture: true, once: true }); }""")
+        row.click()
+        if settled:
+            # An earlier lookup can still be under way: only one that began after the click is its own.
+            page.wait_for_function("""() => {
+              const since = performance.getEntriesByType("resource").filter(({ startTime }) => startTime >= window.__entered);
+              const listed = since.find(({ name }) => name.endsWith("/git"));
+              return Boolean(listed) && since.some(({ name, startTime }) => name.endsWith("/git/pull") && startTime >= listed.responseEnd);
+            }""")
     return page.locator('.connect-panel-scroll[data-kind="git"]')
 
 
@@ -477,8 +488,7 @@ def test_pull_lookup_recovers_from_a_missing_first_reply(browser, served, shop):
     page = begin(browser, base, DESKTOP, depth="")
     ask(page, VAT)
     ended(page, "enthält jetzt die Mehrwertsteuer")
-    with page.expect_response("**/git/pull"):
-        pull = level(page).locator(".git-pull")
+    pull = level(page, settled=True).locator(".git-pull")
     expect(pull).to_contain_text("Der Pull Request konnte nicht aktualisiert werden.")
     expect(pull).not_to_contain_text("Letzter bekannter Stand")
     github.say(state="CLOSED")
@@ -508,9 +518,8 @@ def test_unreachable_repository_keeps_actions_and_refresh_observes_a_branch_swit
     page = begin(browser, base, DARK, depth="")
     ask(page, VAT)
     ended(page, "enthält jetzt die Mehrwertsteuer")
-    # Opening the panel itself starts a lookup. It must see the outage before the branch moves.
-    with page.expect_response("**/git/pull"):
-        panel = level(page)
+    # It must see the outage before the branch moves.
+    panel = level(page, settled=True)
     pull = panel.locator(".git-pull")
     expect(pull).to_contain_text("Der Pull Request konnte nicht aktualisiert werden.")
     expect(panel.get_by_role("button", name="Committen, pushen und Pull Request öffnen")).to_be_visible()
