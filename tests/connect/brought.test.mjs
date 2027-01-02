@@ -450,7 +450,7 @@ test("what waits for the person is not put aside after three days, and goes nowh
   await one.quiet();
   const copies = ["Mine", "Looks"].map((title) => one.named(title).twin.folder);
   let round = Date.parse(one.named("Mine").updated_at);
-  for (const days of [1.5, 2, 2]) await app.runs.projects.outdated((id) => app.coordination.rests(id), async () => {}, round += days * 24 * 60 * 60_000);
+  for (const days of [1.5, 0.1, 2, 0.1, 2, 0.1]) await app.runs.projects.outdated((id) => app.coordination.rests(id), async () => {}, round += days * 24 * 60 * 60_000);
   assert.deepEqual(copies.map((folder) => fs.existsSync(folder)), [true, false]);
   assert.deepEqual([taskMeta(one.named("Mine")).left, one.read("new.txt")], [true, null]);
 });

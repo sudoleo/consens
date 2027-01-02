@@ -902,8 +902,6 @@ export class Projects {
     // A task at set times was agreed on for just this folder, and works in it again.
     return Boolean(chat?.twin && !this.scheduled(chat.id) && (chat.started_by || chat.apart === "automatic" || this.planted(chat.twin.id)) && !chat.by_hand
       && !chat.taking && !chat.undoing && !chat.picking && idle(chat.id)
-      // The pages say that it waits for the person, so it does.
-      && !leftIn(chat)
       // Answers that were begun from its copy can only be brought over into it, and their worktrees go first.
       && !this.store.children(chat.id).some((child) => child.copy && (!child.settled || this.planted(child.copy))));
   }
