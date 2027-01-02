@@ -110,8 +110,8 @@
         desktopCall[name] = url.searchParams.getAll(name);
         url.searchParams.delete(name);
       }
-      if (desktopCall.connect.length === 1 && desktopCall.connect[0] === "desktop"
-        && !desktopCall.port.length && !desktopCall.state.length && !desktopCall.opened.length && !signInCode && !url.hash) {
+      if (desktopCall.connect.join() === "desktop"
+        && !desktopCall.port.concat(desktopCall.state, desktopCall.opened).length && !signInCode && !url.hash) {
         entered = Date.now();
         url.hash = "#connect";
         desktopCall = null;
