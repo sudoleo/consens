@@ -2016,7 +2016,8 @@ def test_a_short_wake_keeps_whose_plans_they_are_and_writes_no_more_than_that(se
     monkeypatch.setattr(server.repo, "seen", lambda *args, **fields: (writes.append(fields), seen(*args, **fields)))
     computer = server.connected(hello={**program, "providers": {}})
     line = server.hub.get(UID, computer.id)
-    until(lambda: computer.id in router_module._saved)
+    # The first one is written in the background, just after it was decided.
+    until(lambda: writes)
     known = {"chatgpt": {"state": "ready", "subscription": "3" * 24, **({"sign_in": "1" * 24} if program is LOCAL else {})},
              "claude": {"state": "ready", "subscription": "2" * 24}}
 
