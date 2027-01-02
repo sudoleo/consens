@@ -101,6 +101,7 @@ it("only asks for Full auto at the computer and still offers to turn it off on o
   const row = () => App.connectApprove.habits({ id: "mac", online: true }, { switchRow: (_, name, label, note, on, run) => ({ name, on, run }) })[0];
   expect(row()).toBeUndefined();
   own.accessWindow = "ready";
+  for (own.most of ["own", "folder"]) expect(row().on).toBe(false);
   await row().run(true);
   expect(askThere).toHaveBeenCalledExactlyOnceWith("mac", "access");
   expect(ask).not.toHaveBeenCalled();

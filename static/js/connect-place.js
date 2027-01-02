@@ -133,7 +133,7 @@
     const ways = !work ? [] : [...WAYS(work).map(({ mode, name }) => ({ title: t(name), identity: ["access", "work", mode], checked: work.mode === mode, run: () => setWork(mode) })),
       ...(work.mode === "apart" && work.branches && starts(work).length > 1 ? [{ title: t("Begins with {branch}", { branch: work.base || work.branches.first }), identity: ["access", "base"], children: starts(work).slice(0, 200)
         .map(name => ({ title: name, identity: ["access", "base", name], checked: name === (work.base || work.branches.first), run: () => setBase(name) })) }] : [])];
-    if (!own.fullAuto && own.accessWindow && own.most !== "own") switches.push({ title: t("Set up Full Auto"), identity: ["access", "setup"], run: () => tell("access") });
+    if (!own.fullAuto && own.accessWindow) switches.push({ title: t("Set up Full Auto"), identity: ["access", "setup"], run: () => tell("access") });
     if (projectChat(at) && now.id && now.access !== "own" && own.fullAuto != null) {
       const on = own.originals.includes(now.id);
       switches.push({ title: t("Allow direct changes"), identity: ["access", "original"], checked: on, run: () => original(at, !on) });
@@ -217,7 +217,7 @@
     }
     if (auto !== null) switches.unshift(toggle("auto", "Full Auto", auto, { path: AUTO, note: projectNote(at), run: () => access.setAuto(!auto) }));
     if (own.fullAuto != null) {
-      if (!own.fullAuto && own.most !== "own") {
+      if (!own.fullAuto) {
         switches.push(row("setup", "Set up Full Auto", { path: COMPUTER, disabled: !own.accessWindow,
           note: own.accessWindow ? "Confirm once on this computer for all chats and scheduled tasks." : "To set Full Auto for all chats, open consens on a computer with a display.",
           run: () => access.askThere(device, "access") }).node);

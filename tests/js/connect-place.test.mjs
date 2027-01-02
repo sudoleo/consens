@@ -47,6 +47,16 @@ describe('the menu of places', () => {
     expect(row('auto').textContent).toContain('cached');
   });
 
+  it('offers to set up Full Auto with a new folder for each chat as well, in the menu and in those of the iPhone app', () => {
+    const { App, access, row } = boot({ granted: 0, own: { most: 'own', folders: [], fullAuto: false, accessWindow: 'ready', originals: [] }, now: { access: 'own', id: '', name: '' } });
+    expect(row('setup').textContent).toContain('Confirm once on this computer');
+    row('setup').click();
+    expect(access.askThere).toHaveBeenCalledWith(DEVICE, 'access');
+    const titles = rows => rows.flatMap(one => [one.title, ...titles(one.children || [])]);
+    access.shown = () => null;
+    expect(titles([App.connectPlace.nativeRow()])).toContain('Set up Full Auto');
+  });
+
   it('describes a regular chat with a prepared folder as a regular chat', () => {
     const { row } = boot({ fixed: true, auto: false, autoNote: 'Ordinary', plan: 'claude', own: { fullAuto: true, originals: [] }, project: false });
     expect(row('auto').textContent).toContain('Ordinary');

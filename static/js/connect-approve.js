@@ -389,7 +389,7 @@
   function habits(device, parts) {
     const own = device.online && !device.updateRequired ? access.of(device.id) : null;
     if (own?.status !== "ready") return [];
-    const auto = own.fullAuto != null && (own.fullAuto || own.accessWindow && own.most !== "own") && parts.switchRow(device, "auto", "Full Auto",
+    const auto = own.fullAuto != null && (own.fullAuto || own.accessWindow) && parts.switchRow(device, "auto", "Full Auto",
       "Confirm on this computer. All chats and scheduled tasks can run commands, delete files even outside your folders and send data over the internet without asking.",
       own.fullAuto, on => turn(device, own, "/access/auto", on));
     return [auto, usesIt(device, own, parts), balanceRow(device, parts), App.planLater?.row?.(device, parts), hurries(device, own, parts), App.computerLoad?.row?.(device, parts), savedRow(device, parts)].filter(Boolean);
