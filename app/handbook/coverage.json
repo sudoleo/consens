@@ -5280,6 +5280,7 @@
    "Free up space on this computer and try again.",
    "If the Store is blocked, try PowerShell. If your organization blocks scripts, ask your IT team.",
    "Invalid settings in settings.json. Check the JSON format.",
+   "Just checked on {computer}. Nothing has changed.",
    "Move to Applications and open there",
    "Nothing was sent. Check the account, then try again.",
    "Pairing details are damaged. Check device.json and left.json.",

@@ -1021,6 +1021,7 @@
     if (status === "error") result.append(lead("The connection couldn’t be checked. Try again."));
     else if (!result.hidden) {
       if (!detail) result.append(lead(status === "direct" ? "Claude isn’t signed in on this computer yet." : "Connect hasn’t reported a Claude sign-in yet."));
+      else if (flow.claudeCheck.before === planState("claude").detail) result.append(lead(t("Just checked on {computer}. Nothing has changed.", { computer: computer().name })));
       const help = node("ul", "connect-signin-tips");
       const tip = words => help.append(node("li", "", words));
       tip(system() === "windows" ? "Check PowerShell for an error. If you closed it, open it and paste the line again."
@@ -1036,7 +1037,7 @@
 
   async function checkClaude() {
     const run = setupRun, device = flow.device;
-    const checking = flow.claudeCheck = { device, status: "checking" };
+    const checking = flow.claudeCheck = { device, status: "checking", before: planState("claude").detail };
     draw();
     try {
       const direct = computer().installs >= 4;

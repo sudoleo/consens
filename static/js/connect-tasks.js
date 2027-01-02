@@ -651,14 +651,13 @@
     const begun = { ...task, state: "queued", since: Date.now(), ended: 0, request, step: null, helpers: null };
     kept.tasks.set(id, begun);
     changed();
-    let timezone = "";
-    try { timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (_) { /* the computer has its own */ }
     App.connect.ask(own.device, "POST", `/agent/chats/${own.chat}/resume`,
-      { client_request_id: request, turn: task.turn, question: App.t("Continue."), timezone, ...App.nextMessage?.asked(), check: (task.plan && App.planChecker?.wish?.(task.plan, own.device, undefined, id)) || undefined }, { sign: App.connect.signs(id) }).catch(error => {
+      { client_request_id: request, turn: task.turn, question: App.t("Continue."), timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, ...App.nextMessage?.asked(), check: (task.plan && App.planChecker?.wish?.(task.plan, own.device, undefined, id)) || undefined }, { sign: App.connect.signs(id) }).catch(error => {
       if (lines.get(own.device) !== kept || kept.tasks.get(id) !== begun) return;
       kept.tasks.set(id, task);
       changed();
-      App.showPopup?.(App.connectAccess?.unproven(own.device, error?.code) || "Your computer couldn’t do that. Try again.");
+      const { code } = error;
+      App.showPopup?.(App.connectAccess?.unproven(own.device, code) || App.connect.card?.({ code, plan: task.plan }, own)?.title || "Your computer couldn’t do that. Try again.");
     });
   }
 

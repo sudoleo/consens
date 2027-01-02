@@ -605,6 +605,12 @@ describe("App.connectTasks", () => {
     await settle();
     expect(tasks.get(chat(3)).state).toBe("failed");
     expect(window.App.showPopup).toHaveBeenCalledOnce();
+    // A reason the computer gave is said as such.
+    window.App.connect.card = ({ code, plan }, { device }) => (code === "signed_out" && plan === "claude" && device === MAC ? { title: "Claude is signed out" } : null);
+    state.ask.mockRejectedValueOnce(Object.assign(new Error("409"), { code: "signed_out" }));
+    tasks.resume(chat(3));
+    await settle();
+    expect(window.App.showPopup).toHaveBeenLastCalledWith("Claude is signed out");
   });
 
   // What a project chat gave to others stands with its entry (docs/connect.md "Koordinierender Chat").
