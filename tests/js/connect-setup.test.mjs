@@ -449,7 +449,7 @@ it("keeps a comparison until the app or the user ends it, including across a new
   const { w, App, dialog } = await wizard([]);
   pairing(w, App);
   const keep = vi.fn(), navigate = vi.fn();
-  App.desktopPairing.run({ call: { port: 49152, state: PRINT }, current: () => true, keep, navigate });
+  App.desktopPairing.run({ call: { port: 49152, state: PRINT }, leave: 0, current: () => true, keep, navigate });
   dialog().querySelector("[data-main]").click();
   await vi.waitFor(() => expect(dialog().querySelector(".connect-comparison")).toBeTruthy());
   expect(navigate).toHaveBeenCalledExactlyOnceWith(App.desktopPairing.address({ port: 49152, state: PRINT }, "ABCDE-23456", PRINT));
@@ -471,7 +471,7 @@ it("keeps a comparison until the app or the user ends it, including across a new
 it("ends this local question when the account changes during comparison", async () => {
   const { w, App, dialog } = await wizard([]);
   pairing(w, App);
-  const run = App.desktopPairing.run({ call: { port: 49152, state: PRINT }, current: () => true, keep: vi.fn(), navigate: vi.fn() });
+  const run = App.desktopPairing.run({ call: { port: 49152, state: PRINT }, leave: 0, current: () => true, keep: vi.fn(), navigate: vi.fn() });
   dialog().querySelector("[data-main]").click();
   await vi.waitFor(() => expect(Boolean(dialog().querySelector(".connect-comparison"))).toBe(true));
   expect(dialog().hasAttribute("data-comparing")).toBe(true);
@@ -486,7 +486,7 @@ it.each(["closed", "replaced"])("discards a late desktop pairing after setup is 
   const pending = Promise.withResolvers(), keep = vi.fn();
   const navigate = vi.fn();
   pairing(w, App, pending.promise);
-  const run = App.desktopPairing.run({ call: { port: 49152, state: PRINT }, current: () => true, keep, navigate });
+  const run = App.desktopPairing.run({ call: { port: 49152, state: PRINT }, leave: 0, current: () => true, keep, navigate });
   await vi.waitFor(() => expect(dialog()?.open).toBe(true));
   dialog().querySelector("[data-main]").click();
   await vi.waitFor(() => expect(w.fetch).toHaveBeenCalledWith("/agent/connect/pairings", expect.objectContaining({ method: "POST" })));

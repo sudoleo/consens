@@ -13,7 +13,7 @@ const WAITING = { status: 'waiting' };
 let ctx;
 afterEach(() => { ctx?.window.close(); ctx = null; vi.useRealTimers(); });
 
-function boot(arrived = null, { uid = 'u1', plans = ['claude'], made = { code: CODE, pairing_id: 'p1', number: '1234 5678' }, stored = null, agrees = true, outcome = { status: 'connected', device_id: 'dev_1' } } = {}) {
+function boot(arrived = null, { uid = 'u1', plans = ['claude'], made = { code: CODE, pairing_id: 'p1', number: '1234 5678' }, stored = null, agrees = true, leave = 0, outcome = { status: 'connected', device_id: 'dev_1' } } = {}) {
   const seen = [], display = vi.fn();
   ctx = loadScripts(['static/js/connect-desktop.js', 'static/js/desktop-pairing.js'], { before(w) {
     w.Date = Date;
@@ -34,7 +34,7 @@ function boot(arrived = null, { uid = 'u1', plans = ['claude'], made = { code: C
         open: vi.fn(), update: vi.fn(), expiredReturn: vi.fn(), returnIssue: vi.fn() } };
   } });
   const client = ctx.window.App.desktopPairing;
-  ctx.window.App.desktopPairing = { ...client, run: options => client.run({ ...options, navigate: target => seen.push(target) }) };
+  ctx.window.App.desktopPairing = { ...client, run: options => client.run({ ...options, leave, navigate: target => seen.push(target) }) };
   return { w: ctx.window, App: ctx.window.App, desktop: ctx.window.App.connectDesktop, seen, display };
 }
 
@@ -488,6 +488,17 @@ it("says what to do after Back from an app that is no longer there, and takes th
   expect(seen).toEqual(["unreachable"]);
   expect(display).not.toHaveBeenCalled();
   expect(App.connectSetup.cancelCode).toHaveBeenCalledExactlyOnceWith({ pairing_id: "p1" });
+});
+
+it("leaves the receipt to the page that comes back, however fast the app decides", async () => {
+  vi.useFakeTimers();
+  const { App, w, seen } = boot(call(), { leave: 8000 });
+  await vi.advanceTimersByTimeAsync(7000);
+  expect(seen).toEqual([TARGET]);
+  expect(savedCall(w)).toMatchObject({ pairing: "p1" });
+  expect(App.connectSetup.open).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(App.connectSetup.open).toHaveBeenCalledOnce();
 });
 
 it.each(["declined", "window", "timeout", "mismatch", "network", "cancelled"])("hears from the server why it ended (%s)", async reason => {

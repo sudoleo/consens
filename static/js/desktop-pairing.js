@@ -15,6 +15,8 @@
   const POLL_MS = 2000;
   // Long enough for the app to fetch what it asks, short for somebody who came back from a page that did not load.
   const ANSWER_MS = 12000;
+  // Meanwhile the browser goes to the app and back. The page it leaves must not use up what the next one goes on with.
+  const LEAVE_MS = 8000;
 
   // The page itself goes to the app and comes straight back: in the background
   // a browser refuses that to a web page, or asks the person about it first.
@@ -60,7 +62,7 @@
 
   // The app asks the person, and the server hears what came of it. Resolves to
   // whether the computer is connected, and to false when nobody waits here any more.
-  async function follow({ pairing, number, handed }, { current, active, display }) {
+  async function follow({ pairing, number, handed }, { current, active, display, leave = 0 }) {
     const user = window.auth.currentUser;
     let over = false, wake = () => {};
     const end = () => { over = true; wake(); };
@@ -72,9 +74,11 @@
         { method: "DELETE", headers: { Authorization: `Bearer ${token}` } })).catch(() => { /* it ends by itself */ });
     };
     stop = end;
-    const patience = Date.now() + ANSWER_MS;
+    const pause = ms => new Promise(resolve => { wake = resolve; setTimeout(resolve, ms); });
     if (handed) display(number);
     try {
+      if (leave) await pause(leave);
+      const patience = Date.now() + ANSWER_MS;
       while (wanted()) {
         const found = await status(pairing).catch(error => { if (error?.status === 401 && wanted()) throw error; });
         if (!wanted()) break;
@@ -88,7 +92,7 @@
           takeBack();
           throw failure("unreachable");
         }
-        await new Promise(resolve => { wake = resolve; setTimeout(resolve, POLL_MS); });
+        await pause(POLL_MS);
       }
       takeBack();
       return false;
@@ -97,7 +101,7 @@
     }
   }
 
-  async function run({ call, saved, older, state, reason, returned, current, keep, until = Date.now() + 600000, navigate = target => location.assign(target) }) {
+  async function run({ call, saved, older, state, reason, returned, current, keep, until = Date.now() + 600000, leave = LEAVE_MS, navigate = target => location.assign(target) }) {
     if (!current()) return;
     if (window.top !== window.self) {
       keep(null);
@@ -193,8 +197,8 @@
       if (!sent) return;
       leaving = true;
       navigate(sent.target);
-      // Still here: the browser did not go, or the way back is not loaded yet.
-      connected = await follow(sent.receipt, { current, active, display });
+      // Still here after a while: the browser did not go.
+      connected = await follow(sent.receipt, { current, active, display, leave });
     }
 
     const restore = () => { if (Date.now() < until) keep(waiting, until - 600000); };
