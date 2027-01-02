@@ -418,7 +418,7 @@ test("a temporary chat's projects are in no list, and nothing goes on without it
   const { server, app, browser, folder, project } = await hosted(t);
   const chat = await newChat(server, { temporary: true });
   const all = server.request("GET", "/tasks");
-  const text = last(await browser.at(server, { id: folder, access: "all" }).ask("POST", "/agent", question(chat, use(start())))).response;
+  const text = last(await browser.at(server, { id: folder, access: "all", consent: 2, follow_auto: true }).ask("POST", "/agent", question(chat, use(start())))).response;
   assert.match(text, /is up at/);
   assert.equal((await list(server, chat)).length, 1);
   await sleep(100);
