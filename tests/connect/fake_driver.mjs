@@ -445,13 +445,16 @@ export class FakeSession {
 }
 
 export class FakeDriver {
-  constructor(id, { signedIn = true, pace } = {}) {
-    Object.assign(this, { id, signedIn, pace, log: [], named: [], predicted: [], after: 5, forgotten: [], sessions: [], mends: "", shortens: "", closed: new Set(), logs: async () => true });
+  constructor(id, { signedIn = true, accounts = false, pace } = {}) {
+    Object.assign(this, { id, signedIn, accounts, pace, log: [], named: [], predicted: [], after: 5, forgotten: [], sessions: [], mends: "", shortens: "", closed: new Set(), logs: async () => true });
   }
+
+  /** With `accounts` it is signed in as a real one: without them nobody notices a page that forgets to name them (api.mjs `bound`). */
+  get account() { return this.accounts && this.id === "chatgpt" && this.signedIn ? { registration: "first" } : undefined; }
 
   async look() {
     const base = { detail: "", account: "m…k@g…l.com", plan: this.id === "claude" ? "max" : "plus", usage: [] };
-    return this.signedIn ? { ...base, state: "ready", models: FAKE_MODELS[this.id] } : { ...base, state: "signed_out", detail: "signed_out", account: "", plan: "", models: [] };
+    return this.signedIn ? { ...base, state: "ready", models: FAKE_MODELS[this.id], ...(this.accounts ? { owner: `${this.id}-owner`, ...this.account } : {}) } : { ...base, state: "signed_out", detail: "signed_out", account: "", plan: "", models: [] };
   }
 
   marks() { return String(this.signedIn); }

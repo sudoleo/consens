@@ -46,7 +46,7 @@ writeJson(paths.device, { id, token, account: "test@example.com", key: "a".repea
 const user = path.join(home, "person");
 fs.mkdirSync(user, { recursive: true });
 const log = (event, data) => console.log(event, JSON.stringify(data));
-const drivers = Object.fromEntries(["claude", "chatgpt"].map((id) => [id, script ? new ScriptedDriver(id, script) : new FakeDriver(id, { signedIn: !out.split(",").includes(id) })]));
+const drivers = Object.fromEntries(["claude", "chatgpt"].map((id) => [id, script ? new ScriptedDriver(id, script) : new FakeDriver(id, { signedIn: !out.split(",").includes(id), accounts: true })]));
 if (real === "claude") {
   widenPath();
   writeJson(paths.settings, { claude });

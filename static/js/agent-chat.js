@@ -3074,6 +3074,7 @@
     const context = registry.visible();
     const text = App.reactions.compose(emoji, words);
     if (!text || !canReact(context)) return;
+    const sign_in = App.connect?.signIn?.(planRun(context));
     const quote = App.reactions.quoteOf(words);
     const { metadata } = context;
     const sent = metadata.reactionNotes ||= {};
@@ -3104,7 +3105,7 @@
       }
       if (!next) return;
       const id = newNote();
-      const response = await chatFetch(notesUrl(context), { method: "POST", headers, body: JSON.stringify({ text, note_id: id }) });
+      const response = await chatFetch(notesUrl(context), { method: "POST", headers, body: JSON.stringify({ sign_in, text, note_id: id }) });
       if (!response.ok) throw new Error("not taken");
       entry.id = id;
     } catch (_) {
@@ -3508,7 +3509,7 @@
     const known = sentNotes(), queue = pausedFor(chat);
     for (const item of items) {
       if (known.has(item.noteId) || queue.some(other => other.noteId === item.noteId)) continue;
-      queue.push({ key: ++queueSerial, noteId: item.noteId, text: item.text, ...heard(item), files: item.files, fileIds: item.fileIds, bare: item.bare,
+      queue.push({ key: ++queueSerial, noteId: item.noteId, sign_in: item.sign_in, text: item.text, ...heard(item), files: item.files, fileIds: item.fileIds, bare: item.bare,
         // The run may have read it: asked before it goes out (resumeMessages).
         request: item.request || (item.unsure || ["sending", "waiting", "now"].includes(item.state) ? request : "") });
     }
@@ -3577,7 +3578,7 @@
       return false;
     }
     // It resolves with the end of the answer. By then any chat can be open.
-    const item = { direct: true, key: ++queueSerial, noteId: newNote(), text };
+    const item = { direct: true, key: ++queueSerial, noteId: newNote(), sign_in: App.connect?.signIn?.(planComputer(chat)), text };
     await resumeMessages(chat, item);
     return item.began === true;
   }
@@ -3586,7 +3587,7 @@
   async function answer(text, answers, out = () => {}) {
     const chat = openChat(), context = registry.visible();
     if (chat && context && registry.isExecuting(context.runId) && !registry.opening()) {
-      const item = { key: ++queueSerial, text, answers, state: "queued", noteId: newNote(), sent: Date.now(), goes: true };
+      const item = { key: ++queueSerial, sign_in: App.connect?.signIn?.(planRun(context)), text, answers, state: "queued", noteId: newNote(), sent: Date.now(), goes: true };
       rememberDestination(context, item, []);
       queueOf(context).push(item);
       persistQueue(context);
@@ -3597,7 +3598,7 @@
     }
     if (moving()) { App.showPopup?.("Choose this chat’s model again to answer here."); return false; }
     if (!chat || !idleHere(chat)) return false;
-    const item = { direct: true, key: ++queueSerial, noteId: newNote(), text, answers, out };
+    const item = { direct: true, key: ++queueSerial, noteId: newNote(), sign_in: App.connect?.signIn?.(planComputer(chat)), text, answers, out };
     await resumeMessages(chat, item);
     return item.began === true;
   }
@@ -3634,6 +3635,11 @@
       if (readyToResume(paused)) await send(null, { paused });
     } finally { startingNotes.delete(item); }
   }
+  // What an interrupted answer never read comes back without the accounts it was written under: the click to send it names them.
+  function vouch(chat, items) {
+    const now = App.connect?.signIn?.(planComputer(chat));
+    for (const item of items) item.sign_in ||= now;
+  }
   function pausedRow(chat, item, index, active, continuing) {
     const row = createElement("div");
     row.className = "agent-queue-item";
@@ -3664,7 +3670,7 @@
       [queue[index - 1], queue[index]] = [item, queue[index - 1]];
       keepPaused(chat, queue);
     });
-    action(pausedFor(chat).length > 1 ? "Send only this" : "Resume", () => resumeMessages(chat, item));
+    action(pausedFor(chat).length > 1 ? "Send only this" : "Resume", () => { vouch(chat, [item]); resumeMessages(chat, item); });
     if (item.files) action("Move to field", queue => {
       if (questionField()?.value || passages().length || App.lineNotes?.has()) {
         App.showPopup?.("Clear the field before moving this message."); return;
@@ -4029,7 +4035,7 @@
         all.type = "button";
         all.className = "agent-queue-now agent-queue-all";
         all.textContent = "Resume all";
-        all.addEventListener("click", () => resumeMessages(chat, first, { all: true }));
+        all.addEventListener("click", () => { vouch(chat, pausedFor(chat)); resumeMessages(chat, first, { all: true }); });
         hint.prepend(all);
       }
       host.append(hint);
@@ -6283,6 +6289,7 @@
     const waited = paused ? { id: followUpId([paused.item]), notes: [paused.item.noteId] }
       : !retry && following?.text === draft ? following : null;
     const nextPaused = !retry && !away && (paused ? paused.all : !waited) && pausedFor(home)[paused ? 1 : 0]?.noteId;
+    if (nextPaused && !paused) vouch(home, pausedFor(home));
     // A new chat is called by its first words, not by how a passage is sent.
     const brief = App.lineNotes?.brief(question) ?? question;
     // Cloud titles are bounded after normalization. The message itself stays verbatim.

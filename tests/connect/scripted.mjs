@@ -201,7 +201,7 @@ class ScriptedSession extends FakeSession {
 
 export class ScriptedDriver extends FakeDriver {
   constructor(id, folder) {
-    super(id);
+    super(id, { accounts: true });
     this.folder = folder;
   }
 

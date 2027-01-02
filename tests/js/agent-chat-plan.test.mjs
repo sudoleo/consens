@@ -1201,6 +1201,87 @@ describe('a message on the own plan', () => {
     expect(w.streamSSERequest.mock.calls[0][1]).toMatchObject({ question: 'C', own_copy: true });
   });
 
+  // The computer refuses words without the accounts they were written under (connect/api.mjs bound).
+  describe('on a computer with signed-in plans', () => {
+    const id = `pc_${DEVICE}_${CHAT}`, OWN = `.${'2'.repeat(24)}`;
+    const claude = { ...DEVICES[0].providers.claude, subscription: '2'.repeat(24) };
+    const start = more => boot({ devices: [{ ...DEVICES[0], providers: { claude } }], ...more });
+    const show = (w, currentTurn) => w.App.runRegistry.showSavedView({ bookmarkId: id }, { chatId: id, bookmarkId: id, executionMode: 'agent', historyTurns: [],
+      currentTurn: { id: 't1', status: 'completed', execution_mode: 'agent', question: 'Q', assistant_response: 'A', ...currentTurn } });
+    const sent = w => w.streamSSERequest.mock.calls.map(([, payload]) => [payload.question, payload.sign_in]);
+    // An answer that is being written, and what it is told on the way.
+    async function writing(all) {
+      const notes = [], fetched = all.w.fetch.getMockImplementation();
+      all.w.fetch.mockImplementation((url, options) => {
+        if (!String(url).endsWith('/notes')) return fetched(url, options);
+        notes.push(JSON.parse(options.body));
+        return Promise.resolve(new Response(JSON.stringify({ status: 'added' })));
+      });
+      let begun;
+      all.w.streamSSERequest.mockImplementationOnce((url, payload, signal, handlers) => {
+        handlers.activity.receive({ version: 1, step_id: 'completion:0', id: 'completion:0/status', kind: 'status', status: 'working', text: 'Working' });
+        begun = true;
+        return new Promise(() => {});
+      });
+      all.send('What does the lease say?');
+      await vi.waitFor(() => expect(begun).toBe(true));
+      return notes;
+    }
+
+    it('names them with an answer to an open question and with a reaction to a finished answer', async () => {
+      const { w } = await start();
+      show(w);
+      await w.App.agentChat.answer('Blue', ['q1']);
+      await vi.waitFor(() => expect(sent(w)).toEqual([['Blue', OWN]]));
+      show(w, { id: 't2' });
+      await w.App.agentChat.tell('Go on like that.');
+      await vi.waitFor(() => expect(sent(w)[1]).toEqual(['Go on like that.', OWN]));
+    });
+
+    it('names them with an answer and a reaction that reach an answer on its way', async () => {
+      const all = await start({ access: ['reactions'] }), notes = await writing(all);
+      await all.w.App.agentChat.answer('Blue', ['q1']);
+      await all.w.App.agentChat.react('The tests pass.', '\u{1F44D}');
+      await vi.waitFor(() => expect(notes).toHaveLength(2));
+      expect(notes.map(note => note.sign_in)).toEqual([OWN, OWN]);
+    });
+
+    it('keeps those of a message that waited when the answer was stopped', async () => {
+      const all = await start(), { w, d, field } = all, notes = await writing(all);
+      field.value = 'And the rent?';
+      w.App.agentChat.steer();
+      await vi.waitFor(() => expect(notes).toHaveLength(1));
+      w.App.runRegistry.cancel(w.App.runRegistry.visible().runId);
+      // Somebody signs in anew on the computer before the message goes out.
+      w.App.connect.signIn = () => 'reg2.max2';
+      const resume = () => [...d.querySelectorAll('#agentQueue button')].find(item => item.textContent === 'Resume');
+      await vi.waitFor(() => expect(resume()).toBeTruthy());
+      show(w, { status: 'cancelled' });
+      await vi.waitFor(() => expect(resume()).toBeTruthy());
+      resume().click();
+      await vi.waitFor(() => expect(sent(w)[1]).toEqual(['And the rent?', OWN]));
+    });
+
+    it('sends a paused message under those it was written under, and one that an interrupted answer left under those of the click', async () => {
+      const { w, d } = await start({ before(w) {
+        w.sessionStorage.setItem('consensio.pausedMessages.v1', JSON.stringify({ uid: 'owner', chats: [[id, [{ noteId: 'n1', text: 'A', sign_in: 'reg0.max0' }], id]] }));
+      } });
+      show(w, { status: 'failed', agent_failure: { code: 'interrupted', plan: 'claude' }, unread_notes: [{ id: 'n2', text: 'B' }] });
+      const button = words => [...d.querySelectorAll('#agentQueue button')].find(item => item.textContent === words);
+      await vi.waitFor(() => expect(button('Resume all')).toBeTruthy());
+      button('Resume all').click();
+      await vi.waitFor(() => expect(sent(w)).toEqual([['A', 'reg0.max0'], ['B', OWN]]));
+    });
+
+    it('names them too when a new message releases what an interrupted answer left', async () => {
+      const { w, d, send } = await start();
+      show(w, { status: 'failed', agent_failure: { code: 'interrupted', plan: 'claude' }, unread_notes: [{ id: 'n2', text: 'B' }] });
+      await vi.waitFor(() => expect(d.getElementById('agentQueue').textContent).toContain('B'));
+      await send('New');
+      await vi.waitFor(() => expect(sent(w)).toEqual([['New', OWN], ['B', OWN]]));
+    });
+  });
+
   // After a crash of the program, and on a second device: the saved turn
   // alone names them, and something may be typed in the field already.
   it.each(['', 'New text'])(
