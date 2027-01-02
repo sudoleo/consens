@@ -639,17 +639,20 @@ export class Providers {
    * The accounts a page showed at the click, as "<sign-in to ChatGPT>.<account of Claude>", against those here now:
    * "" or the code of the refusal. Only another account is a switch. One that is signed out or refused at the moment
    * gives its own reason where it is used, and no helper gets a later one (`strayed` in runs.mjs).
+   * Of a program of before the page knew whose ChatGPT plan it is and not the sign-in: what it wrote down then still
+   * holds. `own`: the plan that is asked, named first.
    */
-  unlike(shown) {
+  unlike(shown, own = "") {
     const then = typeof shown === "string" ? shown.split(".") : [];
     const codes = ["chatgpt", "claude"].map((id, at) => {
       if (!this.allowed.includes(id) || !this.drivers[id]) return "";
       const { state, sign_in, subscription } = this.states[id];
       const open = ["ready", "limited"].includes(state) && (id === "chatgpt" ? sign_in : subscription);
       const now = id === "chatgpt" ? this.registrationTag(this.drivers[id].account?.registration) || open : open || this.accountTag(id, this.who[id]);
-      if (then[at]) return now && now !== then[at] ? `${id}_account_changed` : "";
+      if (then[at]) return now && ![now, this.accountTag(id, this.account(id))].includes(then[at]) ? `${id}_account_changed` : "";
       return open ? `${id}_account_new` : "";
     }).filter(Boolean);
+    if (own === "claude") codes.reverse();
     return codes.find((code) => code.endsWith("changed")) || codes[0] || "";
   }
 

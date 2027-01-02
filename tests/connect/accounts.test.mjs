@@ -111,3 +111,27 @@ test("another account that cannot be used yet is a switch all the same", async (
   const held = await send(await newChat(server), "hi", { model_id: OPUS, sign_in: atClick });
   assert.deepEqual([held.status, held.json?.code], [409, "chatgpt_account_changed"]);
 });
+
+/** What a program of before reports for ChatGPT: whose plan it is, without the sign-in (routers/connect.py _legacy_registration). */
+const ofBefore = ({ providers }) => `${providers.accountTag("chatgpt", providers.who.chatgpt)}.${providers.shown().claude.subscription}`;
+
+test("a message written while a program of before was asleep goes out after the update, to the same accounts only", async (t) => {
+  const { app, server, drivers, people, send } = await signedIn(t);
+  const sign_in = ofBefore(app);
+  assert.notEqual(sign_in, shown(app));
+  for (const model_id of [OPUS, GPT]) assert.equal((await send(await newChat(server), "hi", { model_id, sign_in })).status, 200);
+  assert.deepEqual([drivers.claude.log.length, drivers.chatgpt.log.length], [1, 1]);
+  people.chatgpt = "two";
+  for (const model_id of [OPUS, GPT]) {
+    const held = await send(await newChat(server), "hi", { model_id, sign_in });
+    assert.deepEqual([held.status, held.json?.code], [409, "chatgpt_account_changed"]);
+  }
+  assert.deepEqual([drivers.claude.log.length, drivers.chatgpt.log.length], [1, 1]);
+});
+
+test("where both accounts are unknown to the page, the one of the chosen model is named", async (t) => {
+  const { server, send } = await signedIn(t);
+  for (const [model_id, code] of [[OPUS, "claude_account_new"], [GPT, "chatgpt_account_new"]]) {
+    assert.equal((await send(await newChat(server), "hi", { model_id, sign_in: "." })).json?.code, code);
+  }
+});

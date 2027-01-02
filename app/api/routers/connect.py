@@ -109,8 +109,9 @@ CHECKED_SECONDS = RECHECK_SECONDS + 60
 # While somebody uses a line, its account's status is read again a minute
 # before it leaves the cache, so that no request waits for it.
 IN_USE_SECONDS, AHEAD_SECONDS = 600, AUTH_TOMBSTONE_CACHE_TTL_SECONDS - 60
-# Computers written to Firestore within the last minute. Whatever a program
-# says and however often it reconnects, it causes no more writes than this.
+# Computers written to Firestore within the last minute, and the accounts that
+# stand there. Whatever a program says and however often it reconnects, only
+# another account causes one more write.
 _saved = TTLCache(maxsize=4096, ttl=60)
 # What nobody waits for. Its own few threads, so that a slow database fills
 # neither those of the requests nor asyncio's pool, which on one CPU has five.
@@ -136,8 +137,10 @@ _STARTS = {"agent", "chats/warm", "planned", "planned/{task}", "planned/{task}/r
 
 
 def _legacy_registration(line, said, previous):
-    # A connection-local label also changes on reconnect. Even signing back in
-    # to the same subscription must not release an old outbox message.
+    # These programs report whose plan it is and nothing of the sign-in. The
+    # former is the label, so that what waited for the computer still fits
+    # after a reconnect. After a sign-in seen on this line it is a fresh one:
+    # two workspaces can share the subscription, and nothing older may pass.
     current = said.get("chatgpt", {})
     if line.sign_in_check:
         return
@@ -149,6 +152,7 @@ def _legacy_registration(line, said, previous):
     old = previous.get("chatgpt", {})
     line.changing = current.get("state") in ("installing", "signing_in")
     if line.changing:
+        line.signed_anew = True
         if old.get("subscription") and old.get("sign_in"):
             line.previous_login = old
         return
@@ -163,21 +167,23 @@ def _legacy_registration(line, said, previous):
         return
     if old.get("subscription") == current.get("subscription") and old.get("account") == current.get("account"):
         current["sign_in"] = old.get("sign_in")
-    current["sign_in"] = current.get("sign_in") or secrets.token_hex(12)
+    current["sign_in"] = current.get("sign_in") or (not line.signed_anew and current.get("subscription")) or secrets.token_hex(12)
 
 
-def _other_account(line, providers, shown):
+def _other_account(line, providers, shown, model=""):
     """"" or why a message waits: the accounts of the page at the click, "<sign-in to ChatGPT>.<account of
     Claude>", against those of this line. The same rule as in connect/providers/index.mjs (unlike), for
-    programs that do not compare by themselves."""
+    programs that do not compare by themselves. `model`: whose plan is asked, named first."""
     then = (shown if isinstance(shown, str) else "").split(".")
     codes = []
     for place, (plan, field) in enumerate((("chatgpt", "sign_in"), ("claude", "subscription"))):
-        now = line.providers.get(plan, {}).get(field) if plan in providers else None
-        before = then[place] if place < len(then) else ""
-        if (now and now != before) or (plan == "chatgpt" and line.changing and plan in providers):
+        said = line.providers.get(plan, {}) if plan in providers else {}
+        now, before = said.get(field), then[place] if place < len(then) else ""
+        # Away, a program that reports its sign-in is known by whose plan it is as well.
+        if (now and before not in (now, line.installs > 2 and said.get("subscription"))) or (plan == "chatgpt" and line.changing and plan in providers):
             codes.append(f"{plan}_account_{'changed' if before else 'new'}")
-    return min(codes, key=lambda code: code.endswith("new"), default="")
+    own = str(model).partition(":")[2].partition(":")[0]
+    return min(codes, key=lambda code: (code.endswith("new"), not code.startswith(f"{own}_")), default="")
 
 
 # The computer balances the user's own plans (connect/balancer.mjs).
@@ -1217,11 +1223,12 @@ def _read_ahead(uid: str) -> None:
 
 
 async def _save(device, fields: dict, *, local=False) -> None:
-    """At most once a minute, except for a final registration change."""
-    providers = fields.get("providers") or {}
-    registration = providers.get("chatgpt", {}).get("sign_in") if local else None
-    if device.device_id not in _saved or (local and providers and _saved.get(device.device_id) != registration):
-        _saved[device.device_id] = registration
+    """At most once a minute, except for an account that is not among those saved last: a message written
+    while the computer is away names it. Signed out for a moment keeps the one before."""
+    accounts = {(plan, field, said[field]) for plan, said in (fields.get("providers") or {}).items()
+                for field in ("subscription", *(["sign_in"] if local else [])) if said.get(field)}
+    if device.device_id not in _saved or accounts - _saved[device.device_id]:
+        _saved[device.device_id] = accounts
         await _in_background(_note_seen, device, fields, local)
 
 
@@ -1529,7 +1536,9 @@ async def pass_through(request: Request, device_id: str, path: str):
         elif route.pattern == "agent" and fields.get("recover_only") is True:
             placing = False
     if placing:
-        code = _other_account(line, providers, fields.get("sign_in"))
+        # A program that compares by itself also knows what one of before had reported of the same account.
+        code = "" if line.sign_in_check and "sign_in" in fields else _other_account(
+            line, providers, fields.get("sign_in"), fields.get("model_id"))
         if code and "sign_in" not in fields:
             code = "page_outdated"
         if code:

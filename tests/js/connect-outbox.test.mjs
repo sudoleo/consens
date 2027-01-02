@@ -1483,13 +1483,15 @@ it.each([null, { source: "other", model_id: "plan:chatgpt:astra" }])("delivers t
   expect(mac.begun[0].question).toBe("First");
 });
 
-it("keeps the draft and asks to send after reconnect when an offline account is unconfirmed", async () => {
+it("waits for a sleeping computer that reported no sign-in to ChatGPT, and goes out once", async () => {
   const mac = computer();
   mac.providers = { chatgpt: { state: "ready" } };
   const page = boot(database(), mac);
-  let reason;
-  const stored = await page.outbox.put(CHAT, message(undefined, { device: "mac" }), { refused: words => { reason = words; } });
-  expect(stored).toBe(false);
-  expect(reason).toMatch(/send.*online/i);
-  expect(page.row()).toBeNull();
+  const refused = [], sign_in = `${"3".repeat(24)}.${"2".repeat(24)}`;
+  expect(await page.outbox.put(CHAT, message("Later", { device: "mac", sign_in }), { refused: words => refused.push(words) })).toBe(true);
+  expect([refused, page.row()?.text]).toEqual([[], "Later"]);
+  mac.online = true;
+  page.tell({ account: true });
+  await settle(120);
+  expect(mac.begun.map(({ question, sign_in: named }) => [question, named])).toEqual([["Later", sign_in]]);
 });

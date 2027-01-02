@@ -233,6 +233,7 @@ class Line:
         self.placing = 0
         self.changing = False
         self.sign_in_check = False
+        self.signed_anew = False
         self.instance = ""
         self.previous_login = None
         # Whether its program knows consens' models as helpers (connect_helpers.py).

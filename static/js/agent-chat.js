@@ -1867,7 +1867,7 @@
     const picked = catalogStatus === 'ready' ? selection() : null;
     if (!isPlanId(picked?.model_id) || !waitsHere(picked)) return null;
     const { field } = App.connect.sendBlocker(picked) || {};
-    return field && { field, message: `${field} ${App.connectOutbox.unconfirmed?.(picked.device_id) || App.t('Your message goes out when it is back.')}` };
+    return field && { field, message: `${field} ${App.t('Your message goes out when it is back.')}` };
   }
   // Nothing stands in the way of Send here either (connect-access.js `ahead`).
   function approvalNotice() {

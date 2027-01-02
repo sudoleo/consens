@@ -151,13 +151,6 @@
     return chatId ? connect.chat(chatId)?.device === found.device_id && (found.reason === "offline" || offline()) : offline() && found.available;
   }
 
-  function unconfirmed(id) {
-    const device = connect.devices().find(item => item.id === id);
-    const plan = device?.providers?.chatgpt;
-    return device && !device.online && !plan?.signIn && ["ready", "limited"].includes(plan?.state)
-      && t("Check the ChatGPT account and send again when your computer is online. Your draft stays here.");
-  }
-
   // Whether two messages go the same way. What was chosen for the first holds for its words:
   // they never reach a model, a computer or files that only the second one is for.
   function alike(one, two) {
@@ -184,8 +177,6 @@
   //   a new chat  title, project_id, servers (its own tools), chat (made already)
   async function put(chatId, message, { separate = false, refused } = {}) {
     const whose = session();
-    const warning = message.device && !message.sign_in?.split(".")[0] && !message.tried && unconfirmed(message.device);
-    if (warning) { refused?.(warning); return false; }
     // One with an id was sent as a run of its own already.
     const more = !chatId && !message.id && begunHere && begunHere.at === view() && rowOf(begunHere.key);
     chatId ||= more ? begunHere.key : `${NEW}:${crypto.randomUUID()}`;
@@ -699,5 +690,5 @@
   });
   document.addEventListener("visibilitychange", () => { if (document.visibilityState !== "hidden") load().then(run); });
 
-  App.connectOutbox = Object.freeze({ takes, unconfirmed, put, stay, waiting, draw, offline, moved, gone: id => lost(id), drop, begins, apart });
+  App.connectOutbox = Object.freeze({ takes, put, stay, waiting, draw, offline, moved, gone: id => lost(id), drop, begins, apart });
 })();

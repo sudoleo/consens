@@ -251,10 +251,11 @@
   const deviceById = (id, list = state.devices) => list.find(device => device.id === id);
   // The accounts as they stand here at the click: the computer begins nothing under others
   // (connect/providers/index.mjs unlike). Always words: without any the server takes this for a page of before.
+  // Of a program that reports no sign-in to ChatGPT only whose plan it is stays known while it is away.
   const signIn = (id, shown) => {
     if (!id) return undefined;
     const plans = deviceById(id, shown)?.providers;
-    return `${plans?.chatgpt?.signIn || ""}.${plans?.claude?.subscription || ""}`;
+    return `${plans?.chatgpt?.signIn || plans?.chatgpt?.subscription || ""}.${plans?.claude?.subscription || ""}`;
   };
   const OTHER = /^(\w+)_account_(changed|new)$/;
   const heard = async data => {

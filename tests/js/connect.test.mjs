@@ -1146,6 +1146,17 @@ it("names the plan and why nothing went out: another account, or one that is onl
   expect(w.App.connect.signIn).toBe(connect.signIn);
 });
 
+it("names whose plan it is where a sleeping computer reported no sign-in to ChatGPT", async () => {
+  const mac = computer({ online: false });
+  mac.providers.chatgpt.subscription = "3".repeat(24);
+  mac.providers.claude.subscription = "2".repeat(24);
+  const { connect } = await boot([mac]);
+  expect(connect.signIn(DEVICE)).toBe(`${"3".repeat(24)}.${"2".repeat(24)}`);
+  mac.providers.chatgpt.sign_in = "1".repeat(24);
+  await connect.load({ force: true });
+  expect(connect.signIn(DEVICE)).toBe(`${"1".repeat(24)}.${"2".repeat(24)}`);
+});
+
 it("keeps single-field changes compatible with older task handlers", async () => {
   const mac = computer({ installs: 2 });
   mac.providers.chatgpt.sign_in = "a".repeat(24);

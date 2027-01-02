@@ -5056,7 +5056,6 @@
    "Access couldn’t be checked. Check the connection on your computer.",
    "Chats on {computer} appear once the computer is reachable.",
    "Chats on {n} of your computers appear once they’re reachable.",
-   "Check the ChatGPT account and send again when your computer is online. Your draft stays here.",
    "Couldn’t load the models. Check your connection and try again.",
    "It may be asleep or switched off.",
    "Last reachable {when}",
