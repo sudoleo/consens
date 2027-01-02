@@ -1549,6 +1549,11 @@ export class Api {
     const { json: body } = asked;
     const { repository = "", on, number, words, timezone, check } = body;
     if (typeof repository !== "string" || typeof on !== "boolean" || !Number.isSafeInteger(number)) return refuse(422, "invalid_request");
+    if (on) await this.providers.recheck();
+    const other = on && this.otherAccount(body);
+    if (other) return other;
+    // Every try goes to whoever is signed in now, also where somebody else is by the time GitHub has answered.
+    const signedIn = this.providers.now();
     const { id: folder, access } = publicProject(this.store.get(id));
     if (on) this.access.place(this.store.get(id), { id: folder, access });
     const device = this.access.admit(asked, { access, folder, always: true });
@@ -1558,7 +1563,9 @@ export class Api {
     const active = this.fixer.activeNumber(from);
     if (active && active !== number) return refuse(409, "not_possible");
     if (!on) this.fixer.unset(from);
-    const code = on ? await this.fixer.set(id, repository, from, { device, access }, { number, words, check, timezone: typeof timezone === "string" ? timezone : "" }) : "";
+    const code = on ? await this.fixer.set(id, repository, from, { device, access }, { number, words, check, signedIn, timezone: typeof timezone === "string" ? timezone : "" }) : "";
+    const since = code === "signed_out" && this.otherAccount(body);
+    if (since) return since;
     if (code) return refuse(code === "invalid_request" ? 422 : 409, code, "", { recoverable: false });
     return json(200, { fixing: this.fixer.shown(from, number) });
   }

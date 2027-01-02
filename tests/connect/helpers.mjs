@@ -176,7 +176,7 @@ export class FakeServer {
 
   /** What a page adds on its own (static/js/connect.js signIn): the accounts it shows at the click. `sign_in: undefined` stands for a page that says nothing. */
   clicked(method, target, body) {
-    const begins = /^\/(?:agent|chats\/warm|planned(?:\/.+)?|agent\/chats\/.+\/(?:notes|resume|later|shorten|pick|review))$/.test(target);
+    const begins = /^\/(?:agent|chats\/warm|planned(?:\/.+)?|agent\/chats\/.+\/(?:notes|resume|later|shorten|pick|review|checks))$/.test(target);
     if (!this.app || !begins || !["POST", "PATCH"].includes(method) || Object.getPrototypeOf(body ?? 0) !== Object.prototype || "sign_in" in body || body.proof) return body;
     return { ...body, sign_in: accounts(this.app) };
   }

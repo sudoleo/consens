@@ -8,7 +8,7 @@ import { randomBytes } from "node:crypto";
 
 import { fixingNote } from "../../connect/check_fixer.mjs";
 import { Pulls } from "../../connect/pulls.mjs";
-import { computer, granted, held, newChat, question, sleep, tempDir, until } from "./helpers.mjs";
+import { accounts, computer, granted, held, newChat, question, sleep, tempDir, until } from "./helpers.mjs";
 
 const ENV = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "A", GIT_AUTHOR_EMAIL: "a@example.invalid", GIT_COMMITTER_NAME: "A", GIT_COMMITTER_EMAIL: "a@example.invalid" };
 const git = (cwd, ...args) => execFileSync("git", args, { cwd, env: ENV, encoding: "utf8" }).trim();
@@ -774,6 +774,53 @@ test("a PR link from another host or another PR cannot supply a job repository",
     assert.deepEqual(await pulls.logs("https://github.com/a/b", jobs, { number: 7, url }), [{ name: "test", missing: "external" }]);
   }
   assert.equal(gh.mock.callCount(), 0);
+});
+
+/** Somebody else can sign in to Claude in a terminal, and nobody has looked yet. */
+async function signing({ app, drivers: { claude } }) {
+  const person = { id: "a" }, look = claude.look.bind(claude);
+  claude.marks = () => person.id;
+  claude.look = claude.whose = async () => ({ ...await look(), owner: person.id });
+  await app.providers.refresh("claude");
+  return person;
+}
+
+test("switched on for another account than the page showed, nothing is fixed", { skip }, async (t) => {
+  const one = await setup(t);
+  const person = await signing(one), sign_in = accounts(one.app);
+  person.id = "b";
+  const held = await one.turn(true, { sign_in });
+  assert.deepEqual([held.status, held.json.code], [409, "claude_account_changed"]);
+  assert.equal((await one.turn(true, { sign_in: undefined })).json.code, "claude_account_new", "a page of before names none");
+  one.says({ test: "red" });
+  await sleep(200);
+  assert.deepEqual([(await one.tries()).length, await one.shown()], [0, undefined]);
+  // The page shows the new one by now: this click is for it.
+  assert.equal((await one.turn(true, { sign_in: accounts(one.app) })).status, 200);
+  await until(async () => (await one.tries())[0]?.status === "completed");
+  person.id = "c";
+  assert.equal((await one.turn(false, { sign_in })).status, 200, "off is off, whoever is signed in");
+});
+
+test("an account that changes while GitHub is asked about the switch is not the one it is for", { skip }, async (t) => {
+  const one = await setup(t);
+  const person = await signing(one), { pulls } = one.app.fixer, of = pulls.of.bind(pulls);
+  pulls.of = async (...args) => { const pull = await of(...args); person.id = "b"; return pull; };
+  const held = await one.turn(true, { sign_in: accounts(one.app) });
+  assert.deepEqual([held.status, held.json.code], [409, "claude_account_changed"]);
+  assert.equal(await one.shown(), undefined);
+});
+
+test("a repair that is due much later goes to the account it was switched on for, or nowhere", { skip }, async (t) => {
+  const one = await setup(t);
+  const person = await signing(one);
+  assert.equal((await one.turn(true, { sign_in: accounts(one.app) })).status, 200);
+  await sleep(150);
+  const before = one.asked().length;
+  person.id = "b";
+  one.says({ test: "red" });
+  await over(one, "account");
+  assert.deepEqual([(await one.tries()).length, one.asked().length], [0, before]);
 });
 
 test("the signed lookup does not report an empty branch as fresh after changing accounts", { skip }, async t => {

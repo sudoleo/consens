@@ -133,7 +133,7 @@ HOLD = "agent/chats/{chat}/requests/{request}/hold"
 _STARTS = {"agent", "chats/warm", "planned", "planned/{task}", "planned/{task}/run",
            "agent/chats/{chat}/resume", "agent/chats/{chat}/shorten", "agent/chats/{chat}/later",
            "agent/chats/{chat}/turns/{turn}/pick", "agent/chats/{chat}/turns/{turn}/review",
-           "agent/chats/{chat}/requests/{request}/notes", "agent/chats/{chat}/git/review"}
+           "agent/chats/{chat}/requests/{request}/notes", "agent/chats/{chat}/git/review", "agent/chats/{chat}/git/checks"}
 
 
 def _legacy_registration(line, said, previous):
@@ -1535,6 +1535,8 @@ async def pass_through(request: Request, device_id: str, path: str):
                 or changes == {"project_instructions"} and isinstance(fields.get("project_instructions"), str))
         elif route.pattern == "agent" and fields.get("recover_only") is True:
             placing = False
+        elif route.pattern.endswith("/git/checks"):
+            placing = fields.get("on") is not False
     if placing:
         # A program that compares by itself also knows what one of before had reported of the same account.
         code = "" if line.sign_in_check and "sign_in" in fields else _other_account(

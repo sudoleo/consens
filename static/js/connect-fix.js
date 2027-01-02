@@ -81,12 +81,13 @@
     asking.add(id);
     refused.delete(id);
     draw();
+    const sign_in = App.connect.signIn(view.device);
     try {
       if (on && !await App.aiConsent.ensure({ certain: true })) return;
       let timezone = "";
       try { timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (_) { /* the computer has its own */ }
       const plan = App.connect.author(view.chat);
-      const found = await ask("/checks", { repository: one.folder, on, number, ...(on ? { timezone, check: App.planChecker?.wish?.(plan, view.device) || undefined,
+      const found = await ask("/checks", { repository: one.folder, on, number, ...(on ? { timezone, sign_in, check: App.planChecker?.wish?.(plan, view.device) || undefined,
         words: at(one) + t("Checks of pull request #{number} failed. Find out why, fix it and push.", { number }) } : {}) });
       one.fixing = read(found.fixing);
     } catch (error) {

@@ -2098,6 +2098,26 @@ def test_a_program_that_compares_by_itself_decides_alone(server):
     assert asked.result(5).json()["code"] == "chatgpt_account_changed"
 
 
+@pytest.mark.parametrize("program", [LEGACY, LOCAL])
+def test_automatic_fixes_are_switched_on_for_the_account_the_page_shows(server, program):
+    known = {"claude": {"state": "ready", "subscription": "2" * 24}}
+    computer = server.connected(hello={**program, "providers": known})
+    path, body = f"agent/chats/{'1' * 32}/git/checks", {"repository": "", "on": True, "number": 7}
+
+    def passes(sent):
+        asked = server.ask(computer, "POST", path, json=sent)
+        request, _ = computer.request()
+        computer.answer(request, {"fixing": None})
+        return asked.result(5).status_code == 200
+
+    assert server.ask(computer, "POST", path, json=body).result(5).json()["code"] == "page_outdated"
+    assert passes({**body, "sign_in": f".{'2' * 24}"})
+    # Off is off, whatever the page knows.
+    assert passes({**body, "on": False})
+    if program is LEGACY:
+        assert server.ask(computer, "POST", path, json={**body, "sign_in": f".{'5' * 24}"}).result(5).json()["code"] == "claude_account_changed"
+
+
 def test_where_both_accounts_are_new_the_one_of_the_chosen_model_is_named(server):
     known = {plan: {"state": "ready", "subscription": "2" * 24} for plan in ("chatgpt", "claude")}
     computer = server.connected(hello={"installs": 2, "providers": known})
