@@ -42,7 +42,7 @@ const SHOWN_LINES = 200_000;
 const HEAD_START = 200;
 /** What the thread keeps back of `after`, for the way there and back. */
 const MARGIN = 100;
-/** Then a thread that is still at it is ended. Nobody waits for it any more. */
+/** Then a thread that is still at it is ended, and its answer stays without the list. */
 const LATE = 30_000;
 const SKIP = new Set([
   ".git", "node_modules", "venv", ".venv", "__pycache__", "site-packages", "target", ".next", ".nuxt", ".cache", ".gradle", ".tox",
@@ -256,8 +256,10 @@ function inProject(folder, names) {
  * back with it. `job.shared` (runs.mjs) is what other answers edited, `parallel` their commands (null if alone). Without `shared`
  * the computer is the agent's own (the workspace). After a commit, a checkout or a pull nobody can tell the command that
  * wrote a file from one that only names it while Git brings another version.
+ * `late`: the answer went out without this list. Somebody may have worked there since, and a command only says what it named,
+ * not how it left it: no time of a file or folder tells the two apart for certain (a move keeps it, a deletion has none).
  */
-function whose(job, changed) {
+function whose(job, changed, late) {
   if (!job.shared) return () => "own";
   const edited = names(job.edited || []), shared = names(job.shared);
   // A competing edit hides when the command wrote. A match here can only be "unsure".
@@ -277,18 +279,22 @@ function whose(job, changed) {
     const key = folded(name);
     if (!edited.has(key) && !ran.has(name)) return "other";
     if (shared.has(key) || disputed.has(name)) return "unsure";
-    if (!edited.has(key)) return !job.parallel && unchanged(name) ? "own" : "unsure";
+    if (!edited.has(key)) return !job.late && !job.parallel && unchanged(name) ? "own" : "unsure";
+    // On a disk that counts in whole seconds a save of the same size right after the tool's leaves no mark.
+    if (late() && job.after.files.get(name)?.mtimeMs % 1000 === 0) return "unsure";
     return job.marks && job.marks.get(key) !== (job.after.files.get(name)?.stamp ?? null) ? "unsure" : "own";
   };
 }
 
-/** What is different in the folder now, for the turn, or null. `job.after` is how it was found, `job.edited` what the AI says of it. */
-export function compare(job, { limits = LIMITS, over = () => false } = {}) {
+/** What is different in the folder now, for the turn, or null. `job.after` is how it was found, `job.edited` what the AI says of it. `late`: whether the answer went out without it by now. */
+export function compare(job, { limits = LIMITS, over = () => false, late = () => false } = {}) {
   const { before, folder } = job;
   // Another folder lies there by now, and nothing in it is this answer's.
   if (!sameFolder(job.at, identityOf(folder))) return null;
   const after = list(folder, { limits, before, over, left: job.left, trackHeads: Boolean(job.commands?.length) });
   job.after = after;
+  // What was found before the answer went out is not from after it, however long the rest takes.
+  job.late = late();
   const partial = !before.whole || !after.whole;
   const made = (name) => under(after.aside, name);
   const edited = new Set((job.edited || []).map((name) => path.normalize(name)).filter((name) => partial || made(name)));
@@ -299,7 +305,7 @@ export function compare(job, { limits = LIMITS, over = () => false } = {}) {
   const shown = [];
   const sides = [];
   let room = limits.shown;
-  const owner = whose(job, all.filter((name) => before.files.get(name)?.stamp !== after.files.get(name)?.stamp).map((name) => ({ name, now: after.files.get(name) })));
+  const owner = whose(job, all.filter((name) => before.files.get(name)?.stamp !== after.files.get(name)?.stamp).map((name) => ({ name, now: after.files.get(name) })), late);
   // The answer's own first: the list has an end.
   for (const name of [...all.filter((one) => owner(one) !== "other"), ...all.filter((one) => owner(one) === "other")]) {
     const [old, now] = [before.files.get(name), after.files.get(name)];
@@ -431,13 +437,17 @@ const attempt = (work) => {
 
 /** What the thread does: `before` an answer, and once more when it is told that the answer is over. */
 function look({ flag, limits, home, empty, ...job }) {
-  const over = () => Atomics.load(flag, 0) === 1;
+  const over = () => Atomics.load(flag, 0) !== 0, late = () => Atomics.load(flag, 0) === 2;
   const until = Date.now() + limits.before - MARGIN;
   job.before = nobody();
   let ready = () => { ready = () => {}; parentPort.postMessage({ ready: true }); };
   parentPort.once("message", ({ shown, undo, turn, used, edited, shared, commands, parallel, marks, placed }) => {
     const end = Date.now() + limits.after - MARGIN;
-    parentPort.postMessage({ changes: attempt(() => compare(Object.assign(job, { shown, undo, turn, edited, shared, commands, parallel, marks, home, placed, log }), { limits, over: () => Date.now() > end })) });
+    const changes = attempt(() => compare(Object.assign(job, { shown, undo, turn, edited, shared, commands, parallel, marks, home, placed, log }), { limits, over: () => Date.now() > end, late }));
+    const waited = !late();
+    parentPort.postMessage({ changes });
+    // By now the next answer may keep its copies there, and `used` does not know of it. They go after that one or with the day.
+    if (!waited) return parentPort.close();
     if (!used.includes(job.place)) attempt(() => tidy(job.place, new Set([job.before, job.after || nobody()].flatMap(({ files }) => [...files].map(([name, file]) => path.basename(copyOf(job, name, file)))))));
     attempt(() => clean(path.dirname(job.place), used, limits));
     parentPort.close();
@@ -521,8 +531,8 @@ export class Changes {
     }
   }
 
-  /** After an answer. Resolves to what is different in its folder, for the turn, or null when that takes too long. Never rejects. `edited`: the files the AI says it edited, as seen from the folder. `shared` and `commands` as for `whose`. `placed`: files put there for the AI meanwhile, name to stamp. */
-  async finish(job, edited = [], { shared = null, commands = [], parallel = null } = {}, placed = new Map()) {
+  /** After an answer. Resolves to what is different in its folder, for the turn, or null when that takes too long. Never rejects. `edited`: the files the AI says it edited, as seen from the folder. `shared` and `commands` as for `whose`. `placed`: files put there for the AI meanwhile, name to stamp. `late` gets a list that is there only after that. */
+  async finish(job, edited = [], { shared = null, commands = [], parallel = null } = {}, placed = new Map(), late = () => {}) {
     if (!this.jobs.delete(job) || !job.worker) return null;
     const { chat, turn, worker, flag } = job;
     // No step begins before `ready`, so nothing changed. Half a look would take the files it had not reached for new ones.
@@ -535,7 +545,15 @@ export class Changes {
     // Nobody waited for this thread at the start. After a short answer it may not be up yet, and the list and the way back would be lost.
     const changes = reply(worker, "changes", this.limits.after + Math.max(0, job.owed - Date.now()));
     worker.postMessage({ shown: path.join(this.kept(chat), `${turn}.json`), undo: this.undo(chat), turn, shared, commands, parallel, marks: job.marks, placed, used: this.used(), edited });
-    return changes;
+    const found = await changes;
+    // A busy computer gives the thread its turn too late. Its list and the way back count all the same.
+    if (!found) {
+      Atomics.store(flag, 0, 2);
+      worker.on("message", ({ changes: after }) => {
+        try { if (after) late(after); } catch (error) { this.log("changes_failed", { error: error.code || error.name }); }
+      });
+    }
+    return found;
   }
 
   /** For an answer that ended without its list. */

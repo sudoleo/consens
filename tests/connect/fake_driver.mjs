@@ -8,7 +8,7 @@
  *   huge    writes film.bin, too large to download
  *   carry   brings what a chosen answer changed into the project, as far as its question names it
  *   save {"path": "text"}  writes these files and removes those with null
- *   write {…}, run {…}  the same, once as an agent edits files, once with a command
+ *   write {…}, run {…}  the same, once as an agent edits files, once with a command; hush as the next paragraph keeps any of the three open
  *   bring own words  puts "both" into a.txt, the way an agent edits
  *   use [["tool", {…}]…]  uses the helper tools one after the other and reads notes in between
  *           (Codex has `update_memory` from its thread, connect/memory.mjs); its own steps between them:
@@ -394,7 +394,7 @@ export class FakeSession {
     }
     while (wants("finish-on-note") && !this.notes.length && !this.stopping && this.alive) await sleep(5);
     for (let batches = wants("two-batches") ? 2 : 1; batches > 0; batches--) {
-      while ((wants("hush") || wants("two-batches")) && !this.stopping && this.alive && !this.hurried) await sleep(5);
+      while ((wants("hush") || (saves && question.split("\n\n")[1] === "hush") || wants("two-batches")) && !this.stopping && this.alive && !this.hurried) await sleep(5);
       if (this.hurried) read();
       if (batches > 1) this.hurried = false;
     }

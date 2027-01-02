@@ -881,7 +881,8 @@ export class Runs {
     } catch (error) {
       this.log("compare_failed", { chat: run.chat, error: error.code || error.name });
     }
-    const changes = await this.changes.finish(run.changing, edited, { ...this.shared(run), commands: this.ran(run) }, run.placed);
+    const changes = await this.changes.finish(run.changing, edited, { ...this.shared(run), commands: this.ran(run) }, run.placed,
+      (found) => { if (!this.shut) this.changed(run, (turn) => { turn.changes ||= found; }); });
     if (changes) run.turn.changes = changes;
   }
 
