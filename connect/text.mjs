@@ -143,7 +143,7 @@ const MESSAGES = {
   "pair.settings": ["Du kannst den Zugriff unter Einstellungen → Verbindungen ändern.", "You can change access in Settings → Connections."],
   "pair.later": ["Danach geht es im geöffneten Tab auf consens.io weiter.", "Then continue in the open consens.io tab."],
   "pair.own": ["Neuen Ordner verwenden", "Use a new folder"],
-  "pair.own_detail": ["Full Auto bleibt hier aus. Erlaubte Befehle können auch andere Dateien erreichen.", "Full Auto is off here. Approved commands may reach other files."],
+  "pair.own_detail": ["Jeder Chat bekommt einen eigenen Ordner. Full Auto bleibt hier aus. Erlaubte Befehle können auch andere Dateien erreichen.", "Each chat gets its own folder. Full Auto is off here. Approved commands may reach other files."],
   "pair.folder": ["Deine Ordner erlauben", "Allow your folders"],
   "pair.folder_detail": ["Du wählst die Ordner auf diesem Computer aus. Manche Befehle brauchen auch dort deine Zustimmung.", "You choose folders on this computer. Some commands need your approval even there."],
   "pair.all": ["Ganzen Computer freigeben …", "Allow the whole computer…"],
@@ -343,12 +343,12 @@ const MESSAGES = {
     `Was dürfen deine Chats?
   1  Ganzer Computer – Full Auto als Vorgabe für Befehle und Internetadressen
   2  Deine Ordner – manche Befehle brauchen deine Zustimmung
-  3  Neuer Ordner – Full Auto bleibt hier aus. Erlaubte Befehle können auch andere Dateien erreichen.
+  3  Neuer Ordner – Jeder Chat bekommt einen eigenen Ordner. Full Auto bleibt hier aus. Erlaubte Befehle können auch andere Dateien erreichen.
 1, 2 oder 3 (Enter = 3): `,
     `What can your chats do?
   1  Whole computer – Full Auto by default for commands and web addresses
   2  Your folders – some commands need your approval
-  3  New folder – Full Auto is off here. Approved commands may reach other files.
+  3  New folder – Each chat gets its own folder. Full Auto is off here. Approved commands may reach other files.
 1, 2 or 3 (Enter = 3): `,
   ],
   "access.confirm_all": [
@@ -359,13 +359,13 @@ const MESSAGES = {
     `
   1  Ganzer Computer: Full Auto als Vorgabe für Befehle und Internetadressen.
   2  Deine Ordner: du wählst die Ordner, manche Befehle brauchen deine Zustimmung.
-  3  Neuer Ordner: Full Auto bleibt hier aus. Erlaubte Befehle können auch andere Dateien erreichen.
+  3  Neuer Ordner: Jeder Chat bekommt einen eigenen Ordner. Full Auto bleibt hier aus. Erlaubte Befehle können auch andere Dateien erreichen.
 
 1, 2 oder 3 (Enter = nichts ändern): `,
     `
   1  Whole computer: Full Auto by default for commands and web addresses.
   2  Your folders: work in folders you choose and some commands need your approval.
-  3  New folder: Full Auto is off here. Approved commands may reach other files.
+  3  New folder: Each chat gets its own folder. Full Auto is off here. Approved commands may reach other files.
 
 1, 2 or 3 (Enter = change nothing): `,
   ],

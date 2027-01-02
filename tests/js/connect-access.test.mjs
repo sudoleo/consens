@@ -928,7 +928,7 @@ describe('Full Auto', () => {
   it('is offered where a question can come, by a program that knows it', async () => {
     const { App, shown } = await boot({ auto: 1 });
     await App.connectAccess.choose('folder', FOLDER);
-    expect([App.connectAccess.here().auto, App.connectAccess.here().autoNote]).toEqual([true, 'Commands can delete files even outside your folder and send data over the internet without asking. Turn off Full Auto under +.']);
+    expect([App.connectAccess.here().auto, App.connectAccess.here().autoNote]).toEqual([true, 'Commands can delete files even outside your folder and send data over the internet without asking.']);
     await App.connectAccess.choose('all');
     expect(App.connectAccess.here().auto).toBe(null);
     await App.connectAccess.choose('own');

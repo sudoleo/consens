@@ -64,7 +64,7 @@ words! {
     address_text: "Über die Anfrage können Daten von deinem Computer gesendet werden.", "The request can send data from your computer.";
     merge_text: "Die Änderungen werden ins gemeinsame Projekt übernommen. Dafür fragt consens jedes Mal nach.", "A merge changes the shared project and needs your approval each time.";
     level_own: "Neuer Ordner", "New folder";
-    level_own_text: "Full Auto bleibt hier aus. Erlaubte Befehle können auch andere Dateien erreichen.", "Full Auto is off here. Approved commands may reach other files.";
+    level_own_text: "Jeder Chat bekommt einen eigenen Ordner. Full Auto bleibt hier aus. Erlaubte Befehle können auch andere Dateien erreichen.", "Each chat gets its own folder. Full Auto is off here. Approved commands may reach other files.";
 
     folder_title: "In welchem Ordner darf consens arbeiten?", "Which folder may consens work in?";
     folder_choose: "Erlauben", "Allow";

@@ -41,7 +41,7 @@ Wait for running work to finish. Choose [[Settings]] → [[Connections]] → the
 
 With [[Cancel switch]] available, [[Open again]] reopens OpenAI. [[Keep chatting]] returns to your chat with the account shown. [[Show sign-in]] returns to setup. [[Cancel switch]], closing setup with × or reloading the starting tab asks the computer to stop that attempt. Closing just OpenAI’s tab leaves the current account usable. Wait for any answer to finish before completing a switch.
 
-A message only goes to the ChatGPT and Claude accounts shown when you sent it. If one changed before the message arrived, or your computer has only just confirmed it, nothing is sent and your message stays. The notice says which plan it is about and why. Check the account, then send again. A waiting message may also need this after reconnecting an older computer. If the switch failed, choose [[Retry]] or [[Keep using this account]]. Approvals and limits stay with the identified workspace.
+A message only goes to the ChatGPT and Claude accounts shown when you sent it. If one changed before it arrived, nothing is sent and your message stays: check the account, then send again. If the switch failed, choose [[Retry]] or [[Keep using this account]]. Approvals and limits stay with the identified workspace.
 
 On 1.17.17 and the released 1.17.19, choose [[Update Connect]] if offered. Otherwise, sign out first and sign in again. This ends the previous sign-in even if the new one fails. Older versions can pause sending during sign-in. Reload an old tab before switching.
 

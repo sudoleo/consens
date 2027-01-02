@@ -442,7 +442,7 @@ for (const platform of ["darwin", "win32"]) {
 
 test("the New folder choice states the default in both languages on each surface", () => {
   const words = fs.readFileSync(new URL("../../desktop/src/words.rs", import.meta.url), "utf8");
-  for (const [lang, text] of [["de", "Full Auto bleibt hier aus."], ["en", "Full Auto is off here."]]) {
+  for (const [lang, text] of [["de", "Jeder Chat bekommt einen eigenen Ordner. Full Auto bleibt hier aus."], ["en", "Each chat gets its own folder. Full Auto is off here."]]) {
     for (const key of ["pair.own_detail", "access.first", "access.question"]) assert.ok(say(key, lang).includes(text), key + " " + lang);
     assert.ok(words.split("\n").find(line => line.includes("level_own_text:")).includes(text));
   }

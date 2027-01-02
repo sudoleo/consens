@@ -55,6 +55,7 @@ describe('the menu of places', () => {
     const titles = rows => rows.flatMap(one => [one.title, ...titles(one.children || [])]);
     access.shown = () => null;
     expect(titles([App.connectPlace.nativeRow()])).toContain('Set up Full Auto');
+    expect(row('own').textContent).toContain('Each chat gets its own folder. Full Auto is off here.');
   });
 
   it('describes a regular chat with a prepared folder as a regular chat', () => {

@@ -271,7 +271,9 @@
   // As it was last switched for a new chat. Until then it is on in a folder, but only where the person gave the AI the
   // whole computer: a command it runs unasked reaches as far.
   const startsAuto = (id, { access, auto }) => wouldAsk(id, access) && (auto ?? (access === "folder" && lane(id).most === "all"));
-  const autoWords = () => t("Commands can delete files even outside your folder and send data over the internet without asking. Turn off Full Auto under +.");
+  const risk = () => t("Commands can delete files even outside your folder and send data over the internet without asking.");
+  // Not beside the switch itself.
+  const autoWords = () => `${risk()} ${t("Turn off Full Auto under +.")}`;
 
   // Resolves to "" once it is so, else to why not in words; null where the person took the approval back.
   async function setAuto(on, { device, chat } = place() || {}) {
@@ -773,7 +775,7 @@
         && !(chat ? App.chatProjects?.handsOut?.(chat) : App.chatProjects?.leads?.()) ? Boolean(ownCopy(device, chat, now)) : null,
       work: workOf(device, chat, now),
       auto: wouldAsk(device, now.access) || now.auto ? Boolean(now.auto || now.follow_auto) : null,
-      autoNote: autoWords() };
+      autoNote: risk() };
   }
 
   // Only for a program that cannot switch off Full Auto on the whole computer.

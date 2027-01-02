@@ -126,7 +126,7 @@
     const folders = granted < 1 ? [] : own.folders.map(folder => ({ title: folder.name, identity: ["access", folder.id], detail: folder.gone ? t("No longer there") : placeOf(own.folders, folder),
       disabled: folder.gone, checked: now.access === "folder" && now.id === folder.id, run: () => choose("folder", folder) }));
     const level = (name, access) => ({ title: t(name), identity: ["access", access], checked: now.access === access,
-      ...(access === "own" && own.fullAuto != null ? { detail: t("Full Auto is off here. Approved commands may reach other files.") } : {}),
+      ...(access === "own" && own.fullAuto != null ? { detail: t("Each chat gets its own folder. Full Auto is off here. Approved commands may reach other files.") } : {}),
       ...(access === "all" && granted < 2 ? { detail: t("Confirm it on {computer}.", { computer: connect.deviceName(id) }), run: () => tell("access", access) } : { run: () => choose(access) }) });
     const switches = [...(copy === null ? [] : [{ title: t("In a copy of its own"), identity: ["access", "copy"], checked: copy, run: () => setCopy(!copy) }]),
       ...(auto === null ? [] : [{ title: t("Full Auto"), identity: ["access", "auto"], checked: auto, run: () => switchAuto(!auto, { say: true }) }])];
@@ -238,7 +238,7 @@
     } else if (switches.length) list.push(divider(), ...switches);
     const running = chat && window.isRunActive?.(), lower = level => running && (has?.access === "all" || (has?.access === "folder" && level === "own"));
     list.push(divider(),
-      row("own", "New folder", { path: NONE, chosen: now.access === "own", note: lower("own") ? "Ends the running answer." : own.fullAuto == null ? "A new, empty folder." : "Full Auto is off here. Approved commands may reach other files.", run: () => pick("own") }).node,
+      row("own", "New folder", { path: NONE, chosen: now.access === "own", note: lower("own") ? "Ends the running answer." : own.fullAuto == null ? "A new, empty folder." : "Each chat gets its own folder. Full Auto is off here. Approved commands may reach other files.", run: () => pick("own") }).node,
       row("all", "Whole computer", { path: COMPUTER, chosen: now.access === "all", note: own.fullAuto == null ? "Update Connect to change Full Auto in this chat." : own.fullAuto ? "Full Auto is on by default. You can turn it off for this chat." : "Full Auto for this computer is off.",
         run: () => (granted >= 2 ? pick("all") : access.askThere(device, "access", "all")) }).node,
       ...(own.wanted === "all" ? todo(at, "access") : []));

@@ -450,7 +450,7 @@
       const list = group(t("Folder"));
       const pick = (access, id = "", label = "") => () => { state.project = { id, access, name: label }; state.chosen = access === "folder"; state.placed = true; App.haptic?.("selection"); changed(); };
       const is = (access, id = "") => state.project.access === access && state.project.id === id;
-      list.append(choice({ key: "own", mark: icon(NONE, "wc-choice-mark"), name: t("New folder"), note: lane()?.fullAuto == null ? "" : t("Full Auto is off here. Approved commands may reach other files."), chosen: state.project.access === "own", disabled: state.conditional, run: pick("own") }));
+      list.append(choice({ key: "own", mark: icon(NONE, "wc-choice-mark"), name: t("New folder"), note: lane()?.fullAuto == null ? "" : t("Each chat gets its own folder. Full Auto is off here. Approved commands may reach other files."), chosen: state.project.access === "own", disabled: state.conditional, run: pick("own") }));
       const reaches = ["folder", "all"].includes(own.most);
       if (reaches) for (const one of own.folders) {
         list.append(choice({ key: `folder:${one.id}`, mark: icon(FOLDER, "wc-choice-mark"), name: one.name, raw: true, note: one.gone ? t("No longer there") : one.place, disabled: one.gone,
