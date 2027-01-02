@@ -45,6 +45,7 @@
 //                        inside: the project of the open chat, which has no row of its own, so the project is marked
 //   all()                both kinds, {id, name, hint, folder}
 //   stateOf(id)          "needs" the person, "works", "waits" while nothing in it does, "done" and not seen yet, or ""
+//   standsAt(id)         the same, and "left" where it is over and changes wait for the person's click
 //   standing(id)         how one chat stands itself, without what it gave to others
 //   nowOf(id, state)     that state as it is true right now: "away" for work on a computer that cannot be reached
 //   halted(id)           this project chat has said nothing since one of its tasks was stopped
@@ -235,13 +236,19 @@
     return states.some(state => NEEDS.includes(state)) ? "needs" : states.includes("running") ? "works" : states.some(state => WAITS.includes(state)) ? "waits" : states.includes("done") ? "done" : "";
   }
 
+  // Besides, "left": what came of it waits for the person's click (task-rows.js changes).
+  function standsAt(id) {
+    const state = stateOf(id);
+    return ["", "done"].includes(state) && (members.get(id) || []).some(row => metaOf(row.dataset.id)?.task?.left) ? "left" : state;
+  }
+
   // What matters most of all projects, with the signs a chat's row has.
   const ENTRY = Object.freeze({ needs: "Projects, one needs you", works: "Projects, one is working", done: "Projects, one has something new" });
   function told({ inside = "" } = {}) {
     const entry = document.getElementById("sidebarProjects"), list = all();
     // A pinned one says itself how it stands, so the entry speaks for the others.
     const pins = list.filter(({ id }) => pinnedAt(id)).sort((one, other) => pinnedAt(one.id) - pinnedAt(other.id) || one.id.localeCompare(other.id));
-    App.sidebarPins?.render(pins.map(project => ({ ...project, state: stateOf(project.id) })), inside);
+    App.sidebarPins?.render(pins.map(project => ({ ...project, state: standsAt(project.id) })), inside);
     if (entry) {
       const none = !list.length && !offered, states = new Set(list.filter(({ id }) => !pinnedAt(id)).map(({ id }) => stateOf(id)));
       const state = Object.keys(ENTRY).find(one => states.has(one)) || "";
@@ -1159,7 +1166,7 @@
   }
 
   App.chatProjects = Object.freeze({
-    adopt, renew, placedElsewhere, hasChats: id => loaded.has(id), onPage: id => id === paged, ordered, all, known, nameOf, titled, stateOf, standing, nowOf, halted, bring, hasInstructions, setInstructions, request: call, lost, folderGlyph, arrange, told, dressFolders, forgetFolders, usedAt: id => used.get(id) || 0,
+    adopt, renew, placedElsewhere, hasChats: id => loaded.has(id), onPage: id => id === paged, ordered, all, known, nameOf, titled, stateOf, standsAt, standing, nowOf, halted, bring, hasInstructions, setInstructions, request: call, lost, folderGlyph, arrange, told, dressFolders, forgetFolders, usedAt: id => used.get(id) || 0,
     homeOf, handsOut: id => metaOf(id)?.coordinates === true, placeOf: placeFor, standsIn, glance, guiding, guide, placed: () => Object.fromEntries(placed), absent, file, join, left, heard: () => heard,
     choices, showPicker, pickFor, closePicker: closeMenu, move, armed: () => armedId, startsIn: () => startsIn, toDraft, about, chatsOf, leadOf, mainOf, canLead, newChat: newChatIn, rename, pinned: id => pinnedAt(id) > 0, pin, remove, takeOut,
     menus: { openAt, menuItem, place, close: closeMenu, openAtButton: () => openMenu?.button || null }, startLead, leads, disarm, startNew, begin, made, sketch, awaited, unsaved: id => unsaved.has(id),

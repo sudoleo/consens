@@ -1447,7 +1447,7 @@
   // A chat that a project chat began (connect/coordinate.mjs): by which one, for which of its orders, whether the person has written in it, how its last answer ended, and what it told while it worked.
   function readGiven(raw, device) {
     const by = record(raw) ? chatId(device, raw.by) : "", pictures = readPictures(raw?.pictures);
-    return by ? { by, serves: (Array.isArray(raw.serves) ? raw.serves : []).map(id => text(id, 64)), begun: text(raw.begun, 40), ...(raw.taken === true ? { taken: true } : {}), state: text(raw.state, 20), code: text(raw.code, 40), ...(pictures.length ? { pictures } : {}), ...(readUpdates(raw.updates).length ? { updates: readUpdates(raw.updates) } : {}), ...(readDecided(raw.decided).length ? { decided: readDecided(raw.decided) } : {}) } : null;
+    return by ? { by, serves: (Array.isArray(raw.serves) ? raw.serves : []).map(id => text(id, 64)), begun: text(raw.begun, 40), ...(raw.taken === true ? { taken: true } : {}), ...(raw.left === true ? { left: true } : {}), state: text(raw.state, 20), code: text(raw.code, 40), ...(pictures.length ? { pictures } : {}), ...(readUpdates(raw.updates).length ? { updates: readUpdates(raw.updates) } : {}), ...(readDecided(raw.decided).length ? { decided: readDecided(raw.decided) } : {}) } : null;
   }
   // What the person answered the task, the newest of it (connect/coordinate.mjs).
   const readDecided = raw => (Array.isArray(raw) ? raw : []).filter(one => record(one) && text(one.id, 64) && text(one.answer)).slice(-5)

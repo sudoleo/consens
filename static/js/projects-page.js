@@ -1,7 +1,7 @@
 // The page Projects (/app/projects): a tile for each project of either kind
 // (chat-projects.js), above them the way to begin another. A tile says its
 // name, how the project stands and up to three of the tasks in it. What needs the person comes
-// first, then what is at work, what waits, and what was used last. That order of the tiles is the one
+// first, then what is done with its changes still waiting for the person's click, what is at work, what waits, and what was used last. That order of the tiles is the one
 // of the moment the page was opened and the computers had answered, so nothing
 // changes its place under a finger. Also the way from this page into a project and back as a phone goes
 // it, by a tap and by the finger. watch.js puts the pages in the chat's place.
@@ -20,8 +20,8 @@
   const node = id => document.getElementById(id);
   const isOpen = () => node("projectsPage")?.hidden === false;
   const phone = window.matchMedia?.("(max-width: 640px)");
-  const WORDS = Object.freeze({ needs: "Needs you", works: "Working", waits: "Waiting", done: "Done" });
-  const RANK = Object.freeze({ needs: 0, works: 1, waits: 2 });
+  const WORDS = Object.freeze({ needs: "Needs you", left: "Changes waiting", works: "Working", waits: "Waiting", done: "Done" });
+  const RANK = Object.freeze({ needs: 0, left: 1, works: 2, waits: 3 });
   // As in the sidebar (sidebar-pins.js).
   const TICK = '<svg viewBox="0 0 16 16"><path d="M3 8.6l3.2 3.2L13 4.8"/></svg>';
 
@@ -47,7 +47,7 @@
 
   // Two of the same name are told apart by where they lie, or since when they are there.
   function items() {
-    const list = projects.all().map(project => ({ ...project, state: projects.stateOf(project.id), used: projects.usedAt(project.id) }));
+    const list = projects.all().map(project => ({ ...project, state: projects.standsAt(project.id), used: projects.usedAt(project.id) }));
     const groups = new Map();
     for (const one of list) {
       if (one.folder) continue;
@@ -65,7 +65,7 @@
     }
     return list;
   }
-  const inTurn = (one, other) => (RANK[one.state] ?? 3) - (RANK[other.state] ?? 3) || other.used - one.used;
+  const inTurn = (one, other) => (RANK[one.state] ?? 4) - (RANK[other.state] ?? 4) || other.used - one.used;
 
   function options(id) {
     const button = Object.assign(document.createElement("button"), { type: "button", className: "project-options" });
@@ -104,11 +104,11 @@
   const titleOf = item => item.querySelector(".project-tile-name");
 
   // ---- What is in a project ------------------------------------------------------
-  const MOST = 3, LINE = Object.freeze({ needs: 0, works: 1, waits: 2, done: 3, rest: 4 });
+  const MOST = 3, LINE = Object.freeze({ needs: 0, left: 1, works: 2, waits: 3, done: 4, rest: 5 });
   const IS = Object.freeze({ asking: "needs", failed: "needs", running: "works", queued: "waits", later: "waits", away: "waits", done: "done" });
   // They stand still: the one sign that turns is the project's.
   const MARKS = Object.freeze({
-    needs: "<i></i>",
+    needs: "<i></i>", left: "<i></i>",
     works: '<svg viewBox="0 0 12 12"><circle cx="6" cy="6" r="4.6" opacity=".32"/><path d="M6 1.4a4.6 4.6 0 0 1 4.6 4.6"/></svg>',
     waits: '<svg viewBox="0 0 12 12"><circle cx="6" cy="6" r="2.1"/></svg>',
     done: '<svg viewBox="0 0 12 12"><path d="M2.4 6.4l2.4 2.4 4.9-5.3"/></svg>',
@@ -123,7 +123,7 @@
       const own = projects.standing(chat.id), task = App.connectTasks?.get(chat.id), saved = chat.task?.state || "";
       // Reading a result ends its news, and the task's own entry still says how it ended.
       const state = projects.nowOf(chat.id, task?.state || own.state || (["running", "queued", "later"].includes(saved) ? saved : ""));
-      const is = IS[state] || (saved === "done" ? "done" : "rest");
+      const is = App.taskRows.left(chat.id) && !["needs", "works", "waits"].includes(IS[state]) ? "left" : IS[state] || (saved === "done" ? "done" : "rest");
       return { chat, is, title: chat.title || chat.query || "", asks: task?.asks || "", since: task?.since || own.since || 0,
         // While it works its chat is used again and again, and the lines must not change places for that.
         at: is === "works" ? task?.since || time(chat.began) : time(chat.timestamp) };
@@ -198,6 +198,9 @@
     const { name, hint, state } = project, [tile, more] = [item.firstChild, item.querySelector(".project-tile-hint")], [, tasks, sign] = tile.children;
     const full = [name, hint].filter(Boolean).join(" · ");
     label(item.lastElementChild, App.t("Project options: {name}", { name: full }));
+    const waits = projects.chatsOf(project.id).filter(chat => App.taskRows.left(chat.id)).sort((one, other) => time(other.timestamp) - time(one.timestamp))[0];
+    item._changes = App.taskRows.changes(item._changes, waits?.id, waits?.title || waits?.query, Boolean(waits));
+    if (item._changes && item._changes.parentNode !== item) tile.after(item._changes);
     label(tile, state ? `${full}, ${App.t(WORDS[state])}` : full);
     say(titleOf(item), name);
     say(more, hint || "");

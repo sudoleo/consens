@@ -84,7 +84,7 @@ Even with [[Full Auto]], setup runs with your permissions only after [[Run once]
 ## Where old worktrees and copies go {#plan-copies-end}
 words: Kopie löschen, Speicherplatz, disk space, vollgemüllt, clean up, aufräumen, old copies, alte Kopien, Ordner consens, Sicherung, backup, alte Fassung, Festplatte voll, delete worktrees, zu viele Ordner, aufräumen abschalten, turn off cleanup, wie lange bleibt ein Worktree, retention
 needs: own_plans
-Connect sets idle worktrees and automatic copies aside under “consens” in your home folder. After a day it can move a worktree if your project or a push has the changes, or a copy if your project has them. Otherwise it checks again after three days. Commits stay on the branch. Deleting a chat can also leave a worktree for three days.
+Connect sets idle worktrees and automatic copies aside under “consens” in your home folder. After a day it can move a worktree if your project or a push has the changes, or a copy if your project has them. Otherwise it checks again after three days. Commits stay on the branch. A task with [[Changes waiting]] keeps its copy. Deleting a chat can also leave a worktree for three days.
 
 Automatic cleanup can save up to 300 uncommitted files (50 MB) in a folder ending in “saved files”, shown beside the chat. With more, it waits. If Git data lives outside the folder, save staged and unstaged changes separately and finish any Git operation first.
 

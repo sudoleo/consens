@@ -29,6 +29,7 @@
   const TITLE_MAX_CHARS = 80;
   const BODY = Object.freeze({
     ready: "Your answer is ready.",
+    left: "Done. Changes are waiting for you.",
     asking: "The Agent is waiting for you.",
     paused: "Waiting for your decision.",
     failed: "The answer couldn’t be completed.",
@@ -215,6 +216,8 @@
     });
   }
 
+  // Its own changes, or those of a task it gave to another chat, wait for the person's click (task-rows.js).
+  const leaves = ({ bookmark }, state) => state === "ready" && (window.bookmarksData || []).some(({ id, task }) => task?.left && [id, task.by].includes(bookmark?.id));
   const KIND = { ready: "done", failed: "failed", limited: "failed", ended: "failed", asking: "waiting", paused: "waiting" };
   function show(run, state) {
     if (state === "ready" && App.chatSnooze?.sleeping(run.bookmark?.id)) return;
@@ -222,7 +225,7 @@
     if (questionsOnly() && KIND[state] !== "waiting") return;
     if (App.push?.active() && run.bookmark?.id && !temporary(run)) {
       if (run.questionKey) App.push.tell(run.bookmark.id, KIND[state], run.questionKey);
-      else App.push.tell(run.bookmark.id, KIND[state]);
+      else App.push.tell(run.bookmark.id, KIND[state], "", leaves(run, state));
       return;
     }
     if (!tabMay()) return;
@@ -233,7 +236,7 @@
     let note;
     try {
       // Helpers can wait side by side. All other updates replace the run's notification.
-      note = new window.Notification(title, { body: App.t(BODY[state]), tag: `consens-run-${run.questionKey || identity(run)}`,
+      note = new window.Notification(title, { body: App.t(BODY[leaves(run, state) ? "left" : state]), tag: `consens-run-${run.questionKey || identity(run)}`,
         icon: ICON, lang: App.lang || "en" });
     } catch (_) {
       // A browser that names the constructor but refuses it (Chrome on

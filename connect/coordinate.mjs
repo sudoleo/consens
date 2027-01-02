@@ -41,7 +41,7 @@ import { randomBytes } from "node:crypto";
 import { publicProject } from "./access.mjs";
 import { agree } from "./agreed.mjs";
 import { brings } from "./combine.mjs";
-import { FAILURES, taskMeta } from "./frames.mjs";
+import { FAILURES, leftIn, taskMeta } from "./frames.mjs";
 import { carries } from "./letters.mjs";
 import { pictureOf } from "./picture_file.mjs";
 import { nameOf } from "./names.mjs";
@@ -112,6 +112,8 @@ export class Coordination {
     this.timers = new Map();
     /** Tasks whose changes are being brought into the project right now. */
     this.bringing = new Set();
+    /** What is only counted goes one after the other: each means reading a whole project, and a start can find many. */
+    this.counting = Promise.resolve();
     this.store.onFile = (id, file, bytes) => this.pictured(id, file, bytes);
   }
 
@@ -395,14 +397,15 @@ export class Coordination {
     for (const { id, brought } of [...this.store.chats.values()]) if (id !== chat && brought?.state === "waits") this.settle(id);
   }
 
-  /** The last answer in an automatic copy whose changes have to be brought over, or null. A stopped or broken one goes nowhere by itself: half of the work is not what anybody asked for. */
+  /** The last answer in a copy whose changes have to be brought over, or counted where only the person brings them (projects.mjs `keepsBack`), or null. A stopped or broken one goes nowhere by itself: half of the work is not what anybody asked for. */
   fresh(id) {
     const chat = this.store.known(id);
     // Of a worktree it is only looked at how it stands.
     const { projects } = this.runs;
-    if (!brings(chat) || !(projects.planted(chat.twin.id) || projects.brings(chat)) || chat.archived_at || !chat.turn_count) return null;
+    if (!(projects.keepsBack(chat) || (brings(chat) && (projects.planted(chat.twin.id) || projects.brings(chat)))) || chat.archived_at || !chat.turn_count) return null;
     const turn = this.store.shown(() => this.store.turn(id, chat.turn_count));
-    return turn?.status === "completed" && (chat.brought?.turn !== turn.id || chat.brought.state === "waits") ? turn : null;
+    if (turn?.status !== "completed") return null;
+    return (projects.keepsBack(chat) ? chat.left?.turn !== turn.id : chat.brought?.turn !== turn.id || chat.brought.state === "waits") ? turn : null;
   }
 
   /** Brings what a task made into the project. True while that is under way: what it owes is told when it is known where the changes are. */
@@ -419,15 +422,16 @@ export class Coordination {
       const chat = this.store.known(id);
       if (!chat || this.runs.shut) return;
       const tell = waited ? brought.tell : undefined;
-      this.store.keep({ ...chat, brought: { turn: turn.id, ...found, ...(tell && found.state === "waits" ? { tell } : {}) } });
+      this.store.keep({ ...chat, ...(found.state === "left" ? { left: { turn: turn.id, files: found.files } } : { brought: { turn: turn.id, ...found, ...(tell && found.state === "waits" ? { tell } : {}) } }) });
       this.runs.tasks.listed(id);
       // Its report has gone out before, so a clash that shows only now is told by itself.
       if (tell && found.clash) this.tellLate(id, tell, turn);
       this.settle(id);
     };
-    projects.deliver(id, { undo }).then(over, (error) => {
+    const deliver = () => projects.deliver(id, { undo }), counts = projects.keepsBack(this.store.known(id));
+    (counts ? (this.counting = this.counting.then(deliver, deliver)) : deliver()).then(over, (error) => {
       if (error.code !== "folder_busy") this.log("copy_failed", { chat: id, error: error.code || error.name });
-      over({ state: error.code === "folder_busy" ? "waits" : "failed" });
+      over(counts ? { state: "left", files: null } : { state: error.code === "folder_busy" ? "waits" : "failed" });
     });
     return true;
   }
@@ -441,12 +445,13 @@ export class Coordination {
   }
 
   /** Where the changes of a task are, for the AI that gave it. */
-  static placeTold({ twin, by_hand: byHand, brought: known, turns = [] }) {
+  static placeTold({ twin, by_hand: byHand, left, brought: known, turns = [] }) {
     if (!twin) return "";
+    if (left?.files > 0 && left.turn === turns.at(-1)) return `It worked in its own copy of the project. ${left.files} ${left.files === 1 ? "file" : "files"} it changed there ${left.files === 1 ? "is not in the project until the person takes it" : "are not in the project until the person takes them"} over in that chat. Say so when you tell them of the result. The app shows them "Changes waiting" at this task, and that leads there.`;
     // What was said of an earlier answer does not hold for one that broke off since.
     const brought = known && turns.length && known.turn !== turns.at(-1) ? null : known;
     const names = (all) => `${all.slice(0, NAMED).map(nameOf).join(", ")}${all.length > NAMED ? ` and ${all.length - NAMED} more` : ""}`;
-    const { state, files = 0, clash, asks, pushed, branch, commits = 0, open = 0, into } = byHand ? {} : brought || {};
+    const { state, files = 0, clash, asks, pushed, branch, commits = 0, open = 0, into } = left?.files === 0 && left.turn === turns.at(-1) ? { state: "none" } : byHand ? {} : brought || {};
     if (state === "merged") return `Its work is merged into ${nameOf(into)} in the project.`;
     if (state === "branch") {
       const made = [commits && `${commits} ${commits === 1 ? "commit" : "commits"}`, open && `${open} ${open === 1 ? "file" : "files"} not committed yet`].filter(Boolean).join(" and ");
@@ -521,6 +526,13 @@ export class Coordination {
     // Nobody else tells of it any more.
     const main = chat?.started_by && this.store.known(chat.started_by.chat);
     return Boolean(chat?.started_by && (!main || main.archived_at));
+  }
+
+  /** Whether changes of this chat or of what it gave to others wait for the person's click, for the message that it is done. One that the person wrote to is told of before its files are counted. */
+  leaves(id) {
+    const chat = this.store.known(id);
+    return leftIn(chat) || this.begunBy(id).some((one) => !one.archived_at && leftIn(one))
+      || (this.runs.projects.keepsBack(chat) && chat.left?.turn !== chat.turns.at(-1) && Boolean(this.store.shown(() => this.store.turn(id, chat.turn_count))?.changes?.files?.length));
   }
 
   /** Whether something of what a chat gave to others is still being worked on or could wake it, of all or of one `order`. `run`: its own answer that ends just now. */

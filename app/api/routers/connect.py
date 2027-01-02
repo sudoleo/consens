@@ -1039,7 +1039,7 @@ def _news(line: Line, message: dict) -> None:
     if question and kind == push.WAITING:
         push.tell(line.device.uid, name, kind, question)
     else:
-        push.tell(line.device.uid, name, kind)
+        push.tell(line.device.uid, name, push.LEFT if kind == push.DONE and message.get("left") is True else kind)
     if task:
         planned_news.write(line.device.uid, line.device.device_id, name, kind, task)
 

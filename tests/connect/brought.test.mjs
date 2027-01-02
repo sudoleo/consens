@@ -6,6 +6,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { Coordination } from "../../connect/coordinate.mjs";
+import { taskMeta } from "../../connect/frames.mjs";
 import { MOST_TWINS } from "../../connect/projects.mjs";
 import { backup } from "./backups.mjs";
 import { checkoutText } from "./git_text.mjs";
@@ -410,6 +411,56 @@ test("only tasks begun and finished with the same project approval may deliver a
   app.access.setOriginal(folder, "");
   app.access.setOriginal(folder, browser.id);
   assert.equal(app.runs.projects.brings(one.named("Second")), false);
+});
+
+test("a task whose changes stay in its copy says so wherever it is done, until they are taken over or discarded", async (t) => {
+  const one = await setup(t, { direct: false });
+  const { app, browser, server, folder } = one;
+  await one.give([{ title: "Mine", task: save({ "a.txt": lines({ 2: "two" }), "new.txt": "n\n" }) }, { title: "Looks", task: "hello" }]);
+  await one.quiet();
+  const { id } = one.named("Mine"), entry = (title) => taskMeta(one.named(title)), said = [];
+  app.runs.tasks.listed = (chat) => said.push(chat);
+  assert.deepEqual([one.read("new.txt"), entry("Mine").state, entry("Mine").left, one.named("Mine").left.files], [null, "done", true, 2]);
+  // Nothing waits where nothing was changed.
+  assert.deepEqual([entry("Looks").state, entry("Looks").left], ["done", undefined]);
+  assert.match(one.reports().find((text) => text.includes('"Mine"')), /2 files it changed there are not in the project until the person takes them over in that chat\./);
+  assert.match(one.reports().find((text) => text.includes('"Looks"')), /changed nothing|no file/i);
+  assert.deepEqual([app.coordination.leaves(id), app.coordination.leaves(one.main), app.coordination.leaves(one.named("Looks").id)], [true, true, false]);
+
+  const at = browser.at(server, { access: "all", id: folder }), post = (way, body) => at.ask("POST", `/agent/chats/${id}/copy/${way}`, body);
+  await post("take", { paths: ["new.txt"] });
+  assert.deepEqual([one.read("new.txt"), entry("Mine").left], ["n\n", true]);
+  const { json } = await post("take", {});
+  assert.deepEqual([one.read("a.txt"), entry("Mine").left, app.coordination.leaves(one.main)], [lines({ 2: "two" }), undefined, false]);
+  assert.ok(said.includes(id), "the pages hear of it");
+  // Taken back it waits again, and with the copy it is gone for good.
+  await post("back", { take: json.taken?.id || one.named("Mine").takes.at(-1).id });
+  assert.deepEqual([one.read("a.txt"), entry("Mine").left], [lines(), true]);
+  said.length = 0;
+  const { json: { copy, seen } } = await post("drop", {});
+  assert.equal((await post("drop", { sure: true, copy, seen })).status, 200);
+  await until(() => !one.named("Mine").twin);
+  assert.deepEqual([entry("Mine").left, said.includes(id)], [undefined, true]);
+});
+
+test("what waits for the person is not put aside after three days, and goes nowhere by itself", async (t) => {
+  const one = await setup(t, { direct: false });
+  const { app } = one;
+  await one.give([{ title: "Mine", task: save({ "new.txt": "n\n" }) }, { title: "Looks", task: "hello" }]);
+  await one.quiet();
+  const copies = ["Mine", "Looks"].map((title) => one.named(title).twin.folder);
+  let round = Date.parse(one.named("Mine").updated_at);
+  for (const days of [1.5, 2, 2]) await app.runs.projects.outdated((id) => app.coordination.rests(id), async () => {}, round += days * 24 * 60 * 60_000);
+  assert.deepEqual(copies.map((folder) => fs.existsSync(folder)), [true, false]);
+  assert.deepEqual([taskMeta(one.named("Mine")).left, one.read("new.txt")], [true, null]);
+});
+
+test("where a copy cannot be compared nobody hears that its changes are in the project", async (t) => {
+  const one = await setup(t, { direct: false });
+  t.mock.method(one.app.runs.projects.copies, "changes", async () => { throw Object.assign(new Error("gone"), { code: "EIO" }); });
+  await one.give([{ title: "Mine", task: save({ "new.txt": "n\n" }) }]);
+  await one.quiet();
+  assert.deepEqual([one.named("Mine").left.files, taskMeta(one.named("Mine")).left], [null, true]);
 });
 
 test("what tasks made is in the project once their answers are over, also in the same file, and can be taken back", async (t) => {

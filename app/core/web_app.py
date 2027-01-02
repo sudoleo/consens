@@ -116,6 +116,7 @@ def push_worker() -> str:
     or a browser would take each language for a new version."""
     words = {language: {
         "done": _t("Your answer is ready.", language),
+        "left": _t("Done. Changes are waiting for you.", language),
         "waiting": _t("This chat is waiting for you.", language),
         "failed": _t("The answer couldn’t be completed.", language),
         "off": _t("A planned task was switched off.", language),

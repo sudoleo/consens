@@ -28,7 +28,7 @@ function boot({ realHelpers = false, bar = false, project = { access: "folder", 
           devices: () => [{ id: MAC, online: state.online, platform: "darwin" }], subscribe: (listener) => { state.listener = listener; },
           ask: vi.fn(async (device, method, path, body, options) => { state.asked.push([method, path, options?.sign === true]); if (!state.place) throw new Error("not_found"); return state.place; }) },
         connectAccess: { of: () => ({ folders: [{ id: "1".repeat(12), name: "website", place: "Projekte" }], key: { state: "allowed" } }), apart: () => Boolean(state.project.copy) },
-        connectSeveral: { waiting: () => waiting },
+        connectSeveral: { waiting: () => waiting, follows: async (host) => { host.textContent = "its files"; } },
         connectHelpers: { read: (list) => list || [], create: () => win.document.createElement("div"), mark: () => [],
           once: (helpers) => [...new Map(helpers.map((one) => [one.id, one])).values()],
           update: (host, helpers) => { host.textContent = helpers.map((one) => one.title).join(","); }, open: (helper) => state.opened.push(helper.id) },
@@ -132,6 +132,30 @@ describe("App.connectPanel", () => {
     window.dispatchEvent(new window.CustomEvent("consensio:auth-state", { detail: { uid: "two" } }));
     follow({ running: true, turn: work(b, a) });
     expect(state.opened).toEqual([b.id]);
+  });
+
+  it("opens what waits in the copy of another chat, once its computer has named the files", async () => {
+    const waiting = [], other = `pc_${MAC}_${HEX(9)}`, { follow, window, document, panel } = boot({ waiting });
+    follow();
+    window.openBookmark = vi.fn(async (chat) => { follow({ chat }); return true; });
+    const fills = () => document.getElementById("questionInput").dispatchEvent(new window.Event("input", { bubbles: true }));
+    const opening = window.App.connectPanel.openChanges(other);
+    // The page puts the draft of that chat into the field and says so like somebody who types.
+    fills();
+    await opening;
+    expect(window.openBookmark).toHaveBeenCalledWith(other);
+    expect(panel()?.textContent || "").not.toContain("its files");
+    waiting.push({ own: false, files: 1, list: { chat: other } });
+    window.App.connectPanel.refresh();
+    expect(panel()?.textContent || "").not.toContain("its files");
+    waiting.push({ own: true, files: 2, list: { chat: other, bring() {} } });
+    window.App.connectPanel.refresh();
+    await settle();
+    expect(panel().textContent).toContain("its files");
+    // It was one click: closed, it does not open again by itself.
+    window.App.connectPanel.shut();
+    window.App.connectPanel.refresh();
+    expect(window.App.connectPanel.isOpen()).toBe(false);
   });
 
   it.each([

@@ -14,7 +14,7 @@
   const App = window.App = window.App || {};
   const TICK = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.6l3.2 3.2L13 4.8"/></svg>';
   const DOTS = '<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5.5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="18.5" cy="12" r="1.5"/></svg>';
-  const WORDS = Object.freeze({ needs: "Needs you", works: "Working", waits: "Waiting", done: "Done" });
+  const WORDS = Object.freeze({ needs: "Needs you", left: "Changes waiting", works: "Working", waits: "Waiting", done: "Done" });
 
   const rows = new Map();          // id -> its <li>
   let around = "", shown = 0;
@@ -24,7 +24,7 @@
   function sign(node, state) {
     if ((node.dataset.state || "") === state) return;
     node.dataset.state = state;
-    node.classList.toggle("is-waiting", state === "needs");
+    node.classList.toggle("is-waiting", ["needs", "left"].includes(state));
     node.classList.toggle("spinner", state === "works");
     node.innerHTML = state === "done" ? TICK : "";
   }

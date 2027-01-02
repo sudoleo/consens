@@ -206,14 +206,14 @@ body.is-project-view .watch-back-to-chat { display: none; }
 .project-tile-tasks { --line: 1.5rem; display: flex; flex-direction: column; min-height: calc(var(--lines, 1) * var(--line)); color: var(--ink-3); font-size: .875rem; line-height: var(--line); }
 .project-tile-line { position: relative; display: flex; align-items: center; gap: 9px; min-width: 0; }
 .project-tile-line:is([data-is="works"], [data-is="waits"]) { color: var(--ink-2); }
-.project-tile-line[data-is="needs"], li[data-state="needs"] .project-tile-word { color: var(--ink); }
+.project-tile-line:is([data-is="needs"], [data-is="left"]), li[data-state="needs"] .project-tile-word { color: var(--ink); }
 .project-tile-mark { display: grid; flex: none; place-items: center; width: 12px; height: 12px; }
 .project-tile-mark > i { width: 6px; height: 6px; border-radius: 50%; background: var(--ink); }
 :is(.project-tile-mark, .project-tile-sign) > svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .project-tile-more { padding-left: 21px; }
 /* Its middle stands on that of the name and of the "…". */
 .project-tile-sign { position: absolute; top: 26px; right: 18px; width: 0; height: 0; translate: 0 -50%; }
-li[data-state="needs"] .project-tile-sign { right: 21px; width: 8px; height: 8px; border-radius: 50%; background: var(--ink); }
+li:is([data-state="needs"], [data-state="left"]) .project-tile-sign { right: 21px; width: 8px; height: 8px; border-radius: 50%; background: var(--ink); }
 li[data-state="works"] .project-tile-sign { width: 14px; height: 14px; }
 li[data-state="done"] .project-tile-sign { right: 17px; width: 16px; height: 16px; color: var(--agree); }
 .project-tile-sign > svg { stroke-width: 2; }
@@ -444,6 +444,29 @@ li > input.project-name-field, li > input.project-name-field:focus {
 .tasks-glyph.is-done { width: 16px; height: 16px; border-radius: 0; }
 .tasks-glyph svg { display: block; width: 100%; height: 100%; fill: none; stroke: var(--ink); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .tasks-brief .tasks-glyph.is-done { width: 14px; height: 14px; }
+
+/* Changes of a task that wait for the person's click (task-rows.js changes): wherever it is said to be done, in the place that leaves. */
+.task-changes {
+  position: relative; z-index: 1; justify-self: start; display: inline-flex; align-items: center; gap: 5px; min-height: 32px; margin: 0; padding: 4px 12px; border: 0; border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--ink); cursor: pointer; font: inherit; font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); line-height: 1.35; text-align: left;
+}
+.task-changes > svg { flex: none; width: 11px; height: 11px; margin-right: -3px; }
+.task-changes:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) { .task-changes:hover { background: color-mix(in srgb, var(--ink) 13%, transparent); } }
+@media (pointer: coarse) { .task-changes::after { content: ""; position: absolute; inset: -6px 0; } }
+.tasks-row > .task-changes { grid-column: 1 / -1; margin: -4px 12px 12px 44px; }
+.tasks-brief .tasks-row > .task-changes { grid-area: 1 / 2; margin: 0 12px 0 0; }
+.project-runs .tasks-row > .task-changes { margin: 0 8px 8px 32px; }
+/* Beside it a phone has no room left for the name. */
+@media (max-width: 640px) {
+  .tasks-list > .tasks-row > .task-changes, .tasks-brief .tasks-row > .task-changes { grid-area: auto / 1 / auto / -1; margin: -4px 12px 10px 35px; }
+}
+.consensus-answer-body ~ .task-changes { margin-top: var(--space-3); }
+.project-entry > .task-changes { grid-column: 1 / -1; margin: 0 12px 11px; }
+.project-entry.is-large > .task-changes { margin: 0 16px 16px; }
+.project-tiles > li > .task-changes { position: absolute; bottom: 14px; left: var(--tile-side); }
+.project-tiles > li:has(> .task-changes) > .project-tile { padding-bottom: 58px; }
+.project-tiles > li:has(> .task-changes) > .project-tile > .project-tile-tasks { min-height: 0; }
 
 /* What a task has shown (order-tasks.js), under its name. */
 .task-pictures { grid-column: 1 / -1; display: flex; gap: var(--space-2); min-width: 0; margin: 0 12px var(--space-3) calc(12px + var(--sign) + var(--sign-gap)); }

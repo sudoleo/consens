@@ -130,8 +130,13 @@
   // never falls back to whichever helper happens to be waiting first.
   let wanted = null;
   function showQuestion() {
-    if (!wanted || !now || wanted.chat !== now.chat || !now.running) return;
+    if (!wanted || !now || wanted.chat !== now.chat || !now.running === Boolean(wanted.key)) return;
     if (wanted.uid !== uid() || now.uid !== uid() || Date.now() > wanted.until) { wanted = null; return; }
+    if (!wanted.key) {
+      const entry = App.connectSeveral.waiting(now.chat).find(one => one.own);
+      if (entry) { wanted = null; showMissing(entry, document.getElementById("connectPanelButton")); }
+      return;
+    }
     const helper = now.latest.helpers.find(one => one.waiting && one.request && one.questionKey === wanted.key);
     if (!helper) return;
     wanted = null;
@@ -139,8 +144,9 @@
     const questionTarget = () => now?.running && now.latest.helpers.find(one => one.id === helper.id);
     App.connectHelpers.open(helper, now.device, document.getElementById("connectPanelButton"), { questionTarget });
   }
-  async function openQuestion(chat, key) {
-    if (!uid() || !App.connect?.chat?.(chat) || !/^[a-f0-9]{32}$/.test(key)) return;
+  // Without a key it is the changes of that chat, once its computer has named them.
+  async function openQuestion(chat, key = "") {
+    if (!uid() || !App.connect?.chat?.(chat) || !/^([a-f0-9]{32})?$/.test(key)) return;
     const target = wanted = { chat, key, uid: uid(), until: Date.now() + 30000 };
     if (now?.chat !== chat || document.body.classList.contains("is-watch-view")) {
       const shown = await window.openBookmark?.(chat);
@@ -150,7 +156,8 @@
     showQuestion();
   }
   for (const event of ["input", "pointerdown", "keydown"]) {
-    document.addEventListener(event, () => { wanted = null; }, true);
+    // An opening chat fills its field and says so itself. Only what the person does counts as turning to something else.
+    document.addEventListener(event, ({ isTrusted }) => { if (isTrusted) wanted = null; }, true);
   }
 
   // `spec`: { chat, key, past() -> the turns before, turn, events, running } of
@@ -914,6 +921,6 @@
     draw();
   }
 
-  App.connectPanel = Object.freeze({ separate, follow, openQuestion, showMissing, open: openHere, take, back, shut, enter, room, helpersMoved, retitle, rest, wake, stepBack, refresh: () => { if (now) draw(); }, checkCopy: chat => { if (now?.chat === chat) askPlace(now); }, chat: () => now?.chat || "", isOpen: () => opened && Boolean(now),
+  App.connectPanel = Object.freeze({ separate, follow, openQuestion, openChanges: chat => openQuestion(chat), showMissing, open: openHere, take, back, shut, enter, room, helpersMoved, retitle, rest, wake, stepBack, refresh: () => { if (now) { draw(); showQuestion(); } }, checkCopy: chat => { if (now?.chat === chat) askPlace(now); }, chat: () => now?.chat || "", isOpen: () => opened && Boolean(now),
     isAlone: () => alone, level: () => (opened && below?.kind) || "" });
 })();

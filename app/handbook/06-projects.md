@@ -52,7 +52,7 @@ words: Kopie, own copy, working copy, merge, zusammenführen, übernehmen, taken
 needs: own_plans
 Tasks start in copies. In the project chat, (+) → [[Full Auto]] → [[Allow direct changes]] lets tasks edit and delete original files. The project chat can also give work to existing chats there. Tasks there take turns. Ask the project chat about delays due to memory, a busy folder or provider, or [[Go easy on this computer]].
 
-With Git, ask the project chat to apply the work or use [[Chat details]] → [[Review changes]] → [[Bring into the project]] in the task’s chat. For a copy, select its pending files there. Without Git, compatible changes apply automatically only if direct changes stayed on from the start. Undo them in the task’s chat.
+With Git, ask the project chat to apply the work or use [[Chat details]] → [[Review changes]] → [[Bring into the project]] in the task’s chat. Without Git, compatible changes apply automatically only if direct changes stayed on from the start. Undo them in the task’s chat. Otherwise a finished task says [[Changes waiting]] on the project’s tile and page, under [[Tasks]] and in the project chat. A click opens its files: choose [[Bring into the project]] or [[Discard the copy]].
 
 Chats on the same computer can send each other messages. Open the step to see text and times. [[Queued for delivery]] means the message is saved. [[Answer started]] means the receiving chat has left the queue. [[Delivered]] means its model received the message. Waiting time is separate from work.
 

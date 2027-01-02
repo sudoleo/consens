@@ -147,6 +147,7 @@ export class Runs {
     this.news = new News({ store, running: this.running, send });
     this.standing = this.tasks.standing = new Standing({ store, running: this.running, later: (id) => this.tasks.later?.of(id), send });
     this.projects = new Projects({ store, files, original: id => access.originalToken(id), of: (chat) => this.projectOf(chat), copies, log });
+    this.projects.listed = (id) => this.tasks.listed(id);
     this.kept = new Kept({ store, projects: this.projects, changes, log });
     this.undo = new Undo({ store, place: (chat, folder) => this.mayWrite(chat, folder), busy: (folder) => this.atWork(folder), edited: (chat, id, own) => this.editedBy(chat, id, own),
       git: (folder) => gitOf(folder, this.projects?.repository?.home)?.common || "", log });

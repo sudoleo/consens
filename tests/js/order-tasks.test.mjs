@@ -55,6 +55,7 @@ function boot({ items = [], live = [], device = {}, pending = false, keep = null
   return { window, document, body, state, calls, under, read, hidden, silent, close, fold: () => document.querySelector(".tasks-count").click(), sign: () => document.querySelector(".tasks-count-sign").dataset.look };
 }
 const task = (number, serves, state, more = {}) => ({ id: chat(number), title: `Chat ${number}`, task: { by: MAIN, serves, begun: `2026-12-28T10:0${number}:00Z`, state, code: "", ...more } });
+const click = (button) => button.dispatchEvent(new button.ownerDocument.defaultView.MouseEvent("click", { bubbles: true }));
 const now = (number, state, more = {}) => ({ id: chat(number), title: `Chat ${number}`, state, plan: "", since: 1, ended: 0, ...more });
 const turn = (more = {}) => ({ id: "t1", plan_chat: MAIN, status: "completed", ...more });
 
@@ -72,6 +73,60 @@ describe("the tasks of an order", () => {
     expect([read(), document.querySelector(".order-rows").hidden]).toEqual([["v Working on 1 thing", "Chat 1: Done", "Chat 2: Needs you", "Chat 3: Working"], false]);
     document.querySelectorAll(".order-tasks .tasks-open")[1].click();
     expect(calls.open).toHaveBeenCalledWith(chat(2));
+  });
+
+  it("stand open by themselves while changes of one wait for the person, with one click to them, and close once nothing waits", async () => {
+    const items = [task(1, ["t1"], "done", { left: true }), task(2, ["t1"], "done")], { under, read, sign, fold, state, window, document } = boot({ items });
+    window.App.connectPanel = { openChanges: vi.fn() };
+    under(turn());
+    expect([read(), sign()]).toEqual([["v 2 things done, changes waiting", "Chat 1: Done", "Chat 2: Done"], "needs"]);
+    const buttons = () => [...document.querySelectorAll(".tasks-row > .task-changes")];
+    expect(buttons().map((button) => [button.textContent, button.getAttribute("aria-label")])).toEqual([["Changes waiting", "Changes waiting: Chat 1"]]);
+    click(buttons()[0]);
+    expect(window.App.connectPanel.openChanges).toHaveBeenCalledWith(chat(1));
+    // The person can close it all the same.
+    fold();
+    expect(read()).toEqual(["> 2 things done, changes waiting"]);
+    fold();
+    fold();
+    delete items[0].task.left;
+    state.changed();
+    await vi.waitFor(() => expect([read(), sign(), buttons()]).toEqual([["> 2 things done"], "done", []]));
+  });
+
+  it("have the way there in their own chat as well, under its last answer, and take it to no other chat", async () => {
+    const items = [task(1, ["t1"], "done", { left: true })], { document, state, window } = boot({ items });
+    window.App.connectPanel = { openChanges: vi.fn() };
+    const body = document.getElementById("body"), button = () => document.querySelector(".answer > .task-changes");
+    body.id = "agentAnswerBody";
+    // As connect-access.js calls it for each answer that comes onto the page.
+    const shows = (of) => { body._changesOf = of; window.App.orderTasks.under(body, of); };
+    shows({ id: "a1", status: "completed", plan_chat: chat(1) });
+    await vi.waitFor(() => expect(body.nextSibling).toBe(button()));
+    expect(button().getAttribute("aria-label")).toBe("Changes waiting: Chat 1");
+    click(button());
+    expect(window.App.connectPanel.openChanges).toHaveBeenCalledWith(chat(1));
+    body._changesOf = { id: "b1", status: "completed", plan_chat: chat(9) };
+    state.changed();
+    await vi.waitFor(() => expect(button()).toBeNull());
+    shows({ id: "a1", status: "completed", plan_chat: chat(1) });
+    await vi.waitFor(() => expect(button()).not.toBeNull());
+    delete items[0].task.left;
+    state.changed();
+    await vi.waitFor(() => expect(button()).toBeNull());
+  });
+
+  it("have the way there at the line that says one of them is done as well, and only while it waits", async () => {
+    const items = [task(1, ["t1"], "done", { left: true }), task(2, ["t1"], "done")], { document, state } = boot({ items });
+    const letters = items.map(({ id, title }) => Object.assign(document.createElement("details"), { className: "chat-letter", _chat: { id, title, state: "done" } }));
+    document.body.append(...letters);
+    state.changed();
+    await vi.waitFor(() => expect(letters[0].nextSibling.getAttribute("aria-label")).toBe("Changes waiting: Chat 1"));
+    expect(document.querySelectorAll(".task-changes")).toHaveLength(1);
+    // At work again it says so, and not that something waits.
+    state.live = [now(1, "running")];
+    state.changed();
+    await vi.waitFor(() => expect(document.querySelectorAll(".task-changes")).toHaveLength(0));
   });
 
   it.each([[["running", "running", "done"], "Working on 2 things", "works"], [["running", "queued"], "Working on 2 things", "works"], [["queued"], "1 thing waiting", "waits"], [["later", "queued", "asking"], "2 things waiting", "waits"],
@@ -172,6 +227,18 @@ describe("the tasks of an order", () => {
     at = 20;
     window.dispatchEvent(new window.Event("scroll"));
     await vi.waitFor(() => expect(hidden()).toEqual(["l0"]));
+  });
+
+  it("finish folding when a line on the way was drawn anew meanwhile", async () => {
+    const { window, document, under, hidden, fold } = boot({ items: [task(1, ["t1"], "done"), task(2, ["t1"], "done")], later: [[chat(1)], [chat(2)]] });
+    under(turn());
+    fold();
+    const run = { finished: Promise.resolve(), cancel: vi.fn() };
+    window.Element.prototype.animate = () => run;
+    fold();
+    document.querySelector("#threadAsk > .thread-watch-run").remove();
+    await vi.waitFor(() => expect(run.cancel).toHaveBeenCalled());
+    expect(hidden()).toEqual(["l0"]);
   });
 
   it("show an answer that was folded away to whoever looks for it", () => {
