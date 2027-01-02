@@ -180,9 +180,14 @@ describe('the sources', () => {
     const { limits } = await boot([computer('a', 'MacBook', { chatgpt: plan({ usage: [{ window: 'five_hour', used: 1, resets_at: iso(NOW - HOUR) },
       ...windows(null, 0.61)] }) })], { plans: { chatgpt: true } });
     const [five, week] = limits.plans().sources[0].rows;
-    expect(five).toEqual({ id: 'five_hour', name: '5 hours', full: '', over: true });
+    expect(five).toEqual({ id: 'five_hour', name: '5 hours', full: '', state: 'none', lapsed: true });
     expect(week.left).toBe('39%');
     expect(limits.ring('chatgpt', 'a').share).toBeCloseTo(0.39);
+  });
+
+  it('calls a window of Claude that has ended full again, for its numbers come by themselves', async () => {
+    const { limits } = await boot([computer('a', 'MacBook', { claude: plan({ usage: [{ window: 'five_hour', used: 1, resets_at: iso(NOW - HOUR) }, ...windows(null, 0.61)] }) })], { plans: { claude: true } });
+    expect(limits.plans().sources[0].rows[0]).toEqual({ id: 'five_hour', name: '5 hours', full: '', over: true });
   });
 
   it('leaves a window out that the plan does not have', async () => {
@@ -211,6 +216,21 @@ describe('the cards', () => {
       expect(group.textContent).toContain('Usage unknown');
       expect(group.textContent).not.toContain('Full again');
     }
+  });
+
+  it('shows unknown usage for the one ChatGPT window that has ended, beside the week that still counts', async () => {
+    const { w, d, limits } = await boot([computer('a', 'MacBook', { chatgpt: plan({ usage: windows(0.54, 0.61) }) })]);
+    w.App.tokenBudget.apply(budget);
+    vi.setSystemTime(NOW + 3 * HOUR);
+    w.App.quotaPanel.draw(null);
+    for (const host of ['quotaSources', 'settingsQuotaSources']) {
+      const [five, week] = d.querySelectorAll(`#${host} [data-source="chatgpt:a"] .limit`);
+      expect([five.querySelector('.limit-word').textContent, five.querySelector('.limit-value').hidden, five.querySelector('[role="meter"]')]).toEqual(['Usage unknown', true, null]);
+      expect(week.textContent).toContain('39');
+      expect(five.textContent).not.toContain('Full again');
+    }
+    expect(d.querySelector('#settingsLimitsRings [data-source="chatgpt:a"] b').textContent).toBe('39%');
+    expect(limits.ring('chatgpt', 'a').share).toBeCloseTo(0.39);
   });
 
   it('shows a dated ChatGPT refusal only until its reset, then lets the chat continue without a new reading', async () => {
