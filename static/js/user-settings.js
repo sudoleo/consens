@@ -419,9 +419,10 @@
     // message whose work is reviewed.
     reviewer_instructions: reviewerInstructions,
 
-    // Set once a check by consens' models of an own plan's answer is through:
-    // the sentence about what it sends is known then (plan-review.js).
-    plan_check_explained: booleanSetting("consensio.planCheckExplained.v1"),
+    // To checks by consens of every answer, the terms of a single one, and the tasks it may check (plan-review.js).
+    plan_check_confirmed: booleanSetting("consensio.planCheckConfirmed.v1"),
+    plan_check_read: booleanSetting("consensio.planCheckRead.v1"),
+    plan_check_tasks: patternSetting("consensio.planCheckTasks.v1", /^[\da-f]{32}(,[\da-f]{32}){0,99}$/),
     plan_offer: jsonSetting("consensio.planOffer.v1", planOfferValue),
     plan_wish: jsonSetting("consensio.planWish.v1", planWishValue),
     // Set once the start screen's line about own plans was put away (plan-hint.js).
@@ -587,7 +588,14 @@
     owner = "";
   }
 
+  // Consent belongs to one account. Until the next one's settings are here, this browser still holds the last one's.
+  function foreignConsent(name) {
+    const { owner } = syncRecord(), uid = window.auth?.currentUser?.uid || session?.uid;
+    return /^plan_check_/.test(name) && !touched.has(name) && owner && uid && owner !== uid;
+  }
+
   function get(name) {
+    if (foreignConsent(name)) return undefined;
     if (current && reviewerKeys.includes(name)) {
       const value = current.values[name];
       // The model picker edits a copy before calling set.
@@ -621,7 +629,7 @@
       current.values[name] = next;
       keep(current);
     }
-    if (same(setting.read(), next)) {
+    if (same(setting.read(), next) && !foreignConsent(name)) {
       if (!changedHere) return false;
       window.dispatchEvent(new CustomEvent(EVENT, { detail: { names: [name], source: "local" } }));
       return true;
@@ -684,7 +692,11 @@
   function addPending(owner, names) {
     const record = syncRecord();
     if (record.owner === owner) saveSyncRecord(owner, record.pending.concat(names), record.base);
-    else saveSyncRecord(owner, names, 0);
+    else {
+      // What the last account agreed to must not pass for this one's, on a later page either.
+      NAMES.filter(foreignConsent).forEach(name => DEFINITIONS[name].write(null));
+      saveSyncRecord(owner, names, 0);
+    }
   }
 
   function isCurrent(candidate) {

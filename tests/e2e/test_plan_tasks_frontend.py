@@ -214,6 +214,35 @@ def test_local_commit_check_requires_a_folder_and_a_signed_choice(browser, phase
         context.close()
 
 
+def test_save_a_future_check_while_reviewers_are_busy(browser, phase4_server):
+    doer = Doer()
+    state = doer.state
+    doer.state = lambda: {**state(), "review_status": {"claude": "busy"}}
+    context, page = open_page(browser, phase4_server, doer, PHONE)
+    try:
+        page.locator("#watchDashNew").click()
+        sheet = page.locator("dialog.watch-sheet[open]")
+        level(sheet, ".wc-row-who")
+        sheet.locator(".wc-choice", has_text="Claude").click()
+        level(sheet, ".wc-done")
+        sheet.locator(".wc-task").fill("Lass die Tests laufen.")
+        level(sheet, ".wc-row-when")
+        sheet.locator('[data-interval="daily"]').click()
+        level(sheet, ".wc-done")
+        level(sheet, ".wc-row-reader")
+        sheet.locator('.wc-choice[data-key="consens"]').click()
+        expect(sheet.locator(".wc-level-hint")).to_contain_text("Tageskontingent")
+        level(sheet, ".wc-done")
+        expect(sheet.locator(".wc-row-reader")).to_contain_text("consens")
+        sheet.locator(".wc-start").click()
+        expect(plan_rows(page)).to_have_count(1)
+        assert doer.asked_for[0][2]["check"]["source"] == "consens"
+        # The yes counts for this task, not for the answers in other chats.
+        assert page.evaluate("[App.userSettings.get('plan_check_tasks'), App.userSettings.get('plan_check_confirmed') ?? null]") == [doer.asked_for[0][2]["id"], None]
+    finally:
+        context.close()
+
+
 @ALL
 def test_the_dialog_that_starts_a_watch_makes_one(browser, phase4_server, view):
     doer = Doer()

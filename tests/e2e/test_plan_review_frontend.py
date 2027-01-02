@@ -14,7 +14,7 @@ import pytest
 from playwright.sync_api import expect
 from test_phase4_frontend import phase4_server, _json  # noqa: F401 - pytest finds the server here
 from test_connect_frontend import (
-    BUDGET, DESKTOP, MAC, MODELS, PHONE_DARK, VIEWS, Computer, _iso, chat_row, device, leaks, open_app, provider, shot, suffix, turn,
+    BUDGET, DESKTOP, MAC, MODELS, PHONE, PHONE_DARK, VIEWS, Computer, _iso, chat_row, device, leaks, open_app, provider, shot, suffix, turn,
 )
 from test_touch_targets import assert_tappable
 
@@ -43,7 +43,7 @@ MUCH = """Beide Funktionen sind im Code vorhanden. **Die Markierung versagt aber
 
 **Nicht prüfbar:** Ob alle Tests grün sind, konnte ich nicht bestätigen."""
 CLEAR = "Ich habe die Angaben zur Wärmepumpe, zur Fußbodenheizung und zur Heizlast geprüft und habe keinen Einwand."
-HINT = "Der Chat bis zu dieser Antwort geht dafür an consens. Die Prüfung nutzt dein Tageskontingent."
+HINT = "consens erhält den Chat bis hierher und nutzt dein Tageskontingent."
 OTHERS, CLAUDE = "Von consens prüfen lassen", "Von Claude prüfen lassen"
 CHAT = chat_row(1, "Wärmepumpe im Altbau", provider="chatgpt", timestamp=_iso(minutes=-1))
 PAGE = f"pc_{MAC}_{CHAT['id']}"
@@ -328,7 +328,8 @@ def test_older_check_finishing_after_reload_preserves_the_end_or_the_readers_pla
 @pytest.mark.parametrize("view", [DESKTOP, PHONE_DARK], ids=suffix)
 def test_an_older_answer_says_what_goes_out_before_anything_does(browser, phase4_server, view):  # noqa: F811
     computer = Checks(device(), access=("chatgpt",), turns=2)
-    context, page = open_app(browser, phase4_server, computer, view)
+    context, page = open_app(browser, phase4_server, computer, view,
+                             before="localStorage.setItem('consensio.planCheckExplained.v1','true');")
     try:
         open_chat(page)
         older = page.locator(".thread-history-turn").first
@@ -345,8 +346,8 @@ def test_an_older_answer_says_what_goes_out_before_anything_does(browser, phase4
         said = older.locator(".review-message-body")
         expect(older.locator(".plan-check-now")).to_have_text("consens prüft…Stoppen")
         assert len(computer.asked) == 1
-        # The same notice also disappears from the latest answer when the
-        # first check finishes elsewhere in the chat.
+        assert page.evaluate("[App.userSettings.get('plan_check_read'), App.userSettings.get('plan_check_confirmed') ?? null]") == [True, None]
+        expect(page.locator(".plan-check-hint")).to_have_count(0)
         page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
         page.wait_for_timeout(300)
         reading = places(page)
@@ -656,7 +657,7 @@ def test_the_check_leaves_copy_and_branch_their_place_on_the_narrowest_phone(bro
 def test_a_used_up_plan_says_when_and_offers_the_other_way_by_name(browser, phase4_server, view):  # noqa: F811
     computer = Checks(device())
     context, page = open_app(browser, phase4_server, computer, view)
-    words = page.locator("#agentAnswer .review-message-body")
+    words = page.locator("#agentAnswer .plan-check-words")
     try:
         open_chat(page)
         computer.devices[0]["providers"].update(used_up())
@@ -683,7 +684,7 @@ def test_an_empty_allowance_says_when_instead_of_a_button(browser, phase4_server
         # The last of it went on something else meanwhile.
         computer.refuse = ({"error": "x", "error_code": "token_budget_exhausted", "token_budget": empty}, 403)
         press(page, OTHERS).click()
-        expect(page.locator("#agentAnswer .review-message-body")).to_have_text(re.compile(r"^Ab \d\d:\d\d kannst du diese Antwort von anderen KIs prüfen lassen\.$"))
+        expect(page.locator("#agentAnswer .plan-check-words")).to_have_text(re.compile(r"^Dein Tageskontingent ist aufgebraucht. Versuch es ab \d\d:\d\d Uhr noch einmal\.$"))
         expect(press(page, OTHERS)).to_have_count(0)
         expect(page.locator(".plan-check-hint")).to_have_count(0)
         assert "agent_review" not in computer.turn, "nothing stays written down for a check that never ran"
@@ -696,7 +697,7 @@ def test_an_empty_allowance_says_when_instead_of_a_button(browser, phase4_server
 def test_stop_and_failure_leave_the_answer_and_a_new_click(browser, phase4_server, view):  # noqa: F811
     computer = Checks(device())
     context, page = open_app(browser, phase4_server, computer, view, language="en")
-    words = page.locator("#agentAnswer .review-message-body")
+    words = page.locator("#agentAnswer .plan-check-words")
     try:
         open_chat(page)
         # By keyboard: it stays in the row while the buttons come and go.
@@ -849,5 +850,203 @@ def test_a_long_verdict_stands_folded_and_goes_on_whole(browser, phase4_server, 
         for part in ("Doppelte Läufe werden nur bei gleichem Text erkannt", "Richtig wäre", "Nicht prüfbar"):
             expect(quote).to_contain_text(part)
         expect(quote).not_to_contain_text(NOTE)
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("view", [DESKTOP, (390, 844, "light")], ids=suffix)
+def test_review_availability_before_and_after_click(browser, phase4_server, view):
+    computer = Checks(device(check=0), access=("claude",))
+    computer.chats[0].update(provider="claude", title="Was kann ich mit dir machen?")
+    computer.turn.update(turn(1, computer.chats[0]["title"],
+                              "Ich kann dir zum Beispiel helfen, einen Text zu schreiben, Fragen zu klären oder ein Projekt zu planen.", "claude"))
+    status = {"claude": "ready"}
+    original = computer.state
+    computer.state = lambda: {**original(), "review_status": status}
+    context, page = open_app(browser, phase4_server, computer, view)
+    try:
+        open_button = press(page, OTHERS)
+        page.wait_for_function("id => (window.bookmarksData || []).some(item => item.id === id)", arg=PAGE)
+        page.evaluate("id => window.openBookmark(id)", PAGE)
+        expect(open_button).to_be_visible()
+        hint = page.locator("#agentAnswer .plan-check-hint")
+        expect(hint).to_have_text(HINT)
+        expect(open_button).to_have_attribute("aria-describedby", hint.get_attribute("id"))
+        page.wait_for_timeout(600)
+        shot(page, f"pruefzeile-bereit-{suffix(view)}")
+        before = places(page)
+        computer.refuse = ({"error": "x", "code": "model_unavailable"}, 422)
+        with page.expect_response(lambda response: response.url.endswith("/agent/connect/reviews")):
+            open_button.click()
+        expect(page.locator(".plan-check-now")).to_have_count(0)
+        page.mouse.move(2, 2)
+        shot(page, f"pruefzeile-auswahl-{suffix(view)}")
+        expect(page.locator(".plan-check-hint, .review-message, .plan-check-space")).to_have_count(0)
+        expect(open_button).to_have_count(0)
+        choose = press(page, CHOOSE)
+        expect(choose).to_be_visible()
+        reason = page.locator("#agentAnswer .plan-check-words")
+        expect(reason).to_have_text("Die gewählten Modelle können diese Antwort nicht prüfen.")
+        after = places(page)
+        assert_still(before, after)
+        assert 0 <= reason.evaluate("""node => {
+          const text = document.createRange();
+          text.selectNodeContents(node);
+          return text.getBoundingClientRect().top - node.previousElementSibling.getBoundingClientRect().bottom;
+        }""") <= 16
+        choose.click()
+        expect(page.locator(".reviewer-family").first).to_be_visible()
+        expect(page.locator(".reviewer-go")).to_have_count(0)
+        page.keyboard.press("Escape")
+        expect(page.locator(".reviewer-menu")).to_be_hidden()
+        assert "agent_review" not in computer.turn
+        page.mouse.move(2, 2)
+        status["claude"] = "disabled"
+        page.evaluate("App.connect.load({force:true})")
+        shot(page, f"pruefzeile-aus-{suffix(view)}")
+        expect(page.locator(".plan-check > *, .plan-check-hint, .plan-check-words, .review-message")).to_have_count(0)
+        status["claude"] = "busy"
+        page.evaluate("App.connect.load({force:true})")
+        expect(page.locator(".plan-check-words")).to_contain_text("später")
+        shot(page, f"pruefzeile-warte-{suffix(view)}")
+        expect(open_button).to_have_count(0)
+        assert len(computer.asked) == 1
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("view", [DESKTOP, (390, 844, "light")], ids=suffix)
+def test_one_answer_can_choose_its_own_model_without_automatic_checks(browser, phase4_server, view):
+    computer = Checks(device())
+    original = computer.state
+    computer.state = lambda: {**original(), "review_status": {"chatgpt": "disabled"}}
+    consent = """localStorage.setItem('consensio.planChecker.v2','consens');
+        localStorage.setItem('consensio.planCheckerKnown.v1','consens');
+        localStorage.setItem('consensio.planCheckConfirmed.v1','true');"""
+    context, page = open_app(browser, phase4_server, computer, view, before=consent)
+    try:
+        open_chat(page)
+        expect(press(page, CLAUDE)).to_be_visible()
+        expect(press(page, OTHERS)).to_have_count(0)
+        assert not computer.asked
+        shot(page, f"alternative-{suffix(view)}")
+        page.evaluate("App.planChecker.turn(false)")
+        computer.refuse = ({"error": "x", "code": "model_unavailable"}, 422)
+        position = places(page)
+        press(page, CLAUDE).click()
+        expect(page.locator("#agentAnswer .plan-check-words")).to_be_visible()
+        assert_still(position, places(page))
+        expect(page.locator(".review-message")).to_have_count(0)
+        press(page, CHOOSE).click()
+        menu = page.locator(".reviewer-menu")
+        expect(menu.locator('[data-model="opus"]')).to_have_attribute("aria-disabled", "true")
+        expect(menu.locator('[data-model="sonnet"]')).to_be_visible()
+        page.mouse.move(2, 2)
+        shot(page, f"modellwahl-{suffix(view)}")
+        sonnet = menu.locator('[data-model="sonnet"]')
+        sonnet.focus()
+        sonnet.press("Enter")
+        expect(press(page, CLAUDE)).to_be_focused()
+        assert len(computer.asked) == 1
+        assert page.evaluate("App.planChecker.source()") == ""
+        computer.refuse = None
+        with page.expect_response(lambda response: response.url.endswith("/review")):
+            press(page, CLAUDE).click()
+        assert [request["model_id"] for request in computer.asked] == ["plan:claude:opus", "plan:claude:sonnet"]
+        assert not [path for _, path in computer.calls if "/reviews" in path]
+    finally:
+        context.close()
+
+
+def planned_answer():
+    computer = Checks(device())
+    computer.turn["agent_settings"].update(planned={"task": "f" * 32}, check="consens")
+    computer.turn["tasks"] = [{"id": "a" * 32, "title": "Daten prüfen", "by": CHAT["id"],
+                              "serves": [computer.turn["id"]], "state": "done", "begun": _iso(minutes=-5)}]
+    return computer
+
+
+@pytest.mark.parametrize("view", [DESKTOP, PHONE], ids=suffix)
+def test_older_scheduled_check_waits_for_the_notice(browser, phase4_server, view):
+    computer = planned_answer()
+    context, page = open_app(browser, phase4_server, computer, view,
+                             before="localStorage.setItem('consensio.planCheckExplained.v1','true');")
+    try:
+        open_chat(page)
+        expect(page.locator("#agentAnswer .tasks-count-words")).to_have_text("1 Sache fertig")
+        enable = press(page, "Prüfung dieser Aufgabe einschalten")
+        expect(enable).to_be_visible()
+        hint = page.locator("#agentAnswer .plan-check-hint")
+        expect(hint).to_contain_text(HINT)
+        expect(hint).to_contain_text("Künftige Prüfungen dieser Aufgabe starten beim Öffnen des Chats.")
+        # A phone's innerWidth grows with content that is too wide: the view itself does not.
+        assert page.evaluate("document.documentElement.scrollWidth") <= view[0]
+        expect(enable).to_have_attribute("aria-describedby", hint.get_attribute("id"))
+        assert not computer.asked
+        tasks = page.locator("#agentAnswer .order-tasks")
+        for expanded in ("true", "false"):
+            tasks.locator(".tasks-count").click()
+            expect(tasks.locator(".tasks-count")).to_have_attribute("aria-expanded", expanded)
+            tasks.evaluate("node => Promise.allSettled(node.getAnimations({subtree:true}).map(a => a.finished))")
+            expect(enable).to_be_visible()
+            expect(hint).to_be_visible()
+        expect(tasks).to_have_attribute("data-folded", "")
+        assert not computer.asked
+        shot(page, f"geplant-hinweis-{suffix(view)}")
+        with page.expect_request(lambda request: request.method == "PATCH" and request.url.endswith("/review")) as mark:
+            with page.expect_response(lambda response: response.url.endswith("/agent/connect/reviews")):
+                enable.click()
+        assert mark.value.post_data_json["findings_to_agent"] is True
+        assert len(computer.asked) == 1
+        assert page.evaluate("[App.userSettings.get('plan_check_tasks'), App.userSettings.get('plan_check_confirmed') ?? null]") == ["f" * 32, None]
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("width, height", [DESKTOP[:2], PHONE[:2]], ids=["desktop", "phone"])
+@pytest.mark.parametrize("known", [True, False], ids=["before", "at-start"])
+def test_scheduled_check_explains_a_busy_reviewer_after_folding(browser, phase4_server, known, width, height):
+    computer = planned_answer()
+    state = computer.state
+    status = {"chatgpt": "busy" if known else "ready"}
+    computer.state = lambda: {**state(), "review_status": status}
+    if not known:
+        computer.refuse = ({"error": "x", "code": "busy"}, 429)
+    view = (width, height, "light" if known else "dark")
+    context, page = open_app(browser, phase4_server, computer, view,
+                             before="localStorage.setItem('consensio.planCheckConfirmed.v1','true');")
+    try:
+        page.clock.install()
+        open_chat(page)
+        tasks = page.locator("#agentAnswer .order-tasks")
+        reason = page.locator("#agentAnswer .plan-check-words")
+        for index, folded in enumerate((True, False, True)):
+            if index:
+                tasks.locator(".tasks-count").click()
+            expect(tasks.locator(".tasks-count")).to_have_attribute("aria-expanded", str(not folded).lower())
+            expect(reason).to_be_visible()
+            expect(reason).to_contain_text("ausgelastet")
+            expect(press(page, CLAUDE)).to_be_visible()
+            expect(page.locator(".plan-check-hint, .review-message")).to_have_count(0)
+        expect(tasks).to_have_attribute("data-folded", "")
+        shot(page, f"{'geplant-wartet' if known else 'geplant-absage'}-{suffix(view)}")
+        assert len(computer.asked) == (0 if known else 1)
+        computer.refuse = None
+        status["chatgpt"] = "ready"
+        if known:
+            with page.expect_response(lambda response: response.url.endswith("/agent/connect/reviews")):
+                page.evaluate("App.connect.load({force:true})")
+        else:
+            retry = press(page, "Erneut von consens prüfen lassen")
+            page.clock.fast_forward(31000)
+            expect(retry).to_be_visible()
+            expect(reason).to_contain_text("waren ausgelastet")
+            shot(page, f"geplant-erneut-{suffix(view)}")
+            with page.expect_response(lambda response: response.url.endswith("/agent/connect/reviews")):
+                retry.click()
+        page.evaluate("App.connect.load({force:true})")
+        expect(page.locator("#agentAnswer .plan-check-now, #agentAnswer .plan-check-stop").first).to_be_visible()
+        assert len(computer.asked) == (1 if known else 2)
+        assert bool(computer.asked[-1].get("automatic")) == known
     finally:
         context.close()

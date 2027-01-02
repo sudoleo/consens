@@ -497,7 +497,8 @@ li > input.project-name-field, li > input.project-name-field:focus {
 @media (hover: hover) and (pointer: fine) { .order-said-open:hover { color: var(--ink); } }
 /* Folded with their order: opened there. */
 .thread-history-turn[data-order-folded], .thread-watch-run[data-order-folded] { display: none; }
-.order-tasks[data-folded] ~ .agent-watch-pill-row { display: none; }
+/* The final answer can still have a scheduled check to start or stop. */
+.order-tasks[data-folded] ~ .agent-watch-pill-row:not(:has(> .plan-check > *)) { display: none; }
 /* The last answer follows the line as a row does the one above it. */
 .thread-history-turn.is-agent-turn[data-order-close] { margin-bottom: var(--space-2); }
 body.single-agent-active :is(.thread-ask, .thread-history-question)[data-order-close] { margin-bottom: 0; }

@@ -26,9 +26,9 @@ afterEach(() => { ctx?.dom.window.close(); ctx = null; resized.length = 0; });
 async function boot({ providers = { claude: plan(), chatgpt: plan() }, online = true, plans = { claude: true, chatgpt: true },
   answer = () => [404, { code: 'interrupted' }], budget = 'ok', explained, consent = true, saved, history = false, pass, check = 0 } = {}) {
   const calls = [];
-  const state = { answer, providers, online };
-  const settings = new Map([['plan_check_explained', explained], ['findings_to_agent', pass]]);
-  ctx = loadScripts(['static/js/connect.js', 'static/js/connect-key.js', 'static/js/composer-quote.js', 'static/js/agent-corrections.js', 'static/js/agent-review.js', 'static/js/review-message.js', 'static/js/plan-review.js'], {
+  const state = { answer, providers, online, status: 'ready' };
+  const settings = new Map([['plan_check_confirmed', explained], ['findings_to_agent', pass]]);
+  ctx = loadScripts(['static/js/connect.js', 'static/js/connect-key.js', 'static/js/composer-quote.js', 'static/js/agent-corrections.js', 'static/js/agent-review.js', 'static/js/review-message.js', 'static/js/plan-review.js', 'static/js/plan-checker.js'], {
     body: `<p id="answerStatus"></p><div class="agent-answer"><div id="body" class="${history ? 'thread-history-answer-body' : ''}"></div><div class="agent-watch-pill-row"><button class="agent-copy-pill"></button></div></div>`,
     before(w) {
       w.auth = { currentUser: { uid: 'u1', getIdToken: async () => 'token' } };
@@ -52,7 +52,7 @@ async function boot({ providers = { claude: plan(), chatgpt: plan() }, online = 
       w.fetch = async (url, options = {}) => {
         const method = options.method || 'GET', path = String(url), body = options.body ? JSON.parse(options.body) : undefined;
         if (path === '/agent/connect') {
-          return new Response(JSON.stringify({ devices: [{ id: DEVICE, name: 'MacBook', platform: 'macos', online: state.online, providers: state.providers, check }] }));
+          return new Response(JSON.stringify({ review_status: { chatgpt: state.status }, devices: [{ id: DEVICE, name: 'MacBook', platform: 'macos', online: state.online, providers: state.providers, check }] }));
         }
         calls.push([method, path, body]);
         const given = await state.answer(method, path, body);
@@ -73,7 +73,7 @@ async function boot({ providers = { claude: plan(), chatgpt: plan() }, online = 
   draw();
   const row = d.querySelector('.agent-watch-pill-row');
   return { w, d, body, turn, draw, calls, state, settings, row, button: () => row.querySelector('.plan-check-ask:not(.is-running) > .plan-check-press'),
-    words: () => (row.querySelector('.plan-check-words') || d.querySelector('.review-message-body[data-state="words"]'))?.textContent || '',
+    words: () => d.querySelector('.plan-check-words')?.textContent || '',
     said: () => [...d.querySelectorAll('.review-message-voice')].map(voice => [voice.dataset.name, voice.querySelector('.review-message-text').textContent]), hint: () => d.querySelector('.plan-check-hint')?.textContent || '',
     stop: () => d.querySelector('.plan-check-stop'), running: () => Boolean(d.querySelector('.plan-check-now')) };
 }
@@ -84,7 +84,7 @@ it.each([
   ['the other plan, ready on the same computer', {}, 'Have Claude check this', ''],
   ['consens, when there is no other plan', { providers: { claude: plan({ state: 'absent', models: [] }), chatgpt: plan() } }, 'Have consens check this', ''],
   ['consens by name, when the other plan is used up', { providers: { claude: usedUp, chatgpt: plan() } }, 'Have consens check this', /^Claude can check again from /],
-  ['nobody, when the allowance is empty too', { providers: { claude: usedUp, chatgpt: plan() }, budget: 'out' }, undefined, /^Claude can .* From 01:00 you can have other AIs check this answer\.$/],
+  ['nobody, when the allowance is empty too', { providers: { claude: usedUp, chatgpt: plan() }, budget: 'out' }, undefined, 'Daily allowance used up. Try again at 01:00.'],
   ['nobody, while the computer is away', { online: false }, undefined, ''],
   ['nobody, once the plan of the answer is closed', { plans: { claude: true } }, undefined, ''],
 ])('offers %s', async (_, options, label, words) => {
@@ -110,11 +110,11 @@ it('is not offered below an answer that only gave tasks to other chats', async (
 });
 
 it.each([
-  ['the chosen plan', 'other', { providers: { claude: usedUp, chatgpt: plan() } }, /^Not checked\. Claude can check again from /],
-  ['consens', 'consens', { budget: 'out' }, /^Not checked\. From 01:00 you can have other AIs check this answer\.$/],
+  ['the chosen plan', 'other', { providers: { claude: usedUp, chatgpt: plan() } }, /^Claude can check again from /],
+  ['consens', 'consens', { budget: 'out' }, 'Daily allowance used up. Try again at 01:00.'],
 ])('says that nobody checked where %s had nothing left for it', async (_, source, options, words) => {
   const { w, draw, words: said } = await boot(options);
-  Object.assign(w.App, { planChecker: { source: () => source, nobody: () => false, modelOf: () => '', wish: () => null } });
+  w.App.planChecker.source = () => source;
   draw();
   w.App.connect.changed();
   await vi.waitFor(() => expect(said()).toMatch(words));
@@ -142,8 +142,8 @@ it('leaves an answer of consens and an unfinished one alone', async () => {
 it('keeps the first notice’s space only under the latest answer that lost it', async () => {
   const { w, d, turn, body, settings, draw, hint } = await boot({ plans: { chatgpt: true } });
   body.id = 'agentAnswerBody';
-  expect(hint()).toContain('The chat up to this answer');
-  settings.set('plan_check_explained', true);
+  expect(hint()).toContain('consens receives the chat up to this answer');
+  settings.set('plan_check_confirmed', true);
   draw();
   const space = d.querySelector('.plan-check-space');
   expect(space.inert).toBe(true);
@@ -170,7 +170,7 @@ it('writes a check by consens down first, keeps the result with the chat and the
     if (method === 'DELETE') return [204];
     return [method === 'POST' ? 202 : 200, { review: review({ request_id: id, ...(ended ? { status: 'succeeded', audit: found } : {}) }) }];
   };
-  expect(hint()).toContain('The chat up to this answer goes to consens');
+  expect(hint()).toContain('consens receives the chat up to this answer');
   button().click();
   button()?.click();
   await vi.waitFor(() => expect(sent(calls, 'GET', `/agent/connect/reviews/${id}`)).not.toHaveLength(0));
@@ -178,7 +178,7 @@ it('writes a check by consens down first, keeps the result with the chat and the
   expect(calls[1][2]).toMatchObject({ review_id: id, written_by: 'chatgpt', request: { answer: ANSWER } });
   expect([running(), hint(), button()]).toEqual([true, '', null]);
   expect(turn.agent_review).toBeUndefined();
-  expect(settings.get('plan_check_explained')).toBeUndefined();
+  expect([settings.get('plan_check_read'), settings.get('plan_check_confirmed')]).toEqual([true, undefined]);
   ended = true;
   await vi.waitFor(() => expect(sent(calls, 'DELETE', `/agent/connect/reviews/${id}`)).toHaveLength(1), { timeout: 5000 });
   const stored = calls.findIndex(([method, , body]) => method === 'PATCH' && body.review);
@@ -186,14 +186,14 @@ it('writes a check by consens down first, keeps the result with the chat and the
   expect(stored).toBeLessThan(calls.findIndex(([method]) => method === 'DELETE'));
   expect(turn.agent_review).toMatchObject({ status: 'succeeded', versions: [{ text: ANSWER }], audit: { claims: [{ anchor: ANSWER }] } });
   expect(w.App.agentReview.render).toHaveBeenLastCalledWith(d.getElementById('body'), turn.agent_review, expect.objectContaining({ reveal: true }));
-  expect([running(), hint(), settings.get('plan_check_explained')]).toEqual([false, '', true]);
+  expect([running(), hint(), settings.get('plan_check_confirmed')]).toEqual([false, '', undefined]);
   expect(sent(calls, 'POST', '/agent/connect/reviews')).toHaveLength(1);
   await vi.waitFor(() => expect(w.App.connectKept.renew.mock.calls).toEqual([[turn.plan_chat]]));
 }, 10000);
 
 it.each([
-  ['too many at once', 429, { code: 'busy' }, 'There is too much going on right now. Try again in a moment.', true],
-  ['an empty allowance', 403, { error_code: 'token_budget_exhausted' }, 'From 01:00 you can have other AIs check this answer.', false],
+  ['too many at once', 429, { code: 'busy' }, 'The reviewers are busy. Try again later.', false],
+  ['an empty allowance', 403, { error_code: 'token_budget_exhausted' }, 'Daily allowance used up. Try again at 01:00.', false],
   ['a storage that is busy', 503, { error_code: 'usage_storage_busy' }, 'The check didn’t work.', true],
   ['a missing consent', 403, { error_code: 'ai_consent_required' }, '', true],
 ])('takes the note back when consens refuses: %s', async (_, status, data, words, again) => {
@@ -271,7 +271,7 @@ it('keeps a failed check visible in a folded project and retries only that revie
   body.id = 'agentAnswerBody';
   turn.tasks = [{ id: 'one' }];
   w.App.chatProjects = { handsOut: () => true };
-  w.App.planChecker = { source: () => 'same', modelOf: () => 'plan:chatgpt:m' };
+  w.App.planChecker.source = () => 'same';
   draw();
   w.App.planReview.finished(turn);
   expect(words()).toBe('The review from Claude couldn’t be read. The answer is unchanged.');
@@ -405,8 +405,8 @@ it('asks whom the lineup had when the check began, whatever is chosen while the 
 });
 
 it('says to the computer whether somebody clicked', async () => {
-  const { w, turn, calls } = await boot({ plans: { chatgpt: true }, answer: () => [409, { code: 'cancelled' }] });
-  Object.assign(w.App, { planChecker: { source: () => 'consens', nobody: () => false } });
+  const { w, turn, calls, settings } = await boot({ plans: { chatgpt: true }, check: 1, explained: true, answer: () => [409, { code: 'cancelled' }] });
+  settings.set('plan_checker', 'consens');
   w.App.connect.checks = () => ['consens'];
   w.App.aiConsent.needed = () => false;
   w.App.planReview.finished(turn, { chosen: true });
@@ -427,7 +427,8 @@ it.each([
   page.button().click();
   await new Promise(resolve => setTimeout(resolve, 30));
   expect([page.calls, page.running(), page.turn.agent_review]).toEqual([[], false, undefined]);
-  expect(page.button()).toBeTruthy();
+  expect(page.button()).toBeNull();
+  expect(page.words()).toContain('selected models');
 });
 
 it('tells the computer of a stop as well, for a result that is on its way already', async () => {
@@ -492,8 +493,8 @@ it('says the sentence at an older answer with the first click, and sends nothing
   press.focus();
   press.click();
   await new Promise(resolve => setTimeout(resolve, 20));
-  expect(hint()).toContain('goes to consens');
-  expect(d.getElementById('answerStatus').textContent).toContain('goes to consens');
+  expect(hint()).toContain('consens receives');
+  expect(d.getElementById('answerStatus').textContent).toContain('consens receives');
   expect([calls, running(), button() === press, d.activeElement === press]).toEqual([[], false, true, true]);
   // The second half of a double click has read nothing.
   press.dispatchEvent(new w.MouseEvent('click', { bubbles: true, detail: 2 }));
@@ -575,7 +576,7 @@ it('keeps a result with the chat that was there with the answer to the start', a
   button().click();
   await vi.waitFor(() => expect(sent(calls, 'DELETE', `/agent/connect/reviews/${kept.id}`)).toHaveLength(1), { timeout: 5000 });
   expect(kept.stored).toMatchObject({ status: 'succeeded', request_id: kept.id });
-  expect([turn.agent_review.status, settings.get('plan_check_explained')]).toEqual(['succeeded', true]);
+  expect([turn.agent_review.status, settings.get('plan_check_read')]).toEqual(['succeeded', true]);
   expect(sent(calls, 'GET', `/agent/connect/reviews/${kept.id}`)).toHaveLength(0);
 });
 
@@ -722,11 +723,11 @@ it('tells the AI of the chat nothing where the notes stay with the user', async 
   }
 });
 
-it('brings the place of the message into view with the click, and never by itself', async () => {
+it('brings the place of the message into view after the program accepts the check', async () => {
   const { w, body, draw, button, state, running, d } = await boot();
   body.id = 'agentAnswerBody';
   draw();
-  state.answer = () => new Promise(() => {});
+  state.answer = method => method === 'POST' ? new Response('', { headers: { 'Content-Type': 'text/event-stream' } }) : new Promise(() => {});
   expect(w.App.chatScroll.latest).not.toHaveBeenCalled();
   button().click();
   await vi.waitFor(() => expect(running()).toBe(true));
@@ -738,7 +739,7 @@ it('brings the place of the message into view with the click, and never by itsel
 
 it('keeps the room of an older answer as well, and leaves the page where it is', async () => {
   const { w, d, button, state, running } = await boot({ history: true, explained: true });
-  state.answer = () => new Promise(() => {});
+  state.answer = method => method === 'POST' ? new Response('', { headers: { 'Content-Type': 'text/event-stream' } }) : new Promise(() => {});
   button().click();
   await vi.waitFor(() => expect(running()).toBe(true));
   expect(d.querySelector('.review-message').className).toBe('review-message keeps-room');
@@ -776,4 +777,148 @@ it("a completed plan review cannot borrow the version chosen on an older compute
     audit: { reviewers: [{ provider: "anthropic", status: "completed", model: { model: "opus", label: "Claude Opus 5.7", answered_model } }] } }), ANSWER);
   expect(read().audit.reviewers[0].model.label).toBe("Claude Opus");
   expect(read("claude-opus-5-7").audit.reviewers[0].model.label).toBe("Claude Opus 5.7");
+});
+
+it('suppresses an unavailable check before sending anything and recovers on the next computer list', async () => {
+  const { w, state, calls, hint, button, words } = await boot({ plans: { chatgpt: true } });
+  for (const status of ['disabled', 'busy', 'unavailable', 'ready']) {
+    state.status = status;
+    await w.App.connect.load({ force: true });
+    expect(Boolean(button())).toBe(status === 'ready');
+    expect(Boolean(hint())).toBe(status === 'ready');
+    if (['busy', 'unavailable'].includes(status)) expect(words()).toContain('Try again later');
+    else expect(words()).toBe('');
+  }
+  expect(calls).toEqual([]);
+});
+
+it('a missing server credential does not hide a second ready plan', async () => {
+  const { w, state, button, hint } = await boot();
+  state.status = 'disabled';
+  await w.App.connect.load({ force: true });
+  expect(button().textContent).toBe('Have Claude check this');
+  expect(hint()).toBe('');
+});
+
+it.each(['disabled', 'review_disabled', 'model_unavailable', 'review_unavailable', 'busy'])('replaces the first notice and the empty result space on %s', async code => {
+  const { body, draw, button, hint, state, running, d, words } = await boot({ plans: { chatgpt: true } });
+  body.id = 'agentAnswerBody';
+  draw();
+  state.answer = (method, path, body) => method === 'POST' ? [422, { code }]
+    : [200, body.code ? { review: null } : { review: review({ request_id: body.request_id }), request: { answer: ANSWER } }];
+  button().click();
+  await vi.waitFor(() => expect(words()).not.toBe(''));
+  expect([running(), hint(), button(), d.querySelector('.review-message, .plan-check-space')]).toEqual([false, '', null, null]);
+});
+
+it('does not scroll the answer to an empty verdict before consens accepts a check', async () => {
+  const { w, body, draw, state, button, running, d } = await boot({ plans: { chatgpt: true } });
+  body.id = 'agentAnswerBody';
+  draw();
+  state.answer = () => new Promise(() => {});
+  button().click();
+  await vi.waitFor(() => expect(running()).toBe(true));
+  expect(w.App.chatScroll.latest).not.toHaveBeenCalled();
+  expect(d.querySelector('.review-message')).toBeNull();
+});
+
+it('a provider outage after admission has its own notice and no second disclosure', async () => {
+  const saved = review({ status: 'failed', audit: { reviewers: [
+    { provider: 'gemini', status: 'failed', failure: { code: 'provider_unavailable', error: 'private' } }] } });
+  const { hint, words, d, calls } = await boot({ plans: { chatgpt: true }, saved });
+  expect(words()).toBe('The provider couldn’t complete the check. Try again later.');
+  expect(hint()).toBe('');
+  expect(d.querySelector('.review-message')).toBeNull();
+  expect(calls).toEqual([]);
+});
+
+it('a rejected model of the other plan cannot be retried under the same name', async () => {
+  const { button, words, calls } = await boot({ answer: () => [422, { code: 'model_unavailable' }] });
+  button().click();
+  await vi.waitFor(() => expect(words()).toContain('no longer there'));
+  expect(button()).toBeNull();
+  expect(calls).toHaveLength(1);
+});
+
+it('an older server may lack credentials: its ambiguous refusal never recommends changing model', async () => {
+  const { w, state, button, words } = await boot({ plans: { chatgpt: true } });
+  const timer = vi.spyOn(w, 'setTimeout');
+  state.status = undefined;
+  await w.App.connect.load({ force: true });
+  state.answer = (method, path, body) => method === 'POST' ? [422, { code: 'model_unavailable' }]
+    : [200, body.code ? { review: null } : { review: review({ request_id: body.request_id }), request: { answer: ANSWER } }];
+  button().click();
+  await vi.waitFor(() => expect(words()).toContain('Try again later'));
+  expect(button()).toBeNull();
+  for (const [wake, ms] of timer.mock.calls) if (ms === 30000) wake();
+  await w.App.connect.load({ force: true });
+  expect(button()).toBeNull();
+  state.status = 'ready';
+  await w.App.connect.load({ force: true });
+  expect(button()).toBeTruthy();
+});
+
+it.each(['unavailable', 'disabled'])('refreshes shared availability without another click when %s', async status => {
+  const { w, state, button } = await boot({ plans: { chatgpt: true } });
+  const timer = vi.spyOn(w, 'setTimeout');
+  state.status = status;
+  await w.App.connect.load({ force: true });
+  expect(button()).toBeNull();
+  const next = timer.mock.calls.filter(([, ms]) => ms >= 20000);
+  expect(next.length).toBe(1);
+  state.status = 'ready';
+  next[0][0]();
+  await vi.waitFor(() => expect(button()).toBeTruthy());
+});
+
+it('does not scroll or reserve the verdict until the own plan accepts', async () => {
+  const { w, body, draw, state, button, running, d } = await boot();
+  body.id = 'agentAnswerBody';
+  draw();
+  let refuse;
+  state.answer = () => new Promise(resolve => { refuse = resolve; });
+  button().click();
+  await vi.waitFor(() => expect(running()).toBe(true));
+  expect(w.App.chatScroll.latest).not.toHaveBeenCalled();
+  expect(d.querySelector('.review-message')).toBeNull();
+  refuse([409, { code: 'busy' }]);
+  await vi.waitFor(() => expect(running()).toBe(false));
+  expect(w.App.chatScroll.latest).not.toHaveBeenCalled();
+  expect(d.querySelector('.review-message')).toBeNull();
+});
+
+it('explains until the first informed press, across answers and despite a previous completion', async () => {
+  const { w, d, body, button, hint, turn, draw, calls, settings } = await boot({ plans: { chatgpt: true } });
+  settings.set('plan_check_explained', true);
+  w.App.planReview.attach(body, { ...turn, id: 'c'.repeat(32) }, { eligible: true });
+  expect(hint()).toMatch(/daily allowance/);
+  expect(settings.has('plan_check_confirmed') && settings.get('plan_check_confirmed')).toBeFalsy();
+  body.id = 'agentAnswerBody';
+  draw();
+  draw();
+  expect(hint()).toMatch(/chat up to this answer.*daily allowance/i);
+  expect(d.getElementById(button().getAttribute('aria-describedby'))?.textContent).toBe(hint());
+  button().click();
+  await vi.waitFor(() => expect(calls[0]?.slice(0, 2)).toEqual(['PATCH', REVIEW]));
+  w.App.planReview.attach(body, { ...turn, id: 'b'.repeat(32) }, { eligible: true });
+  expect(hint()).toBe('');
+});
+
+it('requires the notice on an older answer even after a previous completion', async () => {
+  const { button, calls, settings, draw, hint } = await boot({ history: true, plans: { chatgpt: true } });
+  settings.set('plan_check_explained', true);
+  draw();
+  button().click();
+  await new Promise(resolve => setTimeout(resolve, 20));
+  expect(calls).toEqual([]);
+  expect(hint()).toMatch(/chat up to this answer.*daily allowance/i);
+  expect(settings.get('plan_check_confirmed')).toBeUndefined();
+});
+
+it('does not confirm on behalf of the page that started a check', async () => {
+  const { settings, turn } = await boot({ saved: review(), answer: (method) => method === 'GET'
+    ? [200, { review: review({ status: 'succeeded', audit: found }) }] : [200, {}] });
+  await vi.waitFor(() => expect(turn.agent_review?.status).toBe('succeeded'));
+  expect(settings.get('plan_check_confirmed')).toBeUndefined();
+  expect(settings.get('plan_check_explained')).toBeUndefined();
 });

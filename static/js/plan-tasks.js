@@ -95,6 +95,16 @@
     const device = App.connect.devices().find(item => item.id === id);
     return device && App.planChecker?.sources({ plan, device }, chosen) || [];
   }
+  const availableLater = one => one.plan ? one.model && ["on", "limited"].includes(one.state)
+    : ["on", "limited"].includes(one.state) || ["busy", "unavailable"].includes(one.why?.kind);
+
+  function taskCheck(plan, device, source) {
+    if (!source) return null;
+    const check = App.planChecker.wish(plan, device, source, null, { scheduled: true });
+    if (!check) throw Object.assign(new Error(), { code: "choose_reviewer" });
+    return check;
+  }
+
   const readerName = one => one.id === "consens" ? "consens" : one.model?.label || one.name;
 
   const firstModel = target => target.models.find(({ model_id: id }) => {
@@ -166,6 +176,7 @@
     const unproven = App.connectAccess.unproven(device, error?.code);
     if (unproven) return unproven;
     const WHY = {
+      choose_reviewer: "Choose a new reviewer",
       device_offline: "{computer} isn’t reachable. Try again when it is on.", offline: "{computer} has no connection right now.", busy: "It is still running.", undecided: "First choose one of the answers in its chat.", goes_on: "An answer in its chat is still to continue after a limit.", cancelled: "The answer was stopped.", time_over: "This time is over. Choose another one.",
       too_many: "{computer} keeps up to 40 tasks. Delete one first.", tasks_full: "All tasks on {computer} are too long together. Shorten this one or delete another.", access_denied: "{computer} doesn’t allow this access.", folder_unknown: "This folder is no longer allowed on {computer}.",
       folder_gone: "This folder is no longer there.", access_changed: "Its chat has less access now. Choose the folder again.", chat_unsigned: "This chat can’t get more access. Plan the task on the page Scheduled.",
@@ -458,11 +469,11 @@
         mark.setAttribute("aria-hidden", "true");
         if (drawing) mark.append(drawing);
         list.append(choice({ key: one.id, mark, name: readerName(one), raw: true, note: one.state === "gone" ? one.title : one.hint, chosen: state.reader === one.id,
-          disabled: ["away", "gone"].includes(one.state) && state.reader !== one.id, run: pick(one.id) }));
+          disabled: !availableLater(one) && state.reader !== one.id, run: pick(one.id) }));
       }
       const now = all.find(one => one.id === state.reader);
       const provider = now?.name;
-      const words = !now ? "" : now.id === "consens" ? t("consens reads the chat, not your files, once you open it.")
+      const words = !now ? "" : now.id === "consens" ? t("When you open the chat, consens receives it up to that answer and uses your daily allowance.")
         : now.id === "same" ? t("{provider} reads the chat once more and checks the answer.", { provider }) : t("{provider} reads the chat and checks the answer.", { provider });
       const hint = given(el("p", "wc-level-hint", words ? `${words} ${t("The task also runs without the check.")}` : ""));
       hint.setAttribute("role", "status");
@@ -557,11 +568,14 @@
         const when = state.conditional || item?.if_changed ? { if_changed: state.conditional ? "git_head" : null, schedule: rhythm } : rhythm;
         // A normal edit must leave a pause or resume on another device alone.
         const body = { ...(taken ? { name: taken.name, taken: taken.id, taken_model: taken.model } : {}), text, when, model_id: state.model, reasoning_effort: state.effort, ...(proposal ? { project: proposal.project, chat: proposal.chat } : { project: { id, access, ...(item && state.chosen ? { again: true } : {}) } }), ...(item?.off || item?.over ? { enabled: true } : {}),
-          only_news: state.news, ...(!item || state.picked || now.plan !== item.plan ? { check: state.reader && App.planChecker.wish(now.plan, now.device, state.reader) || null } : {}) };
+          only_news: state.news, ...(!item || state.picked || now.plan !== item.plan ? { check: taskCheck(now.plan, now.device, state.reader) } : {}) };
         // Sent once more after a lost answer it is the same task, and a changed one is another.
         const same = JSON.stringify(body);
         if (state.last?.same !== same) state.last = { same, id: item?.id || proposal?.id || newId() };
-        return save({ device: now.device, plan: now.plan, id: state.last.id, change: Boolean(item), body });
+        const task = await save({ device: now.device, plan: now.plan, id: state.last.id, change: Boolean(item), body });
+        // The terms stood at the choice: a yes for this task, never for other answers.
+        if (task && state.picked && body.check?.source === "consens" && !App.planReview.confirmed()) App.planReview.allow(state.last.id);
+        return task;
       },
       error: error => errorText(error, target()?.device || (fixed || taken)?.device),
     };
@@ -615,10 +629,11 @@
     if (view.title.textContent !== words) view.title.textContent = words;
     view.text.textContent = item?.prompt || proposal.text;
     const reader = !item && App.planChecker?.source();
-    const checks = reader && readers(plan, proposal.device, reader).find(one => one.id === reader && ["on", "limited"].includes(one.state));
+    const checks = reader && readers(plan, proposal.device, reader).find(one => one.id === reader && availableLater(one));
+    if (!view.busy) view.reader = checks?.id;
     view.where.textContent = [t("Runs in this chat with your {plan} plan while {computer} is on.", vars),
       checks ? checks.plan ? t("{model} checks each answer with your {plan} plan.", { model: checks.model.label, plan: checks.name })
-        : t("consens checks an answer once you open the chat, with your daily allowance.") : ""].filter(Boolean).join(" ");
+        : t("When you open the chat, consens receives it up to that answer and uses your daily allowance.") : ""].filter(Boolean).join(" ");
     view.where.hidden = Boolean(item?.over);
     // Said before somebody relies on it, and gone as soon as the switch is on.
     const { access } = proposal.project;
@@ -652,7 +667,7 @@
     syncCard(view);
     try {
       if (await save({ device, plan: App.connect.planOf(model_id), id, body: { text, when, model_id, reasoning_effort, project, chat,
-        check: App.planChecker?.wish(App.connect.planOf(model_id), device) || null } })) App.haptic?.("success");
+        check: taskCheck(App.connect.planOf(model_id), device, view.reader) } })) App.haptic?.("success");
     } catch (error) {
       if (error?.name !== "AbortError") view.message = errorText(error, device);
     }

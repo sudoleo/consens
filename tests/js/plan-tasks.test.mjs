@@ -20,7 +20,7 @@ const task = (extra = {}) => ({
 });
 const done = { at: ago(2), due: ago(2), state: "done", text: "Three issues are open." };
 
-function boot({ tasks = [], plans = true, online = true, most = "folder", watches = [], ready = true, answer = null, consent = true, stored = null, telegram = { configured: false }, reviewer = "", theirs = null, asks = false } = {}) {
+function boot({ withChecker = false, confirmed = true, tasks = [], plans = true, online = true, most = "folder", watches = [], ready = true, answer = null, consent = true, stored = null, telegram = { configured: false }, reviewer = "", theirs = null, asks = false } = {}) {
   const device = { id: "d1", name: "MacBook", online, schedules: Boolean(theirs), plans, takes: Boolean(theirs), access: 1, providers: { claude: { state: "ready", models: [{ id: "sonnet" }, { id: "opus", first: true }] } } };
   const state = { tasks: structuredClone(tasks), calls: [], tell: () => {} };
   const lane = { status: "ready", most, asking: "", key: { state: "allowed" }, folders: [{ id: "f1", name: "site", place: "~/site", gone: false }, { id: "f2", name: "old", place: "~/old", gone: true }] };
@@ -42,7 +42,7 @@ function boot({ tasks = [], plans = true, online = true, most = "folder", watche
     return { task: structuredClone(known) };
   });
   const model = (id, label) => ({ model_id: `plan:claude:${id}`, device_id: "d1", device, plan: "claude", label, reasoning_efforts: ["default"], available: true });
-  const { window } = loadScripts(["motion", "modal-dialog", "popover", "notices", "watch-state", "watch-fields", "watch-composer", "watch-sheet", "agent-watch", "watch-card", "plan-schedules", "plan-tasks", "watch-dashboard"].map(name => `static/js/${name}.js`), {
+  const { window } = loadScripts([...(withChecker ? ["plan-checker"] : []), "motion", "modal-dialog", "popover", "notices", "watch-state", "watch-fields", "watch-composer", "watch-sheet", "agent-watch", "watch-card", "plan-schedules", "plan-tasks", "watch-dashboard"].map(name => `static/js/${name}.js`), {
     body: SHELL,
     before(w) {
       w.scrollTo = () => {};
@@ -73,6 +73,19 @@ function boot({ tasks = [], plans = true, online = true, most = "folder", watche
       };
     },
   });
+  if (withChecker) {
+    window.DEFAULT_CONSENSUS_PRESET = 'fast';
+    device.check = 1;
+    Object.assign(window.App, {
+      activeConsensusPresetId: () => 'fast', planReview: { confirmed: () => confirmed, allow: vi.fn() },
+      userSettings: { get: key => key === 'plan_checker' ? reviewer : null, set: vi.fn() },
+      tokenBudget: { view: () => ({ state: state.budget }), resetInfo: () => ({ clock: '01:00' }) },
+    });
+    Object.assign(window.App.connect, {
+      checks: () => ['same', 'consens'], reviewers: () => ['openai'], reviewStatus: () => state.status || 'ready',
+      blocked: () => null, leftOf: () => null,
+    });
+  }
   const $ = selector => window.document.querySelector(selector);
   const $$ = selector => [...window.document.querySelectorAll(selector)];
   const sent = method => state.calls.filter(([name]) => name === method);
@@ -375,7 +388,7 @@ describe("tasks of the user's own plan", () => {
     row.click();
     expect([...sheet.querySelectorAll(".wc-choice")].map(one => [text(one), one.disabled])).toEqual([["Off", false], ["TerraYour ChatGPT plan", false], ["ClaudeNot connected yet", true], ["consensYour daily allowance", false]]);
     sheet.querySelector('[data-key="consens"]').click();
-    expect(text(sheet.querySelector(".wc-level-hint"))).toBe("consens reads the chat, not your files, once you open it. The task also runs without the check.");
+    expect(text(sheet.querySelector(".wc-level-hint"))).toBe("When you open the chat, consens receives it up to that answer and uses your daily allowance. The task also runs without the check.");
     sheet.querySelector('[data-key="other"]').click();
     expect(text(sheet.querySelector(".wc-level-hint"))).toBe("ChatGPT reads the chat and checks the answer. The task also runs without the check.");
     sheet.querySelector(".wc-done").click();
@@ -829,4 +842,78 @@ it.each([true, false])("a missed model has one next step even if over=%s", async
   expect(one.window.openBookmark).not.toHaveBeenCalled();
   expect(text(one.$(".wd-find"))).toContain("The model was unavailable");
   expect(text(one.$(".wd-detail"))).toContain("Choose another model");
+});
+
+it.each(['out', 'busy', 'unavailable'])('saves the chosen daily reviewer when the current check is %s', async status => {
+  const it = boot({ withChecker: true });
+  await it.page();
+  it.App.watchSheet.open({ plan: true, task: 'Read the news' });
+  const sheet = it.$('dialog.watch-sheet');
+  if (status === 'out') it.state.budget = status;
+  sheet.querySelector('.wc-row-reader').click();
+  sheet.querySelector('[data-key="consens"]').click();
+  expect(text(sheet.querySelector('.wc-level-hint'))).toContain('daily allowance');
+  sheet.querySelector('.wc-done').click();
+  if (status !== 'out') it.state.status = status;
+  it.state.tell();
+  expect(text(sheet.querySelector('.wc-row-reader .wc-row-value'))).toBe('consens');
+  sheet.querySelector('.wc-start').click();
+  await vi.waitFor(() => expect(it.sent('POST')).toHaveLength(1));
+  expect(it.sent('POST')[0][2].check).toMatchObject({ source: 'consens' });
+  expect(it.App.userSettings.set).not.toHaveBeenCalled();
+  expect(it.App.planChecker.wish('claude', 'd1', 'consens')).toBeNull();
+  it.state.status = 'ready';
+  it.state.budget = 'ok';
+  expect(it.App.planChecker.wish('claude', 'd1', 'consens')).toMatchObject({ source: 'consens' });
+});
+
+it.each([false, true])('confirms consens for the saved task alone, and not again where automatic checks are on (%s)', async confirmed => {
+  const it = boot({ withChecker: true, confirmed, tasks: [task()] });
+  await it.page();
+  const choose = async sheet => {
+    sheet.querySelector('.wc-row-reader').click();
+    sheet.querySelector('[data-key="consens"]').click();
+    sheet.querySelector('.wc-done').click();
+    sheet.querySelector('.wc-start').click();
+  };
+  it.App.watchSheet.open({ plan: true, task: 'Read the news' });
+  choose(it.$('dialog.watch-sheet'));
+  expect(it.App.planReview.allow).not.toHaveBeenCalled();
+  await vi.waitFor(() => expect(it.sent('POST')).toHaveLength(1));
+  const [, , { id, check }] = it.sent('POST')[0];
+  expect(check).toMatchObject({ source: 'consens' });
+  await new Promise(resolve => setTimeout(resolve, 20));
+  expect(it.App.planReview.allow.mock.calls).toEqual(confirmed ? [] : [[id]]);
+  expect(it.App.userSettings.set).not.toHaveBeenCalled();
+});
+
+it('keeps the task card’s reviewer for later runs during a cooldown', async () => {
+  const it = boot({ withChecker: true, reviewer: 'consens' });
+  it.state.status = 'busy';
+  const proposal = { device: 'd1', text: 'Read the news', when: { every: 'daily', time: '09:00' }, zone: ZONE, model_id: MODEL, reasoning_effort: 'default' };
+  it.App.agentWatch.render(it.$('.bubble'), { key: 'k', proposal, chatId: 'd1.x', turnId: ID });
+  const description = text(it.$('.agent-watch-goal'));
+  it.$('.agent-watch-start').click();
+  await vi.waitFor(() => expect(it.sent('POST')).toHaveLength(1));
+  expect(it.sent('POST')[0][2].check).toMatchObject({ source: 'consens' });
+  expect(description).toContain('daily allowance');
+});
+
+it('allows a future check to be chosen while consens is busy', async () => {
+  const it = boot({ withChecker: true });
+  it.state.status = 'busy';
+  await it.page();
+  it.App.watchSheet.open({ plan: true, task: 'Read the news' });
+  it.$('.wc-row-reader').click();
+  expect(it.$('.wc-choice[data-key="consens"]').disabled).toBe(false);
+});
+
+it('keeps the task card usable if a limited plan no longer has the selected model', () => {
+  const it = boot({ withChecker: true, reviewer: 'same' });
+  it.App.connect.blocked = () => ({ kind: 'limited' });
+  it.App.connect.resetOf = () => 0;
+  it.App.userSettings.get = key => ({ plan_checker: 'same', plan_checker_claude: 'retired' })[key];
+  const proposal = { device: 'd1', text: 'Read the news', when: { every: 'daily', time: '09:00' }, zone: ZONE, model_id: MODEL, reasoning_effort: 'default' };
+  it.App.agentWatch.render(it.$('.bubble'), { key: 'k', proposal, chatId: 'd1.x', turnId: ID });
+  expect(text(it.$('.agent-watch-goal'))).not.toContain('checks each answer');
 });

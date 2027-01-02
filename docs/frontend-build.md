@@ -308,6 +308,17 @@ verwendete Git: Ein temporäres Repository prüft mit `core.autocrlf=true`
 Manifestbytes, JS-/CSS-Bytes und deren Dateinamen-Hashes. Eine ungeschützte
 Textdatei dient als CRLF-Gegenkontrolle; globale Git-Einstellungen bleiben unberührt.
 
+Beim Zusammenführen mehrerer Zweige zuerst den tatsächlich ausgelieferten
+Commit ermitteln. Für den gemeinsamen Neubau dessen Manifest und die dort
+genannten Dateien samt JS-Maps als Vorgänger in `static/dist/` übernehmen.
+Bei zwei ausgelieferten Ständen in einem separaten, sauberen Integrationsklon
+mit dem älteren beginnen, dann den jüngeren mit seinen aktiven Dateien und
+den älteren Dateinamen in `previous_assets` voranstellen. Die Quellen aus
+allen beteiligten Zweigen gemeinsam mit `npm run build` bauen. Vor der Freigabe
+für jeden ausgelieferten Stand alle URLs aus `scripts[].src`, `later[].src`,
+`later[].style` und `styles` auf Existenz und identischen Inhalt prüfen.
+Den letzten Build des tatsächlichen Live-Stands dabei immer zuerst berücksichtigen.
+
 Alternative, falls das Diff-Rauschen stört: `static/dist/` ignorieren und im
 Render-Build-Command `npm ci && npm run build` ergänzen.
 
