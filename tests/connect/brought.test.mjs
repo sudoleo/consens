@@ -496,6 +496,26 @@ test("a copy from a version that left it to the person's click stays theirs to t
   assert.equal(one.read("old.txt"), null);
 });
 
+test("the copy of a task whose result waits for the person rests for as long as they like, and goes once it was taken over or is none", async (t) => {
+  const one = await setup(t, { direct: false }), { app, browser, server } = one, day = 24 * 60 * 60_000;
+  await one.give(["Taken", "Undone", "Waits"].map((title) => ({ title, task: save({ [`${title}.txt`]: title }) })));
+  await one.quiet();
+  const chats = ["Taken", "Undone", "Waits"].map((title) => one.named(title)), folders = chats.map(({ twin }) => twin.folder);
+  const there = () => folders.map((folder) => fs.existsSync(folder));
+  let round = Date.now();
+  const rests = async (days) => { for (let i = 0; i < chats.length + 1; i += 1) await app.runs.projects.outdated((id) => app.coordination.rests(id), async () => {}, round += days * day); };
+  await rests(4);
+  assert.deepEqual([there(), chats.map(({ title }) => one.read(`${title}.txt`))], [[true, true, true], [null, null, null]]);
+  const ask = (chat, step, body) => browser.send(server, `POST /agent/chats/${chat.id}/${step}`, body);
+  const list = (await server.ask("GET", `/agent/chats/${chats[0].id}/changes`)).json;
+  const taken = await ask(chats[0], "copy/take", { names: list.files.map((file) => file.path) });
+  assert.equal(taken.status, 200, JSON.stringify(taken.json));
+  // The task itself took back what it had made.
+  fs.unlinkSync(path.join(folders[1], "Undone.txt"));
+  await rests(4);
+  assert.deepEqual([there(), one.read("Taken.txt")], [[false, false, true], "Taken"]);
+});
+
 test("somebody at work in the project folder holds up neither the task nor its result, and the changes follow by themselves", async (t) => {
   const one = await setup(t);
   const other = await newChat(one.server), at = one.say(other, "steps hush");

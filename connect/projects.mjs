@@ -929,9 +929,12 @@ export class Projects {
   async outdated(idle, before, now = Date.now()) {
     // What was brought over can be taken back for as long as the copy is there.
     const old = this.sparable(idle).filter(({ id, updated_at: at, takes }) => now - Date.parse(at) >= (takes?.length ? RESTED_LONG : RESTED) && now - (this.looked.get(id) ?? -Infinity) >= RESTED);
-    for (const { id, updated_at: at } of old.slice(0, 1)) {
+    for (const chat of old.slice(0, 1)) {
+      const { id, updated_at: at } = chat;
       this.looked.set(id, now);
-      if (await this.clear(id, idle, before, now - Date.parse(at) >= RESTED_LONG)) this.looked.delete(id);
+      // What only the person brings over waits for them in the copy, however long: put aside, their click would find nothing any more.
+      const waits = !this.planted(chat.twin.id) && !this.brings(chat);
+      if (await this.clear(id, idle, before, !waits && now - Date.parse(at) >= RESTED_LONG)) this.looked.delete(id);
     }
     if (old.length) return;
     const answer = [...this.store.chats.values()].find((chat) => chat.copy && chat.parent && chat.chosen && this.planted(chat.copy)
