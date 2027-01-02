@@ -1490,6 +1490,8 @@ it("says what came of each model check, and after the second one how to go on", 
   await reload();
   expect(dialog.querySelector(".connect-lead").textContent).toBe("Claude Code still can’t confirm your models. Sign in to Claude once more, then reload the models.");
   expect(dialog.querySelector("code").textContent).toContain("auth login");
+  expect(result()).toMatch(/^Just checked on .+\. Nothing has changed\.$/);
+  expect(dialog.querySelector(".connect-view").textContent).not.toContain("false");
   expect(document.activeElement.dataset.focus).toBe("reload-claude");
   // It works again: nothing of it is left, also for the next time.
   Object.assign(mac.providers.claude, machine().providers.claude);

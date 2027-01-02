@@ -1315,13 +1315,13 @@
       const reload = big(asking ? "Checking…" : "Reload models", reloadModels, { focus: "reload-claude" });
       // Not disabled, which would take the focus away from under the person.
       reload.setAttribute("aria-disabled", String(Boolean(asking)));
-      const result = flow.error || (tries && !asking ? "Still not confirmed. Try again in a moment." : "");
+      const result = flow.error || (!tries || asking ? "" : tries < 2 ? "Still not confirmed. Try again in a moment." : t("Just checked on {computer}. Nothing has changed.", { computer: computer().name }));
       const said = result && foot(lead(result));
       if (said) said.setAttribute("role", "status");
       // Asking again alone did not help: a new sign-in is what the person can do about it.
       return [tries < 2 && scene.stage({ platform: system(), low: true }),
         body(headline("Claude Code"), lead(tries < 2 ? App.connectDetails.claude_models_unconfirmed : "Claude Code still can’t confirm your models. Sign in to Claude once more, then reload the models."),
-          tries > 1 && terminalSignIn("claude"), end(reload, said, flow.scope === "both" && usable("chatgpt") && usePlan("chatgpt")))];
+          tries > 1 && terminalSignIn("claude"), end(reload, said, flow.scope === "both" && usable("chatgpt") && usePlan("chatgpt")))].filter(Boolean);
     }
     const alternatives = wanted.some(plan => ["limited", "ready", "error"].includes(planState(plan).state));
     const plans = alternatives ? [...wanted, ...connect.allowed().filter(id => !wanted.includes(id) && usable(id))] : wanted;

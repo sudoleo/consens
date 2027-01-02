@@ -12,7 +12,7 @@ try {
   driver.look = async () => ({ ...ready, account: active === "first" ? "a…a@example.org" : "b…b@example.org",
     models: [{ ...ready.models[0], id: "gpt-5.6-sol" }], owner: active, registration: active });
   await app.providers.refresh("chatgpt");
-  const report = answer => console.log(JSON.stringify({ chat, provider: app.providers.shown().chatgpt,
+  const report = answer => console.log(JSON.stringify({ chat, provider: app.providers.shown().chatgpt, claude: app.providers.shown().claude,
     turns: app.store.get(chat).turn_count, status: answer?.status, data: answer?.json }));
   report();
   for await (const line of createInterface({ input: process.stdin })) {
