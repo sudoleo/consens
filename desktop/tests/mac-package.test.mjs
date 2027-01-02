@@ -261,14 +261,23 @@ test("an interrupted submit with an ID remembers it even when the command failed
   }, dir);
 });
 
-test("a disk macOS still reads is ejected a moment later, any other refusal counts at once", () => {
-  const refuse = (status, times) => { const calls = []; return [calls, args => { calls.push(args); if (calls.length <= times) throw Object.assign(new Error("refused"), { status }); }]; };
-  const [busy, later] = refuse(16, 2);
-  eject("/Volumes/test", later, 1);
-  assert.equal(busy.length, 3);
-  const [once, never] = refuse(1, 9);
-  assert.throws(() => eject("/Volumes/test", never, 1));
-  assert.equal(once.length, 1);
+test("a disk macOS still reads is ejected a moment later, and one that is gone counts as ejected", () => {
+  const ejecting = (refusals, there) => {
+    let calls = 0;
+    eject("/Volumes/test", () => { if (++calls <= refusals) throw new Error("refused"); }, 1, () => there(calls));
+    return calls;
+  };
+  assert.equal(ejecting(2, () => true), 3);
+  assert.equal(ejecting(99, calls => calls < 2), 2);
+  assert.throws(() => ejecting(99, () => true), /refused/);
+});
+
+test("only a place with a disk of its own counts as occupied", t => {
+  const dir = scratch(t);
+  const refuse = () => { throw new Error("refused"); };
+  eject(dir, refuse, 1);
+  eject(path.join(dir, "missing"), refuse, 1);
+  assert.throws(() => eject("/dev", refuse, 1), /refused/);
 });
 
 test("only our mounted working copy is detached when resuming", t => {

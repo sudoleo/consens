@@ -128,13 +128,15 @@ try {
       const window = own && hand("windows", own.trim().split(" ")[0]).split("\n").find(Boolean);
       if (!window) return false;
       hand("picture", window.split(" ")[0], image);
-      return /consens/i.test(words = hand("text", image));
-    }, 40_000).catch(() => assert.fail("the button opens no page of consens: " + words));
+      // A hosted Mac can take long to draw the page. The address stands there before.
+      return /consens/i.test(words = hand("text", image) + hand("spoken", own.trim().split(" ")[0]));
+    }, 60_000).catch(() => assert.fail("the button opens no page of consens: " + words));
     console.log("ok   the button opens the page · " + words.replaceAll("\n", " ").slice(0, 200));
   } finally { await new Promise(resolve => service.close(resolve)); }
 } finally {
   clearInterval(pulse);
-  try { run("/usr/bin/pkill", ["-x", "consens"]); } catch { /* none was left */ }
+  // A Safari that stays open refuses the browser rehearsal after this one.
+  for (const name of ["consens", "Safari"]) try { run("/usr/bin/pkill", ["-x", name]); } catch { /* none was left */ }
   await sleep(1500);
   server.close();
   for (const volume of volumes) eject(volume);

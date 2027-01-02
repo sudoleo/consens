@@ -79,7 +79,8 @@ export function follow(child) {
     const first = spans[0][1] === 0 ? spans[0][0] : 0;
     assert(first < 4000, name + " shows nothing for " + first + " ms");
     const gaps = spans.slice(1, -1).filter(([, count]) => !count);
-    assert(gaps.every(([time]) => time < 500), name + " leaves the person without a window: " + JSON.stringify(spans));
+    // One hint follows the other within a third of a second, on a shared Intel Mac within half a one.
+    assert(gaps.every(([time]) => time < 1000), name + " leaves the person without a window: " + JSON.stringify(spans));
     assert(spans.at(-1)[1] || spans.at(-1)[0] < 1500, name + " works on without a window: " + JSON.stringify(spans));
     await until(() => !family(child.pid).length && !run("/bin/ps", ["-axwwo", "command="]).includes("--progress"), 5000);
   };

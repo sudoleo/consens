@@ -39,13 +39,20 @@ export function image(args) {
   }
 }
 
-/** macOS may still read a disk right after its last program ended, and then refuses even -force with "busy" (16). */
-export function eject(volume, detach = image, pause = 1000) {
+const occupied = volume => {
+  try { return fs.statSync(volume).dev !== fs.statSync(path.dirname(volume)).dev; } catch { return false; }
+};
+/**
+ * macOS may still read a disk right after its last program ended, and then refuses even -force.
+ * The disk can go all the same, and hdiutil then fails because it finds none.
+ */
+export function eject(volume, detach = image, pause = 1000, there = occupied) {
   for (let left = 30; ; left--) {
     try {
       return detach(["detach", "-quiet", "-force", volume]);
     } catch (error) {
-      if (error.status !== 16 || !left) throw error;
+      if (!there(volume)) return;
+      if (!left) throw error;
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, pause);
     }
   }
