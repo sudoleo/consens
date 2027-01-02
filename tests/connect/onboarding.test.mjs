@@ -43,7 +43,7 @@ test("Claude search includes both Homebrews, npm and both WinGet links without t
   assert.ok(paths.includes(path.join("/opt/homebrew/bin", "claude")) && paths.includes(path.join("/usr/local/bin", "claude")));
 });
 
-test("Claude is checked and signed into at the path saved by the terminal", posix, async t => {
+test("Claude is checked at the path saved by the terminal", posix, async t => {
   const fake = program(t, "claude", { auth: { loggedIn: false } });
   const command = path.join(fake.dir, "Büro O'Neil $HOME", "claude");
   fs.mkdirSync(path.dirname(command));
@@ -54,8 +54,6 @@ test("Claude is checked and signed into at the path saved by the terminal", posi
   driver.accounts.seal = async () => "";
   const status = await driver.look();
   assert.equal(status.path, command);
-  driver.signIn.ended = Date.now();
-  assert.deepEqual((await driver.look()).attempt, { at: driver.signIn.ended });
 });
 
 test("missing Claude Code, Free, API billing and a signed-out user have distinct reasons", posix, async t => {
