@@ -880,7 +880,9 @@ export class Planned {
     const kept = enabled && !task.enabled ? {} : { ...was.who };
     if (read.provider !== was.provider) delete kept[read.provider];
     if (given.check !== undefined && readerOf(read) !== read.provider) delete kept[readerOf(read)];
-    if (confirm && task.helper) {
+    // Another tab has confirmed it already: what that one goes on to do must not happen twice.
+    if (confirm && !task.helper) refuse("task_changed");
+    if (confirm) {
       delete kept[task.helper];
       this.named({ provider: task.helper }, now);
     }

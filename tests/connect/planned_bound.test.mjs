@@ -297,6 +297,16 @@ test("a task that ran once is confirmed and runs again without a new time", asyn
   assert.equal(helped(), 1);
 });
 
+test("a second tab that still shows the button confirms nothing, so it begins no further run", async (t) => {
+  const { id, go, ran, change, only } = await before(t, { text: uses(["delegate", COLOUR]), when: { every: "once", at: new Date(MORNING).toISOString() } });
+  go(MORNING);
+  await ran(1);
+  assert.equal((await change(id, { confirm: true })).status, 200);
+  const late = await change(id, { confirm: true });
+  assert.deepEqual([late.status, late.json.code], [409, "task_changed"]);
+  assert.equal((await only()).runs.length, 1);
+});
+
 test("the click confirms the helper alone, and only somebody who can be named", async (t) => {
   const setup = await before(t, { text: uses(["delegate", COLOUR]) });
   const { id, go, ran, change, only, app } = setup;
