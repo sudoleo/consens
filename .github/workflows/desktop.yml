@@ -181,6 +181,9 @@ jobs:
       - name: Adopt the terminal service in personal Applications
         if: ${{ !cancelled() && inputs.mac_packages && steps.dmg.outcome == 'success' }}
         run: node desktop/tests/mac-handover.mjs "$APP"
+      - name: First start, second start and update of a file marked as downloaded
+        if: ${{ !cancelled() && inputs.mac_packages && steps.dmg.outcome == 'success' }}
+        run: node desktop/tests/mac-download.mjs desktop/target/pack/*-mac-universal.dmg
       - name: Failed Connect tests as annotations
         if: failure() && steps.connect.outcome == 'failure'
         run: python3 -X utf8 scripts/ci_annotate_failures.py connect-results.xml
@@ -229,10 +232,46 @@ jobs:
       - name: Adopt the terminal service in personal Applications
         if: ${{ !cancelled() }}
         run: node desktop/tests/mac-handover.mjs "$RUNNER_TEMP/consens.app"
+      - name: First start, second start and update of a file marked as downloaded
+        if: ${{ !cancelled() }}
+        run: node desktop/tests/mac-download.mjs test-image/*.dmg
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:
           name: mac-other-pictures
+          path: desktop/target/pictures
+          if-no-files-found: error
+
+  # What macOS itself and the browsers decide changes with their versions.
+  mac-next:
+    needs: mac
+    if: ${{ inputs.mac_packages }}
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24.14.1
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --cache "$RUNNER_TEMP/mac-npm"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: mac-test-only
+          path: test-image
+      - name: First start, second start and update of a file marked as downloaded
+        run: node desktop/tests/mac-download.mjs test-image/*.dmg
+      - name: From an https page to the app and back, in Safari, Chrome and Firefox
+        if: ${{ !cancelled() }}
+        run: |
+          sudo safaridriver --enable
+          node desktop/tests/browsers.mjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: mac-next-pictures
           path: desktop/target/pictures
           if-no-files-found: error
 

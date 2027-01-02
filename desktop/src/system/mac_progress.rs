@@ -22,8 +22,8 @@ use objc2_foundation::{NSDictionary, NSPoint, NSRect, NSSize, NSString};
 
 pub const PROGRESS: &str = "--progress";
 const SIZE: NSSize = NSSize::new(340.0, 186.0);
-/// What comes next is drawn over the window before it goes.
-const OVERLAP: Duration = Duration::from_millis(300);
+/// What comes next is drawn over the window before it goes, also on a slow Mac.
+const OVERLAP: Duration = Duration::from_millis(700);
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Step {

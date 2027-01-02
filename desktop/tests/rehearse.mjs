@@ -548,10 +548,13 @@ async function move(app, dmg) {
           appearance(original);
         }
       };
+      // Hosted Macs can have "Reduce motion" on. Then the window counts the time instead of moving a bar.
+      const calm = hand("still", "off") === "on";
+      console.log(calm ? "This Mac reduces motion, and a test cannot change that." : "The bar moves on this Mac.");
       steps = async (child, language, work) => {
         const followed = ui.follow(child);
-        await work((name, program, still) => ui.step(child, name, program, {
-          language, still, appearance: async dark => { appearance(dark); await until(() => mode() === String(dark), 10_000); },
+        await work((name, program) => ui.step(child, name, program, {
+          language, still: calm, appearance: async dark => { appearance(dark); await until(() => mode() === String(dark), 10_000); },
         }));
         if (child.exitCode === null) await until(() => child.exitCode !== null, 120_000);
         await followed("installation in " + language);
@@ -635,14 +638,14 @@ async function move(app, dmg) {
       const installer = await start("interrupted", "consens 4.app", copy => fs.writeFileSync(path.join(copy, "Contents/Resources/connect.mjs"), "process.exit(1);\n"), second);
       const still = hand("still", "on") === "on";
       try {
-        if (still) await (await import("./mac-alert.mjs")).step(installer, "update", "ditto", { language: second, still, appearance: async () => {} });
+        if (still) await (await import("./mac-alert.mjs")).step(installer, "update", "ditto", { language: second, still, appearance: async dark => { run("/usr/bin/osascript", ["-e", 'tell application "System Events" to tell appearance preferences to set dark mode to ' + dark]); } });
         else console.log("skip  this macOS does not let a test reduce motion");
         await until(async () => {
           await sleep(100);
           return fs.existsSync(backupWord) && fs.readFileSync(backupWord, "utf8") === "two" && fs.readFileSync(word(there), "utf8") === "interrupted";
         }, 120_000);
       } finally {
-        hand("still", "off");
+        if (still) hand("still", "off");
         if (installer.exitCode === null && !installer.signalCode && installer.kill("SIGKILL")) await once(installer, "exit");
       }
       check("the installer itself was interrupted", installer.signalCode === "SIGKILL");

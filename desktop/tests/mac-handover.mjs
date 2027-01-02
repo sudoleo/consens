@@ -75,6 +75,9 @@ function disk() {
   run("/usr/bin/hdiutil", ["create", "-quiet", "-volname", path.basename(volume), "-srcfolder", source, "-format", "UDRO", image]);
   run("/usr/bin/hdiutil", ["attach", "-quiet", "-nobrowse", image]);
 }
+/** What macOS would open at the next login. Both answers come up below, so a changed format cannot pass unnoticed. */
+const begins = () => run("/usr/bin/sudo", ["-n", "/usr/bin/sfltool", "dumpbtm"]).split(/\n\s*#\d+:/)
+  .some(item => item.includes("consens.app/") && /Disposition: \[enabled/.test(item) && !/Type: .*(agent|daemon)/.test(item));
 const status = () => tell(paths, "status", { timeout: 2000 });
 async function wait(name, check, timeout = 90_000) {
   console.log("Waiting for " + name);
@@ -127,12 +130,14 @@ try {
   const recovered = await wait("service restored after failed app start", s => !fs.existsSync(file("fail-once")) && s.pid !== updated.pid && s.version === version && !s.host && s.online);
   assert(service.ours());
   checkConnection();
+  assert(!begins(), "an app that did not take over must not come back at every login");
   console.log("ok   terminal service reached after actual bootout and bootstrap");
   await sleep(1500);
   desktop = start(installed, "en");
   const adopted = await wait("autostart and connection", s => s.host === "desktop" && s.version === version && s.online && s.autostart && !service.installed());
   assert.notEqual(adopted.pid, recovered.pid);
   checkConnection();
+  assert(begins(), run("/usr/bin/sudo", ["-n", "/usr/bin/sfltool", "dumpbtm"]));
   console.log("ok   app adopted the connection and autostart in personal Applications");
   assert((await tell(paths, "replace " + JSON.stringify({ pid: adopted.pid })))?.replacing);
   await closed(desktop);

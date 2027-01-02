@@ -64,7 +64,7 @@ export async function picture(child, name, words, click) {
   const [, x, y, width, height] = window().split(" ").map(Number);
   hand("click", x + width * u, y + height * v);
   console.log("clicked " + button);
-  if (/erneut prüfen|check again|fortsetzen|continue/i.test(button)) return;
+  if (/erneut prüfen|check again|fortsetzen|continue connecting/i.test(button)) return;
   // Also while the app goes on working. A second click would hide a window that hangs.
   await until(() => child.exitCode !== null || !window(), 2000).catch(() => assert.fail(name + " stays after the click"));
 }
@@ -101,9 +101,9 @@ export async function step(child, name, program, { language, appearance, still }
       return line && { pid: own.pid, id: Number(line.split(" ")[0]) };
     }, 20_000);
     fs.mkdirSync(pictures, { recursive: true });
-    for (const look of still ? ["light"] : ["light", "dark"]) {
+    for (const look of ["light", "dark"]) {
       await appearance(look === "dark");
-      const image = path.join(pictures, "progress-" + name + "-" + language + "-" + (still ? "still" : look) + ".png");
+      const image = path.join(pictures, "progress-" + name + "-" + language + "-" + look + (still ? "-still" : "") + ".png");
       let text = "";
       await until(async () => {
         await sleep(200);
