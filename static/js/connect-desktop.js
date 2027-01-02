@@ -12,7 +12,7 @@
   function read(raw) {
     const only = name => raw?.[name]?.length === 1 ? raw[name][0] : "";
     const type = only("connect"), state = only("state");
-    if (type === "desktop-update") return { update: true };
+    if (type === "desktop-update") return { update: true, ...(/^\d{1,5}(\.\d{1,5}){2}$/.test(only("have")) && { have: only("have") }) };
     if (type === "done") {
       if (raw.port?.length || raw.opened?.length) return null;
       if (!raw.state?.length) return { done: true };

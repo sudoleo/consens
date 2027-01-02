@@ -46,6 +46,8 @@ describe('what an address may say', () => {
     ['the highest port', call({ port: ['65535'] }), { port: 65535, state: STATE }],
     ['the way back', { connect: ['done'] }, { done: true }],
     ['a new version', { connect: ['desktop-update'] }, { update: true }],
+    ['a new version for an older download', { connect: ['desktop-update'], have: ['1.17.21'] }, { update: true, have: '1.17.21' }],
+    ['a version that is none', { connect: ['desktop-update'], have: ['1.17.21<b>'] }, { update: true }],
     ['a link the app had already used', { connect: ['done'], state: [STATE], reason: ['used'] }, { done: true, state: STATE, reason: 'used' }],
     ['a reason it does not know', { connect: ['done'], state: [STATE], reason: ['<b>'] }, { done: true, state: STATE }],
   ])('takes %s', (_, raw, expected) => { expect(boot().desktop.read(raw)).toEqual(expected); });
@@ -527,6 +529,19 @@ it.each(["used", "over"])("takes back its own code when the app did not want it 
   expect(App.connectSetup.returnIssue).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ code: reason }));
   expect(App.connectSetup.open).not.toHaveBeenCalled();
   expect(savedCall(w)).toBeNull();
+});
+
+it("passes on which version runs, and says so when it could not look for a newer one", async () => {
+  vi.useFakeTimers();
+  const { App, w } = boot({ connect: ["desktop-update"], have: ["1.17.30"] });
+  await vi.advanceTimersByTimeAsync(10);
+  expect(App.connectSetup.update).toHaveBeenCalledExactlyOnceWith("", "1.17.30");
+  w.close();
+  const offline = boot(null, { stored: { update: true, have: "1.17.30", at: Date.now() } });
+  offline.App.connect.load.mockResolvedValue(false);
+  await vi.advanceTimersByTimeAsync(10);
+  expect(offline.App.connectSetup.update).not.toHaveBeenCalled();
+  expect(offline.App.connectSetup.expiredReturn).toHaveBeenCalledOnce();
 });
 
 it("starts afresh after switching accounts during comparison and signing in", async () => {

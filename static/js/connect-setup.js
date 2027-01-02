@@ -138,7 +138,7 @@
   // when another one was asked for. `arrived`: when the computer came.
   // `doing`: per plan {device, what, at, seen, done}, what a computer was asked to do
   // for it ("install", "login"), and whether it has been at it. It is only ever replaced, FRESH shares it.
-  const FRESH = { view: "invite", from: "", plan: "", device: "", known: null, asked: {}, doing: {}, error: "", update: "", updateAt: 0, chooseDevice: false, scope: "", full: false,
+  const FRESH = { view: "invite", from: "", plan: "", device: "", known: null, asked: {}, doing: {}, error: "", update: "", updateAt: 0, have: "", chooseDevice: false, scope: "", full: false,
     recheck: false, started: false, arrived: 0, loadedAt: 0, handing: null, comparison: "", action: null, decide: null, mail: "", wishedAt: 0 };
   // `build`: the program that was downloaded last, a key of connect.app().
   const flow = { ...FRESH, platform: platformHere(), build: "", pairing: null, making: false };
@@ -249,6 +249,7 @@
     (!item.availableVersion || item.availableVersion === item.rollback));
   const slowUpdate = () => Boolean(flow.update && Date.now() - flow.updateAt >= 120000);
 
+  const isNewer = (version, than) => version.localeCompare(than, "en", { numeric: true }) > 0;
   // Optional updates have availableVersion only while the older program is
   // online. A missing line during the restart is not evidence of success.
   function checkUpdate() {
@@ -259,7 +260,7 @@
       flow.chooseDevice = false;
     }
     const target = devices.find(item => item.id === flow.update);
-    if (!target?.online || target.updateRequired || target.availableVersion || rollback()) return;
+    if (!target?.online || target.updateRequired || target.availableVersion || rollback() || flow.have && !isNewer(target.version, flow.have)) return;
     callOff();
     Object.assign(flow, { update: "", view: "invite", from: "", device: target.id });
   }
@@ -757,7 +758,7 @@
         again.dataset.focus = "again";
         again.addEventListener("click", () => { begin(); rememberProgress(false); });
         return [scene.stage({ platform: flow.platform, cursor: true }), body(headline(words.get),
-          lead(flow.update ? "It takes the place of the old version. Then it goes on here by itself." : words.open),
+          lead(flow.have ? "It takes the place of the old version. Your chats and sign-ins stay." : flow.update ? "It takes the place of the old version. Then it goes on here by itself." : words.open),
           slowUpdate() && lead("Open the app again on your computer. If it still doesn’t connect, try the terminal."),
           end(waiting(words.waiting), foot(again, otherMac(), terminalWay())))];
       },
@@ -1989,15 +1990,19 @@
   }
 
   // `device`: the one that is out of date; without it the program on this
-  // very computer has asked, which is one of the same system.
-  function update(device) {
+  // very computer has asked, which is one of the same system. `have`: what
+  // runs there when its owner opened an older download. Only a file that is
+  // not older again helps them, and its name says which version it is.
+  function update(device, have = "") {
     if (!connect.allowed().length || !App.modalDialog) return false;
     App.connectDesktop?.cancelReturn();
+    const offered = have && /\/consens-(\d+\.\d+\.\d+)-[0-9a-f]{7,40}\.dmg(?:[?#]|$)/.exec(connect.app("mac"))?.[1];
+    if (have && (!offered || isNewer(have, offered))) return expiredReturn("There’s no newer app yet", "consens keeps running on this computer as it is. You don’t need to do anything.");
     build();
     decided(false);
     callOff();
     const target = connect.devices().find(item => item.id === device);
-    Object.assign(flow, FRESH, { asked: {}, update: device || "update", updateAt: Date.now(), platform: target ? connect.systemOf(target.platform) : platformHere() });
+    Object.assign(flow, FRESH, { asked: {}, update: device || "update", updateAt: Date.now(), have, platform: target ? connect.systemOf(target.platform) : platformHere() });
     checkUpdate();
     const shown = appear();
     poll(POLL_MS);

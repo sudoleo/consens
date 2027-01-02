@@ -499,6 +499,21 @@ it.each(["closed", "replaced"])("discards a late desktop pairing after setup is 
   expect(w.fetch).toHaveBeenCalledWith(...takenBack);
 });
 
+it.each([
+  ["is older than what runs", "/files/consens-1.17.20-abcdef0.dmg", false],
+  ["does not say its version", "/test.dmg", false],
+  ["does not exist", "", false],
+  ["is what runs already", "/files/consens-1.17.100-abcdef0.dmg", true],
+  ["is newer", "https://files.example.invalid/consens-1.18.0-abcdef0.dmg?x=1", true],
+])("offers whoever opened an older download only an app that helps: the file %s", async (_, mac, helps) => {
+  const own = machine({ version: "1.17.100" });
+  const { App, dialog } = await wizard([own], { apps: { mac } });
+  App.connectSetup.update("", "1.17.100");
+  expect(dialog().dataset.view).toBe(helps ? "update" : "expired");
+  expect(dialog().querySelector("a[data-main]")?.getAttribute("href")).toBe(helps ? mac : undefined);
+  if (!helps) expect(dialog().textContent).toContain("keeps running on this computer as it is");
+});
+
 it("resumes the selected plan, measures each step once and uses only the model shown for the first question", async () => {
   const devices = [];
   const { App, open, button, refresh } = await wizard(devices);

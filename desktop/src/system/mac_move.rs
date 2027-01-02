@@ -37,6 +37,8 @@ enum Issue {
     Pairing,
     Restore,
     Older,
+    /// What runs here is ahead of this download.
+    Newer([u32; 3]),
     Permission,
     Space,
     Different,
@@ -60,8 +62,8 @@ impl Issue {
         match (self, de) {
             (Self::Busy, true) => ("consens arbeitet noch", "Deine Antworten und Projekte laufen weiter. Öffne den Download erneut, wenn die Arbeit abgeschlossen ist.", "Fenster schließen"),
             (Self::Busy, false) => ("consens is still working", "Your replies and projects will keep running. Open the download again when they finish.", "Close window"),
-            (Self::Service, true) => ("Auf Connect warten", "Sobald Connect bereit ist, geht es hier weiter. Details findest du unter „Einstellungen“ → „Verbindungen“ im Menü neben deinem Mac.", "Erneut prüfen"),
-            (Self::Service, false) => ("Waiting for Connect", "Setup continues when Connect is ready. For details, open Settings → Connections and use the menu next to your Mac.", "Check again"),
+            (Self::Service, true) => ("consens wird noch vorbereitet", "Auf deinem Mac läuft consens schon ohne App. Sobald es sich selbst aktualisiert hat, geht es hier von allein weiter.", "Erneut prüfen"),
+            (Self::Service, false) => ("Preparing consens", "consens already runs on your Mac without the app. Once it has updated itself, installation continues here by itself.", "Check again"),
             (Self::Pairing, true) => ("Erst das Verbinden abschließen", "Verbinde dein Konto oder brich das Verbinden ab. Danach geht die Installation hier von selbst weiter.", "Verbinden fortsetzen"),
             (Self::Pairing, false) => ("Finish connecting first", "Connect your account or cancel connecting. Installation then continues here by itself.", "Continue connecting"),
             (Self::Restore, true) => ("Vorherige Version wiederherstellen?", "Die Aktualisierung von consens wurde unterbrochen. Deine bisherige Version kann wieder geöffnet werden.", "Version wiederherstellen"),
@@ -70,6 +72,10 @@ impl Issue {
             (Self::Unknown, false) => ("consens status unavailable", "Check the menu next to your Mac in Settings → Connections. Then reopen the download.", "Close window"),
             (Self::Older, true) => ("Installierte App öffnen?", "Auf deinem Mac ist bereits diese oder eine neuere Version von consens installiert.", "consens öffnen"),
             (Self::Older, false) => ("Open the installed app?", "This version of consens or a newer one is already on your Mac.", "Open consens"),
+            (Self::Newer(_), true) => {
+                ("Auf deinem Mac läuft eine neuere Version", "Dieser Download ist älter. consens läuft unverändert weiter. Auf consens.io siehst du, ob es schon eine neuere App gibt.", "Nach neuer App suchen")
+            }
+            (Self::Newer(_), false) => ("Your Mac has a newer version", "This download is older. consens keeps running as it is. Check consens.io to see if a newer app is available.", "Check for a new app"),
             (Self::Permission, true) => ("Programme im Finder zeigen?", "Du kannst hier keine Apps installieren. Bitte die Person, die diesen Mac verwaltet, um Schreibzugriff auf diesen Ordner.", "Ordner zeigen"),
             (Self::Permission, false) => ("Show Applications in Finder?", "You can’t install apps here. Ask the person who manages this Mac for permission to write to this folder.", "Show folder"),
             (Self::Space, true) => ("Speicherplatz prüfen?", "Für consens ist zu wenig Platz auf deinem Mac. Öffne den Download erneut, sobald Platz frei ist.", "Speicher öffnen"),
@@ -109,8 +115,8 @@ impl Issue {
             let _: () = msg_send![&*alert, setMessageText: &*NSString::from_str(question)];
             let _: () = msg_send![&*alert, setInformativeText: &*NSString::from_str(text)];
             let cancel = match (self, de) {
-                (Self::Service | Self::Pairing, true) => "Später",
-                (Self::Service | Self::Pairing, false) => "Later",
+                (Self::Service | Self::Pairing | Self::Newer(_), true) => "Später",
+                (Self::Service | Self::Pairing | Self::Newer(_), false) => "Later",
                 (_, true) => "Abbrechen",
                 (_, false) => "Cancel",
             };
@@ -130,6 +136,8 @@ impl Issue {
         match self {
             Self::Space => open.arg("x-apple.systempreferences:com.apple.settings.Storage"),
             Self::Backup => open.arg("https://consens.io/support"),
+            // The page offers an app only when it is at least what runs here, so nobody downloads this one again.
+            Self::Newer([major, minor, patch]) => open.arg(format!("https://www.consens.io/app?connect=desktop-update&have={major}.{minor}.{patch}")),
             Self::Different => open.arg("-R").arg(folder.join(NAME)),
             Self::Older => open.arg(folder.join(NAME)),
             _ => open.arg(folder),
@@ -604,7 +612,6 @@ fn install(app: &Path, folder: &Path, socket: &Path) -> Result<Launch> {
             Issue::Backup
         })?
     } else {
-        let active = status(socket)?;
         let source = inspect(app)?;
         let previous = if present(&there) {
             let before = inspect(&there)?;
@@ -613,7 +620,9 @@ fn install(app: &Path, folder: &Path, socket: &Path) -> Result<Launch> {
         } else {
             None
         };
-        check_running(active, &source)?;
+        // Whether this download is of any use comes first: nobody should wait for work to end only to hear that it is not.
+        check_running(socket, &source)?;
+        status(socket)?;
         fs::create_dir_all(folder)?;
         if !fs::symlink_metadata(folder)?.is_dir() {
             return Err(Issue::Permission);
@@ -634,7 +643,12 @@ fn install(app: &Path, folder: &Path, socket: &Path) -> Result<Launch> {
             return Ok(if app == there { Launch::Here } else { Launch::Installed });
         }
         if resuming {
-            check_running(status(socket)?, &plan.next)?;
+            if let Err(issue) = check_running(socket, &plan.next) {
+                // Otherwise this copy would stand in the way of the newer download.
+                let _ = retire(folder, &plan, &lock, true);
+                return Err(issue);
+            }
+            status(socket)?;
         }
         let stopped = release(socket, plan.previous.is_some())?;
         checkpoint("released");
@@ -718,12 +732,14 @@ fn restore(plan: &Plan, folder: &Path, socket: &Path, lock: &fs::File) -> Result
     Ok(Launch::Installed)
 }
 
-fn check_running(active: Option<Value>, source: &Copy) -> Result<()> {
-    if let Some(active) = active
+/// A service that updated itself can be ahead of a download.
+fn check_running(socket: &Path, source: &Copy) -> Result<()> {
+    if let Ok(Some(active)) = request(socket, "status")
         && let Some(running) = active["version"].as_str()
-        && version(running)? > source.version
+        && let running = version(running)?
+        && running > source.version
     {
-        return Err(Issue::Unknown);
+        return Err(Issue::Newer(running));
     }
     Ok(())
 }
@@ -1274,6 +1290,20 @@ mod tests {
         assert_eq!(restore(&plan, &place.0, &place.0.join("connect.sock"), &lock), Ok(Launch::Installed));
     }
 
+    fn answering(place: &Place, reply: &'static str) -> PathBuf {
+        let socket = place.0.join("connect.sock");
+        let listener = UnixListener::bind(&socket).unwrap();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mut stream = stream.unwrap();
+                let mut line = String::new();
+                BufReader::new(stream.try_clone().unwrap()).read_line(&mut line).unwrap();
+                let _ = writeln!(stream, "{reply}");
+            }
+        });
+        socket
+    }
+
     #[test]
     fn only_the_code_that_runs_admits_its_copy() {
         let mut running = Command::new("/bin/sleep").arg("20").spawn().unwrap();
@@ -1286,13 +1316,42 @@ mod tests {
     }
 
     #[test]
+    fn a_newer_service_keeps_running_and_says_so_even_while_it_works() {
+        for busy in ["true", "false"] {
+            let place = Place::new(if busy == "true" { "newer-busy" } else { "newer-idle" });
+            let source = place.app("from.app", "2.0.0");
+            let folder = place.0.join("apps");
+            fs::create_dir(&folder).unwrap();
+            let socket = answering(&place, if busy == "true" { r#"{"busy":true,"version":"99.0.0"}"# } else { r#"{"busy":false,"version":"99.0.0"}"# });
+            assert_eq!(install(&source, &folder, &socket), Err(Issue::Newer([99, 0, 0])));
+            assert!(!occupied(&folder));
+            // An installation interrupted before the service moved on must not hold up the newer download either.
+            let (_, lock) = publish(&source, &folder, None, &inspect(&source).unwrap()).unwrap();
+            drop(lock);
+            assert_eq!(install(&source, &folder, &socket), Err(Issue::Newer([99, 0, 0])));
+            assert!(!occupied(&folder));
+        }
+    }
+
+    #[test]
+    fn the_same_version_at_work_is_offered_to_open() {
+        let place = Place::new("same-busy");
+        let source = place.app("from.app", "2.0.0");
+        let folder = place.0.join("apps");
+        fs::create_dir(&folder).unwrap();
+        fs::rename(place.app("installed.app", "2.0.0"), folder.join(NAME)).unwrap();
+        let socket = answering(&place, r#"{"busy":true,"host":"desktop","version":"2.0.0"}"#);
+        assert_eq!(install(&source, &folder, &socket), Err(Issue::Older));
+    }
+
+    #[test]
     fn installation_errors_offer_one_action_in_both_languages() {
         assert_eq!(Issue::from(std::io::Error::from_raw_os_error(libc::ENOSPC)), Issue::Space);
         assert_eq!(Issue::from(std::io::Error::from_raw_os_error(libc::EACCES)), Issue::Permission);
-        for issue in [Issue::Permission, Issue::Space, Issue::Backup, Issue::Busy, Issue::Older, Issue::Different, Issue::Start, Issue::Unknown, Issue::Service, Issue::Pairing, Issue::Restore] {
+        for issue in [Issue::Permission, Issue::Space, Issue::Backup, Issue::Busy, Issue::Older, Issue::Newer([1, 0, 0]), Issue::Different, Issue::Start, Issue::Unknown, Issue::Service, Issue::Pairing, Issue::Restore] {
             for de in [true, false] {
                 let (title, text, action) = issue.message(de);
-                assert_eq!(title.ends_with('?'), !matches!(issue, Issue::Busy | Issue::Unknown | Issue::Service | Issue::Pairing));
+                assert_eq!(title.ends_with('?'), !matches!(issue, Issue::Busy | Issue::Unknown | Issue::Service | Issue::Pairing | Issue::Newer(_)));
                 assert!(!text.contains('?') && action.contains(' '));
             }
         }

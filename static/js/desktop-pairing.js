@@ -135,8 +135,10 @@
     }
     if (call.update) {
       keep(null);
-      await App.connect.load({ force: true });
-      if (current()) setup.update("");
+      const loaded = await App.connect.load({ force: true });
+      if (!current()) return;
+      if (call.have && !loaded) setup.expiredReturn("We couldn’t check for a newer app", "consens keeps running on this computer as it is. Try again later.");
+      else setup.update("", call.have);
       return;
     }
     if (!CHALLENGE.test(call.state)) {

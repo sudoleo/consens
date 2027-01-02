@@ -280,6 +280,25 @@ def test_the_next_step_after_the_app_has_gone(browser, phase4_server, language, 
             context.close()
 
 
+@pytest.mark.parametrize("language,view", [("de", DESKTOP), ("en", DARK)])
+@pytest.mark.parametrize("offered", ["1.17.20", "1.17.31"])
+def test_an_older_download_leads_to_an_app_that_helps(browser, phase4_server, language, view, offered):
+    computer = Computer(device(), apps={"mac": f"/files/consens-{offered}-abcdef0.dmg"})
+    context, page = open_app(browser, phase4_server, computer, view, language=language, path="/app?connect=desktop-update&have=1.17.30")
+    try:
+        dialog = page.locator("#connectDialog")
+        german, newer = language == "de", offered == "1.17.31"
+        if newer:
+            expect(dialog.locator("a[data-main]")).to_have_attribute("href", computer.apps["mac"])
+        else:
+            expect(dialog.locator("#connectTitle")).to_have_text("Noch gibt es keine neuere App" if german else "There’s no newer app yet")
+            expect(dialog).to_contain_text("unverändert weiter" if german else "keeps running")
+            expect(dialog.locator("a[data-main]")).to_have_count(0)
+        shot(page, f"desktop-{language}-{'newer' if newer else 'none'}")
+    finally:
+        context.close()
+
+
 @pytest.mark.parametrize("link", ["done&state=" + CALL, "mac&port=52431&state=" + "a" * 64])
 def test_desktop_link_needs_its_own_request(browser, phase4_server, link):
     computer = Computer(device())
