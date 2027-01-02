@@ -77,7 +77,7 @@ def test_from_the_choice_of_a_branch_to_the_merge(browser, server, shop, tmp_pat
     page = desk.page
     try:
         person = Person(server, tmp_path / "home", page.evaluate("() => App.connectSetup.newPairing()")["code"])
-        person.does("grant", level="all", confirmed=True)
+        person.does("grant", level="all", confirmed=True, device=person.device, consent=2)
         person.does("folder", path=str(shop))
         for _ in range(100):
             page.evaluate("() => App.connect.load({ force: true })")
@@ -105,9 +105,12 @@ def test_from_the_choice_of_a_branch_to_the_merge(browser, server, shop, tmp_pat
         sends(page, 'save {"preis.txt": "neu\\n", "liste.txt": "a\\n"}')
         card = page.locator("#agentHold .agent-hold-card")
         expect(card.locator(".agent-hold-evidence-text")).to_have_text("echo bereit > .setup-lief", timeout=20_000)
+        expect(card.locator(".agent-hold-where")).to_contain_text(shop.name)
         read_as_seen(card)
         looks(desk, "setup", lambda: card)
-        card.get_by_role("button", name="Ausführen", exact=True).click()
+        expect(card.get_by_role("button", name="In diesem Projekt immer ausführen", exact=True)).to_be_visible()
+        expect(card.get_by_role("button", name="Ohne diesen Befehl fortfahren", exact=True)).to_be_visible()
+        card.get_by_role("button", name="Einmal ausführen", exact=True).click()
         answer = page.locator("#agentAnswerBody")
         expect(answer).to_contain_text("from the fake plan.", timeout=20_000)
 

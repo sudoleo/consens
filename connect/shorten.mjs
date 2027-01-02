@@ -93,12 +93,11 @@ export class Shortening {
     const folder = runs.folder(chat);
     // What began somewhere else, the next question does not go on with either.
     if (record.origin !== folder && !record.origin.startsWith(`${folder} `)) return null;
-    const owner = runs.owner(chat);
-    const access = owner.coordinates || (place.access === "all" && (owner.autoOff || (!runs.access.fullAuto && !runs.auto(chat)))) ? "folder" : place.access;
+    const { access, locked } = runs.rights({ chat, place });
     const home = runs.store.path(record.home || chat);
     return {
       chat, home, tmp: sessionDir(runs.tmp()), beside: {},
-      opened: { chat, workspace: folder, reads: [], model, effort, commands: owner.coordinates ? "" : runs.commands(provider, access), access, instructions: "", home },
+      opened: { chat, workspace: folder, reads: [], model, effort, commands: locked ? "" : runs.commands(provider, access), access, instructions: "", home },
     };
   }
 

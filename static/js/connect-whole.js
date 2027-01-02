@@ -94,17 +94,18 @@
   async function start(view, one, who, { ask, key, again, draw, press }) {
     if (press.getAttribute("aria-disabled")) return;
     press.setAttribute("aria-disabled", "true");
+    const sign_in = App.connect.signIn?.(view.device);
     const request = crypto.randomUUID(), own = App.userSettings?.get?.("reviewer_instructions");
     refused.delete(key);
     try {
       if (!await App.aiConsent.ensure({ certain: true })) return;
       mine.add(request);
-      await ask("/review", { repository: one.folder, model_id: who.model, client_request_id: request, ...(own ? { reviewer_instructions: own } : {}) });
+      await ask("/review", { sign_in, repository: one.folder, model_id: who.model, client_request_id: request, ...(own ? { reviewer_instructions: own } : {}) });
     } catch (error) {
       // Without a word from there it may have begun: looking again tells.
       if (error?.code) {
         mine.delete(request);
-        if (error.code !== "changes_gone") refused.set(key, failureWords({ code: error.code, at: 0 }, who.name));
+        if (error.code !== "changes_gone") refused.set(key, App.connectAccess?.unproven(view.device, error.code) || failureWords({ code: error.code, at: 0 }, who.name));
       }
     } finally {
       press.removeAttribute("aria-disabled");

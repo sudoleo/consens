@@ -112,8 +112,11 @@ function whileConnected(paths, device, work) {
   });
 }
 
-/** What the person chose while this very `device`, as `pair` returned it, was being connected. Returns false when the computer has another connection by now: then the choice counts for nothing. */
-export const beginAccess = (paths, device, level, browser, consent = 0) => whileConnected(paths, device, () => openAccess(paths, device).begin(level, browser, consent));
+/** Pairing succeeds only with the choice for this connection, including the second confirmation for full access. */
+export function beginAccess(paths, device, level, browser, consent = 0) {
+  if (level === "all" && consent !== 2) return false;
+  return whileConnected(paths, device, () => openAccess(paths, device).begin(level, browser, consent));
+}
 
 export class App {
   /**
@@ -244,8 +247,9 @@ export class App {
       vacate: async (chat) => { this.runs.closeWarm(chat); await this.running.forget(chat); await Promise.all([...this.runs.leaving]); },
     });
     this.runs.news.worth = (run) => this.coordination.worthTelling(run);
+    this.runs.news.leaves = (chat) => this.coordination.leaves(chat);
     this.runs.standing.goesOn = (id) => this.coordination.goesOn(id);
-    this.windows = typeof windows === "function" ? windows(this.access) : windows ? new Windows({ access: this.access, dir: paths.computer, account: device.account, decide: (request) => this.person(request), log, ...windows }) : null;
+    this.windows = typeof windows === "function" ? windows(this.access) : windows ? new Windows({ active: level => this.runs.usingMoreThan(level), access: this.access, dir: paths.computer, account: device.account, decide: (request) => this.person(request), log, ...windows }) : null;
     this.api = new Api({
       store: this.store, live: this.live, runs: this.runs, reviews, checks: this.checks, providers: this.providers, access: this.access, extras: this.extras, schedules, planned: this.planned, changes: this.changes, lookup: this.lookup, repository, pulls, hosting: this.hosting, load: this.load, gauges: new Gauges({ strain: this.strain }), growth: this.growth, fast: this.fast, easy: this.easy, goEasy: (on) => this.goEasy(on), holding: () => this.holding, balancer: this.balancer, spent: this.spent, later: this.later, fixer: this.fixer, letters: this.letters, coordination: this.coordination, search, install: (plan, action, accepted, target) => this.installProgram(plan, awake, action, accepted, target), signIn: (verify) => this.providers.drivers.gemini?.signIn?.serve(this.providers, verify), terminal, windows: this.windows, log,
       forgetSessions: (folder, sessions) => Object.values(drivers).forEach((driver) => driver.forget?.(folder, sessions)),
@@ -262,7 +266,10 @@ export class App {
         welcome: (message) => this.welcome(message),
         down: () => { this.downSince = Date.now(); this.unreached = 0; this.note(this.farewell); },
         bye: (reason) => this.bye(reason),
-        login: () => this.providers.login(),
+        // A legacy tab cannot identify or withdraw a second sign-in.
+        login: () => {
+          if (!this.providers.signing && this.providers.states.chatgpt.state === "signed_out") this.providers.login();
+        },
         logout: () => this.logout(),
         refresh: () => {
           // A title or suggestion can finish after the answer's last status change.
@@ -353,8 +360,9 @@ export class App {
     this.extras.enforce();
   }
 
-  welcome({ providers, checks, check_depths: depths, version, minimum_version: minimum, consens_helpers: able, consens_images: pictures, consens_memory: memory, consens_chats: chats, consens_handbook: handbook, consens_cloud: cloud, news, planned_news: planned, live, browser, beside }) {
+  welcome({ providers, checks, check_depths: depths, version, minimum_version: minimum, consens_helpers: able, consens_images: pictures, consens_memory: memory, consens_chats: chats, consens_handbook: handbook, consens_cloud: cloud, news, accounts, planned_news: planned, live, browser, beside }) {
     if (this.providers.stopped) return;
+    this.runs.rest(accounts !== true);
     const allowed = (Array.isArray(providers) ? providers : []).filter((id) => PROVIDERS.includes(id));
     this.providers.restrict(allowed);
     this.spent.restrict(allowed);

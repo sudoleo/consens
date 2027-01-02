@@ -287,7 +287,7 @@ def test_a_chosen_reviewer_checks_and_the_answer_is_refined(browser, served, vie
     # The reviewer's plan runs out on the next answer: it stays, unchecked, with the reason.
     ask(page, SPARE)
     expect(body).to_contain_text("alle paar Jahre auf eine neue.", timeout=20000)
-    expect(page.locator(".review-message-body[data-state=words]").last).to_contain_text(re.compile(r"Claude .* ab "), timeout=15000)
+    expect(page.locator(".plan-check-words").last).to_contain_text(re.compile(r"Claude .* ab "), timeout=15000)
     snap(page, f"6-pruefer-limit-leer-{tag}")
     until(lambda: len(computer.turns()) == 2)
     assert computer.turns()[1]["agent_review"]["status"] == "failed"
@@ -305,7 +305,7 @@ def test_consens_checks_and_the_answer_is_refined(browser, served, view):
     asked = []
     page.on("request", lambda request: asked.append(request.post_data_json) if request.method == "POST" and request.url.endswith("/agent/connect/reviews") else None)
     answer, body = page.locator("#agentAnswer"), page.locator("#agentAnswerBody")
-    choose(page, view, "consens", "consens liest den Chat, nicht deine Dateien, und prüft die Antwort. ChatGPT verbessert sie danach einmal. "
+    choose(page, view, "consens", "consens erhält den Chat bis zur jeweiligen Antwort und prüft sie ohne deine Dateien. ChatGPT verbessert sie danach einmal. "
            "Zählt auf Tageskontingent und ChatGPT-Limit.", f"consens-1-wahl-{tag}")
 
     ask(page, QUESTION)

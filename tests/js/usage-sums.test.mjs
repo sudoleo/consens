@@ -51,6 +51,13 @@ describe('what the page shows of the answers', () => {
   };
   const look = (answers, range) => sums.overview(answers, { range, prices, now: NOW });
 
+  it('shows a reported 1M variant separately with the price of the same model version', () => {
+    const normal = row('2026-12-26', 0, 'claude-sonnet-5-6', 1, [M, 0, 0, 0, 0]);
+    const found = look([{ days: [normal, [...normal, 1]] }], 7);
+    expect(found.models.map(item => item.name)).toEqual(['Sonnet 5.6', 'Sonnet 5.6 1M']);
+    expect(found.total).toMatchObject({ tokens: 2 * M, requests: 2, unpriced: 0 });
+    expect(found.total.value).toBe(2 * look([{ days: [normal] }], 7).total.value);
+  });
   it('takes the days of the range and nothing before them', () => {
     const found = look([answer], 7);
     expect(found.points).toHaveLength(7);

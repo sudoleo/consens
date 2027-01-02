@@ -60,8 +60,8 @@ export function keptFiles(names, folder, lang = language()) {
 
 const MESSAGES = {
   "copy.branch": [
-    "Dieser Chat arbeitet in einer eigenen Kopie. Dein Projekt bleibt zunächst unverändert. Öffne „Details zum Chat“, prüfe die Änderungen und wähle „Ins Projekt übernehmen“. Dabei werden nur die Dateien übertragen. Bewahre die Kopie auf, wenn du auch die Git-Commits brauchst.",
-    "This chat works in its own copy. Your project stays unchanged for now. Open “Chat details”, review the changes and choose “Bring into the project”. Only the files are transferred. Keep the copy if you also need the Git commits.",
+    "Dieser Chat arbeitet in einer eigenen Kopie. Was er dort ändert, ist noch nicht in deinem Projekt. Öffne „Details zum Chat“, prüfe die Änderungen und wähle „Ins Projekt übernehmen“. Dabei werden nur die Dateien übertragen. Bewahre die Kopie auf, wenn du auch die Git-Commits brauchst.",
+    "This chat works in its own copy. What it changes there is not in your project yet. Open “Chat details”, review the changes and choose “Bring into the project”. Only the files are transferred. Keep the copy if you also need the Git commits.",
   ],
   "copy.answers": [
     "Mindestens eine Antwort arbeitet in einer Ordnerkopie. Wähle eine Antwort aus. Öffne „Details zum Chat“, prüfe die Änderungen und wähle „Ins Projekt übernehmen“. Dabei werden nur die Dateien übertragen.",
@@ -99,6 +99,22 @@ const MESSAGES = {
     "consens kann diese Befehlsanfrage nicht sicher zur Freigabe vorlegen. Ein einzelner, vollständig sichtbarer Befehl im Arbeitsordner ohne zusätzliche Rechte lässt sich prüfen.",
     "consens can’t safely present this command for approval. Use a single, fully visible command in the working folder without extra permissions.",
   ],
+  "block.task": [
+    "Ohne Full Auto sind in dieser Aufgabe Befehle gesperrt, die deine Rechte brauchen. Schalte es unter + ein und schick danach eine Nachricht. Es gilt ab der nächsten Antwort.",
+    "Without Full Auto, commands that need your permissions are blocked in this task. Turn it on under + and send a message afterwards. It applies from the next reply.",
+  ],
+  "block.rest": [
+    "Full Auto ruht gerade, weil consens vorübergehend auf einem früheren Stand läuft. Befehle, die deine Rechte brauchen, sind in dieser Aufgabe solange gesperrt. Danach gilt wieder, was du bestätigt hast.",
+    "Full Auto is paused because consens is temporarily running an earlier version. Until then, commands that need your permissions are blocked in this task. Afterwards, what you confirmed applies again.",
+  ],
+  "block.order": [
+    "Diese Antwort hast du nicht selbst gestartet, deshalb läuft sie ohne Full Auto. Befehle, die deine Rechte brauchen, sind gesperrt. Schick selbst eine Nachricht, damit es weitergeht.",
+    "You didn’t start this reply yourself, so it runs without Full Auto. Commands that need your permissions are blocked. Send a message yourself to continue.",
+  ],
+  "block.project": [
+    "Der Projektchat führt Befehle nur in einer geschützten Umgebung aus, auch mit Full Auto. Lass ihn für diesen Schritt eine Aufgabe starten.",
+    "The project chat only runs commands in a sandbox, even with Full Auto. Have it start a task for this step.",
+  ],
   "picture.outside": [
     "Dieser Bildpfad liegt außerhalb der für diesen Chat freigegebenen Ordner. Du kannst ein unbedenkliches Bild direkt im Chat anhängen.",
     "This image path is outside the folders approved for this chat. You can attach a safe image directly in the chat.",
@@ -121,35 +137,52 @@ const MESSAGES = {
   "pair.warning": ["Der Wechsel unterbricht laufende Antworten und Aufgaben. Das neue Konto kann deine Abos auf diesem Computer nutzen.", "Switching interrupts answers and tasks in progress. The new account can use your plans on this computer."],
   "pair.plans": ["Dieses Konto kann deine Abos auf diesem Computer nutzen.", "This account can use your plans on this computer."],
   "pair.for_browser": ["Browser: {name}", "Browser: {name}"],
-  "pair.compare": ["Vergleiche die Zahl mit consens.io. Wenn du bestätigst, erlaubst du diesem Browser dauerhaft den Zugriff.", "Compare the number with consens.io. If you confirm, this browser stays approved for access."],
+  "pair.compare": ["Dieser Browser bleibt für den gewählten Zugriff zugelassen.", "This browser stays approved for the access you choose."],
   "pair.connect": ["Mein Konto verbinden", "Connect my account"],
   "pair.match": ["Zahl stimmt – Konto verbinden", "Numbers match – connect account"],
   "pair.replace": ["Zu diesem Konto wechseln", "Switch to this account"],
   "pair.replace_match": ["Zahl stimmt – Konto wechseln", "Numbers match – switch accounts"],
   "pair.cancel": ["Abbrechen", "Cancel"],
   "pair.limit": ["Was dürfen deine Chats?", "What can your chats do?"],
-  "pair.settings": ["Du kannst den Zugriff jederzeit unter Einstellungen → Verbindungen ändern.", "You can change access at any time in Settings → Connections."],
+  "pair.settings": ["Du kannst den Zugriff unter Einstellungen → Verbindungen ändern.", "You can change access in Settings → Connections."],
   "pair.later": ["Danach geht es im geöffneten Tab auf consens.io weiter.", "Then continue in the open consens.io tab."],
   "pair.own": ["Neuen Ordner verwenden", "Use a new folder"],
-  "pair.own_detail": ["Jeder Chat bekommt einen eigenen Ordner. Erlaubst du einen Befehl, kann er auch andere Dateien erreichen.", "Each chat gets its own folder. A command you allow may also reach other files."],
+  "pair.own_detail": ["Jeder Chat bekommt einen eigenen Ordner. Full Auto bleibt hier aus. Erlaubte Befehle können auch andere Dateien erreichen.", "Each chat gets its own folder. Full Auto is off here. Approved commands may reach other files."],
   "pair.folder": ["Deine Ordner erlauben", "Allow your folders"],
-  "pair.folder_detail": ["Du wählst die Ordner im Chat aus. Manche Befehle brauchen auch dort deine Zustimmung.", "You choose folders in the chat. Some commands need your approval even there."],
+  "pair.folder_detail": ["Du wählst die Ordner auf diesem Computer aus. Manche Befehle brauchen auch dort deine Zustimmung.", "You choose folders on this computer. Some commands need your approval even there."],
   "pair.all": ["Ganzen Computer freigeben …", "Allow the whole computer…"],
-  "pair.all_detail": ["Mit Full Auto darf die KI in allen Chats Befehle ausführen und Internetadressen aufrufen, ohne zu fragen.", "With Full auto, the AI can run commands and open web addresses in all chats without asking."],
+  "pair.all_detail": ["Mit Full Auto darf die KI Dateien ändern und löschen, Befehle ausführen und Internetadressen aufrufen, ohne zu fragen.", "With Full Auto, the AI can change and delete files, run commands and open web addresses without asking."],
   "pair.new_account": ["Neu: {account}", "New: {account}"],
   "pair.folders": ["Schon freigegeben für „Deine Ordner“:", "Already approved for “Your folders”:"],
+  "pair.kept": ["Verbunden. Falls der Browser eine neue Zeile verlangt, lade die Seite neu.", "Connected. If the browser asks for a new line, reload the page."],
+  "pair.ends": ["Dabei endet auch: {what}.", "This also ends: {what}."],
+  "pair.wait.answers": ["consens wartet auf eine laufende Antwort. Warte, bis sie fertig ist, oder stoppe sie im Chat deines bisherigen Kontos. Danach geht es hier von selbst weiter.", "consens is waiting for an answer in progress. Wait until it’s finished, or stop it in the chat of your current account. Setup will then continue here."],
+  "pair.wait.busy": ["consens arbeitet noch. Warte, bis laufende Antworten fertig sind, oder stoppe sie. Beende laufende Projekte und schließe Browser- und Simulatoransichten neben Chats. Danach geht es hier von selbst weiter.", "consens is still working. Wait for answers in progress or stop them. Stop running projects and close browser and simulator views beside chats. Setup will then continue here."],
+  "pair.wait.updating": ["consens wird aktualisiert. Danach geht es hier von selbst weiter.", "consens is updating. Setup will then continue here."],
+  "pair.timeout.answers": ["Die Zeit ist abgelaufen, weil noch eine laufende Antwort zu Ende gehen musste. Warte, bis sie fertig ist, oder stoppe sie im Chat deines bisherigen Kontos. Hol dir dann auf consens.io eine neue Zeile.", "Time ran out while an answer was still in progress. Wait until it’s finished, or stop it in the chat of your current account. Then get a new line on consens.io."],
+  "pair.timeout.busy": ["Die Zeit ist abgelaufen, weil consens noch gearbeitet hat. Warte, bis laufende Antworten fertig sind, oder stoppe sie. Beende laufende Projekte und schließe Browser- und Simulatoransichten neben Chats. Hol dir dann auf consens.io eine neue Zeile.", "Time ran out while consens was still working. Wait for answers in progress or stop them. Stop running projects and close browser and simulator views beside chats. Then get a new line on consens.io."],
+  "pair.timeout.updating": ["Die Zeit ist abgelaufen, während consens aktualisiert wurde. Warte einen Moment und hol dir dann auf consens.io eine neue Zeile.", "Time ran out while consens was updating. Wait a moment, then get a new line on consens.io."],
+  "pair.stopped": ["consens läuft auf diesem Computer gerade nicht, und die letzte Aktualisierung wurde zurückgenommen. Starte es mit: {command} repair\nDanach kannst du im bisherigen Konto weiterarbeiten. Versuche den Kontowechsel später noch einmal.", "consens isn’t running on this computer, and its last update was undone. Start it with: {command} repair\nYou can then keep working in your current account. Try switching accounts again later."],
+  "pair.deferred": ["Du kannst im bisherigen Konto weiterarbeiten. Versuche den Kontowechsel später erneut.", "You can keep working in your current account. Try switching accounts again later."],
+  "pair.update": ["Das bisherige Konto bleibt verbunden. Folge der Anleitung zur Aktualisierung auf consens.io.", "Your current account stays connected. Follow the update instructions on consens.io."],
+  "pair.offline": ["Prüfe deine Internetverbindung und versuche es auf consens.io noch einmal.", "Check your internet connection and try again on consens.io."],
+  "pair.repair_failed": ["Prüfe, ob consens automatisch starten darf. Öffne dazu die Hilfe auf consens.io.", "Check whether consens is allowed to start automatically. Open Help on consens.io."],
   "pair.unavailable": ["Der Computer ist nicht erreichbar. Hol dir auf consens.io eine neue Zeile.", "This computer is unavailable. Get a new line on consens.io."],
+  "pair.restrict_title": ["Zugriff auf „{level}“ einschränken?", "Restrict access to “{level}”?"],
+  "pair.restrict_text": ["Wenn du den Zugriff einschränkst, werden laufende Antworten mit mehr Zugriff beendet.", "Restricting access will stop running replies that need more access."],
+  "pair.restrict": ["Zugriff einschränken", "Restrict access"],
+  "pair.interrupt": ["Laufende Antworten mit mehr Zugriff werden beendet.", "Running replies that need more access will stop."],
   "pair.current": ["Derzeit: {level}", "Currently: {level}"],
-  "pair.auto": ["Full Auto für deine Ordner einschalten …", "Turn on Full auto for your folders…"],
+  "pair.auto": ["Full Auto für deine Ordner einschalten …", "Turn on Full Auto for your folders…"],
   "pair.auto_detail": ["Befehle können auch außerhalb deiner Ordner ohne Rückfrage auf Dateien zugreifen.", "Commands can access files outside your folders without asking."],
-  "pair.auto_name": ["Full Auto", "Full auto"],
-  "pair.turn_on": ["Full Auto einschalten", "Turn on Full auto"],
-  "pair.turn_off": ["Full Auto ausschalten", "Turn off Full auto"],
+  "pair.auto_name": ["Full Auto", "Full Auto"],
+  "pair.turn_on": ["Full Auto einschalten", "Turn on Full Auto"],
+  "pair.turn_off": ["Full Auto ausschalten", "Turn off Full Auto"],
   "pair.turn_off_detail": ["Deine freigegebenen Ordner bleiben erhalten.", "Keep the folders you’ve allowed."],
-  "pair.auto_title": ["Full Auto für deine Ordner einschalten?", "Turn on Full auto for your folders?"],
-  "pair.auto_text": ["In allen Chats und geplanten Aufgaben darf die KI auch außerhalb deiner Ordner mit deinen Rechten Dateien lesen, ändern und löschen, Befehle ausführen und Daten ins Internet senden, ohne zu fragen. Besondere Schutzregeln gelten weiterhin.", "In all chats and scheduled tasks, the AI can use your permissions to read, change and delete files even outside your folders, run commands and send data over the internet without asking. Additional safeguards still apply."],
+  "pair.auto_title": ["Full Auto für deine Ordner einschalten?", "Turn on Full Auto for your folders?"],
+  "pair.auto_text": ["Die KI darf auch außerhalb deiner Ordner mit deinen Rechten Dateien lesen, ändern und löschen, Befehle ausführen und Daten ins Internet senden, ohne zu fragen. Das gilt als Vorgabe für Chats und geplante Aufgaben auf diesem Computer. Besondere Schutzregeln bleiben bestehen.", "The AI can use your permissions to read, change and delete files even outside your folders, run commands and send data over the internet without asking. This is the default for chats and scheduled tasks on this computer. Additional safeguards still apply."],
   "pair.full": ["Vollzugriff erlauben?", "Allow full access?"],
-  "pair.full_text": ["In allen Chats und geplanten Aufgaben darf die KI mit deinen Rechten Dateien lesen, ändern und löschen, Befehle ausführen und Daten ins Internet senden, ohne zu fragen. Besondere Schutzregeln gelten weiterhin.", "In all chats and scheduled tasks, the AI can use your permissions to read, change and delete files, run commands and send data over the internet without asking. Additional safeguards still apply."],
+  "pair.full_text": ["Die KI darf mit deinen Rechten Dateien lesen, ändern und löschen, Befehle ausführen und Daten ins Internet senden, ohne zu fragen. Das gilt als Vorgabe für Chats und geplante Aufgaben auf diesem Computer. Besondere Schutzregeln bleiben bestehen.", "The AI can use your permissions to read, change and delete files, run commands and send data over the internet without asking. This is the default for chats and scheduled tasks on this computer. Additional safeguards still apply."],
   "pair.switch": [
     "Bisher: {previous}\nNeu: {account}\nDer Wechsel unterbricht laufende Antworten und Aufgaben. Deine Chats bleiben gespeichert. Konto wechseln? (j/n, Enter = nein) ",
     "Current: {previous}\nNew: {account}\nSwitching interrupts running answers and tasks. Your chats stay saved. Switch accounts? (y/n, Enter = no) ",
@@ -253,6 +286,7 @@ const MESSAGES = {
     "This computer was disconnected on consens.io and has to be connected again. You get the code for that in the settings there.",
   ],
   "status.disabled": ["consens.io hat eigene Abos für dieses Konto gerade abgeschaltet. Der Computer versucht es alle zehn Minuten wieder.", "consens.io has currently turned off own plans for this account. The computer tries again every ten minutes."],
+  "model.unknown": ["{name} (Version unbekannt)", "{name} (version unknown)"],
   "state.absent.claude": [
     "Claude: Claude Code ist nicht installiert. Anleitung: https://code.claude.com/docs/en/setup",
     "Claude: Claude Code is not installed. Instructions: https://code.claude.com/docs/en/setup",
@@ -311,36 +345,37 @@ const MESSAGES = {
   "level.none": ["Neuer Ordner (noch nichts ausgewählt)", "New folder (nothing chosen yet)"],
   "access.first": [
     `Was dürfen deine Chats?
-  1  Ganzer Computer – Full Auto für Befehle und Internetadressen in allen Chats
+  1  Ganzer Computer – Full Auto als Vorgabe für Befehle und Internetadressen
   2  Deine Ordner – manche Befehle brauchen deine Zustimmung
-  3  Neuer Ordner – erlaubte Befehle können auch andere Dateien erreichen
+  3  Neuer Ordner – Jeder Chat bekommt einen eigenen Ordner. Full Auto bleibt hier aus. Erlaubte Befehle können auch andere Dateien erreichen.
 1, 2 oder 3 (Enter = 3): `,
     `What can your chats do?
-  1  Whole computer – Full auto for commands and web addresses in all chats
+  1  Whole computer – Full Auto by default for commands and web addresses
   2  Your folders – some commands need your approval
-  3  New folder – allowed commands may also reach other files
+  3  New folder – Each chat gets its own folder. Full Auto is off here. Approved commands may reach other files.
 1, 2 or 3 (Enter = 3): `,
   ],
   "access.confirm_all": [
-    "In allen Chats und geplanten Aufgaben darf die KI mit deinen Rechten Dateien lesen, ändern und löschen, Befehle ausführen und Daten ins Internet senden, ohne zu fragen. Besondere Schutzregeln gelten weiterhin. Vollzugriff erlauben? (j/n, Enter = nein) ",
-    "In all chats and scheduled tasks, the AI can use your permissions to read, change and delete files, run commands and send data over the internet without asking. Additional safeguards still apply. Allow full access? (y/n, Enter = no) ",
+    "Die KI darf mit deinen Rechten Dateien lesen, ändern und löschen, Befehle ausführen und Daten ins Internet senden, ohne zu fragen. Das gilt als Vorgabe für Chats und geplante Aufgaben auf diesem Computer. Besondere Schutzregeln bleiben bestehen. Vollzugriff erlauben? (j/n, Enter = nein) ",
+    "The AI can use your permissions to read, change and delete files, run commands and send data over the internet without asking. This is the default for chats and scheduled tasks on this computer. Additional safeguards still apply. Allow full access? (y/n, Enter = no) ",
   ],
   "access.question": [
     `
-  1  Ganzer Computer: Full Auto für Befehle und Internetadressen in allen Chats.
+  1  Ganzer Computer: Full Auto als Vorgabe für Befehle und Internetadressen.
   2  Deine Ordner: du wählst die Ordner, manche Befehle brauchen deine Zustimmung.
-  3  Neuer Ordner: erlaubte Befehle können auch andere Dateien erreichen.
+  3  Neuer Ordner: Jeder Chat bekommt einen eigenen Ordner. Full Auto bleibt hier aus. Erlaubte Befehle können auch andere Dateien erreichen.
 
 1, 2 oder 3 (Enter = nichts ändern): `,
     `
-  1  Whole computer: Full auto for commands and web addresses in all chats.
+  1  Whole computer: Full Auto by default for commands and web addresses.
   2  Your folders: work in folders you choose and some commands need your approval.
-  3  New folder: allowed commands may also reach other files.
+  3  New folder: Each chat gets its own folder. Full Auto is off here. Approved commands may reach other files.
 
 1, 2 or 3 (Enter = change nothing): `,
   ],
   "access.now": ["So weit dürfen deine Chats auf diesem Computer: {level}.", "How far your chats may go on this computer: {level}."],
   "access.usage": ["So geht es: {command} access all|folder|own", "Usage: {command} access all|folder|own"],
+  "access.unconfirmed": ["consens konnte nicht bestätigen, dass Full Auto eingeschaltet ist. Prüfe den Zugriff unter Einstellungen → Verbindungen.", "consens couldn’t confirm that Full Auto is on. Check access in Settings → Connections."],
   "access.old": ["Das laufende Programm ist älter und kennt das noch nicht. Starte es neu und versuche es noch einmal.", "The running program is older and does not know this yet. Restart it and try again."],
   "access.silent": ["Das laufende Programm antwortet gerade nicht. Versuche es gleich noch einmal.", "The running program is not answering right now. Try again in a moment."],
   "folder.none": ["Noch kein Ordner freigegeben.", "No folder shared yet."],
@@ -417,12 +452,20 @@ const MESSAGES = {
     "Dieses Gerät möchte deine Chats auf diesem Computer steuern: {name}\nEs zeigt diesen Code: {code}\n\nIst es deines und stimmt der Code? Erlauben? (j/n) ",
     "This device wants to control your chats on this computer: {name}\nIt shows this code: {code}\n\nIs it yours, and is the code the same? Allow? (y/n) ",
   ],
+  "asks.merge": [
+    "\nconsens · Diese Änderungen ins Projekt übernehmen?{chat}\nDas ändert das gemeinsame Projekt. Dafür fragt consens jedes Mal nach.\n\n{text}\n\n  1  Nach {target} übernehmen\n  2  Abbrechen\n> ",
+    "\nconsens · Apply these changes to the project?{chat}\nThis changes the shared project and needs your approval each time.\n\n{text}\n\n  1  Merge into {target}\n  2  Cancel\n> ",
+  ],
+  "asks.setup": [
+    "\nconsens · Einrichtungsbefehl dieses Projekts ausführen?{chat}\nProjekt · {folder}\nEr läuft mit deinen Rechten. Du kannst die Erlaubnis im Projektmenü ändern.\n\n{text}\n\n  1  Einmal ausführen\n  2  In diesem Projekt immer ausführen\n  3  Ohne diesen Befehl fortfahren\n> ",
+    "\nconsens · Run this project’s setup command?{chat}\nProject · {folder}\nIt runs with your permissions. You can change this in the project menu.\n\n{text}\n\n  1  Run once\n  2  Always run it in this project\n  3  Continue without this command\n> ",
+  ],
   "asks.command": ["\n{name} möchte{chat} diesen Befehl ausführen, mit deinen Rechten:\n\n{text}\n", "\n{name} wants to run this command{chat}, with your rights:\n\n{text}\n"],
   "asks.folder": ["Ordner: {folder}", "Folder: {folder}"],
   "asks.why": ["Begründung der KI: {why}", "The AI's reason: {why}"],
   "asks.allow": [
-    "Ausführen? (j = ja, i = in diesem Chat immer, n = nein, oder schreib, was stattdessen) ",
-    "Run it? (y = yes, a = always in this chat, n = no, or write what to do instead) ",
+    "Ausführen? (j = einmal ausführen, i = nur diesen Befehl im Chat immer erlauben, n = nicht erlauben, oder schreib, was stattdessen) ",
+    "Run it? (y = run once, a = always allow this command in this chat, n = don’t allow, or write what to do instead) ",
   ],
   "asks.network": ["\n{name} möchte{chat} diese Adresse erreichen: {host}\nErlauben? (j/n) ", "\n{name} wants to reach this address{chat}: {host}\nAllow? (y/n) "],
   "asks.loads": ["\nEin Projekt, das {name}{chat} gestartet hat, möchte etwas aus dem Web laden, jetzt von: {host}\nDarf es in diesem Chat aus dem Web laden? (j/n) ", "\nA project {name} started{chat} wants to load from the web, now from: {host}\nMay it load from the web in this chat? (y/n) "],
@@ -472,6 +515,8 @@ const MESSAGES = {
   "doctor.plan_permission": ["Die Freigabe zur Nutzung des ChatGPT-Abos fehlt.", "Permission to use the ChatGPT plan is missing."],
   "doctor.claude_missing": ["Claude Code fehlt. Installiere es auf diesem Computer.", "Claude Code is missing. Install it on this computer."],
   "doctor.claude_api": ["Ein API-Schlüssel ist kein Claude-Abo.", "An API key is not a Claude plan."],
+  "doctor.claude_models_unconfirmed": ["Du bist bei Claude Code angemeldet. Lade die Modelle noch einmal.", "You’re signed in to Claude Code. Reload the models."],
+  "doctor.claude_plan_unknown": ["Claude Code ist angemeldet. Prüfe, ob dein Abo Claude Code enthält.", "Claude Code is signed in. Check that your plan includes Claude Code."],
   "doctor.claude_free": ["Claude Code braucht ein bezahltes Abo.", "Claude Code needs a paid plan."],
   "doctor.account_unnamed": ["{name} meldet kein eindeutiges Konto. Melde dich dort neu an.", "{name} did not identify the account. Sign in there again."],
   "doctor.verify": ["Google benötigt eine Bestätigung.", "Google needs verification."],

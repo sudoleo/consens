@@ -17,7 +17,7 @@ import { computer, program, tempDir } from "./helpers.mjs";
 const record = id => ({ client_id: id, email: "one@example.org", issuer: "test", subject: "person",
   access_token: id, refresh_token: "r", expires_at: Date.now() / 1000 + 3000, scopes: [PLAN_SCOPE] });
 const models = id => Response.json({ models: [{ slug: id, visibility: "list" }] });
-const legacy = "static/connect/consens-connect-1.17.17.mjs";
+const legacy = "static/connect/consens-connect-1.17.20.mjs";
 
 async function setup(t, answer = () => models("second"), candidate = record("b")) {
   const paths = locate({ CONSENS_HOME: tempDir(t) });
@@ -109,7 +109,7 @@ test("the 1.17.17 registration keeps approval and usage on upgrade", async t => 
 });
 
 // A rollback fixture is available as long as it is one of the two published versions.
-test("the distributed 1.17.17 program can read the registration on rollback", { skip: !fs.existsSync(legacy) }, async t => {
+test("the distributed 1.17.20 program can read the registration on rollback", { skip: !fs.existsSync(legacy) }, async t => {
   const { paths, plans } = await setup(t);
   const read = () => spawnSync(process.execPath, [legacy, "token", "--home", paths.home], { encoding: "utf8" }).stdout;
   assert.equal(read(), "a");
@@ -504,7 +504,7 @@ for (const fail of [false, true]) test("a live registration lock survives sleep 
   assert.equal(await account.accessToken(), "renewed");
 });
 
-test("the 1.17.17 program and its empty lock still work on rollback", { skip: !fs.existsSync(legacy) }, async t => {
+test("the 1.17.20 program and its empty lock still work on rollback", { skip: !fs.existsSync(legacy) }, async t => {
   const { paths, driver: { account } } = await setup(t);
   const old = await distributed(t);
   const rollback = new old.RealChatGPT({ paths }).account;
@@ -620,4 +620,29 @@ test("the active workspace remains usable and a cancelled validation cannot repl
   assert.equal(plans.shown().chatgpt.sign_in, first.sign_in);
   assert.equal(plans.usedUp("chatgpt"), true);
   assert.equal(departs(plans, order, { plans: ["chatgpt"] }), "");
+});
+
+test("returning to a confirmed workspace restores only its own windows and refusal", async t => {
+  const grant = workspace => ({ ...record("new"), user: "one", workspace });
+  const { plans, driver, start } = await setup(t, undefined, grant("A"));
+  await plans.login();
+  const until = Math.ceil(Date.now() / 1000) + 600;
+  plans.report("chatgpt", [{ window: "five_hour", used: 1, resets_at: until }]);
+  plans.outcome("chatgpt", { code: "limit_reached", resets_at: until });
+  const full = plans.shown().chatgpt;
+  driver.account.exchange = async () => grant("B");
+  await plans.login();
+  assert.equal(plans.shown().chatgpt.state, "ready");
+  assert.deepEqual(plans.shown().chatgpt.usage, []);
+  plans.report("chatgpt", [{ window: "five_hour", used: 0.1, resets_at: until }]);
+  driver.account.exchange = async () => grant("A");
+  await plans.login();
+  for (const owner of [plans, await start()]) {
+    const back = owner.shown().chatgpt;
+    assert.equal(back.subscription, full.subscription);
+    assert.notEqual(back.sign_in, full.sign_in);
+    assert.equal(back.state, "limited");
+    assert.equal(back.resets_at, full.resets_at);
+    assert.deepEqual(back.usage, full.usage);
+  }
 });

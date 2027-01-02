@@ -441,8 +441,8 @@ test("read-only helpers have no shell or file editor, even with automatic approv
   for (const change of [{ tools: undefined }, { tools: [...init.tools, "Write"] }, { permissionMode: "bypassPermissions" }, { mcp_servers: [{ name: "extra" }] }]) {
     assert.equal(claudeReadsOnly({ ...init, ...change }), false);
   }
-  assert.equal(permissions.allow.length, 2);
-  assert.match(permissions.allow[0], /^Read\(/);
+  assert.deepEqual(permissions.allow, ["WebSearch"]);
+  assert.deepEqual(permissions.ask, ["Read"]);
   const rights = { ...options, folder: workspace, there: () => true, hold: async () => ({ action: "continue" }) };
   for (const tool_name of ["Edit", "Write", "Bash", "WebFetch"]) {
     assert.ok(permissions.deny.includes(tool_name));
@@ -600,7 +600,7 @@ test("what Windows takes for the same name is locked as well", () => {
 test("project commands require a working sandbox and cannot request an exception", async () => {
   const base = tempDir();
   const folder = path.join(base, "mine"), project = path.join(base, "project");
-  const options = { access: "folder", commands: "confined", folder, there: () => true, hold: () => assert.fail("no permission may lift the lock") };
+  const options = { access: "folder", commands: "confined", folder, there: () => true, hold: request => new Holds({ show: assert.fail, locked: () => "project", free: () => true }).ask(request) };
   const { sandbox } = claudeSettings({ ...options, workspace: folder, tmp: base, reads: [project] });
   assert.equal(sandbox.enabled, true);
   assert.equal(sandbox.failIfUnavailable, true);
@@ -612,7 +612,7 @@ test("project commands require a working sandbox and cannot request an exception
   assert.equal((await bash({ command: "cd project; git log | head" })).behavior, "allow");
   const outside = await bash({ command: "echo test", dangerouslyDisableSandbox: true });
   assert.equal(outside.behavior, "deny");
-  assert.match(outside.message, /start_chat/);
+  assert.match(outside.message, /^The project chat only runs commands in a sandbox.*start_chat/);
   assert.equal((await claudePermission({ tool_name: "Write", input: { file_path: path.join(project, "a") } }, options)).behavior, "deny");
 });
 
@@ -626,4 +626,32 @@ test("the project reader works without a shell and rechecks access for every fil
   assert.equal((await read("guide.txt")).contentItems[0].text, "read here");
   for (const file of [".env", "../guide.txt", path.join(project, "guide.txt")]) assert.equal((await read(file)).success, false);
   assert.equal(await read("guide.txt", false), null);
+});
+
+test("limited file readers share the protection of credential files without a card", async () => {
+  const folder = tempDir(), project = tempDir();
+  for (const file of [".env", ".env.local", "auth.json", "service-account-dev.json", "a.key", "id_ed25519", ".npmrc", ".env.example", "guide.txt"]) {
+    const open = file === "guide.txt" || file === ".env.example";
+    for (const access of ["read", "folder"]) {
+      const file_path = path.join(access === "read" ? folder : project, file);
+      fs.writeFileSync(file_path, "sample");
+      const rights = { access, commands: "", project, reads: [project], folder, there: () => true, hold: () => assert.fail("no card") };
+      const data = await codexRequest("item/tool/call", { tool: "read_file", arguments: { path: file } }, rights);
+      assert.equal(data.success, open, file);
+      const { permissions } = claudeSettings({ ...rights, workspace: folder, tmp: folder });
+      assert.ok(permissions.ask?.includes("Read"));
+      const read = await claudePermission({ tool_name: "Read", input: { file_path } }, rights);
+      assert.equal(read.behavior, open ? "allow" : "deny", file);
+    }
+  }
+  const input = { file_path: path.join(project, "guide.txt") };
+  assert.equal((await claudePermission({ tool_name: "Read", input }, { access: "read", folder, there: () => true })).behavior, "deny");
+});
+
+test("the limited command reader also leaves credential files alone", posix, () => {
+  const folder = tempDir();
+  for (const file of ["auth.json", "service-account-dev.json", ".env.example"]) {
+    fs.writeFileSync(path.join(folder, file), "sample");
+    assert.equal(readsOnly(`/bin/zsh -c 'cat ${file}'`, { folder, cwd: folder }), file === ".env.example");
+  }
 });

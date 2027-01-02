@@ -16,8 +16,9 @@ import { accountKey, maskAccount } from "../text.mjs";
 import { ClaudeInstaller, ClaudeKeeper, GeminiInstaller, GeminiKeeper, GeminiSignIn } from "../vendor.mjs";
 import { CATALOG, PROVIDERS } from "./catalog.mjs";
 import { ChatGPTSession, findCodex, readChatGPTModels, readCodexUsage } from "./chatgpt.mjs";
-import { ClaudeSession, findClaude, readClaudeModels, readClaudeUsage } from "./claude.mjs";
+import { ClaudeSession, findClaude, needsClaudeVersion, readClaudeModels, readClaudeUsage } from "./claude.mjs";
 import { ClaudeAccount } from "./claude_account.mjs";
+import { ClaudeSignIn } from "../claude_window.mjs";
 import { findGemini, GeminiSession, geminiFailure, geminiStatus, readGeminiModels, readGeminiUsage } from "./gemini.mjs";
 import { lendKeys } from "./server_keys.mjs";
 import { ChatGPTAccount, unreachable } from "./siwc.mjs";
@@ -63,6 +64,7 @@ function loginFailure(error) {
 
 /** Whose plan it is when nobody can say so. Nothing goes on with it, also not what began with it. */
 export const UNKNOWN = "?";
+export const UNCONFIRMED = "claude_models_unconfirmed";
 
 /** Linux has a sandbox only where bubblewrap may make one, which some distributions forbid. */
 export async function sandboxReady() {
@@ -86,7 +88,7 @@ function claudeMarks(home = os.homedir()) {
 
 export class RealClaude {
   constructor({ paths, log = () => {}, find = findClaude }) {
-    Object.assign(this, { paths, log, find, program: null, guard: new Guard(), accounts: new ClaudeAccount(), installer: new ClaudeInstaller({ log, find }), keeper: new ClaudeKeeper({ log }) });
+    Object.assign(this, { paths, log, find, program: null, guard: new Guard(), accounts: new ClaudeAccount(), signIn: new ClaudeSignIn({ dir: paths.computer }), installer: new ClaudeInstaller({ log, find }), keeper: new ClaudeKeeper({ log }) });
   }
 
   async look() {
@@ -103,15 +105,22 @@ export class RealClaude {
       return { ...EMPTY, path: command, state: "error", detail, ...(target && { target }) };
     }
     this.missed = "";
-    const status = { ...EMPTY, path: command, ...await this.accounts.status(command, { anew: true }) };
+    const snapshot = {};
+    const status = { ...EMPTY, path: command, ...await this.accounts.status(command, { anew: true, snapshot }) };
     if (status.state !== "ready") return status;
+    const uncertain = { ...EMPTY, path: command, state: "error", detail: "provider_busy" };
+    let found;
     try {
-      const models = await readClaudeModels({ command });
-      if (!models) return { ...EMPTY, path: command, state: "signed_out", detail: "signed_out" };
-      return withModels(status, models);
+      const models = await readClaudeModels({ command, owner: status.owner, plan: status.plan });
+      // initialize alone cannot revoke a sign-in confirmed by auth status. Without models nothing is asked of it.
+      if (!models) return { ...status, models: [], detail: UNCONFIRMED };
+      found = withModels(status, models);
     } catch (error) {
-      return withoutModels(status, error);
+      if (error.code === "account_changed") return uncertain;
+      found = withoutModels(status, error);
     }
+    // A cached list is safe after a failed lookup only for the same sign-in.
+    return await this.accounts.confirms(command, snapshot, status) ? found : uncertain;
   }
 
   marks() {
@@ -215,7 +224,7 @@ export class RealChatGPT {
     const account = maskAccount(email);
     if (state === "signed_out" && this.unsigned) return { ...EMPTY, state, detail: this.unsigned };
     if (state !== "ready") return { ...EMPTY, state, detail: detail === "not_eligible" ? "plan_permission" : detail, account, owner };
-    const status = { ...EMPTY, state, account, owner, registration: record.registration, local: !record.registration };
+    const status = { ...EMPTY, state, account, owner, registration: this.account.registration, local: !record.registration };
     try {
       const confirmed = this.confirmed;
       this.confirmed = null;
@@ -539,23 +548,38 @@ export class Providers {
     const reset = this.sameAccount(id, found, changed || (registered && !found.owner));
     this.told(id, found, from);
     const { owner, local, registration, ...status } = found;
-    const stale = Boolean(!reset && (owner || found.account) && before.models?.length && found.state === "ready"
+    const stale = Boolean(!reset && (id !== "claude" || before.plan === found.plan) && (owner || found.account) && before.models?.length && found.state === "ready"
       && ["models_unavailable", "network_unreachable"].includes(found.detail));
     if (found.state === "ready" && !found.models?.length && !found.detail) status.detail = found.models ? "models_empty" : "models_unavailable";
     // The local owner stays here. Two consens accounts or two providers cannot compare their tags.
-    const subscription = !local && this.scope && owner && found.state === "ready"
-      ? createHmac("sha256", this.scope).update(`${id}:${owner}`).digest("hex").slice(0, 24) : "";
+    const subscription = !local && found.state === "ready" ? this.accountTag(id, owner) : "";
     // A successful sign-in can keep the same workspace. The tab may have missed signing_in.
-    if (id === "chatgpt") status.sign_in = subscription && registration
-      ? createHmac("sha256", this.scope).update(`chatgpt.login:${registration}`).digest("hex").slice(0, 24) : undefined;
+    if (id === "chatgpt") status.sign_in = this.registrationTag(registration);
     // Not by its state before: an answer may have used the plan up during the look, and one look that failed knows nothing of the limit.
+    const saved = id === "chatgpt" && found.state === "ready" && owner && !local && this.known.workspaces?.[owner];
+    const restoring = saved && (reset || this.workspaceOwner !== owner);
+    if (restoring && saved.freeAt > Date.now()) {
+      this.freeAt[id] = saved.freeAt;
+      this.resetAt[id] = saved.resetAt;
+      this.usedUpAt[id] = saved.usedUpAt;
+      this.freeLater(id);
+    }
+    if (id === "chatgpt") this.workspaceOwner = found.state === "ready" && !local ? owner : "";
+    const usage = restoring || reset ? saved : this.states[id];
     const limited = found.state === "ready" && (this.freeAt[id] || 0) > Date.now();
     this.set(id, {
-      ...EMPTY, ...status, subscription, path: found.path, usage: reset ? [] : this.states[id].usage, usage_at: reset ? "" : this.states[id].usage_at,
+      ...EMPTY, ...status, subscription, path: found.path, usage: usage?.usage || [], usage_at: usage?.usage_at || "",
       models: stale ? before.models : found.models || [], models_stale: stale || undefined,
       ...(limited ? { state: "limited", detail: "limit_reached" } : {}),
     });
     this.first(id);
+    // One early metadata refresh for a new incomplete list. A newer look, sign-in or shutdown supersedes it.
+    if (id === "claude" && found.state === "ready" && needsClaudeVersion(found.models) && (reset || !needsClaudeVersion(before.models))) {
+      const generation = this.generation(id);
+      setTimeout(() => {
+        if (!this.stopped && this.allowed.includes(id) && this.generation(id) === generation && this.inspected[id] === from.look) this.refresh(id);
+      }, LOOK_AGAIN).unref();
+    }
   }
 
   /** Each plan's windows as last heard, so that a restart does not empty the overview. */
@@ -570,6 +594,13 @@ export class Providers {
   remember(id, entry) {
     if (this.stopped) return;
     this.known[id] = entry;
+    // The local owner includes the workspace, or the individual registration
+    // when the issuer did not identify one. A masked address is never a key.
+    if (id === "chatgpt" && entry?.owner && this.workspaceOwner === entry.owner) {
+      this.known.workspaces ||= {};
+      this.known.workspaces[entry.owner] = { usage: entry.usage, usage_at: entry.usage_at,
+        freeAt: this.freeAt[id], resetAt: this.resetAt[id], usedUpAt: this.usedUpAt[id] };
+    }
     try {
       writeJson(this.paths.usage, this.known);
     } catch (error) {
@@ -601,6 +632,46 @@ export class Providers {
     }
     // A failed handoff check must not fall back to a cached identity.
     if (open() || unconfirmed()) this.unsure[id] = true;
+  }
+
+  registrationTag(registration) {
+    return this.scope && registration
+      ? createHmac("sha256", this.scope).update(`chatgpt.login:${registration}`).digest("hex").slice(0, 24) : undefined;
+  }
+
+  currentRegistration() {
+    const active = this.drivers.chatgpt.account?.registration;
+    return !this.drivers.chatgpt.account || Boolean(active && this.states.chatgpt.sign_in === this.registrationTag(active));
+  }
+
+  /** A switch in a terminal shows in the files at first. Asked before `unlike`, or it would compare with the account from before. */
+  async recheck() {
+    await Promise.all(["chatgpt", "claude"].filter((id) => this.allowed.includes(id) && this.drivers[id]).map((id) => this.fresh(id)));
+  }
+
+  /**
+   * The accounts a page showed at the click, as "<sign-in to ChatGPT>.<account of Claude>", against those here now:
+   * "" or the code of the refusal. Only another account is a switch. One that is signed out or refused at the moment
+   * gives its own reason where it is used, and no helper gets a later one (`strayed` in runs.mjs).
+   * Of a program of before the page knew whose ChatGPT plan it is and not the sign-in: what it wrote down then still
+   * holds. `own`: the plan that is asked, named first.
+   */
+  unlike(shown, own = "") {
+    const then = typeof shown === "string" ? shown.split(".") : [];
+    const codes = ["chatgpt", "claude"].map((id, at) => {
+      if (!this.allowed.includes(id) || !this.drivers[id]) return "";
+      const { state, sign_in, subscription } = this.states[id];
+      const open = ["ready", "limited"].includes(state) && (id === "chatgpt" ? sign_in : subscription);
+      const now = id === "chatgpt" ? this.registrationTag(this.drivers[id].account?.registration) || open : open || this.accountTag(id, this.who[id]);
+      if (then[at]) return now && ![now, this.accountTag(id, this.account(id))].includes(then[at]) ? `${id}_account_changed` : "";
+      return open ? `${id}_account_new` : "";
+    }).filter(Boolean);
+    if (own === "claude") codes.reverse();
+    return codes.find((code) => code.endsWith("changed")) || codes[0] || "";
+  }
+
+  accountTag(id, owner) {
+    return this.scope && owner ? createHmac("sha256", this.scope).update(`${id}:${owner}`).digest("hex").slice(0, 24) : "";
   }
 
   /**
@@ -695,6 +766,7 @@ export class Providers {
     this.freeAt[id] = 0;
     this.resetAt[id] = 0;
     delete this.acceptedSince[id];
+    delete this.usedUpAt[id];
     if (known) this.remember(id, undefined);
     return true;
   }
@@ -773,9 +845,16 @@ export class Providers {
 
   set(id, change) {
     const next = { ...this.states[id], ...change };
+    // Claude's belongs to the window of its sign-in, and is over with the sign-in itself.
+    if (id === "claude") {
+      const { signIn } = this.drivers.claude || {};
+      if (["ready", "limited"].includes(next.state) && signIn) signIn.attempt = null;
+      next.attempt = next.state === "signed_out" ? signIn?.attempt : null;
+    }
     if (!next.attempt) delete next.attempt;
     if (id === "chatgpt" && !this.signing) delete next.pending;
-    if (!next.sign_in || next.state === "signed_out") delete next.sign_in;
+    if (!next.pending || !next.downloading) delete next.downloading;
+    if (!next.sign_in || !["ready", "limited"].includes(next.state)) delete next.sign_in;
     if (!next.path || next.state === "absent") delete next.path;
     if (!["update_required", "update_failed"].includes(next.detail)) delete next.target;
     if (next.state === "limited" && this.resetAt[id] > Date.now()) next.resets_at = this.resetAt[id];
@@ -810,6 +889,10 @@ export class Providers {
       this.freeLater(id);
     } else if (["signed_out", "not_eligible"].includes(result.code)) this.refresh(id);
     else if (result.code === "program_outdated") this.drivers[id].keeper?.hurry();
+    if (id === "chatgpt" && this.who[id] && (result.code === "limit_reached" || result.k === "done" && this.known.workspaces?.[this.who[id]]?.freeAt)) {
+      const { usage, usage_at, account } = this.states[id];
+      this.remember(id, { usage, usage_at, account, owner: this.who[id] });
+    }
   }
 
   /** When the full windows end, in ms. */
@@ -860,11 +943,17 @@ export class Providers {
       || (refusedAt !== null && !(this.acceptedSince[id] > refusedAt));
   }
 
+  /** Signed in, and the provider's program could not say just now which models there are. This passes, and says nothing about any model. */
+  unconfirmed(id) {
+    return this.states[id].detail === UNCONFIRMED;
+  }
+
   /** null, or why this model cannot be asked. */
   refusal(id, model) {
     const reason = this.unready(id);
     if (reason) return reason;
     const { models } = this.states[id];
+    if (this.unconfirmed(id)) return UNCONFIRMED;
     if (!validModel(model) || (models.length && !models.some((entry) => entry.id === model))) return "model_unavailable";
     return null;
   }
@@ -881,6 +970,7 @@ export class Providers {
    * the newest of its kind ("opus"). Another version is another model.
    */
   entry(id, name) {
+    if (this.states[id].models_stale) return "";
     const { models } = this.states[id], label = name ? modelName(name) : "";
     return (models.find((entry) => entry.id === name) || models.find((entry) => label && entry.label === label))?.id || "";
   }
@@ -894,10 +984,10 @@ export class Providers {
     return commandMode({ provider: id, access, sandbox: this.sandbox, allowed: readJson(this.paths.settings, {})?.commands?.[id] });
   }
 
-  failedLogin(keeping, detail) {
+  failedLogin(keeping, detail, id) {
     this.log("login_failed", { code: detail });
     const result = detail === "cancelled" ? "canceled" : ["plan_permission", "not_eligible", "provider_busy"].includes(detail) ? "rejected" : "failed";
-    const outcome = { result, detail, at: Date.now() };
+    const outcome = { result, detail, id, at: Date.now() };
     if (keeping) {
       // Work on this account may have used it up or signed it out in the meantime.
       this.set("chatgpt", { pending: undefined, attempt: outcome });
@@ -912,7 +1002,7 @@ export class Providers {
     const { keeping } = this.signing;
     this.signing = null;
     this.drivers.chatgpt.cancelLogin?.();
-    this.failedLogin(keeping, "cancelled");
+    this.failedLogin(keeping, "cancelled", id);
   }
 
   async login(id = randomBytes(16).toString("hex")) {
@@ -939,14 +1029,14 @@ export class Providers {
         if (this.signing !== attempt) return false;
         // A switch is a second, tentative sign-in alongside the active registration.
         if (!keeping) this.inspected.chatgpt = this.from("chatgpt").look;
-        this.set("chatgpt", { ...(!keeping && { state, detail: "" }), pending: id, attempt: undefined });
+        this.set("chatgpt", { ...(!keeping && { state, detail: "" }), pending: id, downloading: state === "installing", attempt: undefined });
         return true;
       }, check);
       if (this.signing !== attempt) return;
     } catch (error) {
       if (this.signing !== attempt) return;
       this.signing = null;
-      this.failedLogin(keeping, loginFailure(error));
+      this.failedLogin(keeping, loginFailure(error), id);
       return;
     }
     this.signing = null;
@@ -993,7 +1083,7 @@ export class Providers {
       const current = id === "chatgpt" && this.busy() ? { ...this.states[id], busy: true } : this.states[id];
       if (SETTING_UP.includes(current.state)) {
         const download = id === "chatgpt" && current.state === "installing";
-        return [id, { ...EMPTY, state: current.state, ...(current.pending && { pending: current.pending }), ...(current.path ? { path: current.path } : {}), ...(download ? { download_mb: 150 } : {}) }];
+        return [id, { ...EMPTY, state: current.state, ...(current.pending && { pending: current.pending, ...(current.downloading && { downloading: true }) }), ...(current.path ? { path: current.path } : {}), ...(download ? { download_mb: 150 } : {}) }];
       }
       return [id, ["ready", "limited"].includes(current.state) ? current : { ...current, subscription: "", usage: [], usage_at: "" }];
     }));

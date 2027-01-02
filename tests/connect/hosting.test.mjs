@@ -33,7 +33,7 @@ async function hosted(t, { most = "all", access = most, ...options } = {}) {
   const { server, browser, folder, project } = setup;
   fs.writeFileSync(path.join(project, "server.cjs"), PAGE);
   const chat = await newChat(server);
-  const page = browser.at(server, { id: folder, access });
+  const page = browser.at(server, { id: folder, access, ...(access === "all" ? { consent: 2, follow_auto: true } : {}) });
   return { ...setup, chat, page, ask: async (text, more) => last(await page.ask("POST", "/agent", question(chat, text, more))) };
 }
 
@@ -343,7 +343,7 @@ test("a project of a chat's own copy starts again beside the one that has its po
   await first.shutdown();
   const next = make();
   await next.recover();
-  const runs = { tasks: { hosted() {} }, groundOf: () => ({ place: { access: "folder", path: project }, at: identityOf(folder) }), store: { get: () => ({ provider: "claude" }) }, commands: () => true, lost: () => "" };
+  const runs = { tasks: { hosted() {} }, rights: ({ place }) => place, groundOf: () => ({ place: { access: "folder", path: project }, at: identityOf(folder) }), store: { get: () => ({ provider: "claude" }) }, commands: () => true, lost: () => "" };
   new Hosting({ running: next, views: {}, access: { admit: () => "k" }, platform: "linux", runs }).again({}, chat, id);
   const { state, code, port } = await next.ready(id);
   assert.deepEqual([state, code, port === other.address().port], ["up", undefined, false]);
@@ -418,7 +418,7 @@ test("a temporary chat's projects are in no list, and nothing goes on without it
   const { server, app, browser, folder, project } = await hosted(t);
   const chat = await newChat(server, { temporary: true });
   const all = server.request("GET", "/tasks");
-  const text = last(await browser.at(server, { id: folder, access: "all" }).ask("POST", "/agent", question(chat, use(start())))).response;
+  const text = last(await browser.at(server, { id: folder, access: "all", consent: 2, follow_auto: true }).ask("POST", "/agent", question(chat, use(start())))).response;
   assert.match(text, /is up at/);
   assert.equal((await list(server, chat)).length, 1);
   await sleep(100);

@@ -223,7 +223,7 @@ test("a task that waits says what the model asks, and nothing of a command", () 
 test("a task says what the model said last, once", async () => {
   const note = { kind: "progress", id: "completion:1/note", text: "The bug is in the sign-in.\n\nMore of it." };
   assert.equal(saidIn(note), note.text);
-  assert.deepEqual([{ ...note, id: "completion:1/thinking" }, { ...note, id: "completion:1/note-aaaaaaaaaaaa", from_user: true }, { kind: "tool", name: "vm_exec" }].map(saidIn), ["", "", ""]);
+  assert.deepEqual([{ ...note, id: "completion:1/thinking" }, { ...note, id: "completion:1/note-aaaaaaaaaaaa", from_user: true }, { kind: "tool", name: "vm_exec" }, { ...note, id: "blocked-task/note" }].map(saidIn), ["", "", "", ""]);
   // A command behind the answer is not what the answer does now, nor is its end.
   assert.equal(stepOf({ kind: "tool", name: "vm_exec", status: "running", behind: true }), null);
   assert.equal(stepOf({ kind: "tool", name: "vm_exec", status: "succeeded", behind: false }), null);

@@ -12,6 +12,13 @@
   if (!connect || !access) return;
   const t = (text, vars) => App.t(text, vars);
   const LOOK_MS = 2000;
+  // How the window for access on the computer ended.
+  const OUTCOMES = {
+    away: "Access is unchanged. Open consens directly on this computer and try again.",
+    timeout: "Time ran out. Try again at the computer.",
+    cancelled: "Access is unchanged. You can try again.",
+    failed: "Couldn’t change access. Try again at the computer.",
+  };
 
   let ui = null;
   // {device, instead, status: "asking"|"waiting"|"over"|"failed", code, terminal, trouble, resolve}
@@ -285,6 +292,26 @@
     ]);
   }
 
+  function paused(retry, ahead = 0) {
+    if (!Number.isFinite(retry) || retry <= Date.now() + ahead) return "";
+    const at = new Date(Math.ceil((retry - ahead) / 1000) * 1000);
+    return t("You can ask again at {time}.", { time: App.format.time(at) + ":" + String(at.getSeconds()).padStart(2, "0") });
+  }
+
+  async function restrict(id, own) {
+    if (access.of(id) !== own) return;
+    try {
+      await connect.ask(id, "POST", "/access/ask", { what: "restrict", stop: own.local?.running === true });
+      own.trouble = "";
+    } catch (error) {
+      if (error?.name === "AbortError") return;
+      own.trouble = error?.code === "busy" ? t("Running replies that need more access will stop.")
+        : t("Couldn’t change access. Try again at the computer.");
+    }
+    await access.refresh(id, { force: true });
+    connect.changed();
+  }
+
   // The rows of one computer; `ui` are connect-setup.js's own parts, so they
   // look and work as the plans above them.
   function rows(device, { openRow, node, data, action, rerender }) {
@@ -315,25 +342,25 @@
       const words = node("span", "connect-plan-words");
       const level = own.most === "all" ? "Whole computer" : own.most === "folder" ? "Your folders" : "New folder";
       const pending = own.asking === "access";
-      const hint = pending ? "Choose access in the consens window on this computer."
-        : own.accessWindow === "away" ? "Unlock the computer and try again there."
-          : own.accessWindow === "timeout" ? "Time ran out. Try again at the computer."
-            : own.accessWindow === "cancelled" ? "Access is unchanged. You can try again."
-              : own.accessWindow === "failed" ? "Couldn’t change access. Try again at the computer." : "";
+      const wait = paused(own.local?.retry, own.ahead);
+      const hint = pending ? "Choose access in the consens window on this computer." : OUTCOMES[own.accessWindow] || "";
       words.append(node("strong", "", level));
-      if (own.trouble || hint) {
-        const note = data("small", "", own.trouble || t(hint));
+      const less = own.local && ["all", "folder"].includes(own.most);
+      const message = [wait || own.trouble || (hint && t(hint)), less && own.local.running && t("Running replies that need more access will stop.")].filter(Boolean).join(" ");
+      if (message) {
+        const note = data("small", "", message);
         note.setAttribute("role", "status");
         words.append(note);
       }
       const change = action(device, "change-access", "Change access", () => access.askThere(device.id, "access"), "connect-btn is-quiet is-small");
       if (pending) change.disabled = true;
+      if (less) words.append(action(device, "restrict", "Use only a new folder", () => restrict(device.id, own)));
       row.append(App.connectScene.icon("devices", "connect-icon connect-access-icon"), words, change);
       item.append(row);
       result.push(item);
     }
     if (own.folders.length) {
-      result.push(openRow(device, "folders", "Folders", String(own.folders.length), () => own.folders.map(folder =>
+      result.push(openRow(device, "folders", own.most === "own" ? "Saved folders · currently inactive" : "Folders", String(own.folders.length), () => own.folders.map(folder =>
         entry(folder.name, folder.gone ? t("No longer there") : folder.place, `folder-${folder.id}`,
           () => taken(`/access/folders/${folder.id}`, "The folder couldn’t be removed. Try again.")))));
     }
@@ -362,9 +389,9 @@
   function habits(device, parts) {
     const own = device.online && !device.updateRequired ? access.of(device.id) : null;
     if (own?.status !== "ready") return [];
-    const auto = own.most === "folder" && own.fullAuto != null && (own.fullAuto || own.accessWindow) && parts.switchRow(device, "auto", "Full auto",
-      "All chats can open web addresses and run commands even outside your folders without asking. You can turn this off in each chat.",
-      own.fullAuto, on => on ? access.askThere(device.id, "access") : turn(device, own, "/access/auto", false));
+    const auto = own.fullAuto != null && (own.fullAuto || own.accessWindow) && parts.switchRow(device, "auto", "Full Auto",
+      "Confirm on this computer. All chats and scheduled tasks can run commands, delete files even outside your folders and send data over the internet without asking.",
+      own.fullAuto, on => turn(device, own, "/access/auto", on));
     return [auto, usesIt(device, own, parts), balanceRow(device, parts), App.planLater?.row?.(device, parts), hurries(device, own, parts), App.computerLoad?.row?.(device, parts), savedRow(device, parts)].filter(Boolean);
   }
 
@@ -494,6 +521,8 @@
     return switchRow(device, "computer", "Let the AI use this computer", "It sees the screen, clicks and types in your programs when you ask for it.", own.computer, on => turn(device, own, "/computer", on));
   }
 
+  const told = outcome => App.toast?.({ message: t(OUTCOMES[outcome]) });
+
   // Asks at the computer. What comes of it arrives with the next look (take).
   async function askThere(id, what, wanted, own, watch) {
     if (access.of(id) !== own) return;
@@ -511,10 +540,13 @@
       own.command = typeof data?.command === "string" ? data.command.trim().slice(0, 100) : "";
     } catch (error) {
       if (error?.name === "AbortError" || access.of(id) !== own) return;
-      own.trouble = error?.code === "busy" ? t("Another question is still open on {computer}.", { computer: connect.deviceName(id) })
+      const wait = paused(error?.data?.retry, error?.data?.now - Date.now());
+      own.trouble = wait || (error?.code === "busy" ? t("Another question is still open on {computer}.", { computer: connect.deviceName(id) })
         : error?.code === "declined" ? t("This was declined on {computer}. You can ask again in an hour.", { computer: connect.deviceName(id) })
-          : t("{computer} didn’t answer. Try again.", { computer: connect.deviceName(id) });
+          : t("{computer} didn’t answer. Try again.", { computer: connect.deviceName(id) }));
+      if (["busy", "declined", "paused"].includes(error?.code)) await access.refresh(id, { force: true });
     }
+    if (what === "access" && own.trouble) App.toast?.({ message: own.trouble, tone: "error" });
     connect.changed();
     watch();
   }
@@ -550,6 +582,7 @@
   }
 
   async function turn(device, own, path, on) {
+    if (on && path === "/access/auto") return access.askThere(device.id, "access");
     try {
       await App.connect.ask(device.id, "POST", path, { on }, { sign: on && own.key.state === "allowed" });
     } catch (error) {
@@ -564,5 +597,5 @@
     if (ui?.dialog.open && (change?.account || (connect.status() === "ready" && !access.of(call?.device)))) App.modalDialog.close(ui.dialog);
   });
 
-  App.connectApprove = Object.freeze({ open, rows, habits, askThere, hurry });
+  App.connectApprove = Object.freeze({ open, rows, habits, askThere, told, hurry });
 })();

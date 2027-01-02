@@ -255,9 +255,14 @@ async function pair({ server, number, paths, root, pictures, again }) {
     }
   }
   check("nothing is connected before the click", !server.asked.includes("/connect/pair") && !fs.existsSync(paths.device));
+  const connect = () => press(window, "Zahl stimmt", 85);
+  connect();
+  await sleep(1500);
+  check("nothing is connected before a level was chosen", !server.asked.includes("/connect/pair") && !fs.existsSync(paths.device));
   press(window, "Neuer Ordner", 304);
   await sleep(800);
-  press(window, "Zahl stimmt", 85);
+  hand("picture", window.id, path.join(pictures, "chosen.png"));
+  connect();
   await until(() => readJson(paths.device)?.token, 20_000).catch(() => {});
   check("connected after the click", readJson(paths.device)?.account === ACCOUNT);
   await until(() => server.hellos.length, 20_000).catch(() => {});

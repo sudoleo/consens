@@ -7,6 +7,7 @@ import test from "node:test";
 
 import { gitOf } from "../../connect/folder.mjs";
 import { leftNote } from "../../connect/instructions.mjs";
+import { ended } from "../../connect/process.mjs";
 import { Copies } from "../../connect/project.mjs";
 import { Repository } from "../../connect/repository.mjs";
 import { slug } from "../../connect/tree.mjs";
@@ -200,17 +201,25 @@ test("a branch deleted and made anew elsewhere is not taken for the one a chat w
   assert.deepEqual([read(next.folder, "a.txt"), git(next.folder, "branch", "--show-current"), git(project, "rev-parse", "consens/work")], [checkoutText(project, "mine\n"), "consens/work-2", git(project, "rev-parse", "main")]);
 });
 
-test("asking the server ends with whoever it asked for a login", posix, async (t) => {
+test("asking the server ends with whoever it asked for a login", { ...posix, timeout: 30_000 }, async (t) => {
   const { dir, project, copies } = place(t), bin = path.join(dir, "bin"), seen = path.join(dir, "pid"), { PATH } = process.env;
+  let over = false;
   fs.mkdirSync(bin);
-  fs.writeFileSync(path.join(bin, "ssh"), `#!/bin/sh\ntrap "" TERM\necho "$$ $*" > ${seen}\nwhile :; do sleep 0.2; done\n`, { mode: 0o755 });
+  // It keeps the line to Git open: once that is closed, newer versions of Git give up by themselves before anybody has to end them.
+  fs.writeFileSync(path.join(bin, "ssh"), `#!/bin/sh\ntrap "" TERM\nexec 2>/dev/null\necho "$$ $*" > ${seen}\nwhile :; do sleep 0.2; done\n`, { mode: 0o755 });
   git(project, "remote", "add", "origin", "ssh://nobody@example.invalid/x.git");
   process.env.PATH = `${bin}:${PATH}`;
-  t.after(() => { process.env.PATH = PATH; });
+  t.after(() => {
+    process.env.PATH = PATH;
+    // Where nobody ended it, Git would wait for it for ever, and it would outlive this run.
+    if (!over && fs.existsSync(seen)) try { process.kill(parseInt(read(dir, "pid")), "SIGKILL"); } catch { /* gone */ }
+  });
   await assert.rejects(copies.make(project, "work", () => fs.existsSync(seen) && read(dir, "pid").endsWith("\n")), { code: "cancelled" });
   const [pid] = read(dir, "pid").split(" ");
   assert.match(read(dir, "pid"), /BatchMode=yes/);
-  assert.throws(() => process.kill(Number(pid), 0));
+  await ended([Number(pid)], 5000);
+  assert.throws(() => process.kill(Number(pid), 0), { code: "ESRCH" });
+  over = true;
 });
 
 test("a commit taken back on its branch keeps the branch and not the folder", withGit, async (t) => {

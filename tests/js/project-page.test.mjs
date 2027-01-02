@@ -356,6 +356,18 @@ describe("the page of a project", () => {
     expect(projects.stateOf(FOLDER)).toBe(tile);
   });
 
+  it("does not call all done while the changes of a task wait, and leads to them with one click", () => {
+    const { window, document, draw } = boot({ chats: [lead(2), given(2, 1, "done", { left: true }), given(3, 1.5)], lang: "de" });
+    const openChanges = vi.fn(), buttons = () => [...document.querySelectorAll(".project-results .task-changes")];
+    window.App.connectPanel = { openChanges };
+    expect([says(document), buttons().map((node) => [node.textContent, node.getAttribute("aria-label")])]).toEqual(["Alles fertig, Änderungen warten", [["Änderungen warten", "Änderungen warten: Chat 2"]]]);
+    buttons()[0].click();
+    expect(openChanges).toHaveBeenCalledWith(chat(2));
+    delete window.bookmarksData.find(({ id }) => id === chat(2)).task.left;
+    draw();
+    expect([says(document), buttons().length]).toEqual(["Alles fertig seit 14:00", 0]);
+  });
+
   it("counts by the calendar when the clocks change", () => {
     const zone = process.env.TZ;
     process.env.TZ = "Europe/Berlin";
@@ -1014,4 +1026,18 @@ describe("a new project", () => {
     changed("projects");
     expect([projects.all(), projects.fixes(), document.body.classList.contains("is-project-new")]).toEqual([[], false, false]);
   });
+});
+
+it("lists project setup commands and revokes just the selected permission", async () => {
+  const { window: { App }, document } = boot({ chats: [lead(1)] });
+  App.connectAccess.of = () => ({ setups: true });
+  App.connectAccess.ready = vi.fn(async () => true);
+  App.connect.ask = vi.fn(async (_, __, ___, { remove }) => ({ setups: [{ id: "c1", command: "npm ci" }, { id: "c2", command: "make" }].filter(one => one.id !== remove) }));
+  expect(menu(document)).toContain("Setup commands");
+  pick(document, "Setup commands");
+  await vi.waitFor(() => expect(document.querySelector(".bookmark-menu").textContent).toContain("npm ci"));
+  document.querySelector(".bookmark-menu button").click();
+  await vi.waitFor(() => expect(App.connect.ask).toHaveBeenLastCalledWith(MAC, "POST", "/access/folders/" + FOLDER.slice(17) + "/setups", { remove: "c1" }, { sign: true }));
+  await vi.waitFor(() => expect(document.querySelector(".bookmark-menu").textContent).not.toContain("npm ci"));
+  expect(document.querySelector(".bookmark-menu").textContent).toContain("make");
 });

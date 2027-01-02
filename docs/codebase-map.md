@@ -6187,8 +6187,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Blatt damit von selbst. „Your question waits for you.“ steht nur, wenn eine Frage wartet.
   Gerendert wird die Seite von `watch-dashboard.js`; `watch.js` stellt dafür
   `window.App.watchUi` bereit (`api` mit Session-Epoch, Fehler aus
-  `App.httpError`; `requestWatchList`/`receiveWatchList`,
-  `requireAccount`, `onWatchPagePath`, `smoothHeight` für den Login-Dialog in
+  `App.httpError`; `requestWatchList`,
+  `requireAccount`, `smoothHeight` für den Login-Dialog in
   `firebase.js`) und ruft `window.App.watchDashboard.render()`.
   **Telegram-Kopplung** (J19, `watch-telegram.js`, kommt mit der Seite): eine Kopplung pro Seite (`connectTelegram`,
   `onTelegramStatus`, `cancelTelegramPairing`), „Waiting for Telegram…“ +
@@ -6353,7 +6353,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Auftrag hier und dort eingeschaltet ist (`twiceText`). `forget(device, chat)` ruft `connect-chats.js`, wenn
   ein Chat gelöscht wurde.
 - **`plan-tasks.js`** — `App.planTasks.{control, card, targets, runNow, pause,
-  resume, remove, openRun, takeable, takenText, offText, runText, repeats, scheduleOf, scheduleText}`: Aufgaben, die
+  resume, confirm, remove, openRun, takeable, takenText, problemText, runText, repeats, scheduleOf, scheduleText}`: Aufgaben, die
   das eigene Abo zu festen Zeiten auf dem Computer des Nutzers erledigt
   (docs/connect.md, „Über das eigene Abo planen“). Bei gleich gebliebenem
   Datum und gleicher Minute übernimmt der Editor den exakten Einzeltermin.
@@ -12179,7 +12179,7 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   `tests/e2e/test_sidebar_projects_frontend.py`, `tests/e2e/test_chat_projects.py`.
 - **Seite Projekte** (`static/js/projects-page.js`, `App.projectsPage`, Gruppe `tasks`, `/app/projects`, `#projectsPage`,
   `body.is-projects-view`; Aussehen `tasks.css`). Kacheln für beide Arten von Projekten, zwei je Zeile am Mac, eine am Handy, in einer Zeile gleich hoch, die ganze Kachel ein Knopf;
-  „New project“ (`#projectsPageNew`) steht als Knopf neben der Überschrift. Oben der Name in einer Zeile (bei zwei gleichen dahinter leise `hint`) und das Zeichen des Projekts aus `stateOf(id)`: Punkt, Ring oder grüner Haken bis zum Öffnen.
+  „New project“ (`#projectsPageNew`) steht als Knopf neben der Überschrift. Oben der Name in einer Zeile (bei zwei gleichen dahinter leise `hint`) und das Zeichen des Projekts aus `standsAt(id)`: Punkt, Ring oder grüner Haken bis zum Öffnen, und ein Punkt („Änderungen warten“), solange Änderungen fertiger Aufgaben auf die Übernahme warten.
   Darunter bis zu drei Aufgaben (`inside()`): was jemanden braucht, was arbeitet, was wartet, zuletzt Beendetes. Ihre Zeichen stehen still; nur der Ring des Projekts dreht sich. Der Projektchat steht nur dann darunter, wenn er selbst jemanden braucht.
   Ohne Aufgaben sagt eine Zeile, wie das Projekt steht (`alone()`). „+ 4 more“ nennt nur dann eine Zahl, wenn kein Chat des Projekts fehlen kann (`knowsAll()`): `bookmarkUi.reaches()` und `connectChats.reaches(device)` sagen, bis zu welcher Zeit die Listen vollständig sind, das muss vor dem Anfang des Projekts liegen, und jeder zugeordnete Chat eines Rechners (`placed()`) muss da sein. Sonst heißt es „+ more“.
   Ausgenommen ist ein Chat bei consens, der zuletzt vor dem Anfang des Projekts benutzt und später hineingeschoben wurde: Er fehlt in der Zahl, bis seine Seite der Liste da ist. Eine Kachel wird nie niedriger, solange die Seite offen ist (`--lines`). Nach einem Start hält sie den Platz für Chats frei, die ein Rechner gleich nennt (`awaited()`, Anzahl aus `placed()`). Vorgelesen wird sie als Name und Stand, die Aufgaben sind ihre Beschreibung (`aria-describedby`).
@@ -12256,12 +12256,15 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   hier benutzt; als gesehen gilt seine Antwort erst, wenn er offen ist. In der iPhone-App gehört die Seite zu „History“ (`native-navigation.js`), ihre Leiste steht
   darunter und das Feld darüber (`--native-foot`); beim Tippen weicht „…“ dem Knopf, der die Tastatur schließt.
   Die Zeilen zeichnet `static/js/task-rows.js` (`App.taskRows.list(…, {state, signed, below})`; dort auch die Statuswörter `word`, die eine Zeile für alle `counter` und `tally`,
-  `given`, wie eine verteilte Aufgabe steht, und `swap`, das ein Wort weich durch ein anderes ersetzt). Neue Zeilen kommen gestaffelt, Zeichen und Wörter blenden um, alles mit den Dauern von `App.motion`
+  `given`, wie eine verteilte Aufgabe steht, `left(id)`, ob ihre Änderungen nur in der Kopie liegen (`task.left`, [Vertrag](connect.md#koordinierender-chat)), `changes`, der Knopf „Änderungen warten“ dorthin, und `swap`, das ein Wort weich durch ein anderes ersetzt). Neue Zeilen kommen gestaffelt, Zeichen und Wörter blenden um, alles mit den Dauern von `App.motion`
   und ohne Bewegung, wenn die abgeschaltet ist. Welche Chats dazugehören, sagt
   `App.chatProjects.chatsOf(id)` aus dem, was `chat-list.js` zuletzt an `arrange` gab (Ereignis `consensio:projects`).
   **Projektchat** ([Vertrag](connect.md#koordinierender-chat)) liest im Projekt und schreibt in seinem eigenen Ordner.
   `Runs.opened` erlaubt dort nur abgesperrte Claude-Befehle (`confined`). ChatGPT erhält das an das Projekt gebundene
   `read_file`. Änderungen gehen an `start_chat`, `merge_chat` erfordert auch mit Full Auto eine eigene Zustimmung.
+  `Coordination.start` bindet Aufgaben an die Kopie (`isolated`). Die gesonderte Projektfreigabe
+  `Access.setOriginal` gilt ab dem Start der Aufgabe und wird bei der Übernahme erneut geprüft.
+  `Letters.permitted` prüft dieselbe Entscheidung bei Aufträgen an andere Chats im Original.
   Der Einstieg über `leadOf(id)` ist der zuletzt benutzte Chat des Projekts mit
   `coordinates`. Gibt es keinen, beginnt `startLead(id)` einen neuen Chat und merkt ihn vor; `leads()` sagt `agent-chat.js`, ob die nächste
   Nachricht ihn dazu macht (`config.coordinates` → `coordinates: true`). Das gilt nur, solange ein Modell eines Rechners mit der
@@ -12269,6 +12272,8 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   ohne ihn beginnt das Feld einen gewöhnlichen Chat. Der neue Chat zählt vom ersten Augenblick an zum Projekt (`beginning(row)`, aus der Zeile des Laufs), nicht erst, wenn er gespeichert ist; eine Aufgabe zählt zum Projekt ihres Auftraggebers, bis der Server ihr `project_id` nennt (`besideGiver` in `chat-list.js`).
   **Unter der Antwort** im Projektchat steht für die Aufgaben dieser Nachricht eine Zeile (`static/js/order-tasks.js`, `App.orderTasks.under`, gerufen von
   `connect-access.js`, am Ende dessen, was `answerTail` kennt: `body._order`): „Working on 3 things“, danach „3 things done“. Ein Klick öffnet darunter jede Aufgabe in der Reihenfolge ihres Beginns.
+  Wartet bei einer etwas auf die Übernahme, stehen die Zeilen von selbst offen (`stands`), und auch die Zeile „„X“ ist fertig“ hat den Knopf (`letters()`). Er führt über `connectPanel.openChanges(chat)` in den Chat der Aufgabe und öffnet dort die Liste der Dateien, sobald ihr Rechner sie genannt hat.
+  Derselbe Knopf steht auf „Aufgaben“, in der Leiste des Projekts, am Ergebnis auf der Projektseite und auf der Kachel (dort zur neuesten Aufgabe).
   Welche dazugehören, sagen die Einträge der Chatliste (`task.serves`) und der Turn (`tasks`), nie der Text der Antwort. Die Zeile kommt erst nach dem letzten Wort der Antwort.
   Oberhalb des Gelesenen rückt die Seite mit (`chatScroll.preserveAbove`). Die Gruppe `tasks` lädt schon, wenn ein Projektchat geöffnet wird.
   Zurückkommende Ergebnisse sind Zeilen ohne Blase (`letterLine`, [connect.md](connect.md#chats-schreiben-sich)).
@@ -14617,9 +14622,11 @@ getrimmt, leer = keine; `reviewer-instructions.js` hält das Feld
 (`AgentRequest.reviewer_instructions`), Watch-Läufe lesen ihn mit `reviewers`;
 nur der Systemprompt der Prüfer enthält ihn, der Agent sieht und ändert ihn
 nie; siehe „Anweisung an die Prüfer“ in §4),
-`plan_check_explained` (keine Wahl, steht nicht in Settings: `plan-review.js` setzt sie
-nach der ersten fertigen Gegenprüfung durch consens-Modelle, danach bleibt der Satz unter
-dem Knopf weg),
+`plan_check_confirmed` (ausdrückliche Zustimmung zu allen automatischen
+Prüfungen), `plan_check_read` (Hinweis bei einem einzelnen Start gelesen; gibt wie
+`plan_check_explained`, das nur noch der Server für offene Tabs annimmt, keine
+automatische Prüfung frei), `plan_check_tasks` (bis zu 100 IDs geplanter Aufgaben,
+die consens auch ohne `plan_check_confirmed` prüfen darf, die neueste zuerst),
 `plan_offer` (`{days: 1..3, last}`: an wie vielen Tagen das Angebot des eigenen
 Abos unter dem leeren Kontingent stand), `plan_wish` (`{day, opened, scope?}` mit optionaler Abo-Wahl: der Tag, an
 dem jemand die Einrichtung am Handy wollte; `opened`, sobald sie sich am Computer
@@ -14692,7 +14699,9 @@ Abmelden und nach einer Kontolöschung. Regeln beim Laden (`adopt`):
   wenn die eigene, unbestätigte Anfrage schon angekommen war).
 - Ein Konto ohne Einstellungen (`revision` 0) bekommt die Werte dieses
   Browsers — außer sie gehören laut Sync-Datensatz einem anderen Konto (dann
-  Defaults).
+  Defaults). Ändert jemand vor der ersten Antwort etwas, wechselt `owner` schon
+  damit; `foreign` hält im Datensatz fest, dass bis zur Antwort nur die Namen in
+  `pending` zu diesem Konto gehören, auch nach einem Neuladen.
 - Der erste Abgleich eines Browsers überhaupt (Marke
   `consensio.settingsSeeded` fehlt, kein eigener Sync-Datensatz) füllt
   Einstellungen, die das Konto noch nicht hat, mit den Werten des Browsers;
@@ -14975,7 +14984,7 @@ angeboten wird er nur, solange das Element nutzbar ist. Rechte, Gäste, Handy un
 Compare brauchen deshalb hier keine eigene Regel. Ein neues Feature trägt sich
 mit `App.commands.add({...})` ein und steht damit in Palette, `/`-Menü und
 Kürzelübersicht. Tasten: ⌘/Strg+K Palette, ⇧⌘O neuer Chat, ⇧⌘S Seitenleiste,
-⌘, Einstellungen, ⌘/ Übersicht (`#shortcutsDialog`), ⇧Esc Nachrichtenfeld, ⌥/Alt+↑ und ↓
+⌘, Einstellungen, ⌘/ Übersicht (`#shortcutsDialog`, `shortcuts.js`, `later`: `shortcuts`), ⇧Esc Nachrichtenfeld, ⌥/Alt+↑ und ↓
 voriger und nächster Chat (`App.chatList.openNeighbour`; ⇧⌘[ und ] wechseln im Browser
 den Tab, in einer Nachricht mit Text bewegt ⌥+Pfeil den Cursor), ⌥⇧/Alt+Umschalt+↓ der nächste Chat auf
 einem eigenen Rechner, der wartet (Frage, dann gescheitert, dann ungelesene Antwort; `App.connectTasks.all()`), Esc hält
@@ -15631,14 +15640,50 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   gleich. Ein Programm von früher übergeht in `welcome` einen Anbieter, den es nicht kennt.
 - Anbieterstatus (`connect/providers/index.mjs`, `connect_state.providers_of`) enthält den Pfad von
   Claude Code oder Gemini nur auf der offenen Leitung des eigenen Kontos. `connect._note_seen` entfernt
-  ihn sowie `target`, `sign_in` und `pending` vor dem Speichern. Bei `limited` zählt `resets_at` in Unix-Millisekunden, beim ChatGPT-Download
+  ihn sowie `target` und `pending` vor dem Speichern. Nur bei `sign_in_check: 1` aus
+  `connect/link.mjs` bleibt die gerätebezogene Kennung `sign_in` für die Offline-Warteschlange erhalten. Bei `limited` zählt `resets_at` in Unix-Millisekunden, beim ChatGPT-Download
   nennt `download_mb` die ungefähre Größe. Nach der Anmeldung kommen Status und Modellliste gemeinsam.
   `App.chatGPTBusy` sperrt den Kontowechsel beim Start und direkt vor dem Speichern bei laufender Arbeit.
   Ab `installs: 4` leitet `connect_paths` die Aufträge unter `/connect/d/{device}` an `connect/api.mjs` weiter.
   `POST /providers/chatgpt/login` steuert mit `start`, `reopen` und `cancel` einen einzelnen Versuch
-  (`pending`), während der aktive Zugang weiter für Nachrichten und Limits gilt.
+  (`pending` mit optionalem `downloading`), während der aktive Zugang weiter für Nachrichten und Limits gilt.
+  `query-send.js` hält die Geräteliste beim Klick fest. `agent-chat.js` und `connect-outbox.js`
+  behalten die gezeigten Konten (`connect.signIn`: ChatGPT-Anmeldung und Claude-Konto) als `sign_in` auch bei
+  verzögertem Versand. `connect.js` sendet sie im Nachrichtenkörper vor der Signatur. Das
+  Programm (`recheck`, `unlike` in `connect/providers/index.mjs`), für ältere ohne `sign_in_check` das Relay
+  (`_other_account`), weist Abweichungen vor Beginn mit
+  `<anbieter>_account_changed` oder `<anbieter>_account_new` zurück. `_save` hält neue Konten auch nach kurzem
+  Aufwachen fest. `connect-fix.js` schickt `sign_in` beim Einschalten der automatischen Reparatur mit, `fixChecks` vergleicht. Die Seite lädt den Stand neu (`connect.heard`),
+  nennt Anbieter und Grund und stellt den Entwurf wieder her.
+  `connect.fetch` bestimmt bei Antwortwahl und Kürzen das Konto vor der Autorisierung.
+  `agreed.mjs` hält die bestätigten Helferkonten für `planned.mjs` und `later.mjs` fest.
+  Automatische Fortsetzungen übernehmen die ursprüngliche Zuordnung.
+  `runs.mjs` prüft sie vor dem Helferstart. Ohne Bestätigung bleibt die Hauptaufgabe erhalten.
+  Bei `claude_models_unconfirmed` bleibt die bestätigte Anmeldung sichtbar, der Dialog
+  fragt über `POST /providers/claude/check` erneut nach den Modellen und nennt das Ergebnis.
+  Nachrichten lehnt `Providers.refusal` mit diesem Code ab, `planned.mjs` und `later.mjs` warten damit.
+  `connect-archive.js` lädt die asynchronen Archivzugriffe mit `connect-archive-work` bei Bedarf.
+  Benutzer und Sitzung stehen vor dem Nachladen fest.
   Bei Abbruch entwertet `Providers.cancelLogin` den Versuch auch im lokalen Listener.
-  `POST /providers/claude/check` aktualisiert den lokalen Stand ohne Anmeldeauftrag. `siwc.mjs` prüft Berechtigung und
+  `POST /providers/claude/check` aktualisiert den lokalen Stand ohne Anmeldeauftrag.
+  `connect/link.mjs` meldet `installs: 5`, wenn das Programm ein Terminal öffnen kann.
+  `connect-setup.js` sendet auf Klick ein signiertes `POST /providers/claude/login` ohne Argumente.
+  `connect/api.mjs` prüft Freigabe und Signatur. `ClaudeSignIn` in `connect/claude_window.mjs`
+  prüft den vom lokalen `RealClaude` ermittelten Pfad und den abgemeldeten Zustand erneut.
+  Die Sitzungsprüfung läuft unmittelbar vor dem Öffnen. `locked` und `computer_busy` führen
+  zum erneuten Versuch auf dem benannten Rechner. `connect/local_prompt.mjs` reserviert
+  `paths.computer/prompt.json` unter derselben Dateisperre für interaktive Fenster
+  (positive Prozessnummer) und Computerbedienung (negative Prozessnummer).
+  `ComputerTools.turn` hält die Reservierung über alle Schritte, `Computer.ask` und
+  `Computer.open` auch bei Einzelaufrufen. Die nativen Helfer beachten aktive Fenster.
+  `connect/cli.mjs --claude-terminal` liest aus dem privaten Startordner nur Programmpfad,
+  Sprache und Elternprozess. Das unveränderte `claude auth login` läuft mit eigenen Terminalkanälen. Kein Fensterinhalt
+  wird an Connect geleitet. Der Helfer überwacht das Programmende. Der Dienst fragt danach
+  den Anmeldestatus frisch ab. Bis zur Bestätigung trägt der abgemeldete Claude-Status `attempt: {at, window}`
+  (`ClaudeSignIn.attempt`, gesetzt in `Providers.set`, geprüft in `connect_state.py`): was aus dem letzten Start
+  wurde. Danach richtet sich `claudeWindow()` in `connect-setup.js`, in jedem Tab und nach dem Neuladen.
+  Ältere Programme behalten die Terminalzeile.
+  `siwc.mjs` prüft Berechtigung und
   Modellzugriff vor dem atomaren Wechsel der Registrierung. Tokenhilfe und Websuche bleiben an die
   Registrierung der Sitzung gebunden. `refresh.lock` nennt Prozessnummer,
   Zugriffskennung und, soweit lesbar, Prozessstart und Systemsitzung.
@@ -15651,7 +15696,7 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Die erste Statusabfrage und die Abmeldung entfernen unter der Sperre inaktive
   eigene Registrierungsdateien. `profile` hält die Identität neuer Anmeldungen
   getrennt von Altfreigaben. Der lokale Kontoschlüssel trennt Benutzer und Workspaces auch
-  für `agreed.mjs`, `balancer.mjs` und den Verbrauch. Ohne eindeutige Zuordnung zählt die einzelne
+  für `agreed.mjs`, `balancer.mjs` und den Verbrauch. `Providers.remember` sichert Zeitfenster und lokale Sperrfrist je Workspace in `usage.json`. Ohne eindeutige Zuordnung zählt die einzelne
   Registrierung. Bei alten ChatGPT-Anmeldungen ohne `subscription` trennt `limits.js`
   die Rechner. Codex 0.179.0 meldet bei `account/read` keine Workspace-ID.
   Der zusätzliche Abruf liefert dann keinen Messwert. Schritt 4, Modellwähler
@@ -15745,7 +15790,10 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   `AccessWindow` in `connect/desktop.mjs` beendet eine von der Seite angeforderte
   Auswahl nach zwei Minuten über `Access.unanswered`. Die lokale `access_request`
   ordnet Entscheidung und Schließen genau einem Versuch zu.
-  Auf dem Mac gibt es weitere Systemfenster für Ordner und Geräte. `test_connect_shapes.py` hält beide Routenlisten gleich.
+  `local` meldet die nächste Fragezeit, die Ordnerwahl und ob Antworten mit
+  Ordnerzugriff laufen. `what: "restrict"` schränkt direkt auf `own` ein.
+  `folder_window.mjs` nutzt über `pair_window.mjs` NSOpenPanel bzw. IFileDialog.
+  Auf dem Mac gibt es ein weiteres Systemfenster für Geräte. `test_connect_shapes.py` hält beide Routenlisten gleich.
 - **Inhalte nie in Speicher, Logs oder Ausnahmen**: `LineError` trägt nur einen Code,
   `observability.OAuthAccessFilter` kürzt `/connect/d/…` im Zugriffslog, der
   Dateiname reist in `X-File-Name`. `test_nothing_that_passes_is_stored_or_logged`
@@ -15783,7 +15831,8 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   `model-picker.js` die wirksame Stufe als eigene Zeile im Modellmenü und bei der
   Prüferwahl. Die Unterseite `checker-depth:<Ausgangsansicht>` erklärt alle verfügbaren
   Stufen und führt zur aufrufenden Zeile zurück. `planChecker.view()` liefert dem Composer
-  den Text zur wirksamen Stufe. „Live-Prüfung“ benennt die Auswahl. Erst die
+  den Text zur wirksamen Stufe und ausgeschaltet mit `apart` den Satz, dass geplante
+  Aufgaben ihren eigenen Prüfer behalten (am Schalter im Menü, auch auf dem iPhone). „Live-Prüfung“ benennt die Auswahl. Erst die
   Prüfnachricht nennt den Zeitpunkt der Übergabe. `review-message.js` kombiniert
   `live_review` mit `feedback.findings[].delivered`, wenn sowohl während der Arbeit
   als auch nach der Antwort Hinweise übergeben wurden. Auf dem iPhone liefert `nativeModelMenu` dieselben
@@ -15820,7 +15869,14 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Inhalts. `reviewer_ids` lässt die Modellfamilie der Antwort weg und füllt ohne eigene
   Auswahl auf `DEFAULT_REVIEWERS` (zwei Hersteller, Gemini zuerst, nie Premium) auf; das
   Standard-Preset gilt nicht als Auswahl, `plan-review.js` lässt `comparison_models` dann
-  weg. Kontolöschung: `drop_account`. Tests: `tests/test_connect_review.py`, ohne Modellaufruf.
+  weg. `GET /agent/connect` liefert mit den Standardfamilien `review_status` je antwortendem
+  Abo (`review_options`). `disabled` gilt für jede Auswahl, `busy` und `unavailable` für die
+  Standardauswahl. Der Start prüft den Zugang, die konkrete Besetzung und die bereits
+  bekannten Wartezeiten erneut vor der Buchung. Offene Tabs erhalten weiterhin
+  bekannte Fehlercodes. `review_code` unterscheidet zusätzlich fehlenden Zugang
+  und fehlende Standardmodelle. `connect.js` aktualisiert die gemeinsame
+  Rechnerliste bei Auslastung und fehlender Verfügbarkeit. Kontolöschung über `drop_account`.
+  Tests in `tests/test_connect_review.py` ohne Modellaufruf.
 - Modelle von consens als Helfer (`connect_helpers.py`, eine Instanz `connect_helpers`):
   `routers/connect.py _allow_helpers` liest `consens_models` aus `POST /agent`, prüft
   Zustimmung und Stufe und legt mit `allow` die Erlaubnis für diese eine Antwort an; ohne sie
@@ -15892,11 +15948,25 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   `read` (nur bekannte Felder) und gibt ihm `plan_chat` mit; `agent-chat.js` und
   `thread-history.js` rufen vor dem Zeichnen `sync(turn)` und nach „Kopieren“
   `attach(body, turn, {eligible})`. `sync` setzt `turn.agent_review` nur, wenn es etwas
-  zu zeigen gibt. Der Pfeil am Knopf (`chooser`, nur wenn `wayOf` mindestens zwei Wege findet) öffnet
-  `App.planCheckMenu` (`static/js/plan-check-menu.js`, eigene `later`-Gruppe): Die Zeilen kommen aus
-  `App.planChecker.byHand`, gestartet wird in `plan-review.js` (`start`), die Kontowahl bleibt unberührt.
+  zu zeigen gibt. Bei mindestens zwei verfügbaren Prüfern öffnet der Pfeil
+  `App.planCheckMenu` (`static/js/plan-check-menu.js`, eigene `later`-Gruppe).
+  `App.planChecker.reviewer` entscheidet für die manuelle Wahl (`byHand`), die
+  Anzeige der Automatik (`sources`), die Nachricht (`wish`) und den automatischen
+  Start (`finished`) anhand von Rechner, Anbieter, Modellen und Kontingent.
+  `offer` wählt daraus die beschriftete Aktion, auch wenn nur ein eigenes Abo
+  bereit ist. Bei Abo-Prüfungen muss auch der Verfasser angemeldet sein.
   Beide Menüebenen zeigen vor dem Start `App.planReview.notice` auch bei bestehender Kontoeinstellung.
-  Der Knopf liest beim Klick das aktuell gewählte Modell des angezeigten Anbieters.
+  Fehlt die Bestätigung, bietet `finished` die Prüfung per Klick an.
+  Der Hauptknopf verweist über `aria-describedby` auf den sichtbaren Hinweis.
+  `order-tasks.js` und `tasks.css` lassen die Zeile mit einer aktiven Prüfaktion
+  beim Einklappen abgeschlossener Unteraufgaben sichtbar.
+  `finished` hält die vorgesehene Prüfung in `check.requested` fest. Nach einer
+  Absage verhindert `check.tried` weitere automatische Starts für diese geplante
+  Antwort. Sobald ein Prüfer bereit ist, kann man ihn per Klick wählen.
+  Bei geplanten Aufgaben speichert `wish` mit `scheduled` die Wahl auch während einer
+  Wartezeit. `check.pick` bleibt bei dieser Antwort auf ihrem Rechner.
+  `drawModels` und `drawLineup` ändern weder die Automatik noch die Kontowahl.
+  Der Platz für den Bericht und das Scrollen folgen erst nach Annahme der Anfrage.
   Bei `failed` bevorzugt `offer` den bisherigen Prüfer und sein Modell, sofern verfügbar.
   Erst ein Klick fragt mit neuer Anfragekennung am selben Turn erneut an.
   Der Weg über `…/turns/{turn}/review` prüft die gespeicherte Antwort samt Chat.
@@ -15906,15 +15976,17 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   `tell_agent`. In Connect prüft `api.mjs reviewOptions` beide Wünsche derselben Anfrage
   mit einer gemeinsamen Freigabe. Die Bestätigung gilt nur für diese Anfrage.
   Unter der Zeile steht die Nachricht des Prüfers: `App.reviewMessage`
-  (`static/js/review-message.js`, `static/css/review-message.css`) zeichnet Grund oder
+  (`static/js/review-message.js`, `static/css/review-message.css`) zeichnet das
   Urteil (den Lauf zeigt der Knopf, `progress` in `plan-review.js`) und liefert den Text zum Übergeben, Zitieren und Kopieren; wann sie steht, entscheidet
   `messageOf` in `plan-review.js`. Ihr Platz ist direkt nach der Zeile der Antwort, Karten anderer
   Module (`plan-tasks.js`, `agent-memory.js`) stehen dahinter. Nur eine ausdrückliche Ablehnung (`refused`) nimmt eine Prüfung
   zurück, jeder Stand von consens läuft durch `arrived` (ein fertiger wird abgelegt),
-  `startConsens` hält die Auswahl vor dem Warten fest, und
-  ein Nachsehen beim Rechner liest nur (`saved`). Der einmalige Hinweis zur
-  Gegenprüfung endet oberhalb des Verlaufs am Eingabefeld. Wenn
-  der Hinweis verschwindet, behält die Antwort seinen Platz unsichtbar und
+  `start` hält die Auswahl vor dem Warten fest, und
+  ein Nachsehen beim Rechner liest nur (`saved`). Ein einziger Absatz direkt unter der Zeile
+  nennt entweder die Weitergabe (`.plan-check-hint`) oder den Grund einer Absage
+  (`.plan-check-words`). Eine Absage gibt den Platz für das Prüfergebnis frei.
+  Wenn die erste erfolgreiche Prüfung an einer anderen Antwort den Hinweis
+  ausblendet, behält die aktuelle Antwort seinen Platz unsichtbar und
   inaktiv (`.plan-check-space`), damit das Seitenende stehen bleibt. Für das
   Neuladen im selben Tab merkt sich `sessionStorage["plan-check-hint-turn"]`
   nur die betroffene Turn-ID. Im Verlauf entfällt dieser Platz. Tests:
@@ -16023,6 +16095,7 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   der Uploads. Stimmen bei gleicher Anfragekennung die Inhalte nicht überein, antworten
   Connect und `POST /agent` mit 409 und `request_conflict`. Der Text bleibt zur Bearbeitung
   erhalten. Nur der Tab, der den Eintrag entfernt, meldet die Zustellung.
+  Der erste Auftrag behält `coordinates` und die Einzelwahl auch beim Bearbeiten eines wartenden Entwurfs.
   Nachrichten mit bekannter und unbekannter Zugriffsstufe bleiben getrennt. Fehlt beim
   Schreiben in einem bestehenden Chat die Stufe (etwa nach dem Öffnen einer lokalen Kopie),
   sendet die Outbox auf Rechnern mit Zugriffsstufen nur bei bestätigtem `own` ohne Full Auto.
@@ -16067,7 +16140,10 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   fragt der Dialog Connect nach dem Stand. Ältere Programme liefern nur die letzte Meldung.
   Bei `pending` lädt `connect.js` den Dialogcode auch für den Kontohinweis im Chat nach.
   Der startende Tab meldet seinen Abbruch beim Schließen und mit `pagehide`. Nach einem Neuladen
-  kann er denselben Wechsel anhand der gemerkten Kennung beenden. Ein einzelner bekannter
+  gleicht er bei der ersten Geräteliste auch einen verzögerten Start und die erste Anmeldung ab.
+  „Im Chat weiterschreiben“ lässt den Versuch offen. Der Hinweis am Chat bietet den Abbruch an.
+  `flow.claudeCheck` übersteht einen neu gezeichneten Dialog. `claude_plan_unknown` bezeichnet einen
+  angemeldeten Nutzer, dessen Abo Connect nicht bestätigen kann. Ein einzelner bekannter
   Rechner bleibt beim Aufruf für ein Abo auch offline das Ziel, bis jemand einen anderen wählt.
   Rückmeldungen gelten nur für den laufenden Dialog und den gewählten Rechner.
   Bei `#connect` mit bekannten Computern, mehreren möglichen Zielen und neu
@@ -16088,8 +16164,9 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Freiwillige Updates prüfen am selben Computer auch `availableVersion`.
   Der Worker übermittelt den Rückfall im optionalen `hello.update`. Nur die laufende
   `Line.rollback` hält ihn vor. `GET /agent/connect` zeigt ihn einen Tag lang an.
-  `connect-details.js` teilt die Anbietertexte und die Bestätigung für den
-  ChatGPT-Kontowechsel zwischen Einrichtung und Diagnose. Verschwindet ein
+  `connect-details.js` teilt die Anbietertexte zwischen Seite, Einrichtung und
+  Diagnose; die Bestätigung für den ChatGPT-Kontowechsel kommt mit
+  `connect-setup.js` und gilt auch in der Diagnose. Verschwindet ein
   Rechner während `awaiting: "access"`, bietet der Dialog eine neue Kopplung an.
   Der Dialog leitet seine vier Schritte aus Abo-Auswahl (`flow.scope`),
   Kopplung, Zugriff und verfügbaren Modellen ab. `flow.plan` bestimmt das
@@ -16103,7 +16180,8 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Downloadzeit auch ohne geladenen Dialog (`plan-offer.js`). Offene ChatGPT-
   Wechsel hält `consensio.connectSwitch.v1` im Tab pro Konto und Gerät mit
   Zeitpunkt, bisheriger Abo-Kennung und Anmeldekennung, ohne Mailadresse oder Code.
-  `sign_in` identifiziert die Registrierung auch nach Neuladen und fehlt in Firestore.
+  Eine Sperre je Versuch über die Web Locks API unterscheidet den startenden Tab von einer Kopie.
+  `instance` aus dem Hello gilt für die Programmlaufzeit. Ein Neustart beendet das Warten.
   Eine neue Anmeldung löst den offenen Wechsel auch bei gleichem Abo auf.
   Beim ausdrücklichen Behalten merkt sich der Tab nur den Zeitpunkt des quittierten
   Versuchs. Eine weitere Ablehnung wird wieder angezeigt.
@@ -16213,12 +16291,19 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Für die lokale Anfrage (`askThere`) und schnelle Antworten (`hurry`) lädt
   `App.connectAccess` über `App.connectApprove` die Gruppe `connect-setup`.
   Beide prüfen nach dem Laden, ob das Konto noch mit diesem Computer verbunden ist.
-  [Full Auto](connect.md#full-auto) kommt von `Access.fullAuto` (`GET /access`, `full_auto`), bei „Ganzer Computer“
-  aus der bestätigten Wahl, bei „Deine Ordner“ nach ausdrücklicher Bestätigung im Zugriffsfenster.
-  `POST /access/auto` schaltet aus oder bittet darum, die Auswahl zu öffnen. `connect-access.js` übermittelt `project.follow_auto` in der unterschriebenen
-  Nachricht. `Runs.auto` prüft die Bindung bei jeder Anfrage, auch für Helfer und geplante Aufgaben.
+  [Full Auto](connect.md#full-auto) gilt nach lokaler Bestätigung (`consent: 2`) für diese Verbindung. Bei `own` bleibt Full Auto aus.
+  An einem Server, dessen `welcome` kein `accounts: true` nennt, ruht es (`runs.mjs rest`, Tests `way_back.test.mjs`).
+  `GET /access` meldet `full_auto`, `needs_consent`, `access_window` und `originals`. Einstellungen → Verbindungen
+  und (+) → Full Auto in `connect-place.js` öffnen die Wahl am Computer mit `POST /access/ask`.
+  Die native Menüzeile `connectPlace.nativeRow` und die Zweigauswahl laden mit dem Menü. Bis dahin liefern
+  `nativeRow` und `branch` jeweils `null`. Beim Abmelden leert `reset` die Liste der Zweige.
+  Bei `needs_consent` öffnet `attachAutoOption` aus (+) die Auswahl direkt. `access_window` meldet auch
+  Abbruch und Zeitablauf aus der Desktop-App. Bei offenem Fenster verfolgen andere Seiten die Entscheidung mit. Die Stufenwahl öffnet bei Vollzugriff direkt die Bestätigung.
+  `POST /access/auto` schaltet nur aus. `POST /access/folders/{id}/original` setzt die eigene Projektwahl.
+  `connect-access.js` übermittelt `project.follow_auto` mit der unterschriebenen Nachricht.
+  `Runs.rights` bestimmt die Stufe für Anbieter und Dienste, `Runs.freeIn` prüft die Bindung pro Auftrag.
   `setAuto` im Menü und `autoAt` an einer Rückfrage setzen die einzelne Wahl (`project.auto` oder `auto_off`).
-  Ohne `full_auto` gilt das Protokoll für ältere Programme.
+  Ohne `consent: 2` gilt das Protokoll für ältere Programme.
 - `connect-key.js` (`App.connectKey`): der Schlüssel dieses Browsers, einer je Konto,
   nicht auslesbar, in IndexedDB `consens-connect`; ohne IndexedDB hält er so lange wie
   die Seite (`lasting: false`). `sent` unterschreibt und wiederholt höchstens einmal, mit
@@ -16861,7 +16946,9 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `state: "branch"`, und `Projects.merge` (`POST …/copy/merge`, Werkzeug `merge_chat`) mergt nach einer Rückfrage
   ([Vertrag](connect.md#mergen)). `Trees.from` holt vor dem Anlegen den Stand des Servers, `Trees.branches` nennt die Auswahl
   für „Beginnt mit“. `setup.mjs` (`Setups`, gerufen von `Runs.setUp`) führt den Setup-Befehl des Projekts in der Shell des Nutzers aus, einmal je Worktree (`Copies.fresh`)
-  ([Vertrag](connect.md#setup-befehl)). `parting`/`abandoned` räumen Worktrees gelöschter Chats.
+  ([Vertrag](connect.md#setup-befehl)). Bei `setup_commands` zeigt `project-menu.js` über das signierte
+  `POST /access/folders/{folder}/setups` die Freigaben an. `remove` widerruft eine davon.
+  `parting`/`abandoned` räumen Worktrees gelöschter Chats.
   `Copies.leftOut` lässt in allen anderen Kopien große ignorierte Ordner weg (`copy.left`).
   `clone.mjs` ruft auf dem Mac `clonefile` auf. Die Arbeitskopie übernimmt ganze Einträge und
   steigt nur dort ab, wo darin etwas draußen bleibt,
@@ -17123,6 +17210,8 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   oder gibt ihren Platz ohne die Wartefrist für laufende Modellaufrufe frei. Ab `Runs.dispatch`
   bleibt der laufende Auftrag auch vor der ersten Rückmeldung des Anbieters bestehen.
   `Planned.shown` ordnet Rückfragen des jüngsten Laufs über dessen Chat und Turn-ID zu.
+  `Planned.lacking` nennt den Anbieter, dessen Helfer die Aufgabe ohne bestätigtes Konto nicht nutzen kann;
+  `strayed` merkt ihn am Lauf (`unconfirmed`), `ended` meldet ihn einmal (`news.mjs`, `helper`).
   Nach einem Ordnerwechsel verweist die Liste bis zum Abschluss dieses Laufs noch auf seinen
   Chat. Die Projektanweisungen bleiben an den Chat der Aufgabe gebunden. Die Zuordnung prüft
   `tests/connect/planned_switch.test.mjs`.
@@ -17249,6 +17338,38 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   eigene Muster dafür verbietet `tests/connect/catalog.test.mjs`. Was eine Antwort darf, steht nicht dort,
   sondern in `policy.mjs`: Ohne gemessene Sandbox fragt bei jedem Anbieter jeder Befehl, außer der Chat darf
   den ganzen Computer.
+  `claudeModels` behält den Alias aus `ModelInfo.value` und benennt die Version nach
+  `resolvedModel` (`frames.mjs claudeName`, einschließlich 1M). Bei fehlender Version
+  prüft `Providers.look` die Liste einmal früh nach. `Providers.set` meldet die
+  Änderung über `same_states` und `consensio:computer-changed` auch der offenen Seite.
+  `RealClaude.look` vergleicht Konto und Abo-Art mit `initialize` und prüft
+  über `ClaudeAccount.confirms` den Anmeldestand vor und nach dem Abruf.
+  `Providers.entry` ordnet übernommene Läufe und Aufgaben nur mit aktueller Liste zu.
+  `plan-tasks.js` übernimmt bei `exact_models` eine feste Claude-Kennung als
+  `model_id`. `taken_model` hält die Quelle fest. Für ältere Seiten merkt sich
+  `Schedules.read` das Original zur Aufgaben-ID. Bei fehlender oder geänderter
+  Kennung oder uneindeutiger Zuordnung zur festen Version verweigert
+  `Planned.create` die alte Übernahme mit `task_changed`. Aliase bleiben beweglich.
+  `Planned.refusal` prüft die Verfügbarkeit auch nach der Warteschlange.
+  Bei `claude_models_unconfirmed` scheitert der Lauf mit `provider_busy`, die Aufgabe bleibt aktiv.
+  `Planned.ended` lässt bei `model_unavailable` und `signed_out` den nächsten Termin stehen.
+  Erst nach erfolgreicher Übergabe durch `News.tell` merkt sich die Aufgabe
+  in `notified` den jeweiligen Grund bis zum nächsten Erfolg. Die Warteliste
+  für die Wiederverbindung bleibt im Arbeitsspeicher. `Planned.settle` merkt sich das antwortende Modell am Lauf. `plan-schedules.js`
+  und `watch-dashboard.js` zeigen Wechsel und Abweichungen zur festen Auswahl.
+  `textOrigin` in `providers/claude.mjs` führt pro Antwort die Nachweise der
+  erhaltenen Textteile zusammen. `opened.mjs` rechnet bereits aufbewahrte
+  Abschnitte und Absatzwechsel in die Längengrenze ein.
+  `Writer` trennt `agent_settings.selection` und `answered_model`. Erst eine
+  bestätigte Umleitung setzt `rerouted.to`. `answerLabel` und `answerText` in
+  `frames.mjs` sowie `App.answerModel` in `app-text.js` liefern die Namen für Verlauf,
+  Spalten, Helfer, Export und Chatübergabe. Maßgeblich ist `answered_model`.
+  Ohne gemeinsamen Nachweis bleibt die Version offen, auch bei alten
+  Übergaben mit eindeutigem Claude-Namen ohne `model_id`.
+  `CarriedTurn`, `carried_chats.py` und `carried.mjs` erhalten die optionale Kennung. `model-switch.js`
+  unterscheidet einen Versionswechsel von einer
+  nachgereichten Angabe. Tests in `tests/connect/providers.test.mjs`,
+  `tests/js/model-switch.test.mjs` und `tests/e2e/test_claude_model_names.py`.
   Bei `--resume` erkennt `ClaudeSession` die fehlende Aufzeichnung an der genauen
   Meldung zur angeforderten ID in `result.errors` oder als eigene Zeile auf
   `stderr`. Weitere Warnzeilen auf `stderr` sind zulässig. Während `begin`
@@ -17483,6 +17604,9 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   zählt Zuwächse je Tokenart. Am vollständigen Dateiende entfällt die Tabelle,
   beim Speichern verfallen auch ohne Abschluss die Einträge nach 91 Tagen. Codex behält
   beim Archivieren denselben Schlüssel. Erst vollständige Zeilen zählen.
+  Bei Claude mit gemeldetem `[1m]` tragen Stunden- und Tageszeilen hinter der
+  Anfragenzahl die optionale 1. `usage-sums.js` zeigt die Variante getrennt an.
+  Modellkennung für die Preisliste und Positionen aller Beträge bleiben gleich.
   `Spent.look` liefert in `skipped` nur Anzahlen übersprungener Nutzungsmeldungen
   je Stunde und Anbieter. `usage-page.js` filtert wie bei den Summen nach Freigabe.
   `usage-sums.js` begrenzt den Hinweis auf den Zeitraum und führt Meldungen
@@ -17788,7 +17912,7 @@ Verteilung in [`docs/connect.md`](connect.md#einrichten-ohne-terminal-mac-und-wi
   Wäre eine Zugriffsstufe verdeckt, rückt `data-tight` den Inhalt enger: Bei 1280 × 720 bleiben alle drei sichtbar.
   Die Freigabe in `desktop/ui/page.js` begrenzt die Fensterhöhe auf die
   verfügbare Bildschirmhöhe abzüglich 60 Punkten. Bei Platzmangel schrumpfen zuerst
-  das Logo und die Abstände, dann die sichtbare Höhe des Befehls. Bei weniger als
+  das Logo und die Abstände, dann die sichtbare Höhe des Befehls oder der Auswahl. Bei weniger als
   drei lesbaren Befehlszeilen scrollt der gesamte Dialog mit.
   Das Ende eines langen Befehls gibt die Knöpfe an Ort und Stelle frei.
   Bei einer Aktualisierung bleibt der Fokus auf der gewählten Zugriffsstufe.
@@ -17804,7 +17928,21 @@ Verteilung in [`docs/connect.md`](connect.md#einrichten-ohne-terminal-mac-und-wi
   und übergeben die Texte als Daten. `local_prompt.mjs` koordiniert das aktive
   Fenster pro Computer. Die Zugriffswahl nennt das Konto und die gespeicherten
   Ordner aus dem bei `inspect` gelieferten `account_key`. Beim selben Konto
-  führt `checking` zu `kept` oder `unavailable` nach Abfrage des lokalen Dienstes.
+  führt `checking` erst nach Prüfung des lokalen Dienstes zu `kept`. Bei
+  `service_steps` unterscheiden Programm und Seite `busy`, `updating`, `offline`,
+  `repair_failed` und `update`. Ohne diese Angabe bleibt `unavailable` möglich.
+  Ein ausgebliebener Start zählt als `repair_failed`. Nur ein laufender
+  Dienst mit passender Gerätekennung und `online: false` meldet `offline`.
+  Beim Wechsel wartet `cli.mjs` auf das Arbeitsende und die Fensterunterstützung
+  des Dienstes. Unterstützt der Server `deferred`, kann das Programm eine
+  zurückgestellte Aktualisierung so abschließen. Die Wartezeit für dieselbe
+  zurückgenommene Fassung beträgt 24 Stunden, auch nach einem Neustart.
+  Bei einer Einschränkung prüft `window.mjs` mit `Runs.usingMoreThan`
+  vor dem Speichern erneut, ob inzwischen Antworten mehr Zugriff benötigen.
+  Bei Bedarf fragt das lokale Fenster einmal nach.
+  Ohne laufenden Dienst legen die Installer eine geprüfte neuere Fassung für den automatischen
+  Start mit Rückkehr zur bisherigen Fassung bereit. Die Wahl zwischen zwei
+  bereiten Abos in `drawReady` prüft Konto und Modell direkt in `goOn`.
   Der WPF-Stil ist statisch, bei hohem
   Kontrast gilt der Systemstil. Bis zur Bereitschaftsmeldung
   ist ein Rückfall ins Terminal nach Prozessende möglich. Ab dann gilt nur die
@@ -17952,7 +18090,10 @@ Messaging; ohne Schlüssel in der Umgebung ist alles aus und unsichtbar.
   beendet `live_board.drained` alle.
 - **Service Worker** (`static/js/push-worker.js`, Scope `/app`, in keinem Bundle): nur Push, **kein
   `fetch`-Handler und kein Zwischenspeicher**. Seine Sätze setzt `web_app.push_worker()` aus den
-  Wörterbüchern ein. Eine Mitteilung je Chat oder Helferfrage (`tag`), keine, solange ein Fenster von `/app` sichtbar
+  Wörterbüchern ein. Bei geplanten Aufgaben ergänzt `task.reason` den Grund
+  `model_unavailable` oder `signed_out` bei `failed`. Web-Push nutzt für ältere Worker
+  `task: "missed"`. Der Klick führt zu „Geplant“.
+  Eine Mitteilung je Chat oder Helferfrage (`tag`), keine, solange ein Fenster von `/app` sichtbar
   ist; Safari verlangt immer eine, dort erscheint sie stumm und geht sofort. Ein verborgener Tab,
   der dasselbe sah, wartet 6 s auf die Meldung des Servers: So wird jedes Ende einmal gesagt.
   Der Klick holt ein offenes Fenster nach vorn (`consens-open-chat`), sonst öffnet er

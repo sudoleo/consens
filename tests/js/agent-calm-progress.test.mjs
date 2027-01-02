@@ -138,6 +138,21 @@ describe("the calm live view", () => {
     activity.dispose(host);
   });
 
+  it("keeps what was refused and why in view, and counts it as nothing the agent said", () => {
+    const { activity, host, events, render } = setup();
+    const why = "Ohne Full Auto sind in dieser Aufgabe Befehle gesperrt.";
+    activity.receive(events, { ...note("blocked-task", why), stays: true });
+    activity.receive(events, { ...note("blocked-read", "Nur lesen."), noted_at: "2027-01-02T10:00:00Z" });
+    activity.receive(events, tool({ name: "run_command", status: "succeeded" }));
+    expect(activity.newestSentence(events)).toBe("");
+    activity.receive(events, note("completion:2", "Ich lese nur die Seite."));
+    activity.receive(events, tool({ id: "completion:3:call_1/tool", name: "run_command", status: "succeeded" }));
+    expect(activity.newestSentence(events)).toBe("Ich lese nur die Seite.");
+    render({ running: false, status: "completed", answering: true, answerText: "Die Seite ist vollständig." });
+    expect([...host.querySelectorAll(".agent-user-messages > *")].map(node => node.textContent)).toEqual([why]);
+    activity.dispose(host);
+  });
+
   it("waits for the search arguments, then immediately shows the plan for a broad search", () => {
     const { activity, host, events, preview, render, wait } = setup();
     const update = () => preview().querySelector(".agent-progress-update")?.textContent;

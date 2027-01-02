@@ -275,8 +275,8 @@
     const box = element("div", "usage-gauge limit");
     box.dataset.state = row.over ? "over" : row.state;
     box.append(element("span", "usage-gauge-name", t(row.name)));
-    if (row.over) {
-      box.append(element("span", "usage-gauge-left", t("Full again")));
+    if (row.over || row.lapsed) {
+      box.append(element("span", "usage-gauge-left", t(row.over ? "Full again" : "Usage unknown")));
       return box;
     }
     const left = plan === "gemini" ? quotaPercent(row.share) : row.left;

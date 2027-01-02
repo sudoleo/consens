@@ -18,7 +18,7 @@
  * order in everything else, so whatever takes one back takes this back too.
  */
 import { above, keyed, publicProject } from "./access.mjs";
-import { agree, copyTarget, departs, sameTarget } from "./agreed.mjs";
+import { agree, copyTarget, departs, helperAccounts, sameTarget } from "./agreed.mjs";
 import { forgetIn, readJson, writeJson } from "./paths.mjs";
 import { checkBy, ROUNDS as ROUNDS_BALANCED } from "./balancer.mjs";
 import { planModel } from "./providers/catalog.mjs";
@@ -59,7 +59,7 @@ export async function askAfresh(providers, plans) {
 export function planState(providers, plans, agreed) {
   for (const plan of plans) {
     const state = providers.unready(plan), other = departs(providers, agreed, { plans: [plan] });
-    if (other === "unsure" || (state && !["signed_out", "not_eligible"].includes(state))) return "wait";
+    if (other === "unsure" || providers.unconfirmed(plan) || (state && !["signed_out", "not_eligible"].includes(state))) return "wait";
     if (state === "not_eligible") return "failed";
     if (state || other) return "account";
   }
@@ -175,7 +175,10 @@ export class Later {
     if (round && !turn.assistant_response.trim() && !turn.agent_activity.some(calledTool)) return { lapsed: "idle" };
     if (round >= ROUNDS) return { lapsed: "often" };
     const plans = this.asked(turn, check);
-    const who = Object.fromEntries(plans.map((plan) => [plan, this.providers.same(plan, run.verified || run.signedIn)]));
+    const atClick = run.verified || run.signedIn;
+    // A second automatic continuation keeps the original permission.
+    const who = { ...(run.agreed?.who || helperAccounts(this.providers, atClick)) };
+    for (const plan of plans) who[plan] = this.providers.same(plan, atClick);
     if (this.plans(turn).some((plan) => !who[plan] || who[plan] === UNKNOWN)) return null;
     return this.orderOf(turn, at, { target: copyTarget(chat), question: say("later.go_on", this.lang), timezone: run.timezone, check, who, folder_at: run.at, device, signed, round: round + 1, auto: true });
   }

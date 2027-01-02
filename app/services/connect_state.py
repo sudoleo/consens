@@ -24,7 +24,8 @@ STATES = frozenset({"absent", "installing", "signed_out", "signing_in", "ready",
 _GEMINI_SIGN_IN = frozenset({"account_unnamed", "verification_required", "verification_pending",
                              "verification_closed", "verification_expired"})
 _SETUP = frozenset({"models_empty", "models_unavailable", "network_unreachable", "login_expired", "browser_failed"})
-_CLAUDE_SETUP = frozenset({"claude_missing", "claude_broken", "claude_free", "claude_api", "update_manual", "update_failed"})
+_CLAUDE_WINDOW = frozenset({"opening", "open", "closed", "locked", "computer_busy", "unavailable"})
+_CLAUDE_SETUP = frozenset({"claude_missing", "claude_broken", "claude_free", "claude_plan_unknown", "claude_models_unconfirmed", "claude_api", "update_manual", "update_failed"})
 WINDOWS = ("five_hour", "seven_day")
 _PLATFORMS = {"mac": "mac", "macos": "mac", "darwin": "mac", "linux": "linux", "windows": "windows", "win32": "windows"}
 _VERSION = re.compile(r"(\d{1,4})\.(\d{1,4})\.(\d{1,4})(?:-[0-9A-Za-z.]{1,20})?")
@@ -122,7 +123,7 @@ def coordinates_of(value: object) -> int:
 
 def installs_of(value: object) -> int:
     """Which form of "put a plan's program on this computer" the program knows
-    (connect/vendor.mjs), 0 for none: 1 Claude Code, 2 also Google's, 3 signed updates and registration-bound sessions, 4 sign-in controls."""
+    (connect/vendor.mjs), 0 for none: 1 Claude Code, 2 also Google's, 3 signed updates and registration-bound sessions, 4 sign-in controls, 5 Claude Code in a terminal."""
     return value if type(value) is int and 0 < value < 100 else 0
 
 
@@ -280,12 +281,18 @@ def providers_of(value: object) -> dict:
             result[name]["host"] = raw["host"]
         if raw.get("models_stale") is True and result[name]["models"]:
             result[name]["models_stale"] = True
+        if name == "claude" and state == "signed_out" and isinstance(raw.get("attempt"), dict):
+            when, window = raw["attempt"].get("at"), raw["attempt"].get("window")
+            if type(when) is int and 10**12 <= when < 10**13 and isinstance(window, str) and window in _CLAUDE_WINDOW:
+                result[name]["attempt"] = {"at": when, "window": window}
         if name == "chatgpt":
             if raw.get("busy") is True:
                 result[name]["busy"] = True
             pending = raw.get("pending")
             if isinstance(pending, str) and re.fullmatch(r"[a-f0-9]{32}", pending):
                 result[name]["pending"] = pending
+                if raw.get("downloading") is True:
+                    result[name]["downloading"] = True
             sign_in = raw.get("sign_in")
             if state in ("ready", "limited") and isinstance(sign_in, str) and re.fullmatch(r"[a-f0-9]{24}", sign_in):
                 result[name]["sign_in"] = sign_in
@@ -295,6 +302,8 @@ def providers_of(value: object) -> dict:
                 if (outcome in ("rejected", "canceled", "failed") and isinstance(reason, str) and reason in details
                         and type(when) is int and 10**12 <= when < 10**13):
                     result[name]["attempt"] = {"result": outcome, "detail": reason, "at": when}
+                    if isinstance(attempt.get("id"), str) and re.fullmatch(r"[a-f0-9]{32}", attempt["id"]):
+                        result[name]["attempt"]["id"] = attempt["id"]
         at = raw.get("resets_at")
         if state == "limited" and type(at) is int and 10**12 <= at < 10**13:
             result[name]["resets_at"] = at
@@ -312,7 +321,7 @@ def same_states(before: dict, after: dict) -> bool:
     def states(providers):
         return {name: (said["state"], said["detail"], said.get("subscription"), said.get("path"), said.get("target"),
                        said.get("resets_at"), said.get("models"), said.get("models_stale"),
-                       said.get("pending"), said.get("attempt"), said.get("sign_in"), said.get("busy")) for name, said in providers.items()}
+                       said.get("pending"), said.get("downloading"), said.get("attempt"), said.get("sign_in"), said.get("busy")) for name, said in providers.items()}
     return states(before) == states(after)
 
 

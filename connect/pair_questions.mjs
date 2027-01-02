@@ -10,10 +10,24 @@ export class PairQuestions {
 
   words(key, values) { return say("pair." + key, this.lang, values); }
 
-  question(step) {
+  /** What the switch ends besides answers, as the worker reported it. */
+  get ends() {
+    const { projects = [], more = 0, viewing } = this.ending || {};
+    const names = projects.slice(0, 3).map(name => visible([...name].slice(0, 40).join("")).replace(/\s+/g, " "));
+    const rest = more + projects.length - names.length;
+    const what = [names.length && say("status.waits.projects", this.lang, { names: names.join(", ") + (rest ? ` +${rest}` : "") }),
+      viewing && say("status.waits.viewing", this.lang)].filter(Boolean);
+    return what.length ? this.words("ends", { what: what.join(", ") }) : "";
+  }
+
+  question(step, level) {
     const button = (id, label = id, detail) => ({ id, label: this.words(label), ...(detail && { detail: this.words(detail) }) });
     const cancel = button("cancel");
-    const hint = this.changing ? "" : this.words("later");
+    if (step === "restrict") return {
+      title: this.words("restrict_title", { level: say("level." + level, this.lang) }),
+      account: this.account, text: this.words("restrict_text"), buttons: [button("restrict"), cancel],
+    };
+    const hint = this.changing ? (step === "access" && this.running ? this.words("interrupt") : "") : this.words("later");
     if (step === "all" || step === "auto") return {
       title: this.words(step === "auto" ? "auto_title" : "full"),
       text: this.words(step === "auto" ? "auto_text" : "full_text"),
@@ -33,23 +47,23 @@ export class PairQuestions {
     return {
       title: this.words(previous ? "change" : number ? "check" : "mine"),
       account: previous ? this.words("new_account", { account }) : account, previous: previous && this.words("from", { previous }),
-      text: this.words(previous ? "warning" : "plans"),
+      text: previous ? [this.words("warning"), this.ends].filter(Boolean).join(" ") : this.words("plans"),
       name: name && this.words("for_browser", { name }), number, compare: number && this.words("compare"),
       buttons: [button("connect", label), cancel],
     };
   }
 
-  async show(step) {
+  async show(step, level) {
     if (this.signal.aborted) return "cancel";
     if (!this.open) return this.changing ? "cancel" : null;
-    const answer = await this.open(this.question(step), { dir: this.dir, signal: this.signal, ready: () => {
+    const answer = await this.open(this.question(step, level), { dir: this.dir, changing: this.changing, signal: this.signal, ready: () => {
       if (!this.shown) this.print(this.words("next"));
       this.shown = true;
       return this.report(step ? step + "_window" : "window");
     } });
     if (this.signal.aborted) return "cancel";
-    if (this.changing && (answer === null || answer === "away")) {
-      this.away = true;
+    if (this.changing && (answer === null || answer === "away" || answer === "failed")) {
+      this.failure = answer || "failed";
       return "cancel";
     }
     if (answer === null) {
@@ -71,6 +85,7 @@ export class PairQuestions {
     const answer = await this.show("");
     if (answer === "connect") return true;
     if (answer === null) {
+      if (previous && this.ends) this.print(this.ends);
       const own = await this.prompt("terminal", previous ? "pair.switch" : "pair.confirm", { account, previous });
       if (!yes(own)) return this.decline("pair.declined");
       if (!number || yes(await this.prompt("number", "pair.browser", { name, number }))) return true;

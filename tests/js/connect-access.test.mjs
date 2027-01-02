@@ -23,7 +23,7 @@ async function boot({ knows = 1, copies, auto, tasks = [], access = {}, key = 'a
   const calls = [];
   const shown = { ...state(access), key: { id: '', state: key, code: '' } };
   const pick = { model_id: 'plan:claude:m1', device_id: DEVICE };
-  const ctx = loadScripts(['static/js/connect.js', 'static/js/connect-key.js', 'static/js/connect-access.js', 'static/js/connect-approve.js', 'static/js/changed-files-gate.js', 'static/js/file-diff.js', 'static/js/changed-files.js'], {
+  const ctx = loadScripts(['static/js/connect.js', 'static/js/connect-key.js', 'static/js/connect-access.js', 'static/js/connect-approve.js', 'static/js/connect-place.js', 'static/js/changed-files-gate.js', 'static/js/file-diff.js', 'static/js/changed-files.js'], {
     body,
     before(w) {
       if (kept) w.sessionStorage.setItem('consensio.planWork.v1', JSON.stringify({ [DEVICE]: kept }));
@@ -494,7 +494,7 @@ describe('a copy of its own', () => {
   describe('as a worktree', () => {
     const ASK = `/access/folders/${FOLDER.id}/branches`;
     const git = (branches = { current: 'main', first: 'main', names: ['dev', 'origin/next'] }) => inFolder({ copies: 3, tasks: [], answer: path => (path === ASK ? [200, { branches }] : null) });
-    const known = async env => { await env.App.connectAccess.askBranches(DEVICE, FOLDER.id); return env; };
+    const known = async env => { await env.App.connectPlace.askBranches(DEVICE, FOLDER.id); return env; };
 
     it('begins with the branch that was picked, once, and the message carries it', async () => {
       const { App, asks, calls } = await known(await git()), access = App.connectAccess;
@@ -526,7 +526,7 @@ describe('a copy of its own', () => {
       let refuse = true;
       const { App, asks } = await inFolder({ copies: 3, tasks: [], answer: path => (path === ASK ? [200, { branches: { current: 'main', names: ['dev'] } }] : path === '/agent' && refuse ? [409, { code: 'busy' }] : null) });
       const access = App.connectAccess;
-      await access.askBranches(DEVICE, FOLDER.id);
+      await App.connectPlace.askBranches(DEVICE, FOLDER.id);
       access.setWork('apart');
       access.setBase('dev');
       await App.connect.fetch('/agent', message({ project: project('folder'), ...access.asCopy(asks()) }));
@@ -542,7 +542,7 @@ describe('a copy of its own', () => {
         return [409, { code: 'busy' }];
       } });
       access = App.connectAccess;
-      await access.askBranches(DEVICE, FOLDER.id);
+      await App.connectPlace.askBranches(DEVICE, FOLDER.id);
       access.setWork('apart');
       access.setBase('dev');
       App.connectAccess.waits(DEVICE);
@@ -555,7 +555,7 @@ describe('a copy of its own', () => {
     it('says the branch that was picked by its name, also the one the project is on', async () => {
       const { App, asks } = await known(await git({ current: 'side', first: 'main', names: ['main'] })), access = App.connectAccess;
       access.setWork('apart');
-      expect(access.starts(access.here().work)).toEqual(['main', 'side']);
+      expect(App.connectPlace.starts(access.here().work)).toEqual(['main', 'side']);
       access.setBase('side');
       expect(access.asCopy(asks())).toEqual({ own_copy: true, base: 'side' });
     });
@@ -601,7 +601,7 @@ describe('a copy of its own', () => {
       expect([kept().mode, kept().base]).toEqual(['apart', '']);
     });
 
-    it('keeps a folder picked for this chat over a reload and the login after it, with Full auto as it was switched', async () => {
+    it('keeps a folder picked for this chat over a reload and the login after it, with Full Auto as it was switched', async () => {
       const { App, w } = await known(await git()), access = App.connectAccess, kept = () => JSON.parse(w.sessionStorage.getItem('consensio.planWork.v1') || '{}')[DEVICE];
       access.again(DEVICE, { project: { access: 'folder', id: FOLDER.id }, own_copy: true, base: 'dev' });
       expect(kept()).toEqual({ mode: 'apart', base: 'dev', folder: FOLDER.id, once: FOLDER.name, auto: false });
@@ -629,8 +629,8 @@ describe('a copy of its own', () => {
     it('asks once for the branches where the computer does not answer, and says so', async () => {
       const { App, calls } = await inFolder({ copies: 3, tasks: [], answer: path => (path === ASK ? [500, {}] : null) }), access = App.connectAccess;
       access.setWork('apart');
-      await access.askBranches(DEVICE, FOLDER.id);
-      await access.askBranches(DEVICE, FOLDER.id);
+      await App.connectPlace.askBranches(DEVICE, FOLDER.id);
+      await App.connectPlace.askBranches(DEVICE, FOLDER.id);
       expect([calls.filter(({ path }) => path === ASK).length, access.here().work.failed, words(App)]).toEqual([1, true, 'website · worktree']);
     });
 
@@ -638,7 +638,7 @@ describe('a copy of its own', () => {
       const { App, asks } = await known(await git(null)), access = App.connectAccess;
       access.setWork('apart');
       expect([access.here().work, words(App), asks()]).toEqual([{ mode: 'apart', branches: null, base: '' }, 'website · copy', true]);
-      expect(access.ways(access.here().work).at(-1).name).toBe('In a copy of its own');
+      expect(App.connectPlace.ways(access.here().work).at(-1).name).toBe('In a copy of its own');
     });
 
     it('stands in the iPhone menu with the three ways and the branches', async () => {
@@ -836,7 +836,7 @@ describe('what stands in the way', () => {
   });
 });
 
-describe('Full auto', () => {
+describe('Full Auto', () => {
   const FOLDER_CHAT = { id: CHAT, title: 'Shop', project: { ...project('folder'), name: 'website', keyed: true } };
   const inChat = async (more = {}) => {
     let has = { ...FOLDER_CHAT.project, ...more.has };
@@ -849,11 +849,11 @@ describe('Full auto', () => {
   };
 
   it('shows the computer default at the folder button, preserves a chat veto and sends the choice only to a capable computer', async () => {
-    const access = { auto_folder: true, full_auto: true };
+    const access = { auto_folder: true, consent: 2, full_auto: true };
     const { App } = await boot({ auto: 1, access });
     expect(App.connectAccess.shown().tucked).toBe(false);
     expect(App.connectAccess.here().auto).toBe(true);
-    expect(await App.connectAccess.forMessage(DEVICE)).toEqual({ ...project('all'), follow_auto: true });
+    expect(await App.connectAccess.forMessage(DEVICE)).toEqual({ ...project('all'), follow_auto: true, consent: 2 });
     await App.connectAccess.setAuto(false);
     expect(App.connectAccess.here().auto).toBe(false);
     expect(await App.connectAccess.forMessage(DEVICE)).toEqual({ ...project('all'), auto: false });
@@ -864,7 +864,7 @@ describe('Full auto', () => {
   });
 
   it('shows the chat choice between sending and receiving the next list of chats', async () => {
-    const { App } = await inChat({ access: { full_auto: true }, has: { auto_off: true } });
+    const { App } = await inChat({ access: { consent: 2, full_auto: true }, has: { auto_off: true } });
     const a = App.connectAccess;
     const message = await a.forMessage(DEVICE, OWN);
     a.going(DEVICE, OWN, message);
@@ -878,8 +878,37 @@ describe('Full auto', () => {
     expect(App.connect.project(NEXT).auto_off).toBe(true);
   });
 
+  it('keeps the role and off when a queued first message comes back and the page reloads', async () => {
+    const options = { auto: 1, access: { auto_folder: true, consent: 2, full_auto: true } };
+    const { App, w } = await boot(options);
+    App.connectAccess.again(DEVICE, { coordinates: true, project: { ...project('all'), auto: false } });
+    const kept = JSON.parse(w.sessionStorage.getItem('consensio.planWork.v1'))[DEVICE];
+    const reload = await boot({ ...options, kept });
+    expect(reload.App.connectAccess.coordinates()).toBe(true);
+    expect(await reload.App.connectAccess.forMessage(DEVICE)).toEqual({ ...project('all'), auto: false });
+  });
+
+  it('remembers a prepared project’s off even when the computer default is on', async () => {
+    const options = { auto: 1, access: { auto_folder: true, consent: 2, full_auto: true } };
+    const { App, w } = await boot(options);
+    App.chatProjects = { leads: () => true };
+    App.connectAccess.inside(DEVICE, FOLDER);
+    await App.connectAccess.setAuto(false);
+    const kept = JSON.parse(w.sessionStorage.getItem('consensio.planWork.v1'))[DEVICE];
+    expect(kept).toMatchObject({ auto: false, coordinates: true });
+    const reload = await boot({ ...options, kept });
+    expect(await reload.App.connectAccess.forMessage(DEVICE)).toEqual({ ...project('folder'), auto: false });
+  });
+
+  it('does not follow Full Auto in New folder', async () => {
+    const { App } = await boot({ auto: 1, access: { consent: 2, full_auto: true } });
+    await App.connectAccess.choose('own');
+    expect(App.connectAccess.here().auto).toBe(null);
+    expect(await App.connectAccess.forMessage(DEVICE)).toEqual(project('own'));
+  });
+
   it('keeps an explicit off in a draft across levels and reloads', async () => {
-    const options = { auto: 1, access: { auto_folder: true, full_auto: true } };
+    const options = { auto: 1, access: { auto_folder: true, consent: 2, full_auto: true } };
     const { App, w } = await boot(options);
     await App.connectAccess.setAuto(false);
     await App.connectAccess.choose('own');
@@ -893,7 +922,7 @@ describe('Full auto', () => {
   it('is offered where a question can come, by a program that knows it', async () => {
     const { App, shown } = await boot({ auto: 1 });
     await App.connectAccess.choose('folder', FOLDER);
-    expect([App.connectAccess.here().auto, App.connectAccess.here().autoNote]).toEqual([true, 'Claude runs commands and opens pages without asking. Commands can also reach files outside the folder.']);
+    expect([App.connectAccess.here().auto, App.connectAccess.here().autoNote]).toEqual([true, 'Commands can delete files even outside your folder and send data over the internet without asking.']);
     await App.connectAccess.choose('all');
     expect(App.connectAccess.here().auto).toBe(null);
     await App.connectAccess.choose('own');
@@ -980,7 +1009,7 @@ describe('Full auto', () => {
     expect(App.toast.mock.calls.at(-1)[0].message).toContain('came from a browser that wasn’t allowed on Mac');
     code = 'x';
     await App.connectAccess.setAuto(true);
-    expect(App.toast.mock.calls.at(-1)[0].message).toBe('Full auto couldn’t be changed. Try again.');
+    expect(App.toast.mock.calls.at(-1)[0].message).toBe('Full Auto couldn’t be changed. Try again.');
     expect(App.connect.project(OWN).auto).toBe(undefined);
   });
 
@@ -1003,12 +1032,13 @@ describe('Full auto', () => {
     const labels = card => [...card.querySelectorAll('button')].map(button => button.textContent);
     const command = { kind: 'command', command: 'make', why: '', folder: '' }, project = { kind: 'network', host: 'cdn.example', page: true, loads: true };
     App.seenOrder = row => row;
-    expect(labels(draw({ auto: true, access: command }))).toEqual(['Don’t allow', 'Turn on Full auto for this chat', 'Allow once']);
+    expect(labels(draw({ access: { ...command, once: true, target: 'main' } }))).toEqual(['Cancel', 'Merge into main']);
+    expect(labels(draw({ auto: true, access: command }))).toEqual(['Don’t allow', 'Turn on Full Auto for this chat', 'Allow once']);
     expect(labels(draw({ access: command }))).toEqual(['Don’t allow', 'Always allow this command in this chat', 'Allow once']);
     expect(labels(draw({ access: project }))).toEqual(['Don’t allow', 'Allow for this chat']);
     // Asked by a task, over the field of its project chat (order-asks.js): what holds from here on holds there.
     expect([{ auto: true, access: command }, { access: command }, { access: project }].map(hold => labels(draw(hold, { elsewhere: true }))))
-      .toEqual([['Don’t allow', 'Turn on Full auto for this task', 'Allow once'], ['Don’t allow', 'Always allow this command in this task', 'Allow once'], ['Don’t allow', 'Allow for this task']]);
+      .toEqual([['Don’t allow', 'Turn on Full Auto for this task', 'Allow once'], ['Don’t allow', 'Always allow this command in this task', 'Allow once'], ['Don’t allow', 'Allow for this task']]);
     const card = draw({ auto: true, access: { ...project, whole: true } });
     expect(card.querySelector('h2').textContent).toBe('May the project load from the web, starting with cdn.example?');
     [...card.querySelectorAll('button')].slice(1).forEach(button => button.click());
@@ -1016,7 +1046,7 @@ describe('Full auto', () => {
 
     expect(await App.connectAccess.autoAt(DEVICE, OWN, 'claude')).toBe('');
     const [{ message: words, action }] = App.toast.mock.calls.at(-1);
-    expect(words).toBe('Claude runs commands and opens pages without asking. Commands can also reach files outside the folder.');
+    expect(words).toBe('Commands can delete files even outside your folder and send data over the internet without asking. Turn off Full Auto under +.');
     action.onAction();
     await vi.waitFor(() => expect(calls.at(-1).body).toEqual({ on: false }));
   });
@@ -1222,9 +1252,10 @@ describe('questions', () => {
     const node = App.connectAccess.card({ access: { kind: 'command', command: 'npm ci', folder: '', setup: true } }, { decide, provider: 'Claude', status: () => el('p'), actions: (...all) => { const box = el('div'); box.append(...all.filter(Boolean)); return box; },
       shell() { const card = el('section'), body = el('div'), alert = el('div'), title = el('h2'); alert.append(title); body.append(alert); card.append(body); return { card, body, alert, title }; },
       button(words, className, run) { const made = el('button'); made.className = className; made.textContent = words; made.addEventListener('click', run); return made; } });
-    expect([node.querySelector('h2').textContent, node.textContent.includes('npm ci')]).toEqual(['May this project’s setup command run in the new worktree?', true]);
+    expect([node.querySelector('h2').textContent, node.textContent.includes('npm ci')]).toEqual(['Run this project’s setup command?', true]);
+    expect(node.textContent).toContain('your permissions');
     const buttons = [...node.querySelectorAll('.agent-hold-deny, .agent-hold-always, .agent-hold-continue')];
-    expect(buttons.map(one => one.textContent)).toEqual(['Go on without it', 'Always run it in this project', 'Run it']);
+    expect(buttons.map(one => one.textContent)).toEqual(['Continue without this command', 'Always run it in this project', 'Run once']);
     buttons.forEach(one => one.click());
     expect(decide.mock.calls.map(call => call[0])).toEqual(['deny', 'always', 'continue']);
   });
@@ -1309,7 +1340,7 @@ describe('reading what a computer sends', () => {
     App.toast = vi.fn();
     const { title, detail, children } = App.connectAccess.nativeRow();
     const [none, whole] = children[2].children;
-    expect([title, detail, children[0].title, children[1].disabled, none.title, whole.title]).toEqual(['Folder', 'Choose a folder', 'website', true, 'No folder', 'Whole computer']);
+    expect([title, detail, children[0].title, children[1].disabled, none.title, whole.title]).toEqual(['Folder', 'Choose a folder', 'website', true, 'New folder', 'Whole computer']);
     children[0].run();
     expect(App.connectAccess.nativeRow().detail).toBe('website');
     await whole.run();
@@ -1331,7 +1362,7 @@ describe('reading what a computer sends', () => {
     // A page that just loaded while the computer sleeps does not know it, and does not say "No folder".
     expect(begun.App.connectAccess.shown()).toBe(null);
     begun.App.connect.learn(OWN, { id: '', name: '', access: 'own' });
-    expect(begun.App.connectAccess.shown()).toMatchObject({ words: 'No folder', open: false });
+    expect(begun.App.connectAccess.shown()).toMatchObject({ words: 'New folder', open: false });
     begun.App.connect.learn(OWN, { ...project('folder'), name: 'website' });
     expect(begun.App.connectAccess.shown()).toMatchObject({ words: 'website', folder: FOLDER.id, open: false });
   });
@@ -1374,11 +1405,11 @@ describe('reading what a computer sends', () => {
 describe('a computer that finds the folder by itself', () => {
   const PAGE = `<header class="app-mobile-header"><div class="app-top-actions"></div></header>
     <div class="chat-input-container"><div class="composer-lead"><button id="attachTrigger"></button></div>
-      <button id="attachPlaceOption" hidden><span class="attach-menu-label">Folder</span><span class="attach-menu-value"><span></span></span></button></div>`;
+      <button id="attachAutoOption" hidden></button><button id="attachPlaceOption" hidden><span class="attach-menu-label">Folder</span><span class="attach-menu-value"><span></span></span></button></div>`;
   const open = async ({ access = {}, has = null, ...more } = {}) => {
     const page = await boot({ body: PAGE, access: { auto_folder: true, ...access }, ...more });
     const { App, w } = page, d = w.document;
-    App.connectPlace = { open: vi.fn(), close: vi.fn(), toggle: vi.fn() };
+    App.connectPlace = { ...App.connectPlace, open: vi.fn(), close: vi.fn(), toggle: vi.fn() };
     if (has) App.connect.learn(OWN, has);
     const look = () => {
       App.connectAccess.chip();
@@ -1387,6 +1418,38 @@ describe('a computer that finds the folder by itself', () => {
     };
     return { ...page, d, look };
   };
+  it('opens the local setup directly from + while confirmation is missing', async () => {
+    const { d, calls, look } = await open({ auto: 1, access: { consent: 2, needs_consent: true, full_auto: false, access_window: 'ready' },
+      answer: path => path === '/access/ask' ? [202, { asking: 'access' }] : null });
+    look();
+    const setup = d.getElementById('attachAutoOption');
+    expect(setup.hidden).toBe(false);
+    setup.click();
+    await vi.waitFor(() => expect(calls.filter(one => one.path === '/access/ask').map(one => one.body)).toEqual([{ what: 'access' }]));
+  });
+  it('keeps the result of the access window for Settings', async () => {
+    const { App } = await open({ auto: 1, access: { consent: 2, full_auto: false, access_window: 'cancelled' } });
+    expect(App.connectAccess.of(DEVICE).accessWindow).toBe('cancelled');
+  });
+  it('offers Full Auto under + before the first project question', async () => {
+    const { App, d, look } = await open({ auto: 1, access: { consent: 2, full_auto: false, access_window: true } });
+    App.chatProjects = { fixes: () => true };
+    look();
+    expect(d.querySelector('#attachPlaceOption').hidden).toBe(false);
+    expect(d.querySelector('#attachPlaceOption').textContent).toContain('Full Auto');
+  });
+
+  it.each([true, false])('names the menu before the first message of a project, and the folder once the chat is there (Full Auto %s)', async auto => {
+    const fresh = await open({ auto: 1, access: { most: 'folder', consent: 2, full_auto: auto, access_window: true } });
+    const { App, d, look } = await open({ auto: 1, chat: OWN, has: { id: FOLDER.id, name: 'website', access: 'folder', auto }, access: { most: 'folder', consent: 2, full_auto: auto, access_window: true } });
+    // Another new chat can still be prepared for the same project.
+    for (const page of [fresh.App, App]) page.chatProjects = { fixes: () => true };
+    expect(fresh.look().button).toBe('Full Auto');
+    expect(look().button).toBe('website');
+    expect(d.getElementById('composerAccess').getAttribute('aria-label')).toBe('Chat works in: website');
+    expect(App.connectAccess.here().auto).toBe(auto);
+  });
+
   const IN_MENU = words => ({ button: null, row: words }), ON_PAGE = words => ({ button: words, row: null });
 
   it('shows no choice on the page and one row in the (+) menu, in a new chat and in one with a folder', async () => {
@@ -1410,7 +1473,7 @@ describe('a computer that finds the folder by itself', () => {
     expect((await open({ access: { most: 'folder' } })).look()).toEqual(ON_PAGE('Choose a folder'));
     for (const access of ['own', 'folder']) {
       const has = { id: access === 'folder' ? FOLDER.id : '', name: access === 'folder' ? 'website' : '', access };
-      expect((await open({ chat: OWN, has })).look()).toEqual(ON_PAGE(access === 'folder' ? 'website' : 'No folder'));
+      expect((await open({ chat: OWN, has })).look()).toEqual(ON_PAGE(access === 'folder' ? 'website' : 'New folder'));
     }
   });
 
@@ -1524,4 +1587,27 @@ describe('a computer that finds the folder by itself', () => {
     expect(heard).toHaveBeenCalled();
     expect(look()).toEqual(IN_MENU('Whole computer'));
   });
+});
+
+it('explains what a command can do with the person’s permissions', async () => {
+  const { App } = await boot({ auto: 1, access: { consent: 2, full_auto: true } });
+  expect(App.connectAccess.here().autoNote).toMatch(/delete.*send data over the internet/);
+});
+
+it("follows a local window that another tab has opened until a decision arrives", async () => {
+  const { App, shown, w } = await boot({ access: { access_window: "open", consent: 2, full_auto: false }, answer: path =>
+    path === "/access/ask" ? [409, { code: "busy" }] : null });
+  Object.defineProperty(w.document, "visibilityState", { value: "visible" });
+  await App.connectAccess.askThere(DEVICE, "access");
+  Object.assign(shown, { access_window: "ready", full_auto: true });
+  await vi.waitFor(() => expect(App.connectAccess.of(DEVICE).fullAuto).toBe(true), { timeout: 4200 });
+});
+
+it("clears a competing tab's message when its question is answered", async () => {
+  const { App, shown } = await boot({ access: { access_window: "open", most: "all" }, answer: path =>
+    path === "/access/ask" ? [409, { code: "busy" }] : null });
+  await App.connectAccess.askThere(DEVICE, "access");
+  Object.assign(shown, { access_window: "ready", most: "own" });
+  await App.connectAccess.refresh(DEVICE, { force: true });
+  expect(App.connectAccess.of(DEVICE).trouble).toBe("");
 });

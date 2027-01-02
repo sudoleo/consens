@@ -3,6 +3,7 @@
  * the owner's requests in pieces (docs/connect.md, "Die Leitung"). Each side
  * sends only as much as the other has allowed.
  */
+import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import { pipeline } from "node:stream/promises";
 import { createGzip } from "node:zlib";
@@ -161,6 +162,7 @@ export class Link {
   constructor({ url, token, name, platform, api, providers, simulator = () => false, update = () => null, on = {}, log = () => {}, Socket = globalThis.WebSocket, times = {} }) {
     Object.assign(this, { url, token, name, platform, api, providers, simulator, update, on, log, Socket });
     this.times = { silence: SILENCE, quiet: QUIET, firstWait: FIRST_WAIT, longestWait: LONGEST_WAIT, tick: TICK, handshake: HANDSHAKE, rest: REST, spread: SPREAD, full: FULL, longestFull: LONGEST_FULL, ...times };
+    this.instance = randomBytes(12).toString("hex");
     this.exchanges = new Map();
     this.socket = null;
     this.wait = this.times.firstWait;
@@ -219,7 +221,7 @@ export class Link {
         ...(update?.result === "rolled_back" ? { update: {
           result: update.result, rolledBackFrom: update.rolledBackFrom, rolledBackAt: update.rolledBackAt,
         } } : {}),
-        t: "hello", protocol: PROTOCOL, version: VERSION, name: this.name, platform: this.platform, providers: {}, consens_helpers: true, consens_images: true, consens_memory: true, consens_chats: true, consens_cloud: true, access: 2, check: 3, chats: 1, files: true, note_images: true, projects: 1, undo: 1, copies: 4, schedules: 4, later: 2, shorten: 1, guides: 1, coordinates: 2, installs: 4, git: 1, carried: 1, auto: 1, browser: 1, load: 2, usage: 2, warm: 1, balance: 1, ...(this.simulator() ? { simulator: 1 } : {}),
+        t: "hello", protocol: PROTOCOL, version: VERSION, name: this.name, platform: this.platform, providers: {}, consens_helpers: true, consens_images: true, consens_memory: true, consens_chats: true, consens_cloud: true, access: 2, check: 3, chats: 1, files: true, note_images: true, projects: 1, undo: 1, copies: 4, schedules: 4, later: 2, shorten: 1, guides: 1, coordinates: 2, installs: this.api?.providers?.drivers?.claude?.signIn?.available ? 5 : 4, sign_in_check: 1, instance: this.instance, git: 1, carried: 1, auto: 1, browser: 1, load: 2, usage: 2, warm: 1, balance: 1, ...(this.simulator() ? { simulator: 1 } : {}),
       });
     };
     socket.onmessage = ({ data }) => {

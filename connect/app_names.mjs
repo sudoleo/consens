@@ -3,7 +3,7 @@
  * often in another language than the app: a model that translates a name itself
  * sends them to a page or a word that is not there.
  */
-const GERMAN = { Settings: "Einstellungen", Memory: "Gedächtnis", Scheduled: "Geplant", "Full auto": "Full Auto", "@Image": "@Bild" };
+const GERMAN = { Settings: "Einstellungen", Memory: "Gedächtnis", Scheduled: "Geplant", "Full Auto": "Full Auto", "@Image": "@Bild" };
 
 const german = (language) => /^de(-|$)/i.test(language || "");
 

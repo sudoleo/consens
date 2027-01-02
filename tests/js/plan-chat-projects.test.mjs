@@ -17,7 +17,7 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 0));
 
 async function boot({ chats = [on(LEASE), on(TRIP)], placed = {}, pages = [], status = {} } = {}) {
   const state = { requests: [], sent: {}, popups: [], lists: pages.slice(), devices: [{ id: MAC, name: "Mac", online: true }], tell: null };
-  const { window, document } = loadScripts(["static/js/chat-list.js", "static/js/chat-projects.js", "static/js/connect-archive.js",
+  const { window, document } = loadScripts(["static/js/chat-list.js", "static/js/chat-projects.js", "static/js/connect-archive.js", "static/js/connect-archive-work.js",
     "static/js/connect-chats.js", "static/js/chat-select.js", "static/js/chat-about.js"], {
     body: `<input id="chatSearch"><div class="sidebar active"><div id="bookmarksContainer"></div></div>`,
     before(win) {

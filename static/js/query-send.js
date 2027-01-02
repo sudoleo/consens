@@ -763,6 +763,7 @@
   };
 
   async function sendHeld({ unasked = false } = {}) {
+    const shown = window.App.connect?.devices?.();
     if (window.App.dictation?.busy()) return;
     // Sent here, so here is where the reader stays: a chat clicked before and
     // still asked for (openBookmark) no longer takes the screen.
@@ -784,7 +785,7 @@
       // queue (agent-chat.js steer); an empty field means Stop.
       if (window.App.agentChat?.steering?.()) {
         steeredAt = Date.now();
-        await window.App.agentChat.steer();
+        await window.App.agentChat.steer({ shown });
         return;
       }
       // The second click of a double click on Send is no Stop.
@@ -819,7 +820,7 @@
       // A Compare refusal still on screen was about the question that goes
       // now; an Agent run says its own refusal in its answer.
       window.App.usageLimit?.hide?.();
-      await window.App.agentChat.send();
+      await window.App.agentChat.send(null, { shown });
       return;
     }
 

@@ -33,12 +33,16 @@ async function signedIn({ app, drivers }, provider, { before, out }) {
   return person;
 }
 
+/** Claude's account goes with every click, so the page has to show the one that is there now (accounts.test.mjs). */
+const seen = (all, provider) => (provider === "claude" ? all.app.providers.look(provider) : null);
+
 for (const provider of Object.keys(MODELS)) {
   test(`a helper inherits the ${provider} account already in use when the question arrived`, async t => {
     const all = await computer(t);
     const out = [];
     const person = await signedIn(all, provider, { before() {}, out });
     person.id = "b";
+    await seen(all, provider);
     const chat = await newChat(all.server);
     const ask = question(chat, 'delegate [{"title":"Part","task":"do it"}]', { model_id: MODELS[provider] });
     await all.server.ask("POST", "/agent", ask);
@@ -68,6 +72,7 @@ for (const provider of Object.keys(MODELS)) {
       const out = [];
       const author = await signedIn(all, provider, { before() { author.id = next; }, out });
       author.id = "b";
+      await seen(all, provider);
       const chat = await newChat(all.server);
       const request = question(chat, "do it", { model_id: MODELS[provider] });
       const reply = await all.server.ask("POST", "/agent", request);
@@ -83,6 +88,7 @@ for (const provider of Object.keys(MODELS)) {
     const helper = await signedIn(all, other, { before() {}, out });
     const author = await signedIn(all, provider, { before() {}, out });
     author.id = "b";
+    await seen(all, provider);
     const driver = all.drivers[provider];
     const { open } = driver;
     driver.open = async options => {
@@ -105,6 +111,7 @@ for (const provider of Object.keys(MODELS)) {
       const helper = await signedIn(all, other, { before() {}, out });
       const author = await signedIn(all, provider, { before() { if (changed) helper.id = "c"; }, out });
       author.id = "b";
+      await seen(all, provider);
       const chat = await newChat(all.server);
       const tasks = [{ title: "Part", task: "do it", model: MODELS[other] }];
       const ask = question(chat, `delegate ${JSON.stringify(tasks)}`, { model_id: MODELS[provider] });
@@ -145,7 +152,10 @@ async function sent(t, { source, depth, click, who, moment, author }) {
       claims: [{ anchor: "Hello from the fake plan.", kind: "doubtful", sentence_id: 1, anchor_occurrence: 0, dissent: [{ model: "gemini", kind: "doubtful", note: "It is real.", mark: 1, target: "the fake plan." }] }],
     };
     await server.ask("PATCH", address, { request_id: "check-1", review: { ...review, status: "succeeded", audit } });
-  } else if (click) await server.ask("POST", address, { client_request_id: "check-1", model_id: MODELS[reviewer], reasoning_effort: "default", findings_to_agent: true });
+  } else if (click) {
+    await seen(all, "claude");
+    await server.ask("POST", address, { client_request_id: "check-1", model_id: MODELS[reviewer], reasoning_effort: "default", findings_to_agent: true });
+  }
   await until(() => app.runs.idle);
   const last = (await server.ask("GET", `/bookmarks/${chat}/conversation`)).json.turns.at(-1);
   return { went: [...new Set(out)], looks: out.filter((one) => one.startsWith("check")).length, text: last.assistant_response, status: last.agent_review?.status };
@@ -209,9 +219,19 @@ async function askedFor(t, { depth, click, before = () => {}, meanwhile }) {
   const chat = await newChat(server);
   const check = { source: "other", model_id: MODELS.claude, depth, findings_to_agent: true };
   const send = () => server.ask("POST", "/agent", question(chat, "steps", { model_id: MODELS.chatgpt, ...(click ? {} : { check }) }));
-  const begin = async () => { before(changes); changes.move(); };
+  const begin = async () => {
+    before(changes);
+    await seen(all, "claude");
+    asked = 0;
+    changes.move();
+  };
   if (!click) await begin();
-  const { turn } = (await send()).frames.at(-1).data;
+  const reply = await send();
+  if (!reply.frames.length) {
+    assert.equal(reply.json.code, "claude_account_changed");
+    return [];
+  }
+  const { turn } = reply.frames.at(-1).data;
   if (click) {
     await begin();
     await server.ask("POST", `/agent/chats/${chat}/turns/${turn.id}/review`, { client_request_id: "check-1", model_id: MODELS.claude, reasoning_effort: "default", findings_to_agent: true });
@@ -282,7 +302,10 @@ test("a click counts from when it came, also where its plan was taken for signed
     await click(server, chat, turn);
   };
   assert.deepEqual(await waited(t, (all) => clicked(() => all.signIn("b"))(all)), []);
-  assert.deepEqual(await waited(t, clicked(() => {})), ["check by a"], "whoever was there all along");
+  assert.deepEqual(await waited(t, async (all) => {
+    await clicked(() => {})(all);
+    await click(all.server, all.chat, { id: all.app.store.get(all.chat).turns[0] });
+  }), ["check by a"], "whoever was there all along, once the page shows them");
 });
 
 test("one of several answers counts from when it was taken, also while the others are being stopped", async (t) => {
@@ -308,7 +331,7 @@ test("one of several answers counts from when it was taken, also while the other
   assert.deepEqual(await waited(t, taken(() => {})), ["check by a"], "whoever was there all along");
 });
 
-test("who comes back only after somebody else was seen is not the one who was asked", async (t) => {
+test("whoever the page showed is asked when they are back, whoever was there in between", async (t) => {
   assert.deepEqual(await waited(t, async ({ drivers: { claude }, signIn, server, chat, send }) => {
     const { turn } = (await send()).frames.at(-1).data;
     signIn("b");
@@ -320,5 +343,5 @@ test("who comes back only after somebody else was seen is not the one who was as
       return found;
     };
     await click(server, chat, turn);
-  }), []);
+  }), ["check by a"]);
 });

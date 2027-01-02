@@ -51,6 +51,7 @@ def place(tmp_path):
 def served(tmp_path, place, monkeypatch):
     empty_account()
     monkeypatch.setenv("CONSENS_TEST_FOLDER", str(place))
+    monkeypatch.setenv("CONSENS_TEST_FULL_AUTO", "1")
     with serving(tmp_path, port=PORT, CONNECT_CHATGPT="all", AGENT_APP_HOST=f"apps.localhost:{PORT}") as (base, log):
         computer = Computer(base, "")
         try:

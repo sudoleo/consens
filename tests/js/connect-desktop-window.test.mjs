@@ -166,17 +166,38 @@ test("the browser belongs with the account and Back keeps the access choice loca
   expect(said.some(line => line.startsWith("do "))).toBe(false);
 });
 
+test("the choices make room for both buttons on a short screen", () => {
+  const view = { more: null, choices: [{ title: "New folder", command: "own" }], button: { text: "Connect", command: "" } };
+  const { document, window } = open(view, 736, 677);
+  const height = parseFloat(document.querySelector(".choices").style.maxHeight);
+  expect(height).toBeGreaterThanOrEqual(88);
+  expect(736 - 230 + height).toBeLessThanOrEqual(677 - 60);
+  expect(window.getComputedStyle(document.querySelector(".choices")).overflowY).toBe("auto");
+});
+
+test("the focus delay covers a choice and its confirmation, while individual questions accept the first click", () => {
+  expect(open({}).document.querySelector("[data-choice] .go")).toBeNull();
+  const { document } = open({ choices: [{ title: "All", text: "", command: "whole", confirm: "Allow" }], button: { text: "Save", command: "" } });
+  expect(document.querySelector("[data-choice] .go")).not.toBeNull();
+  document.querySelector(".choice").click();
+  document.querySelector(".go").click();
+  expect(document.querySelector("[data-choice][data-confirming] .go")).not.toBeNull();
+});
+
 test("access can wait for an explicit choice without selecting a level", () => {
-  const { document, commands, press } = open({
+  const { document, window, commands, press } = open({
     button: { text: "Übernehmen", command: "" }, more: null,
     choices: [{ title: "Deine Ordner", command: "folder" }, { title: "Neuer Ordner", command: "own" }],
   });
   const first = document.querySelector(".choice");
   expect(first.tabIndex).toBe(0);
   expect(document.querySelector('[aria-checked="true"]')).toBeNull();
-  expect(document.querySelector(".go").disabled).toBe(true);
+  const go = document.querySelector(".go"), look = () => window.getComputedStyle(go).color;
+  const waiting = look();
+  expect(go.disabled).toBe(true);
   expect(commands()).toEqual(["deny"]);
   press("ArrowDown", first);
+  expect(look(), "a button that does nothing yet looks like it").not.toBe(waiting);
   expect(commands()).toEqual(["folder", "deny"]);
   expect(document.querySelector(".go").disabled).toBe(false);
 });
@@ -239,4 +260,18 @@ test("the focus delay covers a choice and its confirmation, while individual que
   document.querySelector(".choice").click();
   document.querySelector(".go").click();
   expect(document.querySelector("[data-choice][data-confirming] .go")).not.toBeNull();
+});
+
+test("a local access change opens the final confirmation directly without granting it", () => {
+  const { document, said, commands } = open({
+    access: true, name: "person@example.com", more: null, button: { text: "Save", command: "" },
+    choices: [{ title: "Whole computer", text: "Details", confirm: "Allow full access", command: "whole" }],
+  });
+  expect(commands()).toEqual(["deny"]);
+  document.querySelector(".choice").click();
+  expect(document.querySelector("h1").textContent).toBe("Allow full access?");
+  expect(document.querySelector("main").textContent).toContain("consens");
+  expect(document.activeElement).toBe(document.querySelector(".cancel"));
+  expect(commands()).toEqual(["whole", "deny"]);
+  expect(said.some(line => line.startsWith("do "))).toBe(false);
 });

@@ -621,6 +621,12 @@ describe("App.connectTasks", () => {
     await settle();
     expect(tasks.get(chat(3)).state).toBe("failed");
     expect(window.App.showPopup).toHaveBeenCalledOnce();
+    // A reason the computer gave is said as such.
+    window.App.connect.card = ({ code, plan }, { device }) => (code === "signed_out" && plan === "claude" && device === MAC ? { title: "Claude is signed out" } : null);
+    state.ask.mockRejectedValueOnce(Object.assign(new Error("409"), { code: "signed_out" }));
+    tasks.resume(chat(3));
+    await settle();
+    expect(window.App.showPopup).toHaveBeenLastCalledWith("Claude is signed out");
   });
 
   // What an answer left to decide stands with the chat's entry (docs/connect.md "Offene Fragen").

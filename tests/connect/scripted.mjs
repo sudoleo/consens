@@ -134,7 +134,11 @@ class ScriptedSession extends FakeSession {
     let { remembers, answer } = said;
     if (remembers && !await this.canRemember()) [remembers, answer] = [null, said.without];
     answer = filled(answer);
-    if (said.rerouted) emit({ k: "rerouted", ...said.rerouted });
+    if (said.rerouted) {
+      emit({ k: "rerouted", ...said.rerouted });
+      // Claude names a fallback before it answers, and then who did.
+      if (this.options.provider === "claude") emit({ k: "model", model: said.rerouted.to });
+    }
     if (said.silent) {
       emit({ k: "retry", state: "waiting" });
       if (await this.gate("answers")) return { k: "failed", code: "cancelled", session: this.id };
@@ -197,7 +201,7 @@ class ScriptedSession extends FakeSession {
 
 export class ScriptedDriver extends FakeDriver {
   constructor(id, folder) {
-    super(id);
+    super(id, { accounts: true });
     this.folder = folder;
   }
 
@@ -206,5 +210,5 @@ export class ScriptedDriver extends FakeDriver {
     return { ...await super.look(), models: models[this.id] };
   }
 
-  async open(options) { return new ScriptedSession({ ...options, folder: this.folder, mends: () => "", closed: this.closed, logs: (name) => this.logs(name) }, this.log); }
+  async open(options) { return new ScriptedSession({ ...options, provider: this.id, folder: this.folder, mends: () => "", closed: this.closed, logs: (name) => this.logs(name) }, this.log); }
 }

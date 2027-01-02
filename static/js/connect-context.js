@@ -13,7 +13,6 @@
 
   const element = (tag, className, text = "") => Object.assign(document.createElement(tag), { className, textContent: text });
   const note = (text, className = "") => element("p", `model-picker-plan-note${className && ` ${className}`}`, text);
-  const headers = async user => ({ Authorization: `Bearer ${await user.getIdToken()}`, "Content-Type": "application/json" });
 
   function button(label, run, key) {
     const press = element("button", "connect-btn is-quiet is-small model-picker-side-action", label);
@@ -49,7 +48,7 @@
     for (;;) {
       await new Promise(resolve => setTimeout(resolve, AGAIN_MS));
       if (window.auth?.currentUser !== user) return { type: "error", code: "" };
-      const response = await App.connect.fetch(`/bookmarks/${encodeURIComponent(id)}/conversation?limit=1&order=newest`, { headers: await headers(user), cache: "no-store" }).catch(() => null);
+      const response = await App.connect.fetch(`/bookmarks/${encodeURIComponent(id)}/conversation?limit=1&order=newest`, { auth: true, cache: "no-store" }).catch(() => null);
       if (!response?.ok) { if ([401, 403, 404].includes(response?.status)) return { type: "error", code: "" }; continue; }
       const data = await response.json().catch(() => null);
       if (!data || data.shortening) continue;
@@ -62,7 +61,7 @@
   async function run({ id, turn }, user, request) {
     let response = null;
     try {
-      response = await App.connect.fetch(`/agent/chats/${encodeURIComponent(id)}/shorten`, { method: "POST", headers: await headers(user), body: JSON.stringify({ client_request_id: request, model_id: turn.agent_settings.model_id }) });
+      response = await App.connect.fetch(`/agent/chats/${encodeURIComponent(id)}/shorten`, { method: "POST", auth: true, body: JSON.stringify({ client_request_id: request, model_id: turn.agent_settings.model_id }) });
       if (response.ok) return ended(await new Response(response.body).text()) || await later(id, user);
     } catch (_) {
       return later(id, user);
@@ -109,7 +108,7 @@
     if (!job?.request || job.stopping || !user) return;
     job.stopping = true;
     draw(job.host);
-    await App.connect.fetch(`/agent/chats/${encodeURIComponent(room.id)}/requests/${encodeURIComponent(job.request)}/stop`, { method: "POST", headers: await headers(user), body: "{}" }).catch(() => {});
+    await App.connect.fetch(`/agent/chats/${encodeURIComponent(room.id)}/requests/${encodeURIComponent(job.request)}/stop`, { method: "POST", auth: true, body: "{}" }).catch(() => {});
   }
 
   // Everything below the back row of the menu's level.

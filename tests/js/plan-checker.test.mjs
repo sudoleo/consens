@@ -19,10 +19,10 @@ const finding = (state, more = {}) => ({ id: 's1', kind: 'wrong', voices: 1, sta
 let ctx;
 afterEach(() => { ctx?.dom.window.close(); ctx = null; });
 
-async function boot({ choice = 'consens', check = 1, checks = OPEN, depths = ['work', 'along'], consent = false, refine = true, lineup = ['anthropic', 'openai'], preset = 'fast',
+async function boot({ status, choice = 'consens', check = 1, checks = OPEN, depths = ['work', 'along'], consent = false, refine = true, lineup = ['anthropic', 'openai'], preset = 'fast',
   answer = () => new Promise(() => {}), online = true, saved, seen = true, budget = 'ok', settings: more = {}, access = { claude: true, chatgpt: true }, writer = 'plan:chatgpt:gpt-big' } = {}) {
-  const calls = [], state = { answer, checks, check };
-  const settings = new Map(Object.entries({ plan_checker: choice, plan_checker_known: choice, findings_to_agent: refine, ...more }));
+  const calls = [], state = { answer, checks, check, status };
+  const settings = new Map(Object.entries({ plan_checker: choice, plan_checker_known: choice, plan_check_confirmed: choice === 'consens', findings_to_agent: refine, ...more }));
   ctx = loadScripts(['static/js/connect.js', 'static/js/connect-key.js', 'static/js/plan-checker.js', 'static/js/agent-corrections.js', 'static/js/agent-review.js', 'static/js/review-message.js', 'static/js/plan-review.js'], {
     body: `${['anthropic', 'openai', 'gemini', 'glm'].map(id => `<input type="checkbox" id="on-${id}" ${lineup.includes(id) ? 'checked' : ''}><select id="of-${id}"><option value="m-${id}"></option></select>`).join('')}
       <p id="answerStatus"></p><div class="agent-answer"><div id="body"></div><div class="agent-watch-pill-row"><button class="agent-copy-pill"></button></div></div>`,
@@ -45,7 +45,7 @@ async function boot({ choice = 'consens', check = 1, checks = OPEN, depths = ['w
       w.fetch = async (url, options = {}) => {
         const method = options.method || 'GET', path = String(url), body = options.body ? JSON.parse(options.body) : undefined;
         if (path === '/agent/connect') {
-          return new Response(JSON.stringify({ checks: state.checks, check_depths: depths, reviewers: { claude: ['openai', 'gemini'], chatgpt: ['anthropic', 'gemini'], gemini: ['anthropic', 'openai'] },
+          return new Response(JSON.stringify({ review_status: { chatgpt: state.status }, checks: state.checks, check_depths: depths, reviewers: { claude: ['openai', 'gemini'], chatgpt: ['anthropic', 'gemini'], gemini: ['anthropic', 'openai'] },
             devices: [{ id: DEVICE, name: 'MacBook', platform: 'macos', online, ...(state.check ? { check: state.check } : {}), providers: { claude: plan('claude'), chatgpt: plan('gpt'), ...(access.gemini ? { gemini: plan('gemini') } : {}) } }] }));
         }
         calls.push([method, path, body]);
@@ -126,7 +126,7 @@ it('asks of a plan only what its program can, and says of two that they turn onl
     const { planChecker, planReview } = w.App, plan = writer.split(':')[0];
     expect([planChecker.refines(), planChecker.view().turns]).toEqual([plan !== 'gemini', turns]);
     expect(planChecker.wish(plan, DEVICE)).toEqual({ source: 'other', model_id: 'plan:claude:claude-big', ...carries });
-    settings.set('plan_checker', 'consens');
+    planChecker.start('consens');
     planReview.finished(turn);
     await vi.waitFor(() => expect(calls[0]?.slice(0, 2)).toEqual(['PATCH', REVIEW]));
     expect(calls[0][2].findings_to_agent).toBe(carries.findings_to_agent);
@@ -172,11 +172,9 @@ describe('a lineup of nobody', () => {
       draw();
       await rest();
       expect(calls).toEqual([]);
-      button().click();
-      await rest();
-      expect(calls).toEqual([]);
-      expect(ctx.dom.window.document.body.textContent).toContain('Choose at least one AI to check the answer.');
-      expect(button()).not.toBe(null);
+      expect(button()).toBeNull();
+      expect(w.document.querySelector('.plan-check-more').textContent).toBe('Choose a reviewer');
+      expect(w.document.querySelector('.plan-check-words').textContent).toContain('selected models');
     });
   }
 });
@@ -237,7 +235,7 @@ describe('consens as the chosen reviewer', () => {
     const answer = (method, path, body) => (method === 'PATCH' ? [200, { review: review({ request_id: body.request_id }), request: { question: 'When?', answer: ANSWER } }]
       : method === 'POST' ? [202, { review: review({ request_id: body.review_id }) }] : new Promise(() => {}));
     const planned = async (options, id = 'agentAnswerBody') => {
-      const it = await boot({ seen: false, choice: 'other', answer, ...options });
+      const it = await boot({ seen: false, choice: 'other', settings: { plan_check_confirmed: true }, answer, ...options });
       it.d.getElementById('body').id = id;
       it.turn.agent_settings.watch_run = { once: true, plan: true };
       it.draw();
@@ -246,10 +244,10 @@ describe('consens as the chosen reviewer', () => {
     };
 
     it.each([false, true])('starts a planned check with feedback on the final answer (subtasks: %s)', async subtasks => {
-      const { turn, draw, starts, calls, d } = await boot({ seen: false, choice: 'off', answer });
+      const { turn, draw, starts, calls, d } = await boot({ seen: false, choice: 'off', settings: { plan_check_confirmed: true }, answer });
       d.getElementById('body').id = 'agentAnswerBody';
       turn.agent_settings.watch_run = { once: true, plan: true };
-      if (subtasks) turn.tasks = [{ status: 'completed' }];
+      if (subtasks) turn.tasks = [{ task: { state: 'done' } }];
       draw();
       await vi.waitFor(() => expect(starts()).toHaveLength(1));
       expect(calls[0][2]).toMatchObject({ automatic: true, findings_to_agent: true });
@@ -374,4 +372,440 @@ it('uses the reviewers of the question that ended in the background', async () =
   await vi.waitFor(() => expect(starts()).toHaveLength(1));
   expect(calls[0][2].findings_to_agent).toBe(true);
   expect(starts()[0][2].comparison_models).toEqual({ gemini: 'm-gemini' });
+});
+
+it.each(['busy', 'unavailable', 'disabled'])('does not announce or request a %s automatic check', async status => {
+  const { w, turn, calls, draw } = await boot({ status });
+  const { planChecker, planReview } = w.App;
+  expect(planChecker.view().state).toBe('away');
+  expect(planChecker.wish('chatgpt', DEVICE)).toBeNull();
+  planReview.finished(turn);
+  draw();
+  await rest();
+  expect(calls).toEqual([]);
+});
+
+it('does not ask for automatic checks when the daily allowance is empty', async () => {
+  const { w } = await boot({ budget: 'out' });
+  expect(w.App.planChecker.wish('chatgpt', DEVICE)).toBeNull();
+});
+
+it.each([false, true])('shows the terms before an unconfirmed automatic check (scheduled: %s)', async scheduled => {
+  const { w, turn, calls, draw, d, button } = await boot({ choice: scheduled ? 'other' : 'consens', settings: { plan_checker_known: '', plan_check_confirmed: false } });
+  d.getElementById('body').id = 'agentAnswerBody';
+  if (scheduled) turn.agent_settings.watch_run = { plan: true, task_id: 'f'.repeat(32) };
+  else w.App.planReview.finished(turn);
+  draw();
+  await rest();
+  expect(calls).toEqual([]);
+  expect(button().textContent).toMatch(scheduled ? /this task/ : /consens/);
+  expect(d.querySelector('.plan-check-hint')?.textContent).toMatch(/chat up to this answer.*daily allowance/i);
+});
+
+describe('a task with consens as its reviewer', () => {
+  const TASK = 'f'.repeat(32), OTHER = 'e'.repeat(32);
+  const answer = (method, path, body) => (method === 'PATCH' ? [200, { review: review({ request_id: body.request_id }), request: { question: 'When?', answer: ANSWER } }]
+    : method === 'POST' ? [202, { review: review({ request_id: body.review_id }) }] : new Promise(() => {}));
+  // The newest answer came from a run of `task`, and nobody saw it end.
+  const ran = async (task = TASK, { settings = {}, ...options } = {}) => {
+    const it = await boot({ seen: false, choice: 'other', answer, settings: { plan_check_confirmed: false, ...settings }, ...options });
+    it.d.getElementById('body').id = 'agentAnswerBody';
+    it.turn.agent_settings.watch_run = { plan: true, ...(task ? { task_id: task } : {}) };
+    const body = it.d.getElementById('agentAnswerBody');
+    const next = (id, fields) => {
+      const turn = { ...it.turn, agent_review: undefined, id: id.repeat(32), ...fields };
+      it.w.App.planReview.attach(body, turn, { eligible: true });
+      return turn;
+    };
+    return { ...it, next, hint: () => it.d.querySelector('.plan-check-hint')?.textContent || '' };
+  };
+
+  it('is checked by itself once it was confirmed, and no other task is', async () => {
+    const mine = await ran(TASK, { settings: { plan_check_tasks: `${OTHER},${TASK}` } });
+    mine.draw();
+    await vi.waitFor(() => expect(mine.starts()).toHaveLength(1));
+    ctx.dom.window.close();
+    const other = await ran('d'.repeat(32), { settings: { plan_check_tasks: `${OTHER},${TASK}` } });
+    other.draw();
+    await rest();
+    expect(other.calls).toEqual([]);
+    expect(other.button().textContent).toBe('Enable checks for this task');
+  });
+
+  it('confirms only itself with its button: no other task and no ordinary answer', async () => {
+    const { w, draw, calls, starts, button, settings, hint, next, turn } = await ran();
+    draw();
+    await rest();
+    expect(calls).toEqual([]);
+    expect(button().textContent).toBe('Enable checks for this task');
+    expect(hint()).toMatch(/chat up to this answer.*daily allowance.*this task/i);
+    button().click();
+    await vi.waitFor(() => expect(starts()).toHaveLength(1));
+    expect([settings.get('plan_check_tasks'), settings.get('plan_check_confirmed')]).toEqual([TASK, false]);
+    next('b');
+    await vi.waitFor(() => expect(starts()).toHaveLength(2));
+    next('c', { agent_settings: { ...turn.agent_settings, watch_run: { plan: true, task_id: OTHER } } });
+    await rest();
+    expect(button().textContent).toBe('Enable checks for this task');
+    // consens was chosen for the account before there was a confirmation.
+    settings.set('plan_checker', 'consens');
+    expect([w.App.planChecker.source(), w.App.planChecker.wish('chatgpt', DEVICE)]).toEqual(['', null]);
+    const plain = { ...turn, agent_review: undefined, id: 'd'.repeat(32), completed_at: new Date().toISOString(), agent_settings: { model_id: turn.agent_settings.model_id } };
+    w.App.planReview.finished(plain, { lineup: w.App.planReview.lineup() });
+    await rest();
+    expect(starts()).toHaveLength(2);
+  });
+
+  it.each([['this task', { plan_check_tasks: TASK }], ['automatic checks', { plan_check_confirmed: true }]])('begins once the account\'s settings are here, %s confirmed in them, and only once', async (_, values) => {
+    const { w, draw, calls, starts, settings } = await ran();
+    const arrive = () => w.dispatchEvent(new w.Event('consensio:settings-loaded'));
+    draw();
+    arrive();
+    await rest();
+    expect(calls).toEqual([]);
+    for (const [name, value] of Object.entries(values)) settings.set(name, value);
+    arrive();
+    arrive();
+    await vi.waitFor(() => expect(starts()).toHaveLength(1));
+    arrive();
+    await rest();
+    expect(starts()).toHaveLength(1);
+  });
+
+  it('does not begin twice when the settings arrive during its own press', async () => {
+    const { w, draw, starts, button } = await ran();
+    draw();
+    button().click();
+    w.dispatchEvent(new w.Event('consensio:settings-loaded'));
+    await vi.waitFor(() => expect(starts()).toHaveLength(1));
+    w.dispatchEvent(new w.Event('consensio:settings-loaded'));
+    await rest();
+    expect(starts()).toHaveLength(1);
+  });
+
+  it('begins nothing by itself as the settings arrive: an ordinary answer, one without a reviewer, one nobody confirmed', async () => {
+    for (const settings of [{ plan_check_confirmed: true }, { plan_check_tasks: OTHER }]) {
+      const { w, turn, draw, calls } = await ran(TASK, { settings });
+      if (settings.plan_check_confirmed) turn.agent_settings = { model_id: turn.agent_settings.model_id };
+      draw();
+      w.dispatchEvent(new w.Event('consensio:settings-loaded'));
+      await rest();
+      expect(calls).toEqual([]);
+      ctx.dom.window.close();
+    }
+  });
+
+  it('needs no confirmation of its own where automatic checks have one', async () => {
+    const { draw, starts, settings } = await ran(TASK, { settings: { plan_check_confirmed: true } });
+    draw();
+    await vi.waitFor(() => expect(starts()).toHaveLength(1));
+    expect(settings.has('plan_check_tasks')).toBe(false);
+  });
+
+  it('switches everything on only where the account chose consens, and says so', async () => {
+    const { draw, button, hint, settings, starts } = await ran(TASK, { choice: 'consens' });
+    draw();
+    expect(button().textContent).toBe('Enable automatic consens checks');
+    expect(hint()).toMatch(/future answers.*automatically/i);
+    button().click();
+    await vi.waitFor(() => expect(starts()).toHaveLength(1));
+    expect([settings.get('plan_check_confirmed'), settings.has('plan_check_tasks')]).toEqual([true, false]);
+  });
+
+  it('asks each time for a run that names no task', async () => {
+    const { draw, calls, starts, button, settings, next } = await ran('');
+    draw();
+    await rest();
+    expect(calls).toEqual([]);
+    expect(button().textContent).toBe('Have consens check this');
+    button().click();
+    await vi.waitFor(() => expect(starts()).toHaveLength(1));
+    expect([settings.get('plan_check_confirmed'), settings.has('plan_check_tasks')]).toEqual([false, false]);
+    next('b');
+    await rest();
+    expect(starts()).toHaveLength(1);
+  });
+
+  it('keeps the newest hundred: one that fell out is asked about again', async () => {
+    const full = Array.from({ length: 100 }, (_, index) => index.toString(16).padStart(32, '0'));
+    const { w, settings } = await ran(TASK, { settings: { plan_check_tasks: full.join(',') } });
+    w.App.planReview.allow(TASK);
+    expect(settings.get('plan_check_tasks').split(',')).toEqual([TASK, ...full.slice(0, 99)]);
+    w.App.planReview.allow(full[3]);
+    expect(settings.get('plan_check_tasks').split(',')).toEqual([full[3], TASK, ...full.slice(0, 3), ...full.slice(4, 99)]);
+  });
+
+  it('offers to switch nothing on for a task without a reviewer', async () => {
+    const { turn, draw, calls, button, hint } = await ran(TASK, { choice: 'consens', seen: true });
+    delete turn.agent_settings.check;
+    draw();
+    await rest();
+    expect(calls).toEqual([]);
+    expect(button()?.textContent || '').not.toMatch(/enable/i);
+    expect(hint()).not.toMatch(/waiting/i);
+  });
+});
+
+it('makes no automatic promise for an offline computer', async () => {
+  const { w } = await boot({ online: false });
+  expect(w.App.planChecker.view().state).toBe('away');
+  expect(w.App.planChecker.wish('chatgpt', DEVICE)).toBeNull();
+});
+
+it('offers to enable planned checks for an earlier task before sending anything', async () => {
+  const { w, turn, d, calls, draw, button, settings } = await boot({ choice: 'other', seen: false });
+  d.getElementById('body').id = 'agentAnswerBody';
+  turn.agent_settings.watch_run = { plan: true, task_id: 'f'.repeat(32) };
+  draw();
+  await rest();
+  expect(calls).toEqual([]);
+  expect(button().textContent).toMatch(/enable.*this task/i);
+  expect(d.querySelector('.plan-check-hint')?.textContent).toMatch(/chat up to this answer.*daily allowance/i);
+  button().click();
+  await vi.waitFor(() => expect(calls[0]?.slice(0, 2)).toEqual(['PATCH', REVIEW]));
+  expect([settings.get('plan_check_tasks'), settings.get('plan_check_confirmed')]).toEqual(['f'.repeat(32), false]);
+  expect(settings.get('plan_checker')).toBe('other');
+  w.App.planReview.finished(turn);
+  await rest();
+  expect(calls).toHaveLength(1);
+});
+
+it('offers only a manual check if scheduled checks are switched off for this plan', async () => {
+  const { turn, calls, draw, d, button } = await boot({ choice: 'other', checks: { ...OPEN, chatgpt: ['other'] } });
+  d.getElementById('body').id = 'agentAnswerBody';
+  turn.agent_settings.watch_run = { plan: true };
+  draw();
+  await rest();
+  expect(calls).toEqual([]);
+  expect(button().textContent).not.toMatch(/enable/i);
+});
+
+it('preserves the chosen plan model when its allowance is exhausted at scheduling time', async () => {
+  const { w } = await boot({ choice: 'other', settings: { plan_checker_claude: 'claude-small' } });
+  w.App.connect.devices()[0].providers.claude.state = 'limited';
+  expect(w.App.planChecker.wish('chatgpt', DEVICE)).toBeNull();
+  expect(w.App.planChecker.wish('chatgpt', DEVICE, 'other', null, { scheduled: true }))
+    .toMatchObject({ source: 'other', model_id: 'plan:claude:claude-small' });
+});
+
+it.each([false, true])('keeps the planned feedback when enabled by hand (subtasks: %s)', async subtasks => {
+  const { turn, draw, calls, d, button, settings } = await boot({ seen: false, choice: 'off' });
+  d.getElementById('body').id = 'agentAnswerBody';
+  turn.agent_settings.watch_run = { plan: true, task_id: 'f'.repeat(32) };
+  if (subtasks) turn.tasks = [{ task: { state: 'done' } }];
+  draw();
+  await rest();
+  expect(calls).toEqual([]);
+  expect(button()?.textContent).toMatch(/enable.*this task/i);
+  expect(d.querySelector('.plan-check-hint')?.textContent).toMatch(/chat up to this answer.*daily allowance/i);
+  button().click();
+  await vi.waitFor(() => expect(calls[0]?.[2]).toMatchObject({ automatic: false, findings_to_agent: true }));
+  expect(calls[0][2]).not.toHaveProperty('tell_agent');
+  expect(settings.get('plan_checker')).toBe('off');
+});
+
+it('says beside the switched-off checks that scheduled tasks keep their reviewer, and only there', async () => {
+  const words = 'Scheduled tasks keep their own reviewer.';
+  const { w } = await boot({ choice: 'other' });
+  const { planChecker } = w.App;
+  expect(planChecker.view().apart).toBeFalsy();
+  planChecker.turn(false);
+  expect(planChecker.view().apart).toBe(words);
+  planChecker.turn(true);
+  expect(planChecker.view().apart).toBeFalsy();
+  ctx.dom.window.close();
+  // Nothing was ever switched on: there is nothing to switch off.
+  expect((await boot({ choice: 'off', settings: { plan_checker_known: '' } })).w.App.planChecker.view().apart).toBeFalsy();
+  ctx.dom.window.close();
+  // Chosen for the account and not confirmed: that is said instead.
+  const open = (await boot({ settings: { plan_check_confirmed: false, plan_checker_known: 'other' } })).w.App.planChecker.view();
+  expect([open.waiting, open.apart]).toEqual(['Automatic checking is waiting for your confirmation.', false]);
+});
+
+it.each([true, false])('does not infer confirmation from account history (scheduled: %s)', async scheduled => {
+  const { w, turn, d, draw, calls, button, settings } = await boot({ settings: { plan_check_explained: true, plan_check_confirmed: false } });
+  const { planChecker, planReview } = w.App;
+  d.getElementById('body').id = 'agentAnswerBody';
+  if (scheduled) turn.agent_settings.watch_run = { plan: true };
+  else planReview.finished(turn);
+  draw();
+  await rest();
+  expect(calls).toEqual([]);
+  expect(button()?.textContent).toBe('Enable automatic consens checks');
+  expect(d.querySelector('.plan-check-hint')?.textContent).toMatch(/chat up to this answer.*daily allowance/i);
+  expect(planChecker.agreed('consens')).toBe(false);
+  planChecker.turn(true);
+  expect(planChecker.source()).toBe('');
+  planChecker.start('consens');
+  expect(settings.get('plan_check_confirmed')).toBe(true);
+  expect(planChecker.source()).toBe('consens');
+});
+
+it.each([
+  ['busy', { status: 'busy' }, /busy/i],
+  ['allowance', { budget: 'out' }, /01:00/],
+  ['off', { status: 'disabled' }, /checking by consens is off/i],
+  ['offline', { online: false }, /reachable|offline/i],
+])('explains a planned check with completed tasks while waiting (%s)', async (_, options, words) => {
+  const { turn, d, draw, calls, button, w, state } = await boot({ ...options, choice: 'off', settings: { plan_check_confirmed: true } });
+  d.getElementById('body').id = 'agentAnswerBody';
+  turn.agent_settings.watch_run = { plan: true };
+  turn.tasks = [{ state: 'done' }];
+  draw();
+  expect(d.querySelector('.plan-check-words')?.textContent).toMatch(words);
+  expect(calls).toEqual([]);
+  if (options.status !== 'busy') return;
+  expect(button()?.textContent).toContain('Claude');
+  state.status = 'ready';
+  await w.App.connect.load({ force: true });
+  draw();
+  draw();
+  await vi.waitFor(() => expect(calls).toHaveLength(1));
+  expect(calls[0][2]).toMatchObject({ automatic: true, findings_to_agent: true });
+});
+
+it('keeps a refused scheduled check actionable after the order folds, with one manual retry', async () => {
+  const { w, turn, d, draw, calls, starts, button } = await boot({ choice: 'off', settings: { plan_check_confirmed: true, plan_check_explained: true },
+    answer: (method, path, body) => method === 'POST' ? [429, { code: 'busy' }] : [200, body.code
+      ? { review: null } : { review: review({ request_id: body.request_id }), request: { answer: ANSWER } }] });
+  d.getElementById('body').id = 'agentAnswerBody';
+  turn.agent_settings.watch_run = { plan: true };
+  turn.tasks = [{ state: 'done' }];
+  const timer = vi.spyOn(w, 'setTimeout');
+  draw();
+  await vi.waitFor(() => expect(starts()).toHaveLength(1));
+  await vi.waitFor(() => expect(d.querySelector('.plan-check-words')?.textContent).toMatch(/busy/i));
+  expect(button()?.textContent).toContain('Claude');
+  for (const [wake, ms] of timer.mock.calls) if (ms === 30000) wake();
+  await w.App.connect.load({ force: true });
+  draw();
+  expect(starts()).toHaveLength(1);
+  expect(button()?.textContent).toMatch(/retry.*consens/i);
+  expect(d.querySelector('.plan-check-words')?.textContent).toMatch(/were busy/i);
+  button().click();
+  draw();
+  await vi.waitFor(() => expect(starts()).toHaveLength(2));
+  expect(calls.filter(([method,, body]) => method === 'PATCH' && !body.code).map(([, , body]) => [body.automatic, body.findings_to_agent]))
+    .toEqual([[true, true], [false, true]]);
+});
+
+it('keeps the reason when the scheduled computer is missing', async () => {
+  const { turn, d, draw, calls, w } = await boot({ choice: 'off', settings: { plan_check_confirmed: true } });
+  d.getElementById('body').id = 'agentAnswerBody';
+  turn.agent_settings.watch_run = { plan: true };
+  turn.tasks = [{ state: 'done' }];
+  w.App.connect.devices = () => [];
+  draw();
+  expect(d.querySelector('.plan-check-words')?.textContent).toMatch(/no longer connected/i);
+  expect(calls).toEqual([]);
+});
+
+describe('an automatic check that cannot begin', () => {
+  const answer = (method, path, body) => (method === 'PATCH' ? [200, { review: review({ request_id: body.request_id }), request: { question: 'When?', answer: ANSWER } }]
+    : method === 'POST' ? [202, { review: review({ request_id: body.review_id }) }] : new Promise(() => {}));
+  // The message said nothing of a check: it could not run as it was sent.
+  const ended = async (options = {}, latest = true) => {
+    const it = await boot({ answer, ...options });
+    if (latest) it.d.getElementById('body').id = 'agentAnswerBody';
+    const lineup = it.w.App.planReview.lineup();
+    delete it.turn.agent_settings.check;
+    return { ...it, lineup, hint: () => it.d.querySelector('.plan-check-hint')?.textContent || '', words: () => it.d.querySelector('.plan-check-words')?.textContent || '' };
+  };
+  const old = { settings: { plan_check_confirmed: false, plan_check_explained: true } };
+
+  it.each([true, false])('waits visibly for the confirmation of an account from before (sent on this page: %s)', async here => {
+    const { w, turn, draw, calls, button, settings, hint, lineup } = await ended(old);
+    expect(w.App.planChecker.wish('chatgpt', DEVICE)).toBeNull();
+    w.App.planReview.finished(turn, here ? { lineup } : {});
+    draw();
+    await rest();
+    expect(calls).toEqual([]);
+    expect(button().textContent).toMatch(/enable automatic consens/i);
+    expect(hint()).toMatch(/waiting for your confirmation.*chat up to this answer.*daily allowance.*future answers.*automatically/i);
+    const view = w.App.planChecker.view();
+    expect([view.on, view.words, view.value]).toEqual([false, expect.stringMatching(/confirm/i), expect.stringMatching(/confirm/i)]);
+    button().click();
+    await vi.waitFor(() => expect(calls.length).toBeGreaterThan(0));
+    expect(settings.get('plan_check_confirmed')).toBe(true);
+    const next = { ...turn, id: 'b'.repeat(32), agent_review: undefined };
+    w.App.planReview.finished(next, { lineup: w.App.planReview.lineup() });
+    await vi.waitFor(() => expect(calls.filter(([method, path]) => method === 'PATCH' && path.includes('b'.repeat(32)))).toHaveLength(1));
+  });
+
+  it('keeps one single check apart from the automatic ones', async () => {
+    const { w, turn, draw, starts, button, settings, hint } = await ended({ ...old, access: { chatgpt: true } });
+    draw();
+    expect(button().textContent).toBe('Have consens check this');
+    button().click();
+    await vi.waitFor(() => expect(starts()).toHaveLength(1));
+    expect(settings.get('plan_check_confirmed')).toBe(false);
+    const next = { ...turn, id: 'b'.repeat(32), agent_review: undefined };
+    w.App.planReview.finished(next, { lineup: w.App.planReview.lineup() });
+    w.App.planReview.attach(ctx.document.getElementById('agentAnswerBody'), next, { eligible: true });
+    await rest();
+    expect(starts()).toHaveLength(1);
+    expect(button().textContent).toMatch(/enable automatic consens/i);
+    expect(hint()).toMatch(/future answers/i);
+  });
+
+  it.each([
+    ['busy', { status: 'busy' }, /busy/i],
+    ['unavailable', { status: 'unavailable', preset: 'fast' }, /no reviewer is available/i],
+    ['allowance', { budget: 'out' }, /01:00/],
+  ])('says why and offers the next try: %s', async (_, options, said) => {
+    const { w, turn, draw, calls, starts, state, button, words, lineup } = await ended(options);
+    w.App.planReview.finished(turn, { lineup });
+    draw();
+    await rest();
+    expect(calls).toEqual([]);
+    expect(words()).toMatch(said);
+    if (options.budget) return;
+    state.status = 'ready';
+    await w.App.connect.load({ force: true });
+    draw();
+    await rest();
+    expect(starts()).toHaveLength(0);
+    expect(button().textContent).toMatch(/check.*consens|consens check/i);
+    button().click();
+    await vi.waitFor(() => expect(starts()).toHaveLength(1));
+  });
+
+  it('begins by itself once if the reviewers are free as the answer ends, never again after a refusal', async () => {
+    const { w, turn, draw, starts, state, button, words, lineup } = await ended({ status: 'busy',
+      answer: (method, path, body) => (method === 'POST' ? [429, { code: 'busy' }] : body.code ? [200, { review: null }] : answer(method, path, body)) });
+    state.status = 'ready';
+    await w.App.connect.load({ force: true });
+    w.App.planReview.finished(turn, { lineup });
+    w.App.planReview.finished(turn, { lineup });
+    draw();
+    await vi.waitFor(() => expect(words()).toMatch(/busy/i));
+    w.App.planReview.finished(turn, { lineup });
+    draw();
+    await rest();
+    expect(starts()).toHaveLength(1);
+    expect(button()).not.toBeNull();
+  });
+
+  it('takes the offer back once the account turns out to have no reviewer', async () => {
+    const { w, turn, draw, calls, button, hint, settings, lineup } = await ended(old);
+    w.App.planReview.finished(turn, { lineup });
+    draw();
+    expect(button().textContent).toMatch(/enable automatic consens/i);
+    settings.set('plan_checker', 'off');
+    w.App.planReview.refresh();
+    expect(button().textContent).not.toMatch(/enable/i);
+    expect(hint()).not.toMatch(/future answers/i);
+    expect(calls).toEqual([]);
+  });
+
+  it('says nothing where no check was meant to run, also if consens is chosen meanwhile', async () => {
+    const { w, turn, draw, calls, button, hint, words, lineup } = await ended({ choice: 'off' });
+    expect(lineup).toBeNull();
+    w.App.planChecker.start('consens');
+    w.App.planReview.finished(turn, { lineup });
+    draw();
+    await rest();
+    expect([calls, hint(), words()]).toEqual([[], '', '']);
+    expect(button().textContent).not.toMatch(/enable|retry/i);
+  });
 });

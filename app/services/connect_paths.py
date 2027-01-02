@@ -164,6 +164,7 @@ ROUTES = (
     Route("POST", "providers/gemini/login", body="json"),
     Route("POST", "providers/chatgpt/login", body="json"),
     Route("POST", "providers/claude/check", body="json"),
+    Route("POST", "providers/claude/login", body="json"),
     # Working on real projects. None of these grants anything: that happens at
     # the computer, and it checks each signature itself (connect/access.mjs).
     Route("GET", "access", {"key": _KEY}),
@@ -172,6 +173,8 @@ ROUTES = (
     Route("POST", "access/devices", body="json"),
     Route("DELETE", "access/devices/{key}"),
     Route("DELETE", "access/folders/{folder}"),
+    Route("POST", "access/folders/{folder}/original", body="json"),
+    Route("POST", "access/folders/{folder}/setups", body="json"),
     Route("POST", "access/folders/{folder}/find", body="json"),
     Route("POST", "access/folders/{folder}/icon", body="json"),
     # What a new worktree of it can begin with.

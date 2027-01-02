@@ -82,7 +82,7 @@ SMALL = {
         "browser": "Dieser Browser bleibt für den gewählten Zugriff zugelassen.", "approved": "Schon freigegeben für „Deine Ordner“:",
         "levels": [("Neuer Ordner", "Jeder Chat bekommt einen eigenen Ordner. Erlaubst du einen Befehl, kann er auch andere Dateien erreichen."),
                    ("Deine Ordner", "Du wählst die Ordner im Chat aus. Manche Befehle brauchen auch dort deine Zustimmung."),
-                   ("Ganzer Computer", "Mit Full Auto darf die KI Befehle ausführen und Internetadressen aufrufen, ohne zu fragen.")],
+                   ("Ganzer Computer", "Mit Full Auto darf die KI Dateien ändern und löschen, Befehle ausführen und Internetadressen aufrufen, ohne zu fragen.")],
         "next": "Danach geht es im geöffneten Tab auf consens.io weiter.", "go": "Zahl stimmt – Konto verbinden", "cancel": "Abbrechen",
     },
     "en": {
@@ -90,7 +90,7 @@ SMALL = {
         "browser": "This browser stays approved for the access you choose.", "approved": "Already approved for “Your folders”:",
         "levels": [("New folder", "Each chat gets its own folder. A command you allow may also reach other files."),
                    ("Your folders", "You choose folders in the chat. Some commands need your approval even there."),
-                   ("Whole computer", "With Full auto, AI can run commands and open internet addresses without asking.")],
+                   ("Whole computer", "With Full Auto, the AI can change and delete files, run commands and open web addresses without asking.")],
         "next": "Then continue in the open consens.io tab.", "go": "Numbers match – connect account", "cancel": "Cancel",
     },
 }

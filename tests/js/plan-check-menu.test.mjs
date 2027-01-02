@@ -15,10 +15,10 @@ const absent = { state: 'absent', models: [], usage: [] };
 let ctx;
 afterEach(() => { ctx?.dom.window.close(); ctx = null; });
 
-async function boot({ providers = {}, plans = { claude: true, chatgpt: true }, check = 3, checks = { claude: [], chatgpt: [] }, budget = { state: 'ok' }, settings: own = {}, reviewers = ['anthropic', 'gemini'], lineup, saved, answer } = {}) {
+async function boot({ status, providers = {}, extra = [], plans = { claude: true, chatgpt: true }, check = 3, checks = { claude: [], chatgpt: [] }, budget = { state: 'ok' }, settings: own = {}, reviewers = ['anthropic', 'gemini'], lineup, saved, answer } = {}) {
   const calls = [], settings = new Map(Object.entries(own));
-  ctx = loadScripts(['static/js/connect.js', 'static/js/connect-key.js', 'static/js/limits.js', 'static/js/plan-checker.js', 'static/js/popover.js', 'static/js/agent-corrections.js', 'static/js/agent-review.js', 'static/js/review-message.js', 'static/js/plan-review.js', 'static/js/plan-check-menu.js'], {
-    body: '<p id="answerStatus"></p><div class="agent-answer"><div id="body"></div><div class="agent-watch-pill-row"><button class="agent-copy-pill"></button></div></div>',
+  ctx = loadScripts(['static/js/connect.js', 'static/js/connect-details.js', 'static/js/connect-key.js', 'static/js/limits.js', 'static/js/plan-checker.js', 'static/js/popover.js', 'static/js/agent-corrections.js', 'static/js/agent-review.js', 'static/js/review-message.js', 'static/js/plan-review.js', 'static/js/plan-check-menu.js'], {
+    body: '<select id="agentModelDropdown"></select><p id="answerStatus"></p><div class="agent-answer"><div id="body"></div><div class="agent-watch-pill-row"><button class="agent-copy-pill"></button></div></div>',
     before(w) {
       w.auth = { currentUser: { uid: 'u1', getIdToken: async () => 'token' } };
       w.crypto.randomUUID ??= () => 'r1';
@@ -27,7 +27,7 @@ async function boot({ providers = {}, plans = { claude: true, chatgpt: true }, c
       w.renderMarkdownFragment = text => w.document.createTextNode(text);
       w.ResizeObserver = class { observe() {} };
       w.App = {
-        withRequestDeadline: run => run(new AbortController().signal), activeConsensusPresetId: () => (lineup ? 'custom' : 'fast'), modelPrefs: (lineup || []).map(provider => ({ provider, checkId: `use-${provider}`, label: provider })),
+        withRequestDeadline: run => run(new AbortController().signal), activeConsensusPresetId: () => (lineup ? 'custom' : 'fast'), modelPrefs: (lineup || []).map(provider => ({ provider, checkId: `use-${provider}`, selectId: `model-${provider}`, label: provider })),
         aiConsent: { ensure: async () => true, refused: () => false, needed: () => false }, createModelMark: () => w.document.createElement('img'),
         userSettings: { get: name => settings.get(name), set: (name, value) => { settings.set(name, value); }, onChange() {} },
         tokenBudget: { view: () => budget, resetInfo: () => ({ clock: '01:00', ms: 60e3 }), fromResponse() {} },
@@ -36,8 +36,8 @@ async function boot({ providers = {}, plans = { claude: true, chatgpt: true }, c
       w.fetch = async (url, options = {}) => {
         const method = options.method || 'GET', path = String(url), body = options.body ? JSON.parse(options.body) : undefined;
         if (path === '/agent/connect') {
-          return new Response(JSON.stringify({ checks, check_depths: [], reviewers: { chatgpt: reviewers },
-            devices: [{ id: DEVICE, name: 'MacBook', platform: 'macos', online: true, ...(check ? { check } : {}), providers: { claude: plan('opus'), chatgpt: plan('sol'), ...providers } }] }));
+          return new Response(JSON.stringify({ review_status: { chatgpt: status }, checks, check_depths: [], reviewers: { chatgpt: reviewers },
+            devices: [...extra, { id: DEVICE, name: 'MacBook', platform: 'macos', online: true, ...(check ? { check } : {}), providers: { claude: plan('opus'), chatgpt: plan('sol'), ...providers } }] }));
         }
         calls.push([method, path, body]);
         const given = await (answer ? answer(method, path, body) : new Promise(() => {}));
@@ -46,7 +46,11 @@ async function boot({ providers = {}, plans = { claude: true, chatgpt: true }, c
     },
   });
   const { window: w, document: d } = ctx;
-  for (const provider of lineup || []) d.body.append(Object.assign(d.createElement('input'), { type: 'checkbox', id: `use-${provider}`, checked: true }));
+  for (const provider of lineup || []) {
+    const select = Object.assign(d.createElement('select'), { id: `model-${provider}` });
+    select.append(new w.Option(provider, provider));
+    d.body.append(Object.assign(d.createElement('input'), { type: 'checkbox', id: `use-${provider}`, checked: true }), select);
+  }
   w.App.agentReview.render = vi.fn();
   w.App.connect.setAccess('u1', plans);
   await vi.waitFor(() => expect(w.App.connect.status()).toBe('ready'));
@@ -133,7 +137,7 @@ it('names the one that was asked when it could not check either', async () => {
   const { more, press, main, d } = await boot({ answer: () => [409, { code: 'limit_reached', resets_at: LATER }] });
   more().click();
   press('ChatGPT');
-  await vi.waitFor(() => expect(d.querySelector('.review-message-body[data-state="words"]')?.textContent).toMatch(/^ChatGPT can check again from /));
+  await vi.waitFor(() => expect(d.querySelector('.plan-check-words')?.textContent).toMatch(/^ChatGPT can check again from /));
   expect(main().textContent).toBe('Have Claude check this');
 });
 
@@ -174,7 +178,8 @@ it('chooses who reads at consens one level down, starting from who would have, a
   expect(go().textContent).toBe('Check with 3 AIs');
   press('anthropic');
   press('gemini');
-  expect(App.setModelSelectionState).toHaveBeenLastCalledWith(expect.objectContaining({ provider: 'gemini' }), false, { persist: true, animate: false });
+  expect(App.setModelSelectionState).not.toHaveBeenCalled();
+  expect(own).toBe(false);
   expect(go().textContent).toBe('Check with 1 AI');
   press('grok');
   expect(go()).toBeNull();
@@ -226,8 +231,145 @@ it('says what is left of a plan, of ChatGPT only while that is known', async () 
   }
 });
 
+it('opens the lineup directly for an unusable choice and discloses the transfer before a check', async () => {
+  const { w, d, main, more, calls } = await boot({ plans: { chatgpt: true }, lineup: ['openai', 'gemini'] });
+  w.App.getModelOptionLabel = option => option?.textContent || '';
+  w.App.setModelSelectionState = (pref, on) => { d.getElementById(pref.checkId).checked = on; };
+  w.App.markConsensusPresetCustom = () => {};
+  d.getElementById('use-gemini').checked = false;
+  w.App.connect.changed();
+  expect(main()).toBeNull();
+  expect(more().textContent).toBe('Choose a reviewer');
+  more().click();
+  expect(d.querySelector('.reviewer-go')).toBeNull();
+  d.querySelector('[data-family="gemini"]').click();
+  expect(d.querySelector('.reviewer-foot').textContent).toContain('consens receives the chat');
+  expect(calls).toEqual([]);
+  d.querySelector('.reviewer-go').click();
+  await vi.waitFor(() => expect(calls[0].slice(0, 2)).toEqual(['PATCH', REVIEW]));
+});
+
+it('opens the plan’s model choice when its selected reviewer has disappeared', async () => {
+  const { d, main, more, calls, settings } = await boot({ settings: { plan_checker: 'other', plan_checker_claude: 'retired' } });
+  expect(main()).toBeNull();
+  more().click();
+  d.querySelector('[data-model="opus"]').click();
+  expect(calls).toEqual([]);
+  expect(settings.get('plan_checker_claude')).toBe('retired');
+  expect(main().textContent).toBe('Have Claude check this');
+});
+
+it('discloses the transfer and daily allowance before sending the chat from the arrow', async () => {
+  const { d, more, press, calls } = await boot({ answer: (method, path, body) => method === 'PATCH'
+    ? [200, { review: { mode: 'audit', status: 'running', request_id: body.request_id }, request: { answer: 'It opened in 1925.' } }]
+    : new Promise(() => {}) });
+  more().click();
+  const notice = d.querySelector('.reviewer-apart').textContent;
+  expect(calls).toEqual([]);
+  press('consens');
+  await vi.waitFor(() => expect(calls.some(([method, path]) => method === 'POST' && path === '/agent/connect/reviews')).toBe(true));
+  expect(calls.at(-1)[2].request.answer).toBe('It opened in 1925.');
+  expect(notice).toMatch(/chat up to this answer.*daily allowance/i);
+});
+
+it('discloses both terms again beside the start in the lineup reached from the arrow', async () => {
+  const { more, d, calls } = await boot({ lineup: ['gemini'] });
+  more().click();
+  d.querySelector('.reviewer-set').click();
+  expect(d.querySelector('.reviewer-foot').textContent).toMatch(/chat up to this answer.*daily allowance/i);
+  expect(calls).toEqual([]);
+});
+
+it.each(['disabled', 'unavailable', 'busy'])('offers a ready plan by name when the preferred consens is %s', async status => {
+  const { main, more, calls, rows, settings } = await boot({ status, settings: { plan_checker: 'consens', plan_checker_known: 'consens', plan_check_confirmed: true } });
+  expect(main()?.textContent).toBe('Have Claude check this');
+  more().click();
+  expect(rows().filter(row => row[3]).map(row => row[0])).toEqual(['Claude', 'ChatGPT']);
+  expect(calls).toEqual([]);
+  expect(settings.get('plan_checker')).toBe('consens');
+});
+
+it('offers the answering plan explicitly if it alone can check', async () => {
+  const { main, calls } = await boot({ plans: { chatgpt: true }, status: 'disabled', settings: { plan_checker: 'consens', plan_checker_known: 'consens', plan_check_confirmed: true } });
+  expect(main()?.textContent).toBe('Have ChatGPT check this');
+  expect(calls).toEqual([]);
+});
+
+it('never offers an unsupported self-check as the main action', async () => {
+  const { main, calls } = await boot({ check: 0, settings: { plan_checker: 'same' } });
+  expect(main().textContent).not.toContain('ChatGPT');
+  expect(calls).toEqual([]);
+});
+
+it('lets this answer pick another model of its own computer while automatic checks are off', async () => {
+  const mac2 = { id: 'mac2', name: 'Other', platform: 'macos', online: true, check: 3, providers: { claude: plan('different'), chatgpt: plan('other') } };
+  const { w, d, turn, more, main, calls, settings } = await boot({ extra: [mac2],
+    providers: { claude: plan('opus', { models: [{ id: 'opus', label: 'Opus', default: true }, { id: 'mini', label: 'Mini' }] }) },
+    answer: () => [422, { code: 'model_unavailable' }] });
+  w.App.agentChat.pick = () => 'plan:claude:different#mac2';
+  main().click();
+  await vi.waitFor(() => expect(main()).toBeNull());
+  expect(calls[0][2].model_id).toBe('plan:claude:opus');
+  expect(more().textContent).toBe('Choose a reviewer');
+  more().click();
+  const pick = d.querySelector('.reviewer-menu [data-model="mini"]');
+  expect(pick?.textContent).toContain('Mini');
+  expect(d.querySelector('[data-model="different"]')).toBeNull();
+  pick.click();
+  expect(main().textContent).toBe('Have Claude check this');
+  expect(calls).toHaveLength(1);
+  expect(settings.size).toBe(0);
+  const next = { ...turn, id: 'b'.repeat(32) };
+  const second = d.createElement('div');
+  second.innerHTML = '<div></div><div><button></button></div>';
+  d.body.append(second);
+  second.firstChild._copyPill = second.querySelector('button');
+  w.App.planReview.attach(second.firstChild, next, { eligible: true });
+  main().click();
+  await vi.waitFor(() => expect(calls).toHaveLength(2));
+  expect(calls[1]).toEqual(['POST', REVIEW, expect.objectContaining({ model_id: 'plan:claude:mini' })]);
+  second.querySelector('.plan-check-press').click();
+  await vi.waitFor(() => expect(calls).toHaveLength(3));
+  expect(calls[2][2].model_id).toBe('plan:claude:opus');
+});
+
+it('offers a third plan on this computer when the usual other one and consens are away', async () => {
+  const { main, calls } = await boot({ plans: { claude: true, chatgpt: true, gemini: true }, check: 0,
+    providers: { claude: absent, gemini: plan('flash') }, status: 'disabled' });
+  expect(main()?.textContent).toBe('Have Gemini check this');
+  expect(calls).toEqual([]);
+  main().click();
+  await vi.waitFor(() => expect(calls[0]?.[2].model_id).toBe('plan:gemini:flash'));
+});
+
+it('does not send a check from a menu after its computer goes offline', async () => {
+  const { w, more, press, calls } = await boot();
+  more().click();
+  w.App.connect.devices()[0].online = false;
+  press('consens');
+  await new Promise(resolve => setTimeout(resolve, 20));
+  expect(calls).toEqual([]);
+});
+
+it('still offers a plan for this answer from an empty consens selection', async () => {
+  const { d, more, calls } = await boot({ lineup: ['openai'], settings: { plan_checker: 'consens', plan_checker_known: 'consens', plan_check_confirmed: true } });
+  more().click();
+  expect(d.querySelector('.reviewer-menu .reviewer-alternative')?.textContent).toContain('Claude');
+  expect(calls).toEqual([]);
+});
+
+it('offers no dead-end menu when the computer rejected its only model and consens is off', async () => {
+  const { main, more, d, calls } = await boot({ plans: { chatgpt: true }, status: 'disabled',
+    answer: () => [422, { code: 'model_unavailable' }] });
+  main().click();
+  await vi.waitFor(() => expect(d.querySelector('.plan-check-words')?.textContent).toContain('no longer there'));
+  expect(main()).toBeNull();
+  expect(more()).toBeNull();
+  expect(calls).toHaveLength(1);
+});
+
 it.each([[false, false], [true, false], [false, true], [true, true]])('describes the consens action before a request (explained: %s, lineup: %s)', async (explained, lineup) => {
-  const { d, more, calls } = await boot({ lineup: ['gemini'], settings: { plan_check_explained: explained } });
+  const { d, more, calls, settings } = await boot({ lineup: ['gemini'], settings: { plan_check_explained: explained } });
   more().click();
   if (lineup) d.querySelector('.reviewer-set').click();
   const action = d.querySelector(lineup ? '.reviewer-foot .reviewer-go' : '.reviewer-apart .reviewer-row');
@@ -235,4 +377,68 @@ it.each([[false, false], [true, false], [false, true], [true, true]])('describes
   expect(hint?.textContent).toMatch(/chat up to this answer.*daily allowance/i);
   expect(hint.textContent).toContain('consens');
   expect(calls).toEqual([]);
+  expect(settings.has('plan_check_confirmed')).toBe(false);
+  action.click();
+  await vi.waitFor(() => expect(calls).toHaveLength(1));
+  expect(settings.get('plan_check_read')).toBe(true);
+  expect(settings.has('plan_check_confirmed')).toBe(false);
+});
+
+it('does not offer an own reviewer when the answering plan is signed out', async () => {
+  const { main, more, calls } = await boot({ providers: { chatgpt: plan('sol', { state: 'signed_out' }) } });
+  expect(main()?.textContent).toBe('Have consens check this');
+  expect(more()).toBeNull();
+  expect(calls).toEqual([]);
+});
+
+it.each(['signed_out', 'login_expired'])('names the author if it signed out during a request to a different reviewer (%s)', async detail => {
+  const providers = {};
+  const { d, main, calls } = await boot({ providers, status: 'disabled', answer() {
+    providers.chatgpt = plan('sol', { state: 'signed_out', detail });
+    return [409, { code: 'signed_out' }];
+  } });
+  main().click();
+  await vi.waitFor(() => expect(d.querySelector('.plan-check-words')?.textContent).toContain('ChatGPT'));
+  expect(main()).toBeNull();
+  expect(calls).toHaveLength(1);
+});
+
+it('does not guess which plan signed out before the computer reports it', async () => {
+  const { d, main } = await boot({ answer: () => [409, { code: 'signed_out' }] });
+  main().click();
+  await vi.waitFor(() => expect(d.querySelector('.plan-check-words')?.textContent).toBeTruthy());
+  expect(d.querySelector('.plan-check-words').textContent).not.toContain('Claude is signed out');
+});
+
+it('shows the reset time when no model selection could fix the allowance', async () => {
+  const { main, more, d, calls } = await boot({ check: 0, plans: { chatgpt: true }, lineup: ['openai'], budget: { state: 'out' } });
+  expect(main()).toBeNull();
+  expect(more()).toBeNull();
+  expect(d.querySelector('.plan-check-words')?.textContent).toContain('01:00');
+  expect(calls).toEqual([]);
+});
+
+it('returns keyboard focus to the replacement action when choosing a model', async () => {
+  const { d, more, main } = await boot({ settings: { plan_checker_claude: 'retired' } });
+  more().focus();
+  more().click();
+  const model = d.querySelector('[data-model="opus"]');
+  model.focus();
+  model.click();
+  expect(d.activeElement === main()).toBe(true);
+});
+
+it('describes the main action with its visible terms and drops the reference with the terms', async () => {
+  const { w, d, main, settings } = await boot({ plans: { chatgpt: true } });
+  const hint = d.querySelector('.plan-check-hint');
+  expect(hint).toBeTruthy();
+  expect(d.getElementById(main().getAttribute('aria-describedby')) === hint).toBe(true);
+  settings.set('plan_check_confirmed', true);
+  w.App.planReview.refresh();
+  expect(main().hasAttribute('aria-describedby')).toBe(false);
+});
+
+it('can ask another plan when the author is only limited', async () => {
+  const { main } = await boot({ providers: { chatgpt: usedUp('sol') } });
+  expect(main().textContent).toBe('Have Claude check this');
 });

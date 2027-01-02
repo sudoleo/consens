@@ -54,7 +54,8 @@ async function setup(t) {
 }
 
 test("a task that another plan finishes is done, compared, brought over and reported once", async (t) => {
-  const { app, server, project, say, compared, transfers, limits, quiet, turns, shape, got, read } = await setup(t);
+  const { app, server, browser, folder, project, say, compared, transfers, limits, quiet, turns, shape, got, read } = await setup(t);
+  app.access.setOriginal(folder, browser.id);
   const main = await newChat(server);
   await say(main, "coordinate", { coordinates: true });
   limits.chatgpt.left = 1;

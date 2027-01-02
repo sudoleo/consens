@@ -10,7 +10,9 @@
  * CONSENS_HOME keeps its chats; without it they go into a new temporary folder.
  * CONSENS_TEST_FOLDER is a folder its person has shared; every device that asks
  * is let in there at once. Their signatures name the computer as the server
- * does, so it needs CONSENS_TEST_DEVICE as well. CONSENS_TEST_LATER: a chat goes on
+ * does, so it needs CONSENS_TEST_DEVICE as well. CONSENS_TEST_FULL_AUTO: its person has confirmed
+ * Full Auto there too; without it every chat asks, as after an update from before that question.
+ * CONSENS_TEST_LATER: a chat goes on
  * the moment its plan is free again, and not a minute later. CONSENS_TEST_CHECKS: it
  * looks after failed checks every moment, not every two minutes. CONSENS_TEST_NAMES: chats get a name from the plan
  * (connect/naming.mjs). CONSENS_TEST_NEXT: the plan is asked what the person writes next
@@ -32,7 +34,7 @@ import { struggles } from "./struggles.mjs";
 import { FakeDriver } from "./fake_driver.mjs";
 import { ScriptedDriver } from "./scripted.mjs";
 
-const { CONSENS_TEST_BASE: base, CONSENS_TEST_TOKEN: token, CONSENS_TEST_DEVICE: id = "test", CONSENS_TEST_SIGNED_OUT: out = "", CONSENS_TEST_SCRIPT: script = "", CONSENS_TEST_FOLDER: folder = "", CONSENS_TEST_LATER: later = "", CONSENS_TEST_NAMES: names = "", CONSENS_TEST_NEXT: next = "", CONSENS_TEST_REAL: real = "", CONSENS_TEST_CLAUDE: claude = "" } = process.env;
+const { CONSENS_TEST_BASE: base, CONSENS_TEST_TOKEN: token, CONSENS_TEST_DEVICE: id = "test", CONSENS_TEST_SIGNED_OUT: out = "", CONSENS_TEST_SCRIPT: script = "", CONSENS_TEST_FOLDER: folder = "", CONSENS_TEST_FULL_AUTO: fullAuto = "", CONSENS_TEST_LATER: later = "", CONSENS_TEST_NAMES: names = "", CONSENS_TEST_NEXT: next = "", CONSENS_TEST_REAL: real = "", CONSENS_TEST_CLAUDE: claude = "" } = process.env;
 if (!base || !token) {
   console.error("CONSENS_TEST_BASE and CONSENS_TEST_TOKEN are needed.");
   process.exit(2);
@@ -44,7 +46,7 @@ writeJson(paths.device, { id, token, account: "test@example.com", key: "a".repea
 const user = path.join(home, "person");
 fs.mkdirSync(user, { recursive: true });
 const log = (event, data) => console.log(event, JSON.stringify(data));
-const drivers = Object.fromEntries(["claude", "chatgpt"].map((id) => [id, script ? new ScriptedDriver(id, script) : new FakeDriver(id, { signedIn: !out.split(",").includes(id) })]));
+const drivers = Object.fromEntries(["claude", "chatgpt"].map((id) => [id, script ? new ScriptedDriver(id, script) : new FakeDriver(id, { signedIn: !out.split(",").includes(id), accounts: true })]));
 if (real === "claude") {
   widenPath();
   writeJson(paths.settings, { claude });
@@ -60,8 +62,11 @@ const app = new App({
   // The lock of a running project opens the folder of the runtime, which lies in the real home.
   ...(folder ? { hosts: { home: os.homedir() } } : {}),
 });
+// An answer waits only half a second for the list of its files and then goes
+// without it. A busy runner takes longer; changes.test.mjs covers the deadline.
+Object.assign(app.changes.limits, { before: 30_000, after: 30_000 });
 if (folder) {
-  app.access.grant("all");
+  app.access.grant("all", undefined, fullAuto ? 2 : 0);
   await app.access.addFolder(folder);
   setInterval(() => {
     for (const { id } of app.access.asked()) app.access.approve(id);

@@ -13,11 +13,11 @@ function boot({ own = {}, platform = 'macos', handheld = false, ...more } = {}) 
   const at = { device: DEVICE, chat: '', has: null, granted: 1, copy: null, auto: null, now: { access: 'folder', id: FOLDER.id, name: FOLDER.name },
     own: { folders: [FOLDER, GONE], asking: '', command: '', trouble: '', wanted: '', status: 'ready', most: 'folder', ...own }, ...more };
   let heard;
-  const access = { here: () => at, choose: vi.fn(), setCopy: vi.fn(), setWork: vi.fn(), setBase: vi.fn(), askBranches: vi.fn(), ways: () => ['auto', 'project', 'apart'].map(mode => ({ mode, name: mode, note: '' })), starts: ({ branches: { first, current, names } }) => [first, current, ...names], setAuto: vi.fn(), askThere: vi.fn(), undecided: () => 'undecided', waiting: (_, what) => (at.own.asking === what ? 'Confirm it on Mac.' : ''), line: (_, what) => `the-line ${what}`, placeOf: () => '' };
+  const access = { here: () => at, choose: vi.fn(), setCopy: vi.fn(), setWork: vi.fn(), setBase: vi.fn(), setAuto: vi.fn(), askThere: vi.fn(), undecided: () => 'undecided', waiting: (_, what) => (at.own.asking === what ? 'Confirm it on Mac.' : ''), line: (_, what) => `the-line ${what}`, placeOf: () => '' };
   const ctx = loadScripts(['static/js/connect-place.js'], {
     before(w) {
       w.Element.prototype.scrollIntoView = () => {};
-      w.App = { connectAccess: access, copyText: vi.fn(), t: (text, vars = {}) => text.replace(/\{(\w+)\}/g, (_, name) => vars[name]),
+      w.App = { chatProjects: { leads: () => at.fixed && at.project !== false, handsOut: chat => chat === at.chat && at.leading === true }, connectAccess: access, copyText: vi.fn(), t: (text, vars = {}) => text.replace(/\{(\w+)\}/g, (_, name) => vars[name]),
         connect: { handheld: () => handheld, deviceName: () => 'Mac', devices: () => [{ id: DEVICE, platform }], systemOf: value => ({ macos: 'mac' })[value] || value, subscribe: listener => { heard = listener; } },
         popover: { register() {}, unregister() {}, opened() {}, menuKeys() {}, leave: (_, done) => done() } };
     },
@@ -31,9 +31,70 @@ function boot({ own = {}, platform = 'macos', handheld = false, ...more } = {}) 
 }
 
 describe('the menu of places', () => {
+  it('offers the local choice and a separate signed project choice before the first message', async () => {
+    const { App, access, row } = boot({ fixed: true, auto: false, plan: 'chatgpt', own: { fullAuto: false, accessWindow: true, originals: [] } });
+    expect(row('auto').textContent).toContain('ChatGPT can read known text files');
+    expect(row('all')).toBeNull();
+    row('setup').click();
+    expect(access.askThere).toHaveBeenCalledWith(DEVICE, 'access');
+    access.ready = access.refresh = vi.fn(async () => true);
+    App.confirm = vi.fn(async () => true);
+    App.connect.ask = vi.fn();
+    row('original').click();
+    await vi.waitFor(() => expect(App.connect.ask).toHaveBeenCalledWith(DEVICE, 'POST', '/access/folders/' + FOLDER.id + '/original', { on: true, consent: 2 }, { sign: true }));
+    expect(App.confirm.mock.calls[0][0].body).toContain('Without Git');
+    expect(App.confirm.mock.calls[0][0].body).toContain('existing chats');
+    expect(row('auto').textContent).toContain('cached');
+  });
+
+  it('offers to set up Full Auto with a new folder for each chat as well, in the menu and in those of the iPhone app', () => {
+    const { App, access, row } = boot({ granted: 0, own: { most: 'own', folders: [], fullAuto: false, accessWindow: 'ready', originals: [] }, now: { access: 'own', id: '', name: '' } });
+    expect(row('setup').textContent).toContain('Confirm once on this computer');
+    row('setup').click();
+    expect(access.askThere).toHaveBeenCalledWith(DEVICE, 'access');
+    const titles = rows => rows.flatMap(one => [one.title, ...titles(one.children || [])]);
+    access.shown = () => null;
+    expect(titles([App.connectPlace.nativeRow()])).toContain('Set up Full Auto');
+    expect(row('own').textContent).toContain('Each chat gets its own folder. Full Auto is off here.');
+  });
+
+  it('describes a regular chat with a prepared folder as a regular chat', () => {
+    const { row } = boot({ fixed: true, auto: false, autoNote: 'Ordinary', plan: 'claude', own: { fullAuto: true, originals: [] }, project: false });
+    expect(row('auto').textContent).toContain('Ordinary');
+    expect(row('original')).toBeNull();
+  });
+
+  const BEGUN = { chat: 'abc', leading: true }, NEW = { fixed: true }, both = [true, false];
+  describe.each([
+    ['Claude in a sandbox', 'claude', { claude: { folder: 'contained' } }, 'Claude can run commands here in a sandbox.'],
+    ['ChatGPT', 'chatgpt', {}, 'ChatGPT can read known text files here. Web search uses cached results. Commands, folder searches and Git history are unavailable.'],
+    ['Claude without one', 'claude', {}, 'This project chat can read known files. It cannot run commands here.'],
+  ])('beside Full Auto of a project chat (%s)', (_, plan, commands, reads) => {
+    const cases = [['before', NEW], ['after', BEGUN]].flatMap(([when, at]) => both.flatMap(auto => both.map(direct => [when, auto, direct, at])));
+    it.each(cases)('says how far the commands of its tasks reach, %s the first message, Full Auto %s, direct changes %s', (_when, auto, direct, at) => {
+      const { row } = boot({ ...at, auto, plan, autoNote: 'Ordinary', own: { fullAuto: true, commands, originals: direct ? [FOLDER.id] : [] } });
+      expect(row('auto').querySelector('.place-note').textContent).toBe(`${reads} With Full Auto, tasks run commands without asking. These can delete files even outside a task’s own copy, including the originals, and send data over the internet. The project chat can send data over the internet without asking too.`);
+      expect([row('auto'), row('original')].map(line => line.getAttribute('aria-checked'))).toEqual([String(auto), String(direct)]);
+    });
+  });
+
+  it('lets the person stop a service that is still in the chat', async () => {
+    const { App, row, heard } = boot({ chat: 'abc', auto: false, own: { fullAuto: false, originals: [] } });
+    App.connectProjects = { of: () => [{ id: 'one', title: 'Preview', state: 'running' }], stop: vi.fn() };
+    heard();
+    row('stop:one').click();
+    expect(App.connectProjects.stop).toHaveBeenCalledWith('abc', 'one');
+  });
   it.each(['macos', 'windows', 'linux'])('explains node only for a connected Mac (%s)', platform => {
     const { menu } = boot({ platform });
     expect(menu().textContent.includes('Other apps use node too.')).toBe(platform === 'macos');
+  });
+
+  it('explains New folder in the mobile picker', () => {
+    const { App, access } = boot({ handheld: true, own: { fullAuto: true } });
+    access.shown = () => null;
+    const row = App.connectPlace.nativeRow().children.flatMap(item => item.children || [item]).find(item => item.identity?.[1] === "own");
+    expect(row.detail).toContain("Full Auto is off here");
   });
 
   it('shows every choice at once and marks the one that holds', () => {
@@ -73,10 +134,10 @@ describe('the menu of places', () => {
     expect(boot({ platform: 'windows', own: { asking: 'access', wanted: 'all', command: 'x' } }).menu().textContent).toContain('Open PowerShell on Mac');
   });
 
-  it('has Full auto as a switch with one sentence, only where it means something', () => {
+  it('has Full Auto as a switch with one sentence, only where it means something', () => {
     expect(boot().row('auto')).toBe(null);
     const { at, access, row, heard, menu } = boot({ auto: false, autoNote: 'Claude runs commands without asking.' });
-    expect([row('auto').getAttribute('role'), row('auto').getAttribute('aria-checked'), row('auto').textContent]).toEqual(['switch', 'false', 'Full autoClaude runs commands without asking.']);
+    expect([row('auto').getAttribute('role'), row('auto').getAttribute('aria-checked'), row('auto').textContent]).toEqual(['switch', 'false', 'Full AutoClaude runs commands without asking.']);
     row('auto').click();
     expect(access.setAuto).toHaveBeenLastCalledWith(true);
     expect(menu()).not.toBe(null);
@@ -130,4 +191,13 @@ describe('the menu of places', () => {
     expect(row('choose')).toBe(null);
     expect(menu().textContent).toContain('You choose new folders on Mac.');
   });
+});
+
+it("reports an unattended Windows folder picker and shows a command only on failure", () => {
+  const { at, menu, heard } = boot({ platform: "windows", own: { asking: "", local: { folder: "away" } } });
+  expect(menu().textContent).toContain("Open consens directly on this computer");
+  expect(menu().querySelector("code")).toBeNull();
+  Object.assign(at.own, { asking: "folder", local: { folder: "terminal" } });
+  heard();
+  expect(menu().textContent).toContain("PowerShell");
 });

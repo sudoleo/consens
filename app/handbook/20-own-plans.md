@@ -28,8 +28,8 @@ Choose access. Check any previously allowed folders. Nothing is selected. [[Whol
 ## Sign in to Claude or ChatGPT {#plan-sign-in}
 words: login plan, anmelden bei Claude, anmelden ChatGPT, Claude Code install, installieren, signed out, abgemeldet, wrong account, anderes Konto, use another account, claude login, authenticate, bei Claude anmelden, log in to ChatGPT, Claude Code fehlt, wo melde ich mein Abo an, sign in with my ChatGPT, anderes Claude Konto{% if has.gemini_plan %}, Gemini anmelden, Google-Konto bestätigen, QR-Code Gemini, verify Google account, Google still needs confirmation{% endif %}
 needs: own_plans
-- ChatGPT: [[Continue with ChatGPT]] in the setup window, or [[Settings]] → [[Connections]] → [[Sign in]] → [[Continue with ChatGPT]]. OpenAI's page opens on the connected computer. If Codex is missing, the first sign-in downloads about 150 MB. Use [[Cancel sign-in]] to stop and start again.
-- Claude: Choose [[Set up]] → [[Install]] if Claude Code is missing, then [[Sign in]] beside Claude. Paste the line in a new PowerShell or Terminal window on the named computer. It uses the reported Claude path when available. Press Enter and sign in with your paid Claude plan in the browser. Setup updates automatically. If it does not, choose [[Check again]] and look for an error in the same terminal. Usage history can appear even when signed out.
+- ChatGPT: [[Continue with ChatGPT]] in the setup window, or [[Settings]] → [[Connections]] → [[Sign in]] → [[Continue with ChatGPT]]. OpenAI's page opens on the connected computer. If Codex is missing, the first sign-in downloads about 150 MB. Use [[Cancel sign-in]] if available.
+- Claude: [[Set up]] → [[Install]] if needed, then [[Sign in]]. On Mac and Windows, [[Sign in to Claude]] asks the named computer to open a terminal. Keep it open. Sign in at Anthropic in the tab Claude Code opens on that computer. If only a command appears, paste it in Terminal or PowerShell and press Enter. Setup continues after confirmation. Usage history may appear even when signed out.
 {% if has.gemini_plan %}- Gemini: [[Set up]] → [[Install]] downloads Google’s Antigravity CLI (about 300 MB, 800 MB during setup). [[Sign in]] opens Google Antigravity on the connected computer. Choose your Gemini account. Google may still require verification after sign-in. Follow its instructions, then return to consens and [[Sign in again]] with the same account. [[Open verification]] reopens the check. For a failed sign-in see [[Sign in with a command]]. To switch accounts use [[Other account]] if offered, otherwise `agy logout` and `agy login` in Terminal. If you see [[Show how]], update Connect or run `agy update`.
 {% endif %}
 
@@ -40,36 +40,43 @@ words: anderes ChatGPT-Konto, Kontowechsel, Konto wechseln, falsches Abo, bisher
 needs: own_plans
 Wait for running work to finish. Choose [[Settings]] → [[Connections]] → the computer → ChatGPT → [[Use another account]]. Choose the other account on OpenAI’s page.
 
-While OpenAI is open, messages still use the account shown. [[Show sign-in]] opens the choices in consens. [[Open again]] reopens OpenAI. [[Cancel switch]] or closing the setup window keeps the current account. Closing only the OpenAI tab leaves the current account usable. If an answer is running when the new sign-in finishes, wait for the answer and retry the switch.
+With [[Cancel switch]] available, [[Open again]] reopens OpenAI. [[Keep chatting]] returns to your chat with the account shown. [[Show sign-in]] returns to setup. [[Cancel switch]], closing setup with × or reloading the starting tab asks the computer to stop that attempt. Closing just OpenAI’s tab leaves the current account usable. Wait for any answer to finish before completing a switch.
 
-If the switch is canceled, rejected or fails, the working account stays connected. If the request never reached the computer, the same tab still asks after a reload. Check which account is shown. Choose [[Retry]] or [[Keep using this account]]. The tab remembers your choice for that attempt. A successful sign-in clears the notice even when you choose the same workspace. Approvals apply only to the same clearly identified workspace.
+A message only goes to the ChatGPT and Claude accounts shown when you sent it. If one changed before it arrived, nothing is sent and your message stays: check the account, then send again. If the switch failed, choose [[Retry]] or [[Keep using this account]]. Approvals and limits stay with the identified workspace.
 
-On an older version, choose [[Update Connect]] if offered. Otherwise, sign out of ChatGPT first and sign in again. This ends the previous sign-in even if the new one fails.
+On 1.17.17 and the released 1.17.19, choose [[Update Connect]] if offered. Otherwise, sign out first and sign in again. This ends the previous sign-in even if the new one fails. Older versions can pause sending during sign-in. Reload an old tab before switching.
 
 ## Finish setup and choose the first model {#finish-plan-setup}
 words: Alles bereit, Loslegen, Modell fehlt, erstes Modell, beide Abos, welches Abo, five computers, fünf Computer, Zeile kopieren, PowerShell, Intel, ARM64
 needs: own_plans
-Setup links start fresh. After reload, use [[Continue setup]] in the same tab’s model menu. Compare the numbers in the app and the tab it opens. Reload that tab to resume. If you switch accounts during comparison, the link expires or the app closes, start again in the app: Connect my account (Mein Konto verbinden). For a used link or an unclear result, check the list under [[Open Connections]].
+Setup links start fresh. After reload, use [[Continue setup]] in the same tab’s model menu. Compare the numbers in the app and the tab it opens. Reload that tab to resume. After an account change, an expired link or a closed app, start again in the app: Connect my account (Mein Konto verbinden). If a link was used, check [[Open Connections]].
 
-At {{ computers }} computers, choose one to [[Disconnect]] and confirm before adding another. {% set apps = downloads() %}{% if apps.mac is defined %}{% if apps.mac_intel is defined %}Apple menu → About This Mac names your chip. Intel uses the link below the button.{% else %}The Mac download works on Apple silicon and Intel.{% endif %}{% endif %}{% if apps.windows is defined %} On a PC, the Microsoft Store chooses the build.{% endif %}
+At {{ computers }} computers, [[Disconnect]] one before adding another. {% set apps = downloads() %}{% if apps.mac is defined %}{% if apps.mac_intel is defined %}On Intel, use the link below the button.{% else %}The Mac download fits Apple silicon and Intel.{% endif %}{% endif %}{% if apps.windows is defined %} On a PC, the Microsoft Store chooses the build.{% endif %}
 
-If copying fails, press Command+C or Ctrl+C. Command+Space finds Terminal. On Windows use PowerShell. See [[What does this line do?]] for removal.
+If copying fails, press Command+C or Ctrl+C. See [[What does this line do?]] for removal.
 
-At [[Everything is ready]] check the computer, account, model and plan. [[Get started]] selects it and focuses the chat without sending. If the plan changes, check and confirm again. If offline, reconnect and choose [[Check again]]. See [[Check and repair connection]] in [[Connections]].
+At [[Everything is ready]] check computer, account, model and plan. [[Get started]] opens chat without sending. Reconfirm plan changes. If offline, reconnect and choose [[Check again]]. See [[Check and repair connection]] in [[Connections]].
 
-With [[Both plans]] choose the first model. From Claude instructions go back or use ChatGPT if ready. At a limit, wait until the time shown or choose another ready plan. For an empty list use [[Reload models]].
+With two ready plans, choosing one opens chat. Switching accounts waits for running answers: finish or stop them. For a postponed update, try later. The current account stays connected until the switch is saved.
+
+With [[Both plans]] choose the first model. From Claude instructions go back or use ChatGPT if ready. At a limit, wait until the time shown or switch plans. For an empty list use [[Reload models]].
+
+## Which Claude version answered {#claude-version}
+words: Modellversion, version unknown, Version unbekannt, Opus, Sonnet, which Claude, welches Claude, version number missing
+needs: own_plans
+If the Claude menu lacks version numbers, consens checks again by itself. Replies, helpers and reviews, also older ones, show a version only if Claude Code confirms it for all text kept. Otherwise you see the family or Claude.
 
 ## What the AI may do on the computer {#plan-access}
 words: permission, access level, Zugriff, Rechte, which files, welche Dateien, sicher, safe, no folder, your folders, whole computer, ganzer Computer, Ordner freigeben, allow folder, ändern, limit access, was darf der auf meinem Rechner, kann der alles lesen, can it read my files, darf er auf meine Fotos, access to everything, einschränken, nur einen Ordner erlauben, mehr Rechte geben, allow more, dangerous, gefährlich, löscht er was
 needs: own_plans
-If the access request below an answer fails to load, choose [[Retry]]. This only loads the question. To grant access choose [[Allow and continue]] and confirm on the computer if asked.
+[[Retry]] reloads a missing access request. To grant it, choose [[Allow and continue]] and confirm at the computer if asked.
 
 There are three levels, chosen on the computer itself:
-- [[No folder]] (at the computer: “[[New folder]]”): each chat has its own folder. A command you allow may reach other files.
-- [[Your folders]]: choose folders in the chat. Some commands need approval even there unless [[Full auto]] is on.
-- [[Whole computer]]: by default the AI can read, change and delete files with your permissions, run commands and send data over the internet without asking. Additional safeguards apply. See /help/connect#files to change access.
+- [[New folder]] gives each chat a folder of its own for your attachments. Full Auto stays off here. Commands you approve can reach other files.
+- [[Your folders]] lets you choose project folders. To use [[Full Auto]] for all chats, confirm it separately on the computer.
+- [[Whole computer]]: by default, the AI can read, change and delete files with your permissions, run commands and send data over the internet without asking. This includes scheduled tasks. Safeguards still apply.
 
-In [[Settings]] → [[Connections]], choose [[Change access]] for the computer. In the consens window there, check the folders approved for this account and choose a level. [[New folder]] limits access again. Confirm [[Whole computer]] or [[Full auto]] for [[Your folders]] twice. This includes scheduled tasks. The website can only ask. After two minutes without an answer, access stays unchanged. Unlock the computer and try again. {% set apps = downloads() %}{% if apps.mac is defined %}On Mac, choose Access from the consens menu bar icon. {% endif %}{% if apps.windows is defined %}On Windows, choose Access from the consens taskbar icon. {% endif %}With older programs or without a desktop see /help/connect#files.
+In [[Settings]] → [[Connections]], choose [[Change access]]. The website can only request more access. Confirm in the consens window on the computer. [[Whole computer]] and [[Full Auto]] for [[Your folders]] need a second confirmation. It lists folders already approved for this account. To restrict immediately, choose [[Use only a new folder]]. Replies needing more access stop. Saved folders stay inactive. End remote sessions before confirming. If nobody answers, unlock it and retry. {% set apps = downloads() %}{% if apps.mac is defined %}In the Mac app you can also choose Access from the consens icon in the menu bar. {% endif %}{% if apps.windows is defined %}In the Windows app you can also choose Access from the consens icon in the taskbar. {% endif %}With older programs or without a desktop see /help/connect#files.
 
 ## Choose the folder of a chat {#plan-folder}
 words: working directory, Projektordner, Ordner wählen, choose folder, change folder, where does it work, Arbeitsordner, repo, repository, anderer Ordner, in welchem Ordner arbeitet er, falscher Ordner, which directory, anderes Projekt öffnen, mein Repo auswählen, work in my repo, Verzeichnis, Ordner wechseln
@@ -78,7 +85,7 @@ With [[Whole computer]] on an approved device, describe the project. The agent c
 
 For project work, the agent selects the original folder. If it finds another chat’s copy first, it can still select the original. When the original is busy, consens can prepare a separate copy. To change only an existing copy, ask in the chat that owns it.
 
-Use the folder button beside (+) or at the top to check or narrow access. With an older Connect, look under (+) → [[Folder]] if the button is missing. Pick [[No folder]], an allowed folder or [[Whole computer]]. Another folder starts a new chat. To add one, use the computer's own browser → [[Choose a folder]] or [[Choose another folder]] and allow it there. On a phone choose from the list.
+Use the folder button or (+) → [[Full Auto]] to check or narrow access. With an older Connect, look under (+) → [[Folder]]. Pick [[New folder]], an allowed folder or [[Whole computer]]. Another folder starts a new chat. To add one, use the computer's own browser → [[Choose a folder]] or [[Choose another folder]] and select it in the Mac or Windows folder picker. If no window is available, follow the instructions in the chat. On a phone choose from the list.
 
 If the folder was moved, renamed or deleted, choose another one; the chat's words stay readable.
 

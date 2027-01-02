@@ -6,6 +6,7 @@ import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { isMainThread } from "node:worker_threads";
 
+import { runClaudeTerminal } from "./claude_window.mjs";
 import { beginAccess } from "./app.mjs";
 import { appSetUp, taken, tell } from "./control.mjs";
 import { desktop } from "./desktop.mjs";
@@ -27,7 +28,7 @@ import { forgetHistory } from "./spent.mjs";
 import { Terminal } from "./terminal.mjs";
 import { language, say } from "./text.mjs";
 import { uninstall, countChats } from "./uninstall.mjs";
-import { Updater, supervise } from "./update.mjs";
+import { Updater, postponed, supervise } from "./update.mjs";
 import { VERSION } from "./version.mjs";
 import { ALREADY, work } from "./work.mjs";
 
@@ -104,6 +105,16 @@ class Cli {
     let device;
     let previous;
     let previousPid;
+    let waiting = "";
+    const told = new Set();
+    // The page shows each step; whoever looks at the terminal has to learn the same.
+    const waits = (progress) => async (step) => {
+      waiting = ["answers", "busy", "updating"].includes(step) ? step : "";
+      if (waiting && !told.has(step)) this.say("pair.wait." + step);
+      told.add(step);
+      await progress(step);
+    };
+    const ranOut = () => (waiting ? "pair.timeout." + waiting : "error.expired_code");
     const signals = ["SIGINT", "SIGTERM", "SIGHUP"];
     for (const signal of signals) process.once(signal, stop);
     try {
@@ -122,29 +133,45 @@ class Cli {
       });
       device = await pair({ paths: this.paths, code, installing, base: this.flags.base || this.env.CONSENS_BASE || BASE, lang: this.lang, print: this.print, ask,
         guidance: () => questions.timeout?.aborted ? "timeout" : this.declined === "pair.browser_no" ? "mismatch" : "cancelled",
-        confirm: async (...args) => {
-          if (previous && running?.pid && !running.localPrompts && this.openPair) {
-            this.declined = "access.old";
-            return false;
-          }
-          return questions.confirm(...args);
-        },
+        confirm: (...args) => questions.confirm(...args),
         choose: folders => questions.choose(folders), superseded: stop,
-        repair: async (before, active) => {
-          const result = await this.service.repair().catch(() => null);
-          if (!result?.ok) return false;
-          for (let i = 0; i < 20 && active(); i++) {
+        prepare: async (before, active, progress, remaining) => {
+          questions.ending = running?.holding;
+          if (!this.openPair) return "";
+          const live = await this.waitForWindows(before, active, waits(progress), remaining, running);
+          if (typeof live === "string") return live;
+          waiting = "";
+          questions.ending = live?.holding;
+          previousPid = live?.pid;
+          return "";
+        },
+        repair: async (before, active, report, remaining) => {
+          const progress = waits(report);
+          for (;;) {
+            const result = await this.service.repair().catch(() => null);
+            if (result?.ok) break;
+            if (result?.reason !== "busy") return "repair_failed";
+            await progress("busy");
+            if (!active() || remaining() <= 1) return "timeout";
+            await sleep(1000);
+            if (!active()) return "timeout";
+          }
+          await progress("checking");
+          let offline = false;
+          for (let i = 0; i < 20 && active() && remaining() > 0; i++) {
             const live = await this.pairedStatus(before);
-            if (live?.device && live.device !== before.id) return false;
-            if (live?.device === before.id && live.online === true && !live.stopping) return true;
+            if (live?.device && live.device !== before.id) return "repair_failed";
+            const running = live?.pid && live.device === before.id && !live.stopping;
+            if (running && live.online === true) return true;
+            offline = running && live.online === false;
             await sleep(250);
           }
-          return false;
+          return offline ? "offline" : "repair_failed";
         },
         current: () => !questions.signal.aborted && !appSetUp(this.paths) });
       if (device?.kept) {
         if (device.online !== undefined) {
-          this.say(device.online ? "pair.done" : "pair.unavailable");
+          this.say(device.online ? "pair.kept" : device.reason === "timeout" ? ranOut() : "pair." + device.reason);
           return device.online ? 0 : 1;
         }
         this.say("pair.still", { account: plainAddress(previous.account) });
@@ -152,7 +179,7 @@ class Cli {
       }
       if (device && previous) forgetHistory(this.paths, previous, log);
     } catch (error) {
-      this.say(`error.${PAIR_ERRORS.includes(error.code) ? error.code : "network"}`);
+      this.say(error.code === "expired_code" ? ranOut() : `error.${PAIR_ERRORS.includes(error.code) ? error.code : "network"}`);
       if (installing && ["expired_code", "invalid_code", "used_code", "replaced_code"].includes(error.code)) return this.repair();
       const before = readDevice(this.paths);
       if (before) this.say("pair.still", { account: plainAddress(before.account) });
@@ -220,6 +247,39 @@ class Cli {
     }
     this.say("pair.failed");
     return exit || 1;
+  }
+
+  // The installed worker owns its restart. Only it can tell when ongoing
+  // answers, previews and projects have finished, including during an update.
+  async waitForWindows(before, active, progress, remaining, initial) {
+    let live = initial;
+    if (!live) {
+      live = await this.service.status();
+      if (!live && !await taken(this.paths)) {
+        const { state } = new Updater({ paths: this.paths });
+        return postponed(state, VERSION) ? "stopped" : null;
+      }
+    }
+    const since = Date.now();
+    while (active() && remaining() > 1) {
+      if (live?.host || live?.device && live.device !== before.id) return "repair_failed";
+      const update = live?.update;
+      const held = update?.holding;
+      // What else a worker of this kind holds is named before the switch ends it. An older one cannot tell, so all of it has to end first.
+      const busy = live?.localPrompts && live.holding ? live.holding.answers
+        : live?.busy || held?.answers || held?.projects?.length || held?.viewing || held?.other;
+      if (live?.pid && live.localPrompts && !live.stopping) {
+        if (!busy) return live;
+      } else if (["deferred", "rolled_back"].includes(update?.result)) return "deferred";
+      else if (!busy && (update?.result === "failed" ||
+        (Date.now() - since > 15000 && !update?.available && !update?.pending))) return "update";
+      await progress(!busy ? "updating" : live?.localPrompts && live.holding ? "answers" : "busy");
+      await sleep(750);
+      if (!active()) break;
+      live = await this.service.status();
+      if (live?.localPrompts && !initial?.localPrompts && live.pid !== initial?.pid && !live.busy) await progress("updating");
+    }
+    return "timeout";
   }
 
   async pairedStatus(device, previousPid) {
@@ -572,7 +632,8 @@ export async function main(argv, more = {}) {
 // Built into one file, this is also what a thread of changes.mjs starts with.
 const started = isMainThread && process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url);
 if (started) {
-  const code = await main(process.argv.slice(2));
+  const code = process.argv[2] === "--claude-terminal" ? await runClaudeTerminal(process.argv[3])
+    : await main(process.argv.slice(2));
   // Written answers first: exit() does not wait for a pipe.
   process.stdout.write("", () => process.exit(code));
 }

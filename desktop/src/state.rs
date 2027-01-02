@@ -106,9 +106,10 @@ pub struct Wanted {
     pub kind: String,
     pub command: String,
     pub once: bool,
+    pub setup: bool,
     pub stays: bool,
     pub why: String,
-    /// Inside the chat's folder relative to it, outside the whole path.
+    /// Project name for setup. Otherwise relative to the chat's folder, or the whole path outside it.
     pub folder: String,
     pub host: String,
     /// The AI wants to read there. Otherwise a command wants to reach it.

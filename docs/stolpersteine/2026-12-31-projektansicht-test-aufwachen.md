@@ -10,4 +10,6 @@
 
 Am 01.01.2027 trat „AssertionError: expected true to be false“ im selben Test erneut auf. Alle 37 Prüfungen der Datei bestanden anschließend einzeln.
 
+Am 01.01.2027 schlug bei 92 ausgewählten Dateien nur derselbe Test in Zeile 442 fehl. Im vorigen Lauf mit 90 Dateien bestand er. Test und Projektansicht waren unverändert.
+
 **Vorschlag:** Die Rückkehr der Verbindung und das Ende der erneuten Abfrage im Test gezielt abwarten.

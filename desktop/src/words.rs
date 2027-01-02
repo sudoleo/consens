@@ -28,7 +28,7 @@ words! {
     also_allowed: "Dieser Browser bleibt für den gewählten Zugriff zugelassen.", "This browser stays approved for the access you choose.";
     next_step: "Danach geht es im geöffneten Tab auf consens.io weiter.", "Then continue in the open consens.io tab.";
     connect: "Mein Konto verbinden", "Connect my account";
-    pair_all_text: "Mit Full Auto darf die KI Befehle ausführen und Internetadressen aufrufen, ohne zu fragen.", "With Full auto, the AI can run commands and open web addresses without asking.";
+    pair_all_text: "Mit Full Auto darf die KI Dateien ändern und löschen, Befehle ausführen und Internetadressen aufrufen, ohne zu fragen.", "With Full Auto, the AI can change and delete files, run commands and open web addresses without asking.";
     pair_full: "Vollzugriff erlauben?", "Allow full access?";
     pair_change: "Du kannst den Zugriff jederzeit im Menü von consens unter „Zugriff …“ ändern.", "You can change access at any time under “Access …” in the consens menu.";
     update_pair: "consens aktualisieren", "Update consens";
@@ -51,10 +51,15 @@ words! {
     leave: "Trennen", "Disconnect";
 
     access_title: "Was darf consens\nauf diesem {}?", "What may consens\ndo on this {}?";
-    auto_name: "Full Auto", "Full auto";
+    auto_name: "Full Auto", "Full Auto";
     access_all: "Die KI darf mit deinen Rechten Dateien lesen, ändern und löschen, Befehle ausführen und Daten ins Internet senden, ohne zu fragen. Das gilt als Vorgabe für Chats und geplante Aufgaben auf diesem Computer. Besondere Schutzregeln bleiben bestehen.", "The AI can use your permissions to read, change and delete files, run commands and send data over the internet without asking. This is the default for chats and scheduled tasks on this computer. Additional safeguards still apply.";
     access_folder: "Du wählst die Ordner im Chat aus. Manche Befehle brauchen auch dort deine Zustimmung.", "You choose folders in the chat. Some commands need your approval even there.";
-    auto_off: "Full Auto ausschalten und die freigegebenen Ordner behalten.", "Turn off Full auto and keep the folders you allowed.";
+    auto_off: "Full Auto ausschalten und die freigegebenen Ordner behalten.", "Turn off Full Auto and keep the folders you allowed.";
+    setup_title: "Einrichtungsbefehl dieses Projekts ausführen?", "Run this project’s setup command?";
+    setup_text: "Er läuft mit deinen Rechten. Du kannst die Erlaubnis im Projektmenü ändern.", "It runs with your permissions. You can change this in the project menu.";
+    run_once: "Einmal ausführen", "Run once";
+    run_project: "In diesem Projekt immer ausführen", "Always run it in this project";
+    skip_command: "Ohne diesen Befehl fortfahren", "Continue without this command";
     merge_title: "Diese Änderungen ins Projekt übernehmen?", "Apply these changes to the project?";
     access_item: "Zugriff …", "Access …";
     save: "Übernehmen", "Save";
@@ -63,13 +68,13 @@ words! {
     approved_folders: "Schon freigegeben für „Deine Ordner“:", "Already approved for “Your folders”:";
     level_folder: "Deine Ordner", "Your folders";
     level_folder_text: "Du wählst die Ordner im Chat aus. Manche Befehle brauchen auch dort deine Zustimmung.", "You choose folders in the chat. Some commands need your approval even there.";
-    folder_auto: "Full Auto für deine Ordner einschalten?", "Turn on Full auto for your folders?";
+    folder_auto: "Full Auto für deine Ordner einschalten?", "Turn on Full Auto for your folders?";
     folder_auto_text: "Die KI darf auch außerhalb deiner Ordner mit deinen Rechten Dateien lesen, ändern und löschen, Befehle ausführen und Daten ins Internet senden, ohne zu fragen. Das gilt als Vorgabe für Chats und geplante Aufgaben auf diesem Computer. Besondere Schutzregeln bleiben bestehen.", "The AI can use your permissions to read, change and delete files even outside your folders, run commands and send data over the internet without asking. This is the default for chats and scheduled tasks on this computer. Additional safeguards still apply.";
-    confirm_auto: "Full Auto einschalten", "Turn on Full auto";
+    confirm_auto: "Full Auto einschalten", "Turn on Full Auto";
     address_text: "Über die Anfrage können Daten von deinem Computer gesendet werden.", "The request can send data from your computer.";
     merge_text: "Die Änderungen werden ins gemeinsame Projekt übernommen. Dafür fragt consens jedes Mal nach.", "A merge changes the shared project and needs your approval each time.";
     level_own: "Neuer Ordner", "New folder";
-    level_own_text: "Jeder Chat bekommt einen eigenen Ordner. Erlaubst du einen Befehl, kann er auch andere Dateien erreichen.", "Each chat gets its own folder. A command you allow may also reach other files.";
+    level_own_text: "Jeder Chat bekommt einen eigenen Ordner. Full Auto bleibt hier aus. Erlaubte Befehle können auch andere Dateien erreichen.", "Each chat gets its own folder. Full Auto is off here. Approved commands may reach other files.";
 
     folder_title: "In welchem Ordner darf consens arbeiten?", "Which folder may consens work in?";
     folder_choose: "Erlauben", "Allow";

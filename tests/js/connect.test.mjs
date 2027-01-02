@@ -583,6 +583,15 @@ describe('the card of a message that stopped', () => {
     expect([out.title, out.actions[0][0]]).toEqual([`${name} is signed out`, `connect:${plan}`]);
   });
 
+  it('says of models Claude has not confirmed yet that they are to be tried again, and where to look at it', async () => {
+    const { connect } = await boot();
+    const waits = card(connect, 'claude_models_unconfirmed');
+    expect(waits.title).toBe('Claude hasn’t confirmed your models yet');
+    expect(waits.actions.slice(0, 2).map(([name]) => name)).toEqual(['retry', 'connect:claude']);
+    Object.assign(connect.devices()[0].providers.claude, { state: 'ready', models: [], detail: 'claude_models_unconfirmed' });
+    expect(connect.sendBlocker(`plan:claude:m1#${DEVICE}`)).toMatchObject({ action: 'connect:claude', label: 'Show how', message: expect.not.stringMatching(/part of your plan/) });
+  });
+
   it('lets an answer that had begun go on instead of asking a second time', async () => {
     const { connect } = await boot();
     const first = (code, more) => card(connect, code, { resumable: true, ...more }).actions[0][0];
@@ -833,8 +842,33 @@ describe('what the provider did beside the answer', () => {
     expect([shown.agent_context, connect.room()]).toEqual([undefined, null]);
   });
 
+  it('the same evidence reaches a loaded answer and its live activity', async () => {
+    for (const answered_model of [undefined, 'claude-opus-5-7']) {
+      const settings = { model_id: 'plan:claude:opus', label: answered_model ? 'Claude Opus 5.7' : 'Claude Opus 5.6', answered_model,
+        rerouted: { from: 'Claude Opus 5.6', to: answered_model ? 'Claude Opus 5.7' : 'Claude Opus 5.4' } };
+      const { connect } = await boot([computer()], page({ agent_settings: settings, agent_activity: [{ kind: 'status', id: 'a', settings }] }));
+      const shown = await read(connect);
+      for (const item of [shown.agent_settings, shown.agent_activity[0].settings]) {
+        expect(item.answered_model).toBe(answered_model);
+        expect(item.label).toBe(answered_model ? 'Claude Opus 5.7' : 'Claude Opus');
+        expect(Boolean(item.rerouted)).toBe(Boolean(answered_model));
+      }
+    }
+  });
+
+  it('confirmed id beats a conflicting Claude label and redirect on load', async () => {
+    const settings = { model_id: 'plan:claude:opus', label: 'Claude Opus 5.6', answered_model: 'claude-3-5-sonnet-20241022',
+      rerouted: { from: 'Claude Opus 5.6', to: 'Claude Opus 5.4' } };
+    const { connect } = await boot([computer()], page({ agent_settings: settings, agent_activity: [{ kind: 'status', id: 'a', settings }] }));
+    const shown = await read(connect);
+    for (const item of [shown.agent_settings, shown.agent_activity[0].settings]) {
+      expect(item.label).toBe('Claude Sonnet 3.5');
+      expect(item.rerouted.to).toBe(item.label);
+    }
+  });
+
   it('takes over which model answered instead, and nothing else of it', async () => {
-    const settings = { model_id: 'plan:claude:m1', rerouted: { from: 'Claude Opus 5.6', to: 'Claude Opus 5.5', why: 'odd', more: 1 } };
+    const settings = { model_id: 'plan:claude:m1', answered_model: 'claude-opus-5-5', label: 'Claude Opus 5.5', rerouted: { from: 'Claude Opus 5.6', to: 'Claude Opus 5.5', why: 'odd', more: 1 } };
     const { connect } = await boot([computer()], page({ agent_settings: settings, agent_activity: [{ kind: 'status', id: 'a', settings }] }));
     const shown = await read(connect), wanted = { from: 'Claude Opus 5.6', to: 'Claude Opus 5.5', why: 'unavailable' };
     expect([shown.agent_settings.rerouted, shown.agent_activity[0].settings.rerouted]).toEqual([wanted, wanted]);
@@ -1110,4 +1144,71 @@ it("reports sign-in outcomes separately and explains plan errors without claimin
     expect(connect.devices()[0]).toMatchObject({ installs: 3, providers: { chatgpt: { busy: true, attempt, modelsStale: true } } });
     expect(connect.blocked(connect.devices()[0], plan).words).toContain(expected);
   }
+});
+
+it.each(["shorten", "turns/turn/pick"])("captures the account before fetching authorization for %s", async path => {
+  const mac = computer();
+  mac.providers.chatgpt.sign_in = "a".repeat(24);
+  mac.providers.claude.subscription = "c".repeat(24);
+  const { w, connect, calls } = await boot([mac]);
+  const wait = Promise.withResolvers();
+  w.auth.currentUser.getIdToken = vi.fn(() => wait.promise);
+  const response = connect.fetch(`/agent/chats/${OWN}/${path}`, { method: "POST", auth: true, body: "{}" });
+  expect(w.auth.currentUser.getIdToken).toHaveBeenCalledOnce();
+  mac.providers.chatgpt.sign_in = "b".repeat(24);
+  mac.providers.claude.subscription = "d".repeat(24);
+  w.auth.currentUser.getIdToken = async () => "fresh";
+  await connect.load({ force: true });
+  wait.resolve("first");
+  await response;
+  const { options } = calls.find(call => call.method === "POST");
+  expect(options.headers.Authorization).toBe("Bearer first");
+  expect(JSON.parse(options.body).sign_in).toBe(`${"a".repeat(24)}.${"c".repeat(24)}`);
+});
+
+it("names the plan and why nothing went out: another account, or one that is only known now", async () => {
+  const mac = computer();
+  for (const [plan, letter] of [["chatgpt", "a"], ["claude", "c"]]) Object.assign(mac.providers[plan], { account: `${letter}…@example.org` });
+  const { w, connect, calls } = await boot([mac]);
+  const card = code => connect.card({ code }, { device: DEVICE, unsent: true });
+  expect(card("claude_account_changed")).toMatchObject({ title: "Claude sign-in changed",
+    body: "Claude is now using c…@example.org. Check the account, then try again. Your message is back in the field." });
+  expect(card("chatgpt_account_new")).toMatchObject({ title: "Check your ChatGPT account",
+    body: "Your computer has only just confirmed a…@example.org for ChatGPT. Check the account, then try again. Your message is back in the field." });
+  mac.providers.claude.account = "";
+  await connect.load({ force: true });
+  expect(card("claude_account_changed").body).toBe("Nothing was sent. Check the Claude account, then try again. Your message is back in the field.");
+
+  // The page learns who is there now before anybody reads the words.
+  const before = calls.length;
+  await connect.heard({ code: "claude_account_changed" });
+  expect(calls.length).toBe(before + 1);
+  await connect.heard({ code: "busy" });
+  expect(calls.length).toBe(before + 1);
+  expect(connect.signIn("gone")).toBe(".");
+  expect(w.App.connect.signIn).toBe(connect.signIn);
+});
+
+it("names whose plan it is where a sleeping computer reported no sign-in to ChatGPT", async () => {
+  const mac = computer({ online: false });
+  mac.providers.chatgpt.subscription = "3".repeat(24);
+  mac.providers.claude.subscription = "2".repeat(24);
+  const { connect } = await boot([mac]);
+  expect(connect.signIn(DEVICE)).toBe(`${"3".repeat(24)}.${"2".repeat(24)}`);
+  mac.providers.chatgpt.sign_in = "1".repeat(24);
+  await connect.load({ force: true });
+  expect(connect.signIn(DEVICE)).toBe(`${"1".repeat(24)}.${"2".repeat(24)}`);
+});
+
+it("keeps single-field changes compatible with older task handlers", async () => {
+  const mac = computer({ installs: 2 });
+  mac.providers.chatgpt.sign_in = "a".repeat(24);
+  const { w, connect, calls } = await boot([mac]);
+  w.App.connectKey = { sent: async ({ body }, send) => send(JSON.stringify(body)) };
+  for (const body of [{ enabled: false }, { project_instructions: "Use blue" }]) {
+    await connect.ask(DEVICE, "PATCH", "/planned/job", body, { sign: !!body.project_instructions });
+    expect(JSON.parse(calls.at(-1).options.body)).toEqual(body);
+  }
+  await connect.ask(DEVICE, "PATCH", "/planned/job", { enabled: true }, { sign: true });
+  expect(JSON.parse(calls.at(-1).options.body).sign_in).toBe(`${mac.providers.chatgpt.sign_in}.`);
 });

@@ -104,7 +104,8 @@ export async function levels({ claude, codex }) {
           const chat = await newChat(line);
           const first = await send(chat, provider, "the first question", { id, access: "own" });
           const begun = app.store.get(chat).sessions[provider]?.id;
-          const higher = await send(chat, provider, "the second question", { id, access });
+          // Only with Full Auto, confirmed on the computer, is the whole computer more than the folder.
+          const higher = await send(chat, provider, "the second question", { id, access, ...(access === "all" && { follow_auto: true, consent: 2 }) });
           const { session } = opened.at(-1);
           const lower = await send(chat, provider, "the third question", { id, access: "own" });
           const good = first.some((body) => body.includes(MEMORY)) && higher.length && lower.length && ![...higher, ...lower].some((body) => body.includes(MEMORY))

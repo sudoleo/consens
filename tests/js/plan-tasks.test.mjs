@@ -20,8 +20,8 @@ const task = (extra = {}) => ({
 });
 const done = { at: ago(2), due: ago(2), state: "done", text: "Three issues are open." };
 
-function boot({ tasks = [], plans = true, online = true, most = "folder", watches = [], ready = true, answer = null, consent = true, stored = null, telegram = { configured: false }, reviewer = "", theirs = null, asks = false } = {}) {
-  const device = { id: "d1", name: "MacBook", online, schedules: Boolean(theirs), plans, takes: Boolean(theirs), access: 1, providers: { claude: { state: "ready", models: [{ id: "sonnet" }, { id: "opus", first: true }] } } };
+function boot({ withChecker = false, confirmed = true, tasks = [], plans = true, online = true, most = "folder", watches = [], ready = true, answer = null, consent = true, stored = null, telegram = { configured: false }, reviewer = "", theirs = null, asks = false } = {}) {
+  const device = { id: "d1", name: "MacBook", online, schedules: Boolean(theirs), plans, takes: Boolean(theirs), access: 1, providers: { claude: { state: "ready", models: [{ id: "sonnet" }, { id: "opus", first: true }] }, chatgpt: { state: "ready", account: "me@example.org", models: [] } } };
   const state = { tasks: structuredClone(tasks), calls: [], tell: () => {} };
   const lane = { status: "ready", most, asking: "", key: { state: "allowed" }, folders: [{ id: "f1", name: "site", place: "~/site", gone: false }, { id: "f2", name: "old", place: "~/old", gone: true }] };
   const ask = vi.fn(async (id, method, path, body, options = {}) => {
@@ -42,7 +42,7 @@ function boot({ tasks = [], plans = true, online = true, most = "folder", watche
     return { task: structuredClone(known) };
   });
   const model = (id, label) => ({ model_id: `plan:claude:${id}`, device_id: "d1", device, plan: "claude", label, reasoning_efforts: ["default"], available: true });
-  const { window } = loadScripts(["motion", "modal-dialog", "popover", "notices", "watch-state", "watch-fields", "watch-composer", "watch-sheet", "agent-watch", "watch-card", "plan-schedules", "plan-tasks", "watch-dashboard"].map(name => `static/js/${name}.js`), {
+  const { window } = loadScripts([...(withChecker ? ["plan-checker"] : []), "motion", "modal-dialog", "popover", "notices", "watch-state", "watch-fields", "watch-composer", "watch-sheet", "agent-watch", "watch-card", "plan-schedules", "plan-tasks", "watch-dashboard"].map(name => `static/js/${name}.js`), {
     body: SHELL,
     before(w) {
       w.scrollTo = () => {};
@@ -73,6 +73,19 @@ function boot({ tasks = [], plans = true, online = true, most = "folder", watche
       };
     },
   });
+  if (withChecker) {
+    window.DEFAULT_CONSENSUS_PRESET = 'fast';
+    device.check = 1;
+    Object.assign(window.App, {
+      activeConsensusPresetId: () => 'fast', planReview: { confirmed: () => confirmed, allow: vi.fn() },
+      userSettings: { get: key => key === 'plan_checker' ? reviewer : null, set: vi.fn() },
+      tokenBudget: { view: () => ({ state: state.budget }), resetInfo: () => ({ clock: '01:00' }) },
+    });
+    Object.assign(window.App.connect, {
+      checks: () => ['same', 'consens'], reviewers: () => ['openai'], reviewStatus: () => state.status || 'ready',
+      blocked: () => null, leftOf: () => null,
+    });
+  }
   const $ = selector => window.document.querySelector(selector);
   const $$ = selector => [...window.document.querySelectorAll(selector)];
   const sent = method => state.calls.filter(([name]) => name === method);
@@ -300,6 +313,53 @@ describe("tasks of the user's own plan", () => {
     await vi.waitFor(() => expect(it.$$(".wd-detail-actions button").map(text)).toContain("Pause"));
   });
 
+  it("leads from a helper that could not start to its account, and keeps the task going", async () => {
+    const ran = { ...done, helper: "chatgpt", quiet: true };
+    const it = boot({ tasks: [task({ chat: CHAT, helper: "chatgpt", runs: [ran] })], answer: async (method, _path, body) => {
+      if (method === "PATCH" && body.confirm) Object.assign(it.state.tasks[0], { helper: "" });
+    } });
+    await it.page();
+    const why = "A helper with ChatGPT couldn’t start. You haven’t confirmed the account me@example.org on MacBook for this task yet.";
+    expect(text(it.$(".aw-row.is-new .aw-line"))).toBe(why);
+    // Not its chat: the button is here.
+    await it.opened(ID);
+    expect(it.window.openBookmark).not.toHaveBeenCalled();
+    expect(text(it.$(".wd-problem-text"))).toBe(why);
+    expect(text(it.$(".wd-find-late"))).toBe("A helper with ChatGPT didn’t start.");
+    expect(it.$$(".wd-detail .is-primary").map(text)).toEqual(["Confirm account"]);
+    expect(it.$$(".wd-detail-actions button").map(text)).toEqual(["Open chat", "Run now", "Pause"]);
+    it.press(".wd-problem button", "Confirm account");
+    await vi.waitFor(() => expect(it.$$(".wd-problem")).toEqual([]));
+    expect([it.sent("PATCH").map(call => call[2]), it.sent("POST")]).toEqual([[{ confirm: true }], []]);
+    expect(text(it.$(".toast"))).toContain("Confirmed. The next run can use the helper.");
+    expect(it.App.planSchedules.attention(it.App.planSchedules.items()[0])).toBe("");
+  });
+
+  it("confirms the helper of a task that ran once and runs it again at once", async () => {
+    const it = boot({ tasks: [task({ enabled: false, over: true, next: null, helper: "chatgpt", when: { every: "once", at: ago(2) }, runs: [{ ...done, helper: "chatgpt" }] })], answer: async (method, _path, body) => {
+      if (method === "PATCH" && body.confirm) Object.assign(it.state.tasks[0], { helper: "" });
+    } });
+    await it.page();
+    await it.opened(ID);
+    expect(it.$$(".wd-detail-actions button").map(text)).toEqual([]);
+    it.press(".wd-problem button", "Confirm and run again");
+    await vi.waitFor(() => expect(it.sent("POST").map(([, path]) => path)).toEqual([`/planned/${ID}/run`]));
+    expect(it.sent("PATCH").map(call => call[2])).toEqual([{ confirm: true }]);
+    await vi.waitFor(() => expect(text(it.$(".wd-detail-status"))).toContain("Running now"));
+  });
+
+  it("does not run it again when the account was not confirmed", async () => {
+    const it = boot({ tasks: [task({ enabled: false, over: true, next: null, helper: "chatgpt", when: { every: "once", at: ago(2) }, runs: [done] })], answer: async method => {
+      if (method === "PATCH") throw Object.assign(new Error("no"), { code: "signed_out" });
+    } });
+    await it.page();
+    await it.opened(ID);
+    it.press(".wd-problem button", "Confirm and run again");
+    await vi.waitFor(() => expect(it.$(".toast")).toBeTruthy());
+    expect(it.sent("POST")).toEqual([]);
+    expect(it.$$(".wd-problem button").map(text)).toEqual(["Confirm and run again"]);
+  });
+
   it("has a folder that was replaced chosen again, also when it is the same one", async () => {
     const it = boot({ tasks: [task({ enabled: false, off: "folder_changed", next: null })],
       answer: async (method, _path, body) => { if (method === "PATCH" && !body.project?.again) throw Object.assign(new Error("no"), { code: "folder_changed" }); } });
@@ -362,6 +422,9 @@ describe("tasks of the user's own plan", () => {
     expect(said({ state: "missed", code: "goes_on" })).toBe("Missed: an answer in its chat was still to continue after a limit.");
     expect(said({ state: "missed", code: "asleep" })).toBe("Missed: MacBook was off or asleep.");
     expect(said({ state: "failed", code: "task_changed" })).toBe("The task was changed before this run could begin.");
+    // Nothing says that the model is gone, and this is where it can be looked at.
+    expect(said({ state: "missed", code: "claude_models_unconfirmed" })).toBe("Missed: Claude on MacBook couldn’t confirm your models in time. If that stays so, open Claude in Settings under Connections.");
+    expect(said({ state: "failed", code: "claude_models_unconfirmed" })).toBe("Claude on MacBook couldn’t confirm your models. If that stays so, open Claude in Settings under Connections.");
   });
 
   it("lets a reviewer be chosen beside whose limit it uses, and tells of news only if wanted", async () => {
@@ -375,7 +438,7 @@ describe("tasks of the user's own plan", () => {
     row.click();
     expect([...sheet.querySelectorAll(".wc-choice")].map(one => [text(one), one.disabled])).toEqual([["Off", false], ["TerraYour ChatGPT plan", false], ["ClaudeNot connected yet", true], ["consensYour daily allowance", false]]);
     sheet.querySelector('[data-key="consens"]').click();
-    expect(text(sheet.querySelector(".wc-level-hint"))).toBe("consens reads the chat, not your files, once you open it. The task also runs without the check.");
+    expect(text(sheet.querySelector(".wc-level-hint"))).toBe("When you open the chat, consens receives it up to that answer and uses your daily allowance. The task also runs without the check.");
     sheet.querySelector('[data-key="other"]').click();
     expect(text(sheet.querySelector(".wc-level-hint"))).toBe("ChatGPT reads the chat and checks the answer. The task also runs without the check.");
     sheet.querySelector(".wc-done").click();
@@ -455,7 +518,17 @@ describe("tasks of the user's own plan", () => {
     expect(it.sent("POST")[0][2].check).toEqual({ source: "other", model_id: "for:claude:d1" });
   });
 
-  it("says on the card that runs wait for a yes, until Full auto is on in the chat", async () => {
+  it.each([true, false])("shows the New folder warning with the computer default %s", async fullAuto => {
+    const it = boot({ asks: true });
+    it.App.connectAccess.of().fullAuto = fullAuto;
+    it.App.connect.project = () => ({ id: "", access: "own" });
+    const proposal = { device: "d1", text: "Read the news", when: { every: "daily", time: "09:00" }, zone: ZONE, model_id: MODEL, reasoning_effort: "default" };
+    it.App.agentWatch.render(it.$(".bubble"), { key: "k", proposal, chatId: "d1.x", turnId: ID });
+    const note = it.$(".agent-watch-card .is-asks");
+    expect([note.hidden, text(note)]).toEqual([false, "Full Auto is off in New folder. If a step needs your approval, the task waits for you."]);
+  });
+
+  it("says on the card that runs wait for a yes, until Full Auto is on in the chat", async () => {
     const it = boot({ asks: true });
     const here = { id: "f1", access: "folder" };
     it.App.connect.project = () => here;
@@ -463,7 +536,7 @@ describe("tasks of the user's own plan", () => {
     it.App.agentWatch.render(it.$(".bubble"), { key: "k", proposal, chatId: "d1.x", turnId: ID });
     await new Promise(resolve => { setTimeout(resolve, 5); });
     const asks = it.$(".agent-watch-card .is-asks");
-    expect([asks.hidden, text(asks)]).toEqual([false, "Full auto is off in this chat. If a step needs your yes, the run waits for you and can fail meanwhile. If it should run without you, switch on “Full auto” at the folder button."]);
+    expect([asks.hidden, text(asks)]).toEqual([false, "Full Auto is off in this chat. If a step needs your yes, the run waits for you and can fail meanwhile. If it should run without you, switch on “Full Auto” at the folder button."]);
     here.auto = true;
     it.state.tell();
     expect([asks.hidden, text(asks)]).toEqual([true, ""]);
@@ -482,7 +555,7 @@ describe("tasks of the user's own plan", () => {
     const waits = "If a step needs your yes, the task waits for you for 40 minutes.";
     expect(said()).toBe(waits);
     sheet.querySelector('[data-key="folder:f1"]').click();
-    expect(said()).toBe(`${waits} What it runs can give up sooner and fail. If it should run without you, switch on “Full auto” at the folder button in its chat.`);
+    expect(said()).toBe(`${waits} What it runs can give up sooner and fail. If it should run without you, switch on “Full Auto” at the folder button in its chat.`);
     sheet.querySelector('[data-key="all"]').click();
     expect(said()).toBe("");
   });
@@ -672,7 +745,7 @@ describe("tasks of the user's own plan", () => {
   });
 
   const FOLDER = "0123456789ab";
-  const made = { prompt: "Read the news.\nBe short.", rhythm: { every: "day", n: 3, times: ["09:00"] }, when: { every: "days", n: 3, time: "09:00" }, model: "claude-opus-5-6", model_id: MODEL, folder: "paper", folder_id: FOLDER };
+  const made = { exact_models: true, prompt: "Read the news.\nBe short.", rhythm: { every: "day", n: 3, times: ["09:00"] }, when: { every: "days", n: 3, time: "09:00" }, model: "claude-opus-5-6", model_id: MODEL, folder: "paper", folder_id: FOLDER };
   const taking = async (extra = {}, options = {}) => {
     const it = boot({ theirs: [theirs({ ...made, ...extra })], ...options });
     it.App.toast = vi.fn();
@@ -690,7 +763,7 @@ describe("tasks of the user's own plan", () => {
     const sheet = it.$("dialog.watch-sheet");
     expect(text(sheet.querySelector("h2"))).toBe("Take over “Morning news”");
     expect(sheet.querySelector(".wc-task").value).toBe(made.prompt);
-    expect([row(it, "who"), row(it, "when"), row(it, "folder")]).toEqual(["Opus", "Every 3 days at 09:00", "paper"]);
+    expect([row(it, "who"), row(it, "when"), row(it, "folder")]).toEqual(["Claude Opus 5.6 (fixed)", "Every 3 days at 09:00", "paper"]);
     expect(sheet.querySelector(".wc-taken").hidden).toBe(true);
     // consens itself has nothing to do with it, so it does not stand there as a choice.
     sheet.querySelector(".wc-row-who").click();
@@ -699,11 +772,38 @@ describe("tasks of the user's own plan", () => {
     sheet.querySelector(".wc-start").click();
     await vi.waitFor(() => expect(it.App.toast).toHaveBeenCalled());
     const [, , body, sign] = planned(it);
-    expect([body.name, body.text, body.when, body.model_id, body.project, sign]).toEqual(["Morning news", made.prompt, made.when, MODEL, { id: FOLDER, access: "folder" }, true]);
+    expect(body.taken_model).toEqual(made.model);
+    expect([body.name, body.text, body.when, body.model_id, body.project, sign]).toEqual(["Morning news", made.prompt, made.when, "plan:claude:claude-opus-5-6", { id: FOLDER, access: "folder" }, true]);
     expect(it.App.toast.mock.calls[0][0].message).toMatch(/^Planned: .+\. Now pause it in the Claude app so it doesn’t run twice\.$/);
     await vi.waitFor(() => expect(text(it.$("dialog.wd-detail"))).toContain("This task runs twice, in consens and in the Claude app. Pause it there."));
     expect(it.$$(".wd-detail-actions button").map(text)).not.toContain("Take over into consens");
     expect(it.App.planSchedules.notes().map(({ key }) => key)).toContain("twice");
+  });
+
+  it("task models: an old Connect cannot silently shorten a fixed release", async () => {
+    const it = await taking({ exact_models: undefined });
+    it.press(".wd-detail-actions button", "Take over into consens");
+    expect(text(it.$(".wc-taken"))).toContain("update consens");
+    expect(it.$("dialog.watch-sheet .wc-start").disabled).toBe(true);
+    expect(planned(it)).toBeUndefined();
+  });
+
+  it("task models: an old Connect can take over an alias without claiming a version", async () => {
+    const it = await taking({ exact_models: undefined, model: "opus" });
+    it.press(".wd-detail-actions button", "Take over into consens");
+    expect(row(it, "who")).toBe("Opus");
+    it.$("dialog.watch-sheet .wc-start").click();
+    await vi.waitFor(() => expect(planned(it)?.[2]).toMatchObject({ model_id: MODEL, taken_model: "opus" }));
+  });
+
+  it("task models: a saved fixed choice is visible even if the alias now means another release", async () => {
+    const it = boot({ tasks: [task({ model_id: "plan:claude:claude-opus-5-6", model: "Claude Opus 5.6", taken: "f".repeat(16) })] });
+    await it.page();
+    await it.opened(ID);
+    it.press(".wd-detail .wd-pill", "Change");
+    expect(row(it, "who")).toContain("Opus 5.6");
+    it.$("dialog.watch-sheet .wc-start").click();
+    await vi.waitFor(() => expect(it.sent("PATCH")[0]?.[2].model_id).toBe("plan:claude:claude-opus-5-6"));
   });
 
   it("says what cannot stay as it was, and starts nothing before other times are chosen", async () => {
@@ -711,8 +811,8 @@ describe("tasks of the user's own plan", () => {
     it.press(".wd-detail-actions button", "Take over into consens");
     const sheet = it.$("dialog.watch-sheet");
     const pick = (select, value) => { select.value = value; select.dispatchEvent(new it.window.Event("change", { bubbles: true })); };
-    expect([row(it, "who"), row(it, "when"), row(it, "folder")]).toEqual(["Opus", "Choose a time", "No folder"]);
-    expect(text(sheet.querySelector(".wc-taken"))).toBe("consens has no schedule like “Every 20 minutes”. Choose another one. Claude Opus 4.1 isn’t available here, so Opus does it. The folder secret isn’t allowed here yet. Choose it under “Folder” if the task needs it.");
+    expect([row(it, "who"), row(it, "when"), row(it, "folder")]).toEqual(["Choose a model", "Choose a time", "New folder"]);
+    expect(text(sheet.querySelector(".wc-taken"))).toBe("consens has no schedule like “Every 20 minutes”. Choose another one. Claude Opus 4.1 isn’t available here. Choose another model. The folder secret isn’t allowed here yet. Choose it under “Folder” if the task needs it.");
     const start = sheet.querySelector(".wc-start");
     expect(start.disabled).toBe(true);
     sheet.querySelector(".wc-row-when").click();
@@ -721,7 +821,7 @@ describe("tasks of the user's own plan", () => {
     expect(text(sheet.querySelector('[data-interval="days"]'))).toBe("4 days");
     expect(text(sheet.querySelector(".wc-picker-note"))).toBe("The count starts again on the 1st of each month.");
     sheet.querySelector(".wc-done").click();
-    expect([row(it, "when"), start.disabled]).toEqual(["Every 4 days at 08:00", false]);
+    expect([row(it, "when"), start.disabled]).toEqual(["Every 4 days at 08:00", true]);
     sheet.querySelector(".wc-row-folder").click();
     sheet.querySelector('[data-key="own"]').click();
     sheet.querySelector(".wc-done").click();
@@ -767,4 +867,103 @@ describe("tasks of the user's own plan", () => {
     await vi.waitFor(() => expect(it.sent("POST")).toHaveLength(1));
     expect(it.sent("POST")[0][2]).toMatchObject({ id: ID, chat: CHAT, text: "Read the news of the day", when: proposal.when });
   });
+});
+
+it("task models: the two actual runs show a quiet change without blocking the next one", async () => {
+  const runs = [{ ...done, model: "Claude Opus 5.7" }, { ...done, at: ago(26), model: "Claude Opus 5.6" }];
+  const it = boot({ tasks: [task({ runs })] });
+  await it.page();
+  await it.opened(ID);
+  expect(text(it.$(".wd-detail"))).toContain("Last run with Claude Opus 5.7, previously Claude Opus 5.6.");
+  expect(it.$$(".wd-find").map(node => text(node))).toEqual([expect.stringContaining("Claude Opus 5.7"), expect.stringContaining("Claude Opus 5.6")]);
+});
+
+it("task models: a pinned run names a different answer even on its first run", async () => {
+  const it = boot({ tasks: [task({ model: "Claude Opus 5.6", runs: [{ ...done, model: "Claude Opus 5.7", requested: "Claude Opus 5.6" }] })] });
+  await it.page();
+  await it.opened(ID);
+  expect(text(it.$(".wd-find"))).toContain("Claude Opus 5.7 answered instead of Claude Opus 5.6.");
+});
+
+it.each([true, false])("a missed model has one next step even if over=%s", async over => {
+  const one = boot({ tasks: [task({ chat: CHAT, over, enabled: !over, runs: [{ ...done, state: "failed", text: "", code: "model_unavailable" }] })] });
+  await one.page();
+  await one.opened(ID);
+  expect(one.window.openBookmark).not.toHaveBeenCalled();
+  expect(text(one.$(".wd-find"))).toContain("The model was unavailable");
+  expect(text(one.$(".wd-detail"))).toContain("Choose another model");
+});
+
+it.each(['out', 'busy', 'unavailable'])('saves the chosen daily reviewer when the current check is %s', async status => {
+  const it = boot({ withChecker: true });
+  await it.page();
+  it.App.watchSheet.open({ plan: true, task: 'Read the news' });
+  const sheet = it.$('dialog.watch-sheet');
+  if (status === 'out') it.state.budget = status;
+  sheet.querySelector('.wc-row-reader').click();
+  sheet.querySelector('[data-key="consens"]').click();
+  expect(text(sheet.querySelector('.wc-level-hint'))).toContain('daily allowance');
+  sheet.querySelector('.wc-done').click();
+  if (status !== 'out') it.state.status = status;
+  it.state.tell();
+  expect(text(sheet.querySelector('.wc-row-reader .wc-row-value'))).toBe('consens');
+  sheet.querySelector('.wc-start').click();
+  await vi.waitFor(() => expect(it.sent('POST')).toHaveLength(1));
+  expect(it.sent('POST')[0][2].check).toMatchObject({ source: 'consens' });
+  expect(it.App.userSettings.set).not.toHaveBeenCalled();
+  expect(it.App.planChecker.wish('claude', 'd1', 'consens')).toBeNull();
+  it.state.status = 'ready';
+  it.state.budget = 'ok';
+  expect(it.App.planChecker.wish('claude', 'd1', 'consens')).toMatchObject({ source: 'consens' });
+});
+
+it.each([false, true])('confirms consens for the saved task alone, and not again where automatic checks are on (%s)', async confirmed => {
+  const it = boot({ withChecker: true, confirmed, tasks: [task()] });
+  await it.page();
+  const choose = async sheet => {
+    sheet.querySelector('.wc-row-reader').click();
+    sheet.querySelector('[data-key="consens"]').click();
+    sheet.querySelector('.wc-done').click();
+    sheet.querySelector('.wc-start').click();
+  };
+  it.App.watchSheet.open({ plan: true, task: 'Read the news' });
+  choose(it.$('dialog.watch-sheet'));
+  expect(it.App.planReview.allow).not.toHaveBeenCalled();
+  await vi.waitFor(() => expect(it.sent('POST')).toHaveLength(1));
+  const [, , { id, check }] = it.sent('POST')[0];
+  expect(check).toMatchObject({ source: 'consens' });
+  await new Promise(resolve => setTimeout(resolve, 20));
+  expect(it.App.planReview.allow.mock.calls).toEqual(confirmed ? [] : [[id]]);
+  expect(it.App.userSettings.set).not.toHaveBeenCalled();
+});
+
+it('keeps the task card’s reviewer for later runs during a cooldown', async () => {
+  const it = boot({ withChecker: true, reviewer: 'consens' });
+  it.state.status = 'busy';
+  const proposal = { device: 'd1', text: 'Read the news', when: { every: 'daily', time: '09:00' }, zone: ZONE, model_id: MODEL, reasoning_effort: 'default' };
+  it.App.agentWatch.render(it.$('.bubble'), { key: 'k', proposal, chatId: 'd1.x', turnId: ID });
+  const description = text(it.$('.agent-watch-goal'));
+  it.$('.agent-watch-start').click();
+  await vi.waitFor(() => expect(it.sent('POST')).toHaveLength(1));
+  expect(it.sent('POST')[0][2].check).toMatchObject({ source: 'consens' });
+  expect(description).toContain('daily allowance');
+});
+
+it('allows a future check to be chosen while consens is busy', async () => {
+  const it = boot({ withChecker: true });
+  it.state.status = 'busy';
+  await it.page();
+  it.App.watchSheet.open({ plan: true, task: 'Read the news' });
+  it.$('.wc-row-reader').click();
+  expect(it.$('.wc-choice[data-key="consens"]').disabled).toBe(false);
+});
+
+it('keeps the task card usable if a limited plan no longer has the selected model', () => {
+  const it = boot({ withChecker: true, reviewer: 'same' });
+  it.App.connect.blocked = () => ({ kind: 'limited' });
+  it.App.connect.resetOf = () => 0;
+  it.App.userSettings.get = key => ({ plan_checker: 'same', plan_checker_claude: 'retired' })[key];
+  const proposal = { device: 'd1', text: 'Read the news', when: { every: 'daily', time: '09:00' }, zone: ZONE, model_id: MODEL, reasoning_effort: 'default' };
+  it.App.agentWatch.render(it.$('.bubble'), { key: 'k', proposal, chatId: 'd1.x', turnId: ID });
+  expect(text(it.$('.agent-watch-goal'))).not.toContain('checks each answer');
 });

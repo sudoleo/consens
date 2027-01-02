@@ -32,6 +32,7 @@ on:
           - browser-and-rules
           - browser-files
           - windows-entry-points
+          - claude-window
           - dependency-audit
           - ios
           - full
@@ -353,6 +354,30 @@ jobs:
           path: ios/build/Tests.xcresult
           retention-days: 7
           if-no-files-found: ignore
+
+  claude-window:
+    if: github.event_name == 'workflow_dispatch' && inputs.suite == 'claude-window'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-2025, arch: x64 }
+          - { os: windows-11-arm, arch: arm64 }
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          architecture: ${{ matrix.arch }}
+      - run: npm ci
+      - run: node --test tests/connect/claude_terminal.test.mjs tests/connect/claude_window.test.mjs
+      - run: node tests/connect/claude_console.mjs
+      - run: node tests/connect/claude_console.mjs error
+      - run: node tests/connect/claude_console.mjs cancel
 
   windows-entry-points:
     if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && (inputs.suite == 'windows-entry-points' || inputs.suite == 'full'))

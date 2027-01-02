@@ -234,7 +234,7 @@ describe("run details on a German page", () => {
     const host = app.document.getElementById("host");
     const activity = app.window.App.agentActivity;
     const settled = async () => { await Promise.resolve(); app.window.App.i18n.flush(); };
-    const settings = { label: "Claude Sonnet 5.5", reasoning_effort: "high" };
+    const settings = { label: "Claude Sonnet 5.5", answered_model: "claude-sonnet-5-5", reasoning_effort: "high" };
     activity.render(host, { running: false, elapsedMs: 9000, status: "succeeded", events: [], settings });
     await settled();
     const details = host.querySelector(".agent-activity-run-details");
@@ -247,7 +247,7 @@ describe("run details on a German page", () => {
     activity.render(host, { running: false, elapsedMs: 9000, status: "succeeded", events: [],
       settings: { label: "Claude Sonnet 5.5", reasoning_effort: "none" } });
     await settled();
-    expect(details.textContent).toBe("Claude Sonnet 5.5 · Nachdenken aus");
+    expect(details.textContent).toBe("Claude Sonnet · Nachdenken aus");
     app.dom.window.close();
   });
 });

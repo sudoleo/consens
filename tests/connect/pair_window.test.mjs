@@ -7,6 +7,7 @@ import test from "node:test";
 
 import { accessOf } from "../../connect/app.mjs";
 import { listen } from "../../connect/control.mjs";
+import { VERSION } from "../../connect/version.mjs";
 import { Service } from "../../connect/service.mjs";
 import { main } from "../../connect/cli.mjs";
 import { readDevice } from "../../connect/pair.mjs";
@@ -19,18 +20,19 @@ const code = "K7QXM-3PRTA";
 const account = "alex@example.org";
 const device = { device_id: "new", token: "cns_dev_" + "b".repeat(43), account_key: "c0".repeat(12), pending: true };
 
-async function trial(t, answers, { lang = "de", previous, fallback = [], steps = true, seconds = 300, automatic = false, failStep, repairStatus, folders, events = [] } = {}) {
+async function trial(t, answers, { lang = "de", previous, fallback = [], steps = true, seconds = 300, automatic = false, failStep, expires, repairStatus, selection, folders, events = [] } = {}) {
   const paths = locate({ CONSENS_HOME: tempDir(t), CONSENS_FILES: tempDir(t) });
+  if (selection) writeJson(path.join(paths.app, "current.json"), selection);
   if (folders) writeJson(path.join(paths.accounts, device.account_key, "access.json"), { folders });
   if (repairStatus) {
-    const door = await listen(paths, { status: () => repairStatus });
+    const door = await listen(paths, { status: typeof repairStatus === "function" ? repairStatus : () => repairStatus });
     t.after(() => door.close());
   }
   const key = await Browser.make("Safari\n\u202e$(whoami) & _");
   const reports = [], windows = [], terminal = [], printed = [];
   const server = await FakeServer.open(t, { pages: {
-    "/connect/pair/inspect": { account, key, pairing_id: "a".repeat(32), steps, seconds, account_key: previous === account ? "ab".repeat(12) : device.account_key },
-    "/connect/pair/step": body => { reports.push(body.step); return body.step === failStep ? [503, {}] : [204, ""]; },
+    "/connect/pair/inspect": { account, key, pairing_id: "a".repeat(32), steps, service_steps: true, deferred: true, seconds, account_key: previous === account ? "ab".repeat(12) : device.account_key },
+    "/connect/pair/step": body => { reports.push(body.step); return body.step === expires ? [410, { detail: { code: "expired_code" } }] : body.step === failStep ? [503, {}] : [204, ""]; },
     "/connect/pair/decline": body => { events.push(body.reason); return [204, ""]; },
     "/connect/pair": () => [201, device],
     "/connect/device/pairing": () => [204, ""],
@@ -50,7 +52,7 @@ async function trial(t, answers, { lang = "de", previous, fallback = [], steps =
       const answer = answers.shift();
       if (answer === null) return null;
       await ready();
-      if (answer === "timeout") await new Promise(resolve => signal.addEventListener("abort", resolve, { once: true }));
+      if (answer === "timeout" && !signal.aborted) await new Promise(resolve => signal.addEventListener("abort", resolve, { once: true }));
       return answer;
     },
     print: line => printed.push(line),
@@ -67,6 +69,7 @@ for (const lang of ["de", "en"]) {
       const saved = readDevice(paths);
       assert.equal(saved.account, account);
       assert.equal(accessOf(paths, saved).most, level);
+      assert.equal(accessOf(paths, saved).fullAuto, level === "all");
       assert.equal(accessOf(paths, saved).local().devices[0].id, key.id);
       assert.deepEqual(terminal, []);
       assert.deepEqual(reports, ["window", "access_window", ...(level === "all" ? ["all_window"] : [])]);
@@ -96,6 +99,15 @@ for (const choices of [["cancel"], ["mismatch"], ["close"], ["connect", "cancel"
     assert.match(printed.join(" "), /neue Zeile/);
   });
 }
+for (const steps of [true, false]) test("terminal confirmation reaches the saved grant, steps=" + steps, async t => {
+  const { paths, result, terminal } = await trial(t, [null], { steps, fallback: ["j", "j", "1", "j"] });
+  assert.equal(result, 0);
+  assert.match(terminal.at(-1), /löschen.*Internet/);
+  const grant = accessOf(paths, readDevice(paths));
+  assert.equal(grant.most, "all");
+  assert.equal(grant.fullAuto, true);
+});
+
 test("a failed window falls back once, with the number still to compare", async t => {
   const { terminal, result, reports, windows } = await trial(t, [null], { fallback: ["j", "j", "3"] });
   assert.equal(result, 0);
@@ -161,10 +173,28 @@ for (const platform of ["darwin", "win32"]) {
   });
 }
 
+test("Windows verifies the local foreground before opening the system picker", async () => {
+  let script, length;
+  const result = await openPairWindow({ folder: { text: "Which folder?", button: "Allow" } }, {
+    platform: "win32", signal: AbortSignal.timeout(6000),
+    ready() { assert.fail("no local session"); },
+    start(file, args, opts) {
+      script = Buffer.from(args.at(-1), "base64").toString("utf16le");
+      length = file.length + args.join(" ").length;
+      return spawn(process.execPath, ["-e", "process.stdin.resume(); console.log('away')"], opts);
+    },
+  });
+  assert.ok(length < 32000);
+  assert.match(script, /if .*owner[.]Activate.*[\s\S]*?away[\s\S]*?FolderChoice.*Pick/);
+  assert.ok(script.includes("dialog.Show(owner)"));
+  assert.match(script, /[$]owner[.]Icon = .*FromBase64String[(][$]q.icon[)]/);
+  assert.equal(result, "away");
+});
+
 test("repair of the same account retires the line without changing the existing browser or level", async t => {
   const events = [];
   t.mock.method(Service.prototype, "repair", async () => { events.push("repair"); return { ok: true }; });
-  const { server, paths, windows, terminal, result } = await trial(t, [], { previous: account, events, repairStatus: { online: true, device: "original" } });
+  const { server, paths, windows, terminal, result } = await trial(t, [], { previous: account, events, repairStatus: { pid: 19, online: true, device: "original" } });
   assert.deepEqual(events, ["repair", "kept"]);
   assert.equal(result, 0);
   assert.deepEqual(windows, []);
@@ -202,7 +232,7 @@ for (const lang of ["de", "en"]) {
         assert.match(question.title, /\?$/);
         assert.equal(question.buttons.at(-1).id, "cancel");
         assert.equal(question.buttons.length, 2);
-        if (number) assert.match(question.compare, lang === "de" ? /dauerhaft/ : /stays approved/);
+        if (number) assert.match(question.compare, lang === "de" ? /bleibt für den gewählten Zugriff zugelassen/ : /stays approved for the access you choose/);
         if (previous) assert.match(question.account, lang === "de" ? /^Neu/ : /^New/);
         if (number) assert.match(question.buttons[0].label, lang === "de" ? /Zahl stimmt/ : /Numbers match/);
         if (previous) assert.match(question.text, lang === "de" ? /unterbricht/ : /interrupts/);
@@ -213,8 +243,12 @@ for (const lang of ["de", "en"]) {
     const [own, folder, all] = access.buttons;
     assert.match(own.detail, lang === "de" ? /andere Dateien/ : /other files/);
     assert.match(folder.detail, lang === "de" ? /Zustimmung/ : /approval/);
-    assert.match(all.detail, lang === "de" ? /Full Auto.*Befehle.*Internetadressen/ : /Full auto.*commands.*web addresses/);
+    assert.match(all.detail, lang === "de" ? /Full Auto.*Befehle.*Internetadressen/ : /Full Auto.*commands.*web addresses/);
     assert.match(full.text, lang === "de" ? /Rechten.*Dateien.*löschen.*Befehle.*Schutzregeln/ : /permissions.*files.*delete|delete files.*commands.*safeguards/);
+    assert.doesNotMatch(all.detail, /in allen Chats|in all chats/i);
+    for (const confirmation of [full, q.question("auto")]) {
+      assert.match(confirmation.text, lang === "de" ? /Vorgabe für Chats und geplante Aufgaben auf diesem Computer/ : /default for chats and scheduled tasks on this computer/);
+    }
     assert.match(full.hint, lang === "de" ? /Einstellungen → Verbindungen/ : /Settings → Connections/);
     assert.match(full.text, lang === "de" ? /Daten ins Internet senden/ : /send data over the internet/);
     for (const view of [access, full]) assert.match(view.hint, lang === "de" ? /geöffneten Tab/ : /open consens.io tab/);
@@ -228,7 +262,7 @@ test("repair waits for the matching online worker before retiring a line as kept
     const task = t.mock.method(Service.prototype, "repair", async () => { events.push("repair"); return { ok: online }; });
     const { result, reports } = await trial(t, [], { previous: account, events, repairStatus: { device: "other", online } });
     assert.equal(result, 1);
-    assert.deepEqual(events, ["repair", "unavailable"]);
+    assert.deepEqual(events, ["repair", "repair_failed"]);
     assert.deepEqual(reports, ["checking"]);
     task.mock.restore();
   }
@@ -292,3 +326,182 @@ for (const platform of ["darwin", "win32"]) {
     assert.deepEqual(sent, ["key"]);
   });
 }
+
+test("an older worker can finish its update before an account change", async t => {
+  const events = [];
+  let reads = 0;
+  const repairStatus = () => ++reads <= 2
+    ? { pid: 18, version: "1.17.19", online: true, update: { available: "1.18.0", holding: { answers: 1 } } }
+    : { pid: 19, localPrompts: true, device: "original", online: true };
+  const { windows, reports, paths } = await trial(t, ["cancel"], { previous: "kim@example.org", events, repairStatus });
+  assert.deepEqual(reports, ["busy", "updating", "window"]);
+  assert.match(windows[0].previous, /kim@example.org/);
+  assert.equal(readDevice(paths).id, "original");
+});
+
+test("an unavailable upgrade keeps the active account and tells the page", async t => {
+  const events = [];
+  const { windows, paths } = await trial(t, [], { previous: "kim@example.org", events,
+    repairStatus: { pid: 18, online: true, version: "1.17.19", update: { result: "failed" } } });
+  assert.deepEqual(events, ["update"]);
+  assert.equal(windows.length, 0);
+  assert.equal(readDevice(paths).id, "original");
+});
+
+test("an occupied computer continues the same check when free", async t => {
+  const events = [];
+  let busy = true;
+  t.mock.method(Service.prototype, "repair", async () => {
+    if (!busy) return { ok: true };
+    busy = false;
+    return { ok: false, reason: "busy" };
+  });
+  const { result, reports, printed } = await trial(t, [], { previous: account, events, repairStatus: { pid: 19, device: "original", online: true } });
+  assert.match(printed.at(-1), /Seite neu/);
+  assert.deepEqual(reports, ["checking", "busy", "checking"]);
+  assert.deepEqual(events, ["kept"]);
+  assert.equal(result, 0);
+});
+
+for (const [reason, outcome] of [["not_running", "repair_failed"], ["permission", "repair_failed"]]) {
+  test("explains an unsuccessful connection check: " + reason, async t => {
+    const events = [];
+    t.mock.method(Service.prototype, "repair", async () => ({ ok: false, reason }));
+    const { result, printed } = await trial(t, [], { previous: account, events });
+    assert.deepEqual(events, [outcome]);
+    assert.match(printed.at(-1), /automatisch starten/);
+    assert.equal(result, 1);
+  });
+}
+
+for (const result of ["deferred", "rolled_back"]) {
+  test("a postponed update ends this switch immediately: " + result, async t => {
+    const events = [];
+    const { reports, paths, printed, windows } = await trial(t, [], { previous: "kim@example.org", events, seconds: 2,
+      repairStatus: { pid: 18, online: true, version: "1.17.19", update: { available: "1.18.0", result } } });
+    assert.deepEqual(events, ["deferred"]);
+    assert.deepEqual(reports, []);
+    assert.deepEqual(windows, []);
+    assert.match(printed.at(-1), /später/);
+    assert.equal(readDevice(paths).id, "original");
+  });
+}
+
+test("a current worker also finishes running work before switching", async t => {
+  let reads = 0;
+  const { reports, windows, printed } = await trial(t, ["cancel"], { previous: "kim@example.org",
+    repairStatus: () => ({ pid: 18, localPrompts: true, device: "original", busy: true, holding: { answers: reads++ ? 0 : 1, projects: [] } }) });
+  assert.deepEqual(reports, ["answers", "window"]);
+  assert.equal(windows.length, 1);
+  assert.match(printed[0], /wartet auf eine laufende Antwort.*stoppe sie/);
+});
+
+test("an open view and a running project do not hold the window up, it names them", async t => {
+  const holding = { answers: 0, projects: ["Shop\u202e", "x".repeat(200), "API", "Docs"], more: 1, viewing: true, other: false };
+  const { reports, windows } = await trial(t, ["cancel"], { previous: "kim@example.org", seconds: 2,
+    repairStatus: { pid: 18, localPrompts: true, device: "original", busy: true, holding } });
+  assert.deepEqual(reports, ["window"]);
+  const [{ text }] = windows;
+  assert.match(text, /laufende Antworten.*Dabei endet auch: laufende Projekte \(Shop/);
+  assert.match(text, /\+2\), ein offenes Browser- oder Simulatorfenster/);
+  assert.ok(text.length < 420 && !text.includes("\u202e"));
+});
+
+test("without a window the terminal names what the switch ends", async t => {
+  const { printed, terminal } = await trial(t, [null], { previous: "kim@example.org", lang: "en", seconds: 2,
+    repairStatus: { pid: 18, localPrompts: true, device: "original", busy: true, holding: { answers: 0, projects: ["Shop"], more: 0, viewing: false } } });
+  assert.match(printed.join("\n"), /This also ends: running projects \(Shop\)/);
+  assert.equal(terminal.length, 1);
+});
+
+test("an older worker says everything that may hold it up", async t => {
+  let reads = 0;
+  const { reports, printed } = await trial(t, ["cancel"], { previous: "kim@example.org",
+    repairStatus: () => ({ pid: 18, localPrompts: true, device: "original", busy: !reads++ }) });
+  assert.deepEqual(reports, ["busy", "window"]);
+  assert.match(printed[0], /Antworten.*Projekte.*Browser- und Simulatoransichten/);
+});
+
+for (const [name, status, words] of [
+  ["an answer", { localPrompts: true, device: "original", busy: true, holding: { answers: 1, projects: [] } }, /laufende Antwort/],
+  ["an older worker's work", { busy: true }, /Projekte/],
+  ["an update", { update: { available: "1.18.0" } }, /aktualisiert/],
+]) {
+  test("time that ran out while waiting for " + name + " says so", async t => {
+    const events = [];
+    const { printed, result } = await trial(t, [], { previous: "kim@example.org", seconds: 2, events, repairStatus: { pid: 18, ...status } });
+    assert.deepEqual(events, ["timeout"]);
+    assert.equal(result, 1);
+    assert.match(printed.at(-1), words);
+    assert.match(printed.at(-1), /neue Zeile/);
+    assert.doesNotMatch(printed.join(" "), /Code ist abgelaufen/);
+  });
+}
+
+test("a code that runs out at consens while an answer is awaited is explained by the wait", async t => {
+  const { printed } = await trial(t, [], { previous: "kim@example.org", expires: "answers", seconds: 2,
+    repairStatus: { pid: 18, localPrompts: true, device: "original", busy: true, holding: { answers: 1, projects: [] } } });
+  assert.match(printed.join(" "), /Zeit.*laufende Antwort/);
+  assert.doesNotMatch(printed.join(" "), /Code ist abgelaufen/);
+});
+
+test("the same computer's repair also explains what it waited for", async t => {
+  t.mock.method(Service.prototype, "repair", async () => ({ ok: false, reason: "busy" }));
+  const { printed, reports } = await trial(t, [], { previous: account, seconds: 2, repairStatus: { pid: 18, device: "original" } });
+  assert.deepEqual(reports, ["checking", "busy"]);
+  assert.doesNotMatch(printed.join(" "), /Code ist abgelaufen/);
+  assert.match(printed.at(-1), /Projekte.*neue Zeile/);
+});
+
+test("after a failed update the next line can switch the same installation and reach the new account", async t => {
+  const events = [];
+  let live = { pid: 18, version: "1.17.19", update: { result: "failed" } };
+  const { paths, server, windows } = await trial(t, [], { previous: "kim@example.org", events, repairStatus: () => live });
+  assert.deepEqual(events, ["update"]);
+  assert.equal(readDevice(paths).id, "original");
+  assert.equal(windows.length, 0);
+  live = { pid: 19, device: "original", localPrompts: true, online: true };
+  t.mock.method(Service.prototype, "install", async function () {
+    this.wait = async () => {};
+    live = { pid: 20, device: readDevice(paths).id, online: true };
+    return true;
+  });
+  const answers = ["connect", "own"];
+  const output = [];
+  const result = await main(["repair", "C7QXM-3PRTA", "--home", paths.home, "--base", server.base], {
+    env: { LANG: "en", CONSENS_FILES: paths.files }, print: line => output.push(line),
+    openPair: async (q, { ready }) => { windows.push(q); await ready(); return answers.shift(); },
+    ask: () => assert.fail("unexpected terminal question"),
+  });
+  assert.equal(result, 0);
+  assert.match(windows[0].previous, /kim@example.org/);
+  assert.match(windows[0].account, /alex@example.org/);
+  assert.equal(readDevice(paths).account, account);
+  assert.equal(live.device, device.device_id);
+  assert.match(output.at(-1), /^Done/);
+});
+
+for (const [label, status, reason] of [
+  ["missing", null, "repair_failed"],
+  ["stopping", { pid: 21, device: "original", online: false, stopping: true }, "repair_failed"],
+  ["disconnected", { pid: 21, device: "original", online: false }, "offline"],
+]) {
+  test("a connection check distinguishes a " + label + " worker", async t => {
+    t.mock.method(Service.prototype, "repair", async () => ({ ok: true }));
+    const events = [];
+    const { printed } = await trial(t, [], { previous: account, seconds: 1, events, repairStatus: status, lang: "en" });
+    assert.deepEqual(events, [reason]);
+    assert.match(printed.at(-1), reason === "offline" ? /internet connection/ : /start automatically/);
+  });
+}
+
+test("a stopped worker with a withdrawn version says how to start it again", async t => {
+  const events = [];
+  const { windows, paths, printed } = await trial(t, [], { previous: "kim@example.org", events,
+    selection: { version: "1.0.0", refused: VERSION, refused_at: Date.now() } });
+  assert.deepEqual(events, ["stopped"]);
+  assert.deepEqual(windows, []);
+  assert.equal(readDevice(paths).id, "original");
+  assert.match(printed.at(-1), /läuft.*nicht.* repair\n/);
+  assert.doesNotMatch(printed[0], /^Du kannst im bisherigen Konto weiterarbeiten/);
+});

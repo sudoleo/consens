@@ -10,6 +10,7 @@ const args = process.argv.slice(2);
 fs.appendFileSync(path.join(here, "seen.jsonl"), `${JSON.stringify({ args, env: process.env, cwd: process.cwd() })}\n`);
 const say = (message) => process.stdout.write(`${JSON.stringify(message)}\n`);
 const text = (part) => {
+  say({ type: "stream_event", event: { type: "message_start", message: { id: "m", model: "claude-opus-5-6" } } });
   say({ type: "stream_event", event: { type: "content_block_start", content_block: { type: "text" } }, parent_tool_use_id: null });
   say({ type: "stream_event", event: { type: "content_block_delta", delta: { type: "text_delta", text: part } }, parent_tool_use_id: null });
 };
@@ -25,6 +26,7 @@ const good = (more = {}) => ({ type: "result", subtype: "success", is_error: fal
 const call = (id, name, input) => [{ type: "stream_event", event: { type: "content_block_start", index: 1, content_block: { type: "tool_use", id, name } } }, { type: "assistant", message: { id: "m", content: [{ type: "tool_use", id, name, input }] } }];
 const result = (id, words, value) => ({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: words }] }, tool_use_result: value });
 const RECORDED = {
+  toolonly: [request, { type: "assistant", message: { id: "tool", model: "claude-haiku-5-5", content: [{ type: "tool_use", id: "r", name: "Read", input: {} }] } }, result("r", "done"), good({ result: "OK" })],
   busy: [request, retry(1, 579, 529, "overloaded"), retry(2, 1153, 529, "overloaded"), synthetic("API Error: Repeated 529 Overloaded errors.", { error: "server_error", api_error_status: 529 }), broken({ api_error_status: 529 })],
   hiccup: [request, retry(1, 579, 529, "overloaded"), ...words("hello"), good()],
   back: [request, retry(1, 579, null, "unknown"), retry(2, 1153, null, "unknown"), ...words("hello"), good()],
@@ -128,7 +130,7 @@ else {
       hooks = message.request.hooks || {};
       fs.appendFileSync(path.join(here, "opened.jsonl"), `${JSON.stringify(message.request)}\n`);
       say({ type: "control_response", response: { subtype: "success", request_id: message.request_id, response: { account: fake.account || { subscriptionType: "Claude Max", apiProvider: "firstParty" }, models: [
-        { value: "default", displayName: "Default" }, { value: "opus", displayName: "Opus", supportedEffortLevels: ["low", "high", "odd"] }, { value: "sonnet[1m]", displayName: "Sonnet 1M" }, { value: "../x", displayName: "x" },
+        { value: "default", displayName: "Default" }, { value: "opus", displayName: "Opus", resolvedModel: "claude-opus-5-6", supportedEffortLevels: ["low", "high", "odd"] }, { value: "sonnet[1m]", displayName: "Sonnet 1M", resolvedModel: "claude-sonnet-4-6[1m]" }, { value: "../x", displayName: "x" },
       ] } } });
     } else if (message.type === "control_request" && message.request.subtype === "get_usage") {
       fs.appendFileSync(path.join(here, "usage.jsonl"), `${JSON.stringify(message.request)}\n`);

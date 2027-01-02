@@ -325,5 +325,5 @@
     App.trackAppEvent?.("app_first_run", { view: choice.view, memory: choice.memory === true });
   }
 
-  App.firstRun = { VIEWS, DEFAULT_VIEW, ask, apply };
+  App.firstRun = { VIEWS, ask, apply };
 })();

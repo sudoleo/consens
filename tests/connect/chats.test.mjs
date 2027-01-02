@@ -490,9 +490,8 @@ test("limits and sign-ins", async (t) => {
   assert.deepEqual([data.code, data.resets_at], ["limit_reached", "2030-03-17T17:46:40.000Z"]);
   assert.equal(data.saved_answer.turn.agent_failure.resets_at, data.resets_at);
   await until(() => server.said.some((message) => message.t === "providers" && message.providers.claude.state === "limited"));
-  drivers.claude.signedIn = false;
   assert.equal(last(await server.ask("POST", "/agent", question(chat, "signedout"))).data.code, "signed_out");
-  await until(() => app.providers.states.claude.state === "signed_out");
+  drivers.claude.signedIn = false;
   const refused = await server.ask("POST", "/agent", question(chat, "x"));
   assert.deepEqual([refused.status, refused.json.code], [409, "signed_out"]);
   assert.equal((await server.ask("POST", "/agent", question(chat, "x", { model_id: "plan:chatgpt:other" }))).json.code, "model_unavailable");

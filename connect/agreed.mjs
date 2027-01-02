@@ -20,6 +20,18 @@ export function sameTarget(chat, expected, project = chat?.project) {
   return target === expected || Boolean(target && expected === `pending:${chat.moved?.after ?? 0}`);
 }
 
+/** Additional plans are optional. Only a confirmed account at the time
+ * of the decision may be used later, even when the helper is not named yet. */
+export function helperAccounts(providers, signedIn) {
+  const who = {};
+  for (const id of providers.ids) {
+    if (!providers.allowed.includes(id) || !["ready", "limited"].includes(providers.states[id].state)) continue;
+    const account = providers.same(id, signedIn);
+    if (account && account !== UNKNOWN) who[id] = account;
+  }
+  return who;
+}
+
 /**
  * To be kept with the order, as `{ who: { [plan]: account }, folder_at }`.
  * `plans`: every plan the order uses, also the one of a reviewer. `path`: the
@@ -27,10 +39,11 @@ export function sameTarget(chat, expected, project = chat?.project) {
  * person asked, before anything waited. Whether everybody needed is in `who`
  * (neither "" nor UNKNOWN) is for the caller to say.
  */
-export async function agree(providers, { plans, path = "", signedIn = providers.now() }) {
+export async function agree(providers, { plans, path = "", signedIn = providers.now(), helpers = true }) {
   const folder_at = path ? identityOf(path) : "";
+  const additional = helpers ? helperAccounts(providers, signedIn) : {};
   const who = await Promise.all(plans.map(async (plan) => [plan, await providers.chosen(plan, signedIn)]));
-  return { who: Object.fromEntries(who), folder_at };
+  return { who: { ...additional, ...Object.fromEntries(who) }, folder_at };
 }
 
 /**

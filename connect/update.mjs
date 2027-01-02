@@ -42,6 +42,7 @@ const MAX_BUNDLE = 10 * 1024 * 1024;
 const VERSION_FORM = /^\d{1,4}\.\d{1,4}\.\d{1,4}$/;
 /** A failed trial may only mean that the network was gone, so the same version gets another one later. */
 const REFUSED_FOR = 24 * 60 * 60_000;
+export const postponed = (state, version) => state.refused === version && Date.now() - state.refused_at < REFUSED_FOR;
 /** The child's exit code for "start the version named in current.json". */
 export const RESTART = 75;
 export const ALREADY = 3;
@@ -122,9 +123,9 @@ export class Updater {
       }
       const { version, sha256, size } = manifest;
       const state = this.state;
-      const { refused, refused_at: refusedAt, sha256: saved } = state;
+      const { sha256: saved } = state;
       if (!newer(version, this.version)) return confirmed(version === this.version ? "current" : "older", version);
-      if (refused === version && Date.now() - refusedAt < REFUSED_FOR) return confirmed("rolled_back", version);
+      if (postponed(state, version)) return confirmed("rolled_back", version);
       const bytes = await this.get(bundleName(version), MAX_BUNDLE);
       if (!bytes.length || bytes.length !== size || digest(bytes) !== sha256) throw new Error("checksum");
       const previous = !saved && contents(this.launcher);

@@ -2,7 +2,7 @@
 // commands.js
 // App.commands: what the app can do, by name. One list for the command
 // palette (command-palette.js), the "/" menu of the message field
-// (composer-slash.js), the keyboard shortcuts and their overview.
+// (composer-slash.js) and the keyboard shortcuts (all of them: shortcuts.js).
 //
 // Most commands are a control that is already on the page: running one
 // clicks it, and it is offered only while the control is. So a command can
@@ -24,7 +24,6 @@
 //   available()       the commands that can run now
 //   run(id)           false when it cannot run now
 //   keysOf(command)   how its shortcut is written here, or ""
-//   showShortcuts()   the overview
 // =====================================================================
 (function () {
   "use strict";
@@ -117,7 +116,7 @@
     { id: "settings-connections", title: "Settings: Connections", group: "App", words: "github google claude chatgpt", when: signedIn, run: () => settings("connectionsSettingsSection") },
     { id: "settings-display", title: "Settings: Display", group: "App", words: "font size language schrift sprache", when: signedIn, run: () => settings("displaySettingsSection") },
     { id: "settings-account", title: "Settings: Account", group: "App", words: "plan usage logout konto", when: signedIn, run: () => settings("accountSettingsSection") },
-    { id: "shortcuts", title: "Keyboard shortcuts", group: "App", words: "keys hotkeys tastenkürzel hilfe", keys: { key: "/" }, run: () => showShortcuts() }
+    { id: "shortcuts", title: "Keyboard shortcuts", group: "App", words: "keys hotkeys tastenkürzel hilfe", keys: { key: "/" }, run: () => App.shortcuts.open(list.filter(item => item.keys).map(item => [item.title, keysOf(item)])) }
   ];
 
   function usable(control) {
@@ -190,45 +189,5 @@
     run(command.id);
   });
 
-  // What the message field and the lists do with keys, for the overview.
-  const FIELD_KEYS = [
-    ["Send", ["Enter"]],
-    ["New line", ["⇧Enter", "Shift+Enter"]],
-    ["Commands and your prompts", ["/"]],
-    ["Your last question again", ["↑"]],
-    ["Send now, while an answer is being written", ["⌘Enter", "Ctrl+Enter"]]
-  ];
-
-  let dialog = null;
-  function row(name, keys) {
-    const line = document.createElement("div");
-    const term = document.createElement("dt");
-    term.textContent = t(name);
-    const value = document.createElement("dd");
-    const key = document.createElement("kbd");
-    key.textContent = keys;
-    value.append(key);
-    line.append(term, value);
-    return line;
-  }
-  function showShortcuts() {
-    if (!dialog?.isConnected) {
-      dialog = document.createElement("dialog");
-      dialog.id = "shortcutsDialog";
-      dialog.className = "modal";
-      dialog.setAttribute("aria-labelledby", "shortcutsTitle");
-      dialog.innerHTML = `<div class="modal-content share-modal-content shortcuts-content">
-        <button type="button" class="close close-button" aria-label="Close dialog">${App.closeIcon?.() || ""}</button>
-        <h2 id="shortcutsTitle">Keyboard shortcuts</h2>
-        <div class="shortcuts-body"><h3>Everywhere</h3><dl></dl><h3>Message field</h3><dl></dl></div></div>`;
-      dialog.querySelector(".close-button").addEventListener("click", () => App.modalDialog.close(dialog));
-      document.body.append(dialog);
-    }
-    const [everywhere, field] = dialog.querySelectorAll("dl");
-    everywhere.replaceChildren(...list.filter(item => item.keys).map(item => row(item.title, keysOf(item))));
-    field.replaceChildren(...FIELD_KEYS.map(([name, keys]) => row(name, onApple ? keys[0] : keys[1] || keys[0])));
-    App.modalDialog.open(dialog, { opener: byId("questionInput") });
-  }
-
-  App.commands = Object.freeze({ add, available, run, keysOf, showShortcuts, onApple });
+  App.commands = Object.freeze({ add, available, run, keysOf, onApple });
 })();

@@ -3,9 +3,10 @@
 // handler, no cache, so no page ever comes from here instead of the server.
 //
 // The server says which chat and what happened (`done`, `waiting`, `failed`, or
-// `over`: read or answered on another device, so what stands here goes),
-// with an opaque key for a helper question (app/services/push.py). A planned task that was switched off or
-// did not run (`task`) has no chat to open: the click leads to the page
+// `over`: read or answered on another device, so what stands here goes; `left`
+// beside `done`: its changes wait for the person's click),
+// with an opaque key for a helper question (app/services/push.py). A planned task that was switched off,
+// did not run or lacks a helper (`task`) has no chat to open: the click leads to the page
 // Scheduled. The chat's title comes from this
 // device: the page keeps the titles of its list in IndexedDB. Without one
 // the notification only says what happened.
@@ -20,7 +21,7 @@
   const PATH = "/app", SCHEDULED = "/app/watches";
   const ICON = "/static/brand/icon-192.png";
   const CHAT = /^[\w-]{1,200}$/;
-  const KINDS = ["done", "waiting", "failed"], TASKS = ["off", "missed", "undecided", "goes_on"];
+  const KINDS = ["done", "waiting", "failed"], TASKS = ["off", "missed", "undecided", "goes_on", "helper"];
   // How long the page's word waits for the server's, and for how long the
   // two are the same news.
   const WAIT_MS = 6000;
@@ -89,11 +90,11 @@
     const stored = await read("lang");
     return stored === "de" || stored === "en" ? stored : /^de\b/i.test(self.navigator.language || "") ? "de" : "en";
   }
-  async function show(chat, kind, { quiet = false, question = "" } = {}) {
+  async function show(chat, kind, { quiet = false, question = "", left = false } = {}) {
     const [titles, lang] = await Promise.all([read("titles"), language()]);
     const title = chat && titles && Object.hasOwn(titles, chat) ? titles[chat] : "";
     // Two helpers may wait in the same chat at once.
-    await self.registration.showNotification(title || "consens.io", { body: WORDS[lang][kind] || "", lang, icon: ICON,
+    await self.registration.showNotification(title || "consens.io", { body: WORDS[lang][left ? "left" : kind] || "", lang, icon: ICON,
       tag: `consens-chat-${slot(chat, question)}`, renotify: !quiet, silent: quiet, data: { chat, ...(question ? { question } : {}) } });
   }
   async function close(chat, question) {
@@ -130,8 +131,9 @@
     const question = chat && ["waiting", "over"].includes(message.kind) ? questionOf(message.question) : "";
     const key = slot(chat, question);
     if (chat && message.kind === "over") return isOver(chat, true, message.question === "main" ? "main" : question);
+    if (message?.task === "missed" && ["model_unavailable", "signed_out"].includes(message.reason)) return ofTask(message.reason);
     if (TASKS.includes(message?.task)) return ofTask(message.task);
-    const kind = KINDS.includes(message?.kind) ? message.kind : "done";
+    const kind = KINDS.includes(message?.kind) ? message.kind : "done", left = kind === "done" && message?.left === true;
     if (chat && kind !== "waiting") await closeQuestions(chat);
     // Already in transit when this device changed its preference.
     if (kind !== "waiting" && await read("questionsOnly")) return;
@@ -143,16 +145,16 @@
     if (before) {
       // The page has said it already: still there, it is only replaced.
       const there = (await self.registration.getNotifications({ tag: `consens-chat-${key}` })).length > 0;
-      await show(chat, kind, { quiet: true, question });
+      await show(chat, kind, { quiet: true, question, left });
       if (!there) await close(chat, question || "main");
-    } else if (!await watched()) await show(chat, kind, { question });
+    } else if (!await watched()) await show(chat, kind, { question, left });
     else if (MUST_SHOW) {
-      await show(chat, kind, { quiet: true, question });
+      await show(chat, kind, { quiet: true, question, left });
       await close(chat, question || "main");
     }
   }
 
-  async function tell({ chat, kind, question: raw }) {
+  async function tell({ chat, kind, question: raw, left }) {
     if (!CHAT.test(chat || "") || !KINDS.includes(kind)) return;
     // Two hidden pages see the same end.
     const question = kind === "waiting" ? questionOf(raw) : "";
@@ -170,7 +172,7 @@
         if (kind !== "waiting") await closeQuestions(chat);
         else if (MUST_SHOW) await close(chat);
         await remember(key, kind, "page");
-        await show(chat, kind, { question });
+        await show(chat, kind, { question, left: kind === "done" && left === true });
       });
     } finally { waiting.delete(news); }
   }

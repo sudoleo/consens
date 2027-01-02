@@ -118,7 +118,7 @@ test("a chat whose deletion was cut off is deleted with the next start", async (
 test("the coordinating chat merges the branch of a task only with the person's yes", async (t) => {
   const one = await planted(t), { app, server, project, say } = one;
   const main = await newChat(server);
-  await say(main, "coordinate", { coordinates: true, project: { id: one.folder, access: "all", follow_auto: true } });
+  await say(main, "coordinate", { coordinates: true, project: { id: one.folder, access: "all", follow_auto: true, consent: 2 } });
   await say(main, `use ${JSON.stringify([["start_chat", { title: "Task", task: "slow" }]])}`);
   const task = () => [...app.store.chats.values()].find((chat) => chat.started_by && chat.title === "Task");
   await until(() => task()?.twin && !app.runs.running.size && !app.coordination.bringing.size && !app.letters.waking.size);
@@ -134,6 +134,7 @@ test("the coordinating chat merges the branch of a task only with the person's y
     return { hold, text: (await working).frames.at(-1).data.response };
   };
   const no = await merge("deny");
+  assert.equal(no.hold.access.target, "main");
   assert.equal(no.hold.access.command, `git merge ${branch}`);
   assert.match(no.hold.access.why, /0 commits into main, 1 open file is committed first/);
   assert.match(no.text, /REFUSED Nothing was merged: the person did not allow it/);

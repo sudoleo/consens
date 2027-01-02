@@ -67,7 +67,7 @@
     };
     // Only the second button can send the command. Keep the keyboard on
     // Cancel so a held key cannot approve both steps.
-    go.addEventListener("click", () => {
+    const confirmChoice = () => {
       const choice = view.choices[picked];
       if (!choice?.confirm || view.busy) return;
       window.show({
@@ -75,12 +75,15 @@
         button: { text: choice.confirm, command: choice.command }, confirming: true, previous: view.back ? view : null,
       });
       document.querySelector(".cancel")?.focus();
-    });
+    };
+    go.addEventListener("click", confirmChoice);
     group.setAttribute("role", "radiogroup");
     if (view.busy) group.inert = true;
     group.addEventListener("click", (event) => {
       const index = all.indexOf(event.target.closest(".choice"));
-      if (index >= 0) pick(index, false);
+      if (index < 0 || view.busy) return;
+      pick(index, false);
+      if (view.access && view.choices[index].confirm) confirmChoice();
     });
     group.addEventListener("keydown", (event) => {
       const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[event.key];
@@ -104,6 +107,7 @@
     const title = view.access && view.confirming && !view.title.endsWith("?") ? view.button.text + "?" : view.title;
     const parts = [
       make("div", "app", drawing("0 0 279 200", { fill: "currentColor" }, MARK)),
+      ...(view.full_access || view.confirming || (view.access && view.quote) ? [make("p", "sender", "consens")] : []),
       make("h1", "", title),
     ];
     if (view.name) parts.push(make("p", "name", view.name));
@@ -149,10 +153,7 @@
     main.setAttribute("aria-label", title.replace("\n", " "));
     if (view.access) main.dataset.access = "";
     if (view.confirming || view.choices.length) main.dataset.choice = "";
-    if (view.full_access) {
-      main.dataset.pair = "";
-      main.querySelector(".app").after(make("strong", "brand", "consens"));
-    }
+    if (view.full_access) main.dataset.pair = "";
     if (view.careful) main.dataset.careful = "";
     if (view.confirming) main.dataset.confirming = "";
     return main;
@@ -221,6 +222,7 @@
     send(`height ${Math.min(height, limit)}`);
   };
 
+  // A single question that opened behind the person's own window takes their first click, which is also the one that brings it forward.
   document.addEventListener("click", event => {
     if (event.isTrusted && event.target.closest("[data-choice] .go") && performance.now() < guardedUntil) event.stopImmediatePropagation();
   }, true);

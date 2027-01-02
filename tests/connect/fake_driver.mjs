@@ -8,7 +8,7 @@
  *   huge    writes film.bin, too large to download
  *   carry   brings what a chosen answer changed into the project, as far as its question names it
  *   save {"path": "text"}  writes these files and removes those with null
- *   write {…}, run {…}  the same, once as an agent edits files, once with a command
+ *   write {…}, run {…}  the same, once as an agent edits files, once with a command; hush as the next paragraph keeps any of the three open
  *   bring own words  puts "both" into a.txt, the way an agent edits
  *   use [["tool", {…}]…]  uses the helper tools one after the other and reads notes in between
  *           (Codex has `update_memory` from its thread, connect/memory.mjs); its own steps between them:
@@ -394,7 +394,7 @@ export class FakeSession {
     }
     while (wants("finish-on-note") && !this.notes.length && !this.stopping && this.alive) await sleep(5);
     for (let batches = wants("two-batches") ? 2 : 1; batches > 0; batches--) {
-      while ((wants("hush") || wants("two-batches")) && !this.stopping && this.alive && !this.hurried) await sleep(5);
+      while ((wants("hush") || (saves && question.split("\n\n")[1] === "hush") || wants("two-batches")) && !this.stopping && this.alive && !this.hurried) await sleep(5);
       if (this.hurried) read();
       if (batches > 1) this.hurried = false;
     }
@@ -445,13 +445,18 @@ export class FakeSession {
 }
 
 export class FakeDriver {
-  constructor(id, { signedIn = true, pace } = {}) {
-    Object.assign(this, { id, signedIn, pace, log: [], named: [], predicted: [], after: 5, forgotten: [], sessions: [], mends: "", shortens: "", closed: new Set(), logs: async () => true });
+  constructor(id, { signedIn = true, accounts = false, pace } = {}) {
+    Object.assign(this, { id, signedIn, accounts, pace, log: [], named: [], predicted: [], after: 5, forgotten: [], sessions: [], mends: "", shortens: "", closed: new Set(), logs: async () => true });
   }
+
+  /** With `accounts` it is signed in as a real one: without them nobody notices a page that forgets to name them (api.mjs `bound`). */
+  get account() { return this.given || (this.accounts && this.id === "chatgpt" && this.signedIn ? { registration: "first" } : undefined); }
+
+  set account(given) { this.given = given; }
 
   async look() {
     const base = { detail: "", account: "m…k@g…l.com", plan: this.id === "claude" ? "max" : "plus", usage: [] };
-    return this.signedIn ? { ...base, state: "ready", models: FAKE_MODELS[this.id] } : { ...base, state: "signed_out", detail: "signed_out", account: "", plan: "", models: [] };
+    return this.signedIn ? { ...base, state: "ready", models: FAKE_MODELS[this.id], ...(this.accounts ? { owner: `${this.id}-owner`, ...this.account } : {}) } : { ...base, state: "signed_out", detail: "signed_out", account: "", plan: "", models: [] };
   }
 
   marks() { return String(this.signedIn); }

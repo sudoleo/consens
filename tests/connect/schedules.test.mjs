@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 
+import { claudeModels } from "../../connect/providers/claude.mjs";
 import { Schedules } from "../../connect/schedules.mjs";
 import { TASK_CHARS } from "../../connect/planned.mjs";
 import { granted, tempDir } from "./helpers.mjs";
@@ -161,7 +162,7 @@ test("only a browser approved at the computer reads them", async (t) => {
 
 test("a task says what it is made of in consens: its times, its model and its folder, or that one of them is missing", async (t) => {
   const { app, server, browser, user, folder } = await granted(t);
-  app.providers.states.claude.models = [{ id: "opus", label: "Claude Opus 5.6" }];
+  app.providers.states.claude.models = claudeModels([{ value: "opus", displayName: "Opus", resolvedModel: "claude-opus-5-6" }]);
   const [{ path: place }] = app.access.places;
   write(user, {
     [`${APP}/claude-code-sessions/a/o/scheduled-tasks.json`]: { scheduledTasks: [
@@ -178,6 +179,11 @@ test("a task says what it is made of in consens: its times, its model and its fo
   assert.deepEqual([bare.when.every, bare.model_id, bare.folder_id, bare.folder], ["once", "", "", ""]);
   assert.deepEqual(news.when, { every: "weekly", time: "07:00", day: 5 });
   assert.ok(read.json.tasks.every((task) => !("cwd" in task)) && !read.text.includes(place));
+  // An older page only knows the schedule id and the matching list entry.
+  const body = { id: "b".repeat(32), taken: all.id, text: "Read.", when: all.when, project: { id: "", access: "own" }, model_id: all.model_id };
+  const { json: { task } } = await browser.send(server, "POST /planned", body);
+  assert.equal(task.taken_model, "claude-opus-5-6");
+  assert.equal(task.model_id, "plan:claude:claude-opus-5-6");
 });
 
 test("a prompt that does not fit says that it was cut, and the answer stays within the line", async () => {
@@ -195,4 +201,43 @@ test("a prompt that does not fit says that it was cut, and the answer stays with
   assert.ok(Buffer.byteLength(JSON.stringify(found)) < 1024 * 1024);
   assert.equal(found.tasks[0].cut, undefined);
   assert.equal(found.tasks.at(-1).cut, true);
+});
+
+test("an older tab must reopen an import after the original is lost", async t => {
+  const { app, server, browser, user } = await granted(t);
+  app.providers.states.claude.models = claudeModels([{ value: "opus", displayName: "Opus", resolvedModel: "claude-opus-5-6" }]);
+  const source = APP + "/claude-code-sessions/a/o/scheduled-tasks.json";
+  write(user, { [source]: { scheduledTasks: [{ id: "fixed", cronExpression: "0 9 * * *", enabled: true, model: "claude-opus-5-6" }] } });
+  const read = () => browser.send(server, "POST /schedules", {});
+  const [first] = (await read()).json.tasks;
+  assert.equal(first.model_id, "plan:claude:opus");
+  for (const scheduledTasks of [[], [{ id: "fixed", cronExpression: "0 9 * * *", enabled: true }]]) {
+    write(user, { [source]: { scheduledTasks } });
+    await read();
+    const reply = await browser.send(server, "POST /planned", { id: "c".repeat(32), taken: first.id, text: "Read.", when: first.when, project: { id: "", access: "own" }, model_id: first.model_id });
+    assert.deepEqual([reply.status, reply.json.code, app.planned.tasks.size], [409, "task_changed", 0]);
+  }
+});
+
+for (const change of ["refreshed menu", "source", "cached menu", "other plan", "stale menu"]) test("a pinned import from an old tab cannot drift with the " + change, async t => {
+  const { app, server, browser, user } = await granted(t);
+  const menu = version => { app.providers.states.claude.models = claudeModels([{ value: "opus", displayName: "Opus", resolvedModel: version }]); };
+  const read = async model => {
+    write(user, { [APP + "/claude-code-sessions/a/o/scheduled-tasks.json"]: { scheduledTasks: [{ id: "pinned", cronExpression: "0 9 * * *", enabled: true, model }] } });
+    return (await browser.send(server, "POST /schedules", {})).json.tasks[0];
+  };
+  const fixed = "claude-opus-5-6";
+  menu(fixed);
+  const first = await read(fixed);
+  const body = { id: "c".repeat(32), taken: first.id, text: "Read.", when: first.when, project: { id: "", access: "own" }, model_id: first.model_id };
+  assert.equal(first.model_id, "plan:claude:opus");
+  if (change === "other plan") body.model_id = "plan:chatgpt:gpt-test";
+  else if (change === "stale menu") app.providers.states.claude.models_stale = true;
+  else menu("claude-opus-5-7");
+  if (change !== "cached menu") await read(change === "source" ? "opus" : fixed);
+  const response = await browser.send(server, "POST /planned", body);
+  assert.deepEqual([response.status, response.json.code, app.planned.tasks.size], [409, "task_changed", 0]);
+  const explicit = { ...body, taken_model: fixed, model_id: "plan:claude:" + fixed };
+  for (let i = 0; i < 2; i++) assert.equal((await browser.send(server, "POST /planned", explicit)).json.task.model_id, explicit.model_id);
+  assert.equal(app.planned.tasks.size, 1);
 });

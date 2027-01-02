@@ -153,7 +153,8 @@ def test_ordered_ahead_it_goes_on_without_a_click(browser, world):
         page = open_page(browser, world[0], view)
         switch = settings_row(page)
         expect(switch).not_to_be_checked()
-        switch.scroll_into_view_if_needed()
+        # The rows are drawn anew with every word of the computer. Playwright would hold on to the old one until the page has come to rest.
+        page.evaluate("""() => document.querySelector('#ownPlansSettings [data-focus^="switch-later-"]').scrollIntoView({ block: "nearest" })""")
         # No word of its name breaks in the middle.
         assert page.evaluate("""() => {
           const name = [...document.querySelectorAll('#ownPlansSettings *')].find(one => !one.children.length && one.textContent.trim() === 'Nach einem Limit weiter');

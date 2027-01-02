@@ -214,6 +214,11 @@ def test_a_computer_that_can_do_it_has_a_button_for_it(browser, phase4_server, s
             context.close()
 
 
+def noticed(page, state):
+    """The window holds on to what it asked for until the computer has said so once. Only then does the next word of the computer count at once."""
+    page.wait_for_function("state => App.connect.devices()[0].providers.gemini.state === state", arg=state)
+
+
 @VIEWS
 def test_gemini_is_put_there_and_signed_in_to_from_here(browser, phase4_server, view):  # noqa: F811
     """Each only after its click and signed. What Google's page asks for never comes back here."""
@@ -240,12 +245,14 @@ def test_gemini_is_put_there_and_signed_in_to_from_here(browser, phase4_server, 
         press("Installieren")
         expect(dialog).to_contain_text("Wird eingerichtet")
         assert "POST /providers/gemini/install" in station.signed
+        noticed(page, "installing")
         picture(page, "gemini-2-kommt", view)
         now("absent", "disk_full")
         expect(dialog).to_contain_text("Auf diesem Computer ist kein Platz mehr.", timeout=8000)
         expect(dialog.get_by_role("link", name="So geht’s")).to_have_attribute("href", "https://antigravity.google/docs/cli/getting-started")
         press("Installieren")
         expect(dialog).to_contain_text("Wird eingerichtet")
+        noticed(page, "installing")
         now("signed_out", "signed_out")
         expect(dialog.get_by_role("button", name="Gemini: Anmelden")).to_be_visible(timeout=8000)
         expect(dialog.locator(".connect-command")).to_have_count(0)
@@ -253,6 +260,7 @@ def test_gemini_is_put_there_and_signed_in_to_from_here(browser, phase4_server, 
         assert "POST /providers/gemini/login" not in station.signed, "nobody is sent to Google's page unasked"
         press("Anmelden")
         expect(dialog.get_by_role("button", name="Gemini: Erneut öffnen")).to_be_visible()
+        noticed(page, "signing_in")
         assert "POST /providers/gemini/login" in station.signed
         picture(page, "gemini-4-wartet", view)
         now("signed_out", "provider_error")
@@ -269,6 +277,7 @@ def test_gemini_is_put_there_and_signed_in_to_from_here(browser, phase4_server, 
         expect(dialog.locator(".connect-command")).not_to_be_visible()
         press("Anmelden")
         expect(dialog.locator(".connect-command")).to_have_count(0)
+        noticed(page, "signing_in")
         now()
         expect(dialog).to_contain_text("Alles bereit", timeout=8000)
         picture(page, "gemini-6-bereit", view)
@@ -290,6 +299,7 @@ def test_google_verification_returns_to_the_same_account_without_a_terminal(brow
         picture(page, "gemini-anmelden", view)
         dialog.get_by_role("button", name="Gemini: Anmelden").click()
         expect(dialog.get_by_role("button", name="Gemini: Erneut öffnen")).to_be_visible()
+        noticed(page, "signing_in")
         station.devices[0]["providers"]["gemini"] = gemini("signed_out", "verification_required")
         expect(dialog.get_by_role("heading", name="Google-Konto bestätigen")).to_be_visible(timeout=8000)
         expect(dialog).to_contain_text("MacBook Pro")
@@ -305,6 +315,7 @@ def test_google_verification_returns_to_the_same_account_without_a_terminal(brow
         again = dialog.get_by_role("button", name="Neu anmelden", exact=True)
         again.click()
         expect(dialog.get_by_role("button", name="Gemini: Erneut öffnen")).to_be_visible()
+        noticed(page, "signing_in")
         station.devices[0]["providers"]["gemini"] = gemini("signed_out", "verification_pending")
         expect(dialog).to_contain_text("Schon bestätigt?", timeout=8000)
         picture(page, "gemini-warten", view)
@@ -312,6 +323,7 @@ def test_google_verification_returns_to_the_same_account_without_a_terminal(brow
         expect(dialog.get_by_role("heading", name="Google-Konto bestätigen")).to_be_visible()
         again.click()
         expect(dialog.get_by_role("button", name="Gemini: Erneut öffnen")).to_be_visible()
+        noticed(page, "signing_in")
         station.devices[0]["providers"]["gemini"] = gemini()
         expect(dialog).to_contain_text("Alles bereit", timeout=8000)
         assert station.signed.count("POST /providers/gemini/login") == 4

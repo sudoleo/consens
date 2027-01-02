@@ -13,9 +13,10 @@ import weakref
 
 from starlette.responses import Response
 
+from app.core import i18n
 from app.services import connect_paths
 from app.services.connect_hub import Exchange, LineError
-from app.services.llm.streaming import SSE_HEADERS, SSE_KEEPALIVE_INTERVAL_SECONDS, SSE_PADDING
+from app.services.llm.streaming import SSE_HEADERS, SSE_KEEPALIVE_INTERVAL_SECONDS, SSE_PADDING, sse_pack
 
 ANSWER_SECONDS = 60
 FILE_PART_SECONDS = 60
@@ -36,6 +37,10 @@ FILE_HEADERS = {**HEADERS, "Content-Disposition": "attachment"}
 # Every refusal of the server itself. The page words most of them again from
 # the code, with the computer's name.
 REFUSALS = {
+    "sign_in_changed": {"status": 409, "error": "Reload the page and check the ChatGPT account."},
+    **{f"{plan}_account_{how}": {"status": 409, "error": "Nothing was sent. Check the account, then try again."}
+       for plan in ("chatgpt", "claude") for how in ("changed", "new")},
+    "page_outdated": {"status": 409, "error": "consens.io was updated. Reload the page to go on."},
     "device_offline": {"status": 503, "error": "Your computer is not reachable right now."},
     "busy": {"status": 429, "error": "Your computer is busy with other requests. Try again in a moment."},
     "too_large": {"status": 413, "error": "This is too large to send to your computer."},
@@ -64,6 +69,9 @@ REFUSALS = {
 }
 
 
+OUTDATED = "**consens.io was updated.** Your message wasn’t sent. Copy it, reload this page, then send it again."
+
+
 def failure(code: str) -> dict:
     return {"error": REFUSALS.get(code, REFUSALS["provider_error"])["error"], "code": code}
 
@@ -75,6 +83,15 @@ def refusal_headers(code: str) -> dict:
 def refusal(code: str) -> Response:
     return Response(json.dumps(failure(code)), status_code=REFUSALS.get(code, REFUSALS["provider_error"])["status"],
                     media_type=connect_paths.JSON_TYPE, headers={**HEADERS, **refusal_headers(code)})
+
+
+def outdated(language: str) -> Response:
+    """To a message of a page that does not name the accounts it shows. Such a page words a refusal from codes of
+    its own and knows none for this, so it gets the hint as the text of an answer that ends right away. It names no
+    answer as begun: after a reload the page asks for it, finds none and brings the message back."""
+    hint = i18n.t(OUTDATED, language)
+    return Response(sse_pack("delta", {"text": hint}) + sse_pack("error", {"code": "cancelled"}),
+                    media_type=connect_paths.EVENT_STREAM, headers=STREAM_HEADERS)
 
 
 class Held:

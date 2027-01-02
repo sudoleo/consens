@@ -11,6 +11,7 @@ from __future__ import annotations
 from contextvars import copy_context
 from dataclasses import replace
 from datetime import datetime, timezone
+from functools import cache
 import json
 import logging
 import re
@@ -28,7 +29,7 @@ from app.services.agent_comparison import answer_hash, comparison_selection
 from app.services.agent_costs import RunCosts
 from app.services.agent_delegation import RUN_END_ATTEMPTS, TERMINAL_RETRY_SECONDS, _transient_store_error
 from app.services.agent_policy import AgentPolicy
-from app.services.agent_provider_limits import provider_cooldowns
+from app.services.agent_provider_limits import AgentProviderCooldown, provider_cooldowns
 from app.services.agent_runtime import agent_capacity
 from app.services.agent_tokens import input_estimate, minimum_output
 from app.services.agent_tools import search_tools
@@ -460,3 +461,38 @@ def review_models(ids) -> dict:
         except ValueError:
             logging.warning("Connect review leaves a model out provider=%s", provider)
     return models
+
+
+def reviewers_busy(models, key) -> bool:
+    """One free reviewer is enough. An existing cooldown needs no provider probe."""
+    for model in models.values():
+        try:
+            provider_cooldowns.check(model, key)
+        except AgentProviderCooldown:
+            continue
+        return False
+    return True
+
+
+@cache
+def _report_disabled():
+    # A missing server credential affects every device refresh in this process.
+    logging.warning("Connect review disabled: no provider key")
+
+
+def review_options(providers, key, *, mock: bool) -> dict:
+    """The device list knows only the default lineup. Custom choices are checked at admission."""
+    families, status = {}, {}
+    for plan in providers:
+        ids = reviewer_ids(plan)
+        families[plan] = list(ids)
+        if not key and not mock:
+            _report_disabled()
+            status[plan] = "disabled"
+        elif not ids:
+            status[plan] = "unavailable"
+        elif not mock and reviewers_busy(review_models(ids), key):
+            status[plan] = "busy"
+        else:
+            status[plan] = "ready"
+    return {"reviewers": families, "review_status": status}

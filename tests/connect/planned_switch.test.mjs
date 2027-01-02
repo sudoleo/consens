@@ -78,7 +78,7 @@ test("Full auto after a scheduled model switch still denies a read-only helper t
   const { json: { task: { id } } } = await plan({ project: { id: folder, access: "folder" } });
   go(MORNING);
   const { chat } = await settled("done");
-  assert.equal((await browser.send(server, `PATCH /chats/${chat}/auto`, { on: true })).status, 200);
+  assert.equal((await browser.send(server, `PATCH /chats/${chat}/auto`, { on: true, consent: 2 })).status, 200);
   const tasks = [
     { title: "Check", task: "allow", model: GPT, read_only: true },
     { title: "Change", task: "allow" },

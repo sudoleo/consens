@@ -256,6 +256,14 @@ describe("the view", () => {
     expect(opens(state)).toBe(2);
   });
 
+  it.each(["windows", "linux"])("names user permissions on restart on %s", async platform => {
+    const { view, d, say } = boot({ projects: [project({ state: "ended", code: "stopped" })] });
+    env.window.App.connect.devices = () => [{ id: MAC, platform, online: true, projects: true }];
+    await view();
+    expect(d.querySelector(".project-say-action").textContent).toBe("Start with your permissions");
+    expect(say()).toContain("outside the folder");
+  });
+
   it("says why it ended, with its last words, and starts again under the same name", async () => {
     const { view, say, d, frame, state } = boot({ projects: [project({ state: "ended", code: "port_taken", output: "EADDRINUSE :::5173" })] });
     await view();

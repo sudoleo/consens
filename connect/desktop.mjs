@@ -96,8 +96,10 @@ class AccessWindow {
     this.access.unanswered(pending);
   }
 
-  // A sleeping computer may get the next message before the timer runs.
+  // A sleeping computer may get the next message before the timer runs, and a
+  // granted level is saved and told before its question is over.
   check() {
+    this.look();
     if (this.pending && this.access.clock() - this.pending.at >= ACCESS_WAIT) this.expire(this.pending);
   }
 

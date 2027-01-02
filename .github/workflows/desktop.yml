@@ -72,7 +72,7 @@ jobs:
         run: npm ci --ignore-scripts --prefix desktop/tests/pty
       - name: Installer failures must close the terminal and report the exit code
         run: node --test desktop/tests/pty/terminal.test.mjs
-      - name: Pairing controls without an interactive desktop
+      - name: Pairing controls and local sessions
         run: node --test desktop/tests/pair-window.mjs
       - uses: actions/upload-artifact@v7
         if: runner.os == 'Windows'

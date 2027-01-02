@@ -583,6 +583,7 @@
   "· 1 minor detail": "· 1 Kleinigkeit",
   "1 minor detail": "1 Kleinigkeit",
   "1 disputed point": "1 strittiger Punkt",
+  "Most disputed": "Am stärksten umstritten",
   "Agreement score {score}/100 across 1 model": "Übereinstimmungswert {score}/100 bei 1 Modell",
   "Agreement score {score}/100 across {modelCount} models": "Übereinstimmungswert {score}/100 bei {modelCount} Modellen",
   "1 model did not answer": "1 Modell hat nicht geantwortet",

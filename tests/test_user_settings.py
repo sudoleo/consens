@@ -86,6 +86,20 @@ def test_changes_are_checked_setting_by_setting():
     assert rejected == ["claim_counts", "theme"]
 
 
+def test_review_notice_is_confirmed_separately_from_a_completed_check():
+    for key in ("plan_check_explained", "plan_check_confirmed", "plan_check_read"):
+        assert user_settings.validate_changes({key: True}) == ({key: True}, [])
+
+
+def test_confirmed_tasks_are_a_short_list_of_their_ids():
+    one, hundred = "f" * 32, ",".join(f"{number:032x}" for number in range(100))
+    for value in (one, f"{one},{'e' * 32}", hundred):
+        assert user_settings.validate_changes({"plan_check_tasks": value}) == ({"plan_check_tasks": value}, [])
+        assert user_settings.sanitize_settings({"plan_check_tasks": value}) == {"plan_check_tasks": value}
+    for value in (True, [one], f"{one},", "F" * 32, "f" * 31, f"{hundred},{one}", f"{one}\n"):
+        assert user_settings.validate_changes({"plan_check_tasks": value}) == ({}, ["plan_check_tasks"])
+
+
 def test_the_way_to_an_own_plan_is_kept_in_whole_days():
     way = {"plan_offer": {"days": 2, "last": "2026-12-22"}, "plan_wish": {"day": "2026-12-22"},
            "plan_hint_hidden": True, "plan_welcomed": True}
@@ -402,7 +416,8 @@ def test_the_browser_keeps_and_checks_the_settings_the_server_stores():
     assert sorted(json.loads(const("AGREEMENT_DISPLAY_MODES"))) == choices(fields["agreement_display"].annotation)
     assert sorted(json.loads(const("HIGHLIGHT_FILTERS")) + ["none"]) == choices(fields["consensus_highlights"].annotation)
     definitions = re.search(r"const DEFINITIONS = Object\.freeze\(\{(.+?)\}\);", source, re.DOTALL).group(1)
-    assert re.findall(r"^    (\w+):", definitions, re.MULTILINE) == list(user_settings.SETTING_NAMES)
+    # Only tabs of an older version still send that one.
+    assert re.findall(r"^    (\w+):", definitions, re.MULTILINE) == [name for name in user_settings.SETTING_NAMES if name != "plan_check_explained"]
 
 
 def test_setup_wish_carries_only_known_plan_choices():

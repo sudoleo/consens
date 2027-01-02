@@ -15,8 +15,8 @@ import { helpersOf, waits } from "./tasks.mjs";
 export const SHORT = 10_000;
 /** So long something waits for a line that is down just now, as after a restart of consens. */
 const KEEP = 10 * 60_000;
-/** What is told of a task at set times without a chat (planned.mjs): it was turned off, its one time passed, or the person has something open in its chat (runs.mjs `open`). */
-const OF_TASKS = ["off", "missed", "undecided", "goes_on"];
+/** What is told of a task at set times without a chat (planned.mjs): it was turned off, its one time passed, the person has something open in its chat (runs.mjs `open`), or one of its helpers needs them to confirm an account. */
+const OF_TASKS = ["off", "missed", "undecided", "goes_on", "helper"];
 
 export class News {
   constructor({ store, running, send = () => false, short = SHORT }) {
@@ -28,6 +28,8 @@ export class News {
     this.telling = () => null;
     /** Whether the end of an answer is worth a message (coordinate.mjs). Agents write to each other all day. */
     this.worth = ({ letters }) => !letters;
+    /** Whether changes wait for the person's click (coordinate.mjs): then it is not simply done. */
+    this.leaves = () => false;
     this.told = new WeakMap();
     this.waiting = new Map();
   }
@@ -37,12 +39,12 @@ export class News {
     Object.assign(this, { able, planned });
     const kept = [...this.waiting.values()];
     this.waiting.clear();
-    for (const { chat, kind, task, question, at } of kept) {
+    for (const { chat, kind, task, question, at, sent } of kept) {
       if (Date.now() - at >= KEEP) continue;
       if (question && kind === "waiting" && !this.running.get(chat)?.helpers?.some(({ helper }) => helper.question_key === question)) continue;
       // A newer question does not invalidate the withdrawal of an older one.
       if (question && kind === "over" && !this.holds(chat, kind)) this.tell(chat, "answered", null, question);
-      else if (kind === "answered" || OF_TASKS.includes(kind) || this.holds(chat, kind)) this.tell(chat, kind, task, question);
+      else if (kind === "answered" || OF_TASKS.includes(kind) || this.holds(chat, kind)) this.tell(chat, kind, task, question, sent);
     }
   }
 
@@ -93,7 +95,7 @@ export class News {
     if (run.parent) this.withdraw(run);
     // It goes on by itself, and is told of once that has ended.
     if (run.planned?.early && run.turn.error_code === "clock_changed") return;
-    if (run.resumes) return;
+    if (run.resumes || run.planned?.repeatFailure) return;
     const unseen = this.store.known(run.chat)?.unseen;
     // It ended with questions: the person is needed, whatever else goes on.
     const asks = run.left && unseen?.state === "done";
@@ -103,10 +105,14 @@ export class News {
       return;
     }
     // Nobody was waiting for one that began by itself, however quick it was.
-    if (unseen?.request === run.request && (run.unprompted || Date.now() - run.startedAt >= this.short)) this.tell(run.chat, asks ? "waiting" : unseen.state, this.telling(run));
+    if (unseen?.request !== run.request) return;
+    const lacks = unseen.state === "done" && run.planned?.lacks;
+    if (lacks) this.tell("", "helper", this.telling(run));
+    // Questions it left need the person as well, apart from the account.
+    if ((!lacks || asks) && (run.unprompted || Date.now() - run.startedAt >= this.short)) this.tell(run.chat, asks ? "waiting" : unseen.state, this.telling(run), "", run.planned?.onNotice);
   }
 
-  tell(id, kind, task = null, question = "") {
+  tell(id, kind, task = null, question = "", sent) {
     const chat = this.store.known(id);
     const own = OF_TASKS.includes(kind);
     if (own ? this.planned === false : !chat || (this.able === false && !(task && this.planned))) return;
@@ -119,7 +125,9 @@ export class News {
       return;
     }
     if (kind === "over" && !question) for (const [other, item] of this.waiting) if (item.chat === id && item.kind === "waiting") this.waiting.delete(other);
-    if (this.able !== null && this.send({ t: "news", chat: id, kind, ...(question ? { question } : {}), ...(task && this.planned ? { task } : {}) })) this.waiting.delete(key);
-    else this.waiting.set(key, { chat: id, kind, task, question, at: Date.now() });
+    if (this.able !== null && this.send({ t: "news", chat: id, kind, ...(kind === "done" && this.leaves(id) ? { left: true } : {}), ...(question ? { question } : {}), ...(task && this.planned ? { task } : {}) })) {
+      this.waiting.delete(key);
+      sent?.();
+    } else this.waiting.set(key, { chat: id, kind, task, question, sent, at: Date.now() });
   }
 }

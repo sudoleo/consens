@@ -248,6 +248,7 @@
     fold.toggleAttribute('data-failed', chat.state === 'failed');
     fold._label.dataset.i18nSkip = '';
     fold._label.textContent = cameFrom(chat, clock);
+    fold._chat = chat;
     // One that did not get done has no words, and `text` can be those of the others with it.
     fold.addEventListener('toggle', () => { if (fold.open) App.connectRounds.sent(fold._list, { chat, text: chat.text || (chat.state && chat.state !== 'done' ? '' : text) }); });
     return fold;
@@ -1161,7 +1162,7 @@
   }
   // The newest sentence of a chat that is not open, whoever spoke last (connect-tasks.js, connect-several.js).
   const newestSentence = events => (events || []).reduceRight((found, item) =>
-    found || (item.kind === 'progress' && !isMessage(item) && item.id?.endsWith('/note') ? noted(item) : ''), '');
+    found || (item.kind === 'progress' && !isMessage(item) && /^(?!blocked-).*\/note$/.test(item.id) ? noted(item) : ''), '');
   const kept = new WeakMap();
   function noted(item) {
     const known = kept.get(item);
@@ -1541,7 +1542,7 @@
     if (!text) return;
     const name = document.createElement('span');
     name.setAttribute('data-i18n-skip', '');
-    name.textContent = settings.label;
+    name.textContent = settings.rerouted?.from || settings.label;
     view.runDetails.append(name);
     const effort = settings.reasoning_effort;
     if (settings.rerouted) {
@@ -2532,10 +2533,10 @@
     events.forEach((item, at) => {
       // What the person was told stays with them: the first words after each
       // message, the first it told them after one with its tool (`told`,
-      // connect/tell_tool.mjs), and an answer the model had ended with
-      // (`ended`). Never promote a thought, a helper's report or a later step.
+      // connect/tell_tool.mjs), an answer the model had ended with (`ended`),
+      // and why a task was refused something (`stays`, connect/runs.mjs). Never promote a thought, a helper's report or a later step.
       if (folded && isNote(item)) {
-        if (item === last || (item.text && !item.summary_source && !item.from_helper && (item.told ? untold : wasAnswer(events, item) && (asked || item.ended)))) found.set(item.id, { id: item.id, said: item.text, noted_at: item.noted_at, at });
+        if (item === last || item.stays || (item.text && !item.summary_source && !item.from_helper && (item.told ? untold : wasAnswer(events, item) && (asked || item.ended)))) found.set(item.id, { id: item.id, said: item.text, noted_at: item.noted_at, at });
         asked = false;
         if (item.told) untold = false;
       }
@@ -3373,7 +3374,9 @@
     const progressLabel = (answering || followingReview) && inlinePhase
       ? App.agentReview?.refiningProgress?.(review) : '';
     view.liveVerb = queued ? HEAD_VERBS.queued : inlinePhase && !reconnecting && answering && refines && !stands ? 'Writing' : '';
-    const shownSettings = settings || events.findLast(item => item.settings)?.settings;
+    const source = settings || events.findLast(item => item.settings)?.settings;
+    const shownSettings = source && { reasoning_effort: source.reasoning_effort, ...App.answerModel(source) };
+    if (shownSettings && !answerText) delete shownSettings.rerouted;
     const other = running ? '' : reroutedNote(shownSettings);
     const note = progressLabel ? { parts: [progressLabel] } : other ? { ...checkNote, parts: [...checkNote?.parts || [], other] } : checkNote;
     // Only earlier turns use the compact layout. Keep the answer being

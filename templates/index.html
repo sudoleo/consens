@@ -619,8 +619,10 @@
                workspace: read for the message, not attached to it. The
                workspace opens the account's computer live (workspace-view.js);
                in a chat the composer's tools live here. -->
-          <!-- Where a chat on the user's own computer works, while it has no
-               button of its own (connect-access.js tucked). -->
+          <button type="button" id="attachAutoOption" class="attach-menu-item" aria-haspopup="dialog" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+            <span class="attach-menu-label">Set up Full Auto</span>
+          </button>
           <button type="button" id="attachPlaceOption" class="attach-menu-item" aria-haspopup="dialog" hidden>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.4a2 2 0 0 1 2-2h3.6a2 2 0 0 1 1.5.7l1 1.2h6.9a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg>
             <span class="attach-menu-label">Folder</span><span class="attach-menu-value"><span data-i18n-skip translate="no"></span></span>

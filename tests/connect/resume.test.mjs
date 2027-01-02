@@ -630,7 +630,7 @@ test("resuming with a lower parent grant narrows the editor and keeps the review
   const { server, browser, folder, project } = first;
   const chat = await newChat(server);
   const tasks = hand({ task: "hush", model: GPT, read_only: true }, { task: "hush", read_only: false });
-  const cut = browser.at(server, { id: folder, access: "all" }).request("POST", "/agent", question(chat, tasks));
+  const cut = browser.at(server, { id: folder, access: "all", follow_auto: true, consent: 2 }).request("POST", "/agent", question(chat, tasks));
   await until(() => live(cut)?.helpers.length === 2 && first.drivers.chatgpt.log.length && first.drivers.claude.log.length === 2);
   assert.deepEqual([first.drivers.chatgpt.log[0].access, first.drivers.claude.log[1].access], ["read", "all"]);
   const next = await computer(t, { ...await powerCut(server, first), userHome: first.user });

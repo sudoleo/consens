@@ -76,6 +76,7 @@ def place(tmp_path):
 def served(tmp_path, place, monkeypatch):
     empty_account()
     monkeypatch.setenv("CONSENS_TEST_FOLDER", str(place))
+    monkeypatch.setenv("CONSENS_TEST_FULL_AUTO", "1")
     with serving(tmp_path, port=PORT, CONNECT_CHATGPT="all", AGENT_APP_HOST=f"apps.localhost:{PORT}") as (base, log):
         computer = Computer(base, "")
         try:
@@ -149,7 +150,7 @@ def test_started_seen_changed_pointed_at_and_stopped(browser, served, place, vie
     said = max(computer.turns(), key=lambda turn: turn["created_at"])["question"]
     assert "Größer bitte." in said and "Parts of the running project" in said and "selector: " in said, said
     shot(page, f"echt-3-gefragt-{tag}")
-    # The computer default covers the whole computer and selected folders.
+    # Confirmed on the computer, Full Auto covers the whole computer and selected folders.
     expect(page.locator("#agentAnswerBody")).to_contain_text('page={"action":"continue"}', timeout=20_000)
     expect(page.locator(".agent-hold-deny")).to_have_count(0)
     page.wait_for_function("() => !App.runRegistry.isExecuting(App.runRegistry.visible()?.runId)")

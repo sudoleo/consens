@@ -123,6 +123,7 @@ test("it works beside the project folder: it reads there, holds nobody up and ha
 
 test("each task works in its own copy at once, only those that have to be in the project folder take turns", async (t) => {
   const one = await setup(t, { access: "all" });
+  one.app.access.setOriginal(one.folder, one.browser.id);
   await one.give([{ title: "First", task: "steps hush", own_copy: false }, { title: "Second", task: "second", own_copy: false }, { title: "Third", task: "third" }]);
   const said = (await one.turns(one.main))[1].assistant_response;
   assert.match(said, /"Second" [^.]*is started\. It begins once the project folder is free/);
@@ -189,6 +190,7 @@ test("another plan can have the task, and what cannot begin leaves nothing behin
 
 test("the end of an answer to a message comes back as well, also from a chat the person began", async (t) => {
   const one = await setup(t);
+  one.app.access.setOriginal(one.folder, one.browser.id);
   const theirs = await newChat(one.server);
   await one.say(theirs, "my own chat");
   await one.use([["message_chat", { chat_id: theirs, message: "Are the tests green?" }]]);
@@ -270,6 +272,7 @@ test("easy mode keeps workers queued across reconnects and lets the person direc
 
 test("stopping the project ends all of them and nothing begins again", async (t) => {
   const one = await setup(t, { access: "all" });
+  one.app.access.setOriginal(one.folder, one.browser.id);
   await one.give([{ title: "A", task: "steps hush", own_copy: false }, { title: "B", task: "queued", own_copy: false }, { title: "C", task: "steps hush" }]);
   await until(() => one.app.runs.running.get(one.named("A").id)?.begun && one.app.runs.running.get(one.named("C").id)?.begun);
   const { json } = await one.server.ask("POST", "/chats/stop", { chats: [one.main] });
@@ -478,8 +481,13 @@ test("a conditional order hands out no Full auto, whatever its chat has", async 
   one.say(main, "steps hush");
   const run = await one.at(main);
   run.fixedPermissions = true;
-  const { chat } = await app.coordination.start(run, { title: "Task", task: "work" });
+  app.access.setOriginal(one.folder, one.browser.id);
+  const { chat } = await app.coordination.start(run, { title: "Task", task: "work", own_copy: true });
+  assert.ok(chat);
   assert.equal(app.runs.auto(chat), false);
+  assert.equal(app.runs.projects.direct(app.store.get(chat)), false);
+  const direct = await app.coordination.start(run, { title: "Original", task: "work", own_copy: false });
+  assert.ok(direct.refused);
   app.runs.stop(main, run.request);
   await one.quiet();
 });
@@ -542,6 +550,7 @@ test("a check that the person stops with the project brings no result that wakes
 
 test("a stopped project is woken by no other chat either, and has nothing done there", async (t) => {
   const one = await setup(t);
+  one.app.access.setOriginal(one.folder, one.browser.id);
   const { app, main, server } = one;
   const [theirs, waiting, own] = [await newChat(server), await newChat(server), await newChat(server)];
   for (const id of [theirs, waiting, own]) await one.say(id, "a chat of the person");
@@ -570,6 +579,7 @@ test("a stopped project is woken by no other chat either, and has nothing done t
 
 test("a result that comes back from elsewhere after the stop waits for the person's next message", async (t) => {
   const one = await setup(t);
+  one.app.access.setOriginal(one.folder, one.browser.id);
   const { app, main, server } = one;
   const theirs = await newChat(server);
   one.say(theirs, "slow work");
@@ -602,6 +612,7 @@ test("what was over before the stop wakes nobody either, whatever the person wri
 
 test("the stop leaves alone what is not of the project: another one's coordinator, and what the person added themselves", async (t) => {
   const one = await setup(t);
+  one.app.access.setOriginal(one.folder, one.browser.id);
   const { app, main, server } = one;
   const theirs = await newChat(server), other = await newChat(server);
   for (const id of [theirs, other]) await one.say(id, "a chat of the person");
@@ -706,6 +717,7 @@ test("the order of another project chat is none of this one's", async (t) => {
 
 test("two that coordinate each hear what came of their message to the same chat", async (t) => {
   const one = await setup(t);
+  one.app.access.setOriginal(one.folder, one.browser.id);
   const { app, server, main, folder } = one;
   const theirs = await newChat(server), second = await newChat(server);
   await one.say(theirs, "my own chat");
@@ -729,6 +741,7 @@ test("two that coordinate each hear what came of their message to the same chat"
 
 test("what never reached the other model is not answered with what stood there before", async (t) => {
   const one = await setup(t);
+  one.app.access.setOriginal(one.folder, one.browser.id);
   const { app, main } = one;
   const theirs = await newChat(one.server);
   await one.say(theirs, "an old question");
@@ -875,9 +888,10 @@ test("on the whole computer it leads without a folder, finds the project's and g
   const found = app.store.get(lead);
   assert.deepEqual([found.project.id, found.project.access, found.coordinates], [folder, "all", true]);
   assert.notEqual(found.folder, project, "its own folder stays the one it works in");
+  // The worker prepares its own copy after the coordinating answer can finish.
+  await one.quiet();
   const within = begun("Within");
   assert.deepEqual([within.project.id, within.project.access], [folder, "all"]);
-  await one.quiet();
   assert.ok(app.store.get(within.id).twin, "the task has its own copy of the project");
   await browser.send(server, "POST /agent", question(lead, "and now", { project: { id: folder, access: "all" } }));
   const next = drivers.claude.log.findLast(({ text }) => text?.includes("and now"));
@@ -1033,7 +1047,7 @@ test("the project chat never gets a free shell, and its tasks follow the compute
   const one = await setup(t, { access: "all" });
   const { app, main, folder, drivers } = one;
   app.runs.commands = (plan, level) => level === "all" ? "free" : plan === "claude" ? "contained" : "asks";
-  const project = { access: "all", id: folder, follow_auto: true };
+  const project = { access: "all", id: folder, follow_auto: true, consent: 2 };
   await one.say(main, "read the project", { project });
   const opened = drivers.claude.log.at(-1);
   assert.equal(opened.commands, "confined");
@@ -1050,4 +1064,51 @@ test("the project chat never gets a free shell, and its tasks follow the compute
   assert.equal(app.runs.auto(task), false);
   await one.say(main, "resume", { project });
   assert.equal(app.runs.auto(main), false);
+});
+
+test("the project owner's decision controls use of the original", async t => {
+  const one = await setup(t, { access: "all" });
+  await one.give([{ title: "Original", task: "hello", own_copy: false }]);
+  await one.quiet();
+  assert.equal(one.begun().length, 0);
+});
+
+test("tasks work within the copy even with the computer default", async t => {
+  const one = await setup(t, { access: "all" });
+  one.app.access.grant("all", undefined, 2);
+  await one.give([{ title: "Copy", task: "hello" }], { project: { access: "all", id: one.folder, follow_auto: true, consent: 2 } });
+  await one.quiet();
+  const task = one.named("Copy");
+  const entry = one.drivers.claude.log.find(item => item.text.startsWith("[Task"));
+  assert.deepEqual([entry.access, entry.commands], ["folder", one.app.runs.commands("claude", "folder")]);
+  assert.equal(one.app.runs.projects.brings(task), false);
+});
+
+test("a request to a chat working in the original needs the same project decision at delivery", async t => {
+  const one = await setup(t);
+  const { main, app, server, folder, browser } = one;
+  const to = await newChat(server);
+  await one.say(to, "my chat");
+  one.say(main, "steps hush");
+  const run = await one.at(main);
+  const { look } = app.letters;
+  app.letters.look = async () => "limit";
+  try {
+    assert.equal(await app.letters.send(run, to, "one"), "original");
+    assert.equal(app.letters.of(to).length, 0);
+    app.access.setOriginal(folder, browser.id);
+    assert.equal(await app.letters.send(run, to, "two"), "limit");
+    const [letter] = app.letters.of(to);
+    const recipient = { chat: to, place: run.place };
+    assert.equal(app.letters.fits(recipient, letter), true);
+    app.access.setOriginal(folder, "");
+    app.access.setOriginal(folder, browser.id);
+    assert.equal(app.letters.fits(recipient, letter), false);
+    assert.equal(await app.letters.send({ ...run, fixedPermissions: true }, to, "three"), "original");
+    assert.equal(await app.letters.send({ ...run, tamed: true }, to, "four"), "original");
+  } finally {
+    app.letters.look = look;
+    app.runs.stop(main, run.request);
+    await one.quiet();
+  }
 });

@@ -35,9 +35,13 @@ Nichts hier darf ein Konto des Nutzers bei Anthropic, OpenAI oder Google gefähr
   gewöhnlicher Chat bei consens ([„Ein Gespräch wechselt die Seite“](#ein-gespräch-wechselt-die-seite)).
 - **Zugänge verlassen den Rechner nie.** Weder Token noch Anmeldecode noch
   Anmeldeadresse laufen über consens.io, stehen in Logs oder im Protokoll
-  unten. „Continue with ChatGPT“ öffnet OpenAIs Seite auf dem Rechner. **Für Claude
-  bietet consens keine Anmeldung an**: Der Nutzer meldet sich selbst in Claude Code
-  an, consens stößt das weder an noch nimmt es einen Code entgegen. Für Gemini startet das Programm auf dem
+  unten. „Continue with ChatGPT“ öffnet OpenAIs Seite auf dem Rechner. **Für Claude öffnet Connect auf ausdrücklichen Klick ein Terminalfenster** mit dem
+  unveränderten `claude auth login`. Der Nutzer meldet sich bei Anthropic in Claude Code mit
+  seinem eigenen Abo an. Claude Code öffnet selbst den Browser, nimmt die Antwort entgegen
+  und verwahrt den Zugang. consens liest weder die Ausgabe noch die Eingaben dieser Anmeldung.
+  Grundlage sind Anthropics [Nutzungsregeln](https://code.claude.com/docs/en/legal-and-compliance)
+  und [Anmeldehilfe](https://code.claude.com/docs/en/authentication), gelesen am 01.01.2027.
+  Für Gemini startet das Programm auf dem
   Rechner nach einem Klick Googles eigenes, unverändertes `agy login`: Es öffnet Googles Seite selbst, nimmt die
   Antwort selbst entgegen und behält den Zugang ([Gemini einrichten](#gemini-einrichten)).
 - **Nichts wird umgangen:** keine fremde Client-ID, kein nachgebauter Client,
@@ -168,6 +172,30 @@ schließen; die Texte der öffentlichen Seiten richten sich danach
 
    Der Installer übergibt bei einer bestehenden Verbindung den Code an
    `repair <code>`. Beim selben Konto bleibt die Verbindung erhalten.
+   Ist der Dienst beschäftigt, wartet die Einrichtung im selben Versuch.
+   `service_steps` vereinbart mit dem Server die Meldungen `busy`, `answers` und
+   `updating` sowie die Abschlussgründe `offline`, `repair_failed`, `update` und `stopped`.
+   `offline` setzt einen laufenden Dienst für diese Verbindung voraus.
+   Fehlt sein Start, führt `repair_failed` zur Hilfe für den automatischen Start.
+   Bei zurückgenommener Aktualisierung schließt `deferred` den Wechsel ab,
+   sofern `inspect` diesen Grund unterstützt. Ein erneuter Versuch mit
+   derselben Fassung ist erst nach 24 Stunden möglich. Das bisherige Konto
+   bleibt bis zum bestätigten und gespeicherten Wechsel verbunden.
+   Nach einer erfolgreichen Reparatur nennt das Terminal für ältere offene
+   Seiten das Neuladen als nächsten Schritt, falls sie eine neue Zeile verlangen.
+   `stopped` nennt den Startbefehl, wenn der Dienst nicht läuft und seine
+   Aktualisierung zurückgenommen ist.
+   Ein Kontowechsel wartet nur auf laufende Antworten (`answers`): `status`
+   nennt unter `holding`, was läuft. Offene Ansichten und laufende Projekte halten ihn nicht auf, das
+   Fenster oder Terminal nennt sie vor der Zustimmung. Ein Dienst ohne dieses
+   Feld muss ganz frei sein (`busy`). Solange gewartet wird, sagen Seite und
+   Terminal, was zu beenden ist, auch wenn die Zeit dabei abläuft.
+   Bei einem Kontowechsel wartet die Einrichtung auf die automatische
+   Aktualisierung des Dienstes. Der Installer legt die geprüfte Fassung
+   bei älterer stabiler Auswahl für den nächsten Start als Probe bereit, wenn
+   der Dienst nicht läuft. Ein laufender Dienst verwaltet seine Aktualisierung selbst.
+   Kann der Dienst nicht selbst wechseln, führt die Seite durch den Neustart
+   nach Ende der Arbeit. Das bisherige Konto bleibt bis zur Zustimmung aktiv.
    Für ein anderes Konto nennt Connect beide Adressen und weist vor der
    Bestätigung darauf hin, dass der Wechsel laufende Antworten und Aufgaben
    unterbricht. Abbrechen oder Schließen lässt die bestehende Verbindung unberührt. Erst nach Zustimmung, Kopplung und gespeicherter Zugriffsstufe
@@ -308,7 +336,7 @@ Notiz]` und, solange der Agent das Gedächtnis ändern darf, `memory` mit den Ke
 und `memory_update: {prompt, description, schema}` ([Gedächtnis](#gedächtnis)). Ist es gerade nicht
 lesbar, 503: Er arbeitet mit dem weiter, was er weiß.
 
-`Device` = `{id, name, platform, version, online, last_seen_at, update_required, access, awaiting?: "access",
+`Device` = `{id, name, platform, version, online, last_seen_at, update_required, access, awaiting?: "access", sign_in_check?, instance?,
 providers: {claude: Provider, chatgpt: Provider, gemini: Provider}}`
 
 `Provider` = `{state, detail, account, subscription?, sign_in?, plan, models, usage, usage_at, path?, target?, resets_at?, download_mb?, busy?, pending?, attempt?, models_stale?, host?}`
@@ -323,9 +351,9 @@ providers: {claude: Provider, chatgpt: Provider, gemini: Provider}}`
   Bei ChatGPT bezeichnet `pending` nur den offenen Versuch (32 kleine Hex-Zeichen, nur auf der
   offenen Leitung, unabhängig von OpenAIs Anmeldung). Bei einem Wechsel bleiben Zustand, gekürzte
   Adresse, Modelle, Freigaben und Verbrauch des aktiven Kontos gültig. Bei der ersten Anmeldung
-  steht die Kennung neben `installing` oder `signing_in`.
+  steht die Kennung neben `installing` oder `signing_in`. `downloading: true` markiert den Codex-Download auch beim Wechsel.
   ChatGPT meldet mit `busy: true`, dass der Kontowechsel warten muss. Der letzte erfolglose Versuch
-  steht bis zum nächsten Versuch in `attempt: {result, detail, at}`. `result` ist `canceled`, `failed`
+  steht bis zum nächsten Versuch in `attempt: {result, detail, at, id?}`. `result` ist `canceled`, `failed`
   oder `rejected`, `at` die Unix-Zeit in Millisekunden. `state` gilt weiter für das aktive Konto.
 - Nur bei Claude und Gemini nennt `path` das tatsächlich gefundene Programm. Der Server verwirft relative
   Pfade, Steuerzeichen und Werte über 1024 Zeichen. Der Pfad bleibt auf der offenen Leitung des eigenen
@@ -354,14 +382,114 @@ providers: {claude: Provider, chatgpt: Provider, gemini: Provider}}`
   Der Rechner bildet die 24 kleinen Hex-Zeichen mit demselben Verfahren über
   `chatgpt.login:` und die lokale Registrierungskennung. Eine neue Anmeldung
   ändert `sign_in` auch bei gleichem Workspace. Eine Token-Erneuerung oder ein
-  Neustart lässt die Kennung unverändert. Sie bleibt auf der offenen Leitung.
+  Neustart lässt die Kennung unverändert. Bei `sign_in_check: 1` bleibt sie für die
+  Offline-Warteschlange beim letzten Gerätestand gespeichert. Gespeichert wird höchstens einmal je Minute.
+  Am Verbindungsende kommt ein Schreibvorgang dazu, wenn ein Konto (`sign_in` oder `subscription`) neu ist.
+  So bleibt es auch nach kurzem Aufwachen bekannt. Die zufällige Prozesskennung
+  `instance` und die Versuchskennung bleiben auf der offenen Leitung.
   Der Tab vergleicht sie nach einem Wechsel mit seinem gespeicherten Stand.
   Die Bestätigung des bisherigen Kontos gilt nur für den angezeigten Versuch.
+  Die Seite hält die Kennung beim Senden fest, auch vor Freigaben, Uploads und für wartende
+  Nachrichten. Maßgeblich ist das Ziel der Nachricht, auch wenn der Chat gerade noch woanders antwortet.
+  Sie steht im Auftrag vor dessen Signatur. Ein Programm mit `sign_in_check: 1` vergleicht
+  beim Eingang und unmittelbar vor dem Start mit der aktiven Registrierung, für alle anderen vergleicht
+  der Server vor der Weitergabe.
+  Auch Fortsetzen, Wiederholen, parallele Antworten, Automatik, Nebenchat und Gegenprüfungen zählen,
+  ebenso das Einschalten der automatischen Reparatur von Checks (`git/checks`).
+  Bei Antwortauswahl und Kürzen erfasst `connect.fetch` die Anmeldung vor der Browserautorisierung.
+  Eine reine Pause und reine Projektanweisungen enthalten kein zusätzliches Kontofeld.
+  `connect.signIn` nennt beide Konten in einem Wort, `<sign_in von ChatGPT>.<subscription von Claude>`.
+  Was die Seite nicht kennt, bleibt darin leer. Vor dem Vergleich fragt das Programm nach, sobald die
+  Anmeldedateien sich geändert haben. Ein Wechsel im Terminal zählt damit auch, bevor ihn jemand bemerkt hat.
+  `chatgpt_account_changed` und `claude_account_changed` (409) bedeuten ein anderes Konto,
+  `chatgpt_account_new` und `claude_account_new` eines, das erst nach dem Klick bestätigt wurde.
+  Ist ein Konto gerade abgemeldet oder abgelehnt, ist das kein Wechsel: Wer dieses Abo fragt, bekommt dessen
+  eigenen Grund. Alle erlaubten Abos zählen, auch wenn nur ein Helfer sie später nutzen könnte.
+  Gibt es für beide denselben Grund, nennt die Meldung das Abo, das gefragt ist.
+  Der Entwurf bleibt erhalten. Erneut senden ist eine neue Wahl. `recover_only` liest nur.
+  Helfer übernehmen den Stand ihres Auftrags. Beim Anlegen und Fortsetzen einer geplanten
+  Aufgabe werden auch die Identitäten der für Helfer verfügbaren Anbieter lokal festgehalten.
+  Fehlt eine passende Bestätigung, auch bei älteren Aufgaben, entfällt nur dieser Helfer.
+  Der Lauf und die Aufgabe tragen dann `helper` mit dem Anbieter. Beim ersten Mal geht die Meldung `helper`
+  hinaus, auch wenn der Lauf „nichts Neues“ sagt. Unter „Geplant“ nennt die Aufgabe danach Konto und Grund.
+  „Konto bestätigen“ (`PATCH {confirm: true}`) gilt ab dem nächsten Lauf. Eine einmalige Aufgabe läuft nach
+  „Bestätigen und erneut ausführen“ gleich noch einmal. Ist nichts mehr zu bestätigen, etwa aus einem zweiten Tab,
+  antwortet das Programm `409 task_changed`, und es beginnt kein weiterer Lauf. Das eigene Konto der Aufgabe ändert dieser Klick nicht.
+  Pausieren und fortsetzen oder ein neuer Termin bestätigen es ebenso, eine Textänderung nicht. Beim Fortsetzen nach einem Limit gilt für Helfer die Zuordnung beim Klick,
+  bei automatischer Fortsetzung die der ursprünglichen Nachricht. Bei gespeicherten Aufgaben und automatischen
+  Fortsetzungen gilt die Zustimmung zum bestätigten Workspace. Damit bleibt eine Erneuerung
+  derselben Anmeldung möglich. Verbrauch und Sperrfrist werden lokal je Identität aufbewahrt.
+  Ohne eindeutige Workspace-Zuordnung bleibt eine neue Registrierung getrennt.
+  1.17.17, 1.17.19 und 1.17.20 (`installs: 2`) kennen keine Registrierungskennung. Für sie setzt der Server
+  die `subscription` als `sign_in` ein. Nach einer Anmeldung, die er auf der offenen Verbindung sieht, ist es
+  bis zu deren Ende eine zufällige Kennung. Nur nach ausdrücklich gemeldetem Abbruch beim selben bestätigten
+  Abo bleibt die bisherige.
+  **Offline-Eingabe:** Eine Nachricht an einen schlafenden Rechner wartet mit den Konten, die er zuletzt
+  gemeldet hat. Ohne gespeichertes `sign_in` nimmt `connect.signIn` für ChatGPT die `subscription`. Nach dem
+  Aufwachen geht sie beim selben Konto genau einmal hinaus, auch wenn das Programm inzwischen aktualisiert
+  wurde: `unlike` erkennt die `subscription` wieder. Ist ein anderes Konto angemeldet, bleibt sie mit dem Grund
+  liegen. Zwei Workspaces derselben E-Mail unterscheiden diese Programme über eine Neuverbindung hinweg nicht.
+  Eine alte Seite ohne Kennung muss vor dem Senden neu geladen werden.
+  Sie kennt dafür keinen Fehlercode, deshalb bekommt ihre Nachricht den Hinweis als Text einer
+  sofort beendeten Antwort (`connect_relay.outdated`); alles andere erhält `409 page_outdated`.
 - `plan`: kurzes Wort (`max`, `plus`) oder leer
 - `models`: `[{id, label, efforts: [..], default}]`, höchstens 30
+  - Bei Claude bleibt `id` die Wahl aus `initialize.models[].value` (etwa `opus` oder
+    `sonnet[1m]`). Das [Agent SDK](https://code.claude.com/docs/en/agent-sdk/typescript)
+    nennt die zugehörige Kennung in `resolvedModel`. So liefert Claude Code 2.1.358 mit
+    leerem Profil bereits `claude-opus-5-6`, während `displayName` nur „Opus“ sagt.
+    Connect bildet daraus `Claude Opus 5.6`. Ein Datum entfällt, die Variante 1M bleibt.
+    Ohne aufgelöste Kennung zählen eine explizite Modell-ID, ein versionierter Name
+    oder die genaue Modellbezeichnung zu Beginn der Beschreibung derselben Familie.
+    Fehlt die Version, steht das beim Namen. Connect prüft die Liste einmal nach
+    zehn Sekunden erneut, ohne ein Modell zu fragen. Eine geänderte Liste erreicht
+    offene Seiten über die gewöhnliche Statusmeldung.
+  - Die Auswahl kann mit der Zeit auf eine [andere Version](https://code.claude.com/docs/en/model-config)
+    zeigen. Bei der Übernahme eines Laufs oder einer Aufgabe muss die Version passen.
+    Die Kennung zählt erst mit dem Text der Antwort. Ein Werkzeugaufruf oder
+    ein angekündigtes Umleitungsziel reicht dafür nicht. Bei einer bestätigten
+    Umleitung zeigt der Kopf das ursprüngliche und das antwortende Modell.
+    Die Auswahl im Menü bleibt bestehen. Jede Spalte, Helferrunde, Gegenprüfung
+    und eingelesene Antwort braucht ihren eigenen Nachweis. Die Kennung muss
+    für alle erhaltenen Textteile übereinstimmen, auch nach einer Kürzung.
+    Sonst bleibt der Familienname, bei verschiedenen Familien nur „Claude“.
+    Das gilt auch für alte Übergaben mit eindeutigem Claude-Namen ohne
+    Modellkennung. Der Antworttext bleibt erhalten. Bei einem Widerspruch
+    zum Namen hat `answered_model` Vorrang.
+  - Bei der Übernahme bleibt die Quellkennung in `taken_model` erhalten. Ein Alias wie
+    `opus` läuft mit der aktuellen Version weiter. Auch ältere Aufgaben behalten
+    ihre gespeicherte Wahl. Ist die Version festgelegt, sendet Connect diese Kennung
+    unverändert an Claude Code. Vor dem Versand prüft es das Angebot. Eine veraltete
+    Liste belegt keine Verfügbarkeit. Sendet ein alter Tab nur die Zuordnung zum
+    Menü, muss die gespeicherte Wahl die feste Originalversion ergeben.
+    Fehlt die Kennung, hat sich die Quelle geändert oder ist die Zuordnung
+    unklar, scheitert die Übernahme mit `task_changed`. Die Seite neu laden
+    und die Aufgabe erneut öffnen.
+    Bei `model_unavailable` fällt dieser Lauf aus, auch bei Ablehnung durch das
+    Programm. Der nächste Termin bleibt bestehen. Bei einem einmaligen Termin
+    bleibt der Ausfall unter „Geplant“ sichtbar. Eine Abmeldung meldet Connect
+    separat als `signed_out`. Für jeden dieser Gründe versucht Connect beim
+    ersten Ausfall eine Nachricht zu übergeben. Nach erfolgreicher Übergabe
+    entfällt die Wiederholung bis zum nächsten erfolgreichen Lauf. Scheitert
+    die Übergabe, kann der nächste Ausfall auch nach einem Neustart eine
+    Nachricht auslösen. Limitfehler werden weiterhin einzeln gemeldet.
+    Unter „Geplant“ zeigt jeder belegte Lauf sein tatsächliches Modell. Bei einer
+    Änderung gegenüber dem vorherigen Ergebnis oder Abweichung vom festen Modell
+    erscheint ein Hinweis. Ohne Unterstützung für feste Versionen weist die
+    Seite für deren Übernahme auf das nötige Update hin.
+  - Claude Code muss bei Status und Modellliste dasselbe Konto und dieselbe
+    Abo-Art nennen, soweit beide vorliegen. Connect
+    vergleicht den lokalen Anmeldestand über beide Abrufe hinweg. Fehlt dieser
+    Vergleichswert, prüft es den Kontostatus nach der Liste erneut. Bei einem
+    Widerspruch verwirft es beide Angaben.
 - Nach dem Anmelden liest das Programm Zustand und Modelle zusammen neu. Solange es darauf wartet, bleibt
   `signing_in` sichtbar. Eine verspätete Antwort von davor zählt nicht. Auch bei `ready` kann die Liste leer
-  sein. Bei einem vorübergehenden Abruffehler bleibt die letzte bestätigte Liste desselben Kontos
+  sein. `claude_models_unconfirmed` bedeutet, dass Claude Code die Anmeldung bestätigt hat,
+  die Modelle aber noch nicht feststehen. Das ist vorübergehend und sagt nichts über ein Modell:
+  Nachrichten lehnt das Programm mit diesem Code ab, geplante Aufgaben und „Später fortsetzen“
+  warten damit. „Modelle neu laden“ fragt Claude Code erneut und sagt, was herauskam; nach der
+  zweiten erfolglosen Prüfung zeigt der Dialog die erneute Anmeldung.
+  Bei einem vorübergehenden Abruffehler bleibt die letzte bestätigte Liste desselben Kontos
   mit `models_stale: true` erhalten. Bei einer leeren oder veralteten Liste prüft das Programm auf
   Nachfrage schon nach zehn Sekunden erneut.
 - `usage`: `[{window: "five_hour"|"seven_day", used: 0..1, resets_at}]`
@@ -668,7 +796,7 @@ vor dem Server den Close-Code verschlucken. Eine neue Verbindung desselben
 Rechners ersetzt die alte.
 
 Rechner → Server
-- `hello {protocol: 2, version, name, platform, providers, access, check, files?: true, consens_helpers?: true, consens_images?: true, consens_memory?: true, consens_chats?: true, consens_cloud?: true, projects?: 1, undo?: 1, copies?: 4, schedules?: 3, later?: 2, shorten?: 1, guides?: 1, coordinates?: 1, installs?: 3, git?: 1, carried?: 1, auto?: 1, browser?: 1, simulator?: 1, load?: 1, usage?: 2, warm?: 1}`
+- `hello {protocol: 2, version, name, platform, providers, access, check, files?: true, consens_helpers?: true, consens_images?: true, consens_memory?: true, consens_chats?: true, consens_cloud?: true, projects?: 1, undo?: 1, copies?: 4, schedules?: 3, later?: 2, shorten?: 1, guides?: 1, coordinates?: 1, installs?: 5, sign_in_check?: 1, instance?, git?: 1, carried?: 1, auto?: 1, browser?: 1, simulator?: 1, load?: 1, usage?: 2, warm?: 1}`
   (`access`: [Stufen](#an-echten-projekten-arbeiten), `check`: [Prüfer](#prüfer), `files`:
   [Dateien mit `@`](#dateien-mit-), `projects`: [Laufende Projekte](#laufende-projekte),
   `undo`: [Zurücknehmen](#zurücknehmen), `copies`: [Ein Chat in eigener Kopie](#ein-chat-in-eigener-kopie),
@@ -696,16 +824,18 @@ Rechner → Server
   `helper_got {id}`, `helper_over {run, confirm?}`, `helpers {ids}`:
   [Modelle von consens als Helfer](#modelle-von-consens-als-helfer) und
   [der Cloud-Rechner](#der-cloud-rechner-als-helfer)
-- `news {chat, kind, task?}`: Eine Antwort ist zu Ende oder wartet, für die
+- `news {chat, kind, left?, task?}`: Eine Antwort ist zu Ende oder wartet, für die
   [Mitteilungen](#mitteilungen)
 - `live {runs}`: alles, was gerade läuft, wartet oder ungelesen zu Ende ist, für die
   [Live-Anzeige](#live-anzeige)
 
 Server → Rechner
 - `welcome {protocol, heartbeat: 20, version, minimum_version, providers: [erlaubte],
-  checks, check_depths, consens_helpers: true, consens_images?: true, consens_memory?: true, consens_chats?: true, consens_handbook?: true, consens_cloud?: true, news?: true, planned_news?: true, live?: true, browser?: true, beside?: true}` (`checks`: was von selbst geprüft werden darf, siehe [Prüfer](#prüfer);
+  checks, check_depths, consens_helpers: true, consens_images?: true, consens_memory?: true, consens_chats?: true, consens_handbook?: true, consens_cloud?: true, news?: true, planned_news?: true, accounts?: true, live?: true, browser?: true, beside?: true}` (`checks`: was von selbst geprüft werden darf, siehe [Prüfer](#prüfer);
   `news`: Der Server will `news` hören; `planned_news`: auch, wen eine Aufgabe erreichen soll;
   `live`: Der Server will `live` hören;
+  `accounts`: Seine Seiten nennen beim Senden die Konten und bestätigen Full Auto wie heute. Fehlt es, ruht
+  Full Auto („Rückweg“ bei „Eine Fassung veröffentlichen“);
   `browser`: Er trägt den [Browser neben dem Chat](#der-browser-neben-dem-chat) zur Seite;
   `beside`: Er ordnet einen Chat neben dem ein, der ihn [begonnen hat](#koordinierender-chat))
   Immer die erste Nachricht: Kommt etwas davor, beendet das Programm die Leitung (`protocol`)
@@ -847,8 +977,16 @@ Oberfläche sie zeichnet. Ein Chat hat genau einen Listeneintrag; `{chat}` und
 - `POST /agent/chats/{chat}/shorten {client_request_id, model_id}` → SSE: siehe [Lange Chats](#lange-chats).
   `model_id` ist das Modell der letzten Antwort: Der Server prüft daran, ob dieses Abo freigegeben ist
 - `POST /providers/claude/install` → 202: [Claude Code einrichten](#claude-code-einrichten)
+- Ab `installs: 5` nimmt `POST /providers/claude/login` nur einen signierten leeren Auftrag
+  an. Antwort ist `{window: "opening" | "open" | "locked" | "computer_busy" | "unavailable", at?}`. Der Server prüft Eigentümer und
+  Freigabe und lässt zehn Versuche pro Minute zu. Der Rechner prüft zusätzlich die Signatur.
+  Läuft schon ein Versuch, nennt die Antwort dessen Stand. Abgemeldet trägt Claude auf der Leitung
+  `attempt: {at, window}`, zusätzlich mit `"closed"`, sobald das Fenster zu ist und die letzte Prüfung keine
+  Anmeldung ergab. `at` bleibt für einen Versuch gleich und steigt mit jedem weiteren. Danach richtet sich
+  jeder Tab, auch nach dem Neuladen: Ein gescheiterter Start erreicht alle, die auf ihn warten. Wechselt
+  `instance`, gilt ein offenes Fenster als beendet. Ein geöffnetes Fenster ist kein Nachweis einer Anmeldung.
 - Ab `installs: 4` gibt `POST /providers/claude/check` nach einer lokalen Prüfung `{state}` zurück.
-  `POST /providers/chatgpt/login` → 202 nimmt `{action, id}` an. `start` startet einen Versuch mit
+  `POST /providers/chatgpt/login` → 202 nimmt `{action, id, instance?}` an. `start` nennt den gemeldeten Programmlauf und startet einen Versuch mit
   einer zufälligen Kennung. `reopen` und `cancel` gelten nur für diesen Versuch. Der Stand kommt
   wie bei der Anmeldung älterer Seiten über `providers`. Beide Wege prüfen Eigentümer und freigeschalteten Anbieter.
 - `POST /providers/gemini/install`, `POST /providers/gemini/login` → 202: [Gemini einrichten](#gemini-einrichten)
@@ -1387,7 +1525,7 @@ und der Zugriff bleiben. Ein Programm, das das kann, meldet `coordinates: 2`; be
 
 | Werkzeug | |
 |---|---|
-| `start_chat` `{title, task, model?, effort?, reason?, own_copy?}` | beginnt einen Chat im selben Projekt mit dieser Aufgabe und kehrt sofort zurück. Er arbeitet in eigener Kopie; `own_copy: false` nur, wenn die Aufgabe im Ordner selbst laufen muss. Ohne `model` mit dem Modell des Projektchats; jedes Modell der erlaubten Abos geht, also auch Claude und ChatGPT in einem Projekt |
+| `start_chat` `{title, task, model?, effort?, reason?, own_copy?}` | beginnt einen Chat im selben Projekt mit dieser Aufgabe und kehrt sofort zurück. Er arbeitet in eigener Kopie; `own_copy: false` nur mit eigener Freigabe der Person für dieses Projekt. Ohne `model` mit dem Modell des Projektchats; jedes Modell der erlaubten Abos geht, also auch Claude und ChatGPT in einem Projekt |
 | `message_chat`, `read_chat`, `list_chats` | wie in [jedem anderen Chat](#chats-schreiben-sich). Schreibt der Projektchat, kommt auch das Ergebnis dieser Antwort von selbst |
 | `merge_chat` `{chat_id}` | holt den Branch einer Aufgabe in den Branch, auf dem das Projekt steht, nur wenn der Nutzer es will. Eine Karte fragt auch mit Full Auto vor dem Merge. Ändert sich der Stand, ist eine neue Zustimmung nötig. Gepusht wird nichts ([Mergen](#mergen)) |
 | `post_update` `{text, pictures?}` | nur für die begonnenen Chats: ein Satz und bis zu vier Bilder für die Seite des Projekts, siehe „Updates“ |
@@ -1400,9 +1538,20 @@ Nutzer liest mit, schreibt dort, stoppt ihn. Er selbst beginnt keine weiteren.
 `reads`), ohne Browser, laufende Projekte oder Simulator. [Full Auto](#full-auto) hebt den Schreibschutz nicht auf. Deshalb belegt er den Ordner nicht und kann antworten, während andere
 arbeiten.
 
-**Jede Aufgabe arbeitet sofort, in ihrer [eigenen Kopie](#ein-chat-in-eigener-kopie).** Niemand wartet auf den Ordner.
+**Aufgaben beginnen in ihrer [eigenen Kopie](#ein-chat-in-eigener-kopie).** Fehlt der Platz, wartet die Arbeit.
+„Direkte Änderungen erlauben“ unter (+) → Full Auto erlaubt neuen Aufgaben auch Arbeit im Original.
+Auch ein Auftrag aus dem Projektchat oder einer Aufgabenkopie an einen bestehenden Chat im
+Original braucht diese Freigabe beim Versand und bei der Zustellung.
+Die Entscheidung gilt für diesen Ordner, die Verbindung und das freigegebene Gerät. Eine neue Entscheidung gilt
+nur für neue Aufgaben. Aufträge mit Bedingung und Nachrichten mit geringeren Rechten verwenden
+die Freigabe nicht. Der Projektchat selbst bleibt neben dem Projekt.
 **In einem Projekt mit Git schreibt das Programm danach nichts ins Projekt.** Die Arbeit steht auf dem Branch der Aufgabe (`state: "branch"`, `{branch, commits, open}`), und der Bericht sagt es (`placeTold`). Ins Projekt kommt sie mit `merge_chat` oder einem Pull Request, wenn der Nutzer das will, oder mit seinem Klick unter der Antwort ([Mergen](#mergen)).
-Alles bis zum Ende dieser Liste gilt für Kopien ohne Git: Ist eine Antwort fertig und geprüft,
+Ohne Git wartet die Kopie einer Aufgabe auf den Klick der Person (`Projects.keepsBack`). Nach jeder fertigen Antwort zählt das Programm, was dem Projekt fehlt,
+eine Aufgabe nach der anderen (`left: {turn, files}` am Chat; `files: null`, wenn der Vergleich scheiterte), und danach bei jedem Blick auf die Liste, beim Übernehmen, Zurücknehmen und Verwerfen
+(`Projects.counted`). Wartet etwas (`frames.mjs leftIn`), trägt der Eintrag der Aufgabe `task.left: true`. Überall, wo sie als fertig erscheint, steht dann „Änderungen warten“ und führt mit einem Klick zu den Dateien;
+der Bericht an den Projektchat sagt es (`placeTold`), die [Mitteilung](#mitteilungen) auch (`Coordination.leaves`). `left` steht neben `brought`, weil `brought` für eine Aufgabe aus älteren Programmen heißt, dass
+das Programm sie selbst hinüberbringt. Mit durchgehender Freigabe für direkte Änderungen
+gilt für solche Kopien der folgende Ablauf. Ist die Antwort fertig und geprüft,
 bringt das Programm die Änderungen von selbst ins Projekt (`Coordination.bring`, `Projects.deliver`), eine Aufgabe nach der anderen und erst danach kommt ihr
 Bericht, der sagt, wo die Änderungen sind (`placeTold`; `brought: {turn, state, files, clash?, asks?, pushed?, branch?}` am Chat).
 - Arbeitet gerade jemand im Ordner selbst, steht `state: "waits"` da: Der Bericht geht schon hinaus, und die Änderungen folgen, sobald der Ordner frei ist.
@@ -1418,8 +1567,9 @@ Bericht, der sagt, wo die Änderungen sind (`placeTold`; `brought: {turn, state,
 - Eine Aufgabe aus einem Programm, das noch auf den Klick des Nutzers wartete, wartet weiter darauf (`combine.mjs brings`): Was er dort zurückgenommen hatte, steht nirgends vermerkt.
 - Eine gestoppte oder abgebrochene Antwort geht nirgendwohin. Nimmt der Nutzer eine Übernahme zurück, wartet dieser Chat ab da auf seinen Klick (`by_hand`).
 - Ab 24 Kopien kann eine ungenutzte automatische oder Aufgaben-Kopie sofort weichen, von der das Projekt alles hat (`Projects.spare`). Ist keine entbehrlich, arbeitet die Aufgabe im Ordner und stellt sich dort an.
-- **Alte Kopien gehen von selbst** (`Projects.outdated`, alle 10 Minuten eine, solange der Rechner Speicher hat). Automatische und Aufgaben-Kopien weichen, wenn ihr Chat einen Tag ruht und das Projekt alles hat, mit einer Übernahme, die sich noch zurücknehmen lässt, nach drei Tagen.
+- **Alte Kopien gehen von selbst** (`Projects.outdated`, alle 10 Minuten eine, solange der Rechner Speicher hat). Eine Aufgaben-Kopie, deren Änderungen auf die Person warten (`left`), bleibt. Andere automatische und Aufgaben-Kopien weichen, wenn ihr Chat einen Tag ruht und das Projekt alles hat, mit einer Übernahme, die sich noch zurücknehmen lässt, nach drei Tagen.
   Nach drei Tagen weicht auch eine, die noch bis zu 300 Dateien und 50 MB für sich allein hat: Diese Dateien, auch von Git ignorierte, kommen vorher geprüft in einen Ordner `~/consens/<Titel> gesicherte Dateien-…` (englisch `saved files`) (`Copies.setAside`).
+  Eine Kopie ohne Git, deren Änderungen nur der Nutzer übernimmt (`Projects.brings` ist falsch), weicht so nicht: Sie wartet auf ihn, solange das Projekt nicht alles hat.
   `moved.kept` nennt ihn, die Leiste am Chat und das Modell sagen es weiter. Mehr als das, eine Verknüpfung oder Unlesbares lässt die Kopie stehen; einen Tag später wird sie wieder geprüft.
   Was in Git liegt, zählt nur dann als vorhanden, wenn das Git des Projekts selbst jeden Commit erreicht: jeder Name unter `refs/` außer `remotes`, Stashes und alles, worauf die Kopie seit ihrem Beginn stand (`Repository.held`). Es halten sie auch: ein Worktree, der dort erst entstand oder benutzt wurde (auch jeder Inhalt von `.claude/worktrees`), eine vorgemerkte Fassung, die in keiner Datei steht, und eine offene Änderung in einem Ordner, der nicht verglichen wird (etwa `Pods`). Übernommene Einträge unter `.git/worktrees` halten sie nicht, solange in der Kopie niemand sie angefasst hat, auch wenn das Projekt den Worktree inzwischen entfernt hat.
   **Einen Worktree** hält nur, was in keinem Commit steht (`Trees.state`): eine offene Änderung oder Löschung, die das Projekt nicht hat, auch eine, die nur einen Commit des Branches zurücknimmt, eine vorgemerkte Fassung, die in keiner Datei steht, ein offener Merge, ein Commit auf keinem Branch, ein Repository oder Worktree darin, oder `git worktree lock` von Hand. Nach drei Tagen bekommen Commits ohne Branch (etwa nach einem Squash-Merge mit gelöschtem Branch) einen eigenen, `consens/<Thema>-kept` (`Copies.pin`), und der Worktree kann gehen; `moved.stands` nennt ihn. Eine Kopie bleibt auch, solange aus ihr begonnene Antworten mehrerer Modelle offen sind oder deren Worktrees noch stehen. Wenige kleine ignorierte Dateien (`.env`) kommen mit in diesen Ordner. Danach vergisst ihn das Repository (`git worktree remove`, nie `prune`), der Branch bleibt. Nur einer, den Connect selbst angelegt hat und mit dem seither nichts geschah (sein Log hat eine einzige Zeile, `Trees.log`), geht mit, wenn ein anderer Name denselben Commit hat und der Chat nicht darauf weitermacht (`Trees.forget`). Ein Branch mit Arbeit darauf bleibt wie bei T3 Code auch nach dem Merge. Ist etwas committet, das weder gepusht noch im Projekt ist, geht der Worktree erst nach drei Tagen.
@@ -1855,10 +2005,10 @@ Die tägliche Durchsicht (`memory_review.py`) sieht Chats auf dem Rechner weiter
 Antworten fallen weg (`known: false`), dann gilt der gespeicherte Turn.
 
 Fehler als `{error, code}`, Codes: `device_offline | signed_out | limit_reached |
-not_eligible | model_unavailable | provider_busy | provider_error | program_error |
+not_eligible | model_unavailable | claude_models_unconfirmed | provider_busy | provider_error | program_error |
 sandbox_unavailable | busy | cancelled | interrupted | session_uncertain | checkout_changed | update_required |
 too_large | disk_full | folder_gone | copy_large | base_gone | base_unfit | setup_failed | copy_incomplete | review_unreadable | hold_timeout |
-program_outdated | declined | cut_short | account_changed | task_changed | clock_changed | source_unreadable | source_overtaken | too_late`, bei einem Helfer von consens auch
+program_outdated | declined | cut_short | account_changed | helper_account | task_changed | clock_changed | source_unreadable | source_overtaken | too_late`, bei einem Helfer von consens auch
 `allowance_reached | not_allowed | cloud_unavailable | cloud_time_over | cloud_busy`
 (die letzten drei nur beim [Cloud-Rechner](#der-cloud-rechner-als-helfer)). `account_changed` gibt es nur bei vorher Bestelltem: Jetzt ist vielleicht ein
 anderes Konto angemeldet, gesendet wurde nichts. Ebenso nur bei einer
@@ -2460,11 +2610,14 @@ höchstens 16.000 Zeichen, alle zusammen 600 KB, damit die Liste in eine Antwort
 - **Prüfer.** `check` ist derselbe Wunsch wie an einer Nachricht ([Prüfer](#prüfer)) und gehört der
   Aufgabe: Was der Nutzer später für seine Chats wählt, ändert ihn nicht. Aus einem Chat vorbereitet
   gilt der Prüfer, der für Chats gewählt ist, auf der Seite „Geplant“ ist keiner gewählt. Wessen Kontingent er
-  nutzt, steht an der Auswahl. Vor jedem Lauf wird neu gefragt, ob er noch darf. Kann er nicht, läuft
+  nutzt, steht an der Auswahl. Die Auftragskarte und der Dialog speichern die Wahl
+  auch bei Auslastung und aufgebrauchtem Kontingent. Vor jedem Lauf wird neu gefragt, ob er noch darf. Kann er nicht, läuft
   die Aufgabe trotzdem, und der Lauf trägt `unchecked: true`, sonst `objections` (Zahl der
   Anmerkungen). Ein anderes Abo als Verfasser ohne neuen `check` nimmt den Prüfer weg. Die Modelle von consens kosten
   das Tageskontingent, und das gibt nur eine Seite aus: Sie prüfen die neueste Antwort, sobald ihr
   Chat geöffnet wird (`plan-review.js` `arrive`), einmal und ohne die Läufe davor.
+  Kommen die Kontoeinstellungen mit der Zustimmung erst nach dem Chat, beginnt sie mit ihnen
+  (`consensio:settings-loaded`); ein Klick auf der Seite oder in einem anderen Tab stößt hier nichts an.
 - **Nur bei Neuem melden** (`only_news`, nie bei `once`). Einem fälligen Lauf nach dem ersten
   fertigen gibt das Programm das Werkzeug `nothing_new`. Ruft das Modell es auf, trägt der Lauf
   `quiet: true`, und niemand wird benachrichtigt. Ohne den Aufruf wird gemeldet, ebenso wenn der
@@ -2472,7 +2625,7 @@ höchstens 16.000 Zeichen, alle zusammen 600 KB, damit die Liste in eine Antwort
 - **Wen sie erreicht.** Die Geräte des Nutzers immer, E-Mail und Telegram nach `mail` und
   `telegram` (ab Werk an, bei Läufen mehrmals am Tag aus, nie nach „Jetzt ausführen“):
   [Mitteilungen](#mitteilungen).
-- **Ein Lauf** ist `{at, due, state, code, text, resets_at, chat, turn, check?, objections?, unchecked?, quiet?}`, `state`
+- **Ein Lauf** ist `{at, due, state, code, text, resets_at, chat, turn, check?, objections?, unchecked?, quiet?, helper?}`, `state`
   `running | needs | done | failed | stopped | missed`. Der Turn trägt
   `agent_settings.planned = {task, due}`.
 - **Vorbereiten im Chat.** `prepare_schedule` (`connect/planned_tool.mjs`) legt nichts an: Es
@@ -2703,12 +2856,13 @@ dem er eingeschaltet wurde, dieselbe Nachricht, die der Knopf „Von der KI behe
 `agent_settings.fixing` = `{number, tried}`. Das Einschalten ist
 der Auftrag für höchstens drei Versuche an diesem einen Pull Request.
 
-- `POST /agent/chats/{chat}/git/checks {repository, on, number, words, timezone, check?}`, mit
+- `POST /agent/chats/{chat}/git/checks {repository, on, number, words, timezone, check?, sign_in}`, mit
   Unterschrift → `{fixing}`, und `/git` nennt `fixing` am Repository: `{on, chat, tries, running, why?, logs?}`.
   `words` ist der Text der Nachricht in der Sprache der Seite. Er nennt nur die Nummer: Namen und
   Ausgabe der Checks stammen von anderen und stehen als Daten daneben (`fixingNote`).
   409 `not_possible` (kein offener Pull Request dieser Nummer, temporärer Chat), `undecided` (im Chat ist
-  zwischen mehreren Antworten nicht gewählt), `signed_out`, `too_many`.
+  zwischen mehreren Antworten nicht gewählt), `signed_out`, `too_many`, und beim Einschalten `<anbieter>_account_changed`
+  oder `<anbieter>_account_new`, wenn die Seite beim Klick ein anderes Konto zeigte. Ausschalten geht immer.
 - **Modell, Denkstufe und Konto** stehen seit dem Einschalten im Auftrag: die, die der Nutzer zuletzt gefragt hat.
   Was danach im Chat läuft, ändert daran nichts.
 - **Der Rechner sieht nach, nie die Seite**, alle zwei Minuten und nur solange etwas eingeschaltet ist.
@@ -3195,8 +3349,12 @@ Er läuft in der Login-Shell des Nutzers (zsh, bash oder fish, sonst `/bin/sh`),
 - `begun` in `copy.json` hält fest, dass er begonnen hat: Endet das Programm mittendrin, läuft er nicht noch einmal, und das Modell hört es.
 - Was er im Hintergrund weiterlaufen lässt, endet mit dem Worktree.
 - Wer ins Projekt schreiben darf, kann ihn ändern. Deshalb fragt vor dem ersten Mal eine Karte mit dem ganzen Wortlaut
-  (`access.setup: true`). „Immer“ gilt für dieses Projekt, genau diesen Wortlaut und diese Verbindung (`setups.json`). Mit Full auto
-  fragt niemand. Aufgaben eines Projektchats und Antworten mehrerer Modelle fragen nie und lassen ihn ohne Erlaubnis weg.
+  (`access.setup: true`). Bei der Einrichtung zeigt `access.folder` den Namen des Originalprojekts. „Immer“ gilt für dieses Projekt, genau diesen Wortlaut und diese Verbindung (`setups.json`). Auch mit Full Auto
+  brauchen neue und geänderte Befehle diese eigene Freigabe. Unbeaufsichtigte Aufgaben lassen sie andernfalls weg.
+  „Einmal ausführen“, „In diesem Projekt immer ausführen“ und „Ohne diesen Befehl fortfahren“ gelten in Web, Desktop und Terminal.
+  Die Freigabe speichert einen Prüfwert für Projekt und Befehl und einen bereinigten Anzeigetext. Nur Einträge mit Anzeige gelten.
+  Bei `setup_commands: true` liest das Projektmenü mit signiertem `POST /access/folders/{folder}/setups {}` die Liste
+  `{setups: [{id, command}]}`. Mit `{remove: id}` löscht es vorher genau diesen Eintrag.
 - Mehr als 4096 Zeichen laufen nicht. Verwerfen, Aufräumen, Löschen und das Ende des Programms beenden ihn.
 
 **Fehlende Arbeitskopie.** Fehlt der Ordner eines Worktrees, legt die nächste Nachricht ihn auf seinem Branch neu an, ohne Rückfrage (`regrown` in `api.mjs`). Geht das nicht
@@ -3587,7 +3745,7 @@ unter der Antwort.
 |---|---|---|
 | Knopf | „Von Claude prüfen lassen“ / „Von ChatGPT prüfen lassen“, mit dem Logo | „Von consens prüfen lassen“, mit dem Zeichen von consens |
 | Englisch | „Have Claude check this“ / „Have ChatGPT check this“ | „Have consens check this“ |
-| Wann | beide Abos auf diesem Rechner angemeldet, beide Anbieter offen; bei Prüfer „dasselbe Abo“ dieses | sonst |
+| Wann | prüfendes Abo auf diesem Rechner bereit, für das antwortende Abo braucht das Programm die Fähigkeit `check` | Serverzugang, geeignete Modelle und Tageskontingent vorhanden |
 | Wer rechnet | das Programm des Anbieters auf dem Rechner | die Prüfer von consens |
 | Wer zahlt | das Limit des prüfenden Abos | das Tageskontingent bei consens |
 | Inhalt | geht durch die Leitung wie jede Nachricht | der Chat bis zu dieser Antwort (Gespräch bis 60.000 Zeichen, Seitenadressen, Dateinamen) geht an consens und von dort an die Prüfer |
@@ -3604,9 +3762,9 @@ Für beide gilt:
 - **Abbruch und Fehler** lassen die Antwort, wie sie ist: Der Knopf steht wieder da, und
   wo die Nachricht des Prüfers stünde, höchstens ein ruhiger Satz mit dem Grund. Kann gerade niemand prüfen
   (Rechner aus), gibt es keinen Knopf.
-- **Ist der gewählte Prüfer leer, steht „Nicht geprüft.“ davor** (`plan-review.js`
-  `wordsFor`), dahinter die Uhrzeit: Wer einen Prüfer gewählt hat, hält eine Antwort ohne
-  Marken sonst für geprüft.
+- Bei einem aufgebrauchten Kontingent nennt die Seite die nächste Uhrzeit.
+  Ist consens nicht verfügbar, bleibt ein bereites Abo als ausdrückliche Wahl am Knopf.
+  Diese Wahl löst keine automatische Prüfung aus.
 - **Jede Seite, die den Chat zeigt, folgt der laufenden Prüfung selbst**, auch nach
   Neuladen, Abriss oder am anderen Gerät (`plan-review.js` `follow`): beim eigenen Abo
   über `/live`, sonst über den Turn; bei consens über `GET …/reviews/{id}`, und fehlt sie
@@ -3635,7 +3793,7 @@ answer_version, versions, comparisons, created_at, completed_at?, audit}`, dazu 
 
 Können gerade mindestens zwei prüfen, steht am Knopf ein Pfeil („Prüfer wählen“, „Choose a
 reviewer“), mit ihm auf einer gemeinsamen Fläche. Er öffnet ein Menü, am Handy das übliche Blatt
-(`static/js/plan-check-menu.js`), mit der Kopfzeile „Diesmal prüft“ und einer Zeile je Prüfer: das andere Abo,
+(`static/js/plan-check-menu.js`), mit der Kopfzeile „Diesmal prüft“ und einer Zeile je Prüfer. Dort stehen die anderen Abos,
 das antwortende Abo noch einmal und, abgesetzt, consens.
 
 - **Ein Klick auf eine Zeile startet diese eine Prüfung** mit genau diesem Prüfer. Die Kontoeinstellung für neue
@@ -3645,9 +3803,11 @@ das antwortende Abo noch einmal und, abgesetzt, consens.
 - **consens sagt als Tatsache, wer dort liest**: die Zeichen der KIs, die mit der Einstellung des Kontos wirklich prüfen
   (`consensFamilies`, höchstens vier), und darunter ihre Zahl („2 unabhängige KIs verschiedener Anbieter“, bei einer
   „Eine KI eines anderen Anbieters“). Ein Klick auf die Zeichen (`.reviewer-set`, am Handy eine eigene Zeile „KIs wählen“) öffnet die Aufstellung: jede KI zum
-  An- und Abwählen, die der Antwort grau mit „Schrieb diese Antwort“, unten „Mit 3 KIs prüfen“. Es ist dieselbe Auswahl
-  wie neben dem Modell (`planChecker.lineup`, `chooseFamily`), keine zweite; aus dem Standard beginnt sie mit denen, die
-  sonst geprüft hätten. Das genaue Modell je KI wählt man weiter neben dem Modell. Das Tageskontingent steht rechts, sobald höchstens ein Viertel übrig ist. Keine
+  An- und Abwählen, die der Antwort grau mit „Schrieb diese Antwort“, unten „Mit 3 KIs prüfen“. Die Auswahl beginnt mit den Prüfern
+  aus den Einstellungen. Änderungen über `chooseFamily` gelten nur für diese Antwort.
+  Bei leerer Auswahl stehen auch die bereiten eigenen Abos zur Wahl.
+  Fehlt das Modell eines eigenen Abos, zeigt `drawModels` die Modelle des Rechners und Anbieters
+  dieser Antwort. Ein Klick ändert nur `check.pick`. Erst der Startknopf beauftragt das Modell. Das Tageskontingent steht rechts, sobald höchstens ein Viertel übrig ist. Keine
   Empfehlung, kein Abzeichen.
 - **Wer gerade nicht kann, steht grau mit seinem Grund da** (`planChecker.byHand`), eine Uhrzeit rechts, alles andere als
   zweite Zeile. Ein Abo, das nie verbunden war, und eines, das der Betreiber geschlossen hat, fehlen.
@@ -3655,7 +3815,7 @@ das antwortende Abo noch einmal und, abgesetzt, consens.
 - **Dasselbe Abo** geht über denselben Weg wie das andere (`POST …/review` mit dessen `model_id`). Programme
   ohne `check` in der Begrüßung lehnen das ab; dort steht die Zeile grau.
 - Während der Prüfung gibt es keinen Pfeil, sein Platz bleibt. Die Zeile am Knopf nennt den, der
-  gefragt wurde, auch nach dem Neuladen; konnte er nicht, sagt es die Nachricht darunter (`checkerOf`).
+  gefragt wurde. Bei einer Absage nennt der Hinweis direkt darunter den Grund.
 
 ### Die Nachricht des Prüfers
 
@@ -3669,10 +3829,9 @@ des Prüfers, auf jedem Gerät und nach jedem Neuladen gleich, denn sie wird aus
 gezeichnet.
 
 - **Solange geprüft wird, sagt es der Knopf selbst:** „ChatGPT prüft…“ mit „Stoppen“ steht an seiner Stelle, so breit
-  wie er, und sonst nirgends. Darunter kommen dann die Worte des Prüfers oder der Grund, warum es keine gibt,
-  ohne eigene Fläche: Logo und Name sagen, wer spricht. Nach einem Klick hält die Seite den Platz dafür frei
-  (`has-room`) und bringt ihn einmal ins Bild; danach bewegt sich nichts mehr, und von selbst
-  öffnet sich nichts. Mit [Verfeinern](#verfeinern) spricht bis zum Ende die Zeile der Antwort,
+  wie er, und sonst nirgends. Die Seite hält Platz für die Worte des Prüfers frei
+  (`has-room`) und scrollt erst nach Annahme durch das eigene Abo oder consens zum Bericht.
+  Bei einer Absage bleibt die Zeile stehen, ein Abbruch gibt den Platz wieder frei. Mit [Verfeinern](#verfeinern) spricht bis zum Ende die Zeile der Antwort,
   die Nachricht kommt danach und nennt darunter, wie viele Sätze verbessert wurden.
 - **Fehlt `summary`** (ältere Programme, ein Modell, das das Feld auslässt), zählt die Seite die
   Marken: „2 Anmerkungen zu dieser Antwort.“ Eine Prüfung scheitert nie an diesem Feld.
@@ -3752,16 +3911,68 @@ ist leer), 409 `busy`, `cancelled`, `signed_out`, `not_eligible` …, 413 `too_l
 
 ### Durch die Modelle von consens
 
-Vor dem ersten Mal muss die Zustimmung zu den KI-Anbietern vorliegen (`ai-consent`).
-Nur beim ersten Mal steht unter dem Knopf „Der Chat bis zu dieser Antwort geht dafür
-an consens. Die Prüfung nutzt dein Tageskontingent.“ („The chat up to this answer goes
-to consens for this. The check uses your daily allowance.“). Er steht immer da, bevor
-etwas hinausgeht: unter der neuesten Antwort von selbst, an einer älteren mit dem ersten
-Klick, der noch nichts sendet; erst der zweite startet. Während der Prüfung steht dort die
-Nachricht des Prüfers, und nach der ersten fertigen kommt der Satz nie wieder; gemerkt wird das am
-Konto (`plan_check_explained`). Ist das
-Kontingent leer, steht statt des Knopfs „Ab {time} kannst du diese Antwort von anderen
-KIs prüfen lassen.“ („From {time} you can have other AIs check this answer.“).
+Ein verbundenes Abo genügt. Die Liste der Rechner (`GET /agent/connect`) liefert für
+jedes zugelassene Abo die üblichen Prüfer und `review_status`. Diese Auskunft braucht
+weder eine Frage aus dem Chat noch einen Aufruf beim Anbieter.
+
+- `disabled` bedeutet, dass der Server keinen Zugang zu Prüfmodellen hat. Der Knopf
+  für consens entfällt. Ein anderes bereites Abo kann weiterhin prüfen.
+- `ready`, `busy` und `unavailable` beschreiben die Standardauswahl. Bei `busy` läuft
+  für alle eine Wartezeit beim Anbieter, bei `unavailable` fehlt ein passendes Modell.
+  Eine eigene Auswahl wird getrennt beurteilt. Bleibt dabei niemand übrig, öffnet
+  „Prüfer wählen“ direkt die Aufstellung. Bei leerem Tageskontingent steht die
+  nächste Uhrzeit am Platz der Prüfung.
+- Ein sichtbarer Tab ruft bei `busy` die gemeinsame Rechnerliste nach 20 Sekunden,
+  bei `unavailable` oder `disabled` nach zwei Minuten erneut ab. Alle Antworten
+  teilen sich diese Aktualisierung. Es geht dabei kein Chat an einen Prüfer.
+- Der Start prüft erneut. Für offene ältere Tabs bleibt `code` verständlich.
+  Ein fehlender Serverzugang liefert `disabled` und zusätzlich `review_code=review_disabled`,
+  ein fehlendes Standardmodell `model_unavailable` und `review_code=review_unavailable`.
+  Eine ungeeignete eigene Auswahl ergibt `model_unavailable`, eine Wartezeit aller
+  Prüfer `provider_busy`. Ohne `review_status` kann `model_unavailable` auch den
+  Zugang betreffen. Die Seite rät dann zu einem späteren Versuch.
+  `CONNECT_CHECK_OFF` allein sperrt den manuellen Klick nicht. Im Protokoll stehen
+  Fehlercodes und technische Gründe ohne den Inhalt des Chats.
+
+Vor der ersten Prüfung muss die Zustimmung zu den KI-Anbietern vorliegen. Der Hinweis
+„consens erhält den Chat bis hierher und nutzt dein Tageskontingent.“ steht direkt
+unter der Zeile. An einer älteren Antwort oder wenn dort ein anderer Hinweis steht,
+zeigt ihn der erste Klick, der nächste startet. Das Pfeilmenü nennt ihn sowohl am
+Eintrag „consens“ als auch vor „Mit … KIs prüfen“, unabhängig von der Kontoeinstellung.
+Am Hauptknopf ist er über `aria-describedby` zugeordnet. Ein Fehler ersetzt den Hinweis.
+Das Konto merkt sich dreierlei. `plan_check_read` hält fest, dass der Hinweis bei einem
+einzelnen Start zu sehen war: Er entfällt danach, von selbst beginnt deshalb nichts.
+`plan_check_confirmed` ist die ausdrückliche Zustimmung zur Automatik, beim
+Einrichten der Automatik oder mit „Automatische Prüfung einschalten“ an einer
+Antwort. Sie gilt auch für geplante Aufgaben. `plan_check_tasks` nennt die Aufgaben,
+die consens ohne diese Zustimmung prüfen darf: beim Wählen von consens in der Aufgabe
+oder mit „Prüfung dieser Aufgabe einschalten“ an ihrer Antwort. Das gilt nie für andere
+Antworten. Die Liste hält die neuesten 100 IDs. Was herausfällt oder verloren geht, weil
+ein zweites Gerät zuletzt geschrieben hat, wird erneut gefragt. Die ID einer gelöschten
+Aufgabe bleibt ohne Wirkung stehen. Ein Lauf ohne Aufgaben-ID (aus einer anderen App
+übernommen) bietet nur die Prüfung dieser einen Antwort an. Das Anzeigen der Zeile, ein
+Prüfergebnis, `plan_check_read`, `plan_check_explained` und `plan_checker_known`
+genügen dafür nicht. Bis die Einstellungen eines anderen Kontos geladen sind,
+gilt keine dieser Zustimmungen. Ändert jemand vorher eine andere Einstellung, löscht
+`user-settings.js` die des vorigen Kontos aus dem Browser.
+
+Ist consens als Prüfer gewählt, fehlt aber die Zustimmung, geht nichts hinaus. An der
+frisch beendeten Antwort steht dann, dass die Automatik auf die Bestätigung wartet, mit
+dem Knopf zum Einschalten; auch das Prüfermenü sagt es. Der Knopf startet diese Prüfung
+mit der gewählten Nachbesserung, künftige Antworten gehen dann von selbst an consens. Die
+Prüferwahl für normale Chats bleibt unverändert.
+
+Kann eine bestätigte Automatik beim Absenden oder am Ende nicht prüfen, steht der
+Grund an der Antwort. Die Seite, die gesendet hat, merkt sich die Absicht (`lineup`) und
+versucht es am Ende der Antwort höchstens einmal. Nach dem Neuladen nennt sie nur den
+Grund und den Knopf.
+
+Der Grund für eine ausgebliebene geplante Prüfung steht auch bei eingeklappten
+Unteraufgaben an der Antwort. War die Auslastung vorab bekannt, kann die Prüfung
+bei Rückkehr der Prüfer einmal starten. Nach einer abgelehnten Anfrage erfolgt
+die Wiederholung per Klick. Meldet ein Server ohne `review_status` dauerhaft
+fehlenden Zugang oder `model_unavailable`, bleibt der Weg für diese Antwort
+gesperrt, bis der Server einen Stand liefert oder die Seite neu geladen wird.
 
 1. **Beim Chat vormerken:** `PATCH /agent/chats/{chat}/turns/{turn}/review {request_id,
    automatic, findings_to_agent?, tell_agent?}` → `{chat_id, turn_id, review, request}`. `automatic` sagt,
@@ -4364,8 +4575,9 @@ die Stufe laufender Chats bleiben wirksam. Ältere Programme verwenden die zulet
 
 Mit `auto_folder: true` in `GET /access` und erlaubtem Gerät auf Stufe `all` steht die Auswahl im
 „+“-Menü (`#attachPlaceOption`). Die Seitenleiste oder der Verlauf zeigt den Ordnernamen mit Symbol.
-Bei engeren Freigaben und älteren Programmen steht der Knopf `#composerAccess` in einem neuen Chat
-neben dem „+“, auf dem Handy und in laufenden Chats oben. Die iPhone-App behält ihr natives „+“-Menü.
+Programme, die Full Auto melden (`full_auto`), zeigen daneben auf jeder Stufe den Knopf `#composerAccess`, denn
+auch dort lässt es sich ausschalten. Bei engeren Freigaben und älteren Programmen ist er der einzige Weg. Er steht in
+einem neuen Chat neben dem „+“, auf dem Handy und in laufenden Chats oben. Die iPhone-App behält ihr natives „+“-Menü.
 `connect-place.js` zeichnet die Ordner und die Auswahl der Stufen. Die Auswahl für eine eigene Kopie
 gibt es nur bei Programmen mit manueller Kopie (`copies: 1`). Bei `copies: 2` entscheidet der Rechner.
 
@@ -4597,9 +4809,9 @@ weder Seite noch Server. Solange `asking` etwas enthält, fragt die Seite alle 2
 - `PATCH /chats/{chat}/access {access}` → 200 `{project}`. Nur nach unten (`own` <
   `folder` < `all`), ohne Unterschrift und sofort: Eine Antwort mit mehr Rechten endet
   (`cancelled`). Nach oben: 409 `access_denied`.
-- `POST /access/auto {on, proof?}` → 200 `{full_auto}` beim Ausschalten für „Deine Ordner“.
-  Beim Einschalten öffnet die unterschriebene Anfrage nur die lokale Auswahl (202).
-- `PATCH /chats/{chat}/auto {on, proof?}` → 200 `{project}`: [Full Auto](#full-auto). An nur mit Unterschrift,
+- `POST /access/auto {on: false}` → 200 `{full_auto}`. Einschalten im Zugriffsfenster am Computer.
+- `POST /access/folders/{id}/original {on, consent?, proof?}` → 200 `{original}`. Einschalten mit `consent: 2` und Unterschrift.
+- `PATCH /chats/{chat}/auto {on, consent?, proof?}` → 200 `{project}`: [Full Auto](#full-auto). An nur mit Unterschrift,
   aus immer und sofort.
 
 ### Unterschrift
@@ -4839,16 +5051,24 @@ auf das Modell).
 
 ### Full Auto
 
-**Am Computer entscheiden.** Die Zugriffsfrage gilt für diese Verbindung und dieses Konto. Eine bestätigte Wahl
-„Ganzer Computer“ (`most: "all"`, `wholeConfirmed`) umfasst Befehle und Internetadressen in allen Chats.
-Bei „Deine Ordner“ (`folder`) ist `folderAuto` zunächst aus. Die Person kann es im Zugriffsfenster oder unter
-Einstellungen → Verbindungen einschalten. „Neuer Ordner“ (`own`) setzt keine gemeinsame Freigabe.
-Erneutes Verbinden setzt die Wahl neu. Eine ältere gespeicherte Stufe ohne Bestätigungsmerkmal genügt
-für die gemeinsame Freigabe nicht. Die Person kann „Ganzer Computer“ im Zugriffsfenster bestätigen.
+**Am Computer entscheiden.** Die Zugriffsfrage gilt für diese Verbindung und dieses Konto.
+Die lokale Bestätigung (`consent: 2`) setzt die Vorgabe für Chats und geplante Aufgaben und umfasst Befehle mit den Rechten
+der Person, Löschen und Datenversand ins Internet. „Ganzer Computer“ (`most: "all"`, `wholeConfirmed`)
+beinhaltet Full Auto. Bei „Deine Ordner“ (`folder`) braucht `folderAuto` eine eigene Bestätigung.
+Bei „Neuer Ordner“ (`own`) ist Full Auto auch als Einzelwahl und in geplanten Aufgaben aus. Erneutes Verbinden setzt die Wahl neu.
+`GET /access` nennt die Vorgabe (`full_auto`), eine offene Wahl (`needs_consent`) und den Zustand
+des Zugriffsfensters (`access_window`, fehlt ohne Fenster). Unter Einstellungen → Verbindungen oder (+) → Full Auto einrichten
+fordert die Seite das Fenster am Computer an (`POST /access/ask {what: "access"}`). Bei einer noch offenen Bestätigung
+führt der Eintrag unter (+) direkt zur Auswahl. Die Wahl von Vollzugriff oder Full Auto öffnet dort die zweite Frage.
+Ein Klick auf die Stufe allein erteilt keine dieser Freigaben. Der lokale Auftrag enthält `confirmed: true`, `consent: 2`
+und die Gerätekennung. Nach der Wahl gilt der gespeicherte Wert. Im Terminal muss auch das laufende Programm
+`full_auto: true` melden, bevor es Erfolg anzeigt.
+Besondere Schutzregeln und abweichende Einstellungen je Chat bleiben wirksam. Eine ältere gespeicherte Stufe ohne Bestätigungsmerkmal genügt für die gemeinsame Freigabe nicht.
 
-**Je Chat.** Der Ordnerknopf zeigt den Schalter auch im Projektchat und bei „Ganzer Computer“.
-`GET /access` liefert die Vorgabe `full_auto`. Fehlt sie, spricht die Seite nur das Protokoll des älteren Programms.
-Die Seite übernimmt die Vorgabe beim nächsten Senden auch in bestehenden Chats (`project.follow_auto: true`).
+**Je Chat.** Der Ordnerknopf und (+) zeigen den Schalter auch im vorbereiteten Projekt und bei „Ganzer Computer“.
+Bei der ersten Nachricht und in bestehenden Chats übermittelt die Seite `project.follow_auto: true`, wenn
+die Vorgabe gilt. Einschalten und Folgen erfordern `consent: 2` am jeweiligen Wert. Ältere Programme verwenden
+ihren bisherigen Umfang. Alte Seiten müssen für eine Erweiterung neu geladen werden (`access_changed`).
 Connect prüft selbst `Access.fullAuto`, Verbindung, freigegebenes Gerät, Unterschrift und die Unterschriften des
 bisherigen Gesprächs. Eine fehlende Unterschrift lässt sich durch den Schalter nicht ersetzen (`chat_unsigned`).
 Ein begonnenes Gespräch nimmt nach der Freigabe nur noch unterschriebene Nachrichten an (`keyed`).
@@ -4862,12 +5082,25 @@ Ein begonnenes Gespräch nimmt nach der Freigabe nur noch unterschriebene Nachri
 - Bei Entzug des Ordners, der Stufe, des Geräts oder der Verbindung prüft `Runs.endAuto` die Freigaben erneut.
   Das Gerät muss weiterhin erlaubt sein. Die Seite kann die Rechte mit einer unsignierten Nachricht nur verringern.
 
+**Fortsetzung und Dienste.** Abzweigungen und wartende erste Nachrichten behalten die Rolle und die Abschaltung.
+Übertragene Gespräche beginnen mit ausgeschaltetem Full Auto. Nachrichten mit weniger Rechten warten auf eine
+eigene Antwort. `Runs.rights` bestimmt die wirksame Stufe auch für Dienste und ihren Neustart. Beim Abschalten
+enden freie Dienste. Weiterlaufende Dienste lassen sich unter (+) → Full Auto beenden.
+
 **Reichweite.** `Holds.known` beantwortet Befehls- und Adressfragen im normalen Chat und für seine Helfer.
 Ein erlaubter Befehl außerhalb der Absperrung läuft mit den Rechten der Person und kann auch andere Dateien erreichen.
 Die Dateiregeln für direkte Bearbeitung und die Grenzen der Absperrung gelten weiter. Ein Projektchat arbeitet immer
 neben dem Projekt. Nur Claude mit verfügbarer Absperrung erhält dort Befehle (`confined`, keine Ausnahme,
 Projekt unter `denyWrite`). Fehlt sie, bleiben Dateiwerkzeuge. ChatGPT liest über `read_file` im Projekt.
-Eine Änderung erledigt ein mit `start_chat` begonnener Chat mit höchstens den Rechten seines Auftraggebers.
+Für Aufgaben in Kopien entscheidet `Runs.lockOf` je Schritt: Gilt Full Auto für die Antwort, laufen Befehle wie in jedem
+anderen Ordner-Chat (Stufe `folder`, auch wenn der Projektchat „Ganzer Computer“ hat), samt Projektstart und Simulator. Gilt es nicht,
+bleibt nur die Absperrung von Claude, sonst kein Befehl, und gefragt wird niemand. Den Grund liest der Nutzer
+im Chat (`block.task`, für eine Antwort ohne eigenes Zutun `block.order`): beim abgelehnten Befehl, und wo das Anbieterprogramm gar
+keine Befehle hat, zu Beginn der Antwort (`run.mute`). `stays` hält ihn auch über der fertigen Antwort offen; als Worte der KI
+zählt er in den Übersichten nicht (`saidIn`). Dateiwerkzeuge bleiben immer in der Kopie (`Runs.confined`), Bildschirmbedienung gibt es dort nie.
+Die Tabelle aller Fälle steht in `tests/connect/task_rights.test.mjs`.
+Für direkte Änderungen braucht `start_chat` die Projektfreigabe (`originals`).
+Die Karte nennt bei der Übernahme das Ziel (`access.target`).
 `merge_chat` braucht eine eigene Zustimmung (`once`). Auch Bildschirmbedienung, Prüferstopps und Fragen der KI
 entscheidet der Schalter nicht.
 
@@ -4971,8 +5204,19 @@ die Angaben zum Fenster, dann gilt der bisherige Weg.
 Alle drei Stufen sind wählbar, auch „Neuer Ordner“. Die Stufe „Deine Ordner“
 und die Auswahl eines konkreten Ordners im Chat sind zwei Schritte.
 Bei „Deine Ordner“ lässt sich Full Auto nach einer eigenen Bestätigung einschalten.
-Das Mac-Programm öffnet für einzelne Ordner und wartende Geräte zusätzlich
-Systemdialoge. Für diese Fragen bleibt unter Windows der Terminalweg.
+Die Ordnerwahl läuft auf dem Mac im NSOpenPanel und unter Windows im
+Explorer-Dialog IFileDialog. Nur die Person wählt den Pfad. Wenn der Dialog
+nicht starten kann, bietet der Chat den Terminalweg an. Für wartende Geräte
+gibt es auf dem Mac einen weiteren Systemdialog.
+`local.folder` meldet den Stand der Ordnerwahl, `local.running` laufende
+Antworten mit Ordnerzugriff und `local.retry` den frühesten nächsten Versuch
+in Millisekunden seit 1970. Zwei bewusste Absagen in einer Stunde begrenzen
+weitere Fragen. Drei unbeantwortete Fenster innerhalb von zehn Minuten führen
+zu einer Minute Pause. Auch dann kann die Seite über `POST /access/ask` mit
+`what: "restrict"` auf „Neuer Ordner“ einschränken. Bei laufenden Antworten
+mit mehr Zugriff zeigt sie die Folge an und sendet `stop: true` mit.
+Beginnt eine betroffene Antwort erst bei offener lokaler Auswahl, fragt
+das Fenster vor der Einschränkung nach. Abbrechen erhält Zugriff und Antwort.
 
 **Die App** bekommt im Zustand (eine Zeile JSON je Änderung):
 
@@ -5031,8 +5275,9 @@ zieht es die eigene offene Frage über `connect {"cancel": "<attempt>"}` zurück
 | Gerät mit Name und Zahl | bei `waiting` | nein |
 | Befehl oder Adresse | nur aus dem Menü | nichts, die Frage bleibt offen |
 
-- Steht schon eine Stufe, ist sie gewählt, nicht die weiteste: Eine Seite kann das Fenster
-  öffnen, aber keine höhere Stufe vorschlagen.
+- Keine Stufe ist vorgewählt. Die jetzige steht als Satz über der Auswahl, und der Knopf ist
+  grau und gesperrt, bis jemand wählt: Eine Seite kann das Fenster öffnen, aber keine Stufe
+  vorschlagen. Auf einem niedrigen Bildschirm rollt die Auswahl, beide Knöpfe bleiben zu sehen.
 - Was sich ohne Klick am Computer öffnet, nimmt die Tastatur nicht weg. Es liegt über den
   anderen Fenstern, und ein Klick genügt zur Antwort. Ausnahme ist das Verbinden aus der
   App: Damit hat der Nutzer dort gerade selbst begonnen. Kommt es aus dem Terminal, bleibt
@@ -5042,7 +5287,8 @@ zieht es die eigene offene Frage über `connect {"cancel": "<attempt>"}` zurück
   mit dem Grund wieder.
 - Bei Gerät, Befehl, Adresse, Werkzeug, „ungefragt“ und beim Verbinden aus dem Terminal antwortet
   die Eingabetaste nie. In jedem Fenster zählt ein Ja erst 0,6 s nach dem Öffnen oder
-  Wechseln des Inhalts.
+  Wechseln des Inhalts. Bei einer Auswahl und der Frage nach dem ganzen Computer wartet der
+  Knopf auch, wenn das Fenster gerade erst nach vorn kam (`data-choice` in `desktop/ui/page.js`).
 - Ein Befehl, der nicht ganz zu sehen ist, lässt sich erst erlauben, wenn sein Ende auf dem
   Bildschirm war. Fehlt unter Windows der Browserteil des Systems, fragt ein einfaches
   Fenster des Systems, bei Befehlen über 1000 Zeichen gar nicht; dann bleibt die Seite.
@@ -5519,6 +5765,14 @@ ist. Dateien, die schon in der Antwort stehen, fehlen dann in der Liste und in i
 vom Nutzer fehlt (`replaced`) oder deren Zuordnung unklar ist (`unsure`), ist sie wie jede andere.
 
 **Die Liste zeigt, was die Antwort geändert hat** (`connect/changes.mjs`). Für sie schreibt niemand im Ordner.
+Eine Antwort wartet an ihrem Ende höchstens eine halbe Sekunde auf sie. Braucht ein ausgelasteter Rechner länger,
+steht die Antwort schon ohne sie da, und die Liste kommt bis zu 30 Sekunden später dazu (`Changes.finish`, `late`). Eine offene Seite
+zeigt sie nach dem nächsten Laden des Chats.
+In der Zwischenzeit kann jemand anderes im Ordner gearbeitet haben. Was nur ein Befehl genannt hat, steht in einer erst danach
+aufgenommenen Liste deshalb immer als „Zuordnung unklar“ (`unsure`) und lässt sich nicht zurücknehmen: Keine Zeit einer Datei
+oder eines Ordners trennt sicher, was der Befehl und was später jemand geändert, umbenannt oder gelöscht hat. Zurück geht
+daraus nur, was die Antwort selbst bearbeitet hat und seitdem nachweislich unverändert ist (`marks`). Zählt das Laufwerk nur
+in ganzen Sekunden (FAT, manche Netzlaufwerke), fehlt dieser Nachweis, und auch das bleibt unklar.
 
 **Wem eine Änderung gehört** (`connect/whose.mjs`): Während eine Antwort arbeitet, arbeiten im selben Ordner oft
 auch andere: der Nutzer, sein Editor, eine andere KI, ein `git pull`. Der Antwort gehört nur, was sie oder ein Helfer nach ihren
@@ -6351,12 +6605,9 @@ neue gilt, sobald OpenAI geantwortet hat, auch wenn er noch nicht an seinem Plat
 hat, nach genauem Namen, und den Dienst nur, wenn er zu dieser Installation gehört.
 Alles andere in `~/.consens` bleibt. Sicherungen bleiben immer, auch wenn die Chats gehen: Es löscht dann je Konto
 alles außer `recovery/` und, solange anderswo Sicherungen liegen, `backups/`. Am Ende nennt es jeden Ort. Installer,
-Update, Trennen und Kontowechsel rühren `accounts/` nicht an.
-Windows kann die Laufzeit noch kurz nach
-dem Dienstende sperren. Bei einer solchen Sperre wiederholt Connect das
-Entfernen unter `node/` begrenzt. Läuft Connect selbst aus diesem Ordner,
-räumt PowerShell nach dem Ende des Prozesses auf.
-Entfernen und Trennen auf dem Computer
+Update, Trennen und Kontowechsel rühren `accounts/` nicht an. Windows kann die Laufzeit noch kurz nach
+dem Dienstende sperren. Bei einer solchen Sperre wiederholt Connect das Entfernen unter `node/` begrenzt. Läuft
+Connect selbst aus diesem Ordner, räumt PowerShell nach dem Ende des Prozesses auf. Entfernen und Trennen auf dem Computer
 nehmen ihn mit `DELETE /connect/device` (Geräte-Token) auch auf consens.io von der Liste.
 Das versucht das Programm einmal und höchstens 3 s lang; lokal ist er in jedem Fall
 getrennt. Klappt es nicht, sagt es in einem Satz, dass er noch in den Einstellungen steht.
@@ -6400,10 +6651,45 @@ Fehlt es, holt „Installieren“ es auf den Rechner (`connect/vendor.mjs`):
   gemerkten Ort, die native Installation, PATH, beide [Homebrew-Pfade](https://docs.brew.sh/FAQ),
   [globale npm-Installationen](https://docs.npmjs.com/cli/v11/configuring-npm/folders/) und unter Windows
   auch die Links und [Paketordner von WinGet](https://learn.microsoft.com/en-us/windows/package-manager/winget/settings).
-  Die erste geeignete Fassung liefert `path` für die Zeile mit
-  [`auth login`](https://code.claude.com/docs/en/cli-reference). Nur der Nutzer führt sie aus.
+  Die erste geeignete Fassung liefert den Pfad für
+  [`auth login`](https://code.claude.com/docs/en/cli-reference) und die Statusprüfung.
+  Auf Mac und Windows startet `ClaudeSignIn` in `connect/claude_window.mjs` erst nach einem
+  Klick und nur bei ausdrücklich abgemeldetem Claude Code. Es prüft Ort, Version und
+  `auth status --json` nochmals. Ein unbekanntes Abo berechtigt zu keinem Start.
+  Es läuft nur ein Versuch je Programm. Die Seite bestimmt weder Pfad noch Argumente.
+  Vor dem Öffnen prüft Connect, ob der Nutzer auf dem benannten Rechner lokal angemeldet
+  und der Bildschirm entsperrt ist. Ist das unklar, bleibt das Fenster zu. Die örtliche
+  Reservierung aus `local_prompt.mjs` schließt eine Computerbedienung durch consens und
+  eine Anmeldung gegenseitig aus. Sie gilt auch zwischen einzelnen Schritten einer Bedienung.
+  Beim Ende, auch nach Abbruch, wird sie freigegeben. Ist der eingetragene Prozess beendet,
+  kann die nächste Aktion die Reservierung übernehmen.
+  Auf dem Mac startet `/usr/bin/open` im Terminal eine kurze private Startzeile, die sich
+  selbst entfernt. Ordner und Startdatei haben Modus 0700, die Daten 0600. Windows öffnet
+  mit [start](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/start)
+  ohne `/b` eine eigene Konsole. Der Dienst vergibt schon beim Erstellen des Ordners
+  ausdrücklich Rechte nur für den aktuellen Windows-Benutzer, ohne Rechte vom
+  übergeordneten Ordner zu übernehmen. Erst nach der Prüfung schreibt er die Startdaten.
+  Beide Wege rufen das installierte Connect mit `--claude-terminal` auf. Die temporären
+  Daten enthalten den örtlichen Pfad, die Prozessnummer und die Sprachwahl. Nur der
+  interaktive Prozess startet Claude Code und überlässt ihm alle drei Terminalkanäle.
+  Er meldet lokal Start und Ende, `ClaudeSignIn.attempt` daraus jedem Tab den Stand des Fensters. Ist Connect beendet, der Zugriff entzogen oder sind
+  zehn Minuten um, beendet er den Anmeldeprozess. Danach folgt eine frische Statusprüfung.
+  Die Seite nennt den Browser auf dem verbundenen Computer und bietet „Erneut prüfen“ an.
+  Ein Prozessstart belegt weder die Sichtbarkeit eines Fensters noch eine Anmeldung.
+  Erst nach Ende ohne Bestätigung erscheint „Erneut öffnen“. Bei einem fehlgeschlagenen
+  Fensterstart ist „Erneut versuchen“ die Hauptaktion und „Anmeldung per Befehl“ ausklappbar.
+  Ein Code gehört ausschließlich in Claude Codes eigenes Terminalfenster. Er kann nötig sein,
+  wenn der automatische Tab ausbleibt oder die Rückkehr nicht klappt. Nur dann den Link im
+  Terminal verwenden. Ohne Oberfläche, über SSH, auf älteren Rechnern und bei fehlgeschlagenem
+  Fensterstart bleibt die Zeile zum Kopieren. Das Schließen nach dem Ende bestimmt das Profil von
+  [Terminal auf dem Mac](https://support.apple.com/de-de/guide/terminal/trmlshll/mac)
+  bzw. [Windows Terminal](https://learn.microsoft.com/en-us/windows/terminal/customize-settings/profile-advanced).
+  Connect verändert keine Profile und steuert keine fremden Fenster.
   Kehrt die Seite in den Vordergrund zurück oder wählt jemand „Erneut prüfen“, fragt sie ab
-  `installs: 4` unmittelbar nach dem Stand von Claude Code. Auch bei unveränderten Dateien prüft
+  `installs: 4` unmittelbar nach dem Stand von Claude Code. `claude_plan_unknown` bedeutet,
+  dass Claude Code eine Anmeldung meldet, das passende Abo aber offen ist. Bei
+  `claude_models_unconfirmed` steht die Anmeldung fest. „Modelle neu laden“ prüft erneut.
+  Auch bei unveränderten Dateien prüft
   Connect den Anmeldestatus und bei Erfolg die Modelle. Ältere Programme liefern den letzten
   gemeldeten Stand. Ob das Terminal geschlossen oder der Schlüsselbund gesperrt wurde, weiß die Seite nicht.
 - **Aktualisieren** unterschreibt `{action: "update", target}`, Installieren `{action: "install"}`.
@@ -6764,12 +7050,21 @@ jeden Abruf Pflicht.
 
 **Rückweg.** Scheitert der Probelauf, den automatischen Rückfall auf die
 geprüfte vorige Fassung kontrollieren. Nach einer abgeschlossenen Installation
-bleibt das Programm auch bei einem Server-Rollback auf dem Rechner. Der Updater
-lehnt ältere Manifeste ab. Den letzten funktionierenden, für die Freigabe
-geeigneten Quellstand mit einer nochmals höheren Versionsnummer bauen und
-signieren. Freigabeprüfung und Installationsprobe wiederholen und Paket,
-Manifest und Versionsmeldung gemeinsam ausliefern. Auf dem bereits umgestellten
-Rechner die neue Nummer und eine Antwort im bestehenden Chat prüfen.
+bleibt das Programm auf dem Rechner: Der Updater lehnt ältere Manifeste ab, und
+ein altes Programm würde gespeicherte Rechte weiter auslegen als bestätigt.
+Deshalb kein altes Programm mit höherer Nummer bauen. Zurück gehen nur Seite
+und Server. Nennt `welcome` kein `accounts: true`, arbeitet das Programm mit
+ihnen so zusammen:
+
+- Nachrichten und Aufgaben der früheren Seite brauchen kein Kontomerkmal. Nennt
+  eine Seite Konten, müssen es weiter die angemeldeten sein.
+- Full Auto ruht in jedem Chat, auch in geplanten Aufgaben und in Aufgaben eines
+  Projektchats (`runs.mjs rest`). Die Seite zeigt es als aus, und niemand kann es
+  einschalten. Eine laufende Antwort mit Zugriff auf den ganzen Computer endet,
+  eine im Ordner fragt ab dem nächsten Schritt.
+- Die Bestätigung bleibt als `allowed.rests` im Chat. Mit dem nächsten Server,
+  der `accounts: true` nennt, gilt sie wieder, außer sie wurde inzwischen am
+  Computer, am Chat oder mit dem Gerät zurückgenommen.
 
 **Installationsprobe** in `.github/workflows/desktop.yml`: nachts oder mit
 dem Eingabefeld `installation` auf Windows x64 und ARM64 sowie Intel-Mac
@@ -6796,9 +7091,9 @@ geprüft sind Claude Code 2.1.355 und Codex 0.179.0, Linux und Windows noch nich
 
 Ist eine Antwort fertig, fehlgeschlagen oder wartet sie auf den Nutzer, erfährt er es auf
 seinen Geräten auch bei geschlossener Seite (`docs/codebase-map.md`, „Mitteilungen“). Das
-Programm sagt dafür `news {chat, kind, question?}`: die Kennung des Chats (32 hex) und `done`,
+Programm sagt dafür `news {chat, kind, question?, left?}`: die Kennung des Chats (32 hex) und `done`,
 `waiting`, `failed` oder `over` (die Rückfrage ist beantwortet, ihre Mitteilung geht weg; ältere
-Server übergehen es). Kein Titel, kein Wort aus dem Chat. Der Server macht daraus
+Server übergehen es). `left: true` neben `done` heißt: Änderungen dieses Chats oder seiner Aufgaben warten auf den Klick der Person. Ältere Server und Worker sagen dann nur „fertig“. Kein Titel, kein Wort aus dem Chat. Der Server macht daraus
 `pc_<device_id>_<chat>`, schickt es an die Geräte des Kontos und behält nichts, auch nicht
 im Log. Unlesbares übergeht er, mehr als 120 je Minute auch.
 
@@ -6829,11 +7124,18 @@ im Log. Unlesbares übergeht er, mehr als 120 je Minute auch.
   Frage steht noch offen, die Antwort hat noch niemand gesehen). Dasselbe gilt für das, was
   gleich nach dem Start geschieht. Ist der Computer aus, kommt nichts.
 
-**Eine Aufgabe für das eigene Abo** hat vier Arten mehr, alle mit leerem `chat`: `off` (sie wurde von selbst
+**Eine Aufgabe für das eigene Abo** hat fünf Arten mehr, alle mit leerem `chat`: `off` (sie wurde von selbst
 abgeschaltet, mehrere zugleich sind eine Meldung), `missed` (eine einmalige lief nicht), `undecided` und `goes_on`
-(sie lief nicht, weil in ihrem Chat [etwas offen ist](#was-von-selbst-beginnt)). Trägt `welcome` `planned_news: true`, kommt `task: {run, mail, telegram}` mit: `run` macht
+(sie lief nicht, weil in ihrem Chat [etwas offen ist](#was-von-selbst-beginnt)) und `helper` (ein Helfer fehlte, weil sein
+Konto für die Aufgabe nicht bestätigt ist; einmal statt der Meldung des Laufs). Trägt `welcome` `planned_news: true`, kommt `task: {run, mail, telegram}` mit: `run` macht
 aus einer wiederholten Meldung keine zweite, die beiden Schalter sagen, ob sie auch als E-Mail und
-bei Telegram ankommen soll. `app/services/planned_news.py` legt dafür Versandaufträge in die Outbox,
+bei Telegram ankommen soll. Bei `failed` kann `task.reason` den Grund ergänzen.
+`model_unavailable` verweist zur Modellwahl unter „Geplant“, `signed_out` zur
+Claude-Anmeldung am Computer. Die Übergabe zählt, sobald die Verbindung
+die Meldung annimmt. Sie bestätigt keinen Empfang auf einem Endgerät.
+Modellname, Aufgabentext und Antwort bleiben auf dem
+Rechner. Ältere Server erkennen den fehlgeschlagenen Lauf. Ältere Web-Push-Worker
+erhalten dafür `missed`. `app/services/planned_news.py` legt dafür Versandaufträge in die Outbox,
 höchstens 100 am Tag je Konto. Die Nachricht nennt den Computer, was geschah, und den Link zum
 Chat, nicht den Auftrag und nicht die Antwort: Beide bleiben auf dem Computer. Hat das Konto alle Mails
 abgeschaltet (`watch_emails`), verwirft der Server die Mail vor dem Versand; der Computer weiß davon nichts und
@@ -7127,7 +7429,7 @@ Versionsnummer gebildet. Keine Protokolle, Namen, IDs des Rechners, Pfade oder O
 - Einstellungen › Verbindungen hat je Computer die Zeile „Skills und Werkzeuge“, sobald dort etwas
   eingerichtet ist und der ganze Computer erlaubt ist (`connect-approve.js`, Daten aus `connect-tools.js`). Ausschalten wirkt
   sofort, Einschalten fragt am Computer. Im Eingabefeld ruft `/name` einen eingeschalteten Skill auf.
-- Bei der Claude-Anmeldung nutzt die Anleitung den vom Computer gemeldeten
+- Für die Claude-Anmeldung per Klick wählt der Rechner den Befehl selbst. Die Ersatzzeile nutzt den gemeldeten
   absoluten Programmpfad aus `path` in einfachen Anführungszeichen. Ohne Pfad zeigt sie unter Windows `& "$HOME/.local/bin/claude.exe" auth login`,
   sonst `~/.local/bin/claude auth login`. Nach der Anmeldung aktualisiert sich der Stand von selbst.
 - Suche, Archiv, Mehrfachauswahl, Download, „In neuem Chat weitermachen“, der Stift an einer
@@ -7554,8 +7856,8 @@ sie in `usage_history/<Anbieter>.jsonl`. Die Chatordner durchsucht es nur im gek
 `POST /usage/history {timezone}` antwortet sofort und startet das Lesen ausschließlich für freigegebene Quellen.
 
     {plans, suspended?, revision, now?, today?, since?,
-     hours:    [[Zeit in ms, Abo, Modell, consens, long, fast, …Tokens, Anfragen]],   letzte 24 Stunden
-     days:     [["2026-12-26", Abo, Modell, consens, long, fast, …Tokens, Anfragen]], bis 90 Tage in `timezone`
+     hours:    [[Zeit in ms, Abo, Modell, consens, long, fast, …Tokens, Anfragen, 1M?]],   letzte 24 Stunden
+     days:     [["2026-12-26", Abo, Modell, consens, long, fast, …Tokens, Anfragen, 1M?]], bis 90 Tage in `timezone`
      sessions: [[1|7|30|90, Abo, consens, Anzahl]],
      skipped?: [[Stunde in ms oder null, Abo, Anzahl]],
      reading?: {done, total, from}, paused?: true}
@@ -7569,6 +7871,9 @@ Tage wie für die Kurve und nennt Einträge ohne lesbares Datum (`null`) getrenn
 `Abo` ist 0 (Claude) oder 1 (ChatGPT), `consens` 1 für Chats von consens. Die fünf Tokenzahlen sind neue
 Eingabe, aus dem Cache gelesen, für 5 Minuten geschrieben, für 1 Stunde geschrieben, Ausgabe.
 `long` ist 1 ab 100.000 und 2 ab 272.000 Tokens Eingabe je Anfrage, weil manche Preise daran hängen.
+Nur bei einer ausdrücklich mit `[1m]` gemeldeten Claude-Kennung steht hinter der Anzahl der
+Anfragen eine 1. Die Seite trennt diese Zeilen nach Kontextfenster. Der Preis gehört zur selben
+Modellkennung wie auf älteren Seiten. Bereits zusammengezählte Werte bleiben zusammen.
 `reading` zählt Bytes. **Mehr als diese Summen verlässt den Rechner nie**, und das Log nennt bei einem
 Fehler nur Schritt und Code. Die Seite fragt nur Programme mit `usage: 2` oder höher in `hello`.
 Der Server sperrt `POST /usage/spent`, damit ältere Seiten keinen unbeschränkten Scan starten.
@@ -7660,9 +7965,16 @@ mehreren bereiten Abos ohne ausdrückliche Wahl fragt der Dialog nach. Ist das
 Abo leer, zählt das späteste erschöpfte Zeitfenster, sonst `resets_at` des
 Anbieters in Millisekunden. Ein anderes Abo braucht einen Klick. Eine leere
 Modellliste lässt sich neu laden. Beim ChatGPT-Kontowechsel startet die Seite
-nur die Anmeldung. Ab `installs: 4` zeigt sie das bisherige Konto im Dialog und beim Schreiben.
-„Wechsel abbrechen“, Schließen und Neuladen beenden den eigenen Versuch. Beim Neuladen hilft die
-in diesem Tab gemerkte Kennung, falls die Anfrage beim Verlassen verloren ging. Das Schließen des
+nur die Anmeldung. Ab `installs: 4` mit `sign_in_check: 1` zeigt sie das bisherige Konto im Dialog und beim Schreiben.
+„Im Chat weiterschreiben“ schließt nur den Dialog. „Wechsel abbrechen“, × und Neuladen des
+startenden Tabs fordern den Abbruch an. Bis zur Bestätigung bleibt die Kennung erhalten. Beim Neuladen hilft die
+in diesem Tab gemerkte Kennung, falls die Anfrage beim Verlassen verloren ging. Das gilt auch
+für die erste Anmeldung. Die Web Locks API trennt den startenden Tab von seiner Kopie.
+Eine neue `instance` beendet die Warteansicht. Ein verspäteter Start mit der alten Kennung
+wird verworfen. Ohne Kontakt zum Computer ist keine Bestätigung möglich. Der alte
+Aufruf ohne Versuchskennung kann ab `installs: 4` kein bestehendes Konto wechseln. Dazu die
+Seite neu laden. Bei Stufe 3 ist ein Wechsel möglich, währenddessen kann das Senden gesperrt
+sein. Stufe 2 sowie Stufe 4 ohne örtliche Prüfung erfordern ein Update oder vorherige Abmeldung. Das Schließen des
 OpenAI-Tabs kann der Rechner nicht erkennen. Das bisherige Konto bleibt ohne Wartezeit nutzbar.
 Laufende ChatGPT-Arbeit sperrt den Wechsel beim Start und nochmals unmittelbar vor dem Speichern. Nach einem erfolglosen Wechsel
 zeigen Einstellungen und Einrichtung das bisherige Konto. Der Dialog bietet

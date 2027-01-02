@@ -39,7 +39,7 @@ words: Projektchat, coordinator, Koordinator, orchestrate, distribute tasks, Auf
 needs: own_plans
 The first message on a project page starts a project chat with a model of your own plan, a connected computer running current consens, and either a folder or whole-computer access. Without a folder, give the path. Otherwise an ordinary chat starts.
 
-The project chat reads the project, writes in its own folder and assigns changes to other chats. It can run commands only inside a sandbox. At the folder button, [[Full auto]] covers commands and addresses for it and its tasks. Switching it off also applies to tasks you have not taken over. Merging needs separate approval.
+The project chat reads the project and writes in its own folder. Only Claude on a Mac with a sandbox runs commands there. ChatGPT can read known text files and search cached web results. Claude on Windows and Linux has no command line here. Under (+) → [[Full Auto]] you can change whether it and its tasks ask about web addresses and commands, even before the first message. A merge always needs your approval.
 
 The speech bubble ([[Open project chat]]) at the top opens it. A dot marks a new answer. [[Back to project]] at its top left, on a phone the arrow, returns to your place on the project page. Sending a message there opens the project chat. In a wide window [[Projects]] stands there and leads to all.
 
@@ -50,15 +50,15 @@ You can write to or stop each task. Each message can start up to {{ project_chat
 ## How the tasks of a project work together {#project-tasks}
 words: Kopie, own copy, working copy, merge, zusammenführen, übernehmen, taken over, Konflikt, conflict, wait for the folder, wartet auf den Ordner, parallel tasks, Prüfer im Projektchat, reviewer, one voice, report, Prüfbericht, Nachrichten zwischen Chats, Zustellung, vorgemerkt, Wartezeit, Statusantwort, Auskunft, message delivery, full report
 needs: own_plans
-Each task usually has its own worktree, without Git or with submodules a copy. Those that need the project folder take turns. Ask the project chat why a task waits. It knows if the folder is busy, memory is low, [[Go easy on this computer]] limits parallel work or the provider is busy. Automatic reports from tasks leave Claude’s current commands running.
+Tasks start in copies. With [[Full Auto]] their commands can still reach the originals. In the project chat, (+) → [[Full Auto]] → [[Allow direct changes]] lets tasks and existing chats work there, in turns. Ask the project chat about delays due to memory, a busy folder or provider, or [[Go easy on this computer]].
 
-With Git, ask the project chat to apply the work or use [[Chat details]] → [[Review changes]] → [[Bring into the project]] in the task’s chat. For a copy, select its pending files there. Without Git, consens applies project manager tasks automatically. Undo this in the task’s chat. If two tasks changed the same lines, consens asks the task to combine both.
+With Git, ask the project chat to apply the work or use [[Chat details]] → [[Review changes]] → [[Bring into the project]] in the task’s chat. Without Git, compatible changes apply automatically only if direct changes stayed on from the start. Undo them in the task’s chat. Otherwise a finished task says [[Changes waiting]] on the project’s tile and page, under [[Tasks]] and in the project chat. A click opens its files: choose [[Bring into the project]] or [[Discard the copy]].
 
 Chats on the same computer can send each other messages. Open the step to see text and times. [[Queued for delivery]] means the message is saved. [[Answer started]] means the receiving chat has left the queue. [[Delivered]] means its model received the message. Waiting time is separate from work.
 
 A task can start an answer. An information-only update goes to the running answer or waits for the next one without starting it. Tasks still send their results to the project chat automatically. In a report, [[Open the original answer]] shows the full text.
 
-In the project chat only one voice speaks: what it says while its tasks still work is not reviewed, and of the review of the result only the line above the answer says how it ended. Open that line to read the report.
+Reviews cover the final project answer. Open the line above it to read the report. Messages while tasks run go without review.
 
 ## Move chats into or out of a project {#move-to-project}
 words: verschieben, move chat, add to project, remove from project, zuordnen, herausnehmen, Chat ins Projekt, drag, mehrere verschieben, in den Ordner legen, Gespräch in Ordner schieben, put a chat into a folder, einsortieren, falscher Ordner, aus dem Ordner raus

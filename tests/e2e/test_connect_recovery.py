@@ -41,7 +41,7 @@ def test_switch_request_lost_before_reaching_computer(browser, phase4_server):
         settings = page.locator("#ownPlansSettings")
         settings.get_by_role("button", name=re.compile("ChatGPT")).click()
         settings.get_by_role("button", name="Anderes Konto verwenden").click()
-        page.locator("dialog[open]").last.get_by_role("button", name="Weiter").click()
+        page.locator("dialog[open]").last.get_by_role("button", name="Bei OpenAI anmelden").click()
         dialog = page.locator("#connectDialog")
         expect(dialog).to_have_attribute("data-view", "switchFailed")
         page.reload()

@@ -1137,7 +1137,7 @@ Prüfungen und bewusst angeforderte vollständige Regressionen:
 | Push auf `main`, PR geöffnet/aktualisiert/wieder geöffnet | Python und JavaScript/Build, `dependency-audit`; keine Browser-/Emulator- oder Windows-Suite |
 | Geplant um 19:17 UTC auf `main` | `browser-and-rules` (in sechs parallelen Jobs), `windows-entry-points` und `dependency-audit` |
 | „Run workflow“ → `quick` (Standard) | Python und JavaScript/Build, `dependency-audit` |
-| „Run workflow“ → einzelne Suite | Nur `backend`, `frontend`, `browser-and-rules`, `windows-entry-points`, `dependency-audit` oder `ios` |
+| „Run workflow“ → einzelne Suite | Nur `backend`, `frontend`, `browser-and-rules`, `windows-entry-points`, `claude-window`, `dependency-audit` oder `ios` |
 | „Run workflow“ → `browser-files` | Nur die Browser-Dateien aus dem Feld `files`, in einem Job ([Einzelne Browser-Dateien auf GitHub](#einzelne-browser-dateien-auf-github)) |
 | „Run workflow“ → `full` | Alle vier Testgruppen, `ios` und `dependency-audit` |
 
@@ -1174,6 +1174,18 @@ unserem Seitenskript von einer https-Seite zum lokalen Empfänger und zurück. E
 `http://127.0.0.1` darf mehr als consens.io und beweist das nicht.
 Nur der lokale Befehl in `docs/connect.md` („Verteilung“) braucht persönliche
 Zugangsdaten. Sein GitHub-Lauf prüft `--check --release` und bleibt ein Testbau.
+
+Für den sichtbaren Start von Claude Code prüft `gh workflow run tests.yml --ref <branch> -f suite=claude-window`
+gezielt die Konsolen auf Windows Server 2025 x64 und Windows 11 ARM64. Der Platzhalter in
+`tests/connect/claude_console.mjs` läuft im echten Terminal, auch bei einem Start aus einem Prozess
+ohne Terminal. Er prüft die Argumente, alle drei Terminalanschlüsse, das Benutzerprofil und das
+Aufräumen. Auf einem Mac öffnet `node tests/connect/claude_console.mjs` dafür zweimal kurz Terminal.
+Mit `manual` als Argument prüft eine Eingabetaste im Testfenster den manuellen Weg, `error` zeigt
+einen Speicherfehler und `cancel` bricht einen laufenden Versuch ab. Es wird kein Abo benötigt.
+Für eine isolierte Prüfung der Mac-Startdatei in einem vorhandenen Testterminal dient
+`node tests/connect/claude_console.mjs success pty` (auch mit `manual`, `error` oder `cancel`).
+Die Windows-Jobs prüfen auch die Rechte von Ordner und Startdaten. Die Sichtbarkeit auf
+dem Desktop und die Prüfung des Sperrbildschirms bleiben eigene manuelle Schritte.
 
 Für die Ersteinrichtung unter Windows läuft in diesem Workflow jede Nacht der Job
 `windows-plans` auf Windows Server 2025 x64 und Windows 11 ARM64. Einzeln starten

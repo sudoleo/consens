@@ -212,6 +212,17 @@ describe('a conversation that goes on with a model of the other side', () => {
     expect(App.chatHandoff.carry).not.toHaveBeenCalled();
   });
 
+  it('keeps the registration from Retry even when refreshing the plans changes it', async () => {
+    const { w } = await opened({}, { status: 'failed', agent_failure: { code: 'provider_error' } });
+    const { App } = w;
+    let shown = ['first'];
+    App.connect = { ...App.connect, fresh: () => shown[0] === 'second', devices: () => shown,
+      load: async () => { shown = ['second']; return true; }, signIn: (_, list = shown) => list[0] };
+    App.agentChat.act('retry');
+    await vi.waitFor(() => expect(w.streamSSERequest).toHaveBeenCalledOnce());
+    expect(w.streamSSERequest.mock.calls[0][1].sign_in).toBe('first');
+  });
+
   it('stops after one attempt when the plan refresh fails and lets the person retry', async () => {
     const { w } = await opened({}, { status: 'failed', agent_failure: { code: 'provider_error' } });
     const { App } = w;
@@ -853,7 +864,7 @@ describe('a message on the own plan', () => {
     field.value = 'And the rent?';
     w.App.agentChat.steer();
     await vi.waitFor(() => expect(notes).toHaveLength(1));
-    expect(notes[0]).toEqual({ text: 'And the rent?', note_id: expect.stringMatching(/^[0-9a-f]{12}$/) });
+    expect(notes[0]).toEqual({ sign_in: '.', text: 'And the rent?', note_id: expect.stringMatching(/^[0-9a-f]{12}$/) });
     end();
     await running;
     await vi.waitFor(() => expect(field.value).toBe('And the rent?'));
@@ -1094,12 +1105,12 @@ describe('a message on the own plan', () => {
   });
 
   // Switching it on is the answer (connect-access.js autoAt): nothing goes to the question itself.
-  it('answers a question by switching on Full auto, and keeps it where that did not work', async () => {
+  it('answers a question by switching on Full Auto, and keeps it where that did not work', async () => {
     const { w, d, send } = await boot({ access: ['connect-key', 'connect-access'] });
     const host = d.createElement('div'); host.id = 'agentHold'; host.hidden = true;
     d.getElementById('questionInput').before(host);
     const sent = vi.fn(async () => new Response('{"status":"decided"}'));
-    const autoAt = vi.fn().mockResolvedValueOnce('Full auto couldn’t be changed. Try again.').mockResolvedValueOnce('');
+    const autoAt = vi.fn().mockResolvedValueOnce('Full Auto couldn’t be changed. Try again.').mockResolvedValueOnce('');
     w.App.connectAccess = { ...w.App.connectAccess, autoAt };
     w.App.connectKey = { ...w.App.connectKey, sent };
     const hold = { id: 'b00000000001', at: new Date().toISOString(), timeout_seconds: 43200, kind: 'access', proof: true, auto: true,
@@ -1114,9 +1125,9 @@ describe('a message on the own plan', () => {
     const running = send('Read the page');
     await vi.waitFor(() => expect(host.querySelector('.agent-hold-card')).not.toBeNull());
     await vi.waitFor(() => expect(host.querySelector('[data-settling]')).toBeNull());
-    const press = () => [...host.querySelectorAll('button')].find(button => button.textContent === 'Turn on Full auto for this chat').click();
+    const press = () => [...host.querySelectorAll('button')].find(button => button.textContent === 'Turn on Full Auto for this chat').click();
     press();
-    await vi.waitFor(() => expect(host.textContent).toContain('Full auto couldn’t be changed. Try again.'));
+    await vi.waitFor(() => expect(host.textContent).toContain('Full Auto couldn’t be changed. Try again.'));
     press();
     await vi.waitFor(() => expect(host.querySelector('.agent-hold-card')).toBeNull());
     expect(autoAt.mock.calls).toEqual(Array(2).fill([DEVICE, expect.stringMatching(/./), 'claude']));
@@ -1188,6 +1199,107 @@ describe('a message on the own plan', () => {
     expect(rows()).toEqual(['A']);
     expect(w.streamSSERequest).toHaveBeenCalledOnce();
     expect(w.streamSSERequest.mock.calls[0][1]).toMatchObject({ question: 'C', own_copy: true });
+  });
+
+  // The computer refuses words without the accounts they were written under (connect/api.mjs bound).
+  describe('on a computer with signed-in plans', () => {
+    const id = `pc_${DEVICE}_${CHAT}`, OWN = `.${'2'.repeat(24)}`;
+    const claude = { ...DEVICES[0].providers.claude, subscription: '2'.repeat(24) };
+    const start = more => boot({ devices: [{ ...DEVICES[0], providers: { claude } }], ...more });
+    const show = (w, currentTurn) => w.App.runRegistry.showSavedView({ bookmarkId: id }, { chatId: id, bookmarkId: id, executionMode: 'agent', historyTurns: [],
+      currentTurn: { id: 't1', status: 'completed', execution_mode: 'agent', question: 'Q', assistant_response: 'A', ...currentTurn } });
+    const sent = w => w.streamSSERequest.mock.calls.map(([, payload]) => [payload.question, payload.sign_in]);
+    // An answer that is being written, and what it is told on the way.
+    async function writing(all) {
+      const notes = [], fetched = all.w.fetch.getMockImplementation();
+      all.w.fetch.mockImplementation((url, options) => {
+        if (!String(url).endsWith('/notes')) return fetched(url, options);
+        notes.push(JSON.parse(options.body));
+        return Promise.resolve(new Response(JSON.stringify({ status: 'added' })));
+      });
+      let begun;
+      all.w.streamSSERequest.mockImplementationOnce((url, payload, signal, handlers) => {
+        handlers.activity.receive({ version: 1, step_id: 'completion:0', id: 'completion:0/status', kind: 'status', status: 'working', text: 'Working' });
+        begun = true;
+        return new Promise(() => {});
+      });
+      all.send('What does the lease say?');
+      await vi.waitFor(() => expect(begun).toBe(true));
+      return notes;
+    }
+
+    it('names them with an answer to an open question and with a reaction to a finished answer', async () => {
+      const { w } = await start();
+      show(w);
+      await w.App.agentChat.answer('Blue', ['q1']);
+      await vi.waitFor(() => expect(sent(w)).toEqual([['Blue', OWN]]));
+      show(w, { id: 't2' });
+      await w.App.agentChat.tell('Go on like that.');
+      await vi.waitFor(() => expect(sent(w)[1]).toEqual(['Go on like that.', OWN]));
+    });
+
+    it('names them with an answer and a reaction that reach an answer on its way', async () => {
+      const all = await start({ access: ['reactions'] }), notes = await writing(all);
+      await all.w.App.agentChat.answer('Blue', ['q1']);
+      await all.w.App.agentChat.react('The tests pass.', '\u{1F44D}');
+      await vi.waitFor(() => expect(notes).toHaveLength(2));
+      expect(notes.map(note => note.sign_in)).toEqual([OWN, OWN]);
+    });
+
+    // It goes on with the answer's end, on the computer its model was picked for (moving).
+    it.each([true, false])('names them with a message that waits at consens for the plan (picked before it: %s)', async first => {
+      const all = await start({ devices: [{ ...DEVICES[0], carried: 1, providers: { claude } }] }), { w, d, field } = all;
+      const pick = value => { const select = d.getElementById('agentModelDropdown'); select.value = value; select.dispatchEvent(new w.Event('change', { bubbles: true })); };
+      const marks = () => w.App.runRegistry.visible().metadata.queue.map(item => item.sign_in);
+      pick('x');
+      const notes = await writing(all);
+      if (first) pick(`${PICK.model_id}#${DEVICE}`);
+      field.value = 'And the rent?';
+      w.App.agentChat.steer({ afterAnswer: !first });
+      if (!first) {
+        await vi.waitFor(() => expect(marks()).toEqual([undefined]));
+        pick(`${PICK.model_id}#${DEVICE}`);
+      }
+      await vi.waitFor(() => expect(marks()).toEqual([OWN]));
+      pick('x');
+      expect(marks()).toEqual([undefined]);
+      expect(notes).toEqual([]);
+    });
+
+    it('keeps those of a message that waited when the answer was stopped', async () => {
+      const all = await start(), { w, d, field } = all, notes = await writing(all);
+      field.value = 'And the rent?';
+      w.App.agentChat.steer();
+      await vi.waitFor(() => expect(notes).toHaveLength(1));
+      w.App.runRegistry.cancel(w.App.runRegistry.visible().runId);
+      // Somebody signs in anew on the computer before the message goes out.
+      w.App.connect.signIn = () => 'reg2.max2';
+      const resume = () => [...d.querySelectorAll('#agentQueue button')].find(item => item.textContent === 'Resume');
+      await vi.waitFor(() => expect(resume()).toBeTruthy());
+      show(w, { status: 'cancelled' });
+      await vi.waitFor(() => expect(resume()).toBeTruthy());
+      resume().click();
+      await vi.waitFor(() => expect(sent(w)[1]).toEqual(['And the rent?', OWN]));
+    });
+
+    it('sends a paused message under those it was written under, and one that an interrupted answer left under those of the click', async () => {
+      const { w, d } = await start({ before(w) {
+        w.sessionStorage.setItem('consensio.pausedMessages.v1', JSON.stringify({ uid: 'owner', chats: [[id, [{ noteId: 'n1', text: 'A', sign_in: 'reg0.max0' }], id]] }));
+      } });
+      show(w, { status: 'failed', agent_failure: { code: 'interrupted', plan: 'claude' }, unread_notes: [{ id: 'n2', text: 'B' }] });
+      const button = words => [...d.querySelectorAll('#agentQueue button')].find(item => item.textContent === words);
+      await vi.waitFor(() => expect(button('Resume all')).toBeTruthy());
+      button('Resume all').click();
+      await vi.waitFor(() => expect(sent(w)).toEqual([['A', 'reg0.max0'], ['B', OWN]]));
+    });
+
+    it('names them too when a new message releases what an interrupted answer left', async () => {
+      const { w, d, send } = await start();
+      show(w, { status: 'failed', agent_failure: { code: 'interrupted', plan: 'claude' }, unread_notes: [{ id: 'n2', text: 'B' }] });
+      await vi.waitFor(() => expect(d.getElementById('agentQueue').textContent).toContain('B'));
+      await send('New');
+      await vi.waitFor(() => expect(sent(w)).toEqual([['New', OWN], ['B', OWN]]));
+    });
   });
 
   // After a crash of the program, and on a second device: the saved turn

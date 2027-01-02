@@ -528,7 +528,7 @@ test("an installer line keeps the same account and switches only after an explic
       return answers.shift() ?? null;
     },
   });
-  const worker = await listen(paths, { status: () => ({ device: old.id, online: true }) });
+  const worker = await listen(paths, { status: () => ({ pid: 3, device: old.id, online: true }) });
   try {
     assert.equal(await line(), 0);
     assert.equal(repairs.mock.callCount(), 1);
@@ -643,11 +643,11 @@ test("only a fresh online worker of the paired device confirms the switch", asyn
 });
 
 test("a repaired installation can start its verified previous version for the new account", {
-  skip: !fs.existsSync("static/connect/consens-connect-1.17.17.mjs"),
+  skip: !fs.existsSync("static/connect/consens-connect-1.17.20.mjs"),
 }, async t => {
   const { paths, lines, run } = await switchInstaller(t, "process.exit(1)", async function () {
     const home = path.dirname(paths.home);
-    const child = spawn(process.execPath, ["static/connect/consens-connect-1.17.17.mjs", "work"], {
+    const child = spawn(process.execPath, ["static/connect/consens-connect-1.17.20.mjs", "work"], {
       env: { HOME: home, USERPROFILE: home, CONSENS_HOME: paths.home, CONSENS_FILES: paths.files, PATH: "" },
       stdio: "ignore",
     });

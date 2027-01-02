@@ -86,7 +86,7 @@ for (const access of ["own", "folder"]) {
       const events = lines.filter((line) => line.startsWith("{")).map((line) => JSON.parse(line));
       for (const { type, request, request_id } of events) {
         if (type === "control_request" && request.subtype === "can_use_tool") {
-          const said = await claudePermission(request, { access, commands: "contained", folder: workspace, there: () => true, hold: () => assert.fail("nobody is asked") });
+          const said = await claudePermission(request, { access, commands: "contained", folder: workspace, reads: [pictures], there: () => true, hold: () => assert.fail("nobody is asked") });
           send({ type: "control_response", response: { subtype: "success", request_id, response: said } });
         }
       }

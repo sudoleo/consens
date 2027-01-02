@@ -54,7 +54,7 @@ function boot(base, mac, { bus = [], access = 1, uid = "u1", scripts = [] } = {}
       postMessage(data) { bus.filter(other => other !== this).forEach(other => setTimeout(() => other.onmessage?.({ data: structuredClone(data) }))); }
     };
     window.auth = { currentUser: { uid, getIdToken: async () => "token" } };
-    const device = () => ({ id: "mac", name: "MacBook", online: mac.online, access });
+    const device = () => ({ id: "mac", name: "MacBook", online: mac.online, providers: mac.providers, access });
     const chat = id => (/^pc_mac_[0-9a-f]{32}$/.test(id || "") ? { device: "mac", chat: id.slice(7) } : null);
     window.App = {
       authState: { known: true, get uid() { return state.uid; }, get generation() { return state.generation; } },
@@ -161,9 +161,21 @@ describe("App.connectOutbox", () => {
     }
   });
 
-  it("waits through a reload and goes out once when the computer is back", async () => {
+  it("names no account for a message that an earlier page kept without one", async () => {
     const base = database(), mac = computer();
     expect(await boot(base, mac).outbox.put(CHAT, message())).toBe(true);
+    await settle();
+    mac.online = true;
+    const page = boot(base, mac);
+    page.tell({ account: true });
+    await settle(120);
+    expect(mac.begun[0].sign_in).toBe(".");
+  });
+
+  it("waits through a reload and goes out once when the computer is back", async () => {
+    const base = database(), mac = computer();
+    const sign_in = `${"a".repeat(24)}.${"c".repeat(24)}`;
+    expect(await boot(base, mac).outbox.put(CHAT, message(undefined, { sign_in }))).toBe(true);
     await settle();
     expect(mac.asked).toEqual([]);
     const page = boot(base, mac);
@@ -176,7 +188,7 @@ describe("App.connectOutbox", () => {
     page.tell();
     await settle();
     expect(mac.asked.length).toBe(1);
-    expect(mac.begun[0]).toMatchObject({ question: "And in winter?", model_id: "plan:claude:sonnet", project: { id: "", access: "own" } });
+    expect(mac.begun[0]).toMatchObject({ sign_in, question: "And in winter?", model_id: "plan:claude:sonnet", project: { id: "", access: "own" } });
     expect(page.row()).toBeNull();
     expect(base.records.size).toBe(0);
     expect(page.seen.followed).toEqual([expect.objectContaining({ chatId: CHAT, after: true })]);
@@ -632,6 +644,15 @@ describe("App.connectOutbox", () => {
     await vi.waitFor(() => expect(next.row()).toMatchObject({ text: "Go", editable: true, label: "Not sent" }));
     expect(mac.files).toEqual([]);
     expect(mac.asked).toEqual([]);
+  });
+
+  it("retains the role of a project waiting for its first message", async () => {
+    const mac = computer(), page = boot(database(), mac);
+    const project = { id: "a1b2c3d4e5f6", access: "folder", auto: false };
+    await page.outbox.put(CHAT, message("Go", { project, coordinates: true }));
+    Object.assign(mac, { online: true, project });
+    page.tell();
+    await vi.waitFor(() => expect(mac.begun[0]).toMatchObject({ project, coordinates: true }));
   });
 
   it("still leaves it to the computer where the chat works, once the message goes out", async () => {
@@ -1178,6 +1199,7 @@ describe("App.connectOutbox without network", () => {
     await back(page, mac);
     expect(page.row("")).toMatchObject({ editable: false });
     await back(page, mac);
+    await vi.waitFor(() => expect(page.seen.begun).toHaveLength(1));
     expect(mac.made).toEqual([{ title: "Hello", execution_mode: "agent", mcp_servers: ["m1"] }]);
     expect([mac.files.length, mac.begun.length]).toEqual([1, 1]);
     expect(page.seen.begun).toEqual([expect.objectContaining({ id: HERE, bookmark: "b_1", title: "Hello" })]);
@@ -1188,9 +1210,19 @@ describe("App.connectOutbox without network", () => {
     const mac = Object.assign(away(), { online: true }), page = boot(database(), mac), folder = { id: "a00000000001", access: "folder" };
     await page.outbox.put("", message("Hello", { device: "mac", project: folder }));
     await back(page, mac);
+    await vi.waitFor(() => expect(page.seen.begun).toHaveLength(1));
     expect(mac.made).toEqual(["Hello"]);
     expect(mac.begun).toEqual([expect.objectContaining({ question: "Hello", project: folder })]);
     expect(page.seen.begun).toEqual([expect.objectContaining({ id: `pc_mac_${"d".repeat(32)}` })]);
+  });
+
+  it("keeps Full Auto off for the first offline message of a new project chat", async () => {
+    const mac = Object.assign(away(), { online: true }), page = boot(database(), mac);
+    const project = { id: "a00000000001", access: "folder", consent: 2, auto: false };
+    await page.outbox.put("", message("Hello", { device: "mac", project, coordinates: true }));
+    await back(page, mac);
+    await vi.waitFor(() => expect(page.seen.begun).toHaveLength(1));
+    expect(mac.begun).toEqual([expect.objectContaining({ project, coordinates: true })]);
   });
 
   it.each([false, true])("stops a conflicting request at consens, including receipt recovery (%s)", async tried => {
@@ -1451,14 +1483,13 @@ describe("App.connectOutbox with several new chats", () => {
       base.records.clear();
       await page.window.App.deviceStore.area("outbox", { most: 10, days: 7, chars: 30000000, strict: true }).put("new", record);
       page.tell({ account: true });
-      await settle();
-      expect(page.outbox.waiting("")).toEqual([expect.objectContaining({ key: record.id, text: "Old" })]);
+      await vi.waitFor(() => expect(page.outbox.waiting("")).toEqual([expect.objectContaining({ key: record.id, text: "Old" })]));
       // A new one does not touch it.
       await page.outbox.put("", plain("New"));
       expect(page.outbox.waiting("").map(row => row.text)).toEqual(["Old", "New"]);
       await back(mac, page);
+      await vi.waitFor(() => expect(base.records.size).toBe(0));
       expect(mac.begun).toEqual([expect.objectContaining({ ...wanted, client_request_id: record.id }), expect.objectContaining({ question: "New" })]);
-      expect(base.records.size).toBe(0);
     }
   });
 
@@ -1516,7 +1547,7 @@ describe("App.connectOutbox when the conversation moves while it sends", () => {
     // It has not even drawn the row yet.
     await other.outbox.moved(CHAT, ENTRY);
     gate.go();
-    await settle(150);
+    await vi.waitFor(() => expect(other.seen.back).toHaveLength(1));
     expect(mac.asked).toEqual([]);
     expect([page.seen.back, other.seen.back]).toEqual([[], [expect.objectContaining({ id: ENTRY, text: "Later" })]]);
     expect(base.records.size).toBe(0);
@@ -1526,11 +1557,13 @@ describe("App.connectOutbox when the conversation moves while it sends", () => {
     const { base, mac, page, gate } = await under("the list");
     await boot(base, mac).outbox.moved(CHAT, ENTRY);
     gate.go();
-    await settle();
+    // Simulate the other tab's absence only after the sending tab has
+    // finished its transaction and released the message.
+    await vi.waitFor(() => expect([...base.records.values()][0]?.lease).toBe(0));
     expect(page.seen.back).toEqual([]);
     for (const value of base.records.values()) value.moved_at -= 6000;
     page.tell({ account: true });
-    await settle(120);
+    await vi.waitFor(() => expect(page.seen.back).toHaveLength(1));
     expect([mac.asked, page.seen.back]).toEqual([[], [expect.objectContaining({ id: ENTRY, text: "Later" })]]);
   });
 
@@ -1560,4 +1593,17 @@ it.each([null, { source: "other", model_id: "plan:chatgpt:astra" }])("delivers t
   expect(mac.begun).toHaveLength(1);
   expect(mac.begun[0].check ?? null).toEqual(check);
   expect(mac.begun[0].question).toBe("First");
+});
+
+it("waits for a sleeping computer that reported no sign-in to ChatGPT, and goes out once", async () => {
+  const mac = computer();
+  mac.providers = { chatgpt: { state: "ready" } };
+  const page = boot(database(), mac);
+  const refused = [], sign_in = `${"3".repeat(24)}.${"2".repeat(24)}`;
+  expect(await page.outbox.put(CHAT, message("Later", { device: "mac", sign_in }), { refused: words => refused.push(words) })).toBe(true);
+  expect([refused, page.row()?.text]).toEqual([[], "Later"]);
+  mac.online = true;
+  page.tell({ account: true });
+  await settle(120);
+  expect(mac.begun.map(({ question, sign_in: named }) => [question, named])).toEqual([["Later", sign_in]]);
 });

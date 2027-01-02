@@ -8,7 +8,7 @@ import { changedFiles } from "./workspace.mjs";
 
 const rulesOf = (folder) => projectRules(folder).map(({ name, text }) => "Project instructions from " + name + " (the person's instructions come first):\n" + text);
 // Only the auto decision follows the chat when it first binds to its folder.
-const retained = ({ allowed }) => allowed?.auto || allowed?.follow ? { connection: allowed.connection, auto: allowed.auto, follow: allowed.follow } : undefined;
+const retained = ({ allowed }) => allowed?.auto || allowed?.follow || allowed?.rests ? { connection: allowed.connection, auto: allowed.auto, follow: allowed.follow, rests: allowed.rests } : undefined;
 const refused = (reason) => ({ parts: [reason], failed: true });
 const TOOL = {
   name: "work_in_folder",
