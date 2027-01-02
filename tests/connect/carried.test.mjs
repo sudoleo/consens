@@ -250,3 +250,10 @@ test("legacy Claude names without an id lose only the unproven version", () => {
   assert.equal(answerLabel({ label: "Claude Opus 5.6, GPT Test" }), "Claude Opus 5.6, GPT Test");
   assert.equal(answerLabel({ label: "Claude Opus 5.6", answered_model: "claude-opus-5-7" }), "Claude Opus 5.7");
 });
+
+test("a transferred conversation starts with permissions off and retains the project role", async t => {
+  const { server, app, browser } = await granted(t);
+  const { json } = await browser.send(server, "POST /chats/carried", body([said("a")], { coordinates: true, auto_off: true }));
+  const chat = app.store.get(json.chat_id);
+  assert.deepEqual([chat.coordinates, chat.autoOff], [true, true]);
+});

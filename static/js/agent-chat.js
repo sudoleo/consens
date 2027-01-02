@@ -5984,7 +5984,7 @@
     const first = basis?.bookmarkId ? {} : { ...(metadata.chatId ? { chat: metadata.chatId } : {}), ...(projectId ? { project_id: projectId } : {}), ...(mcpServers ? { servers: mcpServers } : {}) };
     if (!(await App.connectOutbox.put(chat, { id: context.requestIdentity, chatReviewers: metadata.chatReviewers, text: context.question, files, model_id, reasoning_effort: reasoning_effort || "default",
       timezone: deviceTimezone(), tried: metadata.requestSent === true && !after, ...(after ? { after, busy: true } : {}), ...first, ...heard(metadata),
-      ...(own ? { check: metadata.check, device: own, project: context.config.planProject, ...App.connectAccess?.asCopy(context.config.ownCopy), ...(context.config.autoWorkspace ? { auto_workspace: true } : {}) } : { body: metadata.asks }),
+      ...(own ? { check: metadata.check, device: own, project: context.config.planProject, coordinates: context.config.coordinates, ...App.connectAccess?.asCopy(context.config.ownCopy), ...(context.config.autoWorkspace ? { auto_workspace: true } : {}) } : { body: metadata.asks }),
       ...(fileIds.length ? { fileIds, meta: metadata.uploadedFiles || context.attachmentMeta } : {}) }))) return false;
     if (!registry.isAuthCurrent(context)) return true;
     // The row over the field has the message now, so the thread is the saved one.
@@ -6176,6 +6176,7 @@
       await App.planProject.ask(guide, { device: own.device_id, files: App.connect.inFiles(home, App.connectAccess?.next()) });
       if (asked() !== clicked) return;
     }
+    const leads = !several.length && (retry ? retry.coordinates === true : !home && (App.chatProjects?.leads?.() === true || App.connectAccess?.coordinates?.()));
     if (waits) {
       // A second click while the first is written down is the same message.
       if (App.attachments?.isImporting?.() || putAside || !stillSelected()) return;
@@ -6189,8 +6190,8 @@
       let refusal = "";
       const stored = await App.connectOutbox.put(home || "", { chatReviewers, text: question, ...heard({ spoken, answers }), files: selected?.payload ?? window.getAttachmentsPayload?.() ?? [], model_id: settings.model_id,
         reasoning_effort: settings.reasoning_effort || "default", timezone: deviceTimezone(), ...(projectId ? { project_id: projectId } : {}),
-        ...(own ? { check, device: own.device_id, project, ...App.connectAccess?.asCopy(App.connectAccess.ownCopy(own.device_id, home || "", project)),
-          ...(project && App.connectAccess?.autoWorkspace?.(own.device_id, home || "", project) ? { auto_workspace: true } : {}) }
+        ...(own ? { check, device: own.device_id, project, ...(leads ? { coordinates: true } : App.connectAccess?.asCopy(App.connectAccess.ownCopy(own.device_id, home || "", project))),
+          ...(!leads && project && App.connectAccess?.autoWorkspace?.(own.device_id, home || "", project) ? { auto_workspace: true } : {}) }
           : { body: askBody({ bookmarkId: basis?.bookmarkId || newBookmark(), settings, reviewerMode, comparisonModels, projectId }), ...(servers ? { servers } : {}) }) },
         { refused: message => { refusal = message; } })
         .finally(() => { putAside = false; });
@@ -6207,7 +6208,7 @@
     const planProject = own ? await App.connectAccess?.forMessage(own.device_id, home || "") : undefined;
     if (asked() !== clicked) return;
     // The project chat reads the folder and works beside it, so it needs no copy.
-    const coordinates = Boolean(planProject) && !several.length && (retry ? retry.coordinates === true : !home && App.chatProjects?.leads?.() === true);
+    const coordinates = Boolean(planProject) && leads;
     const choosePlace = planProject && !coordinates && !App.chatProjects?.handsOut?.(home) && !retry?.resume && !retry?.alone;
     const ownCopy = choosePlace && App.connectAccess.ownCopy(own.device_id, home || "", planProject);
     const autoWorkspace = choosePlace && !ownCopy && !paused && !several.length && following?.text !== draft

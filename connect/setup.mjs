@@ -18,7 +18,7 @@ import { nameOf } from "./names.mjs";
 import { readJson, writeJson } from "./paths.mjs";
 import { childEnv } from "./policy.mjs";
 import { ended, endTree, groupOf, stepBack, system } from "./process.mjs";
-import { sumOf } from "./proof.mjs";
+import { sumOf, visible } from "./proof.mjs";
 import { guard } from "./running.mjs";
 import { withoutSecrets } from "./secrets.mjs";
 
@@ -96,11 +96,26 @@ export class Setups {
     return kept?.connection === this.connection() && Array.isArray(kept.known) ? kept.known : [];
   }
 
-  known(project, command) { return this.kept.includes(sumOf(JSON.stringify([project, command]))); }
+  known(project, command) {
+    const id = sumOf(JSON.stringify([project, command]));
+    return this.kept.some(one => one?.id === id && one.scope === sumOf(project));
+  }
 
   remember(project, command) {
-    const sum = sumOf(JSON.stringify([project, command]));
-    writeJson(this.file, { connection: this.connection(), known: [...this.kept.filter((one) => one !== sum), sum].slice(-MOST_KNOWN) });
+    const id = sumOf(JSON.stringify([project, command]));
+    const entry = { id, scope: sumOf(project), command: visible(withoutSecrets(command)) };
+    this.save([...this.kept.filter(one => one?.id !== id), entry]);
+  }
+
+  list(project, remove) {
+    const scope = sumOf(project);
+    const kept = this.kept.filter(one => one?.scope !== scope || one.id !== remove);
+    if (remove) this.save(kept);
+    return kept.filter(one => one?.scope === scope).map(({ id, command }) => ({ id, command }));
+  }
+
+  save(entries) {
+    writeJson(this.file, { connection: this.connection(), known: entries.filter(one => one?.id).slice(-MOST_KNOWN) });
   }
 
   /** The one at work in this worktree, or how it ended if nobody was told yet. */

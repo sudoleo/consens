@@ -446,7 +446,7 @@ export async function granted(t, { most = "all", ...options } = {}) {
   fs.mkdirSync(project, { recursive: true });
   const setup = await computer(t, { userHome: user, ...options });
   const { app } = setup;
-  app.access.grant(most);
+  app.access.grant(most, undefined, 2);
   assert.equal(await app.access.addFolder(project), "");
   const browser = await (await Browser.make()).approved(app);
   const [folder] = app.access.shown("", {}).folders;

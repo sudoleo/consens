@@ -182,6 +182,8 @@ export class Api {
       ["POST", `/agent/chats/${chat}/projects/([0-9a-f]{16})/stop`, this.stopProject],
       ["POST", "/access/folders/(?<folder>[0-9a-f]{12})/find", this.findFilesIn],
       ["POST", "/access/folders/(?<folder>[0-9a-f]{12})/icon", this.icon],
+      ["POST", "/access/folders/(?<folder>[0-9a-f]{12})/original", this.original],
+      ["POST", "/access/folders/(?<folder>[0-9a-f]{12})/setups", this.setupCommands],
       ["POST", "/access/folders/(?<folder>[0-9a-f]{12})/branches", this.branchesIn],
       ["GET", `/files/${chat}`, this.files],
       ["PUT", `/files/${chat}/([0-9a-f]{32})`, this.upload],
@@ -356,7 +358,7 @@ export class Api {
     const before = publicProject(chat);
     // Another level or folder is for the message to say.
     if (!begins && (place.id !== before.id || place.access !== before.access)) return success({ chat_id: chat.id });
-    const auto = begins && body.project?.auto === true;
+    const auto = place.access !== "own" && begins && body.project?.consent === 2 && body.project?.auto === true;
     const { device, signed } = this.access.enter(asked, { access: place.access, folder: place.id, always: auto || keyed(chat) });
     if (begins) {
       chat ||= this.store.create({});
@@ -367,6 +369,7 @@ export class Api {
         this.store.save({ ...chat, project });
       }
     }
+    if (body.coordinates || chat.coordinates || chat.started_by || chat.isolated) return success({ chat_id: chat.id });
     runs.warmUp(chat.id, { ...model, place, device, auto, signed, check: this.checks.read(body.check, model.provider), suggests: body.suggest_next === true, raises: body.raises === true, timezone: typeof body.timezone === "string" ? body.timezone : "" })
       .catch((error) => this.log("warm_failed", { chat: chat.id, error: error.code || error.name }));
     return success({ chat_id: chat.id });
@@ -605,16 +608,20 @@ export class Api {
     if (chat.twin && chat.twin.id !== current.twin?.id) return refuse(409, "cancelled", "", { recoverable: false });
     const place = side ? { ...OWN, path: "" } : this.access.place(current, body.project);
     // A queued message can outlive the access level its browser last saw.
-    // Omission keeps the usual chat setting. Explicit false is a limit, not a switch.
+    if (!right && (body.project?.auto === true || body.project?.follow_auto === true) && body.project.consent !== 2) {
+      return refuse(409, "access_changed", "", { project: publicProject(current), recoverable: false });
+    }
+    if (!right && body.project?.auto === false && body.project.follow_auto === true) return refuse(409, "access_changed", "", { project: publicProject(current), recoverable: false });
     if (!side && body.project?.auto === false && this.runs.auto(id)) {
       return refuse(409, "access_changed", "", { project: publicProject(current), recoverable: false });
     }
     // Only the computer sees competing writers from every phone and tab at
     // admission. An existing or explicitly requested copy keeps its contract.
     const automatic = body.auto_workspace === true && !right && !side && place.path && !current.twin && !current.apart
-      && !current.temporary && !current.started_by && !current.coordinates && !body.coordinates && !body.own_copy && !body.resume && models.length === 1
+      && !current.temporary && !current.isolated && !current.started_by && !current.coordinates && !body.coordinates && !body.own_copy && !body.resume && models.length === 1
       && this.runs.atWork(place.path) && this.runs.projects.copies.roomy();
-    const apart = automatic ? "automatic" : body.own_copy === true && !current.twin;
+    const copyOnly = place.path && (current.isolated || (current.started_by && !this.runs.projects.direct(current)));
+    const apart = automatic ? "automatic" : (body.own_copy === true || Boolean(copyOnly)) && !current.twin;
     // A branch and an automatic copy keep their destination if copying
     // was interrupted, and so does one that was cleared away and goes on.
     // Only a manual copy needs another explicit request.
@@ -645,7 +652,7 @@ export class Api {
 
     const live = this.runs.start(id, {
       request, question, dictated: body.dictated === true, files, ...models[0], ...(models.length > 1 ? { several: models } : { named: side ? [] : namedModels(body.consens_models), images: !side && body.consens_images === true, memory: !side && body.consens_memory === true, consensChats: !side && body.consens_chats === true, cloud: !side && ["named", true].includes(body.consens_cloud) && body.consens_cloud, schedules: !side && body.schedules === true, raises: !side && body.raises === true, suggests: body.suggest_next === true }), place, device, signed, signedIn, later: right?.fixing || (right?.letters && right.letters[0].kind !== "task") ? null : { check: body.check, signed, round: right?.round || 0, device: key, order: right?.order }, fixing: right?.fixing, letters: right?.letters, tamed: right?.tamed, coordinates, agreed: right?.agreed, answers, balance: right?.balance || picked?.balance, pledged: picked?.who,
-      apart, base, auto: auto ? key : "", follow, autoOff: !right && !side && !current.turn_count && body.project?.auto === false, guide: side ? undefined : guide.guide, page: side || right ? null : pageOf(body), timezone: typeof body.timezone === "string" ? body.timezone : "", resume: body.resume === true && models.length === 1, check: side ? null : this.checks.read(body.check, models[0].provider),
+      apart, base, auto: auto ? key : "", follow, autoOff: !right && !side && body.project?.auto === false, guide: side ? undefined : guide.guide, page: side || right ? null : pageOf(body), timezone: typeof body.timezone === "string" ? body.timezone : "", resume: body.resume === true && models.length === 1, check: side ? null : this.checks.read(body.check, models[0].provider),
     });
     return { status: 200, type: "text/event-stream", stream: live.follow() };
   }
@@ -653,7 +660,7 @@ export class Api {
   /** A page that was open for long says what was so back then. In a chat that has begun it switches nothing on, only keeps it over another folder or level. */
   wantsAuto(id, body) {
     const { turn_count: begun, fresh, autoOff, allowed } = this.store.get(id);
-    if (autoOff || body.project?.auto === false) return false;
+    if (autoOff || body.project?.consent !== 2 || body.project?.auto === false) return false;
     if (body.project?.follow_auto === true) return this.access.fullAuto;
     return body.project?.auto === true && (!begun || Boolean(fresh) || Boolean(allowed?.auto && this.runs.auto(id)));
   }
@@ -1292,21 +1299,36 @@ export class Api {
   folderAuto(asked) {
     const { on } = asked.json;
     if (typeof on !== "boolean") return refuse(422, "invalid_request");
-    if (on) {
-      this.access.admit(asked, { always: true });
-      if (this.access.most !== "folder") return refuse(409, "access_denied");
-      return this.askAccess({ json: { what: "access" } });
-    }
-    this.access.setFolderAuto(false);
+    if (on) return refuse(403, asked.json.proof ? "access_denied" : "proof_required");
+    this.access.turnOff();
     return success({ full_auto: this.access.fullAuto });
+  }
+
+  setupCommands(asked) {
+    this.access.admit(asked, { always: true });
+    const path = this.access.grants("folder") && this.access.path(asked.folder);
+    if (!path || !this.access.usable({ path })) return missing();
+    const { remove } = asked.json;
+    if (remove !== undefined && !/^[0-9a-f]{64}$/.test(remove)) return refuse(422, "invalid_request");
+    return success({ setups: this.runs.setups.list(path, remove) });
+  }
+
+  original(asked) {
+    const { folder, json: { on, consent } } = asked;
+    if (typeof on !== "boolean" || (on && consent !== 2)) return refuse(422, "invalid_request");
+    this.access.setOriginal(folder, on ? this.access.admit(asked, { always: true }) : "");
+    this.runs.enforce();
+    this.hosting.enforce();
+    return success({ original: this.access.original(folder) });
   }
 
   shownAccess({ query }) {
     const key = query.get("key") || "";
     const ways = (id) => Object.fromEntries(LEVELS.map((level) => [level, this.providers.commands(id, level) || "off"]));
-    const window = this.windows?.status || (!this.terminal ? "ready" : "");
+    const shown = this.access.shown(KEY.test(key) ? key : "", Object.fromEntries(PROVIDERS.map((id) => [id, ways(id)])));
+    const window = this.windows?.status || (!this.terminal ? this.access.windowStatus || "ready" : "");
     const local = { retry: this.access.retry, running: this.runs.usingFolders, folder: this.windows?.folderStatus === "terminal" && !this.access.asking ? "ready" : this.windows?.folderStatus };
-    return json(200, { ...(window && { access_window: window, local }), ...this.access.shown(KEY.test(key) ? key : "", Object.fromEntries(PROVIDERS.map((id) => [id, ways(id)]))), folder_icons: true, auto_folder: true, tools: this.extras.shown(), later: { auto: this.later.auto }, easy: { on: this.easy.on }, fast: { on: this.fast.on }, balance: this.balancer.shown(), ...(this.runs.computer?.shown() ? { computer: this.runs.computer.shown() } : {}) });
+    return json(200, { ...(window && { access_window: window, local }), ...shown, folder_icons: true, auto_folder: true, tools: this.extras.shown(), later: { auto: this.later.auto }, easy: { on: this.easy.on }, fast: { on: this.fast.on }, balance: this.balancer.shown(), ...(this.runs.computer?.shown() ? { computer: this.runs.computer.shown() } : {}) });
   }
 
   /** What a person at the computer has to type where no window opens. */
@@ -1381,6 +1403,7 @@ export class Api {
       this.access.place(this.store.get(id), { id: folder, access });
       this.allSigned(id);
       device = this.access.admit(asked, { access, folder, always: true });
+      if (access === "own" || asked.json.consent !== 2) return refuse(409, "access_changed", "", { project: publicProject(this.store.get(id)) });
     }
     this.runs.setAuto(id, on, device);
     return json(200, { project: publicProject(this.store.get(id)) });

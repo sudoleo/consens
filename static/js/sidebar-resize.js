@@ -169,5 +169,5 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount, { once: true });
   else mount();
 
-  App.sidebarResize = { get, set, reset, bounds, DEFAULT_WIDTH, MIN_WIDTH, MAX_WIDTH };
+  App.sidebarResize = { get, set, reset, bounds, MIN_WIDTH, MAX_WIDTH };
 })();

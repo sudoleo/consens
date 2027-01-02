@@ -67,7 +67,7 @@
     };
     // Only the second button can send the command. Keep the keyboard on
     // Cancel so a held key cannot approve both steps.
-    go.addEventListener("click", () => {
+    const confirmChoice = () => {
       const choice = view.choices[picked];
       if (!choice?.confirm || view.busy) return;
       window.show({
@@ -75,12 +75,15 @@
         button: { text: choice.confirm, command: choice.command }, confirming: true,
       });
       document.querySelector(".cancel")?.focus();
-    });
+    };
+    go.addEventListener("click", confirmChoice);
     group.setAttribute("role", "radiogroup");
     if (view.busy) group.inert = true;
     group.addEventListener("click", (event) => {
       const index = all.indexOf(event.target.closest(".choice"));
-      if (index >= 0) pick(index, false);
+      if (index < 0 || view.busy) return;
+      pick(index, false);
+      if (view.access && view.choices[index].confirm) confirmChoice();
     });
     group.addEventListener("keydown", (event) => {
       const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[event.key];
@@ -104,6 +107,7 @@
     const title = view.access && view.confirming && !view.title.endsWith("?") ? view.button.text + "?" : view.title;
     const parts = [
       make("div", "app", drawing("0 0 279 200", { fill: "currentColor" }, MARK)),
+      ...(view.confirming || (view.access && view.quote) ? [make("p", "sender", "consens")] : []),
       make("h1", "", title),
     ];
     if (view.name) parts.push(make("p", "name", view.name));

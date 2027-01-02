@@ -2201,6 +2201,7 @@
   "Kachel für den Home-Bildschirm",
   "Letzte Gespräche direkt auf dem Startbildschirm anzeigen",
   "Ich finde kein Widget in der Auswahl",
+  "Kann ich vom Homescreen aus sofort eine Nachricht schreiben?",
   "Kleines Fenster mit meinen Chats neben der Uhr",
   "Widgets hinzufügen, consens ist nicht dabei",
   "Kann ich mir die App als Minianzeige hinlegen?",
@@ -2631,6 +2632,14 @@
   "How do I choose which plan to start with?",
   "I cannot paste the line into PowerShell"
  ],
+ "claude-version": [
+  "Welche Claude-Version hat mir geantwortet?",
+  "Warum steht bei Claude Opus keine Versionsnummer?",
+  "Was heißt Version unbekannt beim Claude-Modell?",
+  "which Claude version wrote this answer",
+  "why does it say Opus version unknown",
+  "Claude Modellversion wird nicht angezeigt"
+ ],
  "plan-access": [
   "Kann die KI alle meine Dateien auf dem PC lesen?",
   "Zugriff auf bestimmte Verzeichnisse beschränken",
@@ -2649,6 +2658,8 @@
  ],
  "plan-folder": [
   "In welchem Verzeichnis arbeitet der Chat?",
+  "Wie wähle ich auf meinem Laptop zwischen mehreren Projektordnern?",
+  "In welchem Verzeichnis darf die KI auf meinem Rechner arbeiten?",
   "Projektordner auswählen, bevor ich losschreibe",
   "Mein Repo taucht in der Auswahl nicht auf",
   "Mitten im Gespräch auf ein anderes Projekt wechseln",
@@ -2789,8 +2800,8 @@
   "Wie ändere ich Full Auto für nur einen Chat?",
   "Warum fragt der Projektchat nach einer Erlaubnis?",
   "Gilt Ganzer Computer auch für geplante Aufgaben?",
-  "Which chats use my computer's Full auto setting?",
-  "Where is the Full auto switch on this computer?"
+  "Which chats use my computer's Full Auto setting?",
+  "Where is the Full Auto switch on this computer?"
  ],
  "plan-approvals": [
   "Er fragt ständig um Erlaubnis, das nervt",

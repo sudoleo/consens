@@ -6187,8 +6187,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Blatt damit von selbst. „Your question waits for you.“ steht nur, wenn eine Frage wartet.
   Gerendert wird die Seite von `watch-dashboard.js`; `watch.js` stellt dafür
   `window.App.watchUi` bereit (`api` mit Session-Epoch, Fehler aus
-  `App.httpError`; `requestWatchList`/`receiveWatchList`,
-  `requireAccount`, `onWatchPagePath`, `smoothHeight` für den Login-Dialog in
+  `App.httpError`; `requestWatchList`,
+  `requireAccount`, `smoothHeight` für den Login-Dialog in
   `firebase.js`) und ruft `window.App.watchDashboard.render()`.
   **Telegram-Kopplung** (J19, `watch-telegram.js`, kommt mit der Seite): eine Kopplung pro Seite (`connectTelegram`,
   `onTelegramStatus`, `cancelTelegramPairing`), „Waiting for Telegram…“ +
@@ -12262,6 +12262,9 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   **Projektchat** ([Vertrag](connect.md#koordinierender-chat)) liest im Projekt und schreibt in seinem eigenen Ordner.
   `Runs.opened` erlaubt dort nur abgesperrte Claude-Befehle (`confined`). ChatGPT erhält das an das Projekt gebundene
   `read_file`. Änderungen gehen an `start_chat`, `merge_chat` erfordert auch mit Full Auto eine eigene Zustimmung.
+  `Coordination.start` bindet Aufgaben an die Kopie (`isolated`). Die gesonderte Projektfreigabe
+  `Access.setOriginal` gilt ab dem Start der Aufgabe und wird bei der Übernahme erneut geprüft.
+  `Letters.permitted` prüft dieselbe Entscheidung bei Aufträgen an andere Chats im Original.
   Der Einstieg über `leadOf(id)` ist der zuletzt benutzte Chat des Projekts mit
   `coordinates`. Gibt es keinen, beginnt `startLead(id)` einen neuen Chat und merkt ihn vor; `leads()` sagt `agent-chat.js`, ob die nächste
   Nachricht ihn dazu macht (`config.coordinates` → `coordinates: true`). Das gilt nur, solange ein Modell eines Rechners mit der
@@ -14975,7 +14978,7 @@ angeboten wird er nur, solange das Element nutzbar ist. Rechte, Gäste, Handy un
 Compare brauchen deshalb hier keine eigene Regel. Ein neues Feature trägt sich
 mit `App.commands.add({...})` ein und steht damit in Palette, `/`-Menü und
 Kürzelübersicht. Tasten: ⌘/Strg+K Palette, ⇧⌘O neuer Chat, ⇧⌘S Seitenleiste,
-⌘, Einstellungen, ⌘/ Übersicht (`#shortcutsDialog`), ⇧Esc Nachrichtenfeld, ⌥/Alt+↑ und ↓
+⌘, Einstellungen, ⌘/ Übersicht (`#shortcutsDialog`, `shortcuts.js`, `later`: `shortcuts`), ⇧Esc Nachrichtenfeld, ⌥/Alt+↑ und ↓
 voriger und nächster Chat (`App.chatList.openNeighbour`; ⇧⌘[ und ] wechseln im Browser
 den Tab, in einer Nachricht mit Text bewegt ⌥+Pfeil den Cursor), ⌥⇧/Alt+Umschalt+↓ der nächste Chat auf
 einem eigenen Rechner, der wartet (Frage, dann gescheitert, dann ungelesene Antwort; `App.connectTasks.all()`), Esc hält
@@ -16021,6 +16024,7 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   der Uploads. Stimmen bei gleicher Anfragekennung die Inhalte nicht überein, antworten
   Connect und `POST /agent` mit 409 und `request_conflict`. Der Text bleibt zur Bearbeitung
   erhalten. Nur der Tab, der den Eintrag entfernt, meldet die Zustellung.
+  Der erste Auftrag behält `coordinates` und die Einzelwahl auch beim Bearbeiten eines wartenden Entwurfs.
   Nachrichten mit bekannter und unbekannter Zugriffsstufe bleiben getrennt. Fehlt beim
   Schreiben in einem bestehenden Chat die Stufe (etwa nach dem Öffnen einer lokalen Kopie),
   sendet die Outbox auf Rechnern mit Zugriffsstufen nur bei bestätigtem `own` ohne Full Auto.
@@ -16086,8 +16090,9 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Freiwillige Updates prüfen am selben Computer auch `availableVersion`.
   Der Worker übermittelt den Rückfall im optionalen `hello.update`. Nur die laufende
   `Line.rollback` hält ihn vor. `GET /agent/connect` zeigt ihn einen Tag lang an.
-  `connect-details.js` teilt die Anbietertexte und die Bestätigung für den
-  ChatGPT-Kontowechsel zwischen Einrichtung und Diagnose. Verschwindet ein
+  `connect-details.js` teilt die Anbietertexte zwischen Seite, Einrichtung und
+  Diagnose; die Bestätigung für den ChatGPT-Kontowechsel kommt mit
+  `connect-setup.js` und gilt auch in der Diagnose. Verschwindet ein
   Rechner während `awaiting: "access"`, bietet der Dialog eine neue Kopplung an.
   Der Dialog leitet seine vier Schritte aus Abo-Auswahl (`flow.scope`),
   Kopplung, Zugriff und verfügbaren Modellen ab. `flow.plan` bestimmt das
@@ -16188,12 +16193,18 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Für die lokale Anfrage (`askThere`) und schnelle Antworten (`hurry`) lädt
   `App.connectAccess` über `App.connectApprove` die Gruppe `connect-setup`.
   Beide prüfen nach dem Laden, ob das Konto noch mit diesem Computer verbunden ist.
-  [Full Auto](connect.md#full-auto) kommt von `Access.fullAuto` (`GET /access`, `full_auto`), bei „Ganzer Computer“
-  aus der bestätigten Wahl, bei „Deine Ordner“ nach ausdrücklicher Bestätigung im Zugriffsfenster.
-  `POST /access/auto` schaltet aus oder bittet darum, die Auswahl zu öffnen. `connect-access.js` übermittelt `project.follow_auto` in der unterschriebenen
-  Nachricht. `Runs.auto` prüft die Bindung bei jeder Anfrage, auch für Helfer und geplante Aufgaben.
+  [Full Auto](connect.md#full-auto) gilt nach lokaler Bestätigung (`consent: 2`) für diese Verbindung. Bei `own` bleibt Full Auto aus.
+  `GET /access` meldet `full_auto`, `needs_consent`, `access_window` und `originals`. Einstellungen → Verbindungen
+  und (+) → Full Auto in `connect-place.js` öffnen die Wahl am Computer mit `POST /access/ask`.
+  Die native Menüzeile `connectPlace.nativeRow` und die Zweigauswahl laden mit dem Menü. Bis dahin liefern
+  `nativeRow` und `branch` jeweils `null`. Beim Abmelden leert `reset` die Liste der Zweige.
+  Bei `needs_consent` öffnet `attachAutoOption` aus (+) die Auswahl direkt. `access_window` meldet auch
+  Abbruch und Zeitablauf aus der Desktop-App. Bei offenem Fenster verfolgen andere Seiten die Entscheidung mit. Die Stufenwahl öffnet bei Vollzugriff direkt die Bestätigung.
+  `POST /access/auto` schaltet nur aus. `POST /access/folders/{id}/original` setzt die eigene Projektwahl.
+  `connect-access.js` übermittelt `project.follow_auto` mit der unterschriebenen Nachricht.
+  `Runs.rights` bestimmt die Stufe für Anbieter und Dienste, `Runs.freeIn` prüft die Bindung pro Auftrag.
   `setAuto` im Menü und `autoAt` an einer Rückfrage setzen die einzelne Wahl (`project.auto` oder `auto_off`).
-  Ohne `full_auto` gilt das Protokoll für ältere Programme.
+  Ohne `consent: 2` gilt das Protokoll für ältere Programme.
 - `connect-key.js` (`App.connectKey`): der Schlüssel dieses Browsers, einer je Konto,
   nicht auslesbar, in IndexedDB `consens-connect`; ohne IndexedDB hält er so lange wie
   die Seite (`lasting: false`). `sent` unterschreibt und wiederholt höchstens einmal, mit
@@ -16819,7 +16830,9 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `state: "branch"`, und `Projects.merge` (`POST …/copy/merge`, Werkzeug `merge_chat`) mergt nach einer Rückfrage
   ([Vertrag](connect.md#mergen)). `Trees.from` holt vor dem Anlegen den Stand des Servers, `Trees.branches` nennt die Auswahl
   für „Beginnt mit“. `setup.mjs` (`Setups`, gerufen von `Runs.setUp`) führt den Setup-Befehl des Projekts in der Shell des Nutzers aus, einmal je Worktree (`Copies.fresh`)
-  ([Vertrag](connect.md#setup-befehl)). `parting`/`abandoned` räumen Worktrees gelöschter Chats.
+  ([Vertrag](connect.md#setup-befehl)). Bei `setup_commands` zeigt `project-menu.js` über das signierte
+  `POST /access/folders/{folder}/setups` die Freigaben an. `remove` widerruft eine davon.
+  `parting`/`abandoned` räumen Worktrees gelöschter Chats.
   `Copies.leftOut` lässt in allen anderen Kopien große ignorierte Ordner weg (`copy.left`).
   `clone.mjs` ruft auf dem Mac `clonefile` auf. Die Arbeitskopie übernimmt ganze Einträge und
   steigt nur dort ab, wo darin etwas draußen bleibt,

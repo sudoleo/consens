@@ -40,7 +40,8 @@ export class ProjectTools {
   }
 
   /** How one runs here: "free", "locked", "asks", or "" for a chat without commands. */
-  way({ provider, place, limited }) {
+  way({ provider, place, limited, confined }) {
+    if (confined) return "";
     const commands = this.runs.commands(provider, limited ? "folder" : place.access);
     return !commands ? "" : commands === "free" ? "free" : lockable(this.platform) ? "locked" : "asks";
   }
@@ -90,6 +91,7 @@ export class ProjectTools {
     if (command.length > COMMAND_CHARS || command.includes("\0")) return refused("This command is too long. Put it into a script in the working folder. Nothing was started.");
     if (port !== undefined && !(Number.isInteger(port) && port > 0 && port < 65536)) return refused("`port` is not a port. Nothing was started.");
     const way = this.way(entry);
+    if (!way) return refused("This chat cannot start a service.");
     const free = way !== "locked" || (unrestricted === true && this.leaves(entry));
     // Asked for once more, for instance after a cut line: the one there is, not a second one beside it.
     const there = this.running.active.find((one) => one.chat === run.chat && one.command === command && one.folder === run.folder && one.locked === !free);
@@ -106,7 +108,7 @@ export class ProjectTools {
     const { place, device, at, lies } = run;
     const apart = Boolean(place.path) && run.folder !== place.path;
     try {
-      const { id } = this.running.start({ chat: run.chat, command, folder: run.folder, title, port, locked: !free, access: place.access, place, device, at, lies, apart, beside: apart ? this.runs.projects.gitBeside(run.chat) : null });
+      const { id } = this.running.start({ chat: run.chat, command, folder: run.folder, title, port, locked: !free, access: entry.access || (entry.limited ? "folder" : place.access), place, device, at, lies, apart, beside: apart ? this.runs.projects.gitBeside(run.chat) : null });
       return await this.told(run, id, command, gone);
     } catch (error) {
       if (!LOCK[error.code]) throw error;

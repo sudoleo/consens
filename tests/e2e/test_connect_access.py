@@ -69,14 +69,15 @@ class Station(Computer):
         self.ahead, self.answers, self.refuse, self.decisions, self.patches, self.gone = 0, [], {}, [], [], set()
         self.switched = []
         self.full_auto = None
+        self.needs_consent = False
 
     # What the computer keeps
 
     def list(self, key):
         self.key = key or self.key
         own = self.known if key else ""
-        return {"most": self.most, **({"access_window": self.access_window, "local": getattr(self, "local", {})} if hasattr(self, "access_window") else {}),
-                **({"full_auto": self.full_auto, "auto_folder": True} if self.full_auto is not None else {}), "asking": self.asking, "now": self.now(), "folders": self.folders,
+        return {"most": self.most, "needs_consent": self.needs_consent, **({"access_window": self.access_window, "local": getattr(self, "local", {})} if hasattr(self, "access_window") else {}),
+                **({"full_auto": self.full_auto, "auto_folder": True, "consent": 2, "access_window": getattr(self, "access_window", "ready")} if self.full_auto is not None else {}), "asking": self.asking, "now": self.now(), "folders": self.folders,
                 **({"chosen": self.chosen} if self.chosen else {}), **({"tools": self.tools} if self.tools is not None else {}),
                 "commands": {plan: {"own": "contained", "folder": "contained", "all": "free"} for plan in ("claude", "chatgpt")},
                 "key": {"id": key or "", "state": own or "unknown", "code": code_of(key) if own == "waiting" else ""},
@@ -374,6 +375,27 @@ def test_a_question_waits_above_the_field(browser, phase4_server, view, hold, na
         context.close()
 
 
+def test_previous_access_opens_setup_directly_from_plus(browser, phase4_server):
+    station = Station(chats=CHATS)
+    station.full_auto, station.needs_consent = False, True
+    context, page, _ = start(browser, phase4_server, station=station)
+    try:
+        page.locator("#attachTrigger").click()
+        setup = page.locator("#attachAutoOption")
+        expect(setup).to_have_text("Full Auto einrichten")
+        setup.click()
+        page.wait_for_function("id => App.connectAccess.of(id).asking === 'access'", arg=MAC)
+        assert not station.full_auto and not station.switched
+        station.needs_consent, station.full_auto, station.asking = False, True, ""
+        expect(setup).to_be_hidden(timeout=8000)
+        page.wait_for_function("id => App.connectAccess.of(id).fullAuto === true", arg=MAC)
+        page.locator("#attachTrigger").click()
+        expect(page.locator("#attachPlaceOption")).to_be_visible()
+        expect(setup).to_be_hidden()
+    finally:
+        context.close()
+
+
 def test_folder_default_changes_only_at_the_computer(browser, phase4_server):
     station = Station(chats=CHATS, most="folder")
     station.full_auto = False
@@ -407,7 +429,7 @@ def test_the_project_chat_keeps_the_folder_button_with_whole_computer_access(bro
         access_menu(page)
         switch = full_auto(page)
         expect(switch).to_have_attribute("aria-checked", "true")
-        expect(switch).to_contain_text("Der Projektchat liest")
+        expect(switch).to_contain_text("Claude kann hier Befehle")
         switch.click()
         expect(switch).to_have_attribute("aria-checked", "false")
         page.keyboard.press("Escape")
@@ -443,7 +465,7 @@ def test_full_auto_is_a_switch_of_the_chat(browser, phase4_server, view):
         access_menu(page)
         # On from the start, where the computer gave all of it.
         expect(full_auto(page)).to_have_attribute("aria-checked", "true")
-        expect(full_auto(page)).to_contain_text("Claude führt Befehle aus und öffnet Seiten, ohne zu fragen.")
+        expect(full_auto(page)).to_contain_text("Daten ins Internet senden")
         full_auto(page).click()
         expect(full_auto(page)).to_have_attribute("aria-checked", "false")
         full_auto(page).click()
@@ -499,7 +521,7 @@ def test_a_question_can_be_the_last_one(browser, phase4_server, view, hold, name
         card.get_by_role("button", name="Full Auto für diesen Chat einschalten").click()
         expect(card).to_have_count(0)
         assert station.switched == [(True, True)] and not station.decisions
-        expect(page.get_by_text("Claude führt Befehle aus und öffnet Seiten, ohne zu fragen.")).to_be_visible()
+        expect(page.get_by_text("Daten ins Internet senden")).to_be_visible()
         picture(page, f"{name}-danach", view)
         with page.expect_response(lambda answer: answer.url.endswith("/auto")):
             page.get_by_role("button", name="Rückgängig").click()
@@ -913,7 +935,7 @@ def test_the_place_by_keyboard(browser, phase4_server):
         expect(chip).to_have_text("Ordner wählen")
         begin(page)
         assert asked(page)[0]["project"] == {"id": "", "access": "own"}
-        expect(chip).to_have_text("Ohne Ordner")
+        expect(chip).to_have_text("Neuer Ordner")
     finally:
         context.close()
 
@@ -1008,7 +1030,7 @@ def test_a_chat_goes_down_at_once_and_stays_in_its_folder(browser, phase4_server
         open_saved(page)
         expect(page.locator("#composerAccess")).to_contain_text("Ganzer Computer")
         access_menu(page).locator('[data-key="own"]').click()
-        expect(page.locator("#composerAccess")).to_have_text("Ohne Ordner")
+        expect(page.locator("#composerAccess")).to_have_text("Neuer Ordner")
         assert station.patches == ["own"] and not station.signed
         # Another folder begins a new chat with it.
         menu = access_menu(page)

@@ -439,7 +439,7 @@
         },
         {
           "file": "static/js/connect-details.js",
-          "note": "App.connectDetails: provider messages shared by connect-setup and connect-doctor."
+          "note": "App.connectDetails: provider messages shared by connect.js, connect-setup and connect-doctor."
         },
         {
           "file": "static/js/connect.js",
@@ -491,7 +491,7 @@
         },
         {
           "file": "static/js/commands.js",
-          "note": "App.commands: what the app can do by name, the keyboard shortcuts and their overview. Before saved-prompts.js, which adds its commands."
+          "note": "App.commands: what the app can do by name, and the keyboard shortcuts; shortcuts.js shows them all. Before saved-prompts.js, which adds its commands."
         },
         {
           "file": "static/js/saved-prompts.js",
@@ -1151,6 +1151,12 @@
       "files": ["static/js/connect-more.js"]
     },
     {
+      "name": "shortcuts",
+      "note": "App.shortcuts: the overview of the keyboard shortcuts, opened by commands.js. Uses App.commands, App.modalDialog and App.closeIcon at runtime.",
+      "provides": { "shortcuts": { "waits": ["open"] } },
+      "files": ["static/js/shortcuts.js"]
+    },
+    {
       "name": "open-questions",
       "note": "App.openQuestionsCard: the questions under the newest answer, to be tapped. open-questions.js loads it once a chat has one and calls draw() only where it is there. Needs App.openQuestions at load, App.agentChat on a tap.",
       "provides": { "openQuestionsCard": { "until": { "draw": null } } },
@@ -1174,6 +1180,7 @@
             "open",
             "update",
             "switchAccount",
+            "confirmSwitch",
             "handOver",
             "newPairing"
           ],
@@ -1198,6 +1205,7 @@
           "waits": [
             "open",
             "askThere",
+            "told",
             "hurry"
           ]
         }
@@ -1458,7 +1466,10 @@
             "toggle"
           ],
           "until": {
-            "close": null
+            "close": null,
+            "nativeRow": null,
+            "branch": null,
+            "reset": null
           }
         }
       },

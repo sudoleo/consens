@@ -33,7 +33,7 @@ async function hosted(t, { most = "all", access = most, ...options } = {}) {
   const { server, browser, folder, project } = setup;
   fs.writeFileSync(path.join(project, "server.cjs"), PAGE);
   const chat = await newChat(server);
-  const page = browser.at(server, { id: folder, access });
+  const page = browser.at(server, { id: folder, access, ...(access === "all" ? { consent: 2, follow_auto: true } : {}) });
   return { ...setup, chat, page, ask: async (text, more) => last(await page.ask("POST", "/agent", question(chat, text, more))) };
 }
 
@@ -343,7 +343,7 @@ test("a project of a chat's own copy starts again beside the one that has its po
   await first.shutdown();
   const next = make();
   await next.recover();
-  const runs = { tasks: { hosted() {} }, groundOf: () => ({ place: { access: "folder", path: project }, at: identityOf(folder) }), store: { get: () => ({ provider: "claude" }) }, commands: () => true, lost: () => "" };
+  const runs = { tasks: { hosted() {} }, rights: ({ place }) => place, groundOf: () => ({ place: { access: "folder", path: project }, at: identityOf(folder) }), store: { get: () => ({ provider: "claude" }) }, commands: () => true, lost: () => "" };
   new Hosting({ running: next, views: {}, access: { admit: () => "k" }, platform: "linux", runs }).again({}, chat, id);
   const { state, code, port } = await next.ready(id);
   assert.deepEqual([state, code, port === other.address().port], ["up", undefined, false]);

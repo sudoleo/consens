@@ -58,6 +58,7 @@ test("a yes runs it once in the new worktree, with where the project is, and a y
   const { app, server, project, asked, say, read, last, step } = await place(t, 'printf "%s|%s|%s" "$PWD" "$CONSENS_PROJECT_ROOT" "$T3CODE_WORKTREE_PATH" >> packages', { async: false });
   const chat = await newChat(server), hold = await asked(chat, "hello", "always");
   assert.deepEqual([hold.access.kind, hold.access.setup], ["command", true]);
+  assert.equal(hold.access.folder, path.basename(project));
   const { folder } = app.store.get(chat).twin, done = `${folder}|${project}|${folder}`;
   assert.equal(read(chat, "packages"), done);
   assert.match(last(), /has run without an error/);
@@ -74,6 +75,18 @@ test("a yes runs it once in the new worktree, with where the project is, and a y
   // Another command is another question.
   fs.writeFileSync(path.join(project, "t3.json"), script("touch packages", { async: false }));
   await asked(await newChat(server), "hello", "deny");
+});
+
+test("Full Auto keeps the setup choice separate for every new command", posix, async t => {
+  const { folder, server, asked, read, project } = await place(t, "echo first", { async: false });
+  const choice = { own_copy: true, project: { id: folder, access: "all", consent: 2, follow_auto: true } };
+  for (const command of ["echo first", "echo second"]) {
+    fs.writeFileSync(path.join(project, "t3.json"), script(command, { async: false }));
+    const chat = await newChat(server);
+    const hold = await asked(chat, "hello", "deny", choice);
+    assert.deepEqual([hold.access.command, hold.access.setup, hold.auto], [command, true, undefined]);
+    assert.equal(read(chat, "packages"), null);
+  }
 });
 
 test("without a yes the AI begins without it and knows", posix, async (t) => {

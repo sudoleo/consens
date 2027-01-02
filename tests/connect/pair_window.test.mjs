@@ -69,6 +69,7 @@ for (const lang of ["de", "en"]) {
       const saved = readDevice(paths);
       assert.equal(saved.account, account);
       assert.equal(accessOf(paths, saved).most, level);
+      assert.equal(accessOf(paths, saved).fullAuto, level === "all");
       assert.equal(accessOf(paths, saved).local().devices[0].id, key.id);
       assert.deepEqual(terminal, []);
       assert.deepEqual(reports, ["window", "access_window", ...(level === "all" ? ["all_window"] : [])]);
@@ -98,6 +99,15 @@ for (const choices of [["cancel"], ["mismatch"], ["close"], ["connect", "cancel"
     assert.match(printed.join(" "), /neue Zeile/);
   });
 }
+for (const steps of [true, false]) test("terminal confirmation reaches the saved grant, steps=" + steps, async t => {
+  const { paths, result, terminal } = await trial(t, [null], { steps, fallback: ["j", "j", "1", "j"] });
+  assert.equal(result, 0);
+  assert.match(terminal.at(-1), /löschen.*Internet/);
+  const grant = accessOf(paths, readDevice(paths));
+  assert.equal(grant.most, "all");
+  assert.equal(grant.fullAuto, true);
+});
+
 test("a failed window falls back once, with the number still to compare", async t => {
   const { terminal, result, reports, windows } = await trial(t, [null], { fallback: ["j", "j", "3"] });
   assert.equal(result, 0);
@@ -233,7 +243,7 @@ for (const lang of ["de", "en"]) {
     const [own, folder, all] = access.buttons;
     assert.match(own.detail, lang === "de" ? /andere Dateien/ : /other files/);
     assert.match(folder.detail, lang === "de" ? /Zustimmung/ : /approval/);
-    assert.match(all.detail, lang === "de" ? /Full Auto.*Befehle.*Internetadressen/ : /Full auto.*commands.*web addresses/);
+    assert.match(all.detail, lang === "de" ? /Full Auto.*Befehle.*Internetadressen/ : /Full Auto.*commands.*web addresses/);
     assert.match(full.text, lang === "de" ? /Rechten.*Dateien.*löschen.*Befehle.*Schutzregeln/ : /permissions.*files.*delete|delete files.*commands.*safeguards/);
     assert.doesNotMatch(all.detail, /in allen Chats|in all chats/i);
     for (const confirmation of [full, q.question("auto")]) {

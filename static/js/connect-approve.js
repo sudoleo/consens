@@ -12,6 +12,13 @@
   if (!connect || !access) return;
   const t = (text, vars) => App.t(text, vars);
   const LOOK_MS = 2000;
+  // How the window for access on the computer ended.
+  const OUTCOMES = {
+    away: "Access is unchanged. Open consens directly on this computer and try again.",
+    timeout: "Time ran out. Try again at the computer.",
+    cancelled: "Access is unchanged. You can try again.",
+    failed: "Couldn’t change access. Try again at the computer.",
+  };
 
   let ui = null;
   // {device, instead, status: "asking"|"waiting"|"over"|"failed", code, terminal, trouble, resolve}
@@ -336,11 +343,7 @@
       const level = own.most === "all" ? "Whole computer" : own.most === "folder" ? "Your folders" : "New folder";
       const pending = own.asking === "access";
       const wait = paused(own.local?.retry, own.ahead);
-      const hint = pending ? "Choose access in the consens window on this computer."
-        : own.accessWindow === "away" ? "Access is unchanged. Open consens directly on this computer and try again."
-          : own.accessWindow === "timeout" ? "Time ran out. Try again at the computer."
-            : own.accessWindow === "cancelled" ? "Access is unchanged. You can try again."
-              : own.accessWindow === "failed" ? "Couldn’t change access. Try again at the computer." : "";
+      const hint = pending ? "Choose access in the consens window on this computer." : OUTCOMES[own.accessWindow] || "";
       words.append(node("strong", "", level));
       const less = own.local && ["all", "folder"].includes(own.most);
       const message = [wait || own.trouble || (hint && t(hint)), less && own.local.running && t("Running replies that need more access will stop.")].filter(Boolean).join(" ");
@@ -386,9 +389,9 @@
   function habits(device, parts) {
     const own = device.online && !device.updateRequired ? access.of(device.id) : null;
     if (own?.status !== "ready") return [];
-    const auto = own.most === "folder" && own.fullAuto != null && (own.fullAuto || own.accessWindow) && parts.switchRow(device, "auto", "Full auto",
-      "All chats can open web addresses and run commands even outside your folders without asking. You can turn this off in each chat.",
-      own.fullAuto, on => on ? access.askThere(device.id, "access") : turn(device, own, "/access/auto", false));
+    const auto = own.fullAuto != null && (own.fullAuto || own.accessWindow && own.most !== "own") && parts.switchRow(device, "auto", "Full Auto",
+      "Confirm on this computer. All chats and scheduled tasks can run commands, delete files even outside your folders and send data over the internet without asking.",
+      own.fullAuto, on => turn(device, own, "/access/auto", on));
     return [auto, usesIt(device, own, parts), balanceRow(device, parts), App.planLater?.row?.(device, parts), hurries(device, own, parts), App.computerLoad?.row?.(device, parts)].filter(Boolean);
   }
 
@@ -416,6 +419,8 @@
     return switchRow(device, "computer", "Let the AI use this computer", "It sees the screen, clicks and types in your programs when you ask for it.", own.computer, on => turn(device, own, "/computer", on));
   }
 
+  const told = outcome => App.toast?.({ message: t(OUTCOMES[outcome]) });
+
   // Asks at the computer. What comes of it arrives with the next look (take).
   async function askThere(id, what, wanted, own, watch) {
     if (access.of(id) !== own) return;
@@ -439,6 +444,7 @@
           : t("{computer} didn’t answer. Try again.", { computer: connect.deviceName(id) }));
       if (["busy", "declined", "paused"].includes(error?.code)) await access.refresh(id, { force: true });
     }
+    if (what === "access" && own.trouble) App.toast?.({ message: own.trouble, tone: "error" });
     connect.changed();
     watch();
   }
@@ -474,6 +480,7 @@
   }
 
   async function turn(device, own, path, on) {
+    if (on && path === "/access/auto") return access.askThere(device.id, "access");
     try {
       await App.connect.ask(device.id, "POST", path, { on }, { sign: on && own.key.state === "allowed" });
     } catch (error) {
@@ -488,5 +495,5 @@
     if (ui?.dialog.open && (change?.account || (connect.status() === "ready" && !access.of(call?.device)))) App.modalDialog.close(ui.dialog);
   });
 
-  App.connectApprove = Object.freeze({ open, rows, habits, askThere, hurry });
+  App.connectApprove = Object.freeze({ open, rows, habits, askThere, told, hurry });
 })();

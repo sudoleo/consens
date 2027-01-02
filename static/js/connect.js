@@ -1320,7 +1320,7 @@
     const access = record(raw.access) ? raw.access : {};
     if (access.kind === "network" && text(access.host)) return { ...hold, access: { kind: "network", host: text(access.host, 300), page: access.page === true, loads: access.loads === true, ...(access.whole === true ? { whole: true } : {}) } };
     if (access.kind === "command" && typeof access.command === "string") {
-      return { ...hold, access: { kind: "command", command: access.command, why: text(access.why, 600), folder: text(access.folder, 500), outside: access.outside === true, ...(access.stays === true ? { stays: true } : {}), ...(access.once === true ? { once: true } : {}), ...(access.setup === true ? { setup: true } : {}) } };
+      return { ...hold, access: { kind: "command", command: access.command, why: text(access.why, 600), folder: text(access.folder, 500), outside: access.outside === true, ...(access.stays === true ? { stays: true } : {}), ...(access.once === true ? { once: true, ...(access.target ? { target: text(access.target, 200) } : {}) } : {}), ...(access.setup === true ? { setup: true } : {}) } };
     }
     if (access.kind === "computer") return { ...hold, access: { kind: "computer" } };
     if (access.kind === "cloud" && text(access.title)) return { ...hold, access: { kind: "cloud", title: text(access.title, 300), task: typeof access.task === "string" ? access.task : "" } };

@@ -493,7 +493,9 @@
   async function transfer(context, state, { to, title, temporary, project, from, full, resume }, current) {
     const { request, entry, stop: { signal } } = state;
     if (state.changed) throw changed(state);
-    const offered = extra => ({ title: String(title || "").slice(0, 120), temporary, ...extra });
+    const source = connect?.project?.(from.chat);
+    const offered = extra => ({ title: String(title || "").slice(0, 120), temporary, ...extra,
+      ...(to && App.chatProjects?.handsOut?.(from.chat) ? { coordinates: true } : {}), ...(to && source?.copy ? { isolated: true } : {}) });
     let answer = null, chosen = resume;
     if (resume && !state.fallback) {
       answer = await begin(to, offered({ request, from, turns: resume.sent, chat: resume.chat, after: resume.after, ...(to ? {} : { bookmark_id: resume.entry }) }), signal);

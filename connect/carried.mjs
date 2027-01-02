@@ -92,7 +92,7 @@ export function readCarried(body) {
   // Where the conversation went on: the page says so there, with the way back.
   // `more`: not all of it fitted, the beginning stands only there.
   Object.assign(read.at(-1), { carried: { chat: from.chat, entry: from.entry, ...(from.more === true ? { more: true } : {}) } });
-  return { request, chat, after, turns: read, title: deriveTitle(typeof body.title === "string" ? body.title : ""), temporary: body.temporary === true };
+  return { request, chat, after, coordinates: body.coordinates === true, isolated: body.isolated === true, turns: read, title: deriveTitle(typeof body.title === "string" ? body.title : ""), temporary: body.temporary === true };
 }
 
 /** Whether this file of a carried message stays a name: this chat takes only what the person's browser has vouched for (`vouch`). */
@@ -109,14 +109,14 @@ export class Carried {
   }
 
   /** `signed`: the person's own browser vouches for it, as for a message (access.mjs `enter`). `more`: what else the chat is from its beginning (opened.mjs). */
-  begin({ request, title, temporary, turns }, signed, more = {}) {
+  begin({ request, title, temporary, turns, coordinates, isolated }, signed, more = {}) {
     const { store } = this.runs;
     const known = this.made(request);
     if (known) return known;
     const chat = store.create({ title, temporary });
     try {
       // `fresh`: nothing was asked here yet, so the first message still chooses the folder.
-      return this.add(chat, turns, { ...more, carried_by: request, fresh: true, signed });
+      return this.add(chat, turns, { ...more, autoOff: true, ...(coordinates ? { coordinates: true } : {}), ...(isolated ? { isolated: true } : {}), carried_by: request, fresh: true, signed });
     } catch (error) {
       store.delete(chat.id);
       throw error;
@@ -124,7 +124,7 @@ export class Carried {
   }
 
   /** Back in a chat it was carried from. Only where nothing has happened there since. */
-  goOn(id, { after, turns }, signed) {
+  goOn(id, { after, turns, coordinates, isolated }, signed) {
     const { store, running } = this.runs;
     const chat = store.get(id);
     if (chat.turns.at(-1) === turns.at(-1).id) return chat;
@@ -132,7 +132,8 @@ export class Carried {
     // It was to go on by itself with a question that has been answered since.
     this.runs.later?.drop(id);
     this.runs.fixer?.spoken(id, "moved");
-    return this.add(chat, turns, { signed: signed && chat.signed === true });
+    if (!chat.autoOff) this.runs.setAuto(id, false);
+    return this.add(store.get(id), turns, { signed: signed && chat.signed === true, ...(coordinates ? { coordinates: true } : {}), ...(isolated ? { isolated: true } : {}) });
   }
 
   add(chat, turns, more) {

@@ -2525,7 +2525,7 @@
     const device = connect.devices().find(item => item.id === id);
     if (!device?.providers.chatgpt || device.providers.chatgpt.busy) return;
     if (device.installs < 3) return canUpgrade(device) ? update(id) : undefined;
-    const agreed = await App.confirmConnectSwitch(device.name);
+    const agreed = await confirmSwitch(device.name);
     if (!agreed || user !== connect.user() || !connect.devices().some(item => item.id === id && item.online && item.installs >= 3 && !item.providers.chatgpt?.busy)) return;
     open({ opener, plan: "chatgpt", device: id, switching: true });
     login("chatgpt", id);
@@ -2654,7 +2654,12 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", watch, { once: true });
   else watch();
 
-  App.connectSetup = Object.freeze({ open, openFromAddress, update, switchAccount, usePlan: choosePlan, handOver, begun, resumeHandover, expiredReturn, newPairing, cancelCode });
+  // The diagnostic dialog asks the same before it changes the account.
+  const confirmSwitch = computer => App.confirm({
+    title: "Use another ChatGPT account?", confirmLabel: "Continue",
+    body: t("OpenAI’s page opens on {computer}. Choose your other account there. Your chats stay.", { computer }),
+  });
+  App.connectSetup = Object.freeze({ open, openFromAddress, update, switchAccount, confirmSwitch, usePlan: choosePlan, handOver, begun, resumeHandover, expiredReturn, newPairing, cancelCode });
   // What the computers said before this file was here.
   if (connect.status() === "ready") {
     showActiveAccount();

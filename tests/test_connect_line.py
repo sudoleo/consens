@@ -1209,6 +1209,8 @@ def test_the_switch_closes_a_line_while_every_check_hangs(server, monkeypatch):
     ("POST", f"agent/chats/{CHAT}/copy/take", {"paths": ["a.txt"]}), ("POST", f"agent/chats/{CHAT}/copy/back", {"take": FILE}),
     ("POST", f"agent/chats/{CHAT}/copy/drop", {"sure": True}),
     ("POST", f"agent/chats/{CHAT}/copy/replace", {"sure": True}), ("POST", f"agent/chats/{CHAT}/copy/merge", {"shown": {"branch": "x"}, "proof": {}}),
+    ("POST", "access/folders/0123456789ab/original", {"proof": {}}),
+    ("POST", "access/folders/0123456789ab/setups", {"proof": {}}),
     ("POST", "access/folders/0123456789ab/branches", {"proof": {}}),
     ("POST", f"agent/chats/{CHAT}/git", {"proof": {}}), ("POST", f"agent/chats/{CHAT}/git/lines", {"repository": "", "path": "a.js"}),
     ("POST", f"agent/chats/{CHAT}/git/pull", {"repository": ""}), ("POST", f"agent/chats/{CHAT}/file", {"path": "src/a.js:12"}),

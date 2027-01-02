@@ -380,6 +380,18 @@ fn hold(state: &State) -> Question {
     let cancel = Action { text: if wanted.once { words.cancel() } else { words.deny() }, command: answer("deny") };
     let question = Question { access: true, careful: true, cancel, facts: around(&words, provider, asked, wanted), ..Question::default() };
     let problem = if state.problem.is_empty() { None } else { Some(failure(&words, &state.problem)) };
+    if wanted.setup {
+        return Question {
+            title: words.setup_title(),
+            text: problem.unwrap_or_else(|| words.setup_text()),
+            quote: wanted.command.clone(),
+            to_the_end: words.to_the_end(),
+            button: Action { text: words.run_once(), command: answer("continue") },
+            more: Some(Action { text: words.run_project(), command: answer("always") }),
+            cancel: Action { text: words.skip_command(), command: answer("deny") },
+            ..question
+        };
+    }
     if wanted.kind == "network" {
         let title = if wanted.page { words.may_read(provider) } else { words.may_open(provider) };
         return Question { title, text: problem.unwrap_or_else(|| words.address_text()), quote: wanted.host.clone(), button: Action { text: words.for_chat(), command: answer("continue") }, ..question };
@@ -552,6 +564,26 @@ mod tests {
         {"chat":"c1","request":"r1","provider":"claude","title":"Kontaktseite","hold":{"id":"h1","access":{"kind":"command","command":"rm -rf <b>x</b>\n\"y\"","why":"Damit läuft es.","folder":"/Users/max/seite"}}},
         {"chat":"c2","request":"r2","provider":"chatgpt","title":"","hold":{"id":"h2","access":{"kind":"network","host":"registry.npmjs.org","page":true}}},
         {"chat":"c3","request":"r3","provider":"claude","title":"Frage","hold":{"id":"h3","kind":"ask","choices":["a"]}}]}}"#;
+
+    #[test]
+    fn merge_approval_names_the_actual_target() {
+        let data = ASKED.replace(r#""kind":"command""#, r#""kind":"command","once":true,"target":"develop""#);
+        let view = question(HOLD, &state(&data));
+        assert_eq!(view.button.text, "Nach develop übernehmen");
+        assert_eq!(view.cancel.text, "Abbrechen");
+        assert!(view.more.is_none());
+    }
+
+    #[test]
+    fn setup_approval_applies_to_one_project() {
+        let data = ASKED.replace(r#""kind":"command""#, r#""kind":"command","setup":true"#).replace("/Users/max/seite", "Laden 42");
+        let view = question(HOLD, &state(&data));
+        assert_eq!(view.button.text, "Einmal ausführen");
+        assert!(view.facts.iter().any(|fact| fact.icon == "folder" && fact.text == "Laden 42"));
+        assert_eq!(view.more.unwrap().text, "In diesem Projekt immer ausführen");
+        assert_eq!(view.cancel.text, "Ohne diesen Befehl fortfahren");
+        assert!(view.text.contains("mit deinen Rechten"));
+    }
 
     #[test]
     fn a_command_is_shown_whole_and_every_answer_names_exactly_this_question() {

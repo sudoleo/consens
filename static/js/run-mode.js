@@ -118,7 +118,6 @@
   window.App = window.App || {};
   window.App.runMode = Object.freeze({
     MODES,
-    DEFAULT_MODE,
     copy: mode => COPY[mode],
     preference,
     set,

@@ -197,7 +197,7 @@ export class Coordination {
     return { title, task, wish, effort: input.effort, reason: input.reason, apart: input.own_copy !== false };
   }
 
-  /** Whether one more copy can be made. An old one that nobody needs makes way for it. Without room the task works in the project folder. */
+  /** Whether one more copy can be made. An old one that nobody needs makes way for it. */
   async room() {
     const { projects } = this.runs;
     // One round of `tidy` need not have made the room this asks for.
@@ -284,19 +284,21 @@ export class Coordination {
     if (!agreed.who[chosen.provider] || agreed.who[chosen.provider] === UNKNOWN) return refuse("Nobody can say right now who is signed in with that plan.");
     // The yes to balancing was for one account of each plan, and `agree` has just looked who is there now.
     if (chosen.who && agreed.who[chosen.provider] !== chosen.who) return refuse("Somebody else may be signed in with that plan now.");
+    const direct = place.path && !run.fixedPermissions && !run.tamed && this.access.originalToken(place.id);
+    if (place.path && !read.apart && !direct) return refuse("Only the person can allow work in the original in this project’s Full Auto menu. Use a copy.");
     const apart = Boolean(place.path) && read.apart && (this.runs.atWork(place.path) && this.runs.projects.copies.roomy() || await this.room());
     if (halted()) return refuse(halted());
     // Waiting for the project's own folder would let the task write into it, and nobody asked for that.
-    if (place.path && read.apart && !apart && this.runs.projects.gitted(place.path)) return refuse(this.runs.projects.full === "disk_full" ? "this computer has too little free space for one more worktree" : "this computer keeps as many worktrees as it can, and none of them is ready to go: each has work that is in no project yet. The person can merge or discard some, or a task that has to run in the project folder itself begins with `own_copy: false`");
+    if (place.path && read.apart && !apart) return refuse(this.runs.projects.full === "disk_full" ? "this computer has too little free space for one more worktree" : "there is no room for another copy. The person can merge or discard some.");
     const main = this.store.get(from);
     const auto = this.runs.freeIn(run);
-    const right = { access: place.access, device, auto, connection: this.access.device };
+    const right = { access: place.access, device, auto, consent: 2, connection: this.access.device };
     const { path: _path, ...project } = place;
     const chat = this.store.create({ title });
     const letter = { id: randomBytes(6).toString("hex"), kind: "task", to: chat.id, from: { chat: from, title: main.title || "" }, text: task, at: Date.now(), right };
     this.store.save({
       ...chat, title_source: "generated", project, guide: main.guide, ...(auto ? { keyed: true, allowed: this.runs.withAuto(undefined, (main.allowed.auto || main.allowed.follow).device, Boolean(main.allowed.follow)) } : main.autoOff || run.fixedPermissions ? { autoOff: true } : {}),
-      check: reader && [undefined, UNKNOWN].includes(agreed.who[reader]) ? undefined : main.check, started_by: { chat: from, wish, brings: true }, serves: [this.orderOf(run)], owes: [{ to: from, right, timezone, letters: [letter.id] }],
+      check: reader && [undefined, UNKNOWN].includes(agreed.who[reader]) ? undefined : main.check, ...(apart || !place.path ? { isolated: true } : {}), started_by: { chat: from, wish, brings: true, ...(direct ? { direct } : {}) }, serves: [this.orderOf(run)], owes: [{ to: from, right, timezone, letters: [letter.id] }],
     });
     let code;
     try {

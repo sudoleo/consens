@@ -24,6 +24,8 @@ svg { display: block; flex: none; }
 html:not(.mac) .question { padding-top: 26px; }
 .app { width: 80px; height: 80px; margin: 0 auto; border-radius: 20px; display: grid; place-items: center; color: #fff; background: linear-gradient(180deg, #1d1d1f, #070708); box-shadow: inset 0 .5px 0 rgba(255, 255, 255, .24), 0 0 0 .5px rgba(255, 255, 255, .08), 0 10px 22px -8px rgba(0, 0, 0, .45); }
 .app svg { width: 47px; }
+.sender { margin: 12px 0 0; font-size: 13px; font-weight: 600; color: var(--dim); }
+.sender + h1 { margin-top: 6px; }
 .question[data-compact] { padding-bottom: 14px; }
 .mac .question[data-compact] { padding-top: 40px; }
 [data-compact] .app { width: 48px; height: 48px; border-radius: 12px; }

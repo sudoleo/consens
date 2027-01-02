@@ -72,7 +72,7 @@ test("Claude is started locked in, and nothing asks it to skip its own checks", 
   assert.ok(!without.permissions.allow.includes("Bash"));
   // Also what keeps "@file" in a question inside the chat's folder.
   assert.equal(without.permissions.blockReadsOutsideWorkingDirectories, true);
-  assert.deepEqual(without.permissions.allow.filter((rule) => /^(Read|Edit)/.test(rule)).map((rule) => rule.includes(fake.workspace)), [true, true]);
+  assert.deepEqual(without.permissions.allow.filter((rule) => /^(Read|Edit)/.test(rule)).map((rule) => rule.includes(fake.workspace)), [true]);
 });
 
 test("Claude answers twice in one program, takes a note and stops when asked", posix, async (t) => {

@@ -26,8 +26,3 @@ window.App.connectDetail = (plan, detail, state) => {
   if (detail === "update_manual" && plan === "gemini") return t("Update Antigravity CLI where you installed it.");
   return Object.hasOwn(connectDetails, detail) ? t(connectDetails[detail]) : "";
 };
-
-window.App.confirmConnectSwitch = computer => window.App.confirm({
-  title: "Use another ChatGPT account?", confirmLabel: "Continue",
-  body: window.App.t("OpenAI’s page opens on {computer}. Choose your other account there. Your chats stay.", { computer }),
-});

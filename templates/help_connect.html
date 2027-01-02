@@ -490,13 +490,17 @@
           <div class="guide-answer" id="files">
             <p>You decide that on your computer when you connect it. There are three levels.</p>
             <ul>
-              <li><strong>New folder:</strong> <span>Each chat gets its own folder. A command you allow may also reach other files.</span></li>
+              <li><strong>New folder:</strong> <span>Full Auto stays off. Each chat gets its own folder. A command you allow may also reach other files.</span></li>
               <li><strong>Your folders:</strong> <span>You choose folders in the chat. Some commands need your approval even there.</span></li>
-              <li><strong>Whole computer:</strong> <span>With Full auto, the AI can read, change and delete files, run commands and send data over the internet without asking. Additional safeguards still apply.</span></li>
+              <li><strong>Whole computer:</strong> <span>With Full Auto, the AI can read, change and delete files, run commands and send data over the internet without asking. Additional safeguards still apply.</span></li>
             </ul>
             <p>In Settings → Connections, choose “Change access” for this computer. Choose the level in the consens window on the computer. To limit access again, choose “New folder”.</p>
-            <p>Confirm full access or Full auto for your folders separately. You can turn Full auto off in each chat.</p>
-            <p>Full auto also applies to existing chats, helpers and scheduled tasks. Commands can reach files outside your folders. The project chat reads the project and assigns changes to its tasks. Merging and screen control still need separate approval. Tasks with a condition keep their own restrictions.</p>
+            <p>Confirm full access or Full Auto for your folders separately. You can turn Full Auto off in each chat.</p>
+            <p>After an update, choose “Set up Full Auto” under + if your earlier choice still needs confirmation. You can turn it off for one chat under +, even before its first message.</p>
+            <p>Full Auto includes existing chats, helpers and scheduled tasks. Commands can delete files even outside your folders and send data over the internet. Tasks with a condition keep their limits. Screen control and new project setup commands need separate approval.</p>
+            <p>The project chat reads the project. Tasks work in copies. To let tasks change original files and assign work to existing chats there, choose “Allow direct changes” under +. Without Git this also applies compatible changes automatically. A merge from the project chat always needs your approval.</p>
+            {% if plans != "chatgpt" %}<p>In the project chat, Claude can run commands only on a Mac with a sandbox. On Windows and Linux it can read known files.</p>{% endif %}
+            {% if plans != "claude" %}<p>In the project chat, ChatGPT can read known text files. Web search uses cached results. Commands, folder searches and Git history are unavailable.</p>{% endif %}
             <p>With an older version or without a desktop, use the terminal on that computer.</p>
             <ul>
               <li>Mac: open Terminal and paste this: <code>~/.consens/bin/consens-connect access</code></li>
@@ -509,7 +513,7 @@
         </details>
         <details>
           <summary>Can the AI open websites and try out what it builds?</summary>
-          <p id="tries">Yes. It has an invisible browser on your computer that opens public websites and projects it started in the chat. It needs Chrome, Edge, Brave or Chromium, uses none of your logins and enters no passwords or payment details. With “Your folders” it asks you before it opens an address or loads anything from there. Some websites turn it away. The pictures of the page stay on your computer. The AI sees them, and when you look at them in the chat, they pass through our server without being stored.</p>
+          <p id="tries">Yes. It has an invisible browser on your computer that opens public websites and projects it started in the chat. It needs Chrome, Edge, Brave or Chromium, uses none of your logins and enters no passwords or payment details. With “Your folders” and Full Auto off it asks you before it opens an address or loads anything from there. Some websites turn it away. The pictures of the page stay on your computer. The AI sees them, and when you look at them in the chat, they pass through our server without being stored.</p>
         </details>
         {%- if apps.mac %}
         <details>

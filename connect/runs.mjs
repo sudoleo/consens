@@ -146,7 +146,7 @@ export class Runs {
     this.tasks = new Tasks({ store, running: this.running });
     this.news = new News({ store, running: this.running, send });
     this.standing = this.tasks.standing = new Standing({ store, running: this.running, later: (id) => this.tasks.later?.of(id), send });
-    this.projects = new Projects({ store, files, of: (chat) => this.projectOf(chat), copies, log });
+    this.projects = new Projects({ store, files, original: id => access.originalToken(id), of: (chat) => this.projectOf(chat), copies, log });
     this.kept = new Kept({ store, projects: this.projects, changes, log });
     this.undo = new Undo({ store, place: (chat, folder) => this.mayWrite(chat, folder), busy: (folder) => this.atWork(folder), edited: (chat, id, own) => this.editedBy(chat, id, own), log });
     this.helpers = new Helpers(this, { offers, limited, label });
@@ -362,13 +362,14 @@ export class Runs {
     else if (tamed && chat.allowed) chat = { ...chat, allowed: { ...chat.allowed, auto: undefined, follow: undefined } };
     // A message from a page that did not sign for the computer default cannot use it.
     if (!unprompted && !parent && !follow && chat.allowed?.follow) chat = { ...chat, allowed: { ...chat.allowed, follow: undefined } };
-    if (autoOff) chat = { ...chat, autoOff: true };
+    if (autoOff) chat = { ...chat, autoOff: true, allowed: { ...chat.allowed, auto: undefined, follow: undefined } };
+    if (chat.allowed?.auto && chat.allowed.auto.consent !== 2) chat = { ...chat, allowed: { ...chat.allowed, auto: undefined } };
     // A scheduled run has its own signed order. A condition never authorizes extra access.
-    if (planned && !planned.order?.source && !tamed && signed && device && (!chat.turn_count || chat.signed) && this.access.fullAuto) {
+    if (place.access !== "own" && planned && !planned.order?.source && !tamed && signed && device && (!chat.turn_count || chat.signed) && this.access.fullAuto) {
       auto = device;
       follow = true;
     }
-    if (auto && !chat.autoOff && !chat.allowed?.auto && (!follow || this.access.fullAuto)) {
+    if (place.access !== "own" && auto && !chat.autoOff && !chat.allowed?.auto && (!follow || this.access.fullAuto)) {
       chat = { ...chat, keyed: true, allowed: this.withAuto(chat.allowed, auto, follow) };
     }
     const proofs = keyed({ ...chat, project }) || keyed(this.owner(chatId));
@@ -460,17 +461,17 @@ export class Runs {
     const grantedHere = {};
     run.readOnly = parent?.one.helper.read_only === true;
     run.holds = new Holds({
-      readOnly: run.readOnly, coordinator: Boolean(chat.coordinates || parent?.run.holds?.coordinator),
+      readOnly: run.readOnly, coordinator: this.confined(chatId),
       signed: proofs, show: (hold, event) => this.showHold(run, hold, event), onChange: () => this.held(run),
       where: () => { const { copy, twin, moved } = this.owner(chatId) || {}; return copy || twin ? "copy" : moved ? "back" : "project"; },
-      remembered: () => run.fixedPermissions ? grantedHere : this.allowed(chatId),
+      remembered: () => run.fixedPermissions || run.tamed ? grantedHere : this.allowed(chatId),
       remember: (more) => {
-        if (run.fixedPermissions) return Object.assign(grantedHere, more);
+        if (run.fixedPermissions || run.tamed) return Object.assign(grantedHere, more);
         const now = this.store.get(chatId);
         if (now) this.store.keep({ ...now, allowed: { ...this.allowed(chatId), ...more, connection: this.access.device } });
       },
       free: () => this.freeIn(run),
-      offers: () => !run.fixedPermissions && !run.tamed && this.owner(chatId)?.signed === true && !this.heardMemory(run),
+      offers: () => place.access !== "own" && !run.fixedPermissions && !run.tamed && this.owner(chatId)?.signed === true && !this.heardMemory(run),
     });
     pausable(run, (reason) => this.stop(chatId, request, reason), (until) => this.standStill(run, until));
     run.halted = new Promise((resolve) => { run.halt = resolve; });
@@ -793,8 +794,8 @@ export class Runs {
         copies.fresh(copy, { done: true });
         return null;
       }
-      const { command } = script, wish = { command, why: "", folder: "", setup: { always: () => this.setups.remember(project, command) } };
-      const known = this.setups.known(project, command) || run.holds.known(wish) === "continue", asks = !run.parent && !run.unprompted && !chat.started_by;
+      const { command } = script, wish = { command, why: "", folder: path.basename(project), setup: { always: () => this.setups.remember(project, command) } };
+      const known = !run.fixedPermissions && !run.tamed && this.setups.known(project, command), asks = !run.parent && !run.unprompted;
       const said = known ? { action: "continue" } : asks ? await questioned(run, wish, run.halted) : { action: "deny" };
       if (run.stopping || run.over) return null;
       if (said.action !== "continue") {
@@ -1012,8 +1013,11 @@ export class Runs {
   }
 
   /** Whether what works for this chat still has the right it began with: from the computer, and from the chat itself. `used`: which of the person's own skills and servers it has. */
-  rightful({ chat, place, device, used }) {
-    const { id, access } = publicProject(this.owner(chat));
+  rightful({ chat, place, device, used, letters }) {
+    if (letters?.some(letter => !this.letters.permitted(letter))) return false;
+    const owner = this.owner(chat);
+    const { id, access } = publicProject(owner);
+    if (place.path && (owner?.started_by || owner?.isolated) && !owner.twin && !owner.apart && (owner.isolated || !this.projects.direct(owner))) return false;
     return this.access.still({ ...place, device, used }) && place.id === id && !above(place.access, access);
   }
 
@@ -1032,7 +1036,7 @@ export class Runs {
   withAuto(allowed, device, follow = false) {
     const { follow: _follow, auto: _auto, ...rest } = allowed?.connection === this.access.device ? allowed : {};
     // Older programs only understand an explicit grant. A default is never one.
-    return { ...rest, [follow ? "follow" : "auto"]: { device, at: Date.now() }, connection: this.access.device };
+    return { ...rest, [follow ? "follow" : "auto"]: { device, consent: 2, at: Date.now() }, connection: this.access.device };
   }
 
   /**
@@ -1044,10 +1048,10 @@ export class Runs {
    */
   auto(chatId) {
     const chat = this.owner(chatId);
-    if (!chat || chat.autoOff) return false;
+    if (!chat || chat.autoOff || publicProject(chat).access === "own") return false;
     const { auto, follow } = this.allowed(chat.id);
     const grant = auto || (this.access.fullAuto && follow);
-    return Boolean(grant?.device) && this.access.still({ ...publicProject(chat), device: grant.device });
+    return grant?.consent === 2 && Boolean(grant.device) && this.access.still({ ...publicProject(chat), device: grant.device });
   }
 
   /**
@@ -1075,7 +1079,7 @@ export class Runs {
       if (on) run.holds.settle();
     }
     this.tasks.listed(chatId);
-    if (!on) { this.closeWarm(chatId); this.within(chatId); }
+    if (!on) { this.closeWarm(chatId); this.tasks.hosting?.stopFree(chatId); this.within(chatId); }
   }
 
   /** What this chat began (coordinate.mjs) never may do more than the person gave this one, neither now nor once an answer gives back what it had only borrowed less of. */
@@ -1091,6 +1095,21 @@ export class Runs {
 
   /** Whether this answer has Full auto to hand on. A conditional order has none, whatever its chat has. */
   freeIn(run) { return !run.fixedPermissions && !run.tamed && !run.readOnly && !this.heardMemory(run) && this.auto(run.chat); }
+
+  confined(id) {
+    const owner = this.owner(id);
+    return Boolean(owner?.coordinates || owner?.isolated || (owner?.started_by && (owner.twin || owner.apart || !this.projects.direct(owner))));
+  }
+
+  /** The place records the ceiling the person chose. Only this decision may open a provider or a service. */
+  rights(run) {
+    const { place, chat, readOnly } = run;
+    const confined = this.confined(chat);
+    const auto = place.access !== "own" && !run.side && (run.early ? run.early.auto && run.early.signed && !this.owner(chat)?.autoOff : this.freeIn(run));
+    const limited = place.access === "all" && (!auto || confined);
+    const access = readOnly ? "read" : limited ? "folder" : place.access;
+    return { confined, auto, limited, access };
+  }
 
   /** Taken away for good where it no longer holds, so that no page goes on showing it and it does not come back with the folder. */
   endAuto() {
@@ -1141,7 +1160,7 @@ export class Runs {
     if (!reads.every((dir) => this.reads(run, dir))) throw Object.assign(new Error("reads"), { code: "folder_gone" });
     const { folder } = this.owner(chat);
     // Where everything may be read nobody has to say so.
-    run.shared = place.path && place.access !== "all" ? this.projects.besides(chat, this.owner(chat).id) : [];
+    run.shared = place.path && this.rights(run).access !== "all" ? this.projects.besides(chat, this.owner(chat).id) : [];
     return [...new Set([...(place.path && this.made(folder) ? [folder] : []), ...reads, ...run.shared])];
   }
 
@@ -1391,8 +1410,7 @@ export class Runs {
     const desk = Coordination.folder(this.store.get(chatId), place);
     const owner = this.owner(chatId);
     const manages = Boolean(owner.coordinates && leads(place));
-    const limited = place.access === "all" && (owner.autoOff || run.fixedPermissions || run.tamed || (!this.access.fullAuto && !this.auto(chatId)));
-    const access = readOnly ? "read" : manages || limited ? "folder" : place.access;
+    const { confined, auto, limited, access } = this.rights(run);
     const [who] = await Promise.race([Promise.all([this.gate.settled(provider), access === "own" ? this.readProfile() : null]), run.halted.then(() => [])]);
     if (run.stopping || run.over) return { k: "failed", code: run.stopping || "interrupted" };
     const strayed = this.strayed(run);
@@ -1404,7 +1422,7 @@ export class Runs {
     run.verified ??= { ...run.signedIn, [provider]: { turns: generation, pending: false } };
     // A coordinator may never get an unconfined shell, even before selecting its project.
     const mode = run.side || readOnly ? "" : this.commands(provider, access);
-    const commands = manages ? (provider === "claude" && mode === "contained" ? "confined" : "") : mode;
+    const commands = confined ? (provider === "claude" && mode === "contained" ? "confined" : "") : mode;
     // Looked at anew for each question: what is not as it was when the person switched it on is off. One on the side works with nothing.
     // A reviewer can pause the first answer after it has found its folder.
     // Resume that same provider thread with its initial tools until the next turn.
@@ -1437,14 +1455,13 @@ export class Runs {
     run.reading = reads;
     // Whether a reviewer's notes may reach the provider while it works is decided as its program opens.
     const hears = Boolean((run.check?.mend || run.check?.liveHints) && run.check.depth === "along");
-    const auto = !run.side && !readOnly && (run.early?.auto || this.freeIn(run));
     const suggests = provider === "claude" && Boolean(this.suggesting?.wants(run));
     // Only in a chat that began signed the person can be asked for more access (access_tool.mjs). A new one is signed with its message.
-    const raise = Boolean(run.raises && !run.parent && !run.planned && !manages && (run.early ? run.early.signed : this.store.get(chatId)?.signed));
-    const locates = Boolean(place.access === "all" && !readOnly && !place.id && !run.parent && !run.unprompted && !run.side && !run.several && !desk &&
+    const raise = Boolean(run.raises && !run.parent && !run.planned && !confined && (run.early ? run.early.signed : this.store.get(chatId)?.signed));
+    const locates = Boolean((access === "all" || manages && place.access === "all") && !readOnly && !place.id && !run.parent && !run.unprompted && !run.side && !run.several && !desk &&
       !chat.copy && !chat.started_by && !chat.twin && !chat.apart && (run.early ? run.early.signed : chat.signed));
     const chats = run.parent || run.side ? [] : chatTools(chat, place);
-    const key = JSON.stringify([chatId, provider, model, turn.agent_settings.label, effort, commands, access, auto, folder, reads, may, saves, hears, who, extras.key, beside?.mark, guideText(guide), suggests, raise, locates, chats, this.questions.able(chat)]);
+    const key = JSON.stringify([chatId, provider, model, turn.agent_settings.label, effort, commands, access, auto, confined, folder, reads, may, saves, hears, who, extras.key, beside?.mark, guideText(guide), suggests, raise, locates, chats, this.questions.able(chat)]);
     let entry = this.ready.get(chatId);
     const ready = entry?.key === key && entry.generation === generation && who !== UNKNOWN && entry.session.alive && sameFolder(entry.lies, run.lies);
     if (beside) {
@@ -1461,7 +1478,7 @@ export class Runs {
       entry.suggested = "";
     } else {
       this.closeReady(chatId);
-      entry = { key, who, generation, locates, chat: chatId, home, provider, place, limited, folder: run.folder, at: run.at, lies: run.lies, reading: reads, shared: run.shared, used: extras.used, tmp: "", session: null, door: null, helps: Boolean(run.parent), coordinates: manages, auto, saves, signed: run.early?.signed === true, remembers: offered && !CATALOG[provider].takesMemory ? offered.tool : null };
+      entry = { key, who, generation, locates, chat: chatId, home, provider, place, limited, confined, access, folder: run.folder, at: run.at, lies: run.lies, reading: reads, shared: run.shared, used: extras.used, tmp: "", session: null, door: null, helps: Boolean(run.parent), coordinates: manages, auto, saves, signed: run.early?.signed === true, remembers: offered && !CATALOG[provider].takesMemory ? offered.tool : null };
       const [{ memory, ...rest }, door] = await Promise.all([this.readProfile(), run.side || readOnly || (run.parent && !this.helpers.linked(run)) ? null : this.toolbox.door(entry)]);
       entry.door = door;
       if (run.stopping || run.over) {
@@ -1492,7 +1509,7 @@ export class Runs {
         instructions: instructions({
           profile, commands, auto, model, label: turn.agent_settings.label, access, locates: locates && Boolean(door), collects: chatFolder(place, chat), rules: place.path ? projectRules(desk || folder) : [], coordinates: desk || manages,
           helper: Boolean(run.parent && !run.parent.one.own), side: run.side, project: Boolean(this.projects.where(chat)), chats: door ? chats : [], remembers: offered?.prompt || "", forgets: offered || run.parent || run.several || run.side || !this.memory?.able || !this.known.at ? "" : chat.temporary ? "temporary" : may ? "off" : "files", guide, copy: chat.copy ? "answer" : !(run.parent ? this.owner(chatId) : chat).twin || !place.path ? "" : this.projects.brings(chat) ? "task" : "chat", tree: Boolean(place.path) && this.projects.planted((run.parent ? this.owner(chatId) : chat).twin?.id),
-          reads: reads.filter((one) => !run.reads.includes(one) && !run.shared?.includes(one)), pictures: entry.pictures, copies: run.reads.length > 0 || run.shared?.length > 0, skills, provider, browser: Boolean(door && !run.parent && !manages && this.looks?.there) && (this.looks.beside ? "beside" : true), simulator: Boolean(door && !run.parent && !manages && this.simulator?.way(entry)), computer: Boolean(door && !run.parent && !manages && this.computer?.way(entry)), shows: Boolean(door && !run.parent && !run.side), tells: Boolean(door && provider === "claude" && !run.parent && !run.side), handbook: Boolean(door && !run.parent && this.handbook?.able), raise: Boolean(door) && raise, leaves: Boolean(door) && !run.parent && !run.several && this.questions.able(chat),
+          reads: reads.filter((one) => !run.reads.includes(one) && !run.shared?.includes(one)), pictures: entry.pictures, copies: run.reads.length > 0 || run.shared?.length > 0, skills, provider, browser: Boolean(door && !run.parent && !confined && this.looks?.there) && (this.looks.beside ? "beside" : true), simulator: Boolean(door && !run.parent && !confined && this.simulator?.way(entry)), computer: Boolean(door && !run.parent && !confined && this.computer?.way(entry)), shows: Boolean(door && !run.parent && !run.side), tells: Boolean(door && provider === "claude" && !run.parent && !run.side), handbook: Boolean(door && !run.parent && this.handbook?.able), raise: Boolean(door) && raise, leaves: Boolean(door) && !run.parent && !run.several && this.questions.able(chat),
         }),
       };
       // Summarizing the chat opens it with all of it, or the provider would read everything anew.
@@ -1564,7 +1581,7 @@ export class Runs {
     run.tells = news ? versionOf(this.known.value) : null;
     if (news) this.carries(run);
     const warning = copyNote(run.copyStatus || run.parent?.run.copyStatus);
-    const lacks = words || known ? "" : leftNote(this.projects.leftOut(run.parent && !run.parent.one.own ? run.parent.run.chat : chatId, run.folder), run.place.access === "all" || run.shared?.includes(run.place.path));
+    const lacks = words || known ? "" : leftNote(this.projects.leftOut(run.parent && !run.parent.one.own ? run.parent.run.chat : chatId, run.folder), entry.access === "all" || run.shared?.includes(run.place.path));
     const notes = `${helped}${lacks}${words ? "" : setupNote(run.setup)}${warning}${namedNote(run.named)}${picturesNote(run.images)}${cloudNote(run.cloud)}${moved && `\n\n${moved}`}${renamed && `\n\n${renamed}`}${undone && `\n\n${undone}`}${run.clashes ? `\n\n${run.clashes.note}` : ""}${run.missing ? `\n\n${run.missing.note}` : ""}${news}${words ? "" : autoNote(provider, known, auto)}${words ? "" : plannedNote(run.planned)}${words ? "" : questionsNote(run.asked)}${words || run.letters ? "" : quoteNote(turn.question)}${words ? "" : fixingNote(run.fixing)}${words ? "" : pageNote(run.page, (id) => Boolean(this.store.get(id)))}`;
     // Codex sees only what it is handed, so files it was not there for come along once more.
     // The provider also limits the total text it inlines, in the order received.
@@ -1682,7 +1699,7 @@ export class Runs {
 
   /** Where a picture that an answer names may lie (shown.mjs). What it ran wrote into its `tmp` as well. */
   looksIn({ folder, place, reading = [], entry }) {
-    return { folder, language: this.known.value.language, pictures: entry?.pictures, all: place.access === "all" && !entry?.coordinates && !entry?.limited, roots: [folder, ...reading, entry?.tmp, entry?.pictures].filter(Boolean), tmp: this.tmp() };
+    return { folder, language: this.known.value.language, pictures: entry?.pictures, all: entry?.access === "all", roots: [folder, ...reading, entry?.tmp, entry?.pictures].filter(Boolean), tmp: this.tmp() };
   }
 
   /** Asked right before the question goes out, for a program can take its time to open: how the answer ends without it, or null. `words`: it goes on after a pause. */

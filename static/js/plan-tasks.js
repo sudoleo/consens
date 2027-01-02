@@ -396,19 +396,19 @@
       box.append(line);
     }
 
-    // Under a Git condition a run takes nothing over from its chat, so Full auto would not help there.
+    // Under a Git condition a run takes nothing over from its chat, so Full Auto would not help there.
     function asksText() {
       const { project, conditional } = state;
       const current = item?.chat && App.connect.project(App.connect.chatId(target()?.device, item.chat));
-      if (!conditional && !current?.auto_off && lane()?.fullAuto) return t("Full auto is on for this computer. Commands and addresses won’t need your approval.");
-      if (project.access === "all" && !current?.auto_off) return "";
+      if (project.access !== "own" && !conditional && !current?.auto_off && lane()?.fullAuto) return t("Full Auto is on for this computer. Commands and addresses won’t need your approval.");
+      if (project.access === "all" && lane()?.fullAuto == null && !current?.auto_off) return "";
       const waits = t("If a step needs your yes, the task waits for you for 40 minutes.");
       if (project.access !== "folder") return waits;
       const early = t("What it runs can give up sooner and fail.");
       const { device } = target() || {};
       if (conditional || !App.connectAccess.wouldAsk(device, project.access)) return `${waits} ${early}`;
-      if (current?.auto && current.id === project.id && current.access === project.access) return t("Full auto is on in its chat, so nobody is asked.");
-      return `${waits} ${early} ${t("If it should run without you, switch on “Full auto” at the folder button in its chat.")}`;
+      if (current?.auto && current.id === project.id && current.access === project.access) return t("Full Auto is on for commands and web addresses in this chat.");
+      return `${waits} ${early} ${t("If it should run without you, switch on “Full Auto” at the folder button in its chat.")}`;
     }
 
     function folderLevel(box) {
@@ -418,14 +418,14 @@
       const list = group(t("Folder"));
       const pick = (access, id = "", label = "") => () => { state.project = { id, access, name: label }; state.chosen = access === "folder"; state.placed = true; App.haptic?.("selection"); changed(); };
       const is = (access, id = "") => state.project.access === access && state.project.id === id;
-      list.append(choice({ key: "own", mark: icon(NONE, "wc-choice-mark"), name: t("No folder"), chosen: state.project.access === "own", disabled: state.conditional, run: pick("own") }));
+      list.append(choice({ key: "own", mark: icon(NONE, "wc-choice-mark"), name: t("New folder"), note: lane()?.fullAuto == null ? "" : t("Full Auto is off here. Approved commands may reach other files."), chosen: state.project.access === "own", disabled: state.conditional, run: pick("own") }));
       const reaches = ["folder", "all"].includes(own.most);
       if (reaches) for (const one of own.folders) {
         list.append(choice({ key: `folder:${one.id}`, mark: icon(FOLDER, "wc-choice-mark"), name: one.name, raw: true, note: one.gone ? t("No longer there") : one.place, disabled: one.gone,
           chosen: is("folder", one.id), run: pick("folder", one.id, one.name) }));
       }
       if (own.most === "all") {
-        list.append(choice({ key: "all", mark: icon(COMPUTER, "wc-choice-mark"), name: t("Whole computer"), note: t("Full auto is on by default. You can turn it off for this chat."), chosen: is("all"), disabled: state.conditional, run: pick("all") }));
+        list.append(choice({ key: "all", mark: icon(COMPUTER, "wc-choice-mark"), name: t("Whole computer"), note: lane()?.fullAuto ? t("Full Auto is on by default. You can turn it off for this chat.") : "", chosen: is("all"), disabled: state.conditional, run: pick("all") }));
       }
       const what = reaches ? "folder" : "access";
       const more = button("wc-choice is-more", "", () => App.connectAccess.askThere(device, what, "folder"));
@@ -516,7 +516,7 @@
       // Its computer stands in the words above.
       who.value.textContent = now ? model()?.label || (state.model ? now.label : t("Choose a model")) : "consens";
       folder.button.hidden = !now || Boolean(proposal);
-      folder.value.textContent = state.project.access === "all" ? t("Whole computer") : state.project.access === "folder" ? state.project.name || t("Folder") : t("No folder");
+      folder.value.textContent = state.project.access === "all" ? t("Whole computer") : state.project.access === "folder" ? state.project.name || t("Folder") : t("New folder");
       if (state.conditional) folder.value.textContent = t("{folder} · Git changes only", { folder: folder.value.textContent });
     }
 
@@ -624,8 +624,9 @@
     const { access } = proposal.project;
     const current = App.connect.project(view.chatId);
     const asks = !item?.over && !item?.if_changed && !current?.auto && (current?.auto_off || !App.connectAccess.of(proposal.device)?.fullAuto) && App.connectAccess.wouldAsk(proposal.device, access, plan);
-    view.asks.textContent = asks ? t("Full auto is off in this chat. If a step needs your yes, the run waits for you and can fail meanwhile. If it should run without you, switch on “Full auto” at the folder button.") : "";
-    view.asks.hidden = !asks;
+    view.asks.textContent = !item?.over && access === "own" && App.connectAccess.of(proposal.device)?.fullAuto != null
+      ? t("Full Auto is off in New folder. If a step needs your approval, the task waits for you.") : asks ? t("Full Auto is off in this chat. If a step needs your yes, the run waits for you and can fail meanwhile. If it should run without you, switch on “Full Auto” at the folder button.") : "";
+    view.asks.hidden = !view.asks.textContent;
     const schedule = item ? App.planSchedules.rhythmText(item) : scheduleText(scheduleOf(proposal.when), proposal.zone);
     view.settings.textContent = schedule;
     view.change.setAttribute("aria-label", t("Change schedule, {schedule}", { schedule }));
@@ -673,7 +674,7 @@
     if (!view) {
       view = body._planCard = cardView(body);
       App.planSchedules.load();
-      // Full auto is switched in the chat, of which the list of tasks says nothing.
+      // Full Auto is switched in the chat, of which the list of tasks says nothing.
       if (!following) following = Boolean(App.connect.subscribe(draw));
     }
     const { id = "", access = "own" } = App.connect.project(chatId) || {};

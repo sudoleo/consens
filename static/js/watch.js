@@ -878,10 +878,8 @@
   // watch-sheet.js (the sign-in hand-off) and firebase.js (smoothHeight).
   window.App.watchUi = {
     api: api,
-    receiveWatchList: receiveWatchList,
     requestWatchList: requestWatchList,
     requireAccount: requireAccount,
-    onWatchPagePath: onWatchPagePath,
     smoothHeight: smoothHeight
   };
   initViewSwitch();

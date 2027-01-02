@@ -22,7 +22,7 @@ function place({ access = "own", projects = [{ id: "a", title: "Shop", state: "u
   };
   const log = new WorkLog({ folder: "/work/shop" });
   const runs = {
-    running: new Map([["c1", run]]), underWay() {}, commands: () => commands, may: () => true, log() {}, after: { heard: (_run, event) => log.add(event) },
+    freeIn: () => access === "all", running: new Map([["c1", run]]), underWay() {}, commands: () => commands, may: () => true, log() {}, after: { heard: (_run, event) => log.add(event) },
     store: { saveFile: (chat, file, bytes) => files.push({ chat, ...file, bytes }), dropFile() {} },
   };
   const pages = [];

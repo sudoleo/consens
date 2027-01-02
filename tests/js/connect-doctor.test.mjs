@@ -24,7 +24,7 @@ async function page({ rows = [ok], raw = {}, ask, unavailable, id = "mac", devic
       connect, connectKey: { of: vi.fn(async () => ({ id: key })) },
       connectAccess: { of: () => ({ status: "ready", key: { state: "allowed" } }), line: (device, action) => "connect " + action,
         ready: vi.fn(async () => true), unproven: () => "" },
-      connectSetup: { open: vi.fn(), update: vi.fn() }, connectApprove: { open: vi.fn(async () => true) },
+      connectSetup: { open: vi.fn(), update: vi.fn(), confirmSwitch: vi.fn(async () => true) }, connectApprove: { open: vi.fn(async () => true) },
       agentChat: { choosePlan: vi.fn() }, confirm: vi.fn(async () => true), copyText: vi.fn(),
     };
   } });
@@ -126,10 +126,10 @@ it("doesn’t submit a repair after a declined approval or a cancelled account c
   App.connectAccess.ready.mockResolvedValue(false);
   press("claude.models");
   await pause();
-  App.confirm.mockResolvedValue(false);
+  App.connectSetup.confirmSwitch.mockResolvedValue(false);
   press("chatgpt.login");
   await pause();
-  expect(App.confirm).toHaveBeenCalled();
+  expect(App.connectSetup.confirmSwitch).toHaveBeenCalledWith("Laptop");
   expect(connect.ask).toHaveBeenCalledTimes(1);
 });
 

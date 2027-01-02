@@ -598,7 +598,7 @@ test("a chat with less access wakes another one with no more than its own, and o
 
 test("Full auto holds for a woken answer only where the chat that wrote has it as well", async (t) => {
   const one = await setup(t);
-  const asks = await one.make("asks"), auto = await one.make("auto", { project: { id: one.folder, access: "all", auto: true } });
+  const asks = await one.make("asks"), auto = await one.make("auto", { project: { id: one.folder, access: "all", auto: true, consent: 2 } });
   assert.equal(one.app.runs.auto(auto), true);
   await one.write(asks, auto, "allow this");
   const run = await until(() => one.app.runs.running.get(auto)?.holds.open && one.app.runs.running.get(auto));
@@ -607,7 +607,7 @@ test("Full auto holds for a woken answer only where the chat that wrote has it a
   await run.finished;
   assert.equal(one.app.runs.auto(auto), true, "the person's switch is as it was");
 
-  const other = await one.make("other", { project: { id: one.folder, access: "all", auto: true } });
+  const other = await one.make("other", { project: { id: one.folder, access: "all", auto: true, consent: 2 } });
   await one.write(other, auto, "allow this");
   const turn = await wakened(one, auto, 3);
   assert.equal(turn.status, "completed", "nobody was asked");
@@ -717,7 +717,7 @@ test("an old letter says how old it is, and a title cannot end its line", () => 
 });
 
 const small = (one) => ({ project: { id: one.folder, access: "folder" } });
-const full = (one) => ({ project: { id: one.folder, access: "all", auto: true } });
+const full = (one) => ({ project: { id: one.folder, access: "all", auto: true, consent: 2 } });
 const sender = (one, chat) => ({ chat, place: { access: "all" }, device: one.app.access.state.devices[0].id, timezone: "" });
 /** The same computer after its program ended, with what `disk` holds. */
 async function anew(t, one, disk) {
