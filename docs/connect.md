@@ -4984,7 +4984,8 @@ Für Aufgaben in Kopien entscheidet `Runs.lockOf` je Schritt: Gilt Full Auto fü
 anderen Ordner-Chat (Stufe `folder`, auch wenn der Projektchat „Ganzer Computer“ hat), samt Projektstart und Simulator. Gilt es nicht,
 bleibt nur die Absperrung von Claude, sonst kein Befehl, und gefragt wird niemand. Den Grund liest der Nutzer
 im Chat (`block.task`, für eine Antwort ohne eigenes Zutun `block.order`): beim abgelehnten Befehl, und wo das Anbieterprogramm gar
-keine Befehle hat, zu Beginn der Antwort (`run.mute`). Dateiwerkzeuge bleiben immer in der Kopie (`Runs.confined`), Bildschirmbedienung gibt es dort nie.
+keine Befehle hat, zu Beginn der Antwort (`run.mute`). `stays` hält ihn auch über der fertigen Antwort offen; als Worte der KI
+zählt er in den Übersichten nicht (`saidIn`). Dateiwerkzeuge bleiben immer in der Kopie (`Runs.confined`), Bildschirmbedienung gibt es dort nie.
 Die Tabelle aller Fälle steht in `tests/connect/task_rights.test.mjs`.
 Für direkte Änderungen braucht `start_chat` die Projektfreigabe (`originals`).
 Die Karte nennt bei der Übernahme das Ziel (`access.target`).

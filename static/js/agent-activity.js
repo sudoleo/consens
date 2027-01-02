@@ -1162,7 +1162,7 @@
   }
   // The newest sentence of a chat that is not open, whoever spoke last (connect-tasks.js, connect-several.js).
   const newestSentence = events => (events || []).reduceRight((found, item) =>
-    found || (item.kind === 'progress' && !isMessage(item) && item.id?.endsWith('/note') ? noted(item) : ''), '');
+    found || (item.kind === 'progress' && !isMessage(item) && /^(?!blocked-).*\/note$/.test(item.id) ? noted(item) : ''), '');
   const kept = new WeakMap();
   function noted(item) {
     const known = kept.get(item);
@@ -2533,10 +2533,10 @@
     events.forEach((item, at) => {
       // What the person was told stays with them: the first words after each
       // message, the first it told them after one with its tool (`told`,
-      // connect/tell_tool.mjs), and an answer the model had ended with
-      // (`ended`). Never promote a thought, a helper's report or a later step.
+      // connect/tell_tool.mjs), an answer the model had ended with (`ended`),
+      // and why a task was refused something (`stays`, connect/runs.mjs). Never promote a thought, a helper's report or a later step.
       if (folded && isNote(item)) {
-        if (item === last || (item.text && !item.summary_source && !item.from_helper && (item.told ? untold : wasAnswer(events, item) && (asked || item.ended)))) found.set(item.id, { id: item.id, said: item.text, noted_at: item.noted_at, at });
+        if (item === last || item.stays || (item.text && !item.summary_source && !item.from_helper && (item.told ? untold : wasAnswer(events, item) && (asked || item.ended)))) found.set(item.id, { id: item.id, said: item.text, noted_at: item.noted_at, at });
         asked = false;
         if (item.told) untold = false;
       }

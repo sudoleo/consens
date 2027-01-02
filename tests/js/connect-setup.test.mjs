@@ -881,8 +881,8 @@ it("says beside the line how to open the terminal it goes into, with nothing to 
     open.querySelectorAll("details").forEach(one => one.remove());
     return open.textContent;
   };
-  expect(said("mac")).toContain("Open Terminal: press Command and Space, type “Terminal”, press Return.");
-  expect(said("windows")).toContain("Open PowerShell: press the Windows key, type “PowerShell”, press Enter.");
+  expect(said("mac")).toContain("Press Command and Space, type “Terminal”, press Return.");
+  expect(said("windows")).toContain("Press the Windows key, type “PowerShell”, press Enter.");
   expect(said("linux")).toContain("Open a terminal");
 });
 

@@ -126,6 +126,22 @@ for (const provider of Object.keys(PLANS)) test(`a task with ${provider} loses i
   }
 });
 
+test("why a task may not stands in its chat for good, and hides no step in the list", async t => {
+  const one = await setup(t, { auto: "off" });
+  one.on("darwin");
+  const { id, run } = await one.task("chatgpt", "darwin");
+  const kept = reason => run.turn.agent_activity.find(({ id }) => id === `blocked-${reason}/note`);
+  // ChatGPT has no command at all there, so that is said from the start.
+  assert.equal(kept("task").stays, true);
+  assert.equal(one.app.runs.tasks.describe(id).said, undefined);
+  for (const [reason, stays] of [["order", true], ["rest", true], ["read", undefined], ["command", undefined]]) {
+    one.app.runs.blocked(run, reason);
+    assert.equal(kept(reason).stays, stays, reason);
+  }
+  one.app.runs.stop(id, run.request);
+  await one.quiet();
+});
+
 test("an answer in a task that began without Full Auto does not get it while it works, and says so", async t => {
   const one = await setup(t, { auto: "off" });
   one.on("darwin");

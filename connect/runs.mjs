@@ -91,6 +91,8 @@ const PLAN_TURNS = 5;
 const LISTED_QUESTION = 500;
 const MARKS = 20;
 
+/** Why a task has no commands (`lockOf`). */
+const LOCKS = ["task", "order", "rest"];
 /** Signs that an answer has said or done something, or read what the person added (`run.came`). Asked anew, it would do so twice or miss it. Asking the person and calling helpers count as well. */
 const CAME = ["text", "aside", "tool", "wrote", "note"];
 /** What a provider program says before its model has begun with the question. */
@@ -1858,7 +1860,9 @@ export class Runs {
   /** From its first sign of work on there is something to go on with, and the provider's own record has the question. Written down at once, for this program may die before the end. */
   /** What consens refused, for the person. Only a fixed reason gets here (asking.mjs). */
   blocked(run, reason) {
-    if (!run.stopping) run.writer.activity("blocked-" + reason, "note", "progress", { text: say("block." + reason, this.known.value.language), noted_at: new Date().toISOString() });
+    // What the person can change themselves stays in view once the answer is there.
+    const stays = LOCKS.includes(reason);
+    if (!run.stopping) run.writer.activity("blocked-" + reason, "note", "progress", { text: say("block." + reason, this.known.value.language), noted_at: new Date().toISOString(), ...(stays ? { stays } : {}) });
   }
 
   underWay(run) {

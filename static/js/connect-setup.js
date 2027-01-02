@@ -52,7 +52,7 @@
       awake: "Your Mac has to be on and online for answers.",
       keys: "Your sign-ins stay on your Mac", running: "The menu bar shows what is running.",
       signing: "Sign-in open on your Mac", line: "Connect your Mac in the terminal",
-      where: "Open Terminal: press Command and Space, type “Terminal”, press Return. Paste this line there, press Return and keep this page open.",
+      where: "Press Command and Space, type “Terminal”, press Return. Paste this line there, press Return and keep this page open.",
     },
     windows: {
       download: "Get it from the Microsoft Store", other: "Download for Mac", here: "Connect this PC", ask: "Connect this PC to consens?", asked: "Only do this if you have just opened consens on your PC.",
@@ -64,7 +64,7 @@
       awake: "Your PC has to be on and online for answers.",
       keys: "Your sign-ins stay on your PC", running: "The taskbar shows what is running.",
       signing: "Sign-in open on your PC", line: "Connect your PC with PowerShell",
-      where: "Open PowerShell: press the Windows key, type “PowerShell”, press Enter. Paste this line there, press Enter and keep this page open.",
+      where: "Press the Windows key, type “PowerShell”, press Enter. Paste this line there, press Enter and keep this page open.",
     },
     linux: {
       download: "", other: "", here: "Connect this computer", ask: "Connect this computer to consens?", asked: "Only do this if you have just opened consens on your computer.",
