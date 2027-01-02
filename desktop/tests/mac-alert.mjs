@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { sleep, until } from "../../tests/connect/helpers.mjs";
-import { HERE, hand, run } from "./measure.mjs";
+import { family, HERE, hand, run } from "./measure.mjs";
 
 export const pictures = path.join(HERE, "../target/pictures");
 export const executable = app => path.join(app, "Contents/MacOS/consens");
@@ -68,7 +68,11 @@ export async function picture(child, name, words, click) {
   await until(() => child.exitCode !== null || !window(), 2000).catch(() => assert.fail(name + " stays after the click"));
 }
 
-export async function closed(child) {
-  await until(async () => { await sleep(200); return child.exitCode !== null || child.signalCode; }, 60_000);
+export async function closed(child, limit = 60_000) {
+  await until(async () => { await sleep(200); return child.exitCode !== null || child.signalCode; }, limit).catch(error => {
+    // Tells an app that still copies and checks from one that hangs or asks something.
+    console.error("Still open", hand("windows", child.pid), family(child.pid).map(({ name }) => name));
+    throw error;
+  });
   assert.equal(child.exitCode, 0);
 }

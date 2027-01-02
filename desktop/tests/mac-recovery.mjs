@@ -8,7 +8,7 @@ import { once } from "node:events";
 import { tell } from "../../connect/control.mjs";
 import { locate, writeJson } from "../../connect/paths.mjs";
 import { connected, FakeServer, sleep, until } from "../../tests/connect/helpers.mjs";
-import { run } from "./measure.mjs";
+import { eject, run } from "./measure.mjs";
 import { start, picture } from "./mac-alert.mjs";
 
 assert(process.env.RUNNER_ENVIRONMENT === "github-hosted" && process.env.GITHUB_ACTIONS === "true" && process.platform === "darwin");
@@ -116,7 +116,7 @@ async function probe(phase) {
     if (denied || full) await launch(home, phase, false);
     assert(!fs.existsSync(stage) && !fs.existsSync(path.join(folder, ".consens-retired")), phase);
   } finally {
-    if (full) run("/usr/bin/hdiutil", ["detach", "-force", folder]);
+    if (full) eject(folder);
     fs.rmSync(home, { recursive: true, force: true });
   }
 }

@@ -13,7 +13,7 @@ import { signedText } from "../../connect/update.mjs";
 import { bundle, describe } from "../../scripts/build_connect.mjs";
 import { connected, FakeServer, newChat, question, sleep, until } from "../../tests/connect/helpers.mjs";
 import { closed, picture, start } from "./mac-alert.mjs";
-import { prepareHand, run } from "./measure.mjs";
+import { eject, prepareHand, run } from "./measure.mjs";
 
 assert(process.env.RUNNER_ENVIRONMENT === "github-hosted" && process.env.GITHUB_ACTIONS === "true" && process.platform === "darwin");
 const paths = locate({});
@@ -119,7 +119,8 @@ try {
   flag("continue");
   const updated = await wait("updated service", s => !s.host && s.version === version && s.online && s.busy === false);
   assert.notEqual(updated.pid, original.pid);
-  await closed(child);
+  // A hosted Intel Mac needs up to a minute only to check the signatures of the copies.
+  await closed(child, 240_000);
   assert(!fs.existsSync(system) && fs.existsSync(installed), "personal Applications");
   const recovered = await wait("service restored after failed app start", s => !fs.existsSync(file("fail-once")) && s.pid !== updated.pid && s.version === version && !s.host && s.online);
   assert(service.ours());
@@ -142,6 +143,6 @@ try {
   for (const app of [child, desktop]) if (app && app.exitCode === null && !app.signalCode) app.kill();
   if (service.ours()) await service.remove().catch(() => {});
   server.close();
-  if (fs.existsSync(volume)) run("/usr/bin/hdiutil", ["detach", "-force", volume]);
+  if (fs.existsSync(volume)) eject(volume);
   for (const folder of [root, installed, paths.home]) fs.rmSync(folder, { recursive: true, force: true });
 }
