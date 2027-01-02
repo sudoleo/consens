@@ -389,7 +389,8 @@ providers: {claude: Provider, chatgpt: Provider, gemini: Provider}}`
   Der Tab vergleicht sie nach einem Wechsel mit seinem gespeicherten Stand.
   Die Bestätigung des bisherigen Kontos gilt nur für den angezeigten Versuch.
   Die Seite hält die Kennung beim Senden fest, auch vor Freigaben, Uploads und für wartende
-  Nachrichten. Sie steht im Auftrag vor dessen Signatur. Ein Programm mit `sign_in_check: 1` vergleicht
+  Nachrichten. Maßgeblich ist das Ziel der Nachricht, auch wenn der Chat gerade noch woanders antwortet.
+  Sie steht im Auftrag vor dessen Signatur. Ein Programm mit `sign_in_check: 1` vergleicht
   beim Eingang und unmittelbar vor dem Start mit der aktiven Registrierung, für alle anderen vergleicht
   der Server vor der Weitergabe.
   Auch Fortsetzen, Wiederholen, parallele Antworten, Automatik, Nebenchat und Gegenprüfungen zählen,

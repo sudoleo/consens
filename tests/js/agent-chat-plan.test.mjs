@@ -1246,6 +1246,26 @@ describe('a message on the own plan', () => {
       expect(notes.map(note => note.sign_in)).toEqual([OWN, OWN]);
     });
 
+    // It goes on with the answer's end, on the computer its model was picked for (moving).
+    it.each([true, false])('names them with a message that waits at consens for the plan (picked before it: %s)', async first => {
+      const all = await start({ devices: [{ ...DEVICES[0], carried: 1, providers: { claude } }] }), { w, d, field } = all;
+      const pick = value => { const select = d.getElementById('agentModelDropdown'); select.value = value; select.dispatchEvent(new w.Event('change', { bubbles: true })); };
+      const marks = () => w.App.runRegistry.visible().metadata.queue.map(item => item.sign_in);
+      pick('x');
+      const notes = await writing(all);
+      if (first) pick(`${PICK.model_id}#${DEVICE}`);
+      field.value = 'And the rent?';
+      w.App.agentChat.steer({ afterAnswer: !first });
+      if (!first) {
+        await vi.waitFor(() => expect(marks()).toEqual([undefined]));
+        pick(`${PICK.model_id}#${DEVICE}`);
+      }
+      await vi.waitFor(() => expect(marks()).toEqual([OWN]));
+      pick('x');
+      expect(marks()).toEqual([undefined]);
+      expect(notes).toEqual([]);
+    });
+
     it('keeps those of a message that waited when the answer was stopped', async () => {
       const all = await start(), { w, d, field } = all, notes = await writing(all);
       field.value = 'And the rent?';

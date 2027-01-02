@@ -106,8 +106,8 @@
   const uploadOf = ({ attachments: files, metadata }) => (files?.length ? { at: Math.min((metadata.uploaded || 0) + 1, files.length), of: files.length,
     pictures: files.every(file => String(file.mime).startsWith("image/")) } : null);
   const planRun = context => context?.config?.planDevice || planComputer(context?.metadata?.chatId);
-  // The accounts a message is for (connect.js).
-  const signIn = (device, shown) => App.connect?.signIn?.(device, shown);
+  // The accounts a message is for (connect.js): where its chat works, or is on its way to (moving).
+  const signIn = (device, shown) => App.connect?.signIn?.(moving()?.to ?? device, shown);
   function homeSide() {
     const context = registry.visible();
     if (context) {
@@ -222,7 +222,13 @@
   // App.userSettings.set); it never wins over the account's own pick.
   function rememberSelection(value, options) {
     if (!options?.derived) suggested = null;
+    const context = registry.visible(), before = moving()?.to;
     selections.set(selectionKey(), value);
+    if (moving()?.to !== before) {
+      // What waits goes to the side picked now, under the accounts this click saw there.
+      for (const item of queueOf(context)) item.sign_in = signIn(planRun(context));
+      persistQueue(context);
+    }
     // Persistent is for the task at hand: a new chat never begins with it unasked.
     const kept = value.reasoning_effort === LASTING ? { ...value, reasoning_effort: "default" } : value;
     App.userSettings.set("agent_model", { model_id: kept.model_id, reasoning_effort: kept.reasoning_effort }, options);
@@ -2687,6 +2693,8 @@
   // Its id is made here, before it is sent: what the run read is known by it,
   // however the answer to the POST fared, and the same one sent again counts once.
   const newNote = () => crypto.randomUUID().replaceAll("-", "").slice(-12);
+  // A message just written, in a chat on this computer.
+  const fresh = (device, text, more, shown) => ({ key: ++queueSerial, noteId: newNote(), sign_in: signIn(device, shown), text, ...more });
   const savedItem = item => ({ sign_in: item.sign_in, text: item.text, state: item.state, noteId: item.noteId, ...heard(item),
     ...(item.afterAnswer ? { afterAnswer: true } : {}),
     ...(item.unsure || item.state === "sending" || item.state === "leaving" ? { unsure: true } : {}), ...(item.files ? { files: true } : {}),
@@ -2868,10 +2876,10 @@
       text = App.quote.withLines(text);
       App.lineNotes.clear();
     }
-    const item = { key: ++queueSerial, sign_in: signIn(planRun(context), shown), text, ...heard({ spoken }), state: "queued", noteId: newNote(), sent: Date.now(), goes: true, ...(now ? { now: true } : {}), ...(files.length ? { files, fileIds, fileNames: available.payload.map(file => file.name), tried: true } : {}),
+    const item = fresh(planRun(context), text, { ...heard({ spoken }), state: "queued", sent: Date.now(), goes: true, ...(now ? { now: true } : {}), ...(files.length ? { files, fileIds, fileNames: available.payload.map(file => file.name), tried: true } : {}),
       ...(afterAnswer ? { afterAnswer: true, tried: true } : {}),
       // Too long for the running response: a question of its own after it.
-      ...(quoted && text.length > NOTE_CHARS ? { tried: true } : {}) };
+      ...(quoted && text.length > NOTE_CHARS ? { tried: true } : {}) }, shown);
     if (!afterAnswer && files.length && text.length <= NOTE_CHARS && pictureDevice(context, available.payload)) {
       picturesToSend.set(item, { files: available.payload, ids: [] });
       item.pictures = App.attachments?.messageMeta?.(available.payload);
@@ -2981,7 +2989,7 @@
       const words = ids ? { image_text: item.text, file_ids: ids } : { text: item.text };
       posted = true;
       const response = await chatFetch(notesUrl(context), { method: "POST",
-        body: JSON.stringify({ ...words, sign_in: item.sign_in || (planRun(context) ? "." : undefined), note_id: item.noteId, ...(item.spoken?.length ? { dictated: true } : {}), ...(item.answers?.length ? { answers: item.answers } : {}),
+        body: JSON.stringify({ ...words, sign_in: planRun(context) ? item.sign_in || "." : undefined, note_id: item.noteId, ...(item.spoken?.length ? { dictated: true } : {}), ...(item.answers?.length ? { answers: item.answers } : {}),
           // At consens the open questions stand on the list entry; a computer knows its chat's.
           ...(!item.answers?.length || planRun(context) ? {} : { bookmark_id: context.bookmark.id }), ...(item.now ? { now: true } : {}) }),
         headers });
@@ -3287,10 +3295,10 @@
     const queue = queueOf(context);
     const another = sentNotes().has(noteId);
     const replace = replacement && !another && registry.isExecuting(context.runId);
-    const next = replace ? { key: ++queueSerial, state: "queued", noteId: newNote(), sign_in: item.sign_in, text: replacement, ...heard({ spoken }),
+    const next = replace ? fresh("", replacement, { state: "queued", sign_in: item.sign_in, ...heard({ spoken }),
       ...(item.files ? { files: item.files, fileIds: item.fileIds, fileNames: item.fileNames, bare: item.bare } : {}),
       ...(item.afterAnswer ? { afterAnswer: true, tried: true } : {}),
-      ...(item.files || replacement.length > NOTE_CHARS ? { tried: true } : {}) } : null;
+      ...(item.files || replacement.length > NOTE_CHARS ? { tried: true } : {}) }) : null;
     queue.splice(queue.indexOf(item), 1, ...(next ? [next] : []));
     if (next && picturesToSend.has(item) && replacement.length <= NOTE_CHARS) {
       picturesToSend.set(next, picturesToSend.get(item));
@@ -3580,7 +3588,7 @@
       return false;
     }
     // It resolves with the end of the answer. By then any chat can be open.
-    const item = { direct: true, key: ++queueSerial, noteId: newNote(), sign_in: signIn(planComputer(chat)), text };
+    const item = fresh(planComputer(chat), text, { direct: true });
     await resumeMessages(chat, item);
     return item.began === true;
   }
@@ -3589,7 +3597,7 @@
   async function answer(text, answers, out = () => {}) {
     const chat = openChat(), context = registry.visible();
     if (chat && context && registry.isExecuting(context.runId) && !registry.opening()) {
-      const item = { key: ++queueSerial, sign_in: signIn(planRun(context)), text, answers, state: "queued", noteId: newNote(), sent: Date.now(), goes: true };
+      const item = fresh(planRun(context), text, { answers, state: "queued", sent: Date.now(), goes: true });
       rememberDestination(context, item, []);
       queueOf(context).push(item);
       persistQueue(context);
@@ -3600,7 +3608,7 @@
     }
     if (moving()) { App.showPopup?.("Choose this chat’s model again to answer here."); return false; }
     if (!chat || !idleHere(chat)) return false;
-    const item = { direct: true, key: ++queueSerial, noteId: newNote(), sign_in: signIn(planComputer(chat)), text, answers, out };
+    const item = fresh(planComputer(chat), text, { direct: true, answers, out });
     await resumeMessages(chat, item);
     return item.began === true;
   }
@@ -3639,8 +3647,7 @@
   }
   // What an interrupted answer never read comes back without the accounts it was written under: the click to send it names them.
   function vouch(chat, items) {
-    const now = signIn(planComputer(chat));
-    for (const item of items) item.sign_in ||= now;
+    for (const item of items) item.sign_in ||= signIn(planComputer(chat));
   }
   function pausedRow(chat, item, index, active, continuing) {
     const row = createElement("div");
@@ -6148,7 +6155,7 @@
     // computer, and nobody at consens reviews them.
     const own = isPlanId(settings.model_id) ? App.connect?.entry?.(settings) : null;
     const queued = paused?.item || (!retry && following?.text === draft && following.items[0]);
-    const sign_in = queued ? queued.sign_in || "." : signIn(own?.device_id, atClick);
+    const sign_in = queued ? queued.sign_in || "." : App.connect?.signIn?.(own?.device_id, atClick);
     // A project prompt, upload or token refresh can outlive the visible chat.
     const check = own && own.plan !== "auto" ? App.planChecker?.wish?.(own.plan, own.device_id) ?? null : null;
     const lineup = own && own.plan !== "auto" && App.planReview?.lineup?.();
