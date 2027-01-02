@@ -8,13 +8,14 @@ import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 
 import { Answer, liveInput } from "../../connect/answer.mjs";
+import { Writer, answerLabel } from "../../connect/frames.mjs";
 import { Awake } from "../../connect/awake.mjs";
 import { FINDINGS_OPEN } from "../../connect/corrections.mjs";
 import { childEnv, claudeSettings, codexConfig, containedByDefault, rulePath } from "../../connect/policy.mjs";
 import { PLAN_SCOPE } from "../../connect/providers/siwc.mjs";
 import { CodexProgram } from "../../connect/programs.mjs";
 import { ChatGPTSession, ChatGPTTurn, attachmentsFor, planWindows, readChatGPTModels } from "../../connect/providers/chatgpt.mjs";
-import { ClaudeSession, ClaudeTurn, claudeStatus, findClaude, newEnough, readClaudeModels } from "../../connect/providers/claude.mjs";
+import { ClaudeSession, ClaudeTurn, claudeModels, claudeStatus, findClaude, newEnough, readClaudeModels } from "../../connect/providers/claude.mjs";
 import { Providers, RealChatGPT, RealClaude } from "../../connect/providers/index.mjs";
 import { locate, writeJson } from "../../connect/paths.mjs";
 import { accountKey, maskAccount } from "../../connect/text.mjs";
@@ -498,6 +499,114 @@ test("a missing record in another thread or in a tool message is not a lost sess
   }
 });
 
+test("Claude's short picker names resolve on the first look, without changing the saved choices", t => {
+  const models = claudeModels([
+    { value: "default", resolvedModel: "claude-opus-5-6", displayName: "Default (recommended)" },
+    { value: "opus", resolvedModel: "claude-opus-5-6", displayName: "Opus", description: "Opus 5.6 · For complex work" },
+    { value: "fable", resolvedModel: "claude-fable-5-2", displayName: "Claude Fable 5.2" },
+    { value: "sonnet[1m]", resolvedModel: "claude-sonnet-5-6[1m]", displayName: "Sonnet 1M" },
+    { value: "sonnet", resolvedModel: "claude-sonnet-5-6", displayName: "Sonnet" },
+    { value: "haiku", resolvedModel: "claude-haiku-5-5-20261101", displayName: "Haiku" },
+  ]);
+  assert.deepEqual(models.map(m => [m.id, m.label]), [
+    ["opus", "Claude Opus 5.6"], ["fable", "Claude Fable 5.2"], ["sonnet[1m]", "Claude Sonnet 5.6 1M"],
+    ["sonnet", "Claude Sonnet 5.6"], ["haiku", "Claude Haiku 5.5"],
+  ]);
+  const providers = new Providers({ drivers: { claude: {} }, paths: locate({ CONSENS_HOME: tempDir(t) }) });
+  providers.states.claude.models = models;
+  const entry = name => providers.entry("claude", name);
+  assert.deepEqual(["opus", "claude-opus-5-6", "claude-opus-5-5", "claude-sonnet-5-6", "claude-sonnet-5-6[1m]"].map(entry),
+    ["opus", "opus", "", "sonnet", "sonnet[1m]"]);
+  providers.states.claude.models = claudeModels([{ value: "opus", resolvedModel: "claude-opus-7-1", displayName: "Opus 5.6" }]);
+  assert.deepEqual([entry("claude-opus-5-6"), entry("claude-opus-7-1")], ["", "opus"]);
+});
+
+test("Claude without resolvedModel uses only its own version, never a price, date or another family", () => {
+  const label = (entry, lang = "de") => claudeModels([{ value: "opus", displayName: "Opus", ...entry }], lang)[0].label;
+  assert.equal(label({ value: "claude-opus-4-1-20250805" }), "Claude Opus 4.1");
+  assert.equal(label({ value: "sonnet", displayName: "Sonnet", resolvedModel: "claude-3-5-sonnet-20241022" }), "Claude Sonnet 3.5");
+  assert.equal(label({ displayName: "Claude Opus 6.1" }), "Claude Opus 6.1");
+  assert.equal(label({ description: "Opus 6.2 · $4/$20 per Mtok" }), "Claude Opus 6.2");
+  assert.equal(label({ value: "sonnet[1m]", displayName: "Sonnet", resolvedModel: "claude-sonnet-4-6" }), "Claude Sonnet 4.6 1M");
+  assert.equal(label({ displayName: "Opus 5.6", description: "Opus 6.2 · ..." }), "Claude Opus 5.6");
+  for (const description of ["Sonnet 5.6", "Opus 20261101", "Opus $4.20", "Better than Opus 5.5", "Opus 1M", "Opus 5.6.1"]) {
+    assert.equal(label({ description, resolvedModel: "invalid" }), "Claude Opus (Version unbekannt)");
+  }
+  assert.equal(label({}, "en"), "Claude Opus (version unknown)");
+});
+
+test("a missing Claude version gets one early look and reaches the page without a new choice", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const changes = [];
+  let looks = 0, resolvedModel;
+  const driver = { marks: () => "", look: async () => {
+    looks++;
+    return { state: "ready", owner: "one", models: claudeModels([{ value: "opus", displayName: "Opus", resolvedModel }], "en") };
+  } };
+  const providers = new Providers({ drivers: { claude: driver }, paths: locate({ CONSENS_HOME: tempDir(t) }),
+    onChange: () => changes.push(providers.shown().claude.models[0].label) });
+  providers.restrict(["claude"]);
+  await providers.refresh();
+  resolvedModel = "claude-opus-6-2";
+  t.mock.timers.tick(10000);
+  await providers.looking.claude;
+  assert.deepEqual(changes, ["Claude Opus (version unknown)", "Claude Opus 6.2"]);
+  resolvedModel = undefined;
+  await providers.refresh();
+  for (let i = 0; i < 2; i++) {
+    t.mock.timers.tick(10000);
+    await providers.looking.claude;
+  }
+  assert.equal(looks, 4, "no recurring poll when the program cannot give a version");
+  providers.stop();
+});
+
+test("Claude's actual response identifies only this turn, keeping the choice and a reported fallback", () => {
+  const frames = [];
+  const settings = { model: "opus", model_id: "plan:claude:opus", label: "Claude Opus" };
+  const writer = new Writer({ turn: { id: "t", agent_settings: settings, agent_activity: [] }, record: (_, data) => frames.push(data) });
+  const turn = new ClaudeTurn({ emit: event => writer.handle(event), finish() {} });
+  turn.message({ type: "assistant", parent_tool_use_id: "tool", message: { model: "claude-haiku-5-5" } });
+  turn.message({ type: "assistant", message: { model: "<synthetic>" } });
+  assert.equal(settings.label, "Claude Opus");
+  turn.message({ type: "stream_event", event: { type: "message_start", message: { model: "claude-opus-6-2" } } });
+  assert.equal(frames.length, 0);
+  turn.stream({ type: "content_block_delta", delta: { type: "text_delta", text: "A" } });
+  assert.equal(frames.find(frame => frame.settings)?.settings.label, "Claude Opus 6.2");
+  turn.message({ type: "assistant", message: { model: "claude-opus-6-2" } });
+  assert.equal(frames.filter(frame => frame.settings).length, 1);
+  turn.answer.setAside();
+  turn.message({ type: "system", subtype: "model_fallback", original_model: "claude-opus-6-2", fallback_model: "claude-opus-6-1" });
+  turn.stream({ type: "message_start", message: { model: "claude-opus-6-1" } });
+  turn.stream({ type: "content_block_delta", delta: { type: "text_delta", text: "B" } });
+  assert.deepEqual([settings.model_id, settings.label, settings.rerouted.to], ["plan:claude:opus", "Claude Opus 6.1", "Claude Opus 6.1"]);
+});
+
+test("the model that answered stays on the chat, its helper and its review, never on a later choice", async t => {
+  const { app, server, drivers } = await computer(t);
+  const open = drivers.claude.open.bind(drivers.claude);
+  drivers.claude.open = async options => {
+    const session = await open(options);
+    const ask = session.ask.bind(session);
+    session.ask = async (text, emit, more) => {
+      const model = options.review ? "claude-opus-6-3" : "claude-opus-6-2";
+      emit({ k: "model", model });
+      return { ...await ask(text, emit, more), model };
+    };
+    return session;
+  };
+  const chat = await newChat(server);
+  const { turn } = (await server.ask("POST", "/agent", question(chat, 'delegate [{"title":"Read","task":"hello"}]'))).frames.at(-1).data;
+  const helper = turn.agent_activity.find(step => step.name === "delegate").helpers[0];
+  const next = (await server.ask("POST", "/agent", question(chat, "hi", { model_id: "plan:chatgpt:gpt-test" }))).frames.at(-1).data.turn;
+  const { review } = (await server.ask("POST", `/agent/chats/${chat}/turns/${next.id}/review`,
+    { model_id: "plan:claude:opus", client_request_id: "review" })).frames.at(-1).data;
+  assert.deepEqual([turn.agent_settings.label, helper.label, app.store.get(helper.id).model_label, review.audit.reviewers[0].model.label],
+    ["Claude Opus 6.2", "Claude Opus 6.2", "Claude Opus 6.2", "Claude Opus 6.3"]);
+  assert.equal(app.providers.label("claude", "opus"), "Claude Opus");
+  assert.equal(app.store.get(chat).model_label, "GPT Test");
+});
+
 test("only a paid Claude plan counts as signed in", posix, async (t) => {
   const fake = program(t, "claude");
   assert.deepEqual(await claudeStatus(fake.command), { state: "ready", detail: "", account: "s…e@e…e.com", owner: accountKey("someone@example.com"), plan: "max" });
@@ -508,7 +617,7 @@ test("only a paid Claude plan counts as signed in", posix, async (t) => {
   fake.set({ auth: null });
   assert.equal((await claudeStatus(fake.command)).state, "error");
   assert.deepEqual(await readClaudeModels({ command: fake.command }), [
-    { id: "opus", label: "Claude Opus", efforts: ["low", "high"], default: true }, { id: "sonnet[1m]", label: "Claude Sonnet 1M", efforts: [], default: false },
+    { id: "opus", label: "Claude Opus 5.6", efforts: ["low", "high"], default: true }, { id: "sonnet[1m]", label: "Claude Sonnet 4.6 1M", efforts: [], default: false },
   ]);
 });
 
@@ -1105,4 +1214,216 @@ test("Claude stops a read-only helper if its actual tools or permission mode all
     ClaudeSession.prototype.receive.call(session, { ...init, ...change });
     assert.deepEqual(seen, Object.keys(change).length ? ["SIGKILL", "sandbox_unavailable"] : ["init"]);
   }
+});
+
+test("version evidence: a redirect is provisional and never changes the original choice", () => {
+  const settings = { model: "opus", model_id: "plan:claude:opus", label: "Claude Opus 5.6", selection: { model_id: "plan:claude:opus" } };
+  const writer = new Writer({ turn: { id: "t", agent_settings: settings, agent_activity: [] }, record() {} });
+  const turn = new ClaudeTurn({ emit: event => writer.handle(event), finish() {} });
+  const reply = model => {
+    turn.stream({ type: "message_start", message: { model } });
+    turn.stream({ type: "content_block_delta", delta: { type: "text_delta", text: "OK" } });
+  };
+  const redirect = () => turn.message({ type: "system", subtype: "model_fallback", original_model: "claude-opus-5-6", fallback_model: "claude-opus-5-4" });
+  reply("claude-opus-5-5");
+  turn.answer.setAside();
+  redirect();
+  reply("claude-opus-5-7");
+  assert.equal(settings.rerouted.to, "Claude Opus 5.7");
+  assert.equal(settings.selection.label, "Claude Opus 5.6");
+  assert.equal(settings.label, "Claude Opus 5.7");
+  assert.equal(settings.answered_model, "claude-opus-5-7");
+  redirect();
+  reply("claude-opus-5-7");
+  assert.equal(settings.rerouted.to, "Claude Opus 5.7");
+});
+
+test("version evidence: the context belongs to the selected model only", () => {
+  const settings = { model: "sonnet[1m]", label: "Claude Sonnet 5.6 1M" };
+  const writer = new Writer({ turn: { id: "t", agent_settings: settings, agent_activity: [] }, record() {} });
+  writer.handle({ k: "model", model: "claude-haiku-5-5" });
+  assert.equal(settings.label, "Claude Haiku 5.5");
+  settings.selection = { label: "Claude Sonnet 5.6 1M" };
+  writer.handle({ k: "model", model: "claude-sonnet-5-7" });
+  assert.equal(settings.label, "Claude Sonnet 5.7");
+});
+
+for (const [value, displayName, expected] of [
+  ["opus", "Opus 5.6 (recommended)", "Claude Opus 5.6"],
+  ["sonnet", "Claude 3.5 Sonnet", "Claude Sonnet 3.5"],
+  ["opus", "Opus 5.6 (1M context)", "Claude Opus 5.6 1M"],
+  ["claude-opus-5-6", "Opus 5.6 (1M context)", "Claude Opus 5.6 1M"],
+]) test("version evidence: " + value + " " + displayName, () => {
+  assert.equal(claudeModels([{ value, displayName }])[0].label, expected);
+});
+
+test("version evidence: another sign-in cannot lend Claude its models", posix, async t => {
+  const fake = program(t, "claude");
+  const driver = new RealClaude({ paths: locate({ CONSENS_HOME: tempDir(t) }), find: async () => ({ command: fake.command }) });
+  driver.accounts.seal = async () => "one";
+  fake.set({ account: { subscriptionType: "Claude Max", email: "someone-else@example.com" } });
+  const mixed = await driver.look();
+  assert.equal(mixed.models.length, 0);
+  assert.notEqual(mixed.state, "ready");
+});
+
+test("version evidence: a sign-in changing during a nameless initialization invalidates the list", posix, async t => {
+  const fake = program(t, "claude");
+  const driver = new RealClaude({ paths: locate({ CONSENS_HOME: tempDir(t) }), find: async () => ({ command: fake.command }) });
+  let seals = 0;
+  driver.accounts.seal = async () => ++seals <= 2 ? "one" : "two";
+  assert.equal((await driver.look()).models.length, 0);
+});
+
+test("version evidence: a stale list cannot match an imported release", t => {
+  const providers = new Providers({ drivers: { claude: {} }, paths: locate({ CONSENS_HOME: tempDir(t) }) });
+  Object.assign(providers.states.claude, { models_stale: true, models: claudeModels([{ value: "opus", resolvedModel: "claude-opus-5-6" }]) });
+  assert.equal(providers.entry("claude", "claude-opus-5-6"), "");
+});
+
+test("version evidence: without a local seal, verify the unmasked account again", posix, async t => {
+  const fake = program(t, "claude");
+  const driver = new RealClaude({ paths: locate({ CONSENS_HOME: tempDir(t) }), find: async () => ({ command: fake.command }) });
+  driver.accounts.seal = async () => "";
+  const owners = ["one", "one", "one", "two"];
+  driver.accounts.ask = async () => ({ state: "ready", plan: "max", owner: owners.shift(), account: "a…a@example.com" });
+  assert.ok((await driver.look()).models.length);
+  assert.equal((await driver.look()).models.length, 0);
+});
+
+test("answer evidence: another message cannot borrow a tool's model, or init's", () => {
+  const settings = { model: "opus", label: "Claude Opus 5.6", selection: {} };
+  const writer = new Writer({ turn: { id: "t", agent_settings: settings, agent_activity: [] }, record() {} });
+  let done;
+  const turn = new ClaudeTurn({ emit: event => writer.handle(event), finish: result => { done = result; } });
+  turn.message({ type: "system", subtype: "init", model: "claude-opus-5-6" });
+  turn.stream({ type: "message_start", message: { id: "tool", model: "claude-opus-5-7" } });
+  turn.message({ type: "assistant", message: { id: "tool", content: [] } });
+  assert.ok(!settings.answered_model);
+  turn.message({ type: "assistant", message: { id: "last", content: [{ type: "text", text: "OK" }] } });
+  turn.message({ type: "result", subtype: "success", result: "OK" });
+  assert.equal(done.k, "done");
+  assert.ok(!done.model);
+  assert.ok(!settings.answered_model);
+  assert.equal(settings.label, "Claude Opus");
+  assert.equal(settings.selection.label, "Claude Opus 5.6");
+});
+
+test("answer evidence: same email, Max and Pro cannot share a model list", posix, async t => {
+  const fake = program(t, "claude");
+  const driver = new RealClaude({ paths: locate({ CONSENS_HOME: tempDir(t) }), find: async () => ({ command: fake.command }) });
+  driver.accounts.seal = async () => "one";
+  const set = subscriptionType => fake.set({ account: { subscriptionType, email: "someone@example.com" } });
+  set("Claude Max");
+  assert.ok((await driver.look()).models.length);
+  set("Claude Pro");
+  const mixed = await driver.look();
+  assert.equal(mixed.models.length, 0);
+  assert.notEqual(mixed.state, "ready");
+});
+
+test("answer evidence: no cached Max release after a move to Pro", async t => {
+  let found = { state: "ready", plan: "max", owner: "one", account: "same", models: [{ id: "opus", label: "Claude Opus 5.6" }] };
+  const driver = { look: async () => found, marks: () => "" };
+  const providers = new Providers({ drivers: { claude: driver }, paths: locate({ CONSENS_HOME: tempDir(t) }) });
+  providers.allowed = ["claude"];
+  await providers.refresh("claude");
+  assert.ok(providers.states.claude.models.length);
+  found = { ...found, plan: "pro", models: [], detail: "models_unavailable" };
+  await providers.refresh("claude");
+  assert.equal(providers.states.claude.models.length, 0);
+});
+
+test("answer evidence: init alone is not proof even if no message was streamed", () => {
+  let done;
+  const turn = new ClaudeTurn({ emit() {}, finish: result => { done = result; } });
+  turn.message({ type: "system", subtype: "init", model: "claude-opus-5-6" });
+  turn.message({ type: "result", subtype: "success", result: "OK" });
+  assert.equal(done.model, "");
+});
+
+test("a bare final result never credits a tool", posix, async t => {
+  const events = collect();
+  const result = await claude(t, program(t, "claude")).ask("recorded toolonly", events);
+  assert.deepEqual([result.k, result.text, result.model], ["done", "OK", ""]);
+});
+
+test("a redirect without an answer remains unconfirmed", () => {
+  const settings = { model: "opus", model_id: "plan:claude:opus", label: "Claude Opus 5.6", selection: {} };
+  const writer = new Writer({ turn: { id: "t", agent_settings: settings, agent_activity: [] }, record() {} });
+  writer.handle({ k: "rerouted", from: "claude-opus-5-6", to: "claude-opus-5-4", why: "unavailable" });
+  assert.deepEqual([settings.label, settings.rerouted?.to], ["Claude Opus", undefined]);
+});
+
+test("a missing account on initialize alone does not mean signed out", posix, async t => {
+  const fake = program(t, "claude", { account: {} });
+  const driver = new RealClaude({ paths: locate({ CONSENS_HOME: tempDir(t) }), find: async () => ({ command: fake.command }) });
+  driver.accounts.seal = async () => "one";
+  const found = await driver.look();
+  assert.notEqual(found.state, "signed_out");
+  assert.deepEqual(found.models, []);
+});
+
+test("a confirmed reply with the same name as the choice still reaches the page", () => {
+  const settings = { model: "opus", model_id: "plan:claude:opus", label: "Claude Opus 5.6", selection: {} };
+  const frames = [];
+  const writer = new Writer({ turn: { id: "t", agent_settings: settings, agent_activity: [] }, record: (_, frame) => frames.push(frame) });
+  writer.handle({ k: "model", model: "claude-opus-5-6" });
+  assert.equal(frames[0].settings.answered_model, "claude-opus-5-6");
+});
+
+for (const [first, second, label, modelChoice = "opus"] of [
+  ["claude-opus-5-6", "claude-opus-5-7", "Claude Opus"],
+  ["claude-opus-5-6", "claude-haiku-5-5", "Claude"],
+  ["claude-haiku-5-5", "claude-haiku-5-6", "Claude Haiku", "opus[1m]"],
+  ["", "claude-opus-5-7", "Claude Opus"],
+  ["claude-opus-5-6", "claude-opus-5-6", "Claude Opus 5.6"],
+]) test("joined live text from " + first + " and " + second, () => {
+  const settings = { model_id: "plan:claude:" + modelChoice, model: modelChoice, label: "Claude Opus 5.6", selection: {} };
+  const writer = new Writer({ turn: { id: "t", agent_settings: settings, agent_activity: [], assistant_response: "" }, record() {} });
+  let result;
+  const turn = new ClaudeTurn({ emit: event => writer.handle(event), finish: end => { result = end; } });
+  for (const [id, model] of [["one", first], ["two", second]]) {
+    turn.stream({ type: "message_start", message: { id, model } });
+    turn.stream({ type: "content_block_delta", delta: { type: "text_delta", text: id } });
+    turn.message({ type: "assistant", message: { id, model, content: [{ type: "text", text: id }] } });
+  }
+  turn.message({ type: "result", subtype: "success", result: "two" });
+  assert.equal(result.text, "onetwo");
+  assert.deepEqual([settings.label, answerLabel(settings), settings.answered_model || "", result.model], [label, label, first === second ? first : "", first === second ? first : ""]);
+});
+
+test("joined live text ignores an entirely clipped message, even if its words match the end", () => {
+  let result;
+  const turn = new ClaudeTurn({ emit() {}, finish: end => { result = end; } });
+  for (const [model, text] of [["claude-opus-5-6", "x".repeat(200000)], ["claude-opus-5-7", "x"]]) {
+    turn.stream({ type: "message_start", message: { id: model, model } });
+    turn.stream({ type: "content_block_delta", delta: { type: "text_delta", text } });
+    turn.message({ type: "assistant", message: { id: model, model, content: [{ type: "text", text }] } });
+  }
+  turn.message({ type: "result", subtype: "success", result: "x" });
+  assert.equal(result.text.length, 200000);
+  assert.equal(result.model, "claude-opus-5-6");
+});
+
+test("joined live text cannot inherit a version across a redirect", () => {
+  let result;
+  const turn = new ClaudeTurn({ emit() {}, finish: end => { result = end; } });
+  for (const model of ["claude-opus-5-6", "claude-opus-5-7"]) {
+    if (model.endsWith("7")) turn.message({ type: "system", subtype: "model_fallback", original_model: "claude-opus-5-6", fallback_model: model });
+    turn.stream({ type: "message_start", message: { model } });
+    turn.stream({ type: "content_block_delta", delta: { type: "text_delta", text: "OK" } });
+  }
+  turn.message({ type: "result", subtype: "success", result: "OK" });
+  assert.deepEqual([result.text, result.model], ["OKOK", ""]);
+});
+
+test("joined review text needs evidence for the entire verdict", () => {
+  let result;
+  const turn = new ClaudeTurn({ review: true, emit() {}, finish: end => { result = end; } });
+  for (const [model, text] of [["claude-opus-5-6", "Check. "], ["claude-opus-5-7", "OK"]]) {
+    turn.message({ type: "assistant", message: { id: "verdict", model, content: [{ type: "text", text }] } });
+  }
+  turn.message({ type: "result", subtype: "success", result: "OK" });
+  assert.deepEqual([result.text, result.model], ["Check. OK", ""]);
 });

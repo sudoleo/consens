@@ -111,7 +111,7 @@ def test_what_has_no_chat_leads_to_scheduled(db):
 
 
 def test_every_word_a_task_says_of_itself_has_its_own_everywhere():
-    assert push.TASK_KINDS == {"off", "missed", "undecided", "goes_on"}
+    assert push.TASK_KINDS == {"off", "model_unavailable", "signed_out", "missed", "undecided", "goes_on"}
     worker = web_app.push_worker()
     for kind in push.TASK_KINDS:
         assert push.TTL_SECONDS[kind] and f'"{kind}"' in worker and kind in mailer.PLANNED
@@ -135,3 +135,10 @@ def test_every_word_has_its_german_and_a_name_is_no_markup(said):
     assert not re.search(r"\{\w+\}", page)
     chat = telegram_watch.planned_message(said=said, computer="<b>Mac</b>", url="https://x.test/app", language="de")
     assert "<b>Mac" not in chat.text
+
+def test_model_news_promises_neither_a_pause_nor_a_permanent_loss():
+    for lang in ("de", "en"):
+        for key in [*mailer.PLANNED["model_unavailable"], push.TASK_WORDS["model_unavailable"]]:
+            assert not any(word in i18n.t(key, lang).lower() for word in ("paus", "no longer", "nicht mehr"))
+        for key in [mailer.PLANNED["signed_out"][1], push.TASK_WORDS["signed_out"]]:
+            assert "Claude" in i18n.t(key, lang)

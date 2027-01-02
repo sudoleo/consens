@@ -75,6 +75,7 @@ class CarriedTurn(BaseModel):
     status: Literal["completed", "failed"]
     label: str = Field(default="", max_length=80)
     model_id: str = Field(default="", max_length=160)
+    answered_model: str = Field(default="", max_length=80)
     created_at: str = Field(default="", max_length=40)
     completed_at: str = Field(default="", max_length=40)
     attachments: list[CarriedAttachment] = Field(default_factory=list, max_length=carried_chats.MOST_FILES)

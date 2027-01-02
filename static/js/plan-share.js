@@ -273,7 +273,8 @@
       if (url && sources.length < MAX_SOURCES) sources.push({ id, title: plain(cleaned(strip(source.title), known)).slice(0, 300), url });
       else if (id) known.closed.add(id);
     }
-    const text = answer(turn.consensus, known).slice(0, MAX_ANSWER);
+    const reply = App.answerModel(turn.agent_settings, turn.consensus);
+    const text = answer(reply.text, known).slice(0, MAX_ANSWER);
     const pictures = Boolean(turn.made_images || String(turn.consensus).match(PICTURE));
     const pictureOnly = !plain(text) && pictures;
     const shown = pictureOnly ? t("Shared pictures") : text;
@@ -282,7 +283,7 @@
     const plan = App.connect.planOf(turn.agent_settings?.model_id) || null;
     return { shown, asking, signsIn, pictures, pictureOnly, checked: Boolean(turn.agent_review),
       body: { question, answer: plain(shown), sources, plan,
-        label: String(turn.agent_settings?.label || "").slice(0, 120), answered_at: String(turn.completed_at || "").slice(0, 40),
+        label: String(reply.label).slice(0, 120), answered_at: String(turn.completed_at || "").slice(0, 40),
         pictures: Math.min(Number(turn.made_images) || 0, 99) } };
   }
 

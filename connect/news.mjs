@@ -37,12 +37,12 @@ export class News {
     Object.assign(this, { able, planned });
     const kept = [...this.waiting.values()];
     this.waiting.clear();
-    for (const { chat, kind, task, question, at } of kept) {
+    for (const { chat, kind, task, question, at, sent } of kept) {
       if (Date.now() - at >= KEEP) continue;
       if (question && kind === "waiting" && !this.running.get(chat)?.helpers?.some(({ helper }) => helper.question_key === question)) continue;
       // A newer question does not invalidate the withdrawal of an older one.
       if (question && kind === "over" && !this.holds(chat, kind)) this.tell(chat, "answered", null, question);
-      else if (kind === "answered" || OF_TASKS.includes(kind) || this.holds(chat, kind)) this.tell(chat, kind, task, question);
+      else if (kind === "answered" || OF_TASKS.includes(kind) || this.holds(chat, kind)) this.tell(chat, kind, task, question, sent);
     }
   }
 
@@ -93,7 +93,7 @@ export class News {
     if (run.parent) this.withdraw(run);
     // It goes on by itself, and is told of once that has ended.
     if (run.planned?.early && run.turn.error_code === "clock_changed") return;
-    if (run.resumes) return;
+    if (run.resumes || run.planned?.repeatFailure) return;
     const unseen = this.store.known(run.chat)?.unseen;
     // It ended with questions: the person is needed, whatever else goes on.
     const asks = run.left && unseen?.state === "done";
@@ -103,10 +103,10 @@ export class News {
       return;
     }
     // Nobody was waiting for one that began by itself, however quick it was.
-    if (unseen?.request === run.request && (run.unprompted || Date.now() - run.startedAt >= this.short)) this.tell(run.chat, asks ? "waiting" : unseen.state, this.telling(run));
+    if (unseen?.request === run.request && (run.unprompted || Date.now() - run.startedAt >= this.short)) this.tell(run.chat, asks ? "waiting" : unseen.state, this.telling(run), "", run.planned?.onNotice);
   }
 
-  tell(id, kind, task = null, question = "") {
+  tell(id, kind, task = null, question = "", sent) {
     const chat = this.store.known(id);
     const own = OF_TASKS.includes(kind);
     if (own ? this.planned === false : !chat || (this.able === false && !(task && this.planned))) return;
@@ -119,7 +119,9 @@ export class News {
       return;
     }
     if (kind === "over" && !question) for (const [other, item] of this.waiting) if (item.chat === id && item.kind === "waiting") this.waiting.delete(other);
-    if (this.able !== null && this.send({ t: "news", chat: id, kind, ...(question ? { question } : {}), ...(task && this.planned ? { task } : {}) })) this.waiting.delete(key);
-    else this.waiting.set(key, { chat: id, kind, task, question, at: Date.now() });
+    if (this.able !== null && this.send({ t: "news", chat: id, kind, ...(question ? { question } : {}), ...(task && this.planned ? { task } : {}) })) {
+      this.waiting.delete(key);
+      sent?.();
+    } else this.waiting.set(key, { chat: id, kind, task, question, sent, at: Date.now() });
   }
 }

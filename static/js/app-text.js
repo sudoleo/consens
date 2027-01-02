@@ -34,6 +34,32 @@
   "use strict";
   const App = window.App = window.App || {};
 
+  // Older computers sent the choice and a proposed redirect without identifying the reply.
+  function response({ model_id, answered_model, label = "", rerouted }) {
+    const id = typeof answered_model === "string" && /^claude-(?:([a-z]+)-(\d{1,2}(?:[-.]\d{1,2})?)|(\d{1,2}(?:-\d{1,2})?)-([a-z]+))(?:-\d{8})?(\[1m\])?$/i.exec(answered_model);
+    const carried = !model_id && (id || /^Claude (?:[a-z]+ \d+(?:\.\d+)?|\d+(?:\.\d+)? [a-z]+)(?: 1M)?$/i.test(label));
+    if (!carried && !/^plan:claude:/.test(model_id)) return { label: rerouted?.to || label, rerouted };
+    if (id) {
+      const name = id[1] || id[4], version = (id[2] || id[3]).replace("-", ".");
+      const short = [name[0].toUpperCase() + name.slice(1).toLowerCase(), version].join(" ");
+      const full = ["Claude", short].join(" ");
+      if (id[5]) label = full + " 1M";
+      else if (label !== short && label !== full + " 1M") label = full;
+      return { label, rerouted: rerouted && { ...rerouted, to: label }, answered_model };
+    }
+    const family = /^(?:Claude )?(?:\d+(?:\.\d+)? )?([a-z]+)\b/i.exec(label)?.[1];
+    const large = /\b1M\b/.test(label) || String(model_id).toLowerCase() === "plan:claude:" + family?.toLowerCase() + "[1m]";
+    return { label: family && !/^claude$/i.test(family) ? ["Claude", family, large && "1M"].filter(Boolean).join(" ") : "Claude" };
+  }
+  App.answerModel = (settings = {}, text) => {
+    const { model_id, several, picked } = settings;
+    if (picked || !Array.isArray(several) || !several.length) return { ...response(settings), text, model_id };
+    // Only the bodies are part of the answers. Stored headings can name the choice.
+    const columns = several.filter(one => one.at);
+    return { label: columns.map(one => response(one).label).join(", "), model_id: "",
+      text: text && columns.map(one => "## " + response(one).label + "\n\n" + text.slice(...one.at)).join("\n\n") || text };
+  };
+
   // ------------------------------------------------------------------
   // App.format
   // ------------------------------------------------------------------

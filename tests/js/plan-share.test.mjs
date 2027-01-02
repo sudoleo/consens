@@ -14,7 +14,7 @@ const { App } = window;
 
 const ANSWER = "Done.";
 const turn = (consensus = ANSWER, more = {}) => ({ id: "t1", question: "What did you change?", consensus, status: "completed", completed_at: "2026-12-24T10:00:00Z",
-  ...more, agent_settings: { model_id: "plan:claude:opus", label: "Claude Opus 5.6", device_id: "d1", project: { id: "f".repeat(12), name: "roesterei-shop", access: "folder" }, ...more.agent_settings } });
+  ...more, agent_settings: { model_id: "plan:claude:opus", label: "Claude Opus 5.6", answered_model: "claude-opus-5-6", device_id: "d1", project: { id: "f".repeat(12), name: "roesterei-shop", access: "folder" }, ...more.agent_settings } });
 const place = { devices: ["Annas MacBook Pro", "Mac"], folder: "roesterei-shop" };
 const said = (text, more, where = place) => App.planShare.draft(turn(text, more), where).body.answer;
 
@@ -263,4 +263,19 @@ describe("an answer whose conversation went on at consens", () => {
     await options.prepare(1);
     expect(request.mock.calls[0].slice(0, 3)).toEqual(["POST", "/agent/chats/c1/turns/t1/share-result", expect.objectContaining({ answer: "In …/a.md." })]);
   });
+});
+
+it("answer evidence: a shared answer names the actual model", () => {
+  const agent_settings = { label: "Claude Opus 5.7", answered_model: "claude-opus-5-7", rerouted: { to: "Claude Opus 5.7" } };
+  expect(App.planShare.draft(turn(ANSWER, { agent_settings }), place).body.label).toBe("Claude Opus 5.7");
+});
+
+it("sharing a legacy response cannot assert a version", () => {
+  expect(App.planShare.draft(turn(ANSWER, { agent_settings: { label: "Claude Opus 5.6", answered_model: undefined } }), place).body.label).toBe("Claude Opus");
+});
+
+it("legacy Claude names and a conflicting label in a shared reply", () => {
+  const draft = answered_model => App.planShare.draft(turn(ANSWER, { agent_settings: { model_id: "", label: "Claude Opus 5.6", answered_model } }), place).body;
+  expect(draft().label).toBe("Claude Opus");
+  expect(draft("claude-opus-5-7").label).toBe("Claude Opus 5.7");
 });

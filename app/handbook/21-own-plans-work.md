@@ -174,13 +174,15 @@ It does not go on if the account, the access or the folder has changed; the chat
 ## Planned tasks on the own plan {#plan-tasks}
 words: schedule, cron, Automatisierung, geplante Aufgabe, jeden Morgen, regelmäßig, daily task, recurring, automate, run every day, Zeitplan, Claude schedule, ChatGPT tasks, take over, jeden Morgen meinen Code prüfen, nightly job, automatisch jeden Tag am Rechner, run every night, wöchentlich ausführen, recurring job on my computer, zu bestimmter Zeit am Rechner
 needs: own_plans
-[[Scheduled]] → [[New]] and choose the own plan, or ask in the chat. A task has a text, a schedule, a model, a folder and, if wanted, a reviewer. A repeating task can report only when there is news and, in a folder, run only when the last Git commit has changed. Setting one up needs a browser that is allowed on the computer. Up to {{ planned }} tasks per computer.
+[[Scheduled]] → [[New]] → choose your plan, or ask in chat. An approved browser can set up {{ planned }} tasks per computer. Choose a prompt, schedule, model, folder and optional reviewer. Repeating tasks can report only news or run only after a local Git commit changes.
 
-Next to the time of the latest visible report in its chat, [[Pause schedule]] stops future runs and [[Resume schedule]] turns them back on. The computer must be online and resuming needs its approval for this browser. If the task was switched off after an account, access or folder change, check it under [[Scheduled]] first.
+In chat, use [[Pause schedule]] or [[Resume schedule]] beside the latest report. Resuming requires an approved browser and the computer online. Account, folder or access changes stop the task. See [[Scheduled]] for help.
 
-It runs only while the computer is on and connected; a run missed by more than {{ watch_late_hours }} hours is skipped. If a step needs a yes, it waits {{ ask_minutes }} minutes, but its command can give up sooner. To let it run alone, switch on [[Full auto]] in its chat (not with the Git condition). When the account, folder or access changes, the task is switched off. [[Scheduled]] says why, with the button that helps.
+The computer must be online. Runs over {{ watch_late_hours }} hours late are skipped. Approval waits {{ ask_minutes }} minutes at most. For unattended runs use [[Full auto]] in chat unless checking Git. [[Same local Git commit. Skipped without asking a model.]] is normal. [[Run now]] starts immediately.
 
-[[Same local Git commit. Skipped without asking a model.]] is no fault: nothing had changed. [[Run now]] starts one at once. Tasks planned in the Claude or ChatGPT app are shown too, not those from chatgpt.com. [[Take over into consens]] copies one. If the time difference changes with the seasons, choose a local time for the copy. Pause the original in its app or it runs twice.
+[[Take over into consens]] copies tasks from the Claude and ChatGPT apps (excluding chatgpt.com). Choose a local time if the time difference varies by season. Pause the original to avoid duplicates.
+
+An Opus task follows the current Opus. [[Last runs]] shows the Claude version that answered, if known, and any change. A copied task with a fixed version requests exactly that one. If an older tab cannot confirm it, reload and open the task again. If the model is missing or you are signed out, one notice per reason goes out until a run succeeds. Sign in on the computer or use [[Choose another model]]. Recurring tasks go on at their next time. A missed one-time run stays under [[Scheduled]].
 
 ## Bring in consens: @ models, pictures, cloud computer {#plan-mention}
 words: @, mention, at sign, erwähnen, @Image, @Bild, @Cloud, picture in own plan, Bild im eigenen Abo, consens model as helper, Datei erwähnen, files with @, anderes Modell im Chat dazuholen, bring another model in, Klammeraffe, ein Bild machen im Claude Chat, picture with my own plan, bestimmte Datei nennen, refer to a file

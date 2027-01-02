@@ -1356,6 +1356,16 @@
       can: !PROVIDERS[plan]?.lacks?.shortening && turn.status === "completed" && !App.agentChat.answering?.() && state.devices.some(item => item.id === own.device && item.online && item.shorten) };
   }
 
+  function readModel(settings, device) {
+    const model = { ...decision(settings.balance), ...only(settings, ["model_id", "reasoning_effort", "label"]), device_id: device };
+    const actual = text(settings.answered_model, 80);
+    if (actual) model.answered_model = actual;
+    const { label, rerouted } = App.answerModel({ ...model, rerouted: readRerouted(settings.rerouted) });
+    if (label) model.label = label;
+    if (rerouted) model.rerouted = rerouted;
+    return model;
+  }
+
   function readTurn(raw, device, planChat) {
     if (!record(raw)) return null;
     // `plan_chat`: where a check of this answer is asked for (plan-review.js).
@@ -1366,7 +1376,7 @@
     const review = raw.agent_review && App.planReview?.read(raw.agent_review, raw.consensus);
     if (review) turn.agent_review = review;
     const settings = record(raw.agent_settings) ? raw.agent_settings : {};
-    turn.agent_settings = { ...decision(settings.balance), ...only(settings, ["model_id", "reasoning_effort", "label", "file_ids", "dictated", "answers"]), ...App.connectSeveral?.read(settings), device_id: device,
+    turn.agent_settings = { ...readModel(settings, device), ...only(settings, ["file_ids", "dictated", "answers"]), ...App.connectSeveral?.read(settings),
       // What a tab that follows this turn asks for again (agent-chat.js followRunning).
       selection: { ...only(record(settings.selection) ? settings.selection : settings, ["model_id", "reasoning_effort"]), device_id: device } };
     const { chat, entry, more } = record(raw.carried) ? raw.carried : {};
@@ -1376,9 +1386,8 @@
     if (record(settings.chosen)) turn.agent_settings.chosen = { ...only(settings.chosen, ["model_id", "reasoning_effort"]), device_id: device };
     if (settings.check === "consens") turn.agent_settings.check = "consens";
     if (["sent", "missed", "read", "unavailable", "final"].includes(settings.live_review)) turn.agent_settings.live_review = settings.live_review;
-    const rerouted = readRerouted(settings.rerouted), context = readContext(raw.agent_context), handoff = readHandoff(raw.agent_handoff);
+    const context = readContext(raw.agent_context), handoff = readHandoff(raw.agent_handoff);
     if (handoff) turn.agent_handoff = handoff;
-    if (rerouted) turn.agent_settings.rerouted = rerouted;
     if (context) turn.agent_context = context;
     const project = readProject(settings.project), changes = readChanges(raw.changes), hold = readHold(raw.hold, device);
     if (project) turn.agent_settings.project = project;
@@ -1451,8 +1460,7 @@
       const pictures = readPictures(item.pictures);
       if (pictures.length) rest.pictures = pictures; else delete rest.pictures;
     }
-    const rerouted = readRerouted(settings?.rerouted);
-    return record(settings) ? { ...rest, settings: { ...decision(settings.balance), ...only(settings, ["model_id", "reasoning_effort", "label"]), device_id: device, ...(rerouted ? { rerouted } : {}) } } : rest;
+    return record(settings) ? { ...rest, settings: readModel(settings, device) } : rest;
   }
 
   function learn(id, raw) {

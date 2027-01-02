@@ -382,6 +382,54 @@ providers: {claude: Provider, chatgpt: Provider, gemini: Provider}}`
   Die Bestätigung des bisherigen Kontos gilt nur für den angezeigten Versuch.
 - `plan`: kurzes Wort (`max`, `plus`) oder leer
 - `models`: `[{id, label, efforts: [..], default}]`, höchstens 30
+  - Bei Claude bleibt `id` die Wahl aus `initialize.models[].value` (etwa `opus` oder
+    `sonnet[1m]`). Das [Agent SDK](https://code.claude.com/docs/en/agent-sdk/typescript)
+    nennt die zugehörige Kennung in `resolvedModel`. So liefert Claude Code 2.1.358 mit
+    leerem Profil bereits `claude-opus-5-6`, während `displayName` nur „Opus“ sagt.
+    Connect bildet daraus `Claude Opus 5.6`. Ein Datum entfällt, die Variante 1M bleibt.
+    Ohne aufgelöste Kennung zählen eine explizite Modell-ID, ein versionierter Name
+    oder die genaue Modellbezeichnung zu Beginn der Beschreibung derselben Familie.
+    Fehlt die Version, steht das beim Namen. Connect prüft die Liste einmal nach
+    zehn Sekunden erneut, ohne ein Modell zu fragen. Eine geänderte Liste erreicht
+    offene Seiten über die gewöhnliche Statusmeldung.
+  - Die Auswahl kann mit der Zeit auf eine [andere Version](https://code.claude.com/docs/en/model-config)
+    zeigen. Bei der Übernahme eines Laufs oder einer Aufgabe muss die Version passen.
+    Die Kennung zählt erst mit dem Text der Antwort. Ein Werkzeugaufruf oder
+    ein angekündigtes Umleitungsziel reicht dafür nicht. Bei einer bestätigten
+    Umleitung zeigt der Kopf das ursprüngliche und das antwortende Modell.
+    Die Auswahl im Menü bleibt bestehen. Jede Spalte, Helferrunde, Gegenprüfung
+    und eingelesene Antwort braucht ihren eigenen Nachweis. Die Kennung muss
+    für alle erhaltenen Textteile übereinstimmen, auch nach einer Kürzung.
+    Sonst bleibt der Familienname, bei verschiedenen Familien nur „Claude“.
+    Das gilt auch für alte Übergaben mit eindeutigem Claude-Namen ohne
+    Modellkennung. Der Antworttext bleibt erhalten. Bei einem Widerspruch
+    zum Namen hat `answered_model` Vorrang.
+  - Bei der Übernahme bleibt die Quellkennung in `taken_model` erhalten. Ein Alias wie
+    `opus` läuft mit der aktuellen Version weiter. Auch ältere Aufgaben behalten
+    ihre gespeicherte Wahl. Ist die Version festgelegt, sendet Connect diese Kennung
+    unverändert an Claude Code. Vor dem Versand prüft es das Angebot. Eine veraltete
+    Liste belegt keine Verfügbarkeit. Sendet ein alter Tab nur die Zuordnung zum
+    Menü, muss die gespeicherte Wahl die feste Originalversion ergeben.
+    Fehlt die Kennung, hat sich die Quelle geändert oder ist die Zuordnung
+    unklar, scheitert die Übernahme mit `task_changed`. Die Seite neu laden
+    und die Aufgabe erneut öffnen.
+    Bei `model_unavailable` fällt dieser Lauf aus, auch bei Ablehnung durch das
+    Programm. Der nächste Termin bleibt bestehen. Bei einem einmaligen Termin
+    bleibt der Ausfall unter „Geplant“ sichtbar. Eine Abmeldung meldet Connect
+    separat als `signed_out`. Für jeden dieser Gründe versucht Connect beim
+    ersten Ausfall eine Nachricht zu übergeben. Nach erfolgreicher Übergabe
+    entfällt die Wiederholung bis zum nächsten erfolgreichen Lauf. Scheitert
+    die Übergabe, kann der nächste Ausfall auch nach einem Neustart eine
+    Nachricht auslösen. Limitfehler werden weiterhin einzeln gemeldet.
+    Unter „Geplant“ zeigt jeder belegte Lauf sein tatsächliches Modell. Bei einer
+    Änderung gegenüber dem vorherigen Ergebnis oder Abweichung vom festen Modell
+    erscheint ein Hinweis. Ohne Unterstützung für feste Versionen weist die
+    Seite für deren Übernahme auf das nötige Update hin.
+  - Claude Code muss bei Status und Modellliste dasselbe Konto und dieselbe
+    Abo-Art nennen, soweit beide vorliegen. Connect
+    vergleicht den lokalen Anmeldestand über beide Abrufe hinweg. Fehlt dieser
+    Vergleichswert, prüft es den Kontostatus nach der Liste erneut. Bei einem
+    Widerspruch verwirft es beide Angaben.
 - Nach dem Anmelden liest das Programm Zustand und Modelle zusammen neu. Solange es darauf wartet, bleibt
   `signing_in` sichtbar. Eine verspätete Antwort von davor zählt nicht. Auch bei `ready` kann die Liste leer
   sein. Bei einem vorübergehenden Abruffehler bleibt die letzte bestätigte Liste desselben Kontos
@@ -6659,7 +6707,13 @@ im Log. Unlesbares übergeht er, mehr als 120 je Minute auch.
 abgeschaltet, mehrere zugleich sind eine Meldung), `missed` (eine einmalige lief nicht), `undecided` und `goes_on`
 (sie lief nicht, weil in ihrem Chat [etwas offen ist](#was-von-selbst-beginnt)). Trägt `welcome` `planned_news: true`, kommt `task: {run, mail, telegram}` mit: `run` macht
 aus einer wiederholten Meldung keine zweite, die beiden Schalter sagen, ob sie auch als E-Mail und
-bei Telegram ankommen soll. `app/services/planned_news.py` legt dafür Versandaufträge in die Outbox,
+bei Telegram ankommen soll. Bei `failed` kann `task.reason` den Grund ergänzen.
+`model_unavailable` verweist zur Modellwahl unter „Geplant“, `signed_out` zur
+Claude-Anmeldung am Computer. Die Übergabe zählt, sobald die Verbindung
+die Meldung annimmt. Sie bestätigt keinen Empfang auf einem Endgerät.
+Modellname, Aufgabentext und Antwort bleiben auf dem
+Rechner. Ältere Server erkennen den fehlgeschlagenen Lauf. Ältere Web-Push-Worker
+erhalten dafür `missed`. `app/services/planned_news.py` legt dafür Versandaufträge in die Outbox,
 höchstens 100 am Tag je Konto. Die Nachricht nennt den Computer, was geschah, und den Link zum
 Chat, nicht den Auftrag und nicht die Antwort: Beide bleiben auf dem Computer. Hat das Konto alle Mails
 abgeschaltet (`watch_emails`), verwirft der Server die Mail vor dem Versand; der Computer weiß davon nichts und
@@ -7380,8 +7434,8 @@ sie in `usage_history/<Anbieter>.jsonl`. Die Chatordner durchsucht es nur im gek
 `POST /usage/history {timezone}` antwortet sofort und startet das Lesen ausschließlich für freigegebene Quellen.
 
     {plans, suspended?, revision, now?, today?, since?,
-     hours:    [[Zeit in ms, Abo, Modell, consens, long, fast, …Tokens, Anfragen]],   letzte 24 Stunden
-     days:     [["2026-12-26", Abo, Modell, consens, long, fast, …Tokens, Anfragen]], bis 90 Tage in `timezone`
+     hours:    [[Zeit in ms, Abo, Modell, consens, long, fast, …Tokens, Anfragen, 1M?]],   letzte 24 Stunden
+     days:     [["2026-12-26", Abo, Modell, consens, long, fast, …Tokens, Anfragen, 1M?]], bis 90 Tage in `timezone`
      sessions: [[1|7|30|90, Abo, consens, Anzahl]],
      skipped?: [[Stunde in ms oder null, Abo, Anzahl]],
      reading?: {done, total, from}, paused?: true}
@@ -7395,6 +7449,9 @@ Tage wie für die Kurve und nennt Einträge ohne lesbares Datum (`null`) getrenn
 `Abo` ist 0 (Claude) oder 1 (ChatGPT), `consens` 1 für Chats von consens. Die fünf Tokenzahlen sind neue
 Eingabe, aus dem Cache gelesen, für 5 Minuten geschrieben, für 1 Stunde geschrieben, Ausgabe.
 `long` ist 1 ab 100.000 und 2 ab 272.000 Tokens Eingabe je Anfrage, weil manche Preise daran hängen.
+Nur bei einer ausdrücklich mit `[1m]` gemeldeten Claude-Kennung steht hinter der Anzahl der
+Anfragen eine 1. Die Seite trennt diese Zeilen nach Kontextfenster. Der Preis gehört zur selben
+Modellkennung wie auf älteren Seiten. Bereits zusammengezählte Werte bleiben zusammen.
 `reading` zählt Bytes. **Mehr als diese Summen verlässt den Rechner nie**, und das Log nennt bei einem
 Fehler nur Schritt und Code. Die Seite fragt nur Programme mit `usage: 2` oder höher in `hello`.
 Der Server sperrt `POST /usage/spent`, damit ältere Seiten keinen unbeschränkten Scan starten.

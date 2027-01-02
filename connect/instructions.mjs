@@ -4,6 +4,7 @@ import path from "node:path";
 
 import { namesTold } from "./app_names.mjs";
 import { verdicts } from "./corrections.mjs";
+import { answerLabel, answerText } from "./frames.mjs";
 import { guideText } from "./guide.mjs";
 import { listedAs } from "./listed.mjs";
 import { nameOf } from "./names.mjs";
@@ -307,7 +308,7 @@ const cutText = (text, room) => (text.length > room ? `${text.slice(0, room).toW
 export const endOf = (text, room) => (text.length > room ? `[…] ${text.slice(-room).toWellFormed()}` : text);
 
 /** Several models answered beside each other, and nobody took one of the answers (several.mjs). */
-const byWhom = ({ label, several, picked } = {}) => (several && !picked ? `${several.map((one) => one.label).join(", ")}, side by side` : label || "another model");
+const byWhom = settings => (answerLabel(settings) || "another model") + (settings?.several && !settings.picked ? ", side by side" : "");
 
 /**
  * What happened in the chat since this provider last answered in it, put in
@@ -349,7 +350,8 @@ function wordsOf(turn, newest, remaining) {
     return `${sender}${data}${reportSource(chat)}, while it was being answered: ${heardWords(noteText(item), dictated)}`;
   });
   const added = notes.length ? `\n\n${endOf(notes.join("\n\n"), ADDED_CHARS)}` : "";
-  const answer = (shorten ? endOf(turn.assistant_response, Math.max(1, Math.floor(room / 2) - 2000 - added.length)) : turn.assistant_response) || "(no answer)";
+  const reply = answerText(turn);
+  const answer = (shorten ? endOf(reply, Math.max(1, Math.floor(room / 2) - 2000 - added.length)) : reply) || "(no answer)";
   return {
     question: `${turn.agent_settings?.letters ? `Message ${asker(turn)}` : "Person"}: ${asked}`, answer: `${added}\n\nAnswer (${byWhom(turn.agent_settings)}): ${answer}`,
     after: `${reviewWords(turn)}${backWords(turn)}${turn.carried ? CARRIED : ""}`,

@@ -55,10 +55,10 @@
   const allowed = plan => Boolean(App.connect?.allowed?.().includes(plan));
 
   // What a task of another app is made of in consens, where it can be taken over (connect/schedules.mjs).
-  function readMade({ when, model_id: model, folder_id: folder, cut }) {
+  function readMade({ when, model_id: model, folder_id: folder, cut, exact_models }) {
     const { every, time, day, n, at } = when && typeof when === "object" ? when : {};
     const kept = { every: text(every, 20), time: text(time, 5), at: moment(at), ...(Number.isInteger(day) ? { day } : {}), ...(Number.isInteger(n) ? { n } : {}) };
-    return { when: kept.every ? kept : null, model_id: App.connect.planOf(model) ? text(model, 200) : "", folder_id: /^[0-9a-f]{12}$/.test(folder) ? folder : "", cut: cut === true };
+    return { when: kept.every ? kept : null, exact_models: exact_models === true, model_id: App.connect.planOf(model) ? text(model, 200) : "", folder_id: /^[0-9a-f]{12}$/.test(folder) ? folder : "", cut: cut === true };
   }
 
   // Believed as little as anything else from a computer: named fields, short, drawn as text.
@@ -94,6 +94,7 @@
       if_changed: raw.if_changed === "git_head" ? "git_head" : "", only_news: raw.only_news === true, mail: raw.mail === true, telegram: raw.telegram === true,
       check: ["other", "same", "consens"].includes(raw.check?.source) ? { source: raw.check.source, model: text(raw.check.model, 80) } : null,
       runs: task.runs.map((run, index) => ({ ...run, due: ["missed", "unchanged"].includes(run.state) || runs[index].code === "source_unreadable" || Date.parse(run.at) - Date.parse(run.due) < LATE_MS ? "" : run.due,
+        model: text(runs[index].model, 80), requested: text(runs[index].requested, 80),
         changed: runs[index].changed === true, code: text(runs[index].code, 40), resets: moment(runs[index].resets_at), quiet: runs[index].quiet === true, unchecked: runs[index].unchecked === true,
         objections: Number.isSafeInteger(runs[index].objections) ? runs[index].objections : 0 })) };
   }
@@ -355,7 +356,7 @@
     // A question in a chat waits until it is answered, looked at or not.
     if (last?.state === "needs" && item.source === "consens") return "needs";
     if (seen[item.key] === newest(item)) return "";
-    if (item.off || last?.state === "missed") return "unrun";
+    if (item.off || last?.state === "missed" || last?.code === "model_unavailable") return "unrun";
     if (["needs", "failed"].includes(last?.state)) return last.state;
     return item.unread && last?.state === "done" ? "ran" : "";
   };

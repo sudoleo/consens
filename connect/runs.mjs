@@ -12,7 +12,7 @@ import { noSpace, privateDir, sessionDir, sweep } from "./paths.mjs";
 import { realFolder } from "./places.mjs";
 import { mayStayWarm } from "./resources.mjs";
 import { gitOf } from "./folder.mjs";
-import { FAILURES, TOOLS, Writer, errorFrame, finalFrame, iso, turnId } from "./frames.mjs";
+import { FAILURES, TOOLS, Writer, answerLabel, errorFrame, finalFrame, iso, turnId } from "./frames.mjs";
 import { OWN, above, keyed, publicProject } from "./access.mjs";
 import { departs, sameTarget } from "./agreed.mjs";
 import { Beside } from "./beside.mjs";
@@ -94,7 +94,7 @@ const MARKS = 20;
 /** Signs that an answer has said or done something, or read what the person added (`run.came`). Asked anew, it would do so twice or miss it. Asking the person and calling helpers count as well. */
 const CAME = ["text", "aside", "tool", "wrote", "note"];
 /** What a provider program says before its model has begun with the question. */
-const BEFORE = ["status", "unstarted", "retry", "rerouted"];
+const BEFORE = ["status", "unstarted", "retry", "rerouted", "model"];
 
 // The same refusal can arrive more than once and in the final answer.
 // Only a longer limit should affect requests queued after the first notice.
@@ -536,7 +536,7 @@ export class Runs {
       // What is kept ready for later in other chats makes room for it.
       if (run.ahead) for (const chat of [...this.ready.keys()]) if (chat !== run.chat) this.closeReady(chat);
       // The line can be long; what was true when the question came may not be any more.
-      const refusal = this.refused(run.provider, run.turn.agent_settings.model);
+      const refusal = run.planned ? this.plans.refusal(run.planned.order) : this.refused(run.provider, run.turn.agent_settings.model);
       if (refusal) this.end(run, { k: "failed", code: refusal });
       else this.begin(run);
     }
@@ -1632,6 +1632,7 @@ export class Runs {
       const works = !BEFORE.includes(event.k);
       if (works) this.underWay(run);
       run.writer.handle(received);
+      if (run.parent && ["model", "rerouted"].includes(event.k)) this.helpers.answeredBy(run);
       if (note && !note.fromAgent) this.coordination?.added(run, note.text);
       // Save before removing it from the outbox so recovery can find it in the turn.
       if (note?.letter && this.saveNow(run)) this.letters?.received(event.id);
@@ -1741,7 +1742,7 @@ export class Runs {
       if (asked.later.order.connection !== this.access.device || !this.later.wanted(asked.later.order)) return { k: "failed", code: "cancelled" };
       if (!sameTarget(this.store.get(asked.chat), agreed.target)) return { k: "failed", code: "folder_gone" };
     }
-    const overtaken = planned && !run.begun ? this.plans.overtaken(planned) : "";
+    const overtaken = planned && !run.begun ? this.plans.overtaken(planned) || this.plans.refusal(planned.order) : "";
     if (overtaken) return { k: "failed", code: overtaken };
     // A helper may be on a plan that the order itself does not use.
     if (parent && !(provider in agreed.who)) return null;
@@ -2150,7 +2151,7 @@ export class Runs {
     const unseen = failure?.code === "cancelled" ? stillUnread(chat, turn) : chat.parent ? null
       : { state: failure ? "failed" : "done", provider: turn.provider, turn: turn.id, request: turn.client_request_id, ...helping(turn), ...(failure ? { code: turn.agent_failure.code, resets_at: turn.agent_failure.resets_at, ...(turn.agent_failure.resumable ? { resumable: true } : {}), ...(turn.agent_failure.lapsed ? { lapsed: turn.agent_failure.lapsed } : {}), ...(turn.agent_failure.planned ? { planned: true } : {}) } : {}) };
     const closed = { state: !failure ? "done" : failure.code === "cancelled" ? "stopped" : "failed", ...(failure && failure.code !== "cancelled" ? { code: failure.code } : {}) };
-    return { ...rest, ...lent, updated_at: turn.updated_at, archived_at: null, running: 0, closed, unseen, gist: failure ? "" : undecided(turn) ? this.several.gist(turn) : gistOf(turn.assistant_response), ...(turn.assistant_response ? { answered: true, provider: turn.provider } : {}) };
+    return { ...rest, ...lent, model_label: answerLabel(turn.agent_settings) || chat.model_label, updated_at: turn.updated_at, archived_at: null, running: 0, closed, unseen, gist: failure ? "" : undecided(turn) ? this.several.gist(turn) : gistOf(turn.assistant_response), ...(turn.assistant_response ? { answered: true, provider: turn.provider } : {}) };
   }
 
   /** The programs of the last chats stay ready for the next question. After a Stop one goes, and with it what its commands left running. */

@@ -15,7 +15,7 @@ import readline from "node:readline";
 
 import { Refusal } from "./access.mjs";
 import { MOST_TURNS } from "./carried.mjs";
-import { FAILURES, Writer, modelName, turnId } from "./frames.mjs";
+import { FAILURES, Writer, claudeAnswer, turnId } from "./frames.mjs";
 import { plainText } from "./proof.mjs";
 import { ClaudeTurn } from "./providers/claude.mjs";
 
@@ -58,9 +58,8 @@ const servers = {
 
 /** One question with its answer, written by the same two that write a live one. */
 class Replay {
-  constructor({ run, model, question, at, first, index }) {
+  constructor({ run, question, at, first, index }) {
     this.now = at;
-    this.model = model;
     const planned = first ? { planned: { task: run.task, due: new Date(run.at).toISOString() } } : {};
     const id = turnId(`claude-app:${run.session}`, String(index));
     this.turn = {
@@ -72,7 +71,7 @@ class Replay {
     this.claude = new ClaudeTurn({ workspace: run.cwd || "/", emit: (event) => this.writer.handle(event), finish: () => {}, servers });
     this.writer.started();
     this.left = new Set();
-    this.kept = [];
+    this.kept = "";
     this.ended = false;
     this.notes = 0;
   }
@@ -90,7 +89,7 @@ class Replay {
     }
     // It was tried again, and that worked.
     this.claude.error = "";
-    if (typeof message.model === "string" && !message.model.startsWith("<")) this.model = message.model;
+    this.claude.source(message);
     // One message of the model is several lines of the record.
     if (message.id !== this.message) this.claude.thought = false;
     this.message = message.id;
@@ -100,7 +99,7 @@ class Replay {
       else if (block.type === "thinking" && !block.thinking) this.claude.thought = true;
       else if (block.type === "thinking") this.block({ type: "thinking" }, { type: "thinking_delta", thinking: block.thinking });
       else if (block.type === "tool_use" && APPS_OWN.test(block.name)) this.left.add(block.id);
-      else if (block.type === "tool_use") this.claude.message({ type: "assistant", message: { id: message.id, content: [block] } });
+      else if (block.type === "tool_use") this.claude.message({ type: "assistant", message: { id: message.id, model: message.model, content: [block] } });
       if (block.type === "tool_use") this.ended = false;
       else if (block.type === "text") this.ended = message.stop_reason !== "tool_use";
     }
@@ -122,7 +121,9 @@ class Replay {
   /** Something came in after Claude was done, and it goes on: what it had said stays the answer. */
   again() {
     if (!this.ended || !this.claude.answer.text.trim()) return;
-    this.kept.push(this.claude.answer.text.trim());
+    this.kept = [this.kept, this.claude.answer.text.trim()].filter(Boolean).join("\n\n").slice(0, TEXT_CHARS);
+    this.claude.kept = this.claude.origin;
+    this.claude.room = TEXT_CHARS - this.kept.length - 2;
     this.claude.answer.text = "";
     this.turn.assistant_response = "";
     Object.assign(this.writer, { writing: false, acted: true });
@@ -142,8 +143,11 @@ class Replay {
     claude.answer.settle(code ? "cancelled" : "succeeded");
     claude.finish({});
     writer.end();
-    const id = `plan:claude:${known(this.model) || this.model}`, label = modelName(this.model), effort = run.effort || "default";
-    Object.assign(turn, { selected_models: [id], consensus_model: id, updated_at: this.iso, assistant_response: [...this.kept, turn.assistant_response.trim()].filter(Boolean).join("\n\n").slice(0, TEXT_CHARS).toWellFormed() });
+    const { model, family } = claude.origin || {};
+    const id = model ? `plan:claude:${known(model) || model}` : "";
+    const label = model || !family ? claudeAnswer(model) : family;
+    const effort = run.effort || "default";
+    Object.assign(turn, { selected_models: [id], consensus_model: id, updated_at: this.iso, assistant_response: [this.kept, turn.assistant_response.trim()].filter(Boolean).join("\n\n").slice(0, TEXT_CHARS).toWellFormed() });
     Object.assign(turn.agent_settings, { model_id: id, label, reasoning_effort: effort, selection: { model_id: id, reasoning_effort: effort } });
     if (code) {
       Object.assign(turn, { status: "failed", failed_at: this.iso, error_code: code, agent_failure: { code, error: FAILURES[code], ...(turn.agent_settings.planned ? { planned: true } : {}) } });
@@ -172,7 +176,7 @@ export async function readRun(lines, run, { known = () => "", now = Date.now() }
   let current = null, index = 0, at = run.at;
   const begin = (question) => {
     if (current) turns.push(current.close(run, known));
-    current = question ? new Replay({ run, model: current?.model || run.model, question: question.slice(0, TEXT_CHARS).toWellFormed(), at, first: !index, index }) : null;
+    current = question ? new Replay({ run, question: question.slice(0, TEXT_CHARS).toWellFormed(), at, first: !index, index }) : null;
     index += 1;
   };
   for await (const raw of lines) {

@@ -1125,6 +1125,19 @@ def test_a_task_brings_its_channels_along_and_may_speak_without_a_chat(server, m
     assert [news[2:] for news in written] == [(name, "done", {"run": "b" * 32, "channels": ["email"]}), ("", "off", {"run": "b" * 32, "channels": ["email"]})]
 
 
+@pytest.mark.parametrize("reason", ["model_unavailable", "signed_out"])
+def test_a_failed_planned_run_gives_one_next_step(server, monkeypatch, reason):
+    told, written = [], []
+    monkeypatch.setattr(push, "tell", lambda *news: told.append(news))
+    monkeypatch.setattr(router_module.planned_news, "write", lambda *news: written.append(news))
+    computer = server.connected()
+    task = {"run": "b" * 32, "mail": True, "reason": reason}
+    computer.send(t="news", chat=CHAT, kind="failed", task=task)
+    until(lambda: written)
+    assert told == [(UID, "", reason)]
+    assert written[0][2:] == ("", reason, {"run": task["run"], "channels": ["email"]})
+
+
 def test_without_keys_the_computer_is_not_asked_for_news(server, monkeypatch):
     monkeypatch.setattr(push, "enabled", lambda: False)
     assert "news" not in server.connected().welcome

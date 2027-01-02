@@ -15,6 +15,7 @@
  * The turns keep the ids they had. So when the person goes back to a chat the
  * conversation was carried from, only what is new there is added to it.
  */
+import { answerLabel, claudeName } from "./frames.mjs";
 import { keyed } from "./access.mjs";
 import { validModel } from "./policy.mjs";
 import { plainText, sumOf } from "./proof.mjs";
@@ -62,7 +63,10 @@ function readTurn(raw, now) {
   if (!record(raw) || !ID.test(raw.id) || !["completed", "failed"].includes(raw.status)) return null;
   const question = words(raw.question);
   if (!question.trim()) return null;
-  const model = validModel(raw.model_id) ? raw.model_id : "";
+  const model = typeof raw.model_id === "string" && validModel(planModel(raw.model_id).model || raw.model_id) ? raw.model_id : "";
+  const settings = { model_id: model, label: short(raw.label, 80) };
+  if ((!model || model.startsWith("plan:claude:")) && claudeName(raw.answered_model)) settings.answered_model = raw.answered_model;
+  settings.label = answerLabel(settings);
   const attachments = (Array.isArray(raw.attachments) ? raw.attachments : []).slice(0, FILES).map(readFile).filter(Boolean);
   const sources = (Array.isArray(raw.sources) ? raw.sources : []).slice(0, SOURCES).map(readSource).filter(Boolean);
   const at = moment(raw.created_at, now), names = readNames(raw.place_names);
@@ -70,7 +74,7 @@ function readTurn(raw, now) {
     schema_version: 1, id: raw.id, provider: planModel(model).provider || "consens", status: raw.status, brings: true, question, mode: "Agent", execution_mode: "agent",
     deep_search: false, selected_models: [model], consensus_model: model, created_at: at, updated_at: at, ...(raw.status === "completed" ? { completed_at: moment(raw.completed_at, at) } : { failed_at: at }),
     client_request_id: raw.id, assistant_response: words(raw.answer), agent_activity: [], agent_reasoning_truncated: false,
-    agent_settings: { model_id: model, label: short(raw.label, 80), reasoning_effort: "default", file_ids: attachments.map(({ id }) => id), selection: { model_id: model, reasoning_effort: "default" } },
+    agent_settings: { ...settings, reasoning_effort: "default", file_ids: attachments.map(({ id }) => id), selection: { model_id: model, reasoning_effort: "default" } },
     ...(attachments.length ? { attachments } : {}), ...(sources.length ? { sources } : {}),
     ...(Number.isInteger(raw.made_images) && raw.made_images > 0 && raw.made_images < 100 ? { made_images: raw.made_images } : {}), ...(names ? { place_names: names } : {}),
   };

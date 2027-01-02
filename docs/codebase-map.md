@@ -17212,6 +17212,38 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   eigene Muster dafür verbietet `tests/connect/catalog.test.mjs`. Was eine Antwort darf, steht nicht dort,
   sondern in `policy.mjs`: Ohne gemessene Sandbox fragt bei jedem Anbieter jeder Befehl, außer der Chat darf
   den ganzen Computer.
+  `claudeModels` behält den Alias aus `ModelInfo.value` und benennt die Version nach
+  `resolvedModel` (`frames.mjs claudeName`, einschließlich 1M). Bei fehlender Version
+  prüft `Providers.look` die Liste einmal früh nach. `Providers.set` meldet die
+  Änderung über `same_states` und `consensio:computer-changed` auch der offenen Seite.
+  `RealClaude.look` vergleicht Konto und Abo-Art mit `initialize` und prüft
+  über `ClaudeAccount.confirms` den Anmeldestand vor und nach dem Abruf.
+  `Providers.entry` ordnet übernommene Läufe und Aufgaben nur mit aktueller Liste zu.
+  `plan-tasks.js` übernimmt bei `exact_models` eine feste Claude-Kennung als
+  `model_id`. `taken_model` hält die Quelle fest. Für ältere Seiten merkt sich
+  `Schedules.read` das Original zur Aufgaben-ID. Bei fehlender oder geänderter
+  Kennung oder uneindeutiger Zuordnung zur festen Version verweigert
+  `Planned.create` die alte Übernahme mit `task_changed`. Aliase bleiben beweglich.
+  `Planned.refusal` prüft die Verfügbarkeit auch nach der Warteschlange.
+  Bei `claude_models_unconfirmed` scheitert der Lauf mit `provider_busy`, die Aufgabe bleibt aktiv.
+  `Planned.ended` lässt bei `model_unavailable` und `signed_out` den nächsten Termin stehen.
+  Erst nach erfolgreicher Übergabe durch `News.tell` merkt sich die Aufgabe
+  in `notified` den jeweiligen Grund bis zum nächsten Erfolg. Die Warteliste
+  für die Wiederverbindung bleibt im Arbeitsspeicher. `Planned.settle` merkt sich das antwortende Modell am Lauf. `plan-schedules.js`
+  und `watch-dashboard.js` zeigen Wechsel und Abweichungen zur festen Auswahl.
+  `textOrigin` in `providers/claude.mjs` führt pro Antwort die Nachweise der
+  erhaltenen Textteile zusammen. `opened.mjs` rechnet bereits aufbewahrte
+  Abschnitte und Absatzwechsel in die Längengrenze ein.
+  `Writer` trennt `agent_settings.selection` und `answered_model`. Erst eine
+  bestätigte Umleitung setzt `rerouted.to`. `answerLabel` und `answerText` in
+  `frames.mjs` sowie `App.answerModel` in `app-text.js` liefern die Namen für Verlauf,
+  Spalten, Helfer, Export und Chatübergabe. Maßgeblich ist `answered_model`.
+  Ohne gemeinsamen Nachweis bleibt die Version offen, auch bei alten
+  Übergaben mit eindeutigem Claude-Namen ohne `model_id`.
+  `CarriedTurn`, `carried_chats.py` und `carried.mjs` erhalten die optionale Kennung. `model-switch.js`
+  unterscheidet einen Versionswechsel von einer
+  nachgereichten Angabe. Tests in `tests/connect/providers.test.mjs`,
+  `tests/js/model-switch.test.mjs` und `tests/e2e/test_claude_model_names.py`.
   Bei `--resume` erkennt `ClaudeSession` die fehlende Aufzeichnung an der genauen
   Meldung zur angeforderten ID in `result.errors` oder als eigene Zeile auf
   `stderr`. Weitere Warnzeilen auf `stderr` sind zulässig. Während `begin`
@@ -17446,6 +17478,9 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   zählt Zuwächse je Tokenart. Am vollständigen Dateiende entfällt die Tabelle,
   beim Speichern verfallen auch ohne Abschluss die Einträge nach 91 Tagen. Codex behält
   beim Archivieren denselben Schlüssel. Erst vollständige Zeilen zählen.
+  Bei Claude mit gemeldetem `[1m]` tragen Stunden- und Tageszeilen hinter der
+  Anfragenzahl die optionale 1. `usage-sums.js` zeigt die Variante getrennt an.
+  Modellkennung für die Preisliste und Positionen aller Beträge bleiben gleich.
   `Spent.look` liefert in `skipped` nur Anzahlen übersprungener Nutzungsmeldungen
   je Stunde und Anbieter. `usage-page.js` filtert wie bei den Summen nach Freigabe.
   `usage-sums.js` begrenzt den Hinweis auf den Zeitraum und führt Meldungen
@@ -17901,7 +17936,10 @@ Messaging; ohne Schlüssel in der Umgebung ist alles aus und unsichtbar.
   beendet `live_board.drained` alle.
 - **Service Worker** (`static/js/push-worker.js`, Scope `/app`, in keinem Bundle): nur Push, **kein
   `fetch`-Handler und kein Zwischenspeicher**. Seine Sätze setzt `web_app.push_worker()` aus den
-  Wörterbüchern ein. Eine Mitteilung je Chat oder Helferfrage (`tag`), keine, solange ein Fenster von `/app` sichtbar
+  Wörterbüchern ein. Bei geplanten Aufgaben ergänzt `task.reason` den Grund
+  `model_unavailable` oder `signed_out` bei `failed`. Web-Push nutzt für ältere Worker
+  `task: "missed"`. Der Klick führt zu „Geplant“.
+  Eine Mitteilung je Chat oder Helferfrage (`tag`), keine, solange ein Fenster von `/app` sichtbar
   ist; Safari verlangt immer eine, dort erscheint sie stumm und geht sofort. Ein verborgener Tab,
   der dasselbe sah, wartet 6 s auf die Meldung des Servers: So wird jedes Ende einmal gesagt.
   Der Klick holt ein offenes Fenster nach vorn (`consens-open-chat`), sonst öffnet er

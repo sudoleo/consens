@@ -119,6 +119,8 @@ def push_worker() -> str:
         "waiting": _t("This chat is waiting for you.", language),
         "failed": _t("The answer couldn’t be completed.", language),
         "off": _t("A planned task was switched off.", language),
+        "model_unavailable": _t("A planned task could not run because its model was unavailable. Choose another model under Scheduled.", language),
+        "signed_out": _t("A planned task could not run. Sign in to Claude on your computer.", language),
         "missed": _t("A planned task did not run.", language),
         "undecided": _t("A planned task did not run. First choose one of the answers in its chat.", language),
         "goes_on": _t("A planned task did not run. An answer in its chat is still to continue after a limit.", language),

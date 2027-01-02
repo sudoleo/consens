@@ -18,6 +18,7 @@
   const capital = word => word.slice(0, 1).toUpperCase() + word.slice(1);
   // As the app writes a model: "Opus 5.6", "GPT-6.3 Astra" (connect/frames.mjs modelName, without "Claude").
   function modelName(id) {
+    if (typeof id === "string" && id.endsWith("[1m]")) return modelName(id.slice(0, -4)) + " 1M";
     const [family, ...words] = String(id || "").split("-");
     if (family !== "claude") return [`${family.length > 3 ? capital(family) : family.toUpperCase()}${/^\d/.test(words[0] || "") ? `-${words.shift()}` : ""}`, ...words.map(capital)].join(" ");
     const version = words.filter(word => /^\d+$/.test(word)).join(".");
@@ -100,10 +101,11 @@
         if (index === undefined) continue;
         used.add(`${row.plan} ${row.ours}`);
         const value = worth(row, prices);
-        if (value === null && prices) unpriced.add(row.model);
+        const model = row.model + (row.plan === "claude" && raw[12] === 1 ? "[1m]" : "");
+        if (value === null && prices) unpriced.add(model);
         const plan = plans.get(row.plan);
         for (const sum of [total, plan, plan.points[index], places[row.ours ? "ours" : "elsewhere"],
-          at(models, `${row.plan} ${row.model}`, () => ({ plan: row.plan, model: row.model, name: modelName(row.model), ...empty() }))]) put(sum, row, value);
+          at(models, `${row.plan} ${model}`, () => ({ plan: row.plan, model, name: modelName(model), ...empty() }))]) put(sum, row, value);
         PARTS.forEach((kind, part) => {
           if (!row.parts[part]) return;
           const parts = row.parts.map((amount, other) => (other === part ? amount : 0));

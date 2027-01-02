@@ -60,6 +60,11 @@ With two ready plans, choosing one checks account and model and opens chat. Swit
 
 With [[Both plans]] choose the first model. From Claude instructions go back or use ChatGPT if ready. At a limit, wait until the time shown or switch plans. For an empty list use [[Reload models]].
 
+## Which Claude version answered {#claude-version}
+words: Modellversion, version unknown, Version unbekannt, Opus, Sonnet, which Claude, welches Claude, version number missing
+needs: own_plans
+If the Claude menu lacks version numbers, consens checks again by itself. Replies, helpers and reviews, also older ones, show a version only if Claude Code confirms it for all text kept. Otherwise you see the family or Claude.
+
 ## What the AI may do on the computer {#plan-access}
 words: permission, access level, Zugriff, Rechte, which files, welche Dateien, sicher, safe, no folder, your folders, whole computer, ganzer Computer, Ordner freigeben, allow folder, ändern, limit access, was darf der auf meinem Rechner, kann der alles lesen, can it read my files, darf er auf meine Fotos, access to everything, einschränken, nur einen Ordner erlauben, mehr Rechte geben, allow more, dangerous, gefährlich, löscht er was
 needs: own_plans

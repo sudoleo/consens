@@ -691,3 +691,29 @@ describe("a conversation changes sides (chat-handoff.js)", () => {
     expect(moved).toHaveLength(1);
   });
 });
+
+it("answer evidence: a handoff keeps the choice and names the actual answer", async () => {
+  const { carry, sent, context } = boot();
+  const agent_settings = { model_id: "plan:claude:opus", label: "Claude Opus 5.7", answered_model: "claude-opus-5-7", rerouted: { to: "Claude Opus 5.7" } };
+  await carry(context([turn(1, { agent_settings })]));
+  expect(sent[0].body.turns[0]).toMatchObject({ label: "Claude Opus 5.7", model_id: "plan:claude:opus", answered_model: "claude-opus-5-7" });
+});
+
+it.each(["plan:claude:opus", ""])("an old handoff cannot turn a choice into a version %s", async model_id => {
+  const { carry, sent, context } = boot();
+  const agent_settings = { model_id, label: "Claude Opus 5.6", rerouted: { to: "Claude Opus 5.4" } };
+  await carry(context([turn(1, { agent_settings })]));
+  expect(sent[0].body.turns[0].label).toBe("Claude Opus");
+});
+
+it("a comparison carries only the proven headings, including in its answer", async () => {
+  const { carry, sent, context } = boot();
+  const first = "## Claude Opus 5.6\n\n", second = "\n\n## GPT\n\n";
+  const consensus = first + "Yes" + second + "OK";
+  const agent_settings = { model_id: "plan:claude:opus", several: [
+    { model_id: "plan:claude:opus", label: "Claude Opus 5.6", at: [first.length, first.length + 3] },
+    { model_id: "plan:chatgpt:gpt", label: "GPT", at: [consensus.length - 2, consensus.length] },
+  ] };
+  await carry(context([turn(1, { agent_settings, consensus })]));
+  expect(sent[0].body.turns[0]).toMatchObject({ label: "Claude Opus, GPT", model_id: "", answer: "## Claude Opus\n\nYes\n\n## GPT\n\nOK" });
+});

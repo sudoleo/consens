@@ -10,6 +10,7 @@ import { Awaited } from "../awaited.mjs";
 import { Behind, inFront } from "../behind.mjs";
 import { FINDINGS_OPEN } from "../corrections.mjs";
 import { Drafts } from "../drafting.mjs";
+import { claudeName, modelName } from "../frames.mjs";
 import { writeGitLogin } from "../gitlogin.mjs";
 import { proxyEnv } from "../guard.mjs";
 import { privateDir, writePrivate } from "../paths.mjs";
@@ -18,7 +19,7 @@ import { realFolder } from "../places.mjs";
 import { TELL_TOOL, accessEnv, besideProxy, childEnv, claudeArgs, claudeMendArgs, claudeMendSettings, claudeReadsOnly, claudeReviewArgs, claudeReviewSettings, claudeSettings, claudeTools, validEffort, validModel, writeCommandStart, writeGit } from "../policy.mjs";
 import { JsonLines, run } from "../process.mjs";
 import { OwnServers, START_WAIT } from "../servers.mjs";
-import { accountKey, maskAccount, shownPath } from "../text.mjs";
+import { accountKey, maskAccount, say, shownPath } from "../text.mjs";
 import { Unknown } from "../unknown.mjs";
 import { claudeWrote } from "../wrote.mjs";
 import { claudeEnd, claudeFault } from "./faults.mjs";
@@ -128,15 +129,45 @@ export async function claudeStatus(command, env = childEnv()) {
   return { state: "ready", detail: "", account: maskAccount(status.email), owner: accountKey(status.email), plan: clip(String(plan), 40) };
 }
 
-export function claudeModels(entries) {
+/** ModelInfo.value stays the choice. displayName can be only "Opus" even when resolvedModel is present. */
+function claudeLabel({ value, resolvedModel, displayName, description }) {
+  const resolved = claudeName(resolvedModel, value) || claudeName(value);
+  const family = resolved ? resolved.split(" ")[1].toLowerCase() : value.replace(/\[1m\]$/i, "").toLowerCase();
+  // Only the leading model name counts. Descriptions can also quote prices and compare other releases.
+  for (const text of [displayName, description]) {
+    const name = clip(text).trim().split(" · ", 1)[0].replace(/^Claude /i, "").replace(/ \(recommended\)$/i, "");
+    const context = / (?:1M|\(1M(?: context)?\))$/i;
+    const words = name.replace(context, "").toLowerCase().split(" ");
+    if (words.length !== 2 || !words.includes(family)) continue;
+    const version = words[words[0] === family ? 1 : 0];
+    if (!/^\d{1,2}(?:\.\d{1,2})?$/.test(version)) continue;
+    const label = claudeName(`claude-${family}-${version}`, value);
+    if (resolved && resolved !== label) return resolved;
+    return context.test(name) && !label.endsWith(" 1M") ? label + " 1M" : label;
+  }
+  return resolved;
+}
+
+// Keep the retry decision local. Names are translated and the wire format has no version flag.
+const unversioned = new WeakSet();
+export const needsClaudeVersion = (models = []) => models.some(model => unversioned.has(model));
+
+export function claudeModels(entries, lang) {
   const byModel = new Map();
   for (const entry of entries || []) {
     const id = entry?.value;
     if (!validModel(id) || id === "default") continue;
-    byModel.set(id, {
-      id, label: `Claude ${clip(entry.displayName || id, 60)}`,
+    const model = {
+      id, label: claudeLabel(entry),
       efforts: (entry.supportedEffortLevels || []).filter(validEffort), default: false,
-    });
+    };
+    if (!model.label) {
+      const name = (clip(entry.displayName, 42).trim() || modelName(id)).replace(/^Claude /i, "");
+      const suffix = /\[1m\]$/i.test(id) && !/\b1m\b/i.test(name) ? " 1M" : "";
+      model.label = say("model.unknown", lang, { name: `Claude ${name}${suffix}` });
+      unversioned.add(model);
+    }
+    byModel.set(id, model);
   }
   const models = [...byModel.values()].slice(0, 30);
   const first = models.find((model) => model.id === "opus") || models[0];
@@ -246,6 +277,14 @@ function outputOf(words, result) {
   return end.startsWith("Shell cwd was reset to ", last) ? end.slice(0, last).trimEnd() : output;
 }
 
+// A version has to account for every retained part, including parts with no id.
+function textOrigin(prior, model = "") {
+  const name = claudeName(model);
+  let family = name.split(" ").slice(0, 2).join(" ");
+  if (prior?.family) family = family && family !== prior.family ? "Claude" : prior.family;
+  return { family, model: name && (!prior || prior.model === model) ? model : "" };
+}
+
 /** One question answered by Claude Code. Fed with its messages, it emits ours and resolves at the end. */
 export class ClaudeTurn {
   constructor({ workspace, working, emit, finish, review = false, servers = new OwnServers(), ask = async () => null, limit, tasks = new ClaudeTasks(), unknown = new Unknown("claude"), giveUp, patience }) {
@@ -259,7 +298,20 @@ export class ClaudeTurn {
     this.replyDue = false;
     this.imageReads = new Map();
     this.awaited = new Awaited();
-    this.answer = new Answer(emit);
+    this.answer = new Answer(event => {
+      if (event.k === "aside") {
+        this.wrote = false;
+        this.publish(this.kept);
+      } else if (event.k === "text" && !this.wrote && event.text.trim()) {
+        // Answer.add has already clipped the delta. A replay also has room taken by earlier paragraphs.
+        if (this.room === undefined || this.answer.text.trimStart().length - event.text.trimStart().length < this.room) {
+          this.wrote = true;
+          this.before = this.origin;
+          this.answeredBy(this.messageModel);
+        }
+      }
+      emit(event);
+    });
     // Reviews run without partial messages. The last text block alone can be just the sources.
     this.report = review ? { text: "" } : null;
     this.behind = new Behind({
@@ -281,7 +333,6 @@ export class ClaudeTurn {
     };
     this.drafts = new Drafts({ emit, shown: (file) => shownPath(workspace, file, undefined, working) });
     this.waiting = new Map();
-    this.model = "";
     this.session = "";
     this.error = "";
     this.resetsAt = null;
@@ -347,7 +398,6 @@ export class ClaudeTurn {
     if (event.subtype === "init") {
       this.session = event.session_id || this.session;
       if (this.session) this.emit({ k: "session", id: this.session });
-      this.model = event.model || this.model;
       const states = new Map((event.mcp_servers || []).map(({ name, status }) => [name, status]));
       for (const name of this.servers.titles.keys()) this.servers.became(name, { connected: "up", "needs-auth": "login" }[states.get(name)] || "down");
       this.servers.tell(this.emit);
@@ -360,13 +410,35 @@ export class ClaudeTurn {
     } else if (event.subtype === "compact_boundary") this.emit({ k: "compact", state: "compacted" });
     else if (event.subtype === "api_retry") this.retries.again({ attempt: event.attempt, pause: event.retry_delay_ms });
     else if (["model_fallback", "model_refusal_fallback"].includes(event.subtype)) {
-      this.model = event.fallback_model || this.model;
+      this.source();
       this.emit({ k: "rerouted", from: String(event.original_model || ""), to: String(event.fallback_model || ""), why: event.subtype === "model_fallback" ? "unavailable" : "declined" });
     } else if (!QUIET.has(`system ${event.subtype}`)) this.unknown.heard("system", event.subtype);
   }
 
+  // A stream start can name a whole message. A completed tool block cannot name its successor.
+  source({ id, model } = {}) {
+    this.wrote = false;
+    this.messageId = id;
+    this.messageModel = claudeName(model) ? model : "";
+    this.lastText = "";
+  }
+
+  // A finished block may supply the id missing from its stream. Combine it only
+  // with earlier messages, never with the provisional attribution of this one.
+  answeredBy(model = "") {
+    this.publish(textOrigin(this.wrote && this.before, model));
+  }
+
+  publish(origin) {
+    const { model = "", family = "" } = origin || {};
+    const changed = model !== this.origin?.model || family !== this.origin?.family;
+    this.origin = origin;
+    if (changed && !this.report) this.emit({ k: "model", model, ...(!model && family && { family }) });
+  }
+
   stream(event) {
     if (event.type === "message_start") {
+      this.source(event.message);
       this.retries.over();
       this.behind.writes(event.message?.id || "message");
       this.thought = false;
@@ -418,15 +490,27 @@ export class ClaudeTurn {
   }
 
   assistant(event) {
+    const message = event.message;
+    const streamed = message?.id && message.id === this.messageId;
+    if (!streamed) this.source();
     this.retries.over();
     // A plan that Claude Code itself called used up is that, whatever words the end comes in.
     if (event.error && this.error !== "limit_reached") this.error = claudeFault(event);
     if (this.report && this.report.id !== event.message?.id) this.report = { id: event.message?.id, text: "" };
-    for (const block of event.message?.content || []) {
+    for (const block of message?.content || []) {
+      if (block.type === "text" && block.text?.trim() && !event.error && !event.is_api_error_message) {
+        this.lastText = block.text;
+        if (claudeName(message.model)) this.messageModel = message.model;
+        if (streamed && this.wrote && this.answer.text.endsWith(block.text)) this.answeredBy(this.messageModel);
+      } else if (block.type === "tool_use") this.lastText = "";
       if (this.report) {
         // A draft before a search, a tool result or a thinking block cannot stand in for the final verdict.
-        if (block.type === "tool_use" || block.type === "server_tool_use" || block.type === "web_search_tool_result") this.report.text = "";
-        else if (block.type === "text" && typeof block.text === "string") this.report.text = clip(this.report.text + block.text, TEXT_LIMIT);
+        if (block.type === "tool_use" || block.type === "server_tool_use" || block.type === "web_search_tool_result") this.report = { id: message.id, text: "" };
+        else if (block.type === "text" && typeof block.text === "string") {
+          const start = this.report.text.length;
+          this.report.text = clip(this.report.text + block.text, TEXT_LIMIT);
+          if (this.report.text.slice(start, TEXT_LIMIT).trim()) this.report.origin = textOrigin(this.report.origin, message.model);
+        }
       }
       if (block.type !== "tool_use") continue;
       if (block.name === TELLS) this.replyDue = false;
@@ -525,8 +609,11 @@ export class ClaudeTurn {
     const result = clip(event.result, TEXT_LIMIT);
     // Use the full message only when it agrees with the end Claude Code returned.
     const report = this.report?.text.trimEnd();
-    const text = report && report.endsWith(result.trim()) ? report : this.answer.text || result;
-    this.finish({ k: "done", text, model: this.model, session: this.session });
+    const matched = report && report.endsWith(result.trim());
+    const text = matched ? report : this.answer.text || result;
+    if (matched) this.publish(this.report.origin);
+    else if (!this.answer.text) this.answeredBy(result.trim() && this.lastText?.trim() === result.trim() ? this.messageModel : "");
+    this.finish({ k: "done", text, model: this.origin?.model || "", session: this.session });
   }
 
   fail(code) {
@@ -957,8 +1044,14 @@ async function inquire({ command, env = childEnv(), cwd = os.tmpdir(), timeout, 
 }
 
 /** Which models the plan offers, or null when no plan would pay. */
-export async function readClaudeModels({ timeout = 20_000, ...options }) {
+export async function readClaudeModels({ timeout = 20_000, owner, plan, ...options }) {
   const [first] = await inquire({ ...options, timeout });
+  const kind = value => String(value).trim().toLowerCase().replace(/^claude\s+/, "");
+  const account = first?.account;
+  if ((owner !== undefined && account?.email && accountKey(account.email) !== owner)
+      || (plan && account?.subscriptionType && kind(plan) !== kind(account.subscriptionType))) {
+    throw Object.assign(new Error("account"), { code: "account_changed" });
+  }
   if (!first || (paidByPlan(first.account) && !Array.isArray(first.models))) throw Object.assign(new Error("models"), { code: "models_unavailable" });
   return paidByPlan(first.account) ? claudeModels(first.models) : null;
 }

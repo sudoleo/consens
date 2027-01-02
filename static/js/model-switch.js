@@ -14,20 +14,20 @@
   let serial = 0;
 
   // null where no single model answers: a comparison, several answers nobody chose from yet, or Automatic before it has chosen.
-  function modelIn(settings) {
+  function modelIn(settings, choosing) {
     const id = String(settings?.model_id || "");
     if (!id || id === "plan:auto" || (settings.several?.length && !settings.picked)) return null;
-    let label = String(settings.label || App.agentChat?.modelLabel?.(id) || "").trim();
+    let label = String((choosing ? settings.label : App.answerModel(settings).label) || App.agentChat?.modelLabel?.(id) || "").trim();
     // The menu leaves out "Claude" (connect.js), a saved message has the whole name.
     if (label && App.connect?.planOf?.(id) === "claude" && !/^claude\b/i.test(label)) label = ["Claude", label].join(" ");
     return label ? { id, label } : null;
   }
 
-  // The same choice under two names is a newer model of the plan, unless one of them is only the id: the names were not loaded then.
+  // The same choice under two names is a newer model of the plan, unless the version was unknown for one of them.
   function same(one, other) {
     if (one.label === other.label) return true;
-    const [first, second] = [one, other].map(model => model.id.split("#")[0]), bare = first.split(":").pop().toLowerCase();
-    return first === second && [one, other].some(model => model.label.toLowerCase().replace(/^claude /, "") === bare);
+    const first = one.id.split("#")[0], bare = first.split(":").pop().toLowerCase();
+    return first === other.id.split("#")[0] && [one, other].some(model => model.label.toLowerCase().replace(/^claude | \(.*\)$/g, "").replace(/ 1m$/, "[1m]") === bare);
   }
 
   function named(model) {
@@ -144,7 +144,7 @@
   // `turn`: once it is saved. `answers`: the words of its answer come in.
   function ranOn(head, settings, { live = false, turn = null, answers = false } = {}) {
     if (!head) return;
-    const now = modelIn(settings), was = ran.get(head), knew = about.get(head);
+    const now = modelIn(settings, live && !answers && !turn), was = ran.get(head), knew = about.get(head);
     if (was?.id === now?.id && was?.label === now?.label && (knew?.turn || null) === (turn || null) && Boolean(knew?.answers) === answers) return;
     about.set(head, { turn, answers });
     if (now) ran.set(head, now);

@@ -16,7 +16,7 @@ import { accountKey, maskAccount } from "../text.mjs";
 import { ClaudeInstaller, ClaudeKeeper, GeminiInstaller, GeminiKeeper, GeminiSignIn } from "../vendor.mjs";
 import { CATALOG, PROVIDERS } from "./catalog.mjs";
 import { ChatGPTSession, findCodex, readChatGPTModels, readCodexUsage } from "./chatgpt.mjs";
-import { ClaudeSession, findClaude, readClaudeModels, readClaudeUsage } from "./claude.mjs";
+import { ClaudeSession, findClaude, needsClaudeVersion, readClaudeModels, readClaudeUsage } from "./claude.mjs";
 import { ClaudeAccount } from "./claude_account.mjs";
 import { findGemini, GeminiSession, geminiFailure, geminiStatus, readGeminiModels, readGeminiUsage } from "./gemini.mjs";
 import { lendKeys } from "./server_keys.mjs";
@@ -103,15 +103,21 @@ export class RealClaude {
       return { ...EMPTY, path: command, state: "error", detail, ...(target && { target }) };
     }
     this.missed = "";
-    const status = { ...EMPTY, path: command, ...await this.accounts.status(command, { anew: true }) };
+    const snapshot = {};
+    const status = { ...EMPTY, path: command, ...await this.accounts.status(command, { anew: true, snapshot }) };
     if (status.state !== "ready") return status;
+    const uncertain = { ...EMPTY, path: command, state: "error", detail: "provider_busy" };
+    let found;
     try {
-      const models = await readClaudeModels({ command });
-      if (!models) return { ...EMPTY, path: command, state: "signed_out", detail: "signed_out" };
-      return withModels(status, models);
+      const models = await readClaudeModels({ command, owner: status.owner, plan: status.plan });
+      // initialize alone cannot revoke a sign-in confirmed by auth status.
+      found = models ? withModels(status, models) : { ...status, state: "error", detail: "provider_busy" };
     } catch (error) {
-      return withoutModels(status, error);
+      if (error.code === "account_changed") return uncertain;
+      found = withoutModels(status, error);
     }
+    // A cached list is safe after a failed lookup only for the same sign-in.
+    return await this.accounts.confirms(command, snapshot, status) ? found : uncertain;
   }
 
   marks() {
@@ -539,7 +545,7 @@ export class Providers {
     const reset = this.sameAccount(id, found, changed || (registered && !found.owner));
     this.told(id, found, from);
     const { owner, local, registration, ...status } = found;
-    const stale = Boolean(!reset && (owner || found.account) && before.models?.length && found.state === "ready"
+    const stale = Boolean(!reset && (id !== "claude" || before.plan === found.plan) && (owner || found.account) && before.models?.length && found.state === "ready"
       && ["models_unavailable", "network_unreachable"].includes(found.detail));
     if (found.state === "ready" && !found.models?.length && !found.detail) status.detail = found.models ? "models_empty" : "models_unavailable";
     // The local owner stays here. Two consens accounts or two providers cannot compare their tags.
@@ -556,6 +562,13 @@ export class Providers {
       ...(limited ? { state: "limited", detail: "limit_reached" } : {}),
     });
     this.first(id);
+    // One early metadata refresh for a new incomplete list. A newer look, sign-in or shutdown supersedes it.
+    if (id === "claude" && found.state === "ready" && needsClaudeVersion(found.models) && (reset || !needsClaudeVersion(before.models))) {
+      const generation = this.generation(id);
+      setTimeout(() => {
+        if (!this.stopped && this.allowed.includes(id) && this.generation(id) === generation && this.inspected[id] === from.look) this.refresh(id);
+      }, LOOK_AGAIN).unref();
+    }
   }
 
   /** Each plan's windows as last heard, so that a restart does not empty the overview. */
@@ -881,6 +894,7 @@ export class Providers {
    * the newest of its kind ("opus"). Another version is another model.
    */
   entry(id, name) {
+    if (this.states[id].models_stale) return "";
     const { models } = this.states[id], label = name ? modelName(name) : "";
     return (models.find((entry) => entry.id === name) || models.find((entry) => label && entry.label === label))?.id || "";
   }

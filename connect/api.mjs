@@ -1652,7 +1652,8 @@ export class Api {
     const { json: { id, chat = "", proof: _proof, ...given } } = asked;
     if (!ID.test(id || "") || !(chat === "" || ID.test(chat))) return refuse(422, "invalid_request");
     const key = this.access.admit(asked, { always: true });
-    return json(201, { task: this.planned.shown(await this.planned.create({ ...given, id, chat }, key, (one) => this.asked(one))) });
+    const original = this.schedules.originals?.get(given.taken);
+    return json(201, { task: this.planned.shown(await this.planned.create({ ...given, id, chat }, key, (one) => this.asked(one), original)) });
   }
 
   async replan(asked) {

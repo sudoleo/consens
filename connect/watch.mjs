@@ -75,7 +75,7 @@ export class Watch {
     this.failures = 0;
     this.marks = [...this.marks, ...read.marks].slice(-KEPT_MARKS);
     this.found(read.marks);
-    if (read.halt) this.halt(read.halt);
+    if (read.halt) this.halt(read.halt, result.model);
   }
 
   /** `limit` of its own, as a hanging program must not hold the next round for ever. */

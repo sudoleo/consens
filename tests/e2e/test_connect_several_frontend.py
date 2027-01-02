@@ -21,7 +21,7 @@ TEXTS = {ONE: "**Reparieren.** Rahmen und Bremsen sind laut deiner Beschreibung 
 def answering(id, state="running", **more):
     ended = state in ("done", "failed")
     plan, label = ("claude", "Opus 5.6") if id == ONE else ("chatgpt", "GPT-5.6 Sol")
-    return {"id": id, "request": f"ask-{id[-2:]}" if state != "queued" else "", "title": label, "label": label, "provider": plan, "state": state,
+    return {"id": id, "request": f"ask-{id[-2:]}" if state != "queued" else "", "title": label, "label": label, **({"answered_model": "claude-opus-5-6"} if ended and id == ONE else {}), "provider": plan, "state": state,
             "since": _iso(seconds=-14), "ended_at": _iso(seconds=-2) if ended else None, "step": None, "gist": "", "code": None, **more}
 
 
@@ -81,7 +81,7 @@ def both(picked=None, helpers=None):
     text, several = "", []
     for id, model, label in ((ONE, CLAUDE, "Opus 5.6"), (TWO, GPT, "GPT-5.6 Sol")):
         text += ("\n\n" if text else "") + f"## {label}\n\n"
-        several.append({"model_id": model, "label": label, "reasoning_effort": "default", **({} if picked else {"at": [len(text), len(text) + len(TEXTS[id])]})})
+        several.append({"model_id": model, "label": label, **({"answered_model": "claude-opus-5-6"} if id == ONE else {}), "reasoning_effort": "default", **({} if picked else {"at": [len(text), len(text) + len(TEXTS[id])]})})
         text += TEXTS[id]
     saved = turn(ASKED, QUESTION, TEXTS[picked] if picked else text, "chatgpt" if picked == TWO else "claude", agent_activity=[
         {"version": 1, "id": "several/tool", "kind": "tool", "name": "ask_several", "status": "succeeded", "helpers": helpers}])
@@ -160,7 +160,10 @@ def test_the_answers_stand_side_by_side_until_one_is_taken(browser, phase4_serve
         expect(columns.nth(0).locator(".several-body")).to_contain_text("Rahmen und Bremsen")
         if not phone:
             expect(columns.nth(1).locator(".several-line")).to_contain_text("Startet, sobald ein Platz frei ist")
-        told(page, answering(ONE), answering(TWO, step={"kind": "tool", "name": "web_search", "status": "running", "queries": ["Fahrrad Reparatur Preise"]}))
+        told(page, answering(ONE, label="Claude Opus 5.7", answered_model="claude-opus-5-7"), answering(TWO, step={"kind": "tool", "name": "web_search", "status": "running", "queries": ["Fahrrad Reparatur Preise"]}))
+        expect(columns.first.locator(".several-name")).to_have_text("Claude Opus 5.7")
+        expect(page.locator(".several-tab").first).to_contain_text("Claude Opus 5.7")
+        expect(columns.first.locator(".several-take")).to_have_attribute("aria-label", "Damit weiter: Claude Opus 5.7")
         shot(page, f"mehrere-laufen-{suffix(view)}")
         # Words that come in move neither the other answer nor the heads.
         parts = ".several-body" if phone else ".several-head, .several-body"
@@ -339,7 +342,9 @@ def test_a_page_that_comes_later_shows_them_too(browser, phase4_server):
     computer, chat = Answers(device()), CHATS[0]["id"]
     asked = both(helpers=[answering(ONE), answering(TWO)])
     asked |= {"status": "pending", "consensus": "", "assistant_response": ""}
-    settings = {"selection": {"model_id": CLAUDE, "reasoning_effort": "default"}, "file_ids": [], "several": asked["agent_settings"]["several"]}
+    # While it runs the computer keeps only the choice here. Which version answers is said by the helper.
+    chosen = [{name: one[name] for name in ("model_id", "label", "reasoning_effort")} for one in asked["agent_settings"]["several"]]
+    settings = {"selection": {"model_id": CLAUDE, "reasoning_effort": "default"}, "file_ids": [], "several": chosen}
     computer.running = {"chat": chat, "turn": {**{name: asked[name] for name in ("id", "question", "client_request_id", "position")}, "attachments": [], "agent_settings": settings}}
     computer.live[chat] = [("accepted", {"chat_id": chat, "turn_id": asked["id"]}), ("activity", {**asked["agent_activity"][0], "status": "running"})]
     computer.live[TWO].append(("delta", {"text": "**Neu kaufen** lohnt sich"}))
@@ -348,7 +353,10 @@ def test_a_page_that_comes_later_shows_them_too(browser, phase4_server):
     try:
         page.locator("#bookmarksContainer").get_by_text(CHATS[0]["title"]).click()
         expect(page.locator(".several-body").nth(1)).to_contain_text("Neu kaufen lohnt sich")
-        expect(page.locator(".several-name")).to_have_text(["Opus 5.6", "GPT-5.6 Sol"])
+        expect(page.locator(".several-name")).to_have_text(["Claude Opus", "GPT-5.6 Sol"])
+        named = answering(ONE, label="Claude Opus 5.6", title="Claude Opus 5.6", answered_model="claude-opus-5-6")
+        computer.live[chat].append(("activity", {**asked["agent_activity"][0], "status": "running", "helpers": [named, answering(TWO)]}))
+        expect(page.locator(".several-name")).to_have_text(["Claude Opus 5.6", "GPT-5.6 Sol"])
         page.get_by_role("button", name="GPT-5.6 Sol").first.click()
         expect(reading(page, "GPT-5.6 Sol").locator(".helper-answer")).to_contain_text("Neu kaufen")
     finally:

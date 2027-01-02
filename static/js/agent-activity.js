@@ -1541,7 +1541,7 @@
     if (!text) return;
     const name = document.createElement('span');
     name.setAttribute('data-i18n-skip', '');
-    name.textContent = settings.label;
+    name.textContent = settings.rerouted?.from || settings.label;
     view.runDetails.append(name);
     const effort = settings.reasoning_effort;
     if (settings.rerouted) {
@@ -3373,7 +3373,9 @@
     const progressLabel = (answering || followingReview) && inlinePhase
       ? App.agentReview?.refiningProgress?.(review) : '';
     view.liveVerb = queued ? HEAD_VERBS.queued : inlinePhase && !reconnecting && answering && refines && !stands ? 'Writing' : '';
-    const shownSettings = settings || events.findLast(item => item.settings)?.settings;
+    const source = settings || events.findLast(item => item.settings)?.settings;
+    const shownSettings = source && { reasoning_effort: source.reasoning_effort, ...App.answerModel(source) };
+    if (shownSettings && !answerText) delete shownSettings.rerouted;
     const other = running ? '' : reroutedNote(shownSettings);
     const note = progressLabel ? { parts: [progressLabel] } : other ? { ...checkNote, parts: [...checkNote?.parts || [], other] } : checkNote;
     // Only earlier turns use the compact layout. Keep the answer being

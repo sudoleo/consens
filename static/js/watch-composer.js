@@ -598,7 +598,7 @@
       }
       const ready = line(task.value).length > 0 && !unfinished() && !state.busy;
       send.disabled = !ready;
-      start.disabled = !ready || limited() || state.unset;
+      start.disabled = !ready || limited() || state.unset || Boolean(plan?.missingModel?.());
       form.classList.toggle('is-busy', state.busy);
       form.classList.toggle('is-ready', ready);
       task.readOnly = state.busy;
@@ -850,7 +850,7 @@
     });
 
     async function submit() {
-      if (state.busy || form.dataset.level || state.unset || (sheet && limited())) return;
+      if (state.busy || form.dataset.level || state.unset || plan?.missingModel?.() || (sheet && limited())) return;
       const text = byPlan() ? task.value.trim() : line(task.value);
       if (text.length < TASK_MIN || unfinished()) {
         showError(App.t('Say in a sentence what the Agent should do.'));
