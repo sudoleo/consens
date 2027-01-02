@@ -8,7 +8,7 @@ import path from "node:path";
 import { PassThrough } from "node:stream";
 import test from "node:test";
 
-import { contents, describe, hash, mac, rights, source, team } from "../mac/package.mjs";
+import { contents, describe, eject, hash, mac, rights, source, team } from "../mac/package.mjs";
 import * as signer from "../../scripts/sign_mac.mjs";
 
 const { evidence, finish, notarize, unpack, verify, versionForRelease } = signer;
@@ -259,6 +259,16 @@ test("an interrupted submit with an ID remembers it even when the command failed
     assert.equal(args[2], reply.id);
     return { status: 0, stdout };
   }, dir);
+});
+
+test("a disk macOS still reads is ejected a moment later, any other refusal counts at once", () => {
+  const refuse = (status, times) => { const calls = []; return [calls, args => { calls.push(args); if (calls.length <= times) throw Object.assign(new Error("refused"), { status }); }]; };
+  const [busy, later] = refuse(16, 2);
+  eject("/Volumes/test", later, 1);
+  assert.equal(busy.length, 3);
+  const [once, never] = refuse(1, 9);
+  assert.throws(() => eject("/Volumes/test", never, 1));
+  assert.equal(once.length, 1);
 });
 
 test("only our mounted working copy is detached when resuming", t => {

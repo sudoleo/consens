@@ -39,6 +39,18 @@ export function image(args) {
   }
 }
 
+/** macOS may still read a disk right after its last program ended, and then refuses even -force with "busy" (16). */
+export function eject(volume, detach = image, pause = 1000) {
+  for (let left = 30; ; left--) {
+    try {
+      return detach(["detach", "-quiet", "-force", volume]);
+    } catch (error) {
+      if (error.status !== 16 || !left) throw error;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, pause);
+    }
+  }
+}
+
 export function mounted(dmg, readonly, work, workspace) {
   const volume = workspace ? path.join(workspace, "volume") : fs.mkdtempSync(path.join(os.tmpdir(), "consens-pack-"));
   if (workspace) fs.mkdirSync(volume, { mode: 0o700 });
@@ -46,7 +58,7 @@ export function mounted(dmg, readonly, work, workspace) {
   try {
     return work(volume);
   } finally {
-    image(["detach", "-quiet", "-force", volume]);
+    eject(volume);
     if (fs.existsSync(volume)) fs.rmdirSync(volume);
   }
 }

@@ -224,7 +224,7 @@ jobs:
           test "$(uname -m)" = "$EXPECTED"
           hdiutil attach -nobrowse -readonly test-image/*.dmg
           ditto /Volumes/consens/consens.app "$RUNNER_TEMP/consens.app"
-          hdiutil detach /Volumes/consens
+          hdiutil detach /Volumes/consens || { sleep 5; hdiutil detach -force /Volumes/consens; }
           node desktop/tests/rehearse.mjs move "$RUNNER_TEMP/consens.app" test-image/*.dmg
       - name: Recover in Applications after hard interruptions
         if: ${{ !cancelled() }}

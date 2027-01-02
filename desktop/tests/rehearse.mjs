@@ -26,7 +26,7 @@ import { listen, tell } from "../../connect/control.mjs";
 import { readDevice } from "../../connect/pair.mjs";
 import { locate, readJson, writeJson } from "../../connect/paths.mjs";
 import { FakeServer, newChat, question, sleep, until } from "../../tests/connect/helpers.mjs";
-import { HERE, WINDOWS, check, family, finish, hand, pack, prepareHand, processorLimit, run, sameFamily, steadyFamily, total, usage } from "./measure.mjs";
+import { HERE, WINDOWS, check, eject, family, finish, hand, pack, prepareHand, processorLimit, run, sameFamily, steadyFamily, total, usage } from "./measure.mjs";
 
 // The machines of the CI are virtual and shared: they need more time for the same work.
 const LIMIT = { memory: WINDOWS ? 60 : 50, cpuPerHour: process.env.CI ? 2 : 1 };
@@ -662,7 +662,7 @@ async function move(app, dmg) {
     await sleep(3000);
     fs.rmSync(paths.home, { recursive: true, force: true });
     fs.rmSync(there, { recursive: true, force: true });
-    for (const volume of volumes) run("/usr/bin/hdiutil", ["detach", "-quiet", "-force", volume]);
+    for (const volume of volumes) eject(volume);
     server.close();
   }
 }
