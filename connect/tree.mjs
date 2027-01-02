@@ -692,7 +692,8 @@ export class Trees {
 
   /** Moves a branch once `work` is done, and takes hold of it before that: one that cannot be moved is known before anything was written. */
   async moving(to, { branch, from, commit, why }, work) {
-    const child = spawn(this.repository.program, [...QUIET, ...to.silent, "update-ref", "-m", why, "--stdin"], { ...to.within({}), patience: undefined, stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
+    // Windows ends what this program started together with it, and Git would leave its locks behind. On its own it sees that nobody is there any more.
+    const child = spawn(this.repository.program, [...QUIET, ...to.silent, "update-ref", "-m", why, "--stdin"], { ...to.within({}), patience: undefined, stdio: ["pipe", "pipe", "pipe"], windowsHide: true, detached: process.platform === "win32" });
     let heard = "", wrong = "", ended = false;
     const waits = [], look = () => { for (const wait of [...waits]) wait(); };
     child.stdout.on("data", (part) => { heard += part; look(); });
