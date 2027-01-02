@@ -1088,7 +1088,7 @@
       }, { focus: "account-claude" });
       const said = (status === "error" || unchanged) && lead(unchanged || "The connection couldn’t be checked. Try again.");
       if (said) said.setAttribute("role", "status");
-      return view(detail, account, check(), said);
+      return view(detail, account, foot(check()), said);
     }
     const running = direct && asked?.status === "open";
     if (direct && !ended && !running) {
@@ -1141,7 +1141,7 @@
       : t("Sign in to Claude in the browser on {computer}. This window updates automatically after you sign in.", where);
     const action = ended ? big("Open again", openClaude, { focus: "login-claude" }) : check(true);
     return [result.hidden && stage, body(headline("Sign in to Claude"), lead(words),
-      end(action, running && help, ended && check(), other, result))].filter(Boolean);
+      end(action, running && help, ended && foot(check()), other, result))].filter(Boolean);
   }
 
 
