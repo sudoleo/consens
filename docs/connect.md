@@ -4974,7 +4974,12 @@ Ein erlaubter Befehl außerhalb der Absperrung läuft mit den Rechten der Person
 Die Dateiregeln für direkte Bearbeitung und die Grenzen der Absperrung gelten weiter. Ein Projektchat arbeitet immer
 neben dem Projekt. Nur Claude mit verfügbarer Absperrung erhält dort Befehle (`confined`, keine Ausnahme,
 Projekt unter `denyWrite`). Fehlt sie, bleiben Dateiwerkzeuge. ChatGPT liest über `read_file` im Projekt.
-Aufgaben in Kopien erhalten ebenfalls nur abgesperrte Befehle und keine Bildschirmbedienung.
+Für Aufgaben in Kopien entscheidet `Runs.lockOf` je Schritt: Gilt Full Auto für die Antwort, laufen Befehle wie in jedem
+anderen Ordner-Chat (Stufe `folder`, auch wenn der Projektchat „Ganzer Computer“ hat), samt Projektstart und Simulator. Gilt es nicht,
+bleibt nur die Absperrung von Claude, sonst kein Befehl, und gefragt wird niemand. Den Grund liest der Nutzer
+im Chat (`block.task`, für eine Antwort ohne eigenes Zutun `block.order`): beim abgelehnten Befehl, und wo das Anbieterprogramm gar
+keine Befehle hat, zu Beginn der Antwort (`run.mute`). Dateiwerkzeuge bleiben immer in der Kopie (`Runs.confined`), Bildschirmbedienung gibt es dort nie.
+Die Tabelle aller Fälle steht in `tests/connect/task_rights.test.mjs`.
 Für direkte Änderungen braucht `start_chat` die Projektfreigabe (`originals`).
 Die Karte nennt bei der Übernahme das Ziel (`access.target`).
 `merge_chat` braucht eine eigene Zustimmung (`once`). Auch Bildschirmbedienung, Prüferstopps und Fragen der KI

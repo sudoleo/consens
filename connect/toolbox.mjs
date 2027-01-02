@@ -22,7 +22,7 @@ export class Toolbox {
   of(part, entry) {
     if (entry.helps) return part.among?.(entry) || [];
     const tools = part.tools(entry);
-    if (entry.confined && !entry.coordinates) return tools.filter(({ name }) => COORDINATING.includes(name) || ["delegate", "wait_for_helpers", "message_helper", "stop_helper", "review_helper", "helpers_at_work"].includes(name));
+    if (entry.locked && !entry.coordinates) return tools.filter(({ name }) => COORDINATING.includes(name) || ["delegate", "wait_for_helpers", "message_helper", "stop_helper", "review_helper", "helpers_at_work"].includes(name));
     return entry.coordinates ? tools.filter(({ name }) => COORDINATING.includes(name)) : tools;
   }
 

@@ -1080,8 +1080,7 @@ test("tasks work within the copy even with the computer default", async t => {
   await one.quiet();
   const task = one.named("Copy");
   const entry = one.drivers.claude.log.find(item => item.text.startsWith("[Task"));
-  assert.equal(entry.access, "folder");
-  assert.ok(["confined", ""].includes(entry.commands));
+  assert.deepEqual([entry.access, entry.commands], ["folder", one.app.runs.commands("claude", "folder")]);
   assert.equal(one.app.runs.projects.brings(task), false);
 });
 

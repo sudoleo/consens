@@ -40,8 +40,8 @@ export class ProjectTools {
   }
 
   /** How one runs here: "free", "locked", "asks", or "" for a chat without commands. */
-  way({ provider, place, limited, confined }) {
-    if (confined) return "";
+  way({ provider, place, limited, locked }) {
+    if (locked) return "";
     const commands = this.runs.commands(provider, limited ? "folder" : place.access);
     return !commands ? "" : commands === "free" ? "free" : lockable(this.platform) ? "locked" : "asks";
   }

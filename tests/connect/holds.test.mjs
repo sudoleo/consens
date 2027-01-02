@@ -600,7 +600,7 @@ test("what Windows takes for the same name is locked as well", () => {
 test("project commands require a working sandbox and cannot request an exception", async () => {
   const base = tempDir();
   const folder = path.join(base, "mine"), project = path.join(base, "project");
-  const options = { access: "folder", commands: "confined", folder, there: () => true, hold: () => assert.fail("no permission may lift the lock") };
+  const options = { access: "folder", commands: "confined", folder, there: () => true, hold: request => new Holds({ show: assert.fail, locked: () => "project", free: () => true }).ask(request) };
   const { sandbox } = claudeSettings({ ...options, workspace: folder, tmp: base, reads: [project] });
   assert.equal(sandbox.enabled, true);
   assert.equal(sandbox.failIfUnavailable, true);
@@ -612,7 +612,7 @@ test("project commands require a working sandbox and cannot request an exception
   assert.equal((await bash({ command: "cd project; git log | head" })).behavior, "allow");
   const outside = await bash({ command: "echo test", dangerouslyDisableSandbox: true });
   assert.equal(outside.behavior, "deny");
-  assert.match(outside.message, /start_chat/);
+  assert.match(outside.message, /^The project chat only runs commands in a sandbox.*start_chat/);
   assert.equal((await claudePermission({ tool_name: "Write", input: { file_path: path.join(project, "a") } }, options)).behavior, "deny");
 });
 

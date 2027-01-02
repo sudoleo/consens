@@ -2803,6 +2803,14 @@
   "Which chats use my computer's Full Auto setting?",
   "Where is the Full Auto switch on this computer?"
  ],
+ "plan-task-commands": [
+  "Warum führt die Aufgabe im Projekt keine Befehle aus?",
+  "Was darf eine Aufgabe in ihrer Kopie mit Full Auto?",
+  "In der Aufgabe steht, Befehle sind gesperrt. Was nun?",
+  "Why are commands blocked in this task?",
+  "Can the project chat itself run tests or push?",
+  "Can a task in a copy run commands without asking me?"
+ ],
  "plan-approvals": [
   "Er fragt ständig um Erlaubnis, das nervt",
   "Einmal erlauben oder immer, was ist der Unterschied?",

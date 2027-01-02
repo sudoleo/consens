@@ -17,6 +17,7 @@ import { say } from "./text.mjs";
 import { takeResult } from "./workspace.mjs";
 
 const NOT_HERE = "This is not available here. Go on without it.";
+const INSIDE = "Write only in your working folder and stay in the sandbox. If you coordinate the project, use start_chat for changes.";
 const NO_ANSWER = "The person did not answer. Do what is possible without it and say what is left.";
 
 // Only a fixed reason travels to the page. A rejection must not inject
@@ -96,13 +97,14 @@ export async function claudePermission({ tool_name: tool, input = {} }, { access
   if (access === "all") return yes();
   if (WRITING.has(tool) && access === "folder") {
     const reason = writeBlock(folder, [input.file_path]);
-    if (reason && commands === "confined") return no("Write only in your working folder. If you coordinate the project, use start_chat for changes.");
+    // The project chat has its changes made by tasks, which is nothing to tell the person.
+    if (reason && commands === "confined" && (await hold({ inside: true }, withdrawn)).reason === "project") return no(INSIDE);
     return reason ? no(blocked(emit, reason)) : yes();
   }
   // In this mode the provider enforces the sandbox even after a permission callback.
   if (tool === "Bash" && commands === "confined") {
-    return access === "folder" && typeof input.command === "string" && !input.dangerouslyDisableSandbox
-      ? yes() : no("This chat cannot leave its sandbox. Write only in your working folder. If you coordinate the project, use start_chat for changes.");
+    if (access === "folder" && typeof input.command === "string" && !input.dangerouslyDisableSandbox) return yes();
+    return no(`${refusal(await hold({ command: String(input.command), inside: true }, withdrawn), emit)} ${INSIDE}`);
   }
   let request = null;
   if (tool === "Bash" && typeof input.command === "string" && (commands === "asks" || (access === "folder" && commands))) request = { command: input.command, why: input.description, folder: "" };

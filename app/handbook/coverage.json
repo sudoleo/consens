@@ -4196,6 +4196,7 @@
    "The agent asks before a step",
    "The models answered",
    "The models are answering…",
+   "The project chat only runs commands in a sandbox, even with Full Auto. Have it start a task for this step.",
    "This answer does not fit the question.",
    "This command can run with your permissions and reach files outside the folder.",
    "This was declined on {computer}. You can ask again in an hour.",
@@ -4238,6 +4239,8 @@
    "Update Connect to change Full Auto in this chat.",
    "With Full Auto, available tools can send data over the internet without asking.",
    "With Full Auto, the AI can run commands and open web addresses without asking.",
+   "Without Full Auto, commands that need your permissions are blocked in this task. Turn it on under + and send a message afterwards. It applies from the next reply.",
+   "You didn’t start this reply yourself, so it runs without Full Auto. Commands that need your permissions are blocked. Send a message yourself to continue.",
    "consens couldn’t confirm that Full Auto is on. Check access in Settings → Connections."
   ],
   "plan-undo": [

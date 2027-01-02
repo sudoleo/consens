@@ -20,7 +20,7 @@ At a limit the chat can continue on another approved plan. Even if you picked a 
 ## Ask before a step, or Full Auto {#plan-approvals}
 words: approve command, allow command, Befehl erlauben, fragt ständig, asks every time, full auto, autopilot, ohne Nachfrage, don't ask again, Freigabe, erlauben, yolo, permissions, auto mode, fragt bei jedem Schritt, dauernd bestätigen, nervt mit Fragen, asks for every little thing, always confirm, stop asking me, ob er darf, einfach machen lassen, soll nicht fragen, let it run without me, permission prompts, ständig klicken
 needs: own_plans
-With [[Full Auto]] off, a command that needs your own permissions or an internet address can bring up a card. Claude on a Mac can run commands inside a sandbox. In a project chat or a task in a copy, commands that need to leave it are unavailable. ChatGPT can read known text files in the project chat. It cannot search the folder or inspect Git history there. Web search in ChatGPT uses cached results here. Claude on Windows and Linux also has no command line in these chats.
+With [[Full Auto]] off, a command that needs your own permissions or an internet address can bring up a card. Claude on a Mac can run commands inside a sandbox. Web search in ChatGPT uses cached results here.
 
 The card offers [[Allow once]] (for an address [[Allow for this chat]]), [[Don’t allow]], and either [[Always allow this command in this chat]] for that exact command in the same working directory or [[Turn on Full Auto for this chat]], which switches [[Full Auto]] on. One can also write what it should do instead. A question waits {{ ask_minutes }} minutes, then it counts as no.
 
@@ -32,6 +32,15 @@ needs: own_plans
 Confirm [[Whole computer]] during setup to use [[Full Auto]] for commands and web addresses. With [[Your folders]] you can opt in separately. If an update needs confirmation, use (+) → [[Set up Full Auto]] or [[Settings]] → [[Connections]] → [[Change access]]. Confirm once in the access window on this computer. Commands can delete files even outside your folders and send data over the internet. Commands running with your permissions can also read files containing passwords and keys. This covers new and existing chats, helpers and scheduled tasks. In [[New folder]], Full Auto stays off. Update Connect and reload the page if a switch is missing.
 
 Use (+) → [[Full Auto]] or the folder button to turn it off for a chat. It stays off. An unrestricted answer stops. You can stop services there. On Windows and Linux, [[Start with your permissions]] can change files outside the folder. Merges from the project chat, screen control and new setup commands need separate approval. Read-only helpers, tasks with a condition and messages with less access keep their limits. Unsigned conversations cannot use Full Auto.
+
+## What project chats and their tasks may run {#plan-task-commands}
+words: Befehle gesperrt, commands are blocked in this task, Aufgabe ohne Full Auto, task cannot run commands, Aufgabe in einer Kopie, Projektchat Befehle, project chat no commands, git push in einer Aufgabe, tests in a task, warum führt die Aufgabe nichts aus, didn’t start this reply yourself
+needs: own_plans
+The project chat hands out work and has no commands beyond a sandbox, even with [[Full Auto]]. There, Claude on a Mac can run commands in the sandbox. ChatGPT, and Claude on Windows and Linux, have no command line; ChatGPT can read known text files but cannot search the folder or inspect Git history.
+
+A task in a copy starts with the [[Full Auto]] setting of its project chat. While it is on, commands run as in any other chat with a folder, without asking and with your permissions, so they can also reach files outside the copy. File edits through the AI’s own tools stay in the copy.
+
+With [[Full Auto]] off or not confirmed on the computer, nobody is asked. Commands that need your permissions are blocked, and the task says so with the reason. ChatGPT, and Claude on Windows and Linux, then have no command line in the task. Turn on [[Full Auto]] under (+) in the task, or [[Set up Full Auto]] if that is offered, then send a message. It applies from the next reply. A reply you did not start yourself can also run without it: send a message to continue.
 
 ## See, undo and bring back file changes {#plan-undo}
 words: revert, rückgängig machen, changed files, geänderte Dateien, take back, zurücknehmen, diff, undo edit, Dateien wiederherstellen, bring back, restore file, was hat er geändert, Änderungen zurücknehmen, hat meine Datei kaputt gemacht, undo what you changed, Datei wie vorher, broke my code, put it back, was wurde geändert, which files did you touch, alles zurück, zerschossen

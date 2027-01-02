@@ -399,7 +399,7 @@ test("an older whole-computer record does not confirm the default for every chat
 });
 
 test("a coordinator cannot get approval for a shell outside the sandbox", () => {
-  const holds = new Holds({ coordinator: true, free: () => true });
+  const holds = new Holds({ locked: () => "project", free: () => true });
   assert.equal(holds.known({ command: "anything" }), "deny");
   assert.equal(holds.known({ command: "merge", once: true }), "");
   assert.equal(holds.known({ host: "example.com" }), "continue");

@@ -99,6 +99,18 @@ const MESSAGES = {
     "consens kann diese Befehlsanfrage nicht sicher zur Freigabe vorlegen. Ein einzelner, vollständig sichtbarer Befehl im Arbeitsordner ohne zusätzliche Rechte lässt sich prüfen.",
     "consens can’t safely present this command for approval. Use a single, fully visible command in the working folder without extra permissions.",
   ],
+  "block.task": [
+    "Ohne Full Auto sind in dieser Aufgabe Befehle gesperrt, die deine Rechte brauchen. Schalte es unter + ein und schick danach eine Nachricht. Es gilt ab der nächsten Antwort.",
+    "Without Full Auto, commands that need your permissions are blocked in this task. Turn it on under + and send a message afterwards. It applies from the next reply.",
+  ],
+  "block.order": [
+    "Diese Antwort hast du nicht selbst gestartet, deshalb läuft sie ohne Full Auto. Befehle, die deine Rechte brauchen, sind gesperrt. Schick selbst eine Nachricht, damit es weitergeht.",
+    "You didn’t start this reply yourself, so it runs without Full Auto. Commands that need your permissions are blocked. Send a message yourself to continue.",
+  ],
+  "block.project": [
+    "Der Projektchat führt Befehle nur in einer geschützten Umgebung aus, auch mit Full Auto. Lass ihn für diesen Schritt eine Aufgabe starten.",
+    "The project chat only runs commands in a sandbox, even with Full Auto. Have it start a task for this step.",
+  ],
   "picture.outside": [
     "Dieser Bildpfad liegt außerhalb der für diesen Chat freigegebenen Ordner. Du kannst ein unbedenkliches Bild direkt im Chat anhängen.",
     "This image path is outside the folders approved for this chat. You can attach a safe image directly in the chat.",

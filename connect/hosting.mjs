@@ -109,7 +109,7 @@ export class Hosting {
     const { provider } = this.runs.store.get(chat);
     const rights = this.runs.rights({ place, chat });
     const access = rights.access === "all" && entry.access !== "all" ? entry.access : rights.access;
-    if (rights.confined || !this.runs.commands(provider || "claude", access)) no(409, "not_allowed");
+    if (rights.locked || !this.runs.commands(provider || "claude", access)) no(409, "not_allowed");
     const lies = identityOf(entry.folder);
     if (this.runs.lost({ chat, place, at, folder: entry.folder, lies })) no(409, "folder_gone");
     const locked = entry.locked || (access !== "all" && lockable(this.platform));

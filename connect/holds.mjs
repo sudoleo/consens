@@ -39,9 +39,10 @@ export class Holds {
    * they could do so from here. `where`: "copy" for a chat in its own copy of a
    * project, "back" for one that had one and "project" otherwise. What was allowed for good in one of them
    * does not hold in the other, although the folder is called the same.
+   * `locked`: why this chat has no command outside the provider's sandbox right now, or "" (runs.mjs `lockOf`).
    */
-  constructor({ show, remembered = () => ({}), remember = () => {}, free = () => false, offers = () => false, signed = false, readOnly = false, coordinator = false, seconds = HOLD_SECONDS, where = () => "project", onChange = () => {} }) {
-    Object.assign(this, { show, remembered, remember, free, offers, signed, readOnly, coordinator, seconds, where, onChange });
+  constructor({ show, remembered = () => ({}), remember = () => {}, free = () => false, offers = () => false, signed = false, readOnly = false, locked = () => "", seconds = HOLD_SECONDS, where = () => "project", onChange = () => {} }) {
+    Object.assign(this, { show, remembered, remember, free, offers, signed, readOnly, locked, seconds, where, onChange });
     this.queue = [];
     this.open = null;
     this.refused = new Set();
@@ -53,6 +54,7 @@ export class Holds {
    * `{host, page: true}` the AI wants to read from, with `loads` one a project of the chat loads from,
    * `{cloud: {title, task}}`, an order for the person's cloud computer (cloud.mjs),
    * `{computer: true}`, whether the AI may use this computer itself (computer_leave.mjs),
+   * `{command, inside: true}`, one that wants out of a sandbox its provider program cannot open,
    * `{question, options, multiple}`, or `{halt, seconds}` of a reviewer. `stays`: the command
    * goes on after the answer, so each start of it needs a yes of its own.
    * Resolves to `{action, text?, picked?, reason?}`, where only "continue" is a yes.
@@ -60,8 +62,10 @@ export class Holds {
    */
   ask(request, withdrawn) {
     if (this.over) return Promise.resolve({ action: "over" });
+    // Opened inside the sandbox it cannot leave it any more, whatever holds by now.
+    if (request.inside) return Promise.resolve({ action: "deny", reason: this.locked() || "task" });
     const known = this.known(request);
-    if (known) return Promise.resolve({ action: known });
+    if (known) return Promise.resolve({ action: known, ...(known === "deny" && this.shut(request) ? { reason: this.locked() } : {}) });
     return new Promise((resolve) => {
       const entry = { request, resolve };
       withdrawn?.then(() => this.drop(entry, "over"));
@@ -81,8 +85,7 @@ export class Holds {
   known({ command, folder = "", host, page, loads, stays, once, setup, cloud, computer }) {
     // A provider cannot turn the parent’s Full auto or a saved grant into extra rights for a reader.
     if (this.readOnly && (command !== undefined || host !== undefined || cloud || computer)) return "deny";
-    // A coordinator only runs commands inside the provider sandbox. No exception can be granted here.
-    if (this.coordinator && command !== undefined && !once && !setup) return "deny";
+    if (this.shut({ command, once, setup })) return "deny";
     // The branch and the destination of a merge each need the person’s own yes.
     if (computer || once || setup) return "";
     if (cloud) return this.clouded ? "continue" : this.refused.has(CLOUD) ? "deny" : "";
@@ -96,6 +99,9 @@ export class Holds {
     return this.refused.has(loads ? LOADS : host) ? "deny" : "";
   }
 
+  /** No yes to one command opens what is locked. */
+  shut({ command, once, setup }) { return command !== undefined && !once && !setup && !this.readOnly && Boolean(this.locked()); }
+
   /** Full auto was switched on: what waits for a yes has it. */
   settle() {
     if (this.open && this.known(this.open.request) === "continue") this.drop(this.open, "continue");
@@ -106,7 +112,7 @@ export class Holds {
       const entry = this.queue.shift();
       const known = this.known(entry.request);
       if (known) {
-        entry.resolve({ action: known });
+        entry.resolve({ action: known, ...(known === "deny" && this.shut(entry.request) ? { reason: this.locked() } : {}) });
         continue;
       }
       const { command, why, folder, outside, stays, once, target, setup, host, page, loads, question, options = [], multiple, halt, cloud, computer, seconds = this.seconds } = entry.request;

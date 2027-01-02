@@ -96,7 +96,7 @@ test("a branch keeps a project's role and explicit off", async t => {
 test("project setup uses its own approval and a merge names its target", async () => {
   const holds = new Holds({ show() {}, offers: () => true, free: () => true });
   assert.equal(holds.known({ setup: {}, command: "example" }), "");
-  const isolated = new Holds({ coordinator: true, show() {}, free: () => true });
+  const isolated = new Holds({ locked: () => "project", show() {}, free: () => true });
   assert.equal(isolated.known({ setup: {}, command: "example" }), "");
   assert.equal(isolated.known({ command: "example" }), "deny");
   const wait = holds.ask({ command: "merge", once: true, target: "main" });

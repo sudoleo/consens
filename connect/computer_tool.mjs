@@ -90,9 +90,9 @@ export class ComputerTools {
 
   get mac() { return this.computer.platform === "darwin"; }
 
-  /** "free", "asks", or "" for a chat that cannot use the computer: one without commands, and one whose commands are locked in and who is never asked. */
+  /** "free", "asks", or "" for a chat that cannot use the computer: one without commands, one whose commands are locked in and who is never asked, and the project chat with its tasks in copies. */
   way(entry) {
-    const way = this.computer.there ? this.rights.way(entry) : "";
+    const way = this.computer.there && !entry.confined ? this.rights.way(entry) : "";
     return way === "locked" ? (this.rights.leaves(entry) ? "asks" : "") : way;
   }
 
