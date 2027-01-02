@@ -20,7 +20,7 @@ const code = "K7QXM-3PRTA";
 const account = "alex@example.org";
 const device = { device_id: "new", token: "cns_dev_" + "b".repeat(43), account_key: "c0".repeat(12), pending: true };
 
-async function trial(t, answers, { lang = "de", previous, fallback = [], steps = true, seconds = 300, automatic = false, failStep, repairStatus, selection, folders, events = [] } = {}) {
+async function trial(t, answers, { lang = "de", previous, fallback = [], steps = true, seconds = 300, automatic = false, failStep, expires, repairStatus, selection, folders, events = [] } = {}) {
   const paths = locate({ CONSENS_HOME: tempDir(t), CONSENS_FILES: tempDir(t) });
   if (selection) writeJson(path.join(paths.app, "current.json"), selection);
   if (folders) writeJson(path.join(paths.accounts, device.account_key, "access.json"), { folders });
@@ -32,7 +32,7 @@ async function trial(t, answers, { lang = "de", previous, fallback = [], steps =
   const reports = [], windows = [], terminal = [], printed = [];
   const server = await FakeServer.open(t, { pages: {
     "/connect/pair/inspect": { account, key, pairing_id: "a".repeat(32), steps, service_steps: true, deferred: true, seconds, account_key: previous === account ? "ab".repeat(12) : device.account_key },
-    "/connect/pair/step": body => { reports.push(body.step); return body.step === failStep ? [503, {}] : [204, ""]; },
+    "/connect/pair/step": body => { reports.push(body.step); return body.step === expires ? [410, { detail: { code: "expired_code" } }] : body.step === failStep ? [503, {}] : [204, ""]; },
     "/connect/pair/decline": body => { events.push(body.reason); return [204, ""]; },
     "/connect/pair": () => [201, device],
     "/connect/device/pairing": () => [204, ""],
@@ -379,10 +379,68 @@ for (const result of ["deferred", "rolled_back"]) {
 
 test("a current worker also finishes running work before switching", async t => {
   let reads = 0;
-  const { reports, windows } = await trial(t, ["cancel"], { previous: "kim@example.org",
+  const { reports, windows, printed } = await trial(t, ["cancel"], { previous: "kim@example.org",
+    repairStatus: () => ({ pid: 18, localPrompts: true, device: "original", busy: true, holding: { answers: reads++ ? 0 : 1, projects: [] } }) });
+  assert.deepEqual(reports, ["answers", "window"]);
+  assert.equal(windows.length, 1);
+  assert.match(printed[0], /wartet auf eine laufende Antwort.*stoppe sie/);
+});
+
+test("an open view and a running project do not hold the window up, it names them", async t => {
+  const holding = { answers: 0, projects: ["Shop\u202e", "x".repeat(200), "API", "Docs"], more: 1, viewing: true, other: false };
+  const { reports, windows } = await trial(t, ["cancel"], { previous: "kim@example.org", seconds: 2,
+    repairStatus: { pid: 18, localPrompts: true, device: "original", busy: true, holding } });
+  assert.deepEqual(reports, ["window"]);
+  const [{ text }] = windows;
+  assert.match(text, /laufende Antworten.*Dabei endet auch: laufende Projekte \(Shop/);
+  assert.match(text, /\+2\), ein offenes Browser- oder Simulatorfenster/);
+  assert.ok(text.length < 420 && !text.includes("\u202e"));
+});
+
+test("without a window the terminal names what the switch ends", async t => {
+  const { printed, terminal } = await trial(t, [null], { previous: "kim@example.org", lang: "en", seconds: 2,
+    repairStatus: { pid: 18, localPrompts: true, device: "original", busy: true, holding: { answers: 0, projects: ["Shop"], more: 0, viewing: false } } });
+  assert.match(printed.join("\n"), /This also ends: running projects \(Shop\)/);
+  assert.equal(terminal.length, 1);
+});
+
+test("an older worker says everything that may hold it up", async t => {
+  let reads = 0;
+  const { reports, printed } = await trial(t, ["cancel"], { previous: "kim@example.org",
     repairStatus: () => ({ pid: 18, localPrompts: true, device: "original", busy: !reads++ }) });
   assert.deepEqual(reports, ["busy", "window"]);
-  assert.equal(windows.length, 1);
+  assert.match(printed[0], /Antworten.*Projekte.*Browser- und Simulatoransichten/);
+});
+
+for (const [name, status, words] of [
+  ["an answer", { localPrompts: true, device: "original", busy: true, holding: { answers: 1, projects: [] } }, /laufende Antwort/],
+  ["an older worker's work", { busy: true }, /Projekte/],
+  ["an update", { update: { available: "1.18.0" } }, /aktualisiert/],
+]) {
+  test("time that ran out while waiting for " + name + " says so", async t => {
+    const events = [];
+    const { printed, result } = await trial(t, [], { previous: "kim@example.org", seconds: 2, events, repairStatus: { pid: 18, ...status } });
+    assert.deepEqual(events, ["timeout"]);
+    assert.equal(result, 1);
+    assert.match(printed.at(-1), words);
+    assert.match(printed.at(-1), /neue Zeile/);
+    assert.doesNotMatch(printed.join(" "), /Code ist abgelaufen/);
+  });
+}
+
+test("a code that runs out at consens while an answer is awaited is explained by the wait", async t => {
+  const { printed } = await trial(t, [], { previous: "kim@example.org", expires: "answers", seconds: 2,
+    repairStatus: { pid: 18, localPrompts: true, device: "original", busy: true, holding: { answers: 1, projects: [] } } });
+  assert.match(printed.join(" "), /Zeit.*laufende Antwort/);
+  assert.doesNotMatch(printed.join(" "), /Code ist abgelaufen/);
+});
+
+test("the same computer's repair also explains what it waited for", async t => {
+  t.mock.method(Service.prototype, "repair", async () => ({ ok: false, reason: "busy" }));
+  const { printed, reports } = await trial(t, [], { previous: account, seconds: 2, repairStatus: { pid: 18, device: "original" } });
+  assert.deepEqual(reports, ["checking", "busy"]);
+  assert.doesNotMatch(printed.join(" "), /Code ist abgelaufen/);
+  assert.match(printed.at(-1), /Projekte.*neue Zeile/);
 });
 
 test("after a failed update the next line can switch the same installation and reach the new account", async t => {
@@ -427,11 +485,13 @@ for (const [label, status, reason] of [
   });
 }
 
-test("a stopped worker keeps the same pause before switching", async t => {
+test("a stopped worker with a withdrawn version says how to start it again", async t => {
   const events = [];
-  const { windows, paths } = await trial(t, [], { previous: "kim@example.org", events,
+  const { windows, paths, printed } = await trial(t, [], { previous: "kim@example.org", events,
     selection: { version: "1.0.0", refused: VERSION, refused_at: Date.now() } });
-  assert.deepEqual(events, ["deferred"]);
+  assert.deepEqual(events, ["stopped"]);
   assert.deepEqual(windows, []);
   assert.equal(readDevice(paths).id, "original");
+  assert.match(printed.at(-1), /läuft.*nicht.* repair\n/);
+  assert.doesNotMatch(printed[0], /^Du kannst im bisherigen Konto weiterarbeiten/);
 });

@@ -104,6 +104,16 @@ class Cli {
     let device;
     let previous;
     let previousPid;
+    let waiting = "";
+    const told = new Set();
+    // The page shows each step; whoever looks at the terminal has to learn the same.
+    const waits = (progress) => async (step) => {
+      waiting = ["answers", "busy", "updating"].includes(step) ? step : "";
+      if (waiting && !told.has(step)) this.say("pair.wait." + step);
+      told.add(step);
+      await progress(step);
+    };
+    const ranOut = () => (waiting ? "pair.timeout." + waiting : "error.expired_code");
     const signals = ["SIGINT", "SIGTERM", "SIGHUP"];
     for (const signal of signals) process.once(signal, stop);
     try {
@@ -125,13 +135,17 @@ class Cli {
         confirm: (...args) => questions.confirm(...args),
         choose: folders => questions.choose(folders), superseded: stop,
         prepare: async (before, active, progress, remaining) => {
+          questions.ending = running?.holding;
           if (!this.openPair) return "";
-          const live = await this.waitForWindows(before, active, progress, remaining, running);
+          const live = await this.waitForWindows(before, active, waits(progress), remaining, running);
           if (typeof live === "string") return live;
+          waiting = "";
+          questions.ending = live?.holding;
           previousPid = live?.pid;
           return "";
         },
-        repair: async (before, active, progress, remaining) => {
+        repair: async (before, active, report, remaining) => {
+          const progress = waits(report);
           for (;;) {
             const result = await this.service.repair().catch(() => null);
             if (result?.ok) break;
@@ -156,7 +170,7 @@ class Cli {
         current: () => !questions.signal.aborted && !appSetUp(this.paths) });
       if (device?.kept) {
         if (device.online !== undefined) {
-          this.say(device.online ? "pair.kept" : device.reason === "timeout" ? "error.expired_code" : "pair." + device.reason);
+          this.say(device.online ? "pair.kept" : device.reason === "timeout" ? ranOut() : "pair." + device.reason);
           return device.online ? 0 : 1;
         }
         this.say("pair.still", { account: plainAddress(previous.account) });
@@ -164,7 +178,7 @@ class Cli {
       }
       if (device && previous) forgetHistory(this.paths, previous, log);
     } catch (error) {
-      this.say(`error.${PAIR_ERRORS.includes(error.code) ? error.code : "network"}`);
+      this.say(error.code === "expired_code" ? ranOut() : `error.${PAIR_ERRORS.includes(error.code) ? error.code : "network"}`);
       if (installing && ["expired_code", "invalid_code", "used_code", "replaced_code"].includes(error.code)) return this.repair();
       const before = readDevice(this.paths);
       if (before) this.say("pair.still", { account: plainAddress(before.account) });
@@ -242,7 +256,7 @@ class Cli {
       live = await this.service.status();
       if (!live && !await taken(this.paths)) {
         const { state } = new Updater({ paths: this.paths });
-        return postponed(state, VERSION) ? "deferred" : null;
+        return postponed(state, VERSION) ? "stopped" : null;
       }
     }
     const since = Date.now();
@@ -250,13 +264,15 @@ class Cli {
       if (live?.host || live?.device && live.device !== before.id) return "repair_failed";
       const update = live?.update;
       const held = update?.holding;
-      const busy = live?.busy || held?.answers || held?.projects?.length || held?.viewing || held?.other;
+      // What else a worker of this kind holds is named before the switch ends it. An older one cannot tell, so all of it has to end first.
+      const busy = live?.localPrompts && live.holding ? live.holding.answers
+        : live?.busy || held?.answers || held?.projects?.length || held?.viewing || held?.other;
       if (live?.pid && live.localPrompts && !live.stopping) {
         if (!busy) return live;
       } else if (["deferred", "rolled_back"].includes(update?.result)) return "deferred";
       else if (!busy && (update?.result === "failed" ||
         (Date.now() - since > 15000 && !update?.available && !update?.pending))) return "update";
-      await progress(busy ? "busy" : "updating");
+      await progress(!busy ? "updating" : live?.localPrompts && live.holding ? "answers" : "busy");
       await sleep(750);
       if (!active()) break;
       live = await this.service.status();

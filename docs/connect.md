@@ -169,8 +169,8 @@ schließen; die Texte der öffentlichen Seiten richten sich danach
    Der Installer übergibt bei einer bestehenden Verbindung den Code an
    `repair <code>`. Beim selben Konto bleibt die Verbindung erhalten.
    Ist der Dienst beschäftigt, wartet die Einrichtung im selben Versuch.
-   `service_steps` vereinbart mit dem Server die Meldungen `busy` und `updating`
-   sowie die Abschlussgründe `offline`, `repair_failed` und `update`.
+   `service_steps` vereinbart mit dem Server die Meldungen `busy`, `answers` und
+   `updating` sowie die Abschlussgründe `offline`, `repair_failed`, `update` und `stopped`.
    `offline` setzt einen laufenden Dienst für diese Verbindung voraus.
    Fehlt sein Start, führt `repair_failed` zur Hilfe für den automatischen Start.
    Bei zurückgenommener Aktualisierung schließt `deferred` den Wechsel ab,
@@ -179,6 +179,13 @@ schließen; die Texte der öffentlichen Seiten richten sich danach
    bleibt bis zum bestätigten und gespeicherten Wechsel verbunden.
    Nach einer erfolgreichen Reparatur nennt das Terminal für ältere offene
    Seiten das Neuladen als nächsten Schritt, falls sie eine neue Zeile verlangen.
+   `stopped` nennt den Startbefehl, wenn der Dienst nicht läuft und seine
+   Aktualisierung zurückgenommen ist.
+   Ein Kontowechsel wartet nur auf laufende Antworten (`answers`): `status`
+   nennt unter `holding`, was läuft. Offene Ansichten und laufende Projekte halten ihn nicht auf, das
+   Fenster oder Terminal nennt sie vor der Zustimmung. Ein Dienst ohne dieses
+   Feld muss ganz frei sein (`busy`). Solange gewartet wird, sagen Seite und
+   Terminal, was zu beenden ist, auch wenn die Zeit dabei abläuft.
    Bei einem Kontowechsel wartet die Einrichtung auf die automatische
    Aktualisierung des Dienstes. Der Installer legt die geprüfte Fassung
    bei älterer stabiler Auswahl für den nächsten Start als Probe bereit, wenn

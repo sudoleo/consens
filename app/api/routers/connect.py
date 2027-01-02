@@ -175,13 +175,13 @@ class InspectRequest(CodeRequest):
 
 
 class DeclineRequest(CodeRequest):
-    reason: str = Field(default="cancelled", pattern=r"^(cancelled|mismatch|timeout|kept|unavailable|update|deferred|offline|repair_failed)$")
+    reason: str = Field(default="cancelled", pattern=r"^(cancelled|mismatch|timeout|kept|unavailable|update|deferred|stopped|offline|repair_failed)$")
     pairing_id: str = Field(pattern=r"^[0-9a-f]{32}$")
 
 
 class PairingQuestion(CodeRequest):
     pairing_id: str = Field(pattern=r"^[0-9a-f]{32}$")
-    step: str = Field(pattern=r"^(checking|busy|updating|window|terminal|number|(access|all)_(terminal|window))$")
+    step: str = Field(pattern=r"^(checking|busy|answers|updating|window|terminal|number|(access|all)_(terminal|window))$")
 
 
 class PairingProgress(BaseModel):

@@ -3623,6 +3623,7 @@
    "This computer stays connected to {account}.",
    "This computer was disconnected on consens.io and has to be connected again. You get the code for that in the settings there.",
    "This line has already been used. Check Settings → Connections for this computer.",
+   "Time ran out while consens was still working. Wait for answers in progress or stop them. Stop running projects and close browser and simulator views beside chats. Then get a new line on consens.io.",
    "To remove it later, run this command and choose whether to keep your chats.",
    "Type your first question in the chat.",
    "Update consens on your PC",
@@ -3638,6 +3639,7 @@
    "When your work is finished, restart this computer. Then return to consens and get a new line to switch accounts.",
    "Where do I paste the line?",
    "You can keep working in your current account. Try switching accounts again later.",
+   "You can then keep working in your current account. Try switching accounts again later.",
    "You choose where the AI works",
    "Your Mac has to be on and online for answers.",
    "Your Mac is being connected",
@@ -3651,6 +3653,7 @@
    "Your sign-ins stay on your Mac",
    "Your sign-ins stay on your PC",
    "consens connect {version}, Node {node}, {system}",
+   "consens isn’t running on this computer, and its last update was undone. Start it with: {command} repair You can then keep working in your current account. Try switching accounts again later.",
    "{name} Code: {code} It may then control your chats on this Mac. Allow it only if it shows the same code.",
    "{name} is on. This applies from the next question on.",
    "{provider} is being set up on {computer}."
@@ -3730,6 +3733,9 @@
    "Your sign-ins stay on your computer",
    "an open browser or simulator beside a chat",
    "consens is signed in to ChatGPT as {account}.",
+   "consens is still working. Wait for answers in progress or stop them. Stop running projects and close browser and simulator views beside chats. Setup will then continue here.",
+   "consens is updating. Setup will then continue here.",
+   "consens is waiting for an answer in progress. Wait until it’s finished, or stop it in the chat of your current account. Setup will then continue here.",
    "consens.io never gets to see them.",
    "{name}: the sign-in in the browser is open.",
    "{program} is missing",
@@ -3755,6 +3761,7 @@
    "You’re still logged in to your previous account."
   ],
   "finish-plan-setup": [
+   "An answer was still in progress. Wait until it’s finished, or stop it in the chat of your current account. Then get a new line.",
    "Apple chip or Intel?",
    "Check the connection",
    "Choose on {computer} in PowerShell what your chats can do.",
@@ -3765,12 +3772,14 @@
    "The line is selected. Press Command+C to copy it.",
    "The line is selected. Press Ctrl+C to copy it.",
    "Update postponed",
-   "Wait for the current work to finish. Setup will continue automatically.",
+   "Wait for answers in progress or stop them. Stop running projects and close browser and simulator views beside chats. Setup will then continue automatically.",
+   "Wait until it’s finished, or stop it in the chat of your current account. Setup will then continue automatically.",
    "Which plan do you want to start with?",
    "Windows x64 or ARM64?",
    "Your current account stays connected. Setup will continue when the update is ready.",
    "Your first question uses your {provider} plan.",
-   "Your plan has changed. Check it before you start."
+   "Your plan has changed. Check it before you start.",
+   "consens was still working. Wait for answers in progress or stop them. Stop running projects and close browser and simulator views beside chats. Then get a new line."
   ],
   "plan-access": [
    "1.5 to 2 times as fast. Most models use up your limits sooner for it.",
@@ -3989,7 +3998,8 @@
    "Update needed",
    "View address …",
    "When macOS asks for access",
-   "a short task in the background"
+   "a short task in the background",
+   "consens isn’t running on this computer"
   ],
   "connect-commands": [
    "A stop request is still awaiting confirmation from consens.io.",
@@ -5190,6 +5200,7 @@
    "{provider} may be logged in with another account now"
   ],
   "plan-limit-reached": [
+   "An answer is still in progress",
    "Choose another plan",
    "Code already used?",
    "Doesn’t work right now",
@@ -5201,6 +5212,7 @@
    "No usage figures reported",
    "The limit for {name} has been reached. {until}",
    "Time ran out",
+   "Time ran out while an answer was still in progress. Wait until it’s finished, or stop it in the chat of your current account. Then get a new line on consens.io.",
    "Used up for now.",
    "Used up until {time}.",
    "Used up. No reset time was given.",
@@ -5228,6 +5240,7 @@
    "The consens app on {computer} needs an update for that. Its chats stayed as they were.",
    "The last model list from {name} may be out of date. Try again later.",
    "The last model list may be out of date. Try reloading it later.",
+   "The last update was undone. Start consens again with this command:",
    "The new version is in the Microsoft Store. Your chats and sign-ins stay.",
    "The programs come straight from {maker} and {other}.",
    "The running program is older and does not know this yet. Restart it and try again.",
@@ -5236,6 +5249,7 @@
    "The update to {version} waits for: {what}.",
    "The update to {version} waits until this is over:",
    "This model needs a newer Claude Code",
+   "Time ran out while consens was updating. Wait a moment, then get a new line on consens.io.",
    "Update Antigravity CLI where you installed it.",
    "Update Claude Code where you installed it.",
    "Update Connect",
@@ -5247,6 +5261,7 @@
    "Version {failed} didn’t start. Version {version} is running again. Leave consens open. It will retry automatically after a day.",
    "You can keep working in your current account. consens will retry the update automatically. Try switching accounts again later.",
    "Your current account stays connected. Follow the update instructions on consens.io.",
+   "consens was still updating. Wait a moment, then get a new line.",
    "running answers ({count})",
    "running projects ({names})",
    "{name} is busy. Wait for the current work to finish and try again.",

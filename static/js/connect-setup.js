@@ -1479,16 +1479,17 @@
     code.parentElement.after(help);
   }
 
+  const command = verb => (system() === "windows" ? '& "$HOME/.consens/bin/consens-connect.cmd" ' : "~/.consens/bin/consens-connect ") + verb; // i18n-ignore
+
   function terminalHelp(install) {
     const windows = system() === "windows";
     const where = windows ? "Press the Windows key, search for PowerShell and open it. Command Prompt (cmd) won’t work."
       : system() === "mac" ? "Press Command and Space for Spotlight. Type Terminal and press Return." : "Open your system’s terminal.";
-    const remove = windows ? '& "$HOME/.consens/bin/consens-connect.cmd" uninstall' : "~/.consens/bin/consens-connect uninstall"; // i18n-ignore
     return helpBox(install ? "What does this line do?" : "Where do I paste the line?", lead(where),
       install && lead("The line installs consens and Node.js in your user folder so the AI can use your plan on this computer. You decide what it can access."),
       windows && lead("If scripts are blocked by your organization, ask your IT team."),
       install && lead("To remove it later, run this command and choose whether to keep your chats."),
-      install && data("samp", "connect-uninstall", remove));
+      install && data("samp", "connect-uninstall", command("uninstall")));
   }
 
   function freshLine() {
@@ -1505,14 +1506,25 @@
     return pair?.reason || (expired() ? "" : pair?.step || "");
   }
 
+  // What the computer waits for, what ends the wait, and what to do once the time for it ran out.
+  const WAITS = {
+    answers: ["An answer is still in progress", "Wait until it’s finished, or stop it in the chat of your current account. Setup will then continue automatically.",
+      "An answer was still in progress. Wait until it’s finished, or stop it in the chat of your current account. Then get a new line."],
+    busy: ["consens is still working", "Wait for answers in progress or stop them. Stop running projects and close browser and simulator views beside chats. Setup will then continue automatically.",
+      "consens was still working. Wait for answers in progress or stop them. Stop running projects and close browser and simulator views beside chats. Then get a new line."],
+    updating: ["Updating consens", "Your current account stays connected. Setup will continue when the update is ready.",
+      "consens was still updating. Wait a moment, then get a new line."],
+  };
+
   function localQuestion(step) {
     const illustration = scene.stage({ platform: system(), low: true });
     const windows = flow.platform === "windows";
-    if (step === "busy" || step === "updating") {
-      const title = step === "busy" ? "consens is still working" : "Updating consens";
-      const words = step === "busy" ? "Wait for the current work to finish. Setup will continue automatically."
-        : "Your current account stays connected. Setup will continue when the update is ready.";
-      return [illustration, body(headline(title), lead(words), end(waiting(say().waiting)))];
+    if (WAITS[step]) return [illustration, body(headline(WAITS[step][0]), lead(WAITS[step][1]), end(waiting(say().waiting)))];
+    if (step === "stopped") {
+      return [illustration, body(headline("consens isn’t running on this computer"),
+        lead("The last update was undone. Start consens again with this command:"), data("samp", "connect-uninstall", command("repair")),
+        lead("You can then keep working in your current account. Try switching accounts again later."),
+        end(big("Close", () => App.modalDialog.close(ui.dialog))))];
     }
     if (step === "deferred") {
       return [illustration, body(headline("Update postponed"),
@@ -1557,7 +1569,8 @@
     }
     if (["cancelled", "timeout", "mismatch"].includes(step)) {
       const title = step === "mismatch" ? "The numbers didn’t match" : step === "timeout" ? "Time ran out" : "Connection cancelled";
-      return [illustration, body(headline(title), lead(step === "mismatch" ? "Get a new line and compare the numbers again." : "Get a new line to try again."),
+      return [illustration, body(headline(title), lead(step === "mismatch" ? "Get a new line and compare the numbers again."
+        : step === "timeout" && WAITS[flow.pairing.step]?.[2] || "Get a new line to try again."),
         end(big("Get a new line", freshLine)))];
     }
     const number = flow.pairing.number;
@@ -1783,11 +1796,11 @@
         const found = await connect.request("GET", `/agent/connect/pairings/${encodeURIComponent(pairing.pairing_id)}`);
         if (pairing !== flow.pairing || viewNow() !== "line") return;
         const device = found?.status === "connected" && found.device_id;
-        if (found?.status === "waiting" && /^(checking|busy|updating|window|terminal|number|(access|all)_(terminal|window))$/.test(found.step)) {
+        if (found?.status === "waiting" && /^(checking|busy|answers|updating|window|terminal|number|(access|all)_(terminal|window))$/.test(found.step)) {
           Object.assign(pairing, { step: found.step, taken: true });
         }
         if (found?.status === "expired" || (device && pairing.confirmedDevice && device !== pairing.confirmedDevice)) {
-          const reason = ["cancelled", "mismatch", "timeout", "kept", "unavailable", "repair_failed", "offline", "update", "deferred"].includes(found.reason) ? found.reason : pairing.step ? "timeout" : "";
+          const reason = ["cancelled", "mismatch", "timeout", "kept", "unavailable", "repair_failed", "offline", "update", "deferred", "stopped"].includes(found.reason) ? found.reason : pairing.step ? "timeout" : "";
           Object.assign(pairing, { ends: 0, finished: true, reason });
         } else if (device) {
           pairing.confirmedDevice = device;

@@ -418,6 +418,7 @@ test("an answer begun during a download finishes even when a queued request is s
   await until(() => answer.text().includes("Hello"));
   const live = await tell(paths, "status");
   assert.equal(live.busy, true);
+  assert.deepEqual([live.holding.answers, live.holding.projects, live.holding.viewing], [1, [], false]);
   assert.deepEqual(await tell(paths, "stop " + JSON.stringify({ pid: live.pid, idle: true })), { error: "busy" });
   assert.deepEqual(await tell(paths, "stop " + JSON.stringify({ pid: live.pid + 1 })), { error: "over" });
   const queued = server.request("POST", "/agent", waiting);

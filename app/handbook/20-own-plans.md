@@ -56,7 +56,7 @@ If copying fails, press Command+C or Ctrl+C on the selected line. Find Terminal 
 
 At [[Everything is ready]] check computer, account, model and plan. [[Get started]] opens chat without sending. Reconfirm plan changes. If offline, reconnect and choose [[Check again]]. See [[Check and repair connection]] in [[Connections]].
 
-With two ready plans, choosing one checks account and model and opens chat. Setup waits for work to finish. If asked, restart afterwards. For a postponed update, try later. The current account stays connected until the switch is confirmed and saved.
+With two ready plans, choosing one checks account and model and opens chat. Switching accounts waits for running answers: finish or stop them. If asked, restart afterwards. For a postponed update, try later. The current account stays connected until the switch is confirmed and saved.
 
 With [[Both plans]] choose the first model. From Claude instructions go back or use ChatGPT if ready. At a limit, wait until the time shown or switch plans. For an empty list use [[Reload models]].
 

@@ -1888,7 +1888,7 @@ def test_pairing_questions_only_report_progress_and_never_approve_a_browser(serv
     info = client.post("/connect/pair/inspect", json={**proof, "guided": True, "steps": True}).json()
     assert info["steps"] and info["service_steps"] and info["seconds"] > 0
     assert len(info["account_key"]) == 24
-    for step in ("busy", "updating", "checking", "window", "access_window", "all_terminal"):
+    for step in ("busy", "answers", "updating", "checking", "window", "access_window", "all_terminal"):
         assert client.post("/connect/pair/step", json={**proof, "step": step}).status_code == 204
         assert client.get(path, headers=headers()).json() == {"status": "waiting", "step": step}
     assert client.post("/connect/pair/step", json={**proof, "step": "allow"}).status_code == 422
@@ -1900,13 +1900,14 @@ def test_pairing_questions_only_report_progress_and_never_approve_a_browser(serv
     assert not server.mails
 
 
-def test_postponed_update_ends_the_pairing_without_connecting_a_browser(server):
+@pytest.mark.parametrize("reason", ["deferred", "stopped"])
+def test_postponed_update_ends_the_pairing_without_connecting_a_browser(server, reason):
     client = server.client
     made = client.post("/agent/connect/pairings", headers=headers()).json()
     proof = {"code": made["code"], "pairing_id": made["pairing_id"]}
     info = client.post("/connect/pair/inspect", json={**proof, "guided": True, "steps": True}).json()
     assert info["deferred"] is True
-    assert client.post("/connect/pair/decline", json={**proof, "reason": "deferred"}).status_code == 204
+    assert client.post("/connect/pair/decline", json={**proof, "reason": reason}).status_code == 204
     path = "/agent/connect/pairings/" + made["pairing_id"]
-    assert client.get(path, headers=headers()).json() == {"status": "expired", "reason": "deferred"}
+    assert client.get(path, headers=headers()).json() == {"status": "expired", "reason": reason}
     assert client.get("/agent/connect", headers=headers()).json()["devices"] == []

@@ -1281,7 +1281,7 @@ it("shows the active local question and a fresh line after closing it", async ()
     url.endsWith("/pairings/p") ? Response.json(state) : list(url, init));
   const d = open({ terminal: true });
   await vi.waitFor(() => expect(d.querySelector("code")?.textContent).toBe("secret"));
-  for (const [step, words] of [["busy", /still working/], ["updating", /Updating consens/], ["checking", /Checking the connection/], ["window", /window on your Mac/], ["number", /in Terminal/], ["access_window", /Choose access/], ["all_terminal", /full access/]]) {
+  for (const [step, words] of [["answers", /answer is still in progress.*stop it/i], ["busy", /still working.*running projects.*simulator/], ["updating", /Updating consens/], ["checking", /Checking the connection/], ["window", /window on your Mac/], ["number", /in Terminal/], ["access_window", /Choose access/], ["all_terminal", /full access/]]) {
     state = { status: "waiting", step };
     w.dispatchEvent(new w.Event("focus"));
     await vi.waitFor(() => expect(d.textContent).toMatch(words));
@@ -1361,6 +1361,7 @@ it("a failed check is not a Claude sign-out and a late reply cannot reach anothe
 it.each([
   ["deferred", "Try switching accounts again later", "Close"],
   ["update", "An older version", "Show update instructions"],
+  ["stopped", "isn’t running", "consens-connect repair"],
   ["repair_failed", "allowed to start automatically", "Check startup settings"],
 ])("explains the next step for %s", async (reason, words, action) => {
   const { w, open, button } = await wizard([]);
@@ -1378,4 +1379,21 @@ it.each([
     button("Close").click();
     expect(d.open).toBe(false);
   }
+});
+
+it.each([["answers", /answer.*stop it/], ["busy", /running projects/], ["updating", /updating/]])("explains a line that ran out while waiting: %s", async (step, words) => {
+  const { w, open, button } = await wizard([]);
+  const list = w.fetch.getMockImplementation();
+  let state = { status: "waiting", step };
+  w.fetch.mockImplementation((url, init) => url.endsWith("/pairings") ? Response.json({ pairing_id: "p", commands: { mac: "secret" } }) :
+    url.endsWith("/pairings/p") ? Response.json(state) : list(url, init));
+  const d = open({ terminal: true });
+  await vi.waitFor(() => expect(d.querySelector("code")?.textContent).toBe("secret"));
+  w.dispatchEvent(new w.Event("focus"));
+  await vi.waitFor(() => expect(d.querySelector("code")).toBeNull());
+  state = { status: "expired" };
+  w.dispatchEvent(new w.Event("focus"));
+  await vi.waitFor(() => expect(d.textContent).toContain("Time ran out"));
+  expect(d.textContent).toMatch(words);
+  expect(button("Get a new line")).toBeTruthy();
 });
