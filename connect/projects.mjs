@@ -45,6 +45,7 @@ import { approved, brings } from "./combine.mjs";
 import { overruled, replaced, textOf } from "./difference.mjs";
 import { alike, look, sumOf } from "./exchange.mjs";
 import { gitOf } from "./folder.mjs";
+import { leftIn } from "./frames.mjs";
 import { identityOf } from "./identity.mjs";
 import { nameOf } from "./names.mjs";
 import { noSpace } from "./paths.mjs";
@@ -118,6 +119,8 @@ export class Projects {
   /** `of(chat)` is the project folder a chat of the person's works in, or "". */
   constructor({ store, files, of = () => "", original = () => "", copies = null, log = () => {} }) {
     Object.assign(this, { store, files, of, original, made: copies, log, setups: null, turns: new Map(), looked: new Map(), replacing: new Set(), repository: null, scheduled: () => false });
+    /** Hears that the entry of a chat says something else now. */
+    this.listed = () => {};
   }
 
   /**
@@ -152,6 +155,23 @@ export class Projects {
 
   /** Whether what this chat makes in its copy goes into the project by itself. */
   brings(chat) { return brings(chat) && (chat.started_by ? this.direct(chat) : !chat.isolated) && !this.gitted(this.copies.projectOf(chat.twin.id)); }
+
+  /** Whether what this task makes stays in its copy until the person takes it over. */
+  keepsBack(chat) { return Boolean(chat?.started_by && chat.twin && !this.planted(chat.twin.id) && !this.brings(chat)); }
+
+  /**
+   * So many files of a task are only in its copy by now. It stands apart from
+   * `brought`, for that says of a task from before `brings` that the app brings
+   * its work over. Before the last answer was looked at nothing is noted: its
+   * changes may still go over by themselves.
+   */
+  counted(id, files) {
+    const chat = this.store.get(id), turn = chat?.turns.at(-1);
+    const known = chat?.left?.turn === turn || (chat?.brought?.turn === turn && chat.brought.state !== "waits");
+    if (!chat?.started_by || !known || leftIn(chat) === files > 0) return;
+    this.store.keep({ ...chat, left: { turn, files } });
+    this.listed(id);
+  }
 
   get copies() {
     if (typeof this.made === "function") {
@@ -390,6 +410,7 @@ export class Projects {
       throw error;
     }
     if (kept?.folder) this.keeps(id, kept.folder);
+    this.listed(id);
     if (twin) await this.copies.drop(twin.id, { checked: true });
     return null;
   }
@@ -615,6 +636,8 @@ export class Projects {
     const pushed = Boolean(chat.twin && !chat.by_hand && chat.brought?.pushed && chat.brought.turn === chat.turns.at(-1));
     const { files, left, published } = await this.copies.changes(copyOf(chat), allowed, pushed);
     const lost = new Set(chat.replaces || []), tree = chat.twin && await this.copies.stood(chat.twin.id);
+    // Without leave to look at the project, all that the copy changed counts as missing there.
+    if (allowed()) this.counted(id, files.length);
     return {
       files: files.map((file) => (lost.has(file.path) && !file.open ? { ...file, replaces: true } : file)), left, ...actions(),
       ...(chat.twin ? { own: true, commits: this.copies.commits(chat.twin.id), ...(tree ? { tree } : {}) } : {}),
@@ -660,7 +683,13 @@ export class Projects {
    * It is written down as something that was taken back already, and then
    * brought back like that (`Undo.step`): whatever holds there holds here.
    */
-  take(id, how) { return this.alone(id, () => this.bring(id, how)); }
+  take(id, how) {
+    return this.alone(id, async () => {
+      const steps = await this.bring(id, how);
+      if (!how.names) this.counted(id, steps.filter(({ done }) => !done).length);
+      return steps;
+    });
+  }
 
   async bring(id, { undo, names = null, decisions = null, automatic = false }) {
     await undo.settled(id);
@@ -769,7 +798,8 @@ export class Projects {
    * of the project again, and one with which work would go that Git does not
    * have. Resolves to `{state, files, open?, asks?, branch?}`: "done", or
    * "none" where there was nothing to bring. Of a worktree nothing is written:
-   * "branch" says that its work stands there, `{branch, commits, open}`.
+   * "branch" says that its work stands there, `{branch, commits, open}`, and
+   * where only the person brings it over "left", with how many files wait.
    */
   deliver(id, { undo }) {
     return this.alone(id, async () => {
@@ -779,7 +809,11 @@ export class Projects {
         const { branch, commits, open } = await this.copies.stood(copy);
         return { state: commits || open ? "branch" : "none", files: 0, branch, commits, open };
       }
-      if (!this.brings(this.store.get(id))) no("access_denied");
+      if (!this.brings(this.store.get(id))) {
+        if (!this.keepsBack(this.store.get(id))) no("access_denied");
+        const { files } = await this.changes(id);
+        return { state: "left", files: files.length };
+      }
       const { files } = await this.copies.changes(copy, this.permission(id));
       const { names: pushed, branch } = await this.copies.pushed(copy, files.map((file) => file.path));
       const uncommitted = await this.copies.uncommitted(copy, files.map((file) => file.path));
@@ -868,6 +902,8 @@ export class Projects {
     // A task at set times was agreed on for just this folder, and works in it again.
     return Boolean(chat?.twin && !this.scheduled(chat.id) && (chat.started_by || chat.apart === "automatic" || this.planted(chat.twin.id)) && !chat.by_hand
       && !chat.taking && !chat.undoing && !chat.picking && idle(chat.id)
+      // The pages say that it waits for the person, so it does.
+      && !leftIn(chat)
       // Answers that were begun from its copy can only be brought over into it, and their worktrees go first.
       && !this.store.children(chat.id).some((child) => child.copy && (!child.settled || this.planted(child.copy))));
   }
@@ -977,7 +1013,11 @@ export class Projects {
       this.store.save({ ...chat, takes: chat.takes.slice(0, -1) });
       undo.forget(id, key);
     }
-    if (files.some(({ back }) => back)) this.store.save({ ...this.store.get(id), by_hand: true });
+    const taken = files.filter(({ back }) => back).length;
+    if (taken) {
+      this.store.save({ ...this.store.get(id), by_hand: true });
+      this.counted(id, taken);
+    }
     return files;
   }
 

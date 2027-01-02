@@ -1237,7 +1237,7 @@
         else label.setAttribute("aria-hidden", "true");
         if (chats.length) {
           const text = question.querySelector("[data-question]")?.dataset.question || "";
-          const open = [...label.children].map(line => line.open);
+          const open = [...label.querySelectorAll(".chat-letter")].map(line => line.open);
           label.replaceChildren(...chats.map((chat, index) => Object.assign(window.App.agentActivity.letterLine(chat, text, clock), { open: open[index] === true })));
         } else label.textContent = words;
         if (report) question._schedule = { label, chatId, id, plan: run.plan === true };

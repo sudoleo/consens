@@ -153,6 +153,13 @@ describe("projects in the sidebar", () => {
     expect(said()).toEqual(["Move, Waiting", "waits", "Projects"]);
     stands.m = "";
     expect(said()).toEqual(["Move", "", "Projects"]);
+    // Read or not: what came of it waits for a click. Work goes first.
+    window.bookmarksData.find(({ id }) => id === "m").task = { by: "l", state: "done", left: true };
+    expect(said()).toEqual(["Move, Changes waiting", "left", "Projects"]);
+    stands.m = "done";
+    expect(said()).toEqual(["Move, Changes waiting", "left", "Projects"]);
+    stands.m = "running";
+    expect(said()).toEqual(["Move, Working", "works", "Projects"]);
   });
 
   it("have the mark of the open chat or page instead of the entry", async () => {

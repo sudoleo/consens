@@ -247,6 +247,7 @@ export class App {
       vacate: async (chat) => { this.runs.closeWarm(chat); await this.running.forget(chat); await Promise.all([...this.runs.leaving]); },
     });
     this.runs.news.worth = (run) => this.coordination.worthTelling(run);
+    this.runs.news.leaves = (chat) => this.coordination.leaves(chat);
     this.runs.standing.goesOn = (id) => this.coordination.goesOn(id);
     this.windows = windows ? new Windows({ active: level => this.runs.usingMoreThan(level), access: this.access, dir: paths.computer, account: device.account, decide: (request) => this.person(request), log, ...windows }) : null;
     this.api = new Api({

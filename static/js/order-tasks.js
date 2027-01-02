@@ -10,6 +10,10 @@
 // the line as well: of the answers to their results only the last one stays,
 // without the line of the result it answers.
 //
+// The rows stand open by themselves while changes of one of them wait for the
+// person's click, and a line that says that one is done has the way there, too.
+// So has the last answer in the chat of such a task itself.
+//
 //   under(body, turn)      `turn`: the saved answer, null while it is written
 //   served(chat, order)    the tasks of one order as this page knows them, in
 //                          the order they were begun
@@ -20,9 +24,11 @@
   const App = window.App = window.App || {};
   const hosts = new Set();
   const opened = new Set();        // orders that the person unfolded
+  const closed = new Set();        // and those they closed although changes wait
   const met = new Map();           // order -> its tasks as they were heard of last: one that was put away stays
   const forgotten = new Set();     // tasks whose chat was deleted
   let frame = 0;
+  let latest = null;               // the last answer on the page: {body, chat}. Another chat can have taken its place since (connect-access.js _changesOf)
   const written = new WeakSet();   // bodies whose answer this page saw being written
   let waits = false;               // something folds once nobody reads it any more
 
@@ -87,7 +93,9 @@
     // `open`: its rows are there. `folded`: the answers on the way are not.
     const host = { node: box, count, rows, body: null, turn, open: false, folded: null, drawn: false, list: App.taskRows.list(rows, [["open", ""]], { state: App.taskRows.word, signed: () => true, below }) };
     count.addEventListener("click", () => {
-      if (opened.has(turn.id)) opened.delete(turn.id); else opened.add(turn.id);
+      const [from, to] = host.open ? [opened, closed] : [closed, opened];
+      from.delete(turn.id);
+      to.add(turn.id);
       draw(host, { asked: true });
     });
     hosts.add(host);
@@ -108,6 +116,8 @@
     // One that broke off still says so, and what the person wrote into one, with the tasks that came of it, is an order of its own.
     return [...found.filter(turn => !turn.querySelector(":scope > .thread-history-question")._spoken && !turn.querySelector(":scope > .thread-history-answer > .agent-review-note, .agent-hold-card, .order-tasks")), last?.querySelector(":scope > .thread-watch-run")].filter(Boolean);
   }
+
+  const stands = (turn, tasks) => opened.has(turn.id) || (!closed.has(turn.id) && tasks.some(task => task.left));
 
   const partsOf = order => [...document.querySelectorAll("[data-order]")].filter(one => one.dataset.order === order);
 
@@ -135,7 +145,7 @@
 
   // Folds or unfolds the rows and the answers on the way.
   function arrange(host, tasks, { asked = false, first = false } = {}) {
-    const open = opened.has(host.turn.id), folds = tasks.every(task => task.how === "done"), folded = folds && !open;
+    const open = stands(host.turn, tasks), folds = tasks.every(task => task.how === "done"), folded = folds && !opened.has(host.turn.id);
     const between = folds ? answers(host, tasks) : [], marked = partsOf(host.turn.id);
     const gone = folded ? between.filter(one => !one.hasAttribute("data-order-folded")) : [];
     const back = marked.filter(one => one.hasAttribute("data-order-folded") && (!folded || !between.includes(one)));
@@ -160,7 +170,7 @@
       for (const one of list) {
         if (one === host.rows) one.hidden = hide;
         else if (!pills.includes(one)) one.toggleAttribute("data-order-folded", hide);
-        if (one.matches(".thread-watch-run")) one.parentElement.toggleAttribute("data-order-close", hide);
+        if (one.matches(".thread-watch-run")) one.parentElement?.toggleAttribute("data-order-close", hide);
       }
       turn?.toggleAttribute("data-order-close", close);
       // A question in one of the rows goes over the field with them, and comes back.
@@ -179,21 +189,22 @@
     if (comes.length) slide(comes, false, apply(comes, false), room(comes));
   }
 
+  const end = body => [body._simulator, body._browser, body._projects, body._documents, body._pages, body._pictures].find(one => one?.parentNode === body.parentNode) || body;
+
   function draw(host, { asked = false } = {}) {
     const { node: box, body, turn } = host, tasks = served(turn.plan_chat, turn.id, turn.tasks);
     // Its last words still come into view, and would push it down.
-    const stands = box.isConnected;
-    if (!stands && (!tasks.length || App.streamReveal?.pending?.(body))) return;
-    const stood = stands && host.open ? box.getBoundingClientRect().height : 0;
+    const there = box.isConnected;
+    if (!there && (!tasks.length || App.streamReveal?.pending?.(body))) return;
+    const stood = there && host.open ? box.getBoundingClientRect().height : 0;
     // Above what is being read, the page moves with it. In view, it opens: what stands below glides.
-    const keep = stands ? App.chatScroll?.preserveAbove?.(box, box.nextElementSibling) : null;
+    const keep = there ? App.chatScroll?.preserveAbove?.(box, box.nextElementSibling) : null;
     App.taskRows.tally(host.count, tasks);
     // Pictures are only loaded for somebody who looks at them.
-    host.drawn ||= opened.has(turn.id);
+    host.drawn ||= stands(turn, tasks);
     if (host.drawn) host.list.draw({ open: tasks });
-    if (!stands) {
-      const above = [body._simulator, body._browser, body._projects, body._documents, body._pages, body._pictures].find(one => one?.parentNode === body.parentNode) || body;
-      above.after(box);
+    if (!there) {
+      end(body).after(box);
       if (written.has(body) && !still()) box.animate?.([{ opacity: 0 }, { opacity: 1 }], timed("layer", "out"));
     }
     if (keep) keep();
@@ -201,10 +212,14 @@
       const height = box.getBoundingClientRect().height;
       if (Math.abs(height - stood) >= 1) box.animate?.([{ height: `${stood}px`, overflow: "clip" }, { height: `${height}px`, overflow: "clip" }], timed("layer", "out"));
     }
-    arrange(host, tasks, { asked, first: !stands });
+    arrange(host, tasks, { asked, first: !there });
   }
 
   function under(body, turn) {
+    if (body.id === "agentAnswerBody") {
+      latest = { body, chat: turn?.status === "pending" ? "" : turn?.plan_chat || "" };
+      schedule();
+    }
     if (!turn?.plan_chat || turn.status === "pending") {
       written.add(body);
       if (body._order) { hosts.delete(body._order); body._order.node.remove(); delete body._order; }
@@ -220,21 +235,40 @@
     schedule();
   }
 
+  // "“X” is done", from the chat it was done in (agent-activity.js letterLine).
+  function letters() {
+    for (const fold of document.querySelectorAll(".chat-letter")) {
+      const { id, title, state } = fold._chat || {};
+      fold._changes = App.taskRows.changes(fold._changes, id, title, state === "done" && App.taskRows.left(id));
+      if (fold._changes && fold.nextSibling !== fold._changes) fold.after(fold._changes);
+    }
+  }
+
+  function own() {
+    const { body, chat } = latest || {};
+    if (!body) return;
+    const { title, query } = (window.bookmarksData || []).find(item => item?.id === chat) || {};
+    body._changes = App.taskRows.changes(body._changes, chat, title || query, Boolean(chat) && body._changesOf?.plan_chat === chat && App.taskRows.left(chat));
+    if (body._changes && !body._changes.isConnected) end(body).after(body._changes);
+  }
+
   function redraw() {
     frame = 0;
     waits = false;
+    letters();
+    own();
     for (const host of hosts) {
       if (host.body.isConnected) draw(host);
       else hosts.delete(host);
     }
   }
   // What a task is doing is not said here.
-  const schedule = change => { if (!change?.steps && hosts.size) frame ||= requestAnimationFrame(redraw); };
+  const schedule = change => { if (!change?.steps) frame ||= requestAnimationFrame(redraw); };
   App.connectTasks.subscribe(schedule);
   App.connect?.subscribe?.(() => schedule());
   window.addEventListener("scroll", () => { if (waits) schedule(); }, { passive: true });
   window.addEventListener("consensio:chat-forgotten", event => { forgotten.add(event.detail?.id); for (const tasks of met.values()) tasks.delete(event.detail?.id); schedule(); });
-  window.addEventListener("consensio:auth-state", event => { if (!event.detail?.uid) { met.clear(); opened.clear(); forgotten.clear(); } });
+  window.addEventListener("consensio:auth-state", event => { if (!event.detail?.uid) { met.clear(); opened.clear(); closed.clear(); forgotten.clear(); } });
 
   function reveal(node) {
     const { order } = node?.dataset || {}, host = node?.hasAttribute("data-order-folded") && [...hosts].find(one => one.turn.id === order);

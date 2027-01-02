@@ -1,7 +1,8 @@
 """Telling an account's devices that a chat is done or waits for its user.
 
 A message says the kind (``KINDS``) and the chat's id, as in its
-address ``/app#chat=<id>``. Helper questions also carry an opaque key.
+address ``/app#chat=<id>``, and of one that is done whether changes wait for
+the person's click (``LEFT``). Helper questions also carry an opaque key.
 No title and no text leave the server; the device
 puts in the title it keeps itself (static/js/push-worker.js, docs/ios-app.md).
 
@@ -38,6 +39,9 @@ from app.services.push_devices import APNS, WEB, FirestorePushDevices
 
 DONE, WAITING, FAILED = "done", "waiting", "failed"
 KINDS = frozenset({DONE, WAITING, FAILED})
+# Done, and what came of it is only in a copy of the project so far (connect/coordinate.mjs `leaves`).
+# Everywhere but in the words on the device it is the same as done.
+LEFT = "left"
 # Nothing left to say of the chat: what stands there goes. Only for devices that
 # said they know it (push-worker.js); others would show it as news.
 OVER = "over"
@@ -50,7 +54,7 @@ CHAT_RE = re.compile(r"^[\w-]{1,200}$", re.ASCII)
 SHORT_RUN_SECONDS = 10
 # How long a push service keeps it for a device that is off. A question
 # (at most 40 minutes open) is over by then.
-TTL_SECONDS = {DONE: 86400, FAILED: 86400, WAITING: 1800, OVER: 86400, **dict.fromkeys(TASK_KINDS, 86400)}
+TTL_SECONDS = {DONE: 86400, LEFT: 86400, FAILED: 86400, WAITING: 1800, OVER: 86400, **dict.fromkeys(TASK_KINDS, 86400)}
 TASK_WORDS = {
     "model_unavailable": "A planned task could not run because its model was unavailable. Choose another model under Scheduled.",
     "signed_out": "A planned task could not run. Sign in to Claude on your computer.",
@@ -126,7 +130,7 @@ def forget(uid: str) -> None:
 
 def tell(uid: str, chat: str, kind: str, question: str = "") -> bool:
     """Send this news in the background; whether anything was begun."""
-    if not enabled() or not (kind in TASK_KINDS if not chat else kind in KINDS and CHAT_RE.fullmatch(str(chat))):
+    if not enabled() or not (kind in TASK_KINDS if not chat else kind in {*KINDS, LEFT} and CHAT_RE.fullmatch(str(chat))):
         return False
     with _none_lock:
         if uid in _none:
@@ -141,7 +145,7 @@ def tell(uid: str, chat: str, kind: str, question: str = "") -> bool:
         with _said_lock:
             if key in _held or question in _told.get((uid, chat), ()):
                 return False
-    account_changes.changes.news_changed(uid, chat, kind)
+    account_changes.changes.news_changed(uid, chat, DONE if kind == LEFT else kind)
     if not account_changes.changes.listening(uid):
         return _begin(uid, chat, kind, question)
     timer = threading.Timer(SEEN_SECONDS, _unseen, key)
@@ -241,12 +245,12 @@ def _deliver(uid: str, chat: str, kind: str, question: str = "") -> None:
 def _wants(device: dict, kind: str) -> bool:
     # The iPhone's Live Activity already shows successful answers. Keep
     # the shared completion event for browsers and the other open pages.
-    if kind == DONE and device.get("transport") == APNS:
+    if kind in (DONE, LEFT) and device.get("transport") == APNS:
         return False
     # Scheduled task warnings have no chat. Reading and answering still
     # retract a question even when this device skips the end of the run.
     if kind != OVER:
-        return kind not in (DONE, FAILED) or not device.get("questions_only")
+        return kind not in (DONE, LEFT, FAILED) or not device.get("questions_only")
     # Safari shows a banner for every message, also for one that takes another
     # away: there it goes when the app is next in front.
     return device.get("over") is True and not web_push.shows_every_message(device)
@@ -254,7 +258,7 @@ def _wants(device: dict, kind: str) -> bool:
 
 def _withdrawn(uid: str, chat: str, kind: str, question: str) -> bool:
     # A chat can be read during backoff or before we reach the next device.
-    if kind not in KINDS:
+    if kind not in {*KINDS, LEFT}:
         return False
     with _said_lock:
         return question not in _told.get((uid, chat), ())
@@ -288,11 +292,13 @@ def _send(transport, key: str, device: dict, chat: str, kind: str, uid: str = ""
     target = f"{key}:{chat}" + (f":{question}" if separate else "")
     topic = base64.urlsafe_b64encode(hashlib.sha256(target.encode()).digest())[:32].decode("ascii")
     # Older workers and the iPhone app can open Scheduled for a missed run.
-    wire_kind = "missed" if kind in ("model_unavailable", "signed_out") else kind
+    wire_kind = "missed" if kind in ("model_unavailable", "signed_out") else DONE if kind == LEFT else kind
     if transport == WEB:
         # A worker that does not know `task` yet says that something was not finished.
-        said = {"kind": FAILED, "chat": "", "task": wire_kind} if kind in TASK_KINDS else {"kind": kind, "chat": chat}
-        if wire_kind != kind:
+        said = {"kind": FAILED, "chat": "", "task": wire_kind} if kind in TASK_KINDS else {"kind": wire_kind, "chat": chat}
+        if kind == LEFT:
+            said["left"] = True
+        elif wire_kind != kind:
             said["reason"] = kind
         if question:
             said["question"] = question

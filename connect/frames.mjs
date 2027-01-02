@@ -719,10 +719,24 @@ export function bookmarkMeta(chat) {
   };
 }
 
-/** What a chat is that the coordinating one began: for which orders, whether the person has written in it, how its last answer ended, the pictures it has shown, what it told while it worked, `pictures` there by their ids, and what the person answered it. */
-export function taskMeta({ started_by: { chat: by, taken }, serves = [], created_at: begun, running, closed, pictures = [], updates = [], decided = [] }) {
+/**
+ * Whether changes of a task are only in its copy and wait for the person's
+ * click, as known since its last answer. `left` is what was counted there,
+ * `files: null` where the folders could not be compared: nothing says then
+ * that the project has it. Until that is counted, what was brought over says it.
+ */
+export function leftIn({ started_by: task, twin, left, brought, turns = [] } = {}) {
+  if (!task || !twin || twin.tree) return false;
+  const last = turns.at(-1);
+  if (left?.turn === last) return left.files !== 0;
+  return brought?.turn === last && (brought.state === "failed" || (brought.state === "done" && Boolean(brought.clash || brought.asks)));
+}
+
+/** What a chat is that the coordinating one began: for which orders, whether the person has written in it, how its last answer ended, whether its changes wait for them (`left`), the pictures it has shown, what it told while it worked, `pictures` there by their ids, and what the person answered it. */
+export function taskMeta(chat) {
+  const { started_by: { chat: by, taken }, serves = [], created_at: begun, running, closed, pictures = [], updates = [], decided = [] } = chat;
   return {
-    by, serves, begun, ...(taken ? { taken: true } : {}), ...(running ? { state: "running" } : closed || {}),
+    by, serves, begun, ...(taken ? { taken: true } : {}), ...(running ? { state: "running" } : closed || {}), ...(leftIn(chat) ? { left: true } : {}),
     ...(pictures.length ? { pictures: pictures.map(({ id, width, height, title, svg }) => ({ id, width, height, title, ...(svg ? { svg } : {}) })) } : {}),
     ...(updates.length ? { updates } : {}),
     ...(decided.length ? { decided } : {}),

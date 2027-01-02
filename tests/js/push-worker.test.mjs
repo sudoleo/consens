@@ -8,7 +8,7 @@ import { indexedDb } from "./helpers/pushDb.mjs";
 // static/js/push-worker.js in a scope of its own: what it shows, when it
 // keeps quiet and where a click leads.
 const WORDS = {
-  en: { done: "Your answer is ready.", waiting: "This chat is waiting for you.", failed: "The run failed.", off: "Switched off.", missed: "Did not run.", undecided: "Choose first.", goes_on: "Continues first." },
+  en: { done: "Your answer is ready.", left: "Changes are waiting.", waiting: "This chat is waiting for you.", failed: "The run failed.", off: "Switched off.", missed: "Did not run.", undecided: "Choose first.", goes_on: "Continues first." },
   de: { done: "Fertig.", waiting: "Wartet.", failed: "Ging schief.", off: "Abgeschaltet.", model_unavailable: "Anderes Modell wählen.", signed_out: "Bei Claude anmelden.", missed: "Lief nicht." },
 };
 const CHROME = "Mozilla/5.0 (Macintosh) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0 Safari/537.36";
@@ -53,7 +53,7 @@ function worker({ agent = CHROME, language = "en-US", kept = {}, windows = [], i
   return {
     self, listeners, shown, open, opened, windows, idb,
     push: message => fire("push", { data: message === undefined ? null : { json: () => (typeof message === "string" ? JSON.parse(message) : message) } }),
-    tell: (chat, kind, question) => fire("message", { data: { type: "tell", chat, kind, question } }),
+    tell: (chat, kind, question, left) => fire("message", { data: { type: "tell", chat, kind, question, left } }),
     over: (chat, question) => fire("message", { data: { type: "over", chat, question } }),
     click: note => fire("notificationclick", { notification: note }),
   };
@@ -325,6 +325,15 @@ describe("a planned task without a chat", () => {
     await it.push({ kind: "off", chat: "c1" });
     expect(it.shown).toMatchObject([{ body: "Your answer is ready." }]);
   });
+});
+
+it("says of one that is done that its changes wait, whoever says it first, and of nothing else", async () => {
+  const it = worker();
+  await it.push({ kind: "done", chat: "c1", left: true });
+  await it.tell("c2", "done", "", true);
+  await it.push({ kind: "failed", chat: "c3", left: true });
+  await it.push({ kind: "done", chat: "c4", left: "yes" });
+  expect(it.shown.map(({ body, data }) => [data.chat, body])).toEqual([["c1", "Changes are waiting."], ["c2", "Changes are waiting."], ["c3", "The run failed."], ["c4", "Your answer is ready."]]);
 });
 
 it("answers no request for a page", () => {

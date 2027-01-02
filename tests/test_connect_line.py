@@ -1022,6 +1022,12 @@ def test_news_goes_to_the_devices_with_the_chats_address_and_stays_nowhere(serve
     computer.send(t="news", chat=CHAT, kind="over")
     until(lambda: len(told) == 2)
     assert told.pop() == (UID, f"pc_{computer.id}_{CHAT}", "over")
+    # Whether its changes wait is said of one that is done, and of nothing else.
+    for more in ({"kind": "done", "left": True}, {"kind": "done", "left": "yes"}, {"kind": "failed", "left": True}):
+        computer.send(t="news", chat=CHAT, **more)
+    until(lambda: len(told) == 4)
+    assert [news[2] for news in told[1:]] == ["left", "done", "failed"]
+    del told[1:]
     assert CHAT not in caplog.text and MARKER not in caplog.text
     kept = repr(server.db.documents)
     assert computer.id in kept and CHAT not in kept and MARKER not in kept

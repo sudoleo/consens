@@ -248,6 +248,7 @@
     fold.toggleAttribute('data-failed', chat.state === 'failed');
     fold._label.dataset.i18nSkip = '';
     fold._label.textContent = cameFrom(chat, clock);
+    fold._chat = chat;
     // One that did not get done has no words, and `text` can be those of the others with it.
     fold.addEventListener('toggle', () => { if (fold.open) App.connectRounds.sent(fold._list, { chat, text: chat.text || (chat.state && chat.state !== 'done' ? '' : text) }); });
     return fold;

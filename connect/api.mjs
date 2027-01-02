@@ -1075,7 +1075,7 @@ export class Api {
     // While an automatic transfer waits, a full tree comparison would race
     // the transfer and could offer a second, manual write of the same files.
     const chat = this.store.get(id);
-    if ((chat?.apart === "automatic" || chat?.started_by) && !this.runs.projects.planted(chat.twin?.id) && this.runs.coordination?.fresh(id) && this.runs.projects.there(id)) {
+    if ((chat?.apart === "automatic" || chat?.started_by) && !this.runs.projects.planted(chat.twin?.id) && this.runs.projects.brings(chat) && this.runs.coordination?.fresh(id) && this.runs.projects.there(id)) {
       return json(200, { own: true, files: [], left: 0, delivery: chat.brought?.state === "waits" ? "waits" : "pending" });
     }
     const projects = this.runs.projects, copy = chat?.twin?.id;

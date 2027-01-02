@@ -23,6 +23,9 @@
 //     .step(ids)        only what these are doing has changed
 //   word(task)          the one word for how it stands
 //   given(chat)         a chat that a project chat began, as a task
+//   left(id)            whether changes of this task are only in its copy and wait for the person's click
+//   changes(button, id, title, there?)   the way to them, as long as they wait: the button itself, a new one for
+//                       null, and null once nothing waits. Whoever asks puts it where it stands
 //   tally(button, tasks) one line for all of them: what is going on, and the sign
 //                       for it. counter() makes such a button
 //   swap(node, words)   other words in the place of those that stand there
@@ -53,9 +56,10 @@
 
   // How it stands, as the sign before or after its name shows it.
   const LOOKS = { running: "works", asking: "needs", failed: "fails", queued: "waits", later: "waits", stopped: "stopped", done: "done" };
-  const looks = ({ state, how = state }) => LOOKS[how] || "";
+  const looks = ({ state, how = state, left: waits }) => (waits && how === "done" ? "needs" : LOOKS[how] || "");
   // What the sign says already is not written beside it as well.
   const SILENT = ["works", "done"];
+  const CHEVRON = '<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 2.5L9.5 7 5 11.5"/></svg>';
   const TICK = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.6l3.3 3.2L13 4.6"/></svg>';
 
   function setSign(sign, look) {
@@ -69,6 +73,23 @@
     if (!moves) { for (const one of before) one.remove(); return; }
     for (const one of before) one.animate([{ opacity: getComputedStyle(one).opacity }, { opacity: 0 }], { ...timed("state", "standard"), fill: "both" }).finished.catch(() => {}).then(() => one.remove());
     glyph.animate([{ opacity: 0, scale: .6 }, { opacity: 1, scale: 1 }], timed("state", "out"));
+  }
+
+  // Its computer says so with the entry of the chat (connect/frames.mjs leftIn).
+  const WORKS = ["running", "queued", "later"];
+  const left = id => (window.bookmarksData || []).find(item => item?.id === id)?.task?.left === true && !WORKS.includes(App.connectTasks.get(id)?.state);
+  function changes(button, id, title, there = left(id)) {
+    if (!there) { button?.remove(); return null; }
+    if (!button) {
+      button = Object.assign(element("button", "task-changes"), { type: "button", textContent: App.t("Changes waiting") });
+      button.setAttribute("data-i18n-skip", "");
+      button.insertAdjacentHTML("beforeend", CHEVRON);
+      button.addEventListener("click", () => App.connectPanel.openChanges(button._chat));
+    }
+    button._chat = id;
+    const label = App.t("Changes waiting: {chat}", { chat: title || App.t("New chat") });
+    if (button.getAttribute("aria-label") !== label) button.setAttribute("aria-label", label);
+    return button;
   }
 
   // In line for want of memory, or to spare the computer: the user can let it begin all the same.
@@ -105,7 +126,7 @@
       go.addEventListener("click", () => (waits(App.connectTasks.get(id)) ? App.connectTasks.begin : App.planLater?.button(App.connectTasks.get(id))?.run || App.connectTasks.resume)(id));
       open.addEventListener("click", () => window.openBookmark?.(id));
       stop.addEventListener("click", () => App.connectTasks.stop(id));
-      const made = { row, sign, name, words, mark, time, stop, go, state: "", plan: "" };
+      const made = { row, sign, name, words, mark, time, stop, go, changes: null, state: "", plan: "" };
       rows.set(id, made);
       return made;
     }
@@ -132,11 +153,13 @@
       say(made.name, task.title || App.t("New chat"));
       say(made.words, stands ? "" : ["seen", "rest"].includes(task.state) ? task.gist : App.connectTasks.line(task));
       if (stands) {
-        const silent = SILENT.includes(look) && stands(task) === word(task);
+        const silent = (SILENT.includes(look) || task.left === true) && stands(task) === word(task);
         // Words that were only read out do not fade.
         if (silent || made.time.classList.contains("is-silent")) say(made.time, stands(task)); else swap(made.time, stands(task));
         made.time.classList.toggle("is-silent", silent);
       } else say(made.time, task.state === "running" ? App.connectTasks.age(task) : task.state === "rest" ? App.inbox?.when(task.ended) || "" : task.ended && !task.later ? App.format.time(task.ended) : "");
+      made.changes = changes(made.changes, task.id, made.name.textContent);
+      if (made.changes && made.changes.parentNode !== made.row) made.row.append(made.changes);
       if (below) {
         const restore = made.row.isConnected ? App.chatScroll?.preserveAbove?.(made.row, made.row.nextElementSibling) : null;
         below(task, made.row, Boolean(restore));
@@ -276,16 +299,15 @@
   // What its computer says of it now comes first. Once somebody has read how it ended, its entry still knows (`how`).
   // One that was at work goes on until the computer says otherwise; of one whose computer is away nobody knows.
   function given({ id, title, task }) {
-    const { pictures, decided } = task, now = App.connectTasks.get(id);
-    if (now) return { ...now, pictures, decided, ...(now.state === "done" ? { state: "rest", how: "done" } : {}) };
+    const { pictures, decided } = task, now = App.connectTasks.get(id), waits = left(id) ? { left: true } : {};
+    if (now) return { ...now, ...waits, pictures, decided, ...(now.state === "done" ? { state: "rest", how: "done" } : {}) };
     const there = App.connect.devices().find(device => device.id === App.connect.chat(id)?.device)?.online;
     if (task.state === "running" && there && !App.connectTasks.heard()) return { id, title, pictures, decided, state: "running", plan: "", since: Date.parse(task.begun) || 0, ended: 0 };
-    return { id, title, pictures, decided, state: "rest", how: task.state === "running" ? "" : task.state, code: task.code, plan: "", ended: 0 };
+    return { id, title, ...waits, pictures, decided, state: "rest", how: task.state === "running" ? "" : task.state, code: task.code, plan: "", ended: 0 };
   }
 
   // ---- One line for many ---------------------------------------------------------------
 
-  const CHEVRON = '<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 2.5L9.5 7 5 11.5"/></svg>';
   function counter(rows) {
     const button = Object.assign(element("button", "tasks-count"), { type: "button" }), sign = element("span", "tasks-count-sign"), words = element("span", "tasks-count-words");
     sign.setAttribute("aria-hidden", "true");
@@ -303,7 +325,7 @@
     const [look, line] = running ? ["works", some(running + waiting, "Working on 1 thing", "Working on {count} things")]
       : waiting ? ["waits", some(waiting, "1 thing waiting", "{count} things waiting")]
         : asking ? ["needs", some(asking, "1 thing needs you", "{count} things need you")]
-          : done === tasks.length ? ["done", some(done, "1 thing done", "{count} things done")]
+          : done === tasks.length ? (tasks.some(task => task.left) ? ["needs", some(done, "1 thing done, changes waiting", "{count} things done, changes waiting")] : ["done", some(done, "1 thing done", "{count} things done")])
             : [of("failed") ? "fails" : of("stopped") === tasks.length ? "stopped" : "", (tasks.length === 1 && word(tasks[0])) || App.t("{done} of {total} done", { done, total: tasks.length })];
     setSign(button.firstChild, look);
     swap(button.querySelector(".tasks-count-words"), line);
@@ -315,5 +337,5 @@
     return Number.isFinite(next) ? setTimeout(run, Math.min(next - Date.now() + 500, 3600000)) : 0;
   }
 
-  App.taskRows = Object.freeze({ list, seen, sorted, whenFree, CONTINUE, word, given, counter, tally, swap });
+  App.taskRows = Object.freeze({ list, seen, sorted, whenFree, CONTINUE, word, given, left, changes, counter, tally, swap });
 })();

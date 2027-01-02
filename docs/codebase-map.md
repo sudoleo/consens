@@ -12179,7 +12179,7 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   `tests/e2e/test_sidebar_projects_frontend.py`, `tests/e2e/test_chat_projects.py`.
 - **Seite Projekte** (`static/js/projects-page.js`, `App.projectsPage`, Gruppe `tasks`, `/app/projects`, `#projectsPage`,
   `body.is-projects-view`; Aussehen `tasks.css`). Kacheln für beide Arten von Projekten, zwei je Zeile am Mac, eine am Handy, in einer Zeile gleich hoch, die ganze Kachel ein Knopf;
-  „New project“ (`#projectsPageNew`) steht als Knopf neben der Überschrift. Oben der Name in einer Zeile (bei zwei gleichen dahinter leise `hint`) und das Zeichen des Projekts aus `stateOf(id)`: Punkt, Ring oder grüner Haken bis zum Öffnen.
+  „New project“ (`#projectsPageNew`) steht als Knopf neben der Überschrift. Oben der Name in einer Zeile (bei zwei gleichen dahinter leise `hint`) und das Zeichen des Projekts aus `standsAt(id)`: Punkt, Ring oder grüner Haken bis zum Öffnen, und ein Punkt („Änderungen warten“), solange Änderungen fertiger Aufgaben auf die Übernahme warten.
   Darunter bis zu drei Aufgaben (`inside()`): was jemanden braucht, was arbeitet, was wartet, zuletzt Beendetes. Ihre Zeichen stehen still; nur der Ring des Projekts dreht sich. Der Projektchat steht nur dann darunter, wenn er selbst jemanden braucht.
   Ohne Aufgaben sagt eine Zeile, wie das Projekt steht (`alone()`). „+ 4 more“ nennt nur dann eine Zahl, wenn kein Chat des Projekts fehlen kann (`knowsAll()`): `bookmarkUi.reaches()` und `connectChats.reaches(device)` sagen, bis zu welcher Zeit die Listen vollständig sind, das muss vor dem Anfang des Projekts liegen, und jeder zugeordnete Chat eines Rechners (`placed()`) muss da sein. Sonst heißt es „+ more“.
   Ausgenommen ist ein Chat bei consens, der zuletzt vor dem Anfang des Projekts benutzt und später hineingeschoben wurde: Er fehlt in der Zahl, bis seine Seite der Liste da ist. Eine Kachel wird nie niedriger, solange die Seite offen ist (`--lines`). Nach einem Start hält sie den Platz für Chats frei, die ein Rechner gleich nennt (`awaited()`, Anzahl aus `placed()`). Vorgelesen wird sie als Name und Stand, die Aufgaben sind ihre Beschreibung (`aria-describedby`).
@@ -12256,7 +12256,7 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   hier benutzt; als gesehen gilt seine Antwort erst, wenn er offen ist. In der iPhone-App gehört die Seite zu „History“ (`native-navigation.js`), ihre Leiste steht
   darunter und das Feld darüber (`--native-foot`); beim Tippen weicht „…“ dem Knopf, der die Tastatur schließt.
   Die Zeilen zeichnet `static/js/task-rows.js` (`App.taskRows.list(…, {state, signed, below})`; dort auch die Statuswörter `word`, die eine Zeile für alle `counter` und `tally`,
-  `given`, wie eine verteilte Aufgabe steht, und `swap`, das ein Wort weich durch ein anderes ersetzt). Neue Zeilen kommen gestaffelt, Zeichen und Wörter blenden um, alles mit den Dauern von `App.motion`
+  `given`, wie eine verteilte Aufgabe steht, `left(id)`, ob ihre Änderungen nur in der Kopie liegen (`task.left`, [Vertrag](connect.md#koordinierender-chat)), `changes`, der Knopf „Änderungen warten“ dorthin, und `swap`, das ein Wort weich durch ein anderes ersetzt). Neue Zeilen kommen gestaffelt, Zeichen und Wörter blenden um, alles mit den Dauern von `App.motion`
   und ohne Bewegung, wenn die abgeschaltet ist. Welche Chats dazugehören, sagt
   `App.chatProjects.chatsOf(id)` aus dem, was `chat-list.js` zuletzt an `arrange` gab (Ereignis `consensio:projects`).
   **Projektchat** ([Vertrag](connect.md#koordinierender-chat)) liest im Projekt und schreibt in seinem eigenen Ordner.
@@ -12272,6 +12272,8 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   ohne ihn beginnt das Feld einen gewöhnlichen Chat. Der neue Chat zählt vom ersten Augenblick an zum Projekt (`beginning(row)`, aus der Zeile des Laufs), nicht erst, wenn er gespeichert ist; eine Aufgabe zählt zum Projekt ihres Auftraggebers, bis der Server ihr `project_id` nennt (`besideGiver` in `chat-list.js`).
   **Unter der Antwort** im Projektchat steht für die Aufgaben dieser Nachricht eine Zeile (`static/js/order-tasks.js`, `App.orderTasks.under`, gerufen von
   `connect-access.js`, am Ende dessen, was `answerTail` kennt: `body._order`): „Working on 3 things“, danach „3 things done“. Ein Klick öffnet darunter jede Aufgabe in der Reihenfolge ihres Beginns.
+  Wartet bei einer etwas auf die Übernahme, stehen die Zeilen von selbst offen (`stands`), und auch die Zeile „„X“ ist fertig“ hat den Knopf (`letters()`). Er führt über `connectPanel.openChanges(chat)` in den Chat der Aufgabe und öffnet dort die Liste der Dateien, sobald ihr Rechner sie genannt hat.
+  Derselbe Knopf steht auf „Aufgaben“, in der Leiste des Projekts, am Ergebnis auf der Projektseite und auf der Kachel (dort zur neuesten Aufgabe).
   Welche dazugehören, sagen die Einträge der Chatliste (`task.serves`) und der Turn (`tasks`), nie der Text der Antwort. Die Zeile kommt erst nach dem letzten Wort der Antwort.
   Oberhalb des Gelesenen rückt die Seite mit (`chatScroll.preserveAbove`). Die Gruppe `tasks` lädt schon, wenn ein Projektchat geöffnet wird.
   Zurückkommende Ergebnisse sind Zeilen ohne Blase (`letterLine`, [connect.md](connect.md#chats-schreiben-sich)).

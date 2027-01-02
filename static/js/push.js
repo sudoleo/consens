@@ -216,12 +216,12 @@
   }
 
   // A hidden page saw it itself: the worker says it once, whoever is first.
-  function tell(chat, kind, question = "") {
+  function tell(chat, kind, question = "", left = false) {
     const uid = uidNow();
     registered().then(found => {
       if (uid !== uidNow() || !on) return;
       if (kind === "over") found?.active?.postMessage({ type: "over", chat, question });
-      else found?.active?.postMessage({ type: "tell", chat, kind, ...(question ? { question } : {}) });
+      else found?.active?.postMessage({ type: "tell", chat, kind, ...(question ? { question } : {}), ...(left ? { left } : {}) });
     }).catch(() => {});
   }
 

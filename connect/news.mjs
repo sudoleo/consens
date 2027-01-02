@@ -28,6 +28,8 @@ export class News {
     this.telling = () => null;
     /** Whether the end of an answer is worth a message (coordinate.mjs). Agents write to each other all day. */
     this.worth = ({ letters }) => !letters;
+    /** Whether changes wait for the person's click (coordinate.mjs): then it is not simply done. */
+    this.leaves = () => false;
     this.told = new WeakMap();
     this.waiting = new Map();
   }
@@ -123,7 +125,7 @@ export class News {
       return;
     }
     if (kind === "over" && !question) for (const [other, item] of this.waiting) if (item.chat === id && item.kind === "waiting") this.waiting.delete(other);
-    if (this.able !== null && this.send({ t: "news", chat: id, kind, ...(question ? { question } : {}), ...(task && this.planned ? { task } : {}) })) {
+    if (this.able !== null && this.send({ t: "news", chat: id, kind, ...(kind === "done" && this.leaves(id) ? { left: true } : {}), ...(question ? { question } : {}), ...(task && this.planned ? { task } : {}) })) {
       this.waiting.delete(key);
       sent?.();
     } else this.waiting.set(key, { chat: id, kind, task, question, sent, at: Date.now() });

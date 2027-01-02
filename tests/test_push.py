@@ -123,6 +123,22 @@ def test_the_length_does_not_tell_what_happened():
     assert len({len(web_push.encrypt(text, UA_PUBLIC, UA_AUTH)) for text in (b"{}", b"x" * 200)}) == 1
 
 
+def test_what_waits_for_a_click_is_done_everywhere_but_in_the_words(db, keys, monkeypatch):
+    Service(monkeypatch, 201)
+    plain, encrypt, heard = [], web_push.encrypt, []
+    monkeypatch.setattr(web_push, "encrypt", lambda message, *args: plain.append(message) or encrypt(message, *args))
+    monkeypatch.setattr(push.account_changes.changes, "news_changed", lambda *news: heard.append(news))
+    browser = {"transport": "web", "endpoint": ENDPOINT, "p256dh": UA_PUBLIC, "auth": UA_AUTH}
+    push.devices.put(UID, ENDPOINT, browser)
+    assert push.tell(UID, CHAT, push.LEFT)
+    assert json.loads(plain[0]) == {"kind": "done", "chat": CHAT, "left": True}
+    assert heard == [(UID, CHAT, "done")]
+    assert not push._wants({**browser, "questions_only": True}, push.LEFT)
+    assert not push._wants({"transport": "apns"}, push.LEFT)
+    # Of no chat nothing can wait.
+    assert not push.tell(UID, "", push.LEFT)
+
+
 def test_a_browser_gets_kind_and_chat_signed_by_us_and_nothing_else(db, keys, monkeypatch):
     service, plain = Service(monkeypatch, 201), []
     encrypt = web_push.encrypt
@@ -530,7 +546,7 @@ def test_the_worker_is_served_for_push_alone(client):
     script = answer.text
     assert '"fetch"' not in script and "caches" not in script and "importScripts" not in script
     words = json.loads(re.search(r"const WORDS = (\{.*\});", script)[1])
-    assert set(words) == {"en", "de"} and set(words["de"]) == push.KINDS | push.TASK_KINDS
+    assert set(words) == {"en", "de"} and set(words["de"]) == push.KINDS | push.TASK_KINDS | {push.LEFT}
     assert all(words["de"][kind] != words["en"][kind] for kind in push.KINDS)
     # The same bytes for every reader, or each language would look like a new version.
     assert client.get(web_app.PUSH_WORKER_PATH, headers={"Accept-Language": "de"}).text == script

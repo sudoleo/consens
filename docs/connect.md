@@ -712,7 +712,7 @@ Rechner → Server
   `helper_got {id}`, `helper_over {run, confirm?}`, `helpers {ids}`:
   [Modelle von consens als Helfer](#modelle-von-consens-als-helfer) und
   [der Cloud-Rechner](#der-cloud-rechner-als-helfer)
-- `news {chat, kind, task?}`: Eine Antwort ist zu Ende oder wartet, für die
+- `news {chat, kind, left?, task?}`: Eine Antwort ist zu Ende oder wartet, für die
   [Mitteilungen](#mitteilungen)
 - `live {runs}`: alles, was gerade läuft, wartet oder ungelesen zu Ende ist, für die
   [Live-Anzeige](#live-anzeige)
@@ -1432,7 +1432,11 @@ Die Entscheidung gilt für diesen Ordner, die Verbindung und das freigegebene Ge
 nur für neue Aufgaben. Aufträge mit Bedingung und Nachrichten mit geringeren Rechten verwenden
 die Freigabe nicht. Der Projektchat selbst bleibt neben dem Projekt.
 **In einem Projekt mit Git schreibt das Programm danach nichts ins Projekt.** Die Arbeit steht auf dem Branch der Aufgabe (`state: "branch"`, `{branch, commits, open}`), und der Bericht sagt es (`placeTold`). Ins Projekt kommt sie mit `merge_chat` oder einem Pull Request, wenn der Nutzer das will, oder mit seinem Klick unter der Antwort ([Mergen](#mergen)).
-Ohne Git wartet die Kopie einer Aufgabe auf den Klick der Person. Mit durchgehender Freigabe für direkte Änderungen
+Ohne Git wartet die Kopie einer Aufgabe auf den Klick der Person (`Projects.keepsBack`). Nach jeder fertigen Antwort zählt das Programm, was dem Projekt fehlt,
+eine Aufgabe nach der anderen (`left: {turn, files}` am Chat; `files: null`, wenn der Vergleich scheiterte), und danach bei jedem Blick auf die Liste, beim Übernehmen, Zurücknehmen und Verwerfen
+(`Projects.counted`). Wartet etwas (`frames.mjs leftIn`), trägt der Eintrag der Aufgabe `task.left: true`. Überall, wo sie als fertig erscheint, steht dann „Änderungen warten“ und führt mit einem Klick zu den Dateien;
+der Bericht an den Projektchat sagt es (`placeTold`), die [Mitteilung](#mitteilungen) auch (`Coordination.leaves`). `left` steht neben `brought`, weil `brought` für eine Aufgabe aus älteren Programmen heißt, dass
+das Programm sie selbst hinüberbringt. Mit durchgehender Freigabe für direkte Änderungen
 gilt für solche Kopien der folgende Ablauf. Ist die Antwort fertig und geprüft,
 bringt das Programm die Änderungen von selbst ins Projekt (`Coordination.bring`, `Projects.deliver`), eine Aufgabe nach der anderen und erst danach kommt ihr
 Bericht, der sagt, wo die Änderungen sind (`placeTold`; `brought: {turn, state, files, clash?, asks?, pushed?, branch?}` am Chat).
@@ -1449,7 +1453,7 @@ Bericht, der sagt, wo die Änderungen sind (`placeTold`; `brought: {turn, state,
 - Eine Aufgabe aus einem Programm, das noch auf den Klick des Nutzers wartete, wartet weiter darauf (`combine.mjs brings`): Was er dort zurückgenommen hatte, steht nirgends vermerkt.
 - Eine gestoppte oder abgebrochene Antwort geht nirgendwohin. Nimmt der Nutzer eine Übernahme zurück, wartet dieser Chat ab da auf seinen Klick (`by_hand`).
 - Ab 24 Kopien kann eine ungenutzte automatische oder Aufgaben-Kopie sofort weichen, von der das Projekt alles hat (`Projects.spare`). Ist keine entbehrlich, arbeitet die Aufgabe im Ordner und stellt sich dort an.
-- **Alte Kopien gehen von selbst** (`Projects.outdated`, alle 10 Minuten eine, solange der Rechner Speicher hat). Automatische und Aufgaben-Kopien weichen, wenn ihr Chat einen Tag ruht und das Projekt alles hat, mit einer Übernahme, die sich noch zurücknehmen lässt, nach drei Tagen.
+- **Alte Kopien gehen von selbst** (`Projects.outdated`, alle 10 Minuten eine, solange der Rechner Speicher hat). Eine Aufgaben-Kopie, deren Änderungen auf die Person warten (`left`), bleibt. Andere automatische und Aufgaben-Kopien weichen, wenn ihr Chat einen Tag ruht und das Projekt alles hat, mit einer Übernahme, die sich noch zurücknehmen lässt, nach drei Tagen.
   Nach drei Tagen weicht auch eine, die noch bis zu 300 Dateien und 50 MB für sich allein hat: Diese Dateien, auch von Git ignorierte, kommen vorher geprüft in einen Ordner `~/consens/<Titel> gesicherte Dateien-…` (englisch `saved files`) (`Copies.setAside`).
   Eine Kopie ohne Git, deren Änderungen nur der Nutzer übernimmt (`Projects.brings` ist falsch), weicht so nicht: Sie wartet auf ihn, solange das Projekt nicht alles hat.
   `moved.kept` nennt ihn, die Leiste am Chat und das Modell sagen es weiter. Mehr als das, eine Verknüpfung oder Unlesbares lässt die Kopie stehen; einen Tag später wird sie wieder geprüft.
@@ -6948,9 +6952,9 @@ geprüft sind Claude Code 2.1.355 und Codex 0.179.0, Linux und Windows noch nich
 
 Ist eine Antwort fertig, fehlgeschlagen oder wartet sie auf den Nutzer, erfährt er es auf
 seinen Geräten auch bei geschlossener Seite (`docs/codebase-map.md`, „Mitteilungen“). Das
-Programm sagt dafür `news {chat, kind, question?}`: die Kennung des Chats (32 hex) und `done`,
+Programm sagt dafür `news {chat, kind, question?, left?}`: die Kennung des Chats (32 hex) und `done`,
 `waiting`, `failed` oder `over` (die Rückfrage ist beantwortet, ihre Mitteilung geht weg; ältere
-Server übergehen es). Kein Titel, kein Wort aus dem Chat. Der Server macht daraus
+Server übergehen es). `left: true` neben `done` heißt: Änderungen dieses Chats oder seiner Aufgaben warten auf den Klick der Person. Ältere Server und Worker sagen dann nur „fertig“. Kein Titel, kein Wort aus dem Chat. Der Server macht daraus
 `pc_<device_id>_<chat>`, schickt es an die Geräte des Kontos und behält nichts, auch nicht
 im Log. Unlesbares übergeht er, mehr als 120 je Minute auch.
 

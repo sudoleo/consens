@@ -1016,7 +1016,7 @@
     if (turn?.status === "completed" && connect.project(turn.plan_chat)?.copy) copies.delete(turn.plan_chat);
     if (!body || !App.changedFiles) return;
     body._changesOf = turn;
-    if (body._order || turn?.tasks || App.chatProjects?.handsOut?.(turn?.plan_chat)) {
+    if (body._order || body._changes || turn?.tasks || App.chatProjects?.handsOut?.(turn?.plan_chat) || window.bookmarksData?.some(item => item?.task && item.id === turn?.plan_chat)) {
       if (App.later?.ready("tasks") === false) App.later.load("tasks", { quiet: true }).then(there => { if (there && body._changesOf === turn) App.orderTasks.under(body, turn); });
       else App.orderTasks?.under(body, turn);
     }
