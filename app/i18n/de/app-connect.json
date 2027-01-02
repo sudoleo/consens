@@ -472,7 +472,7 @@
   "Give the feedback to {provider}": "Feedback an {provider} geben",
   "{reviewer} checked your last answer. Go through the notes, improve the answer where they are right, and tell me where you see it differently.": "{reviewer} hat deine letzte Antwort geprüft. Geh die Anmerkungen durch, verbessere die Antwort, wo sie stimmen, und sag mir, wo du es anders siehst.",
   "Several AIs checked your last answer. Go through the notes, improve the answer where they are right, and tell me where you see it differently.": "Mehrere KIs haben deine letzte Antwort geprüft. Geh die Anmerkungen durch, verbessere die Antwort, wo sie stimmen, und sag mir, wo du es anders siehst.",
-  "Enable automatic consens checks": "Automatische consens-Prüfung einschalten",
+  "Enable automatic consens checks": "Automatische Prüfung einschalten",
   "Automatic checking is waiting for your confirmation.": "Die automatische Prüfung wartet auf deine Bestätigung.",
   "Future answers will then go to consens automatically.": "Künftige Antworten gehen dann von selbst an consens.",
   "Not confirmed": "Nicht bestätigt",

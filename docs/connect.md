@@ -3565,7 +3565,7 @@ Das Konto merkt sich zweierlei. `plan_check_read` hält fest, dass der Hinweis b
 einzelnen Start zu sehen war: Er entfällt danach, von selbst beginnt deshalb nichts.
 `plan_check_confirmed` ist die ausdrückliche Zustimmung zur Automatik, beim
 Einrichten der Automatik oder einer geplanten Aufgabe oder mit „Automatische
-consens-Prüfung einschalten“ an einer Antwort. Das Anzeigen der Zeile, ein
+Prüfung einschalten“ an einer Antwort. Das Anzeigen der Zeile, ein
 Prüfergebnis, `plan_check_read`, `plan_check_explained` und `plan_checker_known`
 genügen dafür nicht. Bis die Einstellungen eines anderen Kontos geladen sind,
 gelten beide als nicht gegeben (`user-settings.js`).

@@ -625,12 +625,13 @@ def test_an_automatic_check_waits_for_its_confirmation(browser, phase4_server, v
         chat = begin(page)
         assert carried(page) is None
         finish(page, computer, chat)
-        enable = page.locator("#agentAnswer").get_by_role("button", name="Automatische consens-Prüfung einschalten", exact=True)
+        enable = page.locator("#agentAnswer").get_by_role("button", name="Automatische Prüfung einschalten", exact=True)
         expect(enable).to_be_visible()
         hint = page.locator("#agentAnswer .plan-check-hint")
         expect(hint).to_have_text("Die automatische Prüfung wartet auf deine Bestätigung. consens erhält den Chat bis hierher und nutzt dein "
                                   "Tageskontingent. Künftige Antworten gehen dann von selbst an consens.")
-        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        # A phone's innerWidth grows with content that is too wide: the view itself does not.
+        assert page.evaluate("document.documentElement.scrollWidth") <= view[0]
         page.wait_for_timeout(900)
         assert not computer.asked and not computer.marked
         snap(page, f"42-bestaetigung-antwort-{suffix(view)}")

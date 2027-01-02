@@ -974,7 +974,7 @@ def test_older_scheduled_check_waits_for_the_notice(browser, phase4_server, view
     try:
         open_chat(page)
         expect(page.locator("#agentAnswer .tasks-count-words")).to_have_text("1 Sache fertig")
-        enable = press(page, "Automatische consens-Prüfung einschalten")
+        enable = press(page, "Automatische Prüfung einschalten")
         expect(enable).to_be_visible()
         hint = page.locator("#agentAnswer .plan-check-hint")
         expect(hint).to_contain_text(HINT)

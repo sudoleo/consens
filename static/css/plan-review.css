@@ -73,7 +73,9 @@ body:not(.is-hero) #agentAnswer:has(> :is(.plan-check-words, .plan-check-hint, .
      as a unit only when it would no longer fit beside those glyphs.
      The gap also clears their 44px targets outside the visual row. */
   :is(.agent-review, .agent-watch-pill-row):has(> .plan-check > :is(.plan-check-ask, .plan-check-more)) { row-gap: var(--space-3); }
-  .plan-check > .plan-check-ask { order: 8; margin-block: -4px; }
+  .plan-check > .plan-check-ask { order: 8; flex-shrink: 1; margin-block: -4px; }
+  /* A long label takes a second line instead of widening the page. */
+  .plan-check-press.connect-btn { flex-shrink: 1; height: auto; min-height: 40px; white-space: normal; }
   .agent-watch-pill-row > .plan-check > :first-child { margin-left: 0; }
   .agent-watch-pill-row > .plan-check > .plan-check-ask:first-child { margin-left: calc(-1 * var(--air)); }
   /* The sign stays close to the words, the finger has the 44px behind it. */
