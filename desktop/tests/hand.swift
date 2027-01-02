@@ -4,6 +4,7 @@
 //   hand click <x> <y>
 //   hand picture <id> <file>
 //   hand edges <file>        whether the window in that picture has one colour up to both sides: even, striped
+//   hand display <w> <h>     switches the main screen to the largest size that fits there, until the session ends, and says which
 //   hand screen <file>
 //   hand usage <pid>         memory in bytes as Activity Monitor counts it, processor time in seconds
 import AppKit
@@ -69,6 +70,17 @@ case "text", "targets":
       }
     }
   }
+case "display":
+  let screen = CGMainDisplayID()
+  let wish = (width: Int(args[2])!, height: Int(args[3])!)
+  let all = CGDisplayCopyAllDisplayModes(screen, [kCGDisplayShowDuplicateLowResolutionModes: true] as CFDictionary) as! [CGDisplayMode]
+  let fits = all.filter { $0.width <= wish.width && $0.height <= wish.height && $0.isUsableForDesktopGUI() }
+  guard let mode = fits.max(by: { $0.width * $0.height < $1.width * $1.height }) else { exit(1) }
+  var change: CGDisplayConfigRef?
+  CGBeginDisplayConfiguration(&change)
+  CGConfigureDisplayWithDisplayMode(change, screen, mode, nil)
+  if CGCompleteDisplayConfiguration(change, .forSession) != .success { exit(1) }
+  print(mode.width, mode.height)
 case "edges":
   let bitmap = NSBitmapImageRep(data: try Data(contentsOf: URL(fileURLWithPath: args[2])))!
   let y = bitmap.pixelsHigh * 3 / 10

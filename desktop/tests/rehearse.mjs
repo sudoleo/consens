@@ -95,7 +95,7 @@ async function stage({ port = 0, ownHome = true } = {}) {
   const home = path.join(fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "consens-"))), "Jörg Müller");
   fs.mkdirSync(home, { recursive: true });
   const more = { CONSENS_HOME: path.join(home, ".consens"), CONSENS_FILES: path.join(home, "consens"), CONSENS_BASE: server.base };
-  return { server, home, paths: locate(more), env: { ...process.env, ...more, ...(ownHome ? { HOME: home } : {}), ...(WINDOWS ? {} : { PATH: "/usr/bin:/bin" }) } };
+  return { server, number, home, paths: locate(more), env: { ...process.env, ...more, ...(ownHome ? { HOME: home } : {}), ...(WINDOWS ? {} : { PATH: "/usr/bin:/bin" }) } };
 }
 
 /** Connected, and asked already how far the chats may go: no window opens. */
@@ -188,6 +188,18 @@ function report({ server, paths, root, pictures }) {
 }
 
 /** What `consens-connect pair` and `commands on` ask for ends in a window as well, while the computer is connected. */
+/** `height` from the lower edge holds for a window in full size. On a small screen it is laid out closer, so a Mac finds the words in its picture. */
+function press(window, words, height) {
+  const middle = window.x + window.width / 2;
+  if (WINDOWS || !words) return hand("click", middle, window.y + window.height - height);
+  const file = path.join(os.tmpdir(), `window-${window.id}.png`);
+  run("/usr/sbin/screencapture", ["-x", "-o", `-l${window.id}`, file]);
+  const line = hand("targets", file).split("\n").find((one) => one.includes(words));
+  fs.rmSync(file, { force: true });
+  check(`"${words}" can be seen in the window`, Boolean(line));
+  return hand("click", middle, window.y + window.height * (line ? Number(line.split(" ")[1].split(":")[0]) : 1 - height / window.height));
+}
+
 async function fromTerminal({ server, paths, root, pictures }) {
   const answered = async (name, height) => {
     const window = await look(root).catch(() => null);
@@ -197,11 +209,11 @@ async function fromTerminal({ server, paths, root, pictures }) {
     check(`${name}: the keyboard stays where it was`, hand("front", 0) !== String(window.pid));
     hand("picture", window.id, path.join(pictures, `${name}.png`));
     if (name === "terminal-pair") {
-      hand("click", window.x + window.width / 2, window.y + window.height - 304);
+      press(window, "Neuer Ordner", 304);
       // The first click also focuses a quiet window. Its confirmation waits 650 ms.
       await sleep(800);
     }
-    hand("click", window.x + window.width / 2, window.y + window.height - height);
+    press(window, "", height);
   };
   const gone = () => until(() => !family(root()).some(({ name }) => name.includes("--window")), 10_000).catch(() => {});
   await tell(paths, `connect ${JSON.stringify({ code: "K7QXM-3PRTA" })}`, { timeout: 5000 });
@@ -218,7 +230,7 @@ async function fromTerminal({ server, paths, root, pictures }) {
   await gone();
 }
 
-async function pair({ server, paths, root, pictures, again }) {
+async function pair({ server, number, paths, root, pictures, again }) {
   fs.mkdirSync(pictures, { recursive: true });
   // A browser that starts for the first time on a fresh machine takes its time.
   const window = await look(root, "--window", 90_000).catch((error) => {
@@ -232,11 +244,18 @@ async function pair({ server, paths, root, pictures, again }) {
   check("the browser brought the question", server.asked.includes("/app"));
   await sleep(1000);
   hand("picture", window.id, path.join(pictures, "connect.png"));
-  if (process.env.RUNNER_ENVIRONMENT === "github-hosted") hand("screen", path.join(pictures, "comparison.png"));
+  if (process.env.RUNNER_ENVIRONMENT === "github-hosted") {
+    const screen = path.join(pictures, "comparison.png");
+    hand("screen", screen);
+    if (!WINDOWS) {
+      const words = hand("text", screen);
+      check("both numbers are on the screen at once", words.replace(/\s/g, "").split(number.replace(" ", "")).length === 3, words);
+    }
+  }
   check("nothing is connected before the click", !server.asked.includes("/connect/pair") && !fs.existsSync(paths.device));
-  hand("click", window.x + window.width / 2, window.y + window.height - 304);
+  press(window, "Neuer Ordner", 304);
   await sleep(800);
-  hand("click", window.x + window.width / 2, window.y + window.height - 85);
+  press(window, "Zahl stimmt", 85);
   await until(() => readJson(paths.device)?.token, 20_000).catch(() => {});
   check("connected after the click", readJson(paths.device)?.account === ACCOUNT);
   await until(() => server.hellos.length, 20_000).catch(() => {});
@@ -363,14 +382,20 @@ function fakeClaude({ home, paths }) {
 
 async function pairProgram(program, pictures) {
   // `open` hands its environment on: a browser started with an empty folder as its home is not the one people have.
-  const { server, home, paths, env } = await stage({ ownHome: false });
+  const { server, number, home, paths, env } = await stage({ ownHome: false });
   if (!WINDOWS) fakeClaude({ home, paths });
+  // The smallest screen the two numbers have to fit beside each other on. Nobody sits in front of a hosted Mac.
+  if (!WINDOWS && process.env.RUNNER_ENVIRONMENT === "github-hosted") {
+    const size = hand("display", 1280, 800);
+    console.log(`The screen has ${size} points`);
+    check("the screen is a small one", Number(size.split(" ")[0]) <= 1280);
+  }
   // Builds the helper now: later it would stand still while the browser waits for its page.
   hand("windows", process.pid);
   env.LC_ALL = "de_DE.UTF-8";
   const app = spawn(program, [], { env, stdio: "ignore" });
   try {
-    await pair({ server, paths, root: () => app.pid, pictures, again: () => spawn(program, [], { env, stdio: "ignore" }) });
+    await pair({ server, number, paths, root: () => app.pid, pictures, again: () => spawn(program, [], { env, stdio: "ignore" }) });
   } finally {
     app.kill();
     server.close();
@@ -379,13 +404,13 @@ async function pairProgram(program, pictures) {
 
 /** Windows starts packages itself, so what the app needs to know lies in the user's environment, as the workflow has put it there. */
 async function pairPackage(id, pictures) {
-  const { server } = await stage({ port: Number(new URL(process.env.CONSENS_BASE).port) });
+  const { server, number } = await stage({ port: Number(new URL(process.env.CONSENS_BASE).port) });
   const start = () => run("powershell.exe", ["-NoProfile", "-Command", `Start-Process 'shell:AppsFolder\\${id}'`]);
   const root = () => Number(run("powershell.exe", ["-NoProfile", "-Command", "(Get-CimInstance Win32_Process -Filter \"Name = 'consens.exe'\" | Where-Object { $_.CommandLine -notmatch '--window' } | Sort-Object CreationDate | Select-Object -First 1).ProcessId"]) || 0);
   start();
   try {
     await until(() => root(), 30_000);
-    await pair({ server, paths: locate(), root, pictures, again: start });
+    await pair({ server, number, paths: locate(), root, pictures, again: start });
   } finally {
     run("powershell.exe", ["-NoProfile", "-Command", "Stop-Process -Name consens -Force -ErrorAction SilentlyContinue; exit 0"]);
     server.close();

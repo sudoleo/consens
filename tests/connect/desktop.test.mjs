@@ -196,6 +196,34 @@ test("a code from a terminal goes through the window, and the connection there i
   assert.equal(JSON.stringify(one.opened), "[]");
 });
 
+for (const [end, answer] of [["window"], ["an old code", [404, { code: "invalid_code" }]], ["no answer", [503, { code: "unavailable" }]]]) {
+  test(`a switch that ends with "${end}" keeps the connection, a new app may take over and the next code works`, async t => {
+    let refuses = Boolean(answer);
+    const pages = { ...account, "/connect/pair": () => (refuses ? answer : [201, { device_id: "d2", token: `cns_dev_${"b".repeat(43)}`, account_key: KEY }]) };
+    const one = await app(t, { paired: true, pages });
+    await one.is("ready");
+    one.program.access.grant("folder");
+    const typed = one.program.connectWith(CODE);
+    await one.at("confirm");
+    if (refuses) {
+      confirm(one.program, "all");
+      await one.at("failed");
+    }
+    one.program.receive(`decline ${one.program.attempt.id}${refuses ? "" : " window"}`);
+    await until(() => one.program.attempt === null);
+    const after = await tell(one.paths, "status");
+    assert.notEqual(after.pairing.state, "open");
+    assert.deepEqual([readDevice(one.paths).id, one.last().connection, after.online, after.busy, one.program.access.most], ["d1", "ready", true, false, "folder"]);
+
+    refuses = false;
+    assert.notEqual(one.program.connectWith(CODE).attempt, typed.attempt);
+    await one.at("confirm");
+    confirm(one.program, "own");
+    await until(() => readDevice(one.paths)?.id === "d2");
+    await one.is("ready");
+  });
+}
+
 for (const end of ["revoked", "disconnect"]) {
   test(`${end} ends an in-flight confirmation, only a new yes grants access`, async (t) => {
     const one = await app(t, { paired: true });

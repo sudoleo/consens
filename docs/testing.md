@@ -221,7 +221,10 @@ auf macOS und Windows. Schlägt ein Connect-Test fehl, nennt
 als GitHub-Annotation. So bleibt der Fehler trotz der weiteren Prüfungen
 auch im Log-Ende sichtbar. Bilder und Pakete hängen am Lauf. `rehearse.mjs pair`
 und `package` übernehmen Bildschirm und Maus und gehören deshalb nicht auf einen
-Rechner, an dem jemand sitzt, ebenso `rehearse.mjs ask`: Es öffnet jedes Fenster einzeln,
+Rechner, an dem jemand sitzt. Auf einem GitHub-Mac stellt `pair` den Bildschirm
+auf höchstens 1280 × 800 und liest auf `comparison.png` nach, ob beide Vergleichszahlen
+zugleich zu sehen sind. Die Hinweise beim Installieren bekommen genau einen Klick
+(`mac-alert.mjs`): Ein zweiter würde ein Fenster verdecken, das hängt. Auch nicht neben jemandem läuft `rehearse.mjs ask`: Es öffnet jedes Fenster einzeln,
 prüft, dass die Tastatur bleibt, wo sie war, und antwortet mit einem Klick (der
 Benutzerordner aus dem Ordnerdialog ist dabei der, den das Programm ablehnt). Mit `look` am
 Ende klickt es nicht und zeigt nur drei Fenster für ein paar Sekunden. `rehearse.mjs move` spielt am Mac ersten Start, Update und
