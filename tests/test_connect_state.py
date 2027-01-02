@@ -24,11 +24,16 @@ def test_only_known_sign_in_outcomes_travel_with_the_active_registration():
 def test_setup_hears_about_attempts_work_and_model_freshness_while_ready():
     ready = {"state": "ready", "detail": "", "models": [{"id": "test"}]}
     attempt = {"at": 1800000000000, "result": "failed", "detail": "provider_busy"}
-    for change in ({"attempt": attempt}, {"sign_in": "a" * 24}, {"busy": True}, {"models_stale": True}):
+    for change in ({"pending": "a" * 32}, {"attempt": attempt}, {"sign_in": "a" * 24}, {"busy": True}, {"models_stale": True}):
         before = providers_of({"chatgpt": ready})
         after = providers_of({"chatgpt": {**ready, **change}})
         assert not same_states(before, after)
         assert not same_states(after, before)
+
+
+def test_only_an_opaque_chatgpt_attempt_can_be_cancelled():
+    for plan, value in (("chatgpt", "private"), ("chatgpt", "f" * 31), ("claude", "a" * 32), ("chatgpt", 3)):
+        assert "pending" not in providers_of({plan: {"state": "ready", "pending": value}})[plan]
 
 
 def test_only_a_live_chatgpt_sign_in_has_a_registration_tag():

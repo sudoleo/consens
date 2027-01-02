@@ -173,10 +173,15 @@ impl Stay {
     fn show_window(&mut self, shown: Shown) {
         self.close();
         self.first &= shown.why != Why::First;
-        let Ok(exe) = std::env::current_exe() else { return };
+        let mut unavailable = || {
+            if shown.kind == PAIR {
+                self.program.send(&format!("decline {} window", shown.about));
+            }
+        };
+        let Ok(exe) = std::env::current_exe() else { return unavailable() };
         let mut command = Command::new(exe);
         command.args(["--window", shown.kind]).args(shown.quiet().then_some("quiet")).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
-        let Ok(mut child) = command.spawn() else { return };
+        let Ok(mut child) = command.spawn() else { return unavailable() };
         self.windows += 1;
         let (id, tell, output) = (self.windows, self.tell.clone(), child.stdout.take());
         std::thread::spawn(move || {

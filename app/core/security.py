@@ -176,7 +176,8 @@ class CustomSecurityMiddleware:
                     # (public_markdown, markdown-stream.js).
                     "img-src 'self' data: https://lh3.googleusercontent.com; "
                     "connect-src 'self' "
-                    "https://cloud.umami.is "
+                    + ("http://127.0.0.1:*/consens/setup " if path == "/app" else "")
+                    + "https://cloud.umami.is "
                     "https://gateway.umami.is "
                     "https://api-gateway.umami.dev "
                     "https://*.firebaseio.com "

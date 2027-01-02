@@ -3,6 +3,7 @@
 //   hand front 0             the process of the active app, which gets what is typed
 //   hand click <x> <y>
 //   hand picture <id> <file>
+//   hand edges <file>        whether the window in that picture has one colour up to both sides: even, striped
 //   hand screen <file>
 //   hand usage <pid>         memory in bytes as Activity Monitor counts it, processor time in seconds
 import AppKit
@@ -68,6 +69,15 @@ case "text", "targets":
       }
     }
   }
+case "edges":
+  let bitmap = NSBitmapImageRep(data: try Data(contentsOf: URL(fileURLWithPath: args[2])))!
+  let y = bitmap.pixelsHigh * 3 / 10
+  let window = (0..<bitmap.pixelsWide).filter { bitmap.colorAt(x: $0, y: y)!.alphaComponent > 0.99 }
+  let shade = { (x: Int) in bitmap.colorAt(x: x, y: y)!.usingColorSpace(.sRGB)!.brightnessComponent }
+  // A scroll bar is 15 points wide, and no text begins before 36.
+  let (left, right) = (window.first!, window.last!)
+  let even = [(left + 8, left + 25), (right - 8, right - 25)].allSatisfy { abs(shade($0) - shade($1)) < 0.01 }
+  print(even ? "even" : "striped")
 case "usage":
   var used = rusage_info_v2()
   let read = withUnsafeMutablePointer(to: &used) { $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(Int32(args[2])!, RUSAGE_INFO_V2, $0) } }

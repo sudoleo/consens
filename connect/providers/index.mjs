@@ -2,7 +2,7 @@
  * Which plans this computer has and what they can do right now. The state
  * comes from the provider programs themselves; consens never holds a copy.
  */
-import { createHmac } from "node:crypto";
+import { createHmac, randomBytes } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -287,7 +287,7 @@ export class RealChatGPT {
     return command && !signal?.aborted && owner === this.whose().owner ? readCodexUsage({ command, user, workspace, signal }) : null;
   }
 
-  async open({ workspace, reads, tmp, model, effort, commands, access, session, instructions, home, tools, servers, memory, review, mend, copy, onIdleLimits, search }) {
+  async open({ workspace, reads, project, tmp, model, effort, commands, access, session, instructions, home, tools, servers, memory, review, mend, copy, onIdleLimits, search }) {
     const registration = this.account.registration;
     const command = await this.program.ensure();
     // Asked here so that a sign-in that ended says so, instead of a program that cannot start.
@@ -301,7 +301,7 @@ export class RealChatGPT {
     const opened = new ChatGPTSession({
       command, codexHome, workspace: mend ? privateDir(path.join(copy, "empty")) : workspace, tmp, model, effort: mend || review ? passedOn(effort, "") : effort, session, instructions, onIdleLimits, search, onSpent: this.onSpent, tokenCommand: [...this.tokenCommand, registration],
       token, log: this.log,
-      ...(mend ? { commands: "", mend } : { commands, access, reads, tools, servers, memory, review }),
+      ...(mend ? { commands: "", mend } : { commands, access, reads, project, tools, servers, memory, review }),
       ...(mend || review ? {} : { fast: () => this.fast() }),
     });
     opened.ready.then(() => { passOn(path.join(codexHome, "models_cache.json"), shared); takeBack(); }).catch(() => {});
@@ -773,6 +773,8 @@ export class Providers {
 
   set(id, change) {
     const next = { ...this.states[id], ...change };
+    if (!next.attempt) delete next.attempt;
+    if (id === "chatgpt" && !this.signing) delete next.pending;
     if (!next.sign_in || next.state === "signed_out") delete next.sign_in;
     if (!next.path || next.state === "absent") delete next.path;
     if (!["update_required", "update_failed"].includes(next.detail)) delete next.target;
@@ -788,8 +790,7 @@ export class Providers {
    * before the plan was used up says nothing about whether it is free again.
    */
   outcome(id, result, since = Date.now()) {
-    // The previous account can finish an answer while the browser is open.
-    // Keep its limit for cancellation without making the account visible again.
+    // A provider can still be installing or waiting for the first sign-in.
     const settingUp = SETTING_UP.includes(this.states[id].state);
     if (result.k === "done") {
       // The limit also holds while a look that failed hides it.
@@ -893,31 +894,42 @@ export class Providers {
     return commandMode({ provider: id, access, sandbox: this.sandbox, allowed: readJson(this.paths.settings, {})?.commands?.[id] });
   }
 
-  failedLogin({ state, detail: was }, detail) {
+  failedLogin(keeping, detail) {
     this.log("login_failed", { code: detail });
     const result = detail === "cancelled" ? "canceled" : ["plan_permission", "not_eligible", "provider_busy"].includes(detail) ? "rejected" : "failed";
     const outcome = { result, detail, at: Date.now() };
-    if (["ready", "limited"].includes(state)) {
-      const limited = this.freeAt.chatgpt > Date.now();
-      const previous = limited ? "limit_reached" : state === "limited" ? "" : was;
-      this.set("chatgpt", { state: limited ? "limited" : "ready", detail: previous, attempt: outcome });
+    if (keeping) {
+      // Work on this account may have used it up or signed it out in the meantime.
+      this.set("chatgpt", { pending: undefined, attempt: outcome });
     } else {
       this.drivers.chatgpt.unsigned = detail;
-      this.set("chatgpt", { ...EMPTY, state: "signed_out", detail, subscription: "", attempt: outcome });
+      this.set("chatgpt", { ...EMPTY, state: "signed_out", detail, subscription: "", pending: undefined, attempt: outcome });
     }
   }
 
-  async login() {
+  cancelLogin(id) {
+    if (!this.signing || this.signing.id !== id) return;
+    const { keeping } = this.signing;
+    this.signing = null;
+    this.drivers.chatgpt.cancelLogin?.();
+    this.failedLogin(keeping, "cancelled");
+  }
+
+  async login(id = randomBytes(16).toString("hex")) {
     // A page may ask for the next account while the last one is still signed out.
     if (this.leaving) await this.leaving.catch(() => {});
-    const before = this.states.chatgpt, { state } = before;
-    if (!this.allowed.includes("chatgpt") || state === "installing") return;
-    if (state === "signing_in") {
+    const { state } = this.states.chatgpt;
+    if (!this.allowed.includes("chatgpt")) return;
+    if (this.signing) {
       await this.drivers.chatgpt.reopen?.().catch(() => {});
       return;
     }
-    const attempt = this.signing = Symbol();
+    // A committed registration is still fetching its models.
+    if (SETTING_UP.includes(state)) return;
+    const keeping = ["ready", "limited"].includes(state);
+    const attempt = this.signing = { id, keeping };
     const check = () => {
+      if (this.signing !== attempt) throw Object.assign(new Error("cancelled"), { code: "cancelled" });
       if (this.busy()) throw Object.assign(new Error("busy"), { code: "provider_busy" });
     };
     this.drivers.chatgpt.unsigned = "";
@@ -925,17 +937,21 @@ export class Providers {
       check();
       await this.drivers.chatgpt.login((state) => {
         if (this.signing !== attempt) return false;
-        this.settingUp("chatgpt", state);
+        // A switch is a second, tentative sign-in alongside the active registration.
+        if (!keeping) this.inspected.chatgpt = this.from("chatgpt").look;
+        this.set("chatgpt", { ...(!keeping && { state, detail: "" }), pending: id, attempt: undefined });
         return true;
       }, check);
       if (this.signing !== attempt) return;
     } catch (error) {
       if (this.signing !== attempt) return;
       this.signing = null;
-      this.failedLogin(before, loginFailure(error));
+      this.failedLogin(keeping, loginFailure(error));
       return;
     }
     this.signing = null;
+    // The active registration has changed. Only its own models can make it usable.
+    if (keeping) this.settingUp("chatgpt", "signing_in");
     this.switched();
     await this.refresh("chatgpt", { afterSetup: true });
   }
@@ -977,7 +993,7 @@ export class Providers {
       const current = id === "chatgpt" && this.busy() ? { ...this.states[id], busy: true } : this.states[id];
       if (SETTING_UP.includes(current.state)) {
         const download = id === "chatgpt" && current.state === "installing";
-        return [id, { ...EMPTY, state: current.state, ...(current.path ? { path: current.path } : {}), ...(download ? { download_mb: 150 } : {}) }];
+        return [id, { ...EMPTY, state: current.state, ...(current.pending && { pending: current.pending }), ...(current.path ? { path: current.path } : {}), ...(download ? { download_mb: 150 } : {}) }];
       }
       return [id, ["ready", "limited"].includes(current.state) ? current : { ...current, subscription: "", usage: [], usage_at: "" }];
     }));

@@ -170,8 +170,18 @@ class CodeRequest(BaseModel):
     verifier: str | None = Field(default=None, max_length=100)
 
 
+class InspectRequest(CodeRequest):
+    steps: bool = False
+
+
 class DeclineRequest(CodeRequest):
+    reason: str = Field(default="cancelled", pattern=r"^(cancelled|mismatch|timeout|kept|unavailable)$")
     pairing_id: str = Field(pattern=r"^[0-9a-f]{32}$")
+
+
+class PairingQuestion(CodeRequest):
+    pairing_id: str = Field(pattern=r"^[0-9a-f]{32}$")
+    step: str = Field(pattern=r"^(checking|window|terminal|number|(access|all)_(terminal|window))$")
 
 
 class PairingProgress(BaseModel):
@@ -514,7 +524,7 @@ def _may_pair(uid: str) -> bool:
 
 @router.post("/connect/pair/inspect")
 @limiter.shared_limit("10/minute", scope="connect_pair")
-def inspect_code(request: Request, payload: CodeRequest):
+def inspect_code(request: Request, payload: InspectRequest):
     """Whose account a code belongs to, in full: the person at the computer
     decides by it, and a shortened address can be imitated."""
     try:
@@ -523,6 +533,8 @@ def inspect_code(request: Request, payload: CodeRequest):
         if not _may_pair(uid):
             raise ConnectDeviceError("invalid_code")
         account = str(auth.get_user(uid).email or "").strip()
+        if account and not payload.steps and not payload.verifier:
+            devices.question(uid, info["pairing_id"], payload.code, "terminal")
     except ConnectDeviceError as exc:
         raise _refused(exc.code) from None
     except Exception as exc:
@@ -530,7 +542,25 @@ def inspect_code(request: Request, payload: CodeRequest):
     if not account:
         raise _refused("invalid_code")
     detail = {"pairing_id": info["pairing_id"], "order": info.get("order", 0)} if payload.guided else {}
+    if payload.guided and payload.steps:
+        detail.update(steps=True, account_key=connect_state.account_key(uid),
+                      seconds=max(0, info["expires_at"].timestamp() - time.time()))
     return {"account": account, **({"key": key} if key else {}), **detail}
+
+
+@router.post("/connect/pair/step", status_code=204)
+@limiter.limit("30/minute")
+def pairing_question(request: Request, payload: PairingQuestion):
+    try:
+        info = devices.details(payload.code, verifier=payload.verifier, guided=True)
+        if info["pairing_id"] != payload.pairing_id:
+            raise ConnectDeviceError("invalid_code")
+        devices.question(info["uid"], payload.pairing_id, payload.code, payload.step)
+    except ConnectDeviceError as exc:
+        raise _refused(exc.code) from None
+    except Exception as exc:
+        raise _unavailable("pairing question", exc) from None
+    return Response(status_code=204)
 
 
 @router.post("/connect/pair/decline", status_code=204)
@@ -540,7 +570,7 @@ def decline_code(request: Request, payload: DeclineRequest):
         info = devices.details(payload.code, verifier=payload.verifier)
         if info["pairing_id"] != payload.pairing_id:
             raise ConnectDeviceError("invalid_code")
-        devices.cancel_pairing(info["uid"], payload.pairing_id)
+        devices.cancel_pairing(info["uid"], payload.pairing_id, reason=payload.reason)
     except ConnectDeviceError as exc:
         raise _refused(exc.code) from None
     except Exception as exc:
@@ -1161,7 +1191,7 @@ def _note_seen(device, fields: dict) -> None:
     # Local paths and setup identifiers belong only on the owner's live connection.
     if "providers" in fields:
         fields = {**fields, "providers": {
-            name: {key: value for key, value in status.items() if key not in ("path", "target", "sign_in")}
+            name: {key: value for key, value in status.items() if key not in ("path", "target", "sign_in", "pending")}
             for name, status in fields["providers"].items()
         }}
     try:
@@ -1209,8 +1239,7 @@ def open_view(request: Request, payload: ViewRequest):
 
 
 def _fields(body: bytes) -> dict:
-    """A message's fields, of which only the names of the models are read here;
-    the rest of the body stays unseen."""
+    """Only inspect the fields needed to route and authorize this request."""
     try:
         payload = json.loads(body)
     except (ValueError, RecursionError):
@@ -1414,6 +1443,11 @@ async def pass_through(request: Request, device_id: str, path: str):
     if len(body) > route.body_limit:
         return refuse("too_large")
     allowed = []
+    if route.pattern in ("providers/chatgpt/login", "providers/claude/check"):
+        if target.split("/")[1] not in providers:
+            return refuse("disabled")
+        if route.pattern == "providers/claude/check" or _fields(body).get("action") != "cancel":
+            await run_sync(_throttle, uid, route.pattern, 10)
     if route.answer == "stream" and route.body:
         payload = _fields(body)
         reason = _model_allowed(payload, providers)

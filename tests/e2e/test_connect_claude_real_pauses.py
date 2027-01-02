@@ -152,7 +152,7 @@ def test_a_crash_between_two_commits(browser, real, shop):  # noqa: F811
     ask(page, COMMITS)
 
     def second():
-        always = page.locator(".agent-hold:visible").get_by_role("button", name="In diesem Chat immer erlauben")
+        always = page.locator(".agent-hold:visible").get_by_role("button", name="Nur diesen Befehl im Chat immer erlauben")
         if always.count():
             always.first.click()
             page.wait_for_timeout(800)

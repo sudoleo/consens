@@ -4,7 +4,7 @@
  * what was clicked, one word per line. Everything that decides is here.
  *
  *   program to app   one JSON object per line, the whole state, on every change
- *   app to program   COMMANDS below, "confirm <level> <id> [confirmed]", "stop_run <chat> <request>",
+ *   app to program   COMMANDS below, "confirm <level> <id> [confirmation]", "stop_run <chat> <request>",
  *                    "power mains|battery" and "person <JSON>" (person.mjs)
  *
  * These lines run over the pipes between the two, not over the socket in
@@ -60,6 +60,51 @@ async function confirmHandover() {
   const script = `Add-Type -AssemblyName PresentationFramework; [Windows.MessageBox]::Show('${text}', '${title}', 'YesNo', 'Warning', 'No')`;
   const result = await run(POWERSHELL, ["-NoProfile", "-NonInteractive", "-Command", script], { timeout: 120_000 });
   return result.code === 0 && result.stdout.trim() === "Yes";
+}
+
+/** Only the choice requested by the page has a deadline. The menu can stay open. */
+const ACCESS_WAIT = 120_000;
+
+class AccessWindow {
+  constructor(access) {
+    this.access = access;
+    this.result = "ready";
+    this.pending = null;
+    this.id = "";
+  }
+
+  look() {
+    const next = this.access.question?.what === "access" ? this.access.question : null;
+    if (this.closed || next === this.pending) return;
+    clearTimeout(this.timer);
+    this.pending = next;
+    this.id = next ? randomUUID() : "";
+    if (!next) {
+      if (this.result === "open") this.result = "ready";
+      return;
+    }
+    this.result = "open";
+    this.timer = setTimeout(() => this.expire(next), ACCESS_WAIT).unref();
+  }
+
+  expire(pending) {
+    if (this.closed || this.access.question !== pending) return;
+    this.result = "timeout";
+    this.access.unanswered(pending);
+  }
+
+  // A sleeping computer may get the next message before the timer runs.
+  check() {
+    if (this.pending && this.access.clock() - this.pending.at >= ACCESS_WAIT) this.expire(this.pending);
+  }
+
+  get status() { this.check(); return this.result; }
+  set status(value) { this.result = value; }
+
+  close() {
+    this.closed = true;
+    clearTimeout(this.timer);
+  }
 }
 
 export class Desktop {
@@ -180,7 +225,7 @@ export class Desktop {
         paths: this.paths, device: this.device, drivers: this.drivers, log: this.log, openPage: (url) => this.open(url),
         // The app holds the computer awake itself, which costs no further program.
         awake: { hold: () => () => {} },
-        terminal: false,
+        terminal: false, windows: access => new AccessWindow(access),
         onChange: () => this.tell(), onWelcome: ({ version }) => this.welcome(version), onBye: (reason) => this.bye(reason), ...this.options,
       });
       this.app.start();
@@ -272,6 +317,7 @@ export class Desktop {
 
   state() {
     const { app, attempt } = this;
+    app?.windows.check();
     const connection = this.connection();
     return {
       version: VERSION, language: language(), connection, account: this.device?.account || "", revoked: !this.device && this.revoked,
@@ -290,9 +336,9 @@ export class Desktop {
         return { chat, request, provider, since: startedAt, title: temporary ? "" : title || "", waiting: waits(run) };
       }),
       // What the person can decide here (app.mjs `local`), and how the last thing they decided went.
-      person: app ? { ...app.local(), device: app.device.id } : null, decided: this.decided,
+      person: app ? { ...app.local(), device: app.device.id, access_request: app.windows.id } : null, decided: this.decided,
       limited: connection !== "limited" ? null : this.limit(),
-      pairing: attempt && { id: attempt.id, step: attempt.step, account: attempt.account, browser: attempt.browser, error: attempt.error },
+      pairing: attempt && { id: attempt.id, step: attempt.step, account: attempt.account, browser: attempt.browser, number: attempt.number, folders: attempt.folders, error: attempt.error },
       newest: this.newest, shown: this.shown,
     };
   }
@@ -334,7 +380,7 @@ export class Desktop {
     const [command, value, request, confirmation] = String(line).trim().split(" ");
     if (command === "person") return this.person(JSON.parse(String(line).trim().slice(7)));
     if (command === "confirm") return this.confirm(value, request, confirmation);
-    if (command === "decline") return this.attempt?.id === value && this.decline();
+    if (command === "decline") return this.attempt?.id === value && this.decline(request === "window" ? "window" : "");
     if (command === "autostart") {
       this.autostart = value === "on" ? true : value === "off" ? false : null;
       return;
@@ -362,6 +408,9 @@ export class Desktop {
   async person(request) {
     const { app, device } = this;
     if (!device) return { error: "over" };
+    app?.windows.check();
+    if (request?.access_request && request.access_request !== app?.windows.id) return { error: "over" };
+    if (app?.windows.id && request?.do === "decline" && !request.id) app.windows.status = "cancelled";
     const access = app ? null : accessOf(this.paths, device);
     const now = app ? await app.person(request) : { error: await decideHere({ access, paths: this.paths }, request), ...access.local(), ...besides({ access, paths: this.paths }, request), holds: [] };
     this.decided = { do: String(request?.do || ""), error: now.error, count: (this.decided?.count || 0) + 1 };
@@ -377,7 +426,10 @@ export class Desktop {
     }
     if (this.attempt?.step === "browser") return this.open(this.attempt.url);
     if (this.attempt && this.attempt.step !== "failed") return undefined;
-    const arrival = new Arrival({ base: this.base, ...(this.options.lifetime ? { lifetime: this.options.lifetime } : {}) });
+    const arrival = new Arrival({
+      base: this.base, lifetime: this.options.lifetime,
+      onExpire: () => { if (this.attempt?.arrival === arrival) this.cancelPairing(); },
+    });
     return this.pairing({ arrival, step: "browser" }, async (now) => {
       const url = await arrival.start();
       now({ url });
@@ -419,7 +471,16 @@ export class Desktop {
       const pending = pair({
         paths: this.paths, code: code || "-", verifier, base: this.base, ask: async () => null,
         current: () => this.attempt === attempt,
-        confirm: (account, browser) => (this.attempt === attempt ? new Promise((resolve) => { now({ step: "confirm", account, browser: typed ? "" : browser, decide: resolve }); }) : false),
+        superseded: () => { if (this.attempt === attempt) attempt.decide(false); },
+        showFolders: true,
+        confirm: (account, browser, { number, folders }) => {
+          if (this.attempt !== attempt) return false;
+          if (arrival && !arrival.matches(code, account, number)) {
+            arrival.settle({ over: true, reason: "mismatch" });
+            return false;
+          }
+          return new Promise(resolve => now({ step: "confirm", account, folders, browser: typed ? "" : browser, number: typed ? "" : number, decide: resolve }));
+        },
       });
       attempt.pending = pending;
       const device = await pending;
@@ -446,7 +507,7 @@ export class Desktop {
           }
           try {
             // Connected anew somewhere else meanwhile: that one goes on, and what was chosen here is over.
-            if (!beginAccess(this.paths, device, attempt.level, typed ? null : device.browser)) throw Object.assign(new Error("replaced"), { code: "network" });
+            if (!beginAccess(this.paths, device, attempt.level, typed ? null : device.browser, attempt.consent)) throw Object.assign(new Error("replaced"), { code: "network" });
             this.set("paused", false);
           } catch (error) {
             // Without what was chosen there is no connection either: nobody would know what holds.
@@ -465,10 +526,10 @@ export class Desktop {
         });
         if (!paired) return;
         over("done");
-        arrival?.settle({ to: `${this.base}/app?connect=done` });
+        if (arrival) arrival.settle({ done: true });
       }
     } catch (error) {
-      arrival?.settle({ over: true });
+      arrival?.settle({ over: true, reason: PAIR_ERRORS.includes(error.code) ? error.code : "network" });
       if (this.attempt !== attempt) return;
       over(PAIR_ERRORS.includes(error.code) ? error.code : "network");
       if (error.code === "over") this.attempt = null;
@@ -480,15 +541,21 @@ export class Desktop {
 
   confirm(level, id, confirmation) {
     if (this.attempt?.step !== "confirm" || this.attempt.id !== id) return;
-    if (!["own", "folder", "all"].includes(level) || (level === "all" && confirmation !== "confirmed")) return;
+    if (!["own", "folder", "all"].includes(level)) return;
+    const digits = this.attempt.number?.replace(" ", "") || "";
+    const expected = level === "all" ? (digits ? "confirmed-2:" + digits : "confirmed-2") : digits;
+    if ((confirmation || "") !== expected) return;
+    if (this.attempt.arrival && !this.attempt.arrival.live()) return this.decline();
     this.attempt.step = "connecting";
     this.attempt.level = level;
+    this.attempt.consent = level === "all" ? 2 : 0;
     this.tell();
     this.attempt.decide(true);
   }
 
   /** Also closes the window after an error, and takes back an attempt that still waits for the browser. */
-  decline() {
+  decline(reason) {
+    if (reason === "window") this.attempt?.arrival?.settle({ over: true, reason });
     this.cancelPairing(true);
   }
 

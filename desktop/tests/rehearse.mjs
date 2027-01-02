@@ -18,6 +18,9 @@ import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
+import { createHash } from "node:crypto";
+import { Browser } from "../../tests/connect/browser.mjs";
+import { pairingNumber } from "../../connect/proof.mjs";
 
 import { listen, tell } from "../../connect/control.mjs";
 import { readDevice } from "../../connect/pair.mjs";
@@ -34,18 +37,51 @@ const SLICE = 30;
 const TOKEN = `cns_dev_${"a".repeat(43)}`;
 const ACCOUNT = "max@beispiel.de";
 const DEVICE = { id: "d1", token: TOKEN, account: ACCOUNT, key: "c0".repeat(12), name: "Test" };
-/** What /app?connect=desktop does once somebody is signed in there. */
-const PAGE = `<!doctype html><title>consens</title><p>consens</p><script>
+/** The response after confirmation in the browser. */
+const PAGE = (check, number) => `<!doctype html><html lang="de" translate="no"><meta charset="utf-8"><title>consens</title>
+<style>
+  :root { color-scheme: light dark; --ground: Canvas; --ink: CanvasText; --ink-3: CanvasText; }
+  body { margin: 0; font: 18px system-ui; }
+  dialog.modal { position: fixed; inset: 0; width: 100%; height: 100%; box-sizing: border-box; max-width: none; max-height: none; margin: 0; border: 0; background: light-dark(#eeeef0, #18181a); }
+  ${fs.readFileSync(path.join(HERE, "../../static/css/connect.css"), "utf8")}
+  dialog.modal.connect-dialog > .modal-content.connect-sheet { height: auto; padding: 36px 0; }
+  dialog.modal.connect-dialog > .modal-content.connect-sheet h2.connect-title { margin-top: 20px; font-size: 26px; }
+  .connect-comparison { font-size: 48px; }
+</style>
+<dialog open class="modal connect-dialog" data-comparing>
+<section class="modal-content connect-sheet"><b>consens</b>
+<h2 class="connect-title">Vergleiche die Zahlen</h2>
+<strong class="connect-comparison">${number}</strong>
+<p class="connect-lead">Verbinde dein Konto in der App von consens nur, wenn beide Zahlen übereinstimmen.</p></section>
+</dialog><script>
 const asked = new URLSearchParams(location.search);
-if (asked.get("port")) location.replace("http://127.0.0.1:" + Number(asked.get("port")) + "/pair?code=K7QXM-3PRTA&state=" + asked.get("state"));
+history.replaceState(null, "", "/app");
+async function showComparison() {
+  const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+  await document.fonts.ready;
+  await frame();
+  await frame();
+  const digits = document.querySelector(".connect-comparison");
+  const box = digits.getBoundingClientRect();
+  if (box.width && box.height && document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2) === digits) {
+    await new Promise(resolve => setTimeout(resolve, 750));
+    return fetch("http://127.0.0.1:" + Number(asked.get("port")) + "/consens/setup", {
+      method: "POST", body: [asked.get("state"), "K7QXM-3PRTA", "${check}"].join("\\n"),
+    });
+  }
+}
+if (asked.get("port")) showComparison();
 </script>`;
 
 const files = (dir) => fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => path.join(entry.parentPath, entry.name));
 
 async function stage({ port = 0, ownHome = true } = {}) {
+  const browser = await Browser.make("Browser");
+  const number = pairingNumber("K7QXM-3PRTA", browser.id);
+  const match = createHash("sha256").update(JSON.stringify(["K7QXM-3PRTA", ACCOUNT, number])).digest("hex");
   const server = new FakeServer({ pages: {
-    "/app": () => [200, PAGE],
-    "/connect/pair/inspect": () => [200, { account: ACCOUNT }],
+    "/app": () => [200, PAGE(match, number)],
+    "/connect/pair/inspect": () => [200, { account: ACCOUNT, key: { spki: browser.spki, name: browser.name } }],
     "/connect/pair": () => [201, { device_id: DEVICE.id, token: TOKEN, account_key: DEVICE.key }],
   } });
   await until(() => server.http.address());
@@ -160,6 +196,11 @@ async function fromTerminal({ server, paths, root, pictures }) {
     await sleep(1200);
     check(`${name}: the keyboard stays where it was`, hand("front", 0) !== String(window.pid));
     hand("picture", window.id, path.join(pictures, `${name}.png`));
+    if (name === "terminal-pair") {
+      hand("click", window.x + window.width / 2, window.y + window.height - 304);
+      // The first click also focuses a quiet window. Its confirmation waits 650 ms.
+      await sleep(800);
+    }
     hand("click", window.x + window.width / 2, window.y + window.height - height);
   };
   const gone = () => until(() => !family(root()).some(({ name }) => name.includes("--window")), 10_000).catch(() => {});
@@ -191,8 +232,10 @@ async function pair({ server, paths, root, pictures, again }) {
   check("the browser brought the question", server.asked.includes("/app"));
   await sleep(1000);
   hand("picture", window.id, path.join(pictures, "connect.png"));
+  if (process.env.RUNNER_ENVIRONMENT === "github-hosted") hand("screen", path.join(pictures, "comparison.png"));
   check("nothing is connected before the click", !server.asked.includes("/connect/pair") && !fs.existsSync(paths.device));
-  // The middle of the button, from the lower edge: ui/page.css. A window's points are pixels on these machines.
+  hand("click", window.x + window.width / 2, window.y + window.height - 304);
+  await sleep(800);
   hand("click", window.x + window.width / 2, window.y + window.height - 85);
   await until(() => readJson(paths.device)?.token, 20_000).catch(() => {});
   check("connected after the click", readJson(paths.device)?.account === ACCOUNT);
@@ -229,14 +272,14 @@ const PERSON = {
 };
 
 /** One window by itself, as desktop/src/stay.rs starts it. The keyboard has to stay where it is. */
-async function ask(program, pictures, { kind, about = "", press, expect, name = kind, state = {} }, look) {
+async function ask(program, pictures, { kind, about = "", press, expect, name = kind, state = {}, pairing }, look) {
   const before = hand("front", 0);
   const app = spawn(program, ["--window", kind, "quiet"], { stdio: ["pipe", "pipe", "ignore"] });
   const said = [];
   app.stdout.on("data", (part) => said.push(...String(part).split("\n").filter(Boolean)));
   const ended = new Promise((resolve) => { app.on("exit", resolve); });
   try {
-    app.stdin.write(`${JSON.stringify({ language: "de", connection: "ready", account: ACCOUNT, person: { ...PERSON, ...state }, about })}\n`);
+    app.stdin.write(`${JSON.stringify({ language: "de", connection: pairing ? "disconnected" : "ready", account: pairing ? "" : ACCOUNT, person: pairing ? null : { ...PERSON, ...state }, pairing, about })}\n`);
     const at = () => hand("windows", app.pid).split("\n").find(Boolean)?.trim().split(" ").map(Number);
     const window = await until(at, 30_000).catch(() => null);
     check(`${name}: the window opens`, Boolean(window));
@@ -245,7 +288,10 @@ async function ask(program, pictures, { kind, about = "", press, expect, name = 
     const front = hand("front", 0);
     check(`${name}: the keyboard stays where it was`, front !== String(app.pid), `${before} before, ${front} now, the window is ${app.pid}`);
     const [id, x, y, width, height] = at() || window;
-    hand("picture", id, path.join(pictures, `${name}.png`));
+    const picture = path.join(pictures, `${name}.png`);
+    hand("picture", id, picture);
+    // The folder is chosen in a window of the system.
+    if (!WINDOWS && kind !== "folder") check(`${name}: one colour up to both sides`, hand("edges", picture) === "even");
     if (look) return;
     if (press) {
       hand("click", ...press({ x, y, width, height }));
@@ -260,6 +306,32 @@ async function ask(program, pictures, { kind, about = "", press, expect, name = 
   }
 }
 
+/** Only hosted jobs have a disposable desktop. Start a fresh native window in each appearance. */
+async function accessPictures(program, pictures) {
+  if (process.env.RUNNER_ENVIRONMENT !== "github-hosted") return;
+  const mac = () => run("/usr/bin/osascript", ["-e", 'tell application "System Events" to tell appearance preferences to get dark mode']);
+  const windows = action => run("powershell.exe", ["-NoProfile", "-Command",
+    "$ErrorActionPreference='Stop'; $look='HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize'; " + action]);
+  const original = WINDOWS ? windows("(Get-ItemProperty $look).AppsUseLightTheme") : mac();
+  const theme = value => WINDOWS
+    ? windows(value === "" ? "Remove-ItemProperty -Path $look -Name AppsUseLightTheme" : "New-ItemProperty -Path $look -Name AppsUseLightTheme -PropertyType DWord -Value " + Number(value) + " -Force | Out-Null")
+    : run("/usr/bin/osascript", ["-e", 'tell application "System Events" to tell appearance preferences to set dark mode to ' + value]);
+  const folders = [WINDOWS ? "C:\\Users\\Alex\\Musik" : "/Users/alex/Musik"];
+  const pairing = { step: "confirm", id: "sample", account: ACCOUNT, browser: WINDOWS ? "Windows, Edge" : "Mac, Safari", number: "2871 8768", folders };
+  try {
+    for (const dark of [false, true]) {
+      theme(WINDOWS ? Number(!dark) : dark);
+      if (!WINDOWS) await until(() => mac() === String(dark), 10000);
+      const mode = dark ? "dark" : "light";
+      await ask(program, pictures, { kind: "pair", pairing, name: "pair-de-" + mode }, true);
+      const state = { most: "own", question: "access", access_request: "sample", folders: folders.map(path => ({ path })) };
+      await ask(program, pictures, { kind: "access", state, name: "access-de-" + mode }, true);
+    }
+  } finally {
+    theme(original);
+  }
+}
+
 async function asks(program, pictures, look) {
   fs.mkdirSync(pictures, { recursive: true });
   hand("front", 0);
@@ -271,11 +343,12 @@ async function asks(program, pictures, look) {
     { kind: "hold", about: "long", name: "hold-long", press: up(121), expect: "" },
     { kind: "commands", press: up(85), state: { question: "commands", commands: ["claude", "chatgpt"] }, expect: '"ids":["claude","chatgpt"]' },
     { kind: "tool", about: "t1", press: up(85), state: { question: "tool", tool: { id: "t1", print: "p1", kind: "server", name: "notes", source: "claude", place: "", text: "npx notes-server --fast", given: ["NOTES_KEY"] } }, expect: '"do":"enable"' },
-    { kind: "access", press: up(85), state: { most: "" }, expect: '"level":"own"' },
+    { kind: "access", press: up(85), state: { most: "" }, expect: "" },
     // Without choosing anything: the user's own folder, which the program refuses.
     { kind: "folder", state: { question: "folder" }, press: ({ x, y, width, height }) => (WINDOWS ? [x + width - 150, y + height - 28] : [x + width - 55, y + height - 30]), expect: `"path":${JSON.stringify(os.homedir())}` },
   ];
   for (const one of look ? all.filter(({ kind, about }) => ["device", "folder"].includes(kind) || about === "short") : all) await ask(program, pictures, one, look);
+  if (!look) await accessPictures(program, pictures);
 }
 
 /** Claude Code as recorded (tests/connect/fake_claude.mjs), where the settings say it is. */
@@ -294,6 +367,7 @@ async function pairProgram(program, pictures) {
   if (!WINDOWS) fakeClaude({ home, paths });
   // Builds the helper now: later it would stand still while the browser waits for its page.
   hand("windows", process.pid);
+  env.LC_ALL = "de_DE.UTF-8";
   const app = spawn(program, [], { env, stdio: "ignore" });
   try {
     await pair({ server, paths, root: () => app.pid, pictures, again: () => spawn(program, [], { env, stdio: "ignore" }) });
